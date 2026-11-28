@@ -189,6 +189,14 @@ public final class MLXLLMClient: LLMClient, @unchecked Sendable {
                 out.yield(.toolCallFinished(id: id, name: call.function.name, arguments: arguments))
             case .info(let completion):
                 info = completion
+            case .reasoning(let text):
+                // Framed-reasoning models report thinking separately from text since
+                // mlx-swift-lm 3.33.0; it is not part of .chunk, so forward it directly.
+                // Unframed models still carry it inline and reach us via the parser.
+                out.yield(.reasoningDelta(text))
+            case .steering:
+                // We submit no steering instructions, so this cannot occur; ignore it.
+                break
             case .rejectedToolCall(let rejected):
                 if rejected.reason == .malformedSyntax, !rejected.isPreviewTruncated,
                    let recovered = MLXToolCallRecovery.recover(rejected.rawTextPreview, knownTools: Set(request.tools.map(\.name))) {

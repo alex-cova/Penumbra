@@ -1,5 +1,5 @@
 {
-  "originHash" : "e613fddf11acd87f93c1535c5af2adeb952131e97b2ba29fb46039498ed77121",
+  "originHash" : "de6aedb0a2a6db4dfe0b03a09b64577f2e9f519852dd7fb00b9ff0866ae6c03d",
   "pins" : [
     {
       "identity" : "fseventswrapper",
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ChimeHQ/LanguageServerProtocol",
       "state" : {
-        "revision" : "82770aa7d6e54e52f3b4339c49a64ee794ad1cfe",
-        "version" : "0.14.1"
+        "revision" : "48ab36295c56c6cc5ba783a37a0c1324fef54ff6",
+        "version" : "0.14.2"
       }
     },
     {
