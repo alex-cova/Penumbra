@@ -478,6 +478,32 @@ final class PieceTree {
         return metrics
     }
 
+    /// UTF-16 offsets of every U+0085, U+2028 and U+2029, read from the UTF-8 bytes. Pieces
+    /// without a line break are skipped.
+    func unicodeLineBreakOffsets() -> [Int] {
+        var offsets: [Int] = []
+        guard utf16Length > 0 else {
+            return offsets
+        }
+        var node = tree.root.leftMost
+        let last = tree.root.rightMost
+        var pieceStart = 0
+        while true {
+            let piece = node.data.piece
+            if piece.lineFeedCount > 0 {
+                withUTF8(of: piece) { bytes in
+                    UTF8DocumentScanner.appendUnicodeLineBreakOffsets(in: bytes, utf16Base: pieceStart, to: &offsets)
+                }
+            }
+            pieceStart += piece.utf16Length
+            if node === last {
+                break
+            }
+            node = node.next
+        }
+        return offsets
+    }
+
     func replaceText(in range: NSRange, with string: String) {
         let location = max(0, range.location)
         let length = max(0, min(range.length, max(0, utf16Length - location)))

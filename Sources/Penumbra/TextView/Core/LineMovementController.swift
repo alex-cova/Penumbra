@@ -21,9 +21,9 @@ final class LineMovementController {
         case .right:
             newLocation = locationForMoving(fromLocation: location, by: offset)
         case .up:
-            newLocation = locationForMoving(lineOffset: offset * -1, fromLineContainingCharacterAt: location)
+            newLocation = startOfComposedCharacterSequence(containing: locationForMoving(lineOffset: offset * -1, fromLineContainingCharacterAt: location))
         case .down:
-            newLocation = locationForMoving(lineOffset: offset, fromLineContainingCharacterAt: location)
+            newLocation = startOfComposedCharacterSequence(containing: locationForMoving(lineOffset: offset, fromLineContainingCharacterAt: location))
         @unknown default:
             newLocation = nil
         }
@@ -36,6 +36,16 @@ final class LineMovementController {
 }
 
 private extension LineMovementController {
+    /// Vertical moves keep the UTF-16 column, which can fall inside a grapheme cluster or between
+    /// the halves of a surrogate pair; a caret there splits the character on the next edit.
+    private func startOfComposedCharacterSequence(containing location: Int) -> Int {
+        guard location > 0 && location < stringView.length else {
+            return location
+        }
+        let range = stringView.rangeOfComposedCharacterSequence(at: location)
+        return location > range.location && location < range.location + range.length ? range.location : location
+    }
+
     private func locationForMoving(fromLocation location: Int, by offset: Int) -> Int {
         let naiveNewLocation = location + offset
         guard naiveNewLocation >= 0 && naiveNewLocation <= stringView.length else {

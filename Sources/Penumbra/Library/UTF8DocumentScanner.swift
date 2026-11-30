@@ -360,6 +360,38 @@ enum UTF8DocumentScanner {
         scan(bytes).lineMetrics
     }
 
+    /// Appends the UTF-16 offset (from `utf16Base`) of each NEL (C2 85), LS (E2 80 A8) and PS
+    /// (E2 80 A9) in `bytes`, which must start on a scalar boundary.
+    static func appendUnicodeLineBreakOffsets(in bytes: UnsafeRawBufferPointer, utf16Base: Int, to offsets: inout [Int]) {
+        let count = bytes.count
+        var index = 0
+        var utf16 = utf16Base
+        while index < count {
+            let byte = bytes[index]
+            if byte < 0x80 {
+                index += 1
+                utf16 += 1
+                continue
+            }
+            if byte == 0xC2, index + 1 < count, bytes[index + 1] == 0x85 {
+                offsets.append(utf16)
+            } else if byte == 0xE2, index + 2 < count, bytes[index + 1] == 0x80,
+                      bytes[index + 2] == 0xA8 || bytes[index + 2] == 0xA9 {
+                offsets.append(utf16)
+            }
+            if byte >= 0xF0 {
+                index += 4
+                utf16 += 2
+            } else if byte >= 0xE0 {
+                index += 3
+                utf16 += 1
+            } else {
+                index += byte >= 0xC0 ? 2 : 1
+                utf16 += 1
+            }
+        }
+    }
+
     // MARK: - Resumable line scan
 
     /// Carry state for scanning one document that arrives in several buffers, e.g. ``PieceTree``

@@ -1,0 +1,16 @@
+PROBE perf.large_10mb.java.config: wrap=false contentSize=(900.0, 7109110.0)
+PROBE perf.large_10mb.java.open: size=10.0MB load=51.3ms firstFrame=218.8ms fullParse=0.0ms treeReady=true
+PROBE perf.large_10mb.java.memory: before=7.1MB afterOpen=65.2MB afterParse=65.1MB afterTyping=113.0MB delta=58.0MB
+PROBE perf.large_10mb.java.typing.sync: n=120 p50=5.85ms p95=8.37ms max=11.53ms mean=5.95ms
+PROBE perf.large_10mb.java.typing.withRunLoopTurn: n=120 p50=6.17ms p95=10.02ms max=11.91ms mean=6.44ms
+PROBE perf.large_10mb.java.enter: n=30 p50=8.19ms p95=9.69ms max=11.67ms mean=8.27ms
+PROBE perf.large_10mb.java.scroll.smooth: n=240 p50=8.33ms p95=9.62ms max=10.47ms mean=8.29ms
+PROBE perf.large_10mb.java.scroll.jump: n=40 p50=15.95ms p95=17.95ms max=18.18ms mean=15.73ms
+PROBE perf.lines_100k.java.config: wrap=false contentSize=(900.0, 1955745.0)
+PROBE perf.lines_100k.java.open: size=2.7MB load=16.8ms firstFrame=198.3ms fullParse=0.0ms treeReady=true
+PROBE perf.lines_100k.java.memory: before=7.1MB afterOpen=58.4MB afterParse=58.4MB afterTyping=96.3MB delta=51.3MB
+PROBE perf.lines_100k.java.typing.sync: n=120 p50=6.63ms p95=10.55ms max=14.33ms mean=6.92ms
+PROBE perf.lines_100k.java.typing.withRunLoopTurn: n=120 p50=6.96ms p95=11.03ms max=14.89ms mean=7.30ms
+PROBE perf.lines_100k.java.enter: n=30 p50=8.82ms p95=14.10ms max=17.37ms mean=9.35ms
+PROBE perf.lines_100k.java.scroll.smooth: n=240 p50=8.32ms p95=9.75ms max=13.74ms mean=8.31ms
+PROBE perf.lines_100k.java.scroll.jump: n=40 p50=15.78ms p95=17.42ms max=18.16ms mean=15.43ms

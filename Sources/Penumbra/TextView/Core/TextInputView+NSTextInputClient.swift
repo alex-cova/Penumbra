@@ -85,7 +85,8 @@ private extension TextInputView {
     }
 
     private func applyReplacementRange(_ replacementRange: NSRange) {
-        guard replacementRange.location != NSNotFound else {
+        // While composing at several carets the marked ranges say where the text goes.
+        guard replacementRange.location != NSNotFound, multiCaretMarkedRanges == nil else {
             return
         }
         selection = replacementRange

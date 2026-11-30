@@ -1,0 +1,116 @@
+Building for production...
+[Computing dependencies]
+[Provisioning 55 / 77]
+[Pre-planning 1 / 2177]
+[Planning 1939 / 2177]
+[Planning deferred tasks]
+[Constructing 3756 / 4487]
+[132 / 854] TreeSitterJavaQueries
+[464 / 854] TreeSitterMermaidQueries
+[490 / 870] TreeSitterTOMLQueries
+[494 / 880] TreeSitterMermaidQueries
+[496 / 880] TreeSitterJavaQueries
+[497 / 880] TreeSitterHTTPQueries
+[499 / 880] TreeSitterGitIgnoreQueries
+[506 / 920]
+[509 / 923]
+[514 / 924]
+[532 / 928]
+[543 / 928] TreeSitterMarkdownInline
+[561 / 931] TreeSitterTOML
+[571 / 931] TreeSitterMermaid
+[579 / 998]
+[583 / 998] TreeSitterMermaid
+[587 / 998]
+[597 / 998] TreeSitterHTTP
+[604 / 998] TreeSitterTypeScript
+[614 / 998]
+[626 / 998]
+[634 / 998] TreeSitterCSS
+[644 / 998] TreeSitterCQueries
+[647 / 998] TreeSitterC
+[650 / 998] TreeSitterC
+[656 / 998]
+[665 / 998]
+[677 / 1010]
+[691 / 1010] Penumbra_Penumbra
+[699 / 1010] TreeSitterJava
+[707 / 1010]
+[711 / 1010]
+[718 / 1010] TreeSitterJavaQueries
+[719 / 1010] TreeSitterHTTPQueries
+[741 / 1010] TreeSitterSwiftQueries
+[759 / 1010] TreeSitterJavaQueries
+[785 / 1010] TreeSitterCppQueries
+[817 / 1010] TreeSitterCQueries
+[818 / 1010]
+[819 / 1010]
+[831 / 1010]
+[832 / 1010]
+[835 / 1010]
+[838 / 1010]
+[840 / 1010] EditorIntelligence
+[846 / 1010] PenumbraLuna
+[854 / 1011] Penumbra
+[871 / 1044]
+[877 / 1044]
+[880 / 1044]
+[884 / 1044]
+[886 / 1044]
+[888 / 1044] Penumbra
+[904 / 1060] TreeSitterGitIgnorePenumbra
+[905 / 1060] TreeSitterDiffPenumbra
+[905 / 1062] TreeSitterTOMLPenumbra
+[908 / 1066] TreeSitterBashPenumbra
+[914 / 1078]
+[918 / 1080] TreeSitterKotlinPenumbra
+[921 / 1082] TreeSitterGitIgnorePenumbra
+[934 / 1086]
+[943 / 1086] TreeSitterKotlinPenumbra
+[964 / 1086] TreeSitterTOMLPenumbra
+[991 / 1086] TreeSitterRustPenumbra
+[1037 / 1093] TreeSitterBashPenumbra
+[1043 / 1093] PenumbraGraphQLLanguage
+[1056 / 1094] PenumbraLanguages
+[1061 / 1098] PenumbraLanguages
+[1088 / 1099] AuditProbes-product
+[1109 / 1127]
+[1115 / 1127]
+[1116 / 1127]
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:84:29: warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 82 |             commitFrame(window, textView)
+ 83 |             sync.append(milliseconds(since: start))
+ 84 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 85 |             commitFrame(window, textView)
+ 86 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:37:48: note: 'current' declared here
+ 35 | ///
+ 36 | /// If a run loop does not yet exist for the thread, one is created and returned.
+ 37 | @property (class, readonly, strong) NSRunLoop *currentRunLoop NS_SWIFT_UNAVAILABLE_FROM_ASYNC("currentRunLoop cannot be used from async contexts.");
+    |                                                `- note: 'current' declared here
+ 38 | /// Returns the run loop of the main thread.
+ 39 | @property (class, readonly, strong) NSRunLoop *mainRunLoop API_AVAILABLE(macos(10.5), ios(2.0), watchos(2.0), tvos(9.0));
+
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:84:29: warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 82 |             commitFrame(window, textView)
+ 83 |             sync.append(milliseconds(since: start))
+ 84 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 85 |             commitFrame(window, textView)
+ 86 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:138:1: note: 'run(mode:before:)' declared here
+136 | /// > Note:
+137 | /// > A timer is not considered an input source and may fire multiple times when waiting for this method to return. Manually removing all known input sources and timers from the run loop does not guarantee that the run loop will exit immediately.
+138 | - (BOOL)runMode:(NSRunLoopMode)mode beforeDate:(NSDate *)limitDate NS_SWIFT_UNAVAILABLE_FROM_ASYNC("run(_:before:) cannot be used from async contexts.");
+    | `- note: 'run(mode:before:)' declared here
+139 | 
+140 | #if TARGET_OS_OSX
+[1117 / 1127] AuditProbes-product
+[1122 / 1127] AuditProbes-product
+[1124 / 1127] AuditProbes-product
+Build complete! (150.16 sec)
+swift build -c release --build-tests 2>&1  286.63s user 18.26s system 197% cpu 2:34.61 total
+EXIT 0

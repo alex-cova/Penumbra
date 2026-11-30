@@ -1,0 +1,1952 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 2 / 140]
+[Pre-planning 1 / 3699]
+[Planning 1617 / 3699]
+[Planning deferred tasks]
+[Constructing 295 / 7806]
+[Constructing 7655 / 7806]
+[1 / 404] JSONRPC
+[89 / 382]
+[99 / 410] TreeSitterMarkdownInline
+[110 / 420] TreeSitterDiffQueries
+[116 / 420] SwiftSyntax601
+[126 / 420] HexKit
+[126 / 420] TreeSitterCppQueries
+[141 / 400] TreeSitterTOMLQueries
+[161 / 404] TreeSitterHTTPQueries
+[179 / 396] TreeSitterSQL
+[186 / 403] FernflowerKit
+[189 / 398] TreeSitterMermaid
+[194 / 405] Glob
+[200 / 407] TreeSitterHTTP
+[210 / 409] TreeSitterTOML
+[232 / 412] TreeSitter
+[238 / 424]
+[248 / 439] TestTreeSitterLanguages
+[253 / 440] TreeSitterCSS
+[265 / 439] TestTreeSitterLanguages
+[269 / 439] TestTreeSitterLanguages
+[287 / 445] SwiftSyntax600
+[298 / 463] PenumbraLuna
+[301 / 462] TreeSitter
+[305 / 462] FernflowerKit
+[314 / 491] LanguageServerProtocol
+[315 / 493] EditorIntelligence
+[324 / 501] SubprocessKit
+[342 / 495] LanguageSyntax
+[350 / 506] TreeSitterKotlin
+[357 / 509] TreeSitterCpp
+[359 / 510] LanguageSyntax
+[367 / 487] LanguageSyntax-product
+[368 / 487] TypeScriptIntelligence
+[375 / 499] LanguageClient
+[379 / 504] TreeSitterSQL
+[388 / 519] TypeScriptIntelligence
+[396 / 516] LanguageClient
+[399 / 522]
+[403 / 525] EditorIntelligenceLSP
+[403 / 525] LanguageClient
+[407 / 525] TypeScriptIntelligence
+[410 / 519] SwiftBasicFormat
+[417 / 534] SwiftParser
+[424 / 533] EditorIntelligenceLSP
+[428 / 533] EditorIntelligenceLSP
+[432 / 531] EditorIntelligenceLSP
+[437 / 526] EditorIntelligenceLSP
+[439 / 543] SwiftSyntaxBuilder
+[450 / 546] Penumbra
+[452 / 564] EditorIntelligenceLSP
+/Users/alex/Developer/Penumbra/Sources/EditorIntelligenceLSP/LanguageServerClient.swift:294:38: warning: 'prepareTypeHeirarchy(params:)' is deprecated: renamed to 'prepareTypeHierarchy(_:)' [#DeprecatedDeclaration]
+ 292 |         await ensureSynced(document)
+ 293 |         let params = TypeHierarchyPrepareParams(textDocument: textDocument(for: document), position: lspPosition(from: position))
+ 294 |         let items = try await server.prepareTypeHeirarchy(params: params) ?? []
+     |                                      |- warning: 'prepareTypeHeirarchy(params:)' is deprecated: renamed to 'prepareTypeHierarchy(_:)' [#DeprecatedDeclaration]
+     |                                      `- note: use 'prepareTypeHierarchy(_:)' instead
+ 295 |         return items.compactMap(LSPHierarchySymbol.init(type:))
+ 296 |     }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[455 / 559] SwiftIfConfig
+[457 / 565] Penumbra
+[458 / 565] JavaIntelligence
+[465 / 560] Penumbra
+[467 / 560] Penumbra
+[469 / 560] Penumbra
+[470 / 560] TreeSitterTOML
+[472 / 567] PenumbraMarkdownLanguage
+[473 / 572] Penumbra
+[474 / 572] Penumbra
+[475 / 572] Penumbra
+[476 / 572] Penumbra
+[478 / 572] Penumbra
+[479 / 572] Penumbra
+[481 / 573] SpringIntelligence
+[482 / 578] JavaIntelligence
+[482 / 578] Penumbra
+[483 / 578] Penumbra
+[485 / 578] JavaIntelligence
+[485 / 578] Penumbra
+[488 / 595] TreeSitterSwiftPenumbra
+[488 / 598] TreeSitterSwiftPenumbra
+[489 / 602] TreeSitterSQLPenumbra
+[491 / 605] TreeSitterMermaidPenumbra
+[492 / 608] TreeSitterKotlinPenumbra
+[493 / 608] TreeSitterJavaPenumbra
+[495 / 611] TreeSitterGoPenumbra
+[496 / 614] TreeSitterKotlinPenumbra
+[497 / 616] TreeSitterJavaPenumbra
+[498 / 619] TreeSitterJavaPenumbra
+[500 / 619] TreeSitterCppPenumbra
+[501 / 622] TreeSitterCPenumbra
+[503 / 628] SwiftLexicalLookup
+[504 / 631] SpringIntelligence
+[504 / 635] SwiftLexicalLookup
+[507 / 633] JavaIntelligence
+[509 / 633]
+[511 / 633] TreeSitterRustPenumbra
+[516 / 649]
+[519 / 649] PenumbraGraphQLLanguage
+[524 / 656] TreeSitterMermaidPenumbra
+[530 / 653]
+[538 / 653] TreeSitterCPenumbra
+[550 / 647] TreeSitterSQLPenumbra
+[553 / 647] TreeSitterKotlinPenumbra
+[560 / 649] TreeSitterSQLPenumbra
+[573 / 653] TreeSitterCPenumbra
+[590 / 666] TreeSitterCppPenumbra
+[593 / 665] SpringIntelligence
+[599 / 667] SpringIntelligence
+[600 / 667] SpringIntelligence
+[601 / 667] SpringIntelligence
+[602 / 667] SpringIntelligence
+[604 / 667] PenumbraMarkdownLanguage
+[606 / 665] SpringIntelligence
+[611 / 667] TreeSitterTOMLPenumbra
+[618 / 671] SwiftIntelligence
+[621 / 673] TreeSitterSwiftPenumbra
+[629 / 678] SpringIntelligence
+[629 / 678] SmokeTest-product
+[640 / 691] TreeSitterTOML
+[641 / 693] SpringIntelligence
+[648 / 695] TreeSitterBashPenumbra
+[650 / 695] TreeSitterBashPenumbra
+[651 / 697] SwiftIntelligence
+[668 / 698] TreeSitterTOMLPenumbra
+[682 / 702] PenumbraGraphQLLanguage
+[689 / 713] PenumbraMarkdownLanguage-product
+[692 / 714] SwiftIntelligence
+[694 / 724] SwiftIntelligence
+[702 / 725] SmokeTest-product
+[703 / 725] PenumbraLanguages
+[707 / 741] PenumbraLanguages
+[710 / 741] SwiftIntelligence
+[714 / 723] PenumbraTests-product
+[716 / 724] SwiftIntelligence-product
+[726 / 735] PerfHarness-product
+[727 / 735] PerfHarness-product
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/MarkdownPreviewProfile.swift:51:53: warning: sending 'style' risks causing data races [#RegionIsolation::SendingRisksDataRace]
+ 49 |             let seconds = timed {
+ 50 |                 result = awaitResult {
+ 51 |                     await MarkdownPreviewRasterizer.rasterize(
+    |                                                     |- warning: sending 'style' risks causing data races [#RegionIsolation::SendingRisksDataRace]
+    |                                                     `- note: sending main actor-isolated 'style' to @concurrent static method 'rasterize(document:style:contentWidth:baseURL:syntaxTheme:codeBlockLanguageResolver:codeBlockLanguageProvider:cache:)' risks causing data races between @concurrent and main actor-isolated uses
+ 52 |                         document: document, style: style, contentWidth: contentWidth,
+ 53 |                         codeBlockLanguageResolver: resolver, cache: cache
+
+[#RegionIsolation]: <https://docs.swift.org/compiler/documentation/diagnostics/region-isolation>
+[#SendingRisksDataRace]: <https://docs.swift.org/compiler/documentation/diagnostics/sending-risks-data-race>
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:115:24: warning: call to main actor-isolated initializer 'init(frame:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+112 |     }
+113 | 
+114 |     private static func makeTextView(state: TextViewState) -> TextView {
+    |                         `- note: add '@MainActor' to make static method 'makeTextView(state:)' part of global actor 'MainActor'
+115 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 1200, height: 800))
+    |                        `- warning: call to main actor-isolated initializer 'init(frame:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+116 |         textView.setState(state)
+117 |         return textView
+
+Penumbra.TextView.init:2:28: note: calls to initializer 'init(frame:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override public init(frame: CGRect)}
+  |                            `- note: calls to initializer 'init(frame:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:116:18: warning: call to main actor-isolated instance method 'setState(_:addUndoAction:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+112 |     }
+113 | 
+114 |     private static func makeTextView(state: TextViewState) -> TextView {
+    |                         `- note: add '@MainActor' to make static method 'makeTextView(state:)' part of global actor 'MainActor'
+115 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 1200, height: 800))
+116 |         textView.setState(state)
+    |                  `- warning: call to main actor-isolated instance method 'setState(_:addUndoAction:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+117 |         return textView
+118 |     }
+
+Penumbra.TextView.setState:2:24: note: calls to instance method 'setState(_:addUndoAction:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func setState(_ state: Penumbra.TextViewState, addUndoAction: Bool = false)}
+  |                        `- note: calls to instance method 'setState(_:addUndoAction:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:184:30: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+182 |         // Proxy for "time to first painted frame": force one layout pass over the initial viewport.
+183 |         let firstLayout = Measurement.time("first layoutSubviews() (first-frame proxy)") {
+184 |             viewResult.value.layoutSubviews()
+    |                              `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+185 |         }
+186 |         ResultLog.row("first_frame_proxy", file: path, sizeBytes: sizeBytes, seconds: firstLayout.seconds)
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:223:18: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+217 |     }
+218 | 
+219 |     static func scroll(path: String, frames: Int, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'scroll(path:frames:options:)' part of global actor 'MainActor'
+220 |         FileHandle.standardError.write("=== scroll \(path) (\(frames) frames) ===\n".data(using: .utf8)!)
+221 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+222 |         let textView = makeTextView(state: state)
+223 |         textView.layoutSubviews()
+    |                  `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+224 |         Measurement.pumpRunLoop()
+225 | 
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:226:40: warning: main actor-isolated property 'contentSize' can not be referenced from a nonisolated context
+217 |     }
+218 | 
+219 |     static func scroll(path: String, frames: Int, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'scroll(path:frames:options:)' part of global actor 'MainActor'
+220 |         FileHandle.standardError.write("=== scroll \(path) (\(frames) frames) ===\n".data(using: .utf8)!)
+221 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+224 |         Measurement.pumpRunLoop()
+225 | 
+226 |         let totalHeight = max(textView.contentSize.height - textView.frame.height, 1)
+    |                                        `- warning: main actor-isolated property 'contentSize' can not be referenced from a nonisolated context
+227 |         var maxFrameSeconds = 0.0
+228 |         var totalSeconds = 0.0
+
+Penumbra.EditorScrollView.contentSize:2:21: note: property declared here
+1 | class EditorScrollView {
+2 | @MainActor open var contentSize: CGSize { get set }}
+  |                     `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:226:70: warning: main actor-isolated property 'frame' can not be referenced from a nonisolated context
+217 |     }
+218 | 
+219 |     static func scroll(path: String, frames: Int, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'scroll(path:frames:options:)' part of global actor 'MainActor'
+220 |         FileHandle.standardError.write("=== scroll \(path) (\(frames) frames) ===\n".data(using: .utf8)!)
+221 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+224 |         Measurement.pumpRunLoop()
+225 | 
+226 |         let totalHeight = max(textView.contentSize.height - textView.frame.height, 1)
+    |                                                                      `- warning: main actor-isolated property 'frame' can not be referenced from a nonisolated context
+227 |         var maxFrameSeconds = 0.0
+228 |         var totalSeconds = 0.0
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSView.h:129:18: note: property declared here
+127 | - (void)setFrameOrigin:(NSPoint)newOrigin;
+128 | - (void)setFrameSize:(NSSize)newSize;
+129 | @property NSRect frame;
+    |                  `- note: property declared here
+130 | @property CGFloat frameRotation;
+131 | @property CGFloat frameCenterRotation API_AVAILABLE(macos(10.5));
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:231:22: warning: main actor-isolated property 'contentOffset' can not be mutated from a nonisolated context
+217 |     }
+218 | 
+219 |     static func scroll(path: String, frames: Int, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'scroll(path:frames:options:)' part of global actor 'MainActor'
+220 |         FileHandle.standardError.write("=== scroll \(path) (\(frames) frames) ===\n".data(using: .utf8)!)
+221 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+229 |         for frameIndex in 0..<frames {
+230 |             let fraction = Double(frameIndex) / Double(max(frames - 1, 1))
+231 |             textView.contentOffset = CGPoint(x: 0, y: totalHeight * fraction)
+    |                      `- warning: main actor-isolated property 'contentOffset' can not be mutated from a nonisolated context
+232 |             let frameResult = Measurement.time {
+233 |                 textView.layoutSubviews()
+
+Penumbra.TextView.contentOffset:2:32: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor override public var contentOffset: CGPoint { get set }}
+  |                                `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:233:26: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+231 |             textView.contentOffset = CGPoint(x: 0, y: totalHeight * fraction)
+232 |             let frameResult = Measurement.time {
+233 |                 textView.layoutSubviews()
+    |                          `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+234 |             }
+235 |             totalSeconds += frameResult.seconds
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:254:26: warning: call to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+252 |         let textView: TextView
+253 |         if options.metal {
+254 |             let window = NSWindow(
+    |                          `- warning: call to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+255 |                 contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800),
+256 |                 styleMask: [.titled],
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:293:1: note: calls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous
+ 291 | - (NSRect)contentRectForFrameRect:(NSRect)frameRect;
+ 292 | 
+ 293 | - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag NS_DESIGNATED_INITIALIZER;
+     | |- note: calls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 294 | - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag screen:(nullable NSScreen *)screen;
+ 295 | - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE; // Use initWithContentRect:. This method will throw an exception for coders that support allowsKeyedCoding, and is only available for compatibility with non keyed coding.
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:261:20: warning: main actor-isolated property 'contentView' can not be mutated from a nonisolated context
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+259 |             )
+260 |             let hostedView = makeTextView(state: state)
+261 |             window.contentView = hostedView
+    |                    `- warning: main actor-isolated property 'contentView' can not be mutated from a nonisolated context
+262 |             window.makeKeyAndOrderFront(nil)
+263 |             hostedView.isMetalRenderingEnabled = true
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:337:47: note: mutation of this property is only permitted within the actor
+ 335 | - (void)setTitleWithRepresentedFilename:(NSString *)filename;
+ 336 | @property (getter=isExcludedFromWindowsMenu) BOOL excludedFromWindowsMenu;
+ 337 | @property (nullable, strong) __kindof NSView *contentView;
+     |                                               `- note: mutation of this property is only permitted within the actor
+ 338 | @property (nullable, weak) id<NSWindowDelegate> delegate;
+ 339 | @property (readonly) NSInteger windowNumber;
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:262:20: warning: call to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+260 |             let hostedView = makeTextView(state: state)
+261 |             window.contentView = hostedView
+262 |             window.makeKeyAndOrderFront(nil)
+    |                    `- warning: call to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context [#ActorIsolatedCall]
+263 |             hostedView.isMetalRenderingEnabled = true
+264 |             metalWindow = window
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:422:1: note: calls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous
+ 420 | 
+ 421 | - (void)center;
+ 422 | - (void)makeKeyAndOrderFront:(nullable id)sender;
+     | |- note: calls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 423 | - (void)orderFront:(nullable id)sender;
+ 424 | - (void)orderBack:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:263:24: warning: main actor-isolated property 'isMetalRenderingEnabled' can not be mutated from a nonisolated context
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+261 |             window.contentView = hostedView
+262 |             window.makeKeyAndOrderFront(nil)
+263 |             hostedView.isMetalRenderingEnabled = true
+    |                        `- warning: main actor-isolated property 'isMetalRenderingEnabled' can not be mutated from a nonisolated context
+264 |             metalWindow = window
+265 |             textView = hostedView
+
+Penumbra.TextView.isMetalRenderingEnabled:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var isMetalRenderingEnabled: Bool { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:270:30: warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+268 |             textView = makeTextView(state: state)
+269 |         }
+270 |         defer { metalWindow?.close() }
+    |                              `- warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+271 |         textView.layoutSubviews()
+272 | 
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:392:1: note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+ 390 | 
+ 391 | @property (readonly) NSEventModifierFlags resizeFlags;
+ 392 | - (void)close;
+     | |- note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 393 | @property (getter=isReleasedWhenClosed) BOOL releasedWhenClosed;
+ 394 | - (void)miniaturize:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:271:18: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+269 |         }
+270 |         defer { metalWindow?.close() }
+271 |         textView.layoutSubviews()
+    |                  `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+272 | 
+273 |         let length = textView.documentLength
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:273:31: warning: main actor-isolated property 'documentLength' can not be referenced from a nonisolated context
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+271 |         textView.layoutSubviews()
+272 | 
+273 |         let length = textView.documentLength
+    |                               `- warning: main actor-isolated property 'documentLength' can not be referenced from a nonisolated context
+274 |         var location: Int
+275 |         switch position {
+
+Penumbra.TextView.documentLength:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var documentLength: Int { get }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:282:40: warning: call to main actor-isolated instance method 'textLocation(at:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+280 |         // Scroll the edit location into view first, matching how a real edit is always at/near the
+281 |         // visible viewport rather than an arbitrary offscreen location.
+282 |         if let textLocation = textView.textLocation(at: location) {
+    |                                        `- warning: call to main actor-isolated instance method 'textLocation(at:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+283 |             _ = textView.goToLine(textLocation.lineNumber, select: .beginning)
+284 |         }
+
+Penumbra.TextView.textLocation:2:24: note: calls to instance method 'textLocation(at:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func textLocation(at location: Int) -> Penumbra.TextLocation?}
+  |                        `- note: calls to instance method 'textLocation(at:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:283:26: warning: call to main actor-isolated instance method 'goToLine(_:select:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+281 |         // visible viewport rather than an arbitrary offscreen location.
+282 |         if let textLocation = textView.textLocation(at: location) {
+283 |             _ = textView.goToLine(textLocation.lineNumber, select: .beginning)
+    |                          `- warning: call to main actor-isolated instance method 'goToLine(_:select:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+284 |         }
+285 | 
+
+Penumbra.TextView.goToLine:3:26: note: calls to instance method 'goToLine(_:select:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @discardableResult
+3 |   @MainActor public func goToLine(_ lineIndex: Int, select selection: Penumbra.GoToLineSelection = .beginning) -> Bool}
+  |                          `- note: calls to instance method 'goToLine(_:select:)' from outside of its actor context are implicitly asynchronous
+4 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:289:22: warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+287 |         let warmupCount = sampleCount == 1 ? 0 : min(5, sampleCount)
+288 |         for _ in 0..<warmupCount {
+289 |             textView.replace(NSRange(location: location, length: 0), withText: "x")
+    |                      `- warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+290 |             location += 1
+291 |         }
+
+Penumbra.TextView.replace:2:24: note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func replace(_ range: NSRange, withText text: String)}
+  |                        `- note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:298:26: warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+296 |         for _ in 0..<sampleCount {
+297 |             let editResult = Measurement.time {
+298 |                 textView.replace(NSRange(location: location, length: 0), withText: "x")
+    |                          `- warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+299 |             }
+300 |             times.append(editResult.seconds)
+
+Penumbra.TextView.replace:2:24: note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func replace(_ range: NSRange, withText text: String)}
+  |                        `- note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:302:26: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+300 |             times.append(editResult.seconds)
+301 |             if options.metal {
+302 |                 textView.layoutSubviews()
+    |                          `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+303 |                 Measurement.pumpRunLoop(seconds: 0.01)
+304 |                 if let stats = textView.metalPerformanceStats {
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:304:41: warning: main actor-isolated property 'metalPerformanceStats' can not be referenced from a nonisolated context
+246 |     enum Position: String { case start, middle, end }
+247 | 
+248 |     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'keystroke(path:position:options:samples:)' part of global actor 'MainActor'
+249 |         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+250 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+302 |                 textView.layoutSubviews()
+303 |                 Measurement.pumpRunLoop(seconds: 0.01)
+304 |                 if let stats = textView.metalPerformanceStats {
+    |                                         `- warning: main actor-isolated property 'metalPerformanceStats' can not be referenced from a nonisolated context
+305 |                     metalSamples.append(stats)
+306 |                 }
+
+Penumbra.TextView.metalPerformanceStats:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var metalPerformanceStats: Penumbra.MetalPerformanceStats? { get }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:337:26: warning: call to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+335 |         let textView: TextView
+336 |         if options.metal {
+337 |             let window = NSWindow(
+    |                          `- warning: call to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+338 |                 contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800),
+339 |                 styleMask: [.titled],
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:293:1: note: calls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous
+ 291 | - (NSRect)contentRectForFrameRect:(NSRect)frameRect;
+ 292 | 
+ 293 | - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag NS_DESIGNATED_INITIALIZER;
+     | |- note: calls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 294 | - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag screen:(nullable NSScreen *)screen;
+ 295 | - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE; // Use initWithContentRect:. This method will throw an exception for coders that support allowsKeyedCoding, and is only available for compatibility with non keyed coding.
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:344:20: warning: main actor-isolated property 'contentView' can not be mutated from a nonisolated context
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+342 |             )
+343 |             let hostedView = makeTextView(state: state)
+344 |             window.contentView = hostedView
+    |                    `- warning: main actor-isolated property 'contentView' can not be mutated from a nonisolated context
+345 |             window.makeKeyAndOrderFront(nil)
+346 |             hostedView.isMetalRenderingEnabled = true
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:337:47: note: mutation of this property is only permitted within the actor
+ 335 | - (void)setTitleWithRepresentedFilename:(NSString *)filename;
+ 336 | @property (getter=isExcludedFromWindowsMenu) BOOL excludedFromWindowsMenu;
+ 337 | @property (nullable, strong) __kindof NSView *contentView;
+     |                                               `- note: mutation of this property is only permitted within the actor
+ 338 | @property (nullable, weak) id<NSWindowDelegate> delegate;
+ 339 | @property (readonly) NSInteger windowNumber;
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:345:20: warning: call to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+343 |             let hostedView = makeTextView(state: state)
+344 |             window.contentView = hostedView
+345 |             window.makeKeyAndOrderFront(nil)
+    |                    `- warning: call to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context [#ActorIsolatedCall]
+346 |             hostedView.isMetalRenderingEnabled = true
+347 |             metalWindow = window
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:422:1: note: calls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous
+ 420 | 
+ 421 | - (void)center;
+ 422 | - (void)makeKeyAndOrderFront:(nullable id)sender;
+     | |- note: calls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 423 | - (void)orderFront:(nullable id)sender;
+ 424 | - (void)orderBack:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:346:24: warning: main actor-isolated property 'isMetalRenderingEnabled' can not be mutated from a nonisolated context
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+344 |             window.contentView = hostedView
+345 |             window.makeKeyAndOrderFront(nil)
+346 |             hostedView.isMetalRenderingEnabled = true
+    |                        `- warning: main actor-isolated property 'isMetalRenderingEnabled' can not be mutated from a nonisolated context
+347 |             metalWindow = window
+348 |             textView = hostedView
+
+Penumbra.TextView.isMetalRenderingEnabled:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var isMetalRenderingEnabled: Bool { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:353:30: warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+351 |             textView = makeTextView(state: state)
+352 |         }
+353 |         defer { metalWindow?.close() }
+    |                              `- warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+354 |         textView.layoutSubviews()
+355 |         textView.highlightsOccurrencesOfSelection = true
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:392:1: note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+ 390 | 
+ 391 | @property (readonly) NSEventModifierFlags resizeFlags;
+ 392 | - (void)close;
+     | |- note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 393 | @property (getter=isReleasedWhenClosed) BOOL releasedWhenClosed;
+ 394 | - (void)miniaturize:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:354:18: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+352 |         }
+353 |         defer { metalWindow?.close() }
+354 |         textView.layoutSubviews()
+    |                  `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+355 |         textView.highlightsOccurrencesOfSelection = true
+356 |         textView.languageConfigurationOverride = LanguageConfiguration(
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:355:18: warning: main actor-isolated property 'highlightsOccurrencesOfSelection' can not be mutated from a nonisolated context
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+353 |         defer { metalWindow?.close() }
+354 |         textView.layoutSubviews()
+355 |         textView.highlightsOccurrencesOfSelection = true
+    |                  `- warning: main actor-isolated property 'highlightsOccurrencesOfSelection' can not be mutated from a nonisolated context
+356 |         textView.languageConfigurationOverride = LanguageConfiguration(
+357 |             declarations: [],
+
+Penumbra.TextView.highlightsOccurrencesOfSelection:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var highlightsOccurrencesOfSelection: Bool { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:356:18: warning: main actor-isolated property 'languageConfigurationOverride' can not be mutated from a nonisolated context
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+354 |         textView.layoutSubviews()
+355 |         textView.highlightsOccurrencesOfSelection = true
+356 |         textView.languageConfigurationOverride = LanguageConfiguration(
+    |                  `- warning: main actor-isolated property 'languageConfigurationOverride' can not be mutated from a nonisolated context
+357 |             declarations: [],
+358 |             highlightsOccurrences: true,
+
+Penumbra.TextView.languageConfigurationOverride:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var languageConfigurationOverride: Penumbra.LanguageConfiguration? { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:362:31: warning: main actor-isolated property 'documentLength' can not be referenced from a nonisolated context
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+360 |         )
+361 | 
+362 |         let length = textView.documentLength
+    |                               `- warning: main actor-isolated property 'documentLength' can not be referenced from a nonisolated context
+363 |         var location: Int
+364 |         switch position {
+
+Penumbra.TextView.documentLength:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var documentLength: Int { get }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:369:40: warning: call to main actor-isolated instance method 'textLocation(at:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+367 |         case .end: location = max(length - 10, 0)
+368 |         }
+369 |         if let textLocation = textView.textLocation(at: location) {
+    |                                        `- warning: call to main actor-isolated instance method 'textLocation(at:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+370 |             _ = textView.goToLine(textLocation.lineNumber, select: .beginning)
+371 |         }
+
+Penumbra.TextView.textLocation:2:24: note: calls to instance method 'textLocation(at:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func textLocation(at location: Int) -> Penumbra.TextLocation?}
+  |                        `- note: calls to instance method 'textLocation(at:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:370:26: warning: call to main actor-isolated instance method 'goToLine(_:select:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+368 |         }
+369 |         if let textLocation = textView.textLocation(at: location) {
+370 |             _ = textView.goToLine(textLocation.lineNumber, select: .beginning)
+    |                          `- warning: call to main actor-isolated instance method 'goToLine(_:select:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+371 |         }
+372 |         // Land the caret inside a word (not on whitespace) so `term(for:)` takes the
+
+Penumbra.TextView.goToLine:3:26: note: calls to instance method 'goToLine(_:select:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @discardableResult
+3 |   @MainActor public func goToLine(_ lineIndex: Int, select selection: Penumbra.GoToLineSelection = .beginning) -> Bool}
+  |                          `- note: calls to instance method 'goToLine(_:select:)' from outside of its actor context are implicitly asynchronous
+4 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:374:18: warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+372 |         // Land the caret inside a word (not on whitespace) so `term(for:)` takes the
+373 |         // word-under-caret path `SelectNextOccurrence.wordRange` drives, matching typical typing.
+374 |         textView.selectedRange = NSRange(location: location, length: 0)
+    |                  `- warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+375 | 
+376 |         let sampleCount = max(samples, 1)
+
+Penumbra.TextView.selectedRange:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var selectedRange: NSRange { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:379:22: warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+377 |         let warmupCount = sampleCount == 1 ? 0 : min(5, sampleCount)
+378 |         for _ in 0..<warmupCount {
+379 |             textView.replace(NSRange(location: location, length: 0), withText: "x")
+    |                      `- warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+380 |             location += 1
+381 |         }
+
+Penumbra.TextView.replace:2:24: note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func replace(_ range: NSRange, withText text: String)}
+  |                        `- note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:388:26: warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+386 |         for _ in 0..<sampleCount {
+387 |             let editResult = Measurement.time {
+388 |                 textView.replace(NSRange(location: location, length: 0), withText: "x")
+    |                          `- warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+389 |             }
+390 |             times.append(editResult.seconds)
+
+Penumbra.TextView.replace:2:24: note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func replace(_ range: NSRange, withText text: String)}
+  |                        `- note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:392:26: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+390 |             times.append(editResult.seconds)
+391 |             if options.metal {
+392 |                 textView.layoutSubviews()
+    |                          `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+393 |                 Measurement.pumpRunLoop(seconds: 0.01)
+394 |                 if let stats = textView.metalPerformanceStats {
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:394:41: warning: main actor-isolated property 'metalPerformanceStats' can not be referenced from a nonisolated context
+329 |     /// the regression signal — a large gap between the two means occurrence highlighting is adding
+330 |     /// O(document size) work per edit again.
+331 |     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
+    |                 `- note: add '@MainActor' to make static method 'occurrenceKeystroke(path:position:options:samples:)' part of global actor 'MainActor'
+332 |         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
+333 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+392 |                 textView.layoutSubviews()
+393 |                 Measurement.pumpRunLoop(seconds: 0.01)
+394 |                 if let stats = textView.metalPerformanceStats {
+    |                                         `- warning: main actor-isolated property 'metalPerformanceStats' can not be referenced from a nonisolated context
+395 |                     metalSamples.append(stats)
+396 |                 }
+
+Penumbra.TextView.metalPerformanceStats:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var metalPerformanceStats: Penumbra.MetalPerformanceStats? { get }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:439:18: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+433 |     // MARK: - goto
+434 | 
+435 |     static func goto(path: String, percent: Int, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'goto(path:percent:options:)' part of global actor 'MainActor'
+436 |         FileHandle.standardError.write("=== goto \(path) at \(percent)% ===\n".data(using: .utf8)!)
+437 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+438 |         let textView = makeTextView(state: state)
+439 |         textView.layoutSubviews()
+    |                  `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+440 | 
+441 |         let lineCount = max(textView.lineCount, 1)
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:441:38: warning: main actor-isolated property 'lineCount' can not be referenced from a nonisolated context
+433 |     // MARK: - goto
+434 | 
+435 |     static func goto(path: String, percent: Int, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'goto(path:percent:options:)' part of global actor 'MainActor'
+436 |         FileHandle.standardError.write("=== goto \(path) at \(percent)% ===\n".data(using: .utf8)!)
+437 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+439 |         textView.layoutSubviews()
+440 | 
+441 |         let lineCount = max(textView.lineCount, 1)
+    |                                      `- warning: main actor-isolated property 'lineCount' can not be referenced from a nonisolated context
+442 |         textView.layoutSubviews()
+443 | 
+
+Penumbra.TextView.lineCount:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var lineCount: Int { get }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:442:18: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+433 |     // MARK: - goto
+434 | 
+435 |     static func goto(path: String, percent: Int, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'goto(path:percent:options:)' part of global actor 'MainActor'
+436 |         FileHandle.standardError.write("=== goto \(path) at \(percent)% ===\n".data(using: .utf8)!)
+437 |         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
+    :
+440 | 
+441 |         let lineCount = max(textView.lineCount, 1)
+442 |         textView.layoutSubviews()
+    |                  `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+443 | 
+444 |         let targetLine = min(max(Int(Double(lineCount) * Double(percent) / 100.0), 0), lineCount - 1)
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:446:26: warning: call to main actor-isolated instance method 'goToLine(_:select:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+444 |         let targetLine = min(max(Int(Double(lineCount) * Double(percent) / 100.0), 0), lineCount - 1)
+445 |         let gotoResult = Measurement.time("goToLine") {
+446 |             _ = textView.goToLine(targetLine, select: .beginning)
+    |                          `- warning: call to main actor-isolated instance method 'goToLine(_:select:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+447 |         }
+448 |         ResultLog.row("goto_\(percent)pct", file: path, sizeBytes: sizeBytes, seconds: gotoResult.seconds, extra: "line \(targetLine) of \(lineCount)")
+
+Penumbra.TextView.goToLine:3:26: note: calls to instance method 'goToLine(_:select:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @discardableResult
+3 |   @MainActor public func goToLine(_ lineIndex: Int, select selection: Penumbra.GoToLineSelection = .beginning) -> Bool}
+  |                          `- note: calls to instance method 'goToLine(_:select:)' from outside of its actor context are implicitly asynchronous
+4 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:458:18: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+451 |     // MARK: - search
+452 | 
+453 |     static func search(path: String, pattern: String, regex: Bool, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'search(path:pattern:regex:options:)' part of global actor 'MainActor'
+454 |         FileHandle.standardError.write("=== search \(path) pattern=\(pattern) regex=\(regex) ===\n".data(using: .utf8)!)
+455 |         let (text, _, sizeBytes) = try readFile(path)
+456 |         let state = makeState(text: text, options: options)
+457 |         let textView = makeTextView(state: state)
+458 |         textView.layoutSubviews()
+    |                  `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+459 | 
+460 |         let query = SearchQuery(text: pattern, matchMethod: regex ? .regularExpression : .contains)
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:463:22: warning: call to main actor-isolated instance method 'search(for:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+461 |         // Legacy TextView.search(for:) / SearchController path. The shipping find panel uses FindSearchEngine.
+462 |         let searchResult = Measurement.time("TextView.search(for:) — legacy SearchController path (not the shipping find panel)") {
+463 |             textView.search(for: query)
+    |                      `- warning: call to main actor-isolated instance method 'search(for:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+464 |         }
+465 |         ResultLog.row(regex ? "search_regex" : "search_literal", file: path, sizeBytes: sizeBytes, seconds: searchResult.seconds, extra: "\(searchResult.value.count) matches")
+
+Penumbra.TextView.search:2:24: note: calls to instance method 'search(for:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func search(for query: Penumbra.SearchQuery) -> [Penumbra.SearchResult]}
+  |                        `- note: calls to instance method 'search(for:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:577:18: warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+570 |     // MARK: - save
+571 | 
+572 |     static func save(path: String, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'save(path:options:)' part of global actor 'MainActor'
+573 |         FileHandle.standardError.write("=== save \(path) after one edit ===\n".data(using: .utf8)!)
+574 |         let (text, _, sizeBytes) = try readFile(path)
+575 |         let state = makeState(text: text, options: options)
+576 |         let textView = makeTextView(state: state)
+577 |         textView.layoutSubviews()
+    |                  `- warning: call to main actor-isolated instance method 'layoutSubviews()' in a synchronous nonisolated context [#ActorIsolatedCall]
+578 |         textView.replace(NSRange(location: 0, length: 0), withText: "x")
+579 | 
+
+Penumbra.TextView.layoutSubviews:2:31: note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override open func layoutSubviews()}
+  |                               `- note: calls to instance method 'layoutSubviews()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:578:18: warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+570 |     // MARK: - save
+571 | 
+572 |     static func save(path: String, options: Options) throws {
+    |                 `- note: add '@MainActor' to make static method 'save(path:options:)' part of global actor 'MainActor'
+573 |         FileHandle.standardError.write("=== save \(path) after one edit ===\n".data(using: .utf8)!)
+574 |         let (text, _, sizeBytes) = try readFile(path)
+    :
+576 |         let textView = makeTextView(state: state)
+577 |         textView.layoutSubviews()
+578 |         textView.replace(NSRange(location: 0, length: 0), withText: "x")
+    |                  `- warning: call to main actor-isolated instance method 'replace(_:withText:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+579 | 
+580 |         let tempURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("perfharness-save-\(UUID().uuidString).txt")
+
+Penumbra.TextView.replace:2:24: note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func replace(_ range: NSRange, withText text: String)}
+  |                        `- note: calls to instance method 'replace(_:withText:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/EnterSessionProfile.swift:331:17: warning: variable 'offset' was written to, but never read
+329 |             // A lens with a label above every method-looking line, as Umbra's code vision would.
+330 |             var lenses: [CodeVisionLens] = []
+331 |             var offset = 0
+    |                 `- warning: variable 'offset' was written to, but never read
+332 |             (text as NSString).enumerateSubstrings(in: NSRange(location: 0, length: (text as NSString).length), options: .byLines) { line, range, _, _ in
+333 |                 if let line, line.hasPrefix("    public ") || line.hasPrefix("    private ") || line.hasPrefix("    void ") {
+
+/Users/alex/Developer/Penumbra/Tools/PerfHarness/Sources/Commands.swift:115:24: warning: non-Sendable 'TextView'-typed result can not be returned from main actor-isolated initializer 'init(frame:)' to nonisolated context [#RegionIsolation]
+113 | 
+114 |     private static func makeTextView(state: TextViewState) -> TextView {
+115 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 1200, height: 800))
+    |                        `- warning: non-Sendable 'TextView'-typed result can not be returned from main actor-isolated initializer 'init(frame:)' to nonisolated context [#RegionIsolation]
+116 |         textView.setState(state)
+117 |         return textView
+
+Penumbra.TextView:1:23: note: class 'TextView' does not conform to the 'Sendable' protocol
+  1 | @MainActor open class TextView : Penumbra.EditorScrollView {
+    |                       `- note: class 'TextView' does not conform to the 'Sendable' protocol
+  2 |     @MainActor weak public var editorDelegate: (any Penumbra.TextViewDelegate)?
+  3 |     @MainActor public var keyDownHandler: ((NSEvent) -> Bool)?
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[#RegionIsolation]: <https://docs.swift.org/compiler/documentation/diagnostics/region-isolation>
+[729 / 735] PenumbraTests-product
+[739 / 760] PenumbraTests-product
+[739 / 761] PenumbraTests-product
+[741 / 761] PerfHarness-product
+[743 / 761] PenumbraTests-product
+[744 / 761] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: warning: no calls to throwing functions occur within 'try' expression [#UnnecessaryEffectMarker]
+200 |         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+201 |         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+202 |             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    |                          `- warning: no calls to throwing functions occur within 'try' expression [#UnnecessaryEffectMarker]
+203 |             let scoped = SpringProjectModel()
+204 |             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[746 / 761] PenumbraTests-product
+[748 / 761] PenumbraTests-product
+[750 / 763] PenumbraTests-product
+[752 / 763] PenumbraTests-product
+[753 / 763] SmokeTest-product
+[754 / 763] PerfHarness-product
+[756 / 763] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:17: warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+12 | 
+13 |     override func tearDown() {
+14 |         window?.close()
+   |                 `- warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+15 |         window = nil
+16 |         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:392:1: note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+ 390 | 
+ 391 | @property (readonly) NSEventModifierFlags resizeFlags;
+ 392 | - (void)close;
+     | |- note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 393 | @property (getter=isReleasedWhenClosed) BOOL releasedWhenClosed;
+ 394 | - (void)miniaturize:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:9: warning: main actor-isolated property 'window' can not be referenced from a nonisolated context
+ 8 | @MainActor
+ 9 | final class FindPanelLongRegexTests: XCTestCase {
+10 |     private var window: NSWindow?
+   |                 `- note: property declared here
+11 |     private var file: URL?
+12 | 
+13 |     override func tearDown() {
+14 |         window?.close()
+   |         `- warning: main actor-isolated property 'window' can not be referenced from a nonisolated context
+15 |         window = nil
+16 |         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:15:9: warning: main actor-isolated property 'window' can not be mutated from a nonisolated context
+ 8 | @MainActor
+ 9 | final class FindPanelLongRegexTests: XCTestCase {
+10 |     private var window: NSWindow?
+   |                 `- note: mutation of this property is only permitted within the actor
+11 |     private var file: URL?
+12 | 
+13 |     override func tearDown() {
+14 |         window?.close()
+15 |         window = nil
+   |         `- warning: main actor-isolated property 'window' can not be mutated from a nonisolated context
+16 |         if let file { try? FileManager.default.removeItem(at: file) }
+17 |         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:16:16: warning: main actor-isolated property 'file' can not be referenced from a nonisolated context
+ 9 | final class FindPanelLongRegexTests: XCTestCase {
+10 |     private var window: NSWindow?
+11 |     private var file: URL?
+   |                 `- note: property declared here
+12 | 
+13 |     override func tearDown() {
+14 |         window?.close()
+15 |         window = nil
+16 |         if let file { try? FileManager.default.removeItem(at: file) }
+   |                `- warning: main actor-isolated property 'file' can not be referenced from a nonisolated context
+17 |         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+18 |     }
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[758 / 763] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:195:22: warning: call to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+    |                      `- warning: call to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+197 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:293:1: note: calls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous
+ 291 | - (NSRect)contentRectForFrameRect:(NSRect)frameRect;
+ 292 | 
+ 293 | - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag NS_DESIGNATED_INITIALIZER;
+     | |- note: calls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 294 | - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag screen:(nullable NSScreen *)screen;
+ 295 | - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE; // Use initWithContentRect:. This method will throw an exception for coders that support allowsKeyedCoding, and is only available for compatibility with non keyed coding.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:197:24: warning: call to main actor-isolated initializer 'init(frame:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+197 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+    |                        `- warning: call to main actor-isolated initializer 'init(frame:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+198 |         textView.isEditable = true
+199 |         textView.isSelectable = true
+
+Penumbra.TextView.init:2:28: note: calls to initializer 'init(frame:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor override public init(frame: CGRect)}
+  |                            `- note: calls to initializer 'init(frame:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:198:18: warning: main actor-isolated property 'isEditable' can not be mutated from a nonisolated context
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+197 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+198 |         textView.isEditable = true
+    |                  `- warning: main actor-isolated property 'isEditable' can not be mutated from a nonisolated context
+199 |         textView.isSelectable = true
+200 |         window.contentView = textView
+
+Penumbra.TextView.isEditable:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var isEditable: Bool { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:199:18: warning: main actor-isolated property 'isSelectable' can not be mutated from a nonisolated context
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+197 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+198 |         textView.isEditable = true
+199 |         textView.isSelectable = true
+    |                  `- warning: main actor-isolated property 'isSelectable' can not be mutated from a nonisolated context
+200 |         window.contentView = textView
+201 |         window.makeKeyAndOrderFront(nil)
+
+Penumbra.TextView.isSelectable:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var isSelectable: Bool { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:200:16: warning: main actor-isolated property 'contentView' can not be mutated from a nonisolated context
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+    :
+198 |         textView.isEditable = true
+199 |         textView.isSelectable = true
+200 |         window.contentView = textView
+    |                `- warning: main actor-isolated property 'contentView' can not be mutated from a nonisolated context
+201 |         window.makeKeyAndOrderFront(nil)
+202 |         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:337:47: note: mutation of this property is only permitted within the actor
+ 335 | - (void)setTitleWithRepresentedFilename:(NSString *)filename;
+ 336 | @property (getter=isExcludedFromWindowsMenu) BOOL excludedFromWindowsMenu;
+ 337 | @property (nullable, strong) __kindof NSView *contentView;
+     |                                               `- note: mutation of this property is only permitted within the actor
+ 338 | @property (nullable, weak) id<NSWindowDelegate> delegate;
+ 339 | @property (readonly) NSInteger windowNumber;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:201:16: warning: call to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context [#ActorIsolatedCall]
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+    :
+199 |         textView.isSelectable = true
+200 |         window.contentView = textView
+201 |         window.makeKeyAndOrderFront(nil)
+    |                `- warning: call to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context [#ActorIsolatedCall]
+202 |         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+203 |         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:422:1: note: calls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous
+ 420 | 
+ 421 | - (void)center;
+ 422 | - (void)makeKeyAndOrderFront:(nullable id)sender;
+     | |- note: calls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 423 | - (void)orderFront:(nullable id)sender;
+ 424 | - (void)orderBack:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:203:18: warning: call to main actor-isolated instance method 'setState(_:addUndoAction:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+    :
+201 |         window.makeKeyAndOrderFront(nil)
+202 |         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+203 |         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+    |                  `- warning: call to main actor-isolated instance method 'setState(_:addUndoAction:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+204 |         textView.layoutIfNeeded()
+205 |         XCTAssertTrue(textView.focusTextInput())
+
+Penumbra.TextView.setState:2:24: note: calls to instance method 'setState(_:addUndoAction:)' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func setState(_ state: Penumbra.TextViewState, addUndoAction: Bool = false)}
+  |                        `- note: calls to instance method 'setState(_:addUndoAction:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:204:18: warning: call to main actor-isolated instance method 'layoutIfNeeded()' in a synchronous nonisolated context [#ActorIsolatedCall]
+192 | /// both strings). Checked through the syntax tree and through the line scan used without one.
+193 | final class BlockCommentStringLiteralTests: XCTestCase {
+194 |     private func makeTextView(_ text: String) -> TextView {
+    |                  `- note: add '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+    :
+202 |         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+203 |         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+204 |         textView.layoutIfNeeded()
+    |                  `- warning: call to main actor-isolated instance method 'layoutIfNeeded()' in a synchronous nonisolated context [#ActorIsolatedCall]
+205 |         XCTAssertTrue(textView.focusTextInput())
+206 |         return textView
+
+Penumbra.EditorView.layoutIfNeeded:2:22: note: calls to instance method 'layoutIfNeeded()' from outside of its actor context are implicitly asynchronous
+1 | class EditorView {
+2 | @MainActor open func layoutIfNeeded()}
+  |                      `- note: calls to instance method 'layoutIfNeeded()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:205:32: warning: call to main actor-isolated instance method 'focusTextInput()' in a synchronous nonisolated context [#ActorIsolatedCall]
+203 |         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+204 |         textView.layoutIfNeeded()
+205 |         XCTAssertTrue(textView.focusTextInput())
+    |                                `- warning: call to main actor-isolated instance method 'focusTextInput()' in a synchronous nonisolated context [#ActorIsolatedCall]
+206 |         return textView
+207 |     }
+
+Penumbra.TextView.focusTextInput:3:26: note: calls to instance method 'focusTextInput()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @discardableResult
+3 |   @MainActor public func focusTextInput() -> Bool}
+  |                          `- note: calls to instance method 'focusTextInput()' from outside of its actor context are implicitly asynchronous
+4 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:216:38: warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+214 |             context: { location in
+215 |                 let lineStart = ns.lineRange(for: NSRange(location: location, length: 0)).location
+216 |                 return TextInputView.lexicalDelimiterContext(
+    |                                      `- warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+217 |                     lineBefore: ns.substring(with: NSRange(location: lineStart, length: location - lineStart))
+218 |                 )
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:235:18: warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+231 |     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+232 | 
+233 |     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    |          `- note: add '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'
+234 |         let textView = makeTextView(auditText)
+235 |         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    |                  `- warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+236 | 
+237 |         textView.toggleBlockComment()
+
+Penumbra.TextView.selectedRange:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var selectedRange: NSRange { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:237:18: warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+231 |     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+232 | 
+233 |     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    |          `- note: add '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'
+234 |         let textView = makeTextView(auditText)
+235 |         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+236 | 
+237 |         textView.toggleBlockComment()
+    |                  `- warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+238 | 
+239 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+
+Penumbra.TextView.toggleBlockComment:2:24: note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func toggleBlockComment()}
+  |                        `- note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:239:33: warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+237 |         textView.toggleBlockComment()
+238 | 
+239 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+    |                                 `- warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+240 |         textView.undoManager?.undo()
+241 |         XCTAssertEqual(textView.text, auditText)
+
+Penumbra.TextView.text:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var text: String { get set }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:240:31: warning: call to main actor-isolated instance method 'undo()' in a synchronous nonisolated context [#ActorIsolatedCall]
+231 |     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+232 | 
+233 |     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    |          `- note: add '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'
+234 |         let textView = makeTextView(auditText)
+235 |         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    :
+238 | 
+239 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+240 |         textView.undoManager?.undo()
+    |                               `- warning: call to main actor-isolated instance method 'undo()' in a synchronous nonisolated context [#ActorIsolatedCall]
+241 |         XCTAssertEqual(textView.text, auditText)
+242 |         textView.undoManager?.redo()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSUndoManager.h:96:1: note: calls to instance method 'undo()' from outside of its actor context are implicitly asynchronous
+ 94 | /// This method also invokes ``endUndoGrouping`` if the nesting level is 1. Raises an ``NSInternalInconsistencyException`` if more than one undo group is open (that is, if the last group isn’t at the top level).
+ 95 | /// This method posts an ``NSUndoManagerCheckpointNotification``.
+ 96 | - (void)undo;
+    | `- note: calls to instance method 'undo()' from outside of its actor context are implicitly asynchronous
+ 97 | 
+ 98 | /// Performs the operations in the last group on the redo stack, if there are any, recording them on the undo stack as a single group.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:240:18: warning: main actor-isolated property 'undoManager' can not be referenced from a nonisolated context
+231 |     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+232 | 
+233 |     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    |          `- note: add '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'
+234 |         let textView = makeTextView(auditText)
+235 |         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    :
+238 | 
+239 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+240 |         textView.undoManager?.undo()
+    |                  `- warning: main actor-isolated property 'undoManager' can not be referenced from a nonisolated context
+241 |         XCTAssertEqual(textView.text, auditText)
+242 |         textView.undoManager?.redo()
+
+Penumbra.TextView.undoManager:2:32: note: property declared here
+1 | class TextView {
+2 | @MainActor override public var undoManager: UndoManager? { get }}
+  |                                `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:241:33: warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+239 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+240 |         textView.undoManager?.undo()
+241 |         XCTAssertEqual(textView.text, auditText)
+    |                                 `- warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+242 |         textView.undoManager?.redo()
+243 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+
+Penumbra.TextView.text:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var text: String { get set }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:242:31: warning: call to main actor-isolated instance method 'redo()' in a synchronous nonisolated context [#ActorIsolatedCall]
+231 |     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+232 | 
+233 |     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    |          `- note: add '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'
+234 |         let textView = makeTextView(auditText)
+235 |         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    :
+240 |         textView.undoManager?.undo()
+241 |         XCTAssertEqual(textView.text, auditText)
+242 |         textView.undoManager?.redo()
+    |                               `- warning: call to main actor-isolated instance method 'redo()' in a synchronous nonisolated context [#ActorIsolatedCall]
+243 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+244 |     }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSUndoManager.h:102:1: note: calls to instance method 'redo()' from outside of its actor context are implicitly asynchronous
+100 | /// Raises an ``NSInternalInconsistencyException`` if the method is invoked during an undo operation.
+101 | /// This method posts an ``NSUndoManagerCheckpointNotification`` and ``NSUndoManagerWillRedoChangeNotification`` before it performs the redo operation, and it posts the ``NSUndoManagerDidRedoChangeNotification`` after it performs the redo operation.
+102 | - (void)redo;
+    | `- note: calls to instance method 'redo()' from outside of its actor context are implicitly asynchronous
+103 | 
+104 | /// Performs the undo operations in the last undo group (whether top-level or nested), recording the operations on the redo stack as a single group.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:242:18: warning: main actor-isolated property 'undoManager' can not be referenced from a nonisolated context
+231 |     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+232 | 
+233 |     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    |          `- note: add '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'
+234 |         let textView = makeTextView(auditText)
+235 |         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    :
+240 |         textView.undoManager?.undo()
+241 |         XCTAssertEqual(textView.text, auditText)
+242 |         textView.undoManager?.redo()
+    |                  `- warning: main actor-isolated property 'undoManager' can not be referenced from a nonisolated context
+243 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+244 |     }
+
+Penumbra.TextView.undoManager:2:32: note: property declared here
+1 | class TextView {
+2 | @MainActor override public var undoManager: UndoManager? { get }}
+  |                                `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:243:33: warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+241 |         XCTAssertEqual(textView.text, auditText)
+242 |         textView.undoManager?.redo()
+243 |         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+    |                                 `- warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+244 |     }
+245 | 
+
+Penumbra.TextView.text:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var text: String { get set }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:255:18: warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+249 |     }
+250 | 
+251 |     func testARealCommentNextToStringDelimitersStillUnwraps() {
+    |          `- note: add '@MainActor' to make instance method 'testARealCommentNextToStringDelimitersStillUnwraps()' part of global actor 'MainActor'
+252 |         let text = "a = \"*/\"; /* body */ b = '/*';"
+253 |         let caret = NSRange(location: (text as NSString).range(of: "body").location + 1, length: 0)
+254 |         let textView = makeTextView(text)
+255 |         textView.selectedRange = caret
+    |                  `- warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+256 |         textView.toggleBlockComment()
+257 |         XCTAssertEqual(textView.text, "a = \"*/\"; body b = '/*';")
+
+Penumbra.TextView.selectedRange:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var selectedRange: NSRange { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:256:18: warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+249 |     }
+250 | 
+251 |     func testARealCommentNextToStringDelimitersStillUnwraps() {
+    |          `- note: add '@MainActor' to make instance method 'testARealCommentNextToStringDelimitersStillUnwraps()' part of global actor 'MainActor'
+252 |         let text = "a = \"*/\"; /* body */ b = '/*';"
+253 |         let caret = NSRange(location: (text as NSString).range(of: "body").location + 1, length: 0)
+254 |         let textView = makeTextView(text)
+255 |         textView.selectedRange = caret
+256 |         textView.toggleBlockComment()
+    |                  `- warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+257 |         XCTAssertEqual(textView.text, "a = \"*/\"; body b = '/*';")
+258 |         XCTAssertEqual(lexicalToggle(text, [caret]), "a = \"*/\"; body b = '/*';")
+
+Penumbra.TextView.toggleBlockComment:2:24: note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func toggleBlockComment()}
+  |                        `- note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:257:33: warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+255 |         textView.selectedRange = caret
+256 |         textView.toggleBlockComment()
+257 |         XCTAssertEqual(textView.text, "a = \"*/\"; body b = '/*';")
+    |                                 `- warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+258 |         XCTAssertEqual(lexicalToggle(text, [caret]), "a = \"*/\"; body b = '/*';")
+259 |     }
+
+Penumbra.TextView.text:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var text: String { get set }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:267:18: warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+259 |     }
+260 | 
+261 |     func testACloseInsideAStringInsideTheCommentRangeIsNotTheClose() {
+    |          `- note: add '@MainActor' to make instance method 'testACloseInsideAStringInsideTheCommentRangeIsNotTheClose()' part of global actor 'MainActor'
+262 |         // The `*/` in the string after the comment must not be taken for the comment's end when the
+263 |         // comment's own close is farther: here the comment closes on the next line.
+    :
+265 |         let caret = NSRange(location: 3, length: 0)
+266 |         let textView = makeTextView(text)
+267 |         textView.selectedRange = caret
+    |                  `- warning: main actor-isolated property 'selectedRange' can not be mutated from a nonisolated context
+268 |         textView.toggleBlockComment()
+269 |         XCTAssertEqual(textView.text, "start\nstill s = \"*/\";")
+
+Penumbra.TextView.selectedRange:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var selectedRange: NSRange { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:268:18: warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+259 |     }
+260 | 
+261 |     func testACloseInsideAStringInsideTheCommentRangeIsNotTheClose() {
+    |          `- note: add '@MainActor' to make instance method 'testACloseInsideAStringInsideTheCommentRangeIsNotTheClose()' part of global actor 'MainActor'
+262 |         // The `*/` in the string after the comment must not be taken for the comment's end when the
+263 |         // comment's own close is farther: here the comment closes on the next line.
+    :
+266 |         let textView = makeTextView(text)
+267 |         textView.selectedRange = caret
+268 |         textView.toggleBlockComment()
+    |                  `- warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+269 |         XCTAssertEqual(textView.text, "start\nstill s = \"*/\";")
+270 |     }
+
+Penumbra.TextView.toggleBlockComment:2:24: note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func toggleBlockComment()}
+  |                        `- note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:269:33: warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+267 |         textView.selectedRange = caret
+268 |         textView.toggleBlockComment()
+269 |         XCTAssertEqual(textView.text, "start\nstill s = \"*/\";")
+    |                                 `- warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+270 |     }
+271 | 
+
+Penumbra.TextView.text:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var text: String { get set }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:273:38: warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+271 | 
+272 |     func testTemplateLiteralsAndEscapedQuotesAreLiterals() {
+273 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = `a "), .literal)
+    |                                      `- warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+274 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+275 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:274:38: warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+272 |     func testTemplateLiteralsAndEscapedQuotesAreLiterals() {
+273 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = `a "), .literal)
+274 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+    |                                      `- warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+275 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+276 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:275:38: warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+273 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = `a "), .literal)
+274 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+275 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+    |                                      `- warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+276 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+277 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:276:38: warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+274 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+275 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+276 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+    |                                      `- warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+277 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+278 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:277:38: warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+275 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+276 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+277 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+    |                                      `- warning: call to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+278 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+279 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:278:38: warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+276 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+277 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+278 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+    |                                      `- warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+279 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+280 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+
+Penumbra.TextInputView.delimiterContext:2:33: note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:279:38: warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+277 |         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+278 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+279 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+    |                                      `- warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+280 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+281 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "identifier"), .code)
+
+Penumbra.TextInputView.delimiterContext:2:33: note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:280:38: warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+278 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+279 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+280 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+    |                                      `- warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+281 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "identifier"), .code)
+282 |     }
+
+Penumbra.TextInputView.delimiterContext:2:33: note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:281:38: warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+279 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+280 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+281 |         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "identifier"), .code)
+    |                                      `- warning: call to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context [#ActorIsolatedCall]
+282 |     }
+283 | 
+
+Penumbra.TextInputView.delimiterContext:2:33: note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+1 | class TextInputView {
+2 | @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  |                                 `- note: calls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:288:18: warning: main actor-isolated property 'selectedRanges' can not be mutated from a nonisolated context
+282 |     }
+283 | 
+284 |     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    |          `- note: add '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'
+285 |         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+286 |         let textView = makeTextView(text)
+287 |         let ns = text as NSString
+288 |         textView.selectedRanges = [
+    |                  `- warning: main actor-isolated property 'selectedRanges' can not be mutated from a nonisolated context
+289 |             NSRange(location: ns.range(of: "s =").location, length: 0),
+290 |             NSRange(location: ns.range(of: " c ").location + 1, length: 0),
+
+Penumbra.TextView.selectedRanges:2:23: note: mutation of this property is only permitted within the actor
+1 | class TextView {
+2 | @MainActor public var selectedRanges: [NSRange] { get set }}
+  |                       `- note: mutation of this property is only permitted within the actor
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:292:18: warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+282 |     }
+283 | 
+284 |     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    |          `- note: add '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'
+285 |         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+286 |         let textView = makeTextView(text)
+    :
+290 |             NSRange(location: ns.range(of: " c ").location + 1, length: 0),
+291 |         ]
+292 |         textView.toggleBlockComment()
+    |                  `- warning: call to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context [#ActorIsolatedCall]
+293 |         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+294 |         textView.undoManager?.undo()
+
+Penumbra.TextView.toggleBlockComment:2:24: note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+1 | class TextView {
+2 | @MainActor public func toggleBlockComment()}
+  |                        `- note: calls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:293:33: warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+291 |         ]
+292 |         textView.toggleBlockComment()
+293 |         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+    |                                 `- warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+294 |         textView.undoManager?.undo()
+295 |         XCTAssertEqual(textView.text, text)
+
+Penumbra.TextView.text:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var text: String { get set }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:294:31: warning: call to main actor-isolated instance method 'undo()' in a synchronous nonisolated context [#ActorIsolatedCall]
+282 |     }
+283 | 
+284 |     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    |          `- note: add '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'
+285 |         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+286 |         let textView = makeTextView(text)
+    :
+292 |         textView.toggleBlockComment()
+293 |         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+294 |         textView.undoManager?.undo()
+    |                               `- warning: call to main actor-isolated instance method 'undo()' in a synchronous nonisolated context [#ActorIsolatedCall]
+295 |         XCTAssertEqual(textView.text, text)
+296 |     }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSUndoManager.h:96:1: note: calls to instance method 'undo()' from outside of its actor context are implicitly asynchronous
+ 94 | /// This method also invokes ``endUndoGrouping`` if the nesting level is 1. Raises an ``NSInternalInconsistencyException`` if more than one undo group is open (that is, if the last group isn’t at the top level).
+ 95 | /// This method posts an ``NSUndoManagerCheckpointNotification``.
+ 96 | - (void)undo;
+    | `- note: calls to instance method 'undo()' from outside of its actor context are implicitly asynchronous
+ 97 | 
+ 98 | /// Performs the operations in the last group on the redo stack, if there are any, recording them on the undo stack as a single group.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:294:18: warning: main actor-isolated property 'undoManager' can not be referenced from a nonisolated context
+282 |     }
+283 | 
+284 |     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    |          `- note: add '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'
+285 |         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+286 |         let textView = makeTextView(text)
+    :
+292 |         textView.toggleBlockComment()
+293 |         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+294 |         textView.undoManager?.undo()
+    |                  `- warning: main actor-isolated property 'undoManager' can not be referenced from a nonisolated context
+295 |         XCTAssertEqual(textView.text, text)
+296 |     }
+
+Penumbra.TextView.undoManager:2:32: note: property declared here
+1 | class TextView {
+2 | @MainActor override public var undoManager: UndoManager? { get }}
+  |                                `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:295:33: warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+293 |         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+294 |         textView.undoManager?.undo()
+295 |         XCTAssertEqual(textView.text, text)
+    |                                 `- warning: main actor-isolated property 'text' can not be referenced from a nonisolated autoclosure
+296 |     }
+297 | 
+
+Penumbra.TextView.text:2:23: note: property declared here
+1 | class TextView {
+2 | @MainActor public var text: String { get set }}
+  |                       `- note: property declared here
+3 | 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:197:24: warning: non-Sendable 'TextView'-typed result can not be returned from main actor-isolated initializer 'init(frame:)' to nonisolated context [#RegionIsolation]
+195 |         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+196 |                               styleMask: [.titled], backing: .buffered, defer: false)
+197 |         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+    |                        `- warning: non-Sendable 'TextView'-typed result can not be returned from main actor-isolated initializer 'init(frame:)' to nonisolated context [#RegionIsolation]
+198 |         textView.isEditable = true
+199 |         textView.isSelectable = true
+
+Penumbra.TextView:1:23: note: class 'TextView' does not conform to the 'Sendable' protocol
+  1 | @MainActor open class TextView : Penumbra.EditorScrollView {
+    |                       `- note: class 'TextView' does not conform to the 'Sendable' protocol
+  2 |     @MainActor weak public var editorDelegate: (any Penumbra.TextViewDelegate)?
+  3 |     @MainActor public var keyDownHandler: ((NSEvent) -> Bool)?
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[#RegionIsolation]: <https://docs.swift.org/compiler/documentation/diagnostics/region-isolation>
+[759 / 763] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/EditorAccessibilityTests.swift:14:17: warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 12 | 
+ 13 |     override func tearDown() {
+ 14 |         window?.close()
+    |                 `- warning: call to main actor-isolated instance method 'close()' in a synchronous nonisolated context [#ActorIsolatedCall]
+ 15 |         window = nil
+ 16 |     }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:392:1: note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+ 390 | 
+ 391 | @property (readonly) NSEventModifierFlags resizeFlags;
+ 392 | - (void)close;
+     | |- note: calls to instance method 'close()' from outside of its actor context are implicitly asynchronous
+     | `- note: main actor isolation inferred from inheritance from class 'NSResponder'
+ 393 | @property (getter=isReleasedWhenClosed) BOOL releasedWhenClosed;
+ 394 | - (void)miniaturize:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/EditorAccessibilityTests.swift:14:9: warning: main actor-isolated property 'window' can not be referenced from a nonisolated context
+  9 | @MainActor
+ 10 | final class EditorAccessibilityTests: XCTestCase {
+ 11 |     private var window: NSWindow!
+    |                 `- note: property declared here
+ 12 | 
+ 13 |     override func tearDown() {
+ 14 |         window?.close()
+    |         `- warning: main actor-isolated property 'window' can not be referenced from a nonisolated context
+ 15 |         window = nil
+ 16 |     }
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/EditorAccessibilityTests.swift:15:9: warning: main actor-isolated property 'window' can not be mutated from a nonisolated context
+  9 | @MainActor
+ 10 | final class EditorAccessibilityTests: XCTestCase {
+ 11 |     private var window: NSWindow!
+    |                 `- note: mutation of this property is only permitted within the actor
+ 12 | 
+ 13 |     override func tearDown() {
+ 14 |         window?.close()
+ 15 |         window = nil
+    |         `- warning: main actor-isolated property 'window' can not be mutated from a nonisolated context
+ 16 |     }
+ 17 | 
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[761 / 766] PenumbraTests-product
+[763 / 766] PenumbraTests-product
+[766 / 767] PerfHarness-product
+Build complete! (60.02 sec)
+swift build --build-tests 2>&1  340.25s user 35.89s system 581% cpu 1:04.72 total
+EXIT 0

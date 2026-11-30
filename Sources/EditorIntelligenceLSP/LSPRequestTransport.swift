@@ -2,10 +2,12 @@ import Foundation
 import JSONRPC
 import LanguageServerProtocol
 
-/// Extends the shared framed connection for the inlay requests the pinned protocol dependency
-/// cannot cancel and the parameterless refresh request it cannot decode.
-actor LSPInlayTransport {
-    private static let requestPrefix = "umbra-inlay:"
+/// Extends the shared framed connection for the requests the pinned protocol dependency cannot
+/// cancel (its request continuation ignores task cancellation, so a superseded completion kept
+/// running on the server) and the parameterless inlay refresh request it cannot decode.
+/// Cancelling the calling task sends `$/cancelRequest` and stops waiting.
+actor LSPRequestTransport {
+    private static let requestPrefix = "umbra-request:"
     private static let prefixBytes = Data(requestPrefix.utf8)
     private static let refreshBytes = Data("inlayHint".utf8)
     private static let capabilitiesBytes = Data("\"capabilities\"".utf8)
@@ -68,6 +70,12 @@ actor LSPInlayTransport {
         if let continuation = pending.removeValue(forKey: id) {
             if let result = message["result"], let encoded = try? JSONEncoder().encode(result) {
                 continuation.resume(returning: encoded)
+            } else if case .hash(let error) = message["error"] {
+                var code = 0
+                if case .number(let number) = error["code"] { code = Int(number) }
+                var text = ""
+                if case .string(let string) = error["message"] { text = string }
+                continuation.resume(throwing: LSPServerError(code: code, message: text))
             } else {
                 continuation.resume(throwing: Failure.invalidResponse)
             }
@@ -75,16 +83,20 @@ actor LSPInlayTransport {
         return true
     }
 
-    func request<Params: Encodable & Sendable>(_ method: String, params: Params) async throws -> Data {
+    /// The JSON of the response's `result`. A request still unanswered after `timeout` is
+    /// cancelled on the server and throws.
+    func request<Params: Encodable & Sendable>(
+        _ method: String, params: Params, timeout: Duration = .seconds(5)
+    ) async throws -> Data {
         try Task.checkCancellation()
         guard !isClosed else { throw Failure.closed }
-        guard pending.count < 32 else { throw Failure.tooManyRequests }
+        guard pending.count < 64 else { throw Failure.tooManyRequests }
         let id = Self.requestPrefix + UUID().uuidString
         let message = JSONRPCRequest(id: .stringId(id), method: method, params: params)
         let data = try JSONEncoder().encode(message)
         let timeout = Task {
             do {
-                try await Task.sleep(for: .seconds(5))
+                try await Task.sleep(for: timeout)
                 await cancel(id, reason: Failure.timedOut)
             } catch {}
         }
@@ -127,4 +139,12 @@ actor LSPInlayTransport {
     private enum Failure: Error {
         case invalidResponse, tooManyRequests, timedOut, closed
     }
+}
+
+/// The `error` a server answered a request with, such as -32800 (cancelled) or -32801 (content modified).
+public struct LSPServerError: Error, Sendable, Equatable, CustomStringConvertible {
+    public let code: Int
+    public let message: String
+
+    public var description: String { "Language server error \(code): \(message)" }
 }

@@ -13,8 +13,18 @@ public enum DocumentWriteError: Error, Equatable {
     case noDestination
     /// A file-backed document had no live buffer to write.
     case bufferUnavailable
-    /// A POSIX I/O step failed. The destination is unchanged if `rename` did not run.
+    /// A POSIX I/O step failed for a reason none of the cases below names. The destination is
+    /// unchanged if `rename` did not run.
     case ioFailure
+    /// The destination file is not writable and ``DocumentWriteOptions/overwritesReadOnlyFile``
+    /// was false. Nothing was written.
+    case readOnlyFile
+    /// The folder, or the file's flags, do not allow the write (`EACCES`, `EPERM`).
+    case permissionDenied
+    /// The volume is mounted read-only (`EROFS`).
+    case readOnlyVolume
+    /// The volume or the user's quota is full (`ENOSPC`, `EDQUOT`). The destination is unchanged.
+    case diskFull
 }
 
 public struct DocumentWriteOptions: Sendable, Equatable {
@@ -23,16 +33,25 @@ public struct DocumentWriteOptions: Sendable, Equatable {
     public var byteOrderMark: Bool = false
     /// Reserved; v1 always writes atomically.
     public var atomic: Bool = true
+    /// Replaces a destination the user may not write (for example mode `0444`). When false the
+    /// write throws ``DocumentWriteError/readOnlyFile`` instead, since the atomic rename would
+    /// otherwise succeed whenever the folder is writable.
+    public var overwritesReadOnlyFile: Bool = false
 
-    public init(encoding: String.Encoding = .utf8, byteOrderMark: Bool = false, atomic: Bool = true) {
+    public init(encoding: String.Encoding = .utf8, byteOrderMark: Bool = false, atomic: Bool = true, overwritesReadOnlyFile: Bool = false) {
         self.encoding = encoding
         self.byteOrderMark = byteOrderMark
         self.atomic = atomic
+        self.overwritesReadOnlyFile = overwritesReadOnlyFile
     }
 
-    public init(_ encoding: TextFileEncoding, atomic: Bool = true) {
-        self.init(encoding: encoding.encoding, byteOrderMark: encoding.byteOrderMark, atomic: atomic)
+    public init(_ encoding: TextFileEncoding, atomic: Bool = true, overwritesReadOnlyFile: Bool = false) {
+        self.init(encoding: encoding.encoding, byteOrderMark: encoding.byteOrderMark, atomic: atomic, overwritesReadOnlyFile: overwritesReadOnlyFile)
     }
+
+    /// True when the encoding fields are the defaults, which a document save reads as "the
+    /// encoding the file was opened in".
+    var hasDefaultEncoding: Bool { encoding == .utf8 && !byteOrderMark }
 
     /// True when the file's bytes are exactly the buffer's UTF-8, so offsets in the file equal
     /// offsets in the buffer and the buffer can be re-based on the written file.
@@ -81,8 +100,32 @@ enum DocumentWriter {
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) throws -> DocumentWriteFooter {
         try PenumbraSignposts.interval("DocumentWriter.write") {
-            try writeUTF8(source, to: url, options: options, progress: progress)
+            try writeUTF8(source, to: resolvingSymbolicLink(url), options: options, progress: progress)
         }
+    }
+
+    /// The file a save through `url` must replace. `rename` over a symbolic link replaces the
+    /// link itself, so a link is followed to its target (one that does not exist yet is created).
+    static func resolvingSymbolicLink(_ url: URL) -> URL {
+        var status = stat()
+        let isLink = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return false }
+            return lstat(path, &status) == 0 && (status.st_mode & S_IFMT) == S_IFLNK
+        }
+        guard isLink else {
+            return url
+        }
+        if let resolved = realpath(url.path, nil) {
+            defer { free(resolved) }
+            return URL(fileURLWithPath: String(cString: resolved))
+        }
+        guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) else {
+            return url
+        }
+        if target.hasPrefix("/") {
+            return URL(fileURLWithPath: target)
+        }
+        return url.deletingLastPathComponent().appendingPathComponent(target).standardizedFileURL
     }
 
     private static func writeUTF8(
@@ -95,6 +138,9 @@ enum DocumentWriter {
         // file is touched.
         let transcoded = options.encoding == .utf8 ? nil : try transcode(source, options: options)
         try checkInterrupted(written: 0)
+        if !options.overwritesReadOnlyFile {
+            try checkWritable(url)
+        }
 
         let directory = url.deletingLastPathComponent()
         let created = try createTemp(inDirectory: directory, destName: url.lastPathComponent)
@@ -132,26 +178,29 @@ enum DocumentWriter {
 
         try applyMetadata(to: fd, tempPath: tempPath, destination: url)
         if fsync(fd) != 0 {
-            throw DocumentWriteError.ioFailure
+            throw failure(errno)
         }
         if close(fd) != 0 {
             fd = -1
-            throw DocumentWriteError.ioFailure
+            throw failure(errno)
         }
         fd = -1
 
         try checkInterrupted(written: written)
 
+        var renameError: Int32 = 0
         let renamed = url.withUnsafeFileSystemRepresentation { dest -> Bool in
             guard let dest else {
                 return false
             }
             return tempPath.withCString { src in
-                rename(src, dest) == 0
+                let succeeded = rename(src, dest) == 0
+                if !succeeded { renameError = errno }
+                return succeeded
             }
         }
         guard renamed else {
-            throw DocumentWriteError.ioFailure
+            throw failure(renameError)
         }
         committed = true
         fsyncDirectory(directory)
@@ -275,7 +324,7 @@ enum DocumentWriter {
                 if errno == EINTR {
                     continue
                 }
-                throw DocumentWriteError.ioFailure
+                throw failure(errno)
             }
             if n == 0 {
                 throw DocumentWriteError.ioFailure
@@ -311,10 +360,37 @@ enum DocumentWriter {
                 return (path, fd)
             }
             if errno != EEXIST {
-                throw DocumentWriteError.ioFailure
+                throw failure(errno)
             }
         }
         throw DocumentWriteError.ioFailure
+    }
+
+    private static func failure(_ code: Int32) -> DocumentWriteError {
+        switch code {
+        case EACCES, EPERM: .permissionDenied
+        case EROFS: .readOnlyVolume
+        case ENOSPC, EDQUOT: .diskFull
+        default: .ioFailure
+        }
+    }
+
+    /// Throws ``DocumentWriteError/readOnlyFile`` for an existing destination the user may not
+    /// write. A missing file is fine: the save creates it.
+    private static func checkWritable(_ url: URL) throws {
+        var code: Int32 = 0
+        let writable = url.withUnsafeFileSystemRepresentation { path -> Bool in
+            guard let path else { return true }
+            if access(path, W_OK) == 0 { return true }
+            code = errno
+            return false
+        }
+        guard !writable else { return }
+        switch code {
+        case ENOENT: return
+        case EACCES, EPERM: throw DocumentWriteError.readOnlyFile
+        default: throw failure(code)
+        }
     }
 
     private static func applyMetadata(to fd: Int32, tempPath: String, destination url: URL) throws {
@@ -695,6 +771,10 @@ extension DocumentWriteError: LocalizedError {
         case .noDestination: "There is no file to save to."
         case .bufferUnavailable: "The document's text is not available."
         case .ioFailure: "The file could not be written."
+        case .readOnlyFile: "The file is read-only."
+        case .permissionDenied: "You don't have permission to write the file there."
+        case .readOnlyVolume: "The disk is read-only."
+        case .diskFull: "There isn't enough free space on the disk to save the file."
         }
     }
 }

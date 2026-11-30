@@ -62,7 +62,7 @@ final class InlayHintController {
                 // Line and column come from the line index, not from scanning the text.
                 @MainActor
                 func position(_ offset: Int) -> TextPosition {
-                    let location = textView.textLocation(at: offset)
+                    let location = textView.lspTextLocation(at: offset)
                     return TextPosition(line: location?.lineNumber ?? 0, column: location?.column ?? offset, utf16Offset: offset)
                 }
                 let offsetY = textView.contentOffset.y

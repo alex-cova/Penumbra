@@ -256,6 +256,7 @@ private extension TextViewState {
                 lineManager.rebuild()
                 lengthOfLongestLine = lineManager.initialLongestLine?.data.totalLength
             }
+            lineManager.prepareUnicodeLineBreaks()
             let lineEndingDetector = LineEndingDetector(lineManager: lineManager, stringView: stringView)
             detectedLineEndings = lineEndingDetector.detect()
             switch parsePolicy {

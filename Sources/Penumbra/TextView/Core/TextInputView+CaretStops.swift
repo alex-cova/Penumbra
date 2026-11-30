@@ -7,6 +7,8 @@ enum CaretStop {
     case word
     /// ⌘←/→, Home/End: the line boundary, Smart Home style (``LineBoundaryNavigator``).
     case line
+    /// ⌃A/⌃E: the start or end of the line's text, ignoring soft wraps and indentation.
+    case paragraph
     /// ⌘↑/↓: the start or end of the document.
     case document
 }
@@ -23,6 +25,11 @@ extension TextInputView {
             return wordStopLocation(from: location, forward: forward)
         case .line:
             return lineStopLocation(from: location, forward: forward)
+        case .paragraph:
+            let location = min(max(location, 0), stringView.length)
+            let row = lineManager.row(containingCharacterAt: location) ?? max(lineManager.lineCount - 1, 0)
+            let line = lineManager.lineInfo(atRow: row)
+            return forward ? line.location + line.length : line.location
         }
     }
 

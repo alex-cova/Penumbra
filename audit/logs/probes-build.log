@@ -1,0 +1,47 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 16 / 77]
+[Pre-planning 1 / 2177]
+[Planning 2098 / 2177]
+[Planning deferred tasks]
+[Constructing 2683 / 4596]
+[23 / 170]
+[43 / 55] AuditProbes-product
+[49 / 61] AuditProbes-product
+[54 / 61] AuditProbes-product
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:84:29: warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 82 |             commitFrame(window, textView)
+ 83 |             sync.append(milliseconds(since: start))
+ 84 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 85 |             commitFrame(window, textView)
+ 86 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:37:48: note: 'current' declared here
+ 35 | ///
+ 36 | /// If a run loop does not yet exist for the thread, one is created and returned.
+ 37 | @property (class, readonly, strong) NSRunLoop *currentRunLoop NS_SWIFT_UNAVAILABLE_FROM_ASYNC("currentRunLoop cannot be used from async contexts.");
+    |                                                `- note: 'current' declared here
+ 38 | /// Returns the run loop of the main thread.
+ 39 | @property (class, readonly, strong) NSRunLoop *mainRunLoop API_AVAILABLE(macos(10.5), ios(2.0), watchos(2.0), tvos(9.0));
+
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:84:29: warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 82 |             commitFrame(window, textView)
+ 83 |             sync.append(milliseconds(since: start))
+ 84 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 85 |             commitFrame(window, textView)
+ 86 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:138:1: note: 'run(mode:before:)' declared here
+136 | /// > Note:
+137 | /// > A timer is not considered an input source and may fire multiple times when waiting for this method to return. Manually removing all known input sources and timers from the run loop does not guarantee that the run loop will exit immediately.
+138 | - (BOOL)runMode:(NSRunLoopMode)mode beforeDate:(NSDate *)limitDate NS_SWIFT_UNAVAILABLE_FROM_ASYNC("run(_:before:) cannot be used from async contexts.");
+    | `- note: 'run(mode:before:)' declared here
+139 | 
+140 | #if TARGET_OS_OSX
+[56 / 61] AuditProbes-product
+[58 / 61] AuditProbes-product
+Build complete! (3.65 sec)
+swift build --build-tests 2>&1  7.28s user 1.70s system 156% cpu 5.751 total
+EXIT 0

@@ -314,8 +314,12 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         guard let dest = url ?? self.url else {
             throw DocumentWriteError.noDestination
         }
-        // Options left at their defaults write the file in the encoding it was opened in.
-        let options = options == DocumentWriteOptions() ? DocumentWriteOptions(encoding) : options
+        // Encoding options left at their defaults write the file in the encoding it was opened in.
+        var options = options
+        if options.hasDefaultEncoding {
+            options.encoding = encoding.encoding
+            options.byteOrderMark = encoding.byteOrderMark
+        }
         var result: DocumentWriteResult
         if let textView {
             let identity = textView.stringViewObjectIdentifier

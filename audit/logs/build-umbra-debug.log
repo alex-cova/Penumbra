@@ -1,0 +1,191 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 5 / 293]
+[Constructing description]
+[Pre-planning 1 / 6387]
+[Planning 1 / 6387]
+[Planning 1011 / 6387]
+[Planning 1957 / 6387]
+[Planning 2597 / 6387]
+[Planning 3499 / 6387]
+[Planning 4291 / 6387]
+[Planning 4993 / 6387]
+[Planning 5626 / 6387]
+[Planning deferred tasks]
+[Creating build graph]
+[Constructing 1 / 15053]
+[Constructing 924 / 15053]
+[Constructing 1607 / 15053]
+[Constructing 2943 / 15053]
+[Constructing 5552 / 15053]
+[Constructing 7890 / 15053]
+[Constructing 12147 / 15053]
+[Constructing 13896 / 15053]
+[Starting]
+[1 / 472]
+[1 / 1080] yyjson
+warning: missing creator for mutated node: ('/Users/alex/Developer/Penumbra/Umbra/.build/out/Products/Debug/mlx-swift_Cmlx.bundle/Contents/MacOS')
+[9 / 350] CNIOAtomics
+[9 / 347] Penumbra_PenumbraMarkdownLanguage
+[20 / 388] TreeSitterJavaQueries
+[21 / 388] TreeSitterHTTPQueries
+[21 / 388] TreeSitterSQLQueries
+[23 / 388] TreeSitterSwiftQueries
+[28 / 388] SwiftSyntax603
+[31 / 388] SwiftSyntax601
+[35 / 388] SubprocessKit
+[38 / 388] RealModule
+[39 / 388] Queue
+[43 / 388] RealModule
+[48 / 388] NIOConcurrencyHelpers
+[53 / 387] ProcessEnv
+[56 / 387] FernflowerKit
+[56 / 387] SwiftASN1
+[63 / 387] Instrumentation
+[67 / 387] InternalCollectionsUtilities
+[71 / 387] HexKit
+[74 / 387] ConcurrencyHelpers
+[74 / 387] EventSource
+[78 / 387] AgentKit
+[85 / 387] _NIOBase64
+[86 / 388] CoreMetrics
+[92 / 390] DatabaseCore
+[115 / 401] TreeSitterDiffQueries
+[140 / 415] Atomics
+[144 / 417] NIOConcurrencyHelpers
+[147 / 417] LocalModelStore
+[149 / 419] InternalCollectionsUtilities
+[152 / 428] _RopeModule
+[153 / 428] SpanPreview
+[154 / 428] OrderedCollections
+[155 / 428] HeapModule
+[157 / 428] Crypto
+[161 / 428] Algorithms
+[168 / 435] EditorIntelligence
+[173 / 437] Tracing
+[177 / 440] HashTreeCollections
+[178 / 440] HexKit
+[197 / 445] SQLIntelligence
+[204 / 452] DiagramKit
+[205 / 452] Jinja
+[209 / 453] SwiftParser
+[211 / 458] SwiftDiagnostics
+[213 / 458] SQLIntelligence
+[220 / 463] EditorIntelligence
+[222 / 465] PenumbraLuna
+[224 / 466] LanguageServerProtocol
+[228 / 470] UnixSignals
+[234 / 474] Numerics
+[238 / 474] SwiftDiagnostics
+[246 / 484] Numerics
+[249 / 484] HuggingFace
+[253 / 486] MLX
+[253 / 486] EditorIntelligence
+[263 / 488] TypeScriptIntelligence
+[268 / 496] SwiftOperators
+[268 / 496] AsyncAlgorithms
+[271 / 500] ServiceLifecycle
+[274 / 501] Collections
+[275 / 501] _CryptoExtras
+[281 / 502] SwiftParserDiagnostics
+[285 / 509] NIOCore
+[300 / 514] MLX
+[308 / 515] TreeSitterTOMLQueries
+[327 / 498] Tokenizers
+[328 / 498] MLXNN
+[328 / 498] EditorIntelligenceLSP
+/Users/alex/Developer/Penumbra/Sources/EditorIntelligenceLSP/LanguageServerClient.swift:294:38: warning: 'prepareTypeHeirarchy(params:)' is deprecated: renamed to 'prepareTypeHierarchy(_:)' [#DeprecatedDeclaration]
+ 292 |         await ensureSynced(document)
+ 293 |         let params = TypeHierarchyPrepareParams(textDocument: textDocument(for: document), position: lspPosition(from: position))
+ 294 |         let items = try await server.prepareTypeHeirarchy(params: params) ?? []
+     |                                      |- warning: 'prepareTypeHeirarchy(params:)' is deprecated: renamed to 'prepareTypeHierarchy(_:)' [#DeprecatedDeclaration]
+     |                                      `- note: use 'prepareTypeHierarchy(_:)' instead
+ 295 |         return items.compactMap(LSPHierarchySymbol.init(type:))
+ 296 |     }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[336 / 501] SQLKit
+[337 / 493] CoreMetrics
+[339 / 486]
+[340 / 486] umbra-conversation-mcp-product
+[342 / 475] Hub
+[343 / 464] EditorIntelligenceLSP
+[348 / 465] Tokenizers
+[350 / 466] Tokenizers
+[352 / 467] AsyncKit
+[354 / 468] SwiftIfConfig
+[361 / 470] MLXNN
+[366 / 473] MLXOptimizers
+[368 / 474] MLXOptimizers
+[373 / 477] NIO
+[378 / 485] AsyncKit
+[380 / 485] SQLKit
+[382 / 484] AsyncKit
+[382 / 483] SwiftLexicalLookup
+[385 / 485] NIOTLS
+[388 / 486] NIOFoundationCompat
+[391 / 487] SQLKit
+[391 / 486] DNSProtocol
+[393 / 484] NIOTransportServices
+[398 / 485] NIOSSL
+[404 / 495] NIOSSL
+[404 / 494] MLXLMCommon
+[408 / 494] SwiftIntelligence
+[410 / 492] DNSClient
+[410 / 491] SpringIntelligence
+[414 / 491] MLXLMCommon
+[417 / 492] Penumbra
+[423 / 503] Penumbra
+[424 / 503] Penumbra
+[424 / 503] PostgresNIO
+[429 / 503] PostgresNIO
+[432 / 507] MySQLKit
+[434 / 507] Penumbra
+[434 / 507] MySQLKit
+[443 / 507] _MongoKittenCrypto
+[446 / 510] Penumbra
+[446 / 510] PostgresNIO
+[447 / 508] MongoClient
+[448 / 509] Penumbra
+[453 / 513] MongoKittenCore
+[455 / 514] MongoKittenCore
+[460 / 518] MongoKitten
+[467 / 523] MLXLMCommon
+[467 / 523] MongoKitten
+[472 / 527] DatabaseKit
+[474 / 526] MLXLLM
+[476 / 526] Penumbra
+[483 / 536] MLXLLM
+[491 / 549] TreeSitterHTTPPenumbra
+[492 / 549] TreeSitterGoPenumbra
+[493 / 549] TreeSitterGitIgnorePenumbra
+[520 / 559] TreeSitterTOMLPenumbra
+[521 / 561] TreeSitterHTTPPenumbra
+[523 / 562] TreeSitterGoPenumbra
+[525 / 563] TreeSitterCPenumbra
+[536 / 570] AgentKitMLX
+[541 / 574] AgentKitMLX
+[546 / 562] PenumbraLanguages
+[554 / 562] UmbraAgentSupport-product
+[554 / 563] UmbraACP-product
+[560 / 565] UmbraACP-product
+[561 / 565] umbra-agent-product
+[563 / 567] UmbraACP-product
+[566 / 570] Umbra-product
+[577 / 581] Umbra-product
+/Users/alex/Developer/Penumbra/Umbra/Sources/Umbra/Recovery/IDERecoveryHarness.swift:268:28: warning: 'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+266 |                 return (value as? NSAccessibility.Role)?.rawValue ?? value
+267 |             }
+268 |             return element.accessibilityAttributeValue(name)
+    |                            `- warning: 'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+269 |         }
+270 |         func walk(_ element: Any, path: [String]) -> [String: Any]? {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[579 / 581] Umbra-product
+[579 / 583] Umbra-product
+[580 / 583] Umbra-product
+[581 / 583] Umbra-product
+Build complete! (85.17 sec)
+swift build --package-path Umbra 2>&1  205.52s user 44.17s system 248% cpu 1:40.32 total
+EXIT 0

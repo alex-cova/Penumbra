@@ -68,6 +68,6 @@ public enum TextEditApplicator {
 
     private static func position(for textPosition: TextPosition, in textView: TextView) -> Int {
         let location = TextLocation(lineNumber: textPosition.line, column: textPosition.column)
-        return textView.location(at: location) ?? textPosition.utf16Offset
+        return textView.location(atLSP: location) ?? textPosition.utf16Offset
     }
 }

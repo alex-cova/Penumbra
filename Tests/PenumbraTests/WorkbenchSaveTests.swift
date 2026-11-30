@@ -296,6 +296,18 @@ final class WorkbenchSaveTests: XCTestCase {
         return (textView, StringView(string: document.text))
     }
 
+    func testOverwriteOptionKeepsTheEncodingTheFileWasOpenedIn() async throws {
+        let url = try uniqueDest(named: "utf16.txt")
+        var bytes = Data([0xFF, 0xFE])
+        bytes.append("hi\n".data(using: .utf16LittleEndian)!)
+        try bytes.write(to: url)
+        XCTAssertEqual(chmod(url.path, 0o444), 0)
+        let document = try await WorkbenchDocument.load(contentsOf: url)
+        XCTAssertEqual(document.encoding.id, "utf16le")
+        _ = try await document.save(options: DocumentWriteOptions(overwritesReadOnlyFile: true))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
     private func writeTempFile(_ text: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try text.write(to: url, atomically: true, encoding: .utf8)

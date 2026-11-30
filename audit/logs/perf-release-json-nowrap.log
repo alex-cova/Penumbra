@@ -1,0 +1,9 @@
+PROBE perf.one_line_1mb.json.scroll.horizontalJump: n=40 p50=26.00ms p95=26.84ms max=34.36ms mean=26.25ms
+PROBE perf.one_line_1mb.json.config: wrap=false contentSize=(9988.0, 17584.0)
+PROBE perf.one_line_1mb.json.open: size=1.0MB load=7.9ms firstFrame=209.8ms fullParse=12.6ms treeReady=true
+PROBE perf.one_line_1mb.json.memory: before=6.3MB afterOpen=101.9MB afterParse=101.9MB afterTyping=167.7MB delta=95.6MB
+PROBE perf.one_line_1mb.json.typing.sync: n=120 p50=42.02ms p95=42.37ms max=42.62ms mean=41.96ms
+PROBE perf.one_line_1mb.json.typing.withRunLoopTurn: n=120 p50=42.06ms p95=42.41ms max=42.66ms mean=42.02ms
+PROBE perf.one_line_1mb.json.enter: n=30 p50=11.94ms p95=12.66ms max=39.00ms mean=12.86ms
+PROBE perf.one_line_1mb.json.scroll.smooth: n=240 p50=8.84ms p95=16.56ms max=322.07ms mean=11.21ms
+PROBE perf.one_line_1mb.json.scroll.jump: n=40 p50=12.22ms p95=45.98ms max=1200.88ms mean=49.16ms

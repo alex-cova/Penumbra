@@ -1,7 +1,8 @@
 import Foundation
 
 final class TimedUndoManager: UndoManager {
-    static let defaultMaxUndoGroups = 100
+    /// High enough for a long session; `defaultMaxUndoBytes` is what bounds memory.
+    static let defaultMaxUndoGroups = 10_000
     static let defaultMaxUndoBytes = 64 * 1024 * 1024
 
     private let endGroupingInterval: TimeInterval = 1

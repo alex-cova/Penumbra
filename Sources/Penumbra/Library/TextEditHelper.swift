@@ -31,6 +31,10 @@ final class TextEditHelper {
         let oldEndLinePosition = lineManager.linePosition(at: range.location + range.length)
             ?? lineManager.linePosition(at: documentLength)
             ?? LinePosition(row: 0, column: 0)
+        let hadUnicodeLineBreaks = lineManager.hasUnicodeLineBreaks
+        let lspOldEndLinePosition = hadUnicodeLineBreaks
+            ? lineManager.lspLinePosition(at: range.location + range.length) ?? oldEndLinePosition
+            : oldEndLinePosition
         stringView.replaceText(in: range, with: newString)
         let lineChangeSet = LineChangeSet()
         let lineChangeSetFromRemovingCharacters = lineManager.removeCharacters(in: range)
@@ -41,11 +45,16 @@ final class TextEditHelper {
             ?? LinePosition(row: 0, column: 0)
         let newEndLinePosition = lineManager.linePosition(at: range.location + nsNewString.length)
             ?? startLinePosition
+        let lspStartLinePosition = hadUnicodeLineBreaks
+            ? lineManager.lspLinePosition(at: range.location) ?? startLinePosition
+            : startLinePosition
         let textChange = TextChange(byteRange: byteRange,
                                     bytesAdded: newString.byteCount,
                                     oldEndLinePosition: oldEndLinePosition,
                                     startLinePosition: startLinePosition,
-                                    newEndLinePosition: newEndLinePosition)
+                                    newEndLinePosition: newEndLinePosition,
+                                    lspStartLinePosition: lspStartLinePosition,
+                                    lspOldEndLinePosition: lspOldEndLinePosition)
         return TextEditResult(textChange: textChange, lineChangeSet: lineChangeSet)
     }
 
@@ -78,6 +87,8 @@ final class TextEditHelper {
         let text: String
         let start: LinePosition
         let oldEnd: LinePosition
+        let lspStart: LinePosition
+        let lspOldEnd: LinePosition
     }
 
     func apply(_ batchReplaceSet: BatchReplaceSet) -> BatchApplication {
@@ -94,13 +105,16 @@ final class TextEditHelper {
             let oldEnd = lineManager.linePosition(at: adjustedRange.location + adjustedRange.length)
                 ?? lineManager.linePosition(at: stringView.length)
                 ?? LinePosition(row: 0, column: 0)
-            let lineChangeSet = replaceText(in: adjustedRange, with: replacement.text).lineChangeSet
+            let result = replaceText(in: adjustedRange, with: replacement.text)
+            let lineChangeSet = result.lineChangeSet
             touchedLineIDs.formUnion(lineChangeSet.editedLines.map(\.id))
             touchedLineIDs.formUnion(lineChangeSet.insertedLines.map(\.id))
             touchedLineIDs.formUnion(lineChangeSet.removedLines.map(\.id))
             let start = lineManager.linePosition(at: adjustedRange.location)
                 ?? LinePosition(row: 0, column: 0)
-            appliedEdits.append(AppliedEdit(range: adjustedRange, text: replacement.text, start: start, oldEnd: oldEnd))
+            appliedEdits.append(AppliedEdit(range: adjustedRange, text: replacement.text, start: start, oldEnd: oldEnd,
+                                            lspStart: result.textChange.lspStartLinePosition,
+                                            lspOldEnd: result.textChange.lspOldEndLinePosition))
             replacedRanges.append(replacement.range)
             totalChangeInLength += replacement.text.utf16.count - adjustedRange.length
             let newRange = NSRange(location: adjustedRange.location, length: (replacement.text as NSString).length)

@@ -778,6 +778,19 @@ final class LSPFakeServerTests: XCTestCase {
         // the host keeps its own colours instead of clearing them.
         let stranger = await provider.semanticHighlights(forSource: "let z = 1", documentURL: URL(fileURLWithPath: "/tmp/B.swift"))
         XCTAssertNil(stranger)
+        let unopened = Document(
+            url: URL(fileURLWithPath: "/tmp/C.swift"), displayName: "C.swift",
+            contentSnapshot: TextSnapshot(version: 0, text: "let c = 1"),
+            selection: Selection(range: EditorIntelligence.TextRange(start: origin, end: origin)),
+            cursor: Cursor(position: origin), viewport: Viewport(x: 0, y: 0, width: 100, height: 100),
+            languageIdentifier: "swift"
+        )
+        do {
+            _ = try await client.requestSemanticTokens(for: unopened)
+            XCTFail("the server refuses a document it never opened")
+        } catch let error as LSPServerError {
+            XCTAssertEqual(error.code, -32001, "the server's own error comes back, not a generic one")
+        }
     }
 
     // MARK: - Incremental document sync (P1)
@@ -1292,6 +1305,37 @@ final class LSPFakeServerTests: XCTestCase {
         XCTAssertTrue(fixture.peer.methods.contains("$/cancelRequest"))
     }
 
+    func testCancellingACompletionOrCodeActionCancelsItOnTheServer() async throws {
+        let fixture = await makeIncrementalFixture(
+            syncKind: 2, withheldMethods: ["textDocument/completion", "textDocument/codeAction"]
+        )
+        defer { fixture.stop() }
+        let document = incrementalDocument(DocumentID(), "let value = 1")
+        let client = fixture.client
+        let requests: [(method: String, task: Task<Void, Error>)] = [
+            ("textDocument/completion", Task { _ = try await client.requestCompletionList(for: document, at: document.cursor.position) }),
+            ("textDocument/codeAction", Task {
+                _ = try await client.requestCodeActions(for: document, at: document.cursor.position, diagnostics: [])
+            }),
+        ]
+        let deadline = ContinuousClock.now + .seconds(5)
+        for (method, task) in requests {
+            while fixture.peer.ids(of: method).isEmpty, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let id = try XCTUnwrap(fixture.peer.ids(of: method).first, "\(method) never reached the server")
+            task.cancel()
+            do {
+                try await task.value
+                XCTFail("\(method) should stop waiting once cancelled")
+            } catch is CancellationError {}
+            while !fixture.peer.cancelledRequestIDs.contains(id), ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertTrue(fixture.peer.cancelledRequestIDs.contains(id), "\(method) was not cancelled on the server")
+        }
+    }
+
     func testDynamicInlayRegistrationMatchesOnlyItsDocumentSelector() async throws {
         let updates = ProgressLog()
         let fixture = await makeIncrementalFixture(syncKind: 2, inlayMode: .dynamic) {
@@ -1340,11 +1384,12 @@ final class LSPFakeServerTests: XCTestCase {
 
     private func makeIncrementalFixture(
         syncKind: Int, inlayMode: ScriptedLSPPeer.InlayMode = .disabled, codeLens: Bool = false,
-        onInlayHintsChanged: (@Sendable () -> Void)? = nil
+        withheldMethods: Set<String> = [], onInlayHintsChanged: (@Sendable () -> Void)? = nil
     ) async -> IncrementalFixture {
         let toServer = Pipe()
         let fromServer = Pipe()
         let peer = ScriptedLSPPeer()
+        peer.withheldMethods = withheldMethods
         peer.syncKind = syncKind
         peer.inlayMode = inlayMode
         peer.supportsCodeLens = codeLens
@@ -1539,6 +1584,22 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         case dynamic
     }
     var inlayMode: InlayMode = .disabled
+    /// Requests this peer never answers, like a server still working on them. Set before serving.
+    var withheldMethods: Set<String> = []
+    private var requestIDs: [(method: String, id: String)] = []
+    private var cancelledIDs: [String] = []
+    /// The ids of the requests the client sent for `method`, in order.
+    func ids(of method: String) -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return requestIDs.filter { $0.method == method }.map(\.id)
+    }
+    /// The ids named by each `$/cancelRequest` the client sent.
+    var cancelledRequestIDs: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelledIDs
+    }
     /// Advertise `codeLensProvider` (with resolve) and `executeCommandProvider` (only `server.run`), and answer
     /// `textDocument/codeLens` and `codeLens/resolve`.
     var supportsCodeLens = false
@@ -1651,6 +1712,10 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         }
         lock.lock()
         seen.append(method)
+        if let id = object["id"], !(id is NSNull) { requestIDs.append((method, "\(id)")) }
+        if method == "$/cancelRequest", let id = (object["params"] as? [String: Any])?["id"] {
+            cancelledIDs.append("\(id)")
+        }
         if method == "initialize" { initializeParams = object["params"] as? [String: Any] ?? [:] }
         if ["textDocument/didOpen", "textDocument/didChange", "textDocument/didClose"].contains(method) {
             let params = object["params"] as? [String: Any] ?? [:]
@@ -1673,6 +1738,7 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
             try? output.write(contentsOf: Data("Content-Length: \(body.utf8.count)\r\n\r\n\(body)".utf8))
         }
         if method == "textDocument/inlayHint", inlayMode == .withholdResponse { return }
+        if withheldMethods.contains(method) { return }
         guard let id = object["id"], !(id is NSNull) else { return }
         if method == "textDocument/semanticTokens/full" {
             let uri = ((object["params"] as? [String: Any])?["textDocument"] as? [String: Any])?["uri"] as? String ?? ""

@@ -264,4 +264,38 @@ final class ReplacementStringParserTests: XCTestCase {
         let parsedReplacementString = parser.parse()
         XCTAssertEqual(parsedReplacementString, .init(components: [.text("hello \\t world")]))
     }
+
+    func testGroupNumberTooLargeForIntReadsLiterallyBeforeText() {
+        let parser = ReplacementStringParser(string: "$99999999999999999999x")
+        let parsedReplacementString = parser.parse()
+        XCTAssertEqual(parsedReplacementString, .init(components: [.text("$99999999999999999999"), .text("x")]))
+    }
+
+    func testGroupNumberTooLargeForIntReadsLiterallyAtTheEnd() {
+        let parser = ReplacementStringParser(string: "a$1$99999999999999999999")
+        let parsedReplacementString = parser.parse()
+        XCTAssertEqual(parsedReplacementString, .init(components: [.text("a"), .placeholder(1), .text("$99999999999999999999")]))
+    }
+
+    func testReplacementTextWithAGroupNumberTooLargeForIntDoesNotTrap() throws {
+        let text = "abc" as NSString
+        let regex = try NSRegularExpression(pattern: "(b)")
+        let match = try XCTUnwrap(regex.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)))
+        let parsed = ReplacementStringParser(string: "[$1]$99999999999999999999x").parse()
+        XCTAssertEqual(parsed.string(byMatching: match, in: text), "[b]$99999999999999999999x")
+    }
+
+    func testArbitraryInputNeverTraps() {
+        let alphabet = Array("$\\0123456789uUlLnrtx ")
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        for _ in 0..<5_000 {
+            var string = ""
+            for _ in 0..<Int(state % 32) {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                string.append(alphabet[Int((state >> 33) % UInt64(alphabet.count))])
+            }
+            _ = ReplacementStringParser(string: string).parse()
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        }
+    }
 }

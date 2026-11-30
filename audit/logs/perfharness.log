@@ -1,0 +1,1127 @@
+## open large_10mb.java --mmap
+=== open audit/fixtures/large_10mb.java (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: true) ===
+  [TextViewState.load (mmap)] 0.0692s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0820s
+  [first layoutSubviews() (first-frame proxy)] 0.0075s
+  RSS: 8.39 MB -> 66.81 MB
+  RSS after 1s idle: 68.36 MB
+metric,file,size_bytes,seconds,extra
+load,audit/fixtures/large_10mb.java,10486510,0.069243,plain eager mmap
+syntax_tree_ready,audit/fixtures/large_10mb.java,10486510,0.000000,true
+set_state,audit/fixtures/large_10mb.java,10486510,0.082036,
+first_frame_proxy,audit/fixtures/large_10mb.java,10486510,0.007467,
+open_first_layout,audit/fixtures/large_10mb.java,10486510,0.158747,
+rss_delta,audit/fixtures/large_10mb.java,10486510,0.000000,58.42 MB
+rss_after_idle,audit/fixtures/large_10mb.java,10486510,0.000000,68.36 MB
+## open large_10mb.java --mmap --lang java --viewport
+=== open audit/fixtures/large_10mb.java (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: false) ===
+  [read file into String] 0.0023s
+  [TextViewState.init (line index + parse)] 0.0476s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0610s
+  [first layoutSubviews() (first-frame proxy)] 0.0067s
+  RSS: 8.38 MB -> 88.27 MB
+  RSS after 1s idle: 89.75 MB
+metric,file,size_bytes,seconds,extra
+read,audit/fixtures/large_10mb.java,10486510,0.002290,
+state_init,audit/fixtures/large_10mb.java,10486510,0.047589,plain eager string_contents
+line_index,audit/fixtures/large_10mb.java,10486510,0.047589,ingest + line index, no parse
+syntax_tree_ready,audit/fixtures/large_10mb.java,10486510,0.000000,true
+set_state,audit/fixtures/large_10mb.java,10486510,0.060985,
+first_frame_proxy,audit/fixtures/large_10mb.java,10486510,0.006703,
+open_first_layout,audit/fixtures/large_10mb.java,10486510,0.117567,
+rss_delta,audit/fixtures/large_10mb.java,10486510,0.000000,79.89 MB
+rss_after_idle,audit/fixtures/large_10mb.java,10486510,0.000000,89.75 MB
+## scroll large_10mb.java
+=== scroll audit/fixtures/large_10mb.java (60 frames) ===
+  avg frame: 0.00005s, worst: 0.00066s
+metric,file,size_bytes,seconds,extra
+scroll_avg_frame,audit/fixtures/large_10mb.java,10486510,0.000052,
+scroll_worst_frame,audit/fixtures/large_10mb.java,10486510,0.000663,
+## keystroke large_10mb.java start
+=== keystroke audit/fixtures/large_10mb.java at start (30 samples) ===
+  p50: 0.0001s  p95: 0.0002s
+=== interactive profile (reference audit/fixtures/large_10mb.java) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+## keystroke large_10mb.java middle
+=== keystroke audit/fixtures/large_10mb.java at middle (30 samples) ===
+  p50: 0.0002s  p95: 0.0002s
+=== interactive profile (reference audit/fixtures/large_10mb.java) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_middle,audit/fixtures/large_10mb.java,10486510,0.000163,
+keystroke_middle_p50,audit/fixtures/large_10mb.java,10486510,0.000159,
+keystroke_middle_p95,audit/fixtures/large_10mb.java,10486510,0.000173,
+stage insert small count=16 median_s=0.001370375 p95_s=0.002224541 p99_s=0.002224541 worst_s=0.002224541
+stage delete small count=16 median_s=0.001375126 p95_s=0.002505667 p99_s=0.002505667 worst_s=0.002505667
+stage paste small count=16 median_s=0.001516666 p95_s=0.002626333 p99_s=0.002626333 worst_s=0.002626333
+stage multi_cursor small count=16 median_s=0.001564999 p95_s=0.004205833 p99_s=0.004205833 worst_s=0.004205833
+stage selection small count=16 median_s=0.000005583 p95_s=0.000006375 p99_s=0.000006375 worst_s=0.000006375
+stage undo small count=16 median_s=0.000096709 p95_s=0.000118250 p99_s=0.000118250 worst_s=0.000118250
+stage redo small count=16 median_s=0.000091083 p95_s=0.000106708 p99_s=0.000106708 worst_s=0.000106708
+stage cursor_movement small count=16 median_s=0.000004375 p95_s=0.000004750 p99_s=0.000004750 worst_s=0.000004750
+stage text_mutation small count=16 median_s=0.000006208 p95_s=0.000015292 p99_s=0.000015292 worst_s=0.000015292
+stage caret small count=16 median_s=0.000005208 p95_s=0.000005875 p99_s=0.000005875 worst_s=0.000005875
+stage visible_update small count=16 median_s=0.001347874 p95_s=0.002200957 p99_s=0.002200957 worst_s=0.002200957
+stage main_thread small count=16 median_s=0.001370375 p95_s=0.002224541 p99_s=0.002224541 worst_s=0.002224541
+stage insert large count=8 median_s=0.000785250 p95_s=0.000838916 p99_s=0.000838916 worst_s=0.000838916
+stage delete large count=8 median_s=0.001014917 p95_s=0.001064834 p99_s=0.001064834 worst_s=0.001064834
+stage paste large count=8 median_s=0.000793042 p95_s=0.000993750 p99_s=0.000993750 worst_s=0.000993750
+stage multi_cursor large count=8 median_s=0.001320792 p95_s=0.001489625 p99_s=0.001489625 worst_s=0.001489625
+stage selection large count=8 median_s=0.000005875 p95_s=0.000007541 p99_s=0.000007541 worst_s=0.000007541
+stage undo large count=8 median_s=0.000113125 p95_s=0.000121459 p99_s=0.000121459 worst_s=0.000121459
+stage redo large count=8 median_s=0.000105166 p95_s=0.000122667 p99_s=0.000122667 worst_s=0.000122667
+stage cursor_movement large count=8 median_s=0.000004709 p95_s=0.000004875 p99_s=0.000004875 worst_s=0.000004875
+stage text_mutation large count=8 median_s=0.000016458 p95_s=0.000020584 p99_s=0.000020584 worst_s=0.000020584
+stage caret large count=8 median_s=0.000005375 p95_s=0.000006333 p99_s=0.000006333 worst_s=0.000006333
+stage visible_update large count=8 median_s=0.000750083 p95_s=0.000805958 p99_s=0.000805958 worst_s=0.000805958
+stage main_thread large count=8 median_s=0.000785250 p95_s=0.000838916 p99_s=0.000838916 worst_s=0.000838916
+stage incremental_parse highlighted_small count=16 median_s=0.000010041 p95_s=0.000019042 p99_s=0.000019042 worst_s=0.000019042
+stage incremental_parse highlighted_large count=8 median_s=0.000002416 p95_s=0.000010000 p99_s=0.000010000 worst_s=0.000010000
+stage insert highlighted_small count=16 median_s=0.000898583 p95_s=0.001001543 p99_s=0.001001543 worst_s=0.001001543
+stage insert highlighted_large count=8 median_s=0.000796334 p95_s=0.000850251 p99_s=0.000850251 worst_s=0.000850251
+stage visible_update highlighted_small count=16 median_s=0.000853208 p95_s=0.000926167 p99_s=0.000926167 worst_s=0.000926167
+stage visible_update highlighted_large count=8 median_s=0.000755625 p95_s=0.000807667 p99_s=0.000807667 worst_s=0.000807667
+stage typing_with_intelligence small count=16 median_s=0.002300250 p95_s=0.002510084 p99_s=0.002510084 worst_s=0.002510084
+stage typing_with_intelligence large count=8 median_s=0.002729583 p95_s=0.002952291 p99_s=0.002952291 worst_s=0.002952291
+stage completion_prepare small count=16 median_s=0.000002459 p95_s=0.000003666 p99_s=0.000003666 worst_s=0.000003666
+stage completion_prepare large count=8 median_s=0.000007750 p95_s=0.000010375 p99_s=0.000010375 worst_s=0.000010375
+stage text_mutation intelligence_large count=8 median_s=0.000181625 p95_s=0.000197083 p99_s=0.000197083 worst_s=0.000197083
+stage main_thread intelligence_large count=8 median_s=0.002729583 p95_s=0.002952291 p99_s=0.002952291 worst_s=0.002952291
+stage typing_with_popup small count=16 median_s=0.005455458 p95_s=0.011533666 p99_s=0.011533666 worst_s=0.011533666
+stage typing_with_popup large count=8 median_s=0.006151916 p95_s=0.012913707 p99_s=0.012913707 worst_s=0.012913707
+stage typing_with_popup large_no_documentation count=8 median_s=0.006017958 p95_s=0.019615124 p99_s=0.019615124 worst_s=0.019615124
+stage typing_during_background indexing_small count=16 median_s=0.002375418 p95_s=0.009962750 p99_s=0.009962750 worst_s=0.009962750
+stage typing_during_background indexing_large count=8 median_s=0.000460042 p95_s=0.000959333 p99_s=0.000959333 worst_s=0.000959333
+stage completion local count=12 median_s=0.000103625 p95_s=0.000358334 p99_s=0.000358334 worst_s=0.000358334
+stage completion indexed count=12 median_s=0.004160750 p95_s=0.008857000 p99_s=0.008857000 worst_s=0.008857000
+stage diagnostics duplicate_symbol count=12 median_s=0.000495416 p95_s=0.001658375 p99_s=0.001658375 worst_s=0.001658375
+stage index_query prefix count=20 median_s=0.000278666 p95_s=0.000456833 p99_s=0.000477042 worst_s=0.000477042
+note semantic_completion see=java-completion
+memory rss_before_bytes=201474048 rss_after_bytes=201490432 rss_delta_bytes=16384 allocation_before_bytes=85522528 allocation_after_bytes=85548416 allocation_delta_bytes=25888
+cpu typing_batch_wall_s=0.048447583 typing_batch_cpu_s=0.047561000 samples=20
+band small_idle_insert_median_s=0.001370375 large_insert_median_s=0.000785250 large_insert_worst_s=0.000838916 small_idle_insert_worst_s=0.002224541
+stage frame presented count=1 median_s=0.001137583 p95_s=0.001137583 p99_s=0.001137583 worst_s=0.001137583
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000006208 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004375 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000010041 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001347874 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.006151916 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000103625 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.004160750 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000278666 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000495416 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## keystroke large_10mb.java end
+=== keystroke audit/fixtures/large_10mb.java at end (30 samples) ===
+  p50: 0.0002s  p95: 0.0002s
+=== interactive profile (reference audit/fixtures/large_10mb.java) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_end,audit/fixtures/large_10mb.java,10486510,0.000191,
+keystroke_end_p50,audit/fixtures/large_10mb.java,10486510,0.000174,
+keystroke_end_p95,audit/fixtures/large_10mb.java,10486510,0.000191,
+stage insert small count=16 median_s=0.001385666 p95_s=0.002418375 p99_s=0.002418375 worst_s=0.002418375
+stage delete small count=16 median_s=0.001384917 p95_s=0.002406583 p99_s=0.002406583 worst_s=0.002406583
+stage paste small count=16 median_s=0.001552251 p95_s=0.002483958 p99_s=0.002483958 worst_s=0.002483958
+stage multi_cursor small count=16 median_s=0.001597333 p95_s=0.005953418 p99_s=0.005953418 worst_s=0.005953418
+stage selection small count=16 median_s=0.000006959 p95_s=0.000030208 p99_s=0.000030208 worst_s=0.000030208
+stage undo small count=16 median_s=0.000102334 p95_s=0.000303959 p99_s=0.000303959 worst_s=0.000303959
+stage redo small count=16 median_s=0.000091584 p95_s=0.000269334 p99_s=0.000269334 worst_s=0.000269334
+stage cursor_movement small count=16 median_s=0.000004500 p95_s=0.000012750 p99_s=0.000012750 worst_s=0.000012750
+stage text_mutation small count=16 median_s=0.000006333 p95_s=0.000007208 p99_s=0.000007208 worst_s=0.000007208
+stage caret small count=16 median_s=0.000005333 p95_s=0.000005834 p99_s=0.000005834 worst_s=0.000005834
+stage visible_update small count=16 median_s=0.001358417 p95_s=0.002384459 p99_s=0.002384459 worst_s=0.002384459
+stage main_thread small count=16 median_s=0.001385666 p95_s=0.002418375 p99_s=0.002418375 worst_s=0.002418375
+stage insert large count=8 median_s=0.000753958 p95_s=0.000768208 p99_s=0.000768208 worst_s=0.000768208
+stage delete large count=8 median_s=0.001001542 p95_s=0.001038625 p99_s=0.001038625 worst_s=0.001038625
+stage paste large count=8 median_s=0.000760666 p95_s=0.000970000 p99_s=0.000970000 worst_s=0.000970000
+stage multi_cursor large count=8 median_s=0.001343625 p95_s=0.001501500 p99_s=0.001501500 worst_s=0.001501500
+stage selection large count=8 median_s=0.000007334 p95_s=0.000008167 p99_s=0.000008167 worst_s=0.000008167
+stage undo large count=8 median_s=0.000122042 p95_s=0.000126500 p99_s=0.000126500 worst_s=0.000126500
+stage redo large count=8 median_s=0.000110625 p95_s=0.000114083 p99_s=0.000114083 worst_s=0.000114083
+stage cursor_movement large count=8 median_s=0.000004834 p95_s=0.000004958 p99_s=0.000004958 worst_s=0.000004958
+stage text_mutation large count=8 median_s=0.000018042 p95_s=0.000018792 p99_s=0.000018792 worst_s=0.000018792
+stage caret large count=8 median_s=0.000005625 p95_s=0.000008125 p99_s=0.000008125 worst_s=0.000008125
+stage visible_update large count=8 median_s=0.000716542 p95_s=0.000731749 p99_s=0.000731749 worst_s=0.000731749
+stage main_thread large count=8 median_s=0.000753958 p95_s=0.000768208 p99_s=0.000768208 worst_s=0.000768208
+stage incremental_parse highlighted_small count=16 median_s=0.000018667 p95_s=0.000073041 p99_s=0.000073041 worst_s=0.000073041
+stage incremental_parse highlighted_large count=8 median_s=0.000009041 p95_s=0.000013667 p99_s=0.000013667 worst_s=0.000013667
+stage insert highlighted_small count=16 median_s=0.001297584 p95_s=0.013203458 p99_s=0.013203458 worst_s=0.013203458
+stage insert highlighted_large count=8 median_s=0.002340041 p95_s=0.008377541 p99_s=0.008377541 worst_s=0.008377541
+stage visible_update highlighted_small count=16 median_s=0.001205000 p95_s=0.003514833 p99_s=0.003514833 worst_s=0.003514833
+stage visible_update highlighted_large count=8 median_s=0.001984167 p95_s=0.008327250 p99_s=0.008327250 worst_s=0.008327250
+stage typing_with_intelligence small count=16 median_s=0.002665708 p95_s=0.015902458 p99_s=0.015902458 worst_s=0.015902458
+stage typing_with_intelligence large count=8 median_s=0.002882792 p95_s=0.005081418 p99_s=0.005081418 worst_s=0.005081418
+stage completion_prepare small count=16 median_s=0.000004584 p95_s=0.000005750 p99_s=0.000005750 worst_s=0.000005750
+stage completion_prepare large count=8 median_s=0.000009166 p95_s=0.000018500 p99_s=0.000018500 worst_s=0.000018500
+stage text_mutation intelligence_large count=8 median_s=0.000208042 p95_s=0.000597750 p99_s=0.000597750 worst_s=0.000597750
+stage main_thread intelligence_large count=8 median_s=0.002882792 p95_s=0.005081418 p99_s=0.005081418 worst_s=0.005081418
+stage typing_with_popup small count=16 median_s=0.006832708 p95_s=0.011818166 p99_s=0.011818166 worst_s=0.011818166
+stage typing_with_popup large count=8 median_s=0.005796500 p95_s=0.008914875 p99_s=0.008914875 worst_s=0.008914875
+stage typing_with_popup large_no_documentation count=8 median_s=0.012769083 p95_s=0.024847583 p99_s=0.024847583 worst_s=0.024847583
+stage typing_during_background indexing_small count=16 median_s=0.002519167 p95_s=0.004629458 p99_s=0.004629458 worst_s=0.004629458
+stage typing_during_background indexing_large count=8 median_s=0.000469293 p95_s=0.000715042 p99_s=0.000715042 worst_s=0.000715042
+stage completion local count=12 median_s=0.000053667 p95_s=0.000102750 p99_s=0.000102750 worst_s=0.000102750
+stage completion indexed count=12 median_s=0.003688708 p95_s=0.003940083 p99_s=0.003940083 worst_s=0.003940083
+stage diagnostics duplicate_symbol count=12 median_s=0.000204709 p95_s=0.000571375 p99_s=0.000571375 worst_s=0.000571375
+stage index_query prefix count=20 median_s=0.000128584 p95_s=0.000130375 p99_s=0.000171334 worst_s=0.000171334
+note semantic_completion see=java-completion
+memory rss_before_bytes=201179136 rss_after_bytes=201195520 rss_delta_bytes=16384 allocation_before_bytes=85219392 allocation_after_bytes=85235760 allocation_delta_bytes=16368
+cpu typing_batch_wall_s=0.040324792 typing_batch_cpu_s=0.040313000 samples=20
+band small_idle_insert_median_s=0.001385666 large_insert_median_s=0.000753958 large_insert_worst_s=0.000768208 small_idle_insert_worst_s=0.002418375
+stage frame presented count=1 median_s=0.001054500 p95_s=0.001054500 p99_s=0.001054500 worst_s=0.001054500
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000006333 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004500 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000018667 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001358417 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.005796500 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000053667 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003688708 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000128584 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000204709 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## search large_10mb.java
+=== search audit/fixtures/large_10mb.java pattern=compareTo regex=true ===
+  [read file into String] 0.0030s
+  [TextView.search(for:) — legacy SearchController path (not the shipping find panel)] 0.1400s
+metric,file,size_bytes,seconds,extra
+search_regex,audit/fixtures/large_10mb.java,10486510,0.140013,12535 matches
+## save large_10mb.java
+=== save audit/fixtures/large_10mb.java after one edit ===
+  [read file into String] 0.0023s
+  [TextView.write after 1-character edit] 0.0619s
+metric,file,size_bytes,seconds,extra
+save_write,audit/fixtures/large_10mb.java,10486510,0.061923,generationMatched=true compacted=true
+## open lines_100k.java --mmap
+=== open audit/fixtures/lines_100k.java (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: true) ===
+  [TextViewState.load (mmap)] 0.0277s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0684s
+  [first layoutSubviews() (first-frame proxy)] 0.0070s
+  RSS: 8.39 MB -> 60.62 MB
+  RSS after 1s idle: 62.08 MB
+metric,file,size_bytes,seconds,extra
+load,audit/fixtures/lines_100k.java,2875787,0.027735,plain eager mmap
+syntax_tree_ready,audit/fixtures/lines_100k.java,2875787,0.000000,true
+set_state,audit/fixtures/lines_100k.java,2875787,0.068389,
+first_frame_proxy,audit/fixtures/lines_100k.java,2875787,0.007019,
+open_first_layout,audit/fixtures/lines_100k.java,2875787,0.103143,
+rss_delta,audit/fixtures/lines_100k.java,2875787,0.000000,52.23 MB
+rss_after_idle,audit/fixtures/lines_100k.java,2875787,0.000000,62.08 MB
+## open lines_100k.java --mmap --lang java --viewport
+=== open audit/fixtures/lines_100k.java (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: false) ===
+  [read file into String] 0.0008s
+  [TextViewState.init (line index + parse)] 0.0192s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0587s
+  [first layoutSubviews() (first-frame proxy)] 0.0063s
+  RSS: 8.39 MB -> 67.22 MB
+  RSS after 1s idle: 68.77 MB
+metric,file,size_bytes,seconds,extra
+read,audit/fixtures/lines_100k.java,2875787,0.000798,
+state_init,audit/fixtures/lines_100k.java,2875787,0.019250,plain eager string_contents
+line_index,audit/fixtures/lines_100k.java,2875787,0.019250,ingest + line index, no parse
+syntax_tree_ready,audit/fixtures/lines_100k.java,2875787,0.000000,true
+set_state,audit/fixtures/lines_100k.java,2875787,0.058690,
+first_frame_proxy,audit/fixtures/lines_100k.java,2875787,0.006302,
+open_first_layout,audit/fixtures/lines_100k.java,2875787,0.085040,
+rss_delta,audit/fixtures/lines_100k.java,2875787,0.000000,58.83 MB
+rss_after_idle,audit/fixtures/lines_100k.java,2875787,0.000000,68.77 MB
+## scroll lines_100k.java
+=== scroll audit/fixtures/lines_100k.java (60 frames) ===
+  avg frame: 0.00004s, worst: 0.00067s
+metric,file,size_bytes,seconds,extra
+scroll_avg_frame,audit/fixtures/lines_100k.java,2875787,0.000045,
+scroll_worst_frame,audit/fixtures/lines_100k.java,2875787,0.000666,
+## keystroke lines_100k.java start
+=== keystroke audit/fixtures/lines_100k.java at start (30 samples) ===
+  p50: 0.0001s  p95: 0.0001s
+=== interactive profile (reference audit/fixtures/lines_100k.java) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_start,audit/fixtures/lines_100k.java,2875787,0.000144,
+keystroke_start_p50,audit/fixtures/lines_100k.java,2875787,0.000137,
+keystroke_start_p95,audit/fixtures/lines_100k.java,2875787,0.000144,
+stage insert small count=16 median_s=0.001246126 p95_s=0.002357125 p99_s=0.002357125 worst_s=0.002357125
+stage delete small count=16 median_s=0.001242208 p95_s=0.002218500 p99_s=0.002218500 worst_s=0.002218500
+stage paste small count=16 median_s=0.001386667 p95_s=0.002250584 p99_s=0.002250584 worst_s=0.002250584
+stage multi_cursor small count=16 median_s=0.001430041 p95_s=0.004021583 p99_s=0.004021583 worst_s=0.004021583
+stage selection small count=16 median_s=0.000005167 p95_s=0.000006000 p99_s=0.000006000 worst_s=0.000006000
+stage undo small count=16 median_s=0.000088125 p95_s=0.000101083 p99_s=0.000101083 worst_s=0.000101083
+stage redo small count=16 median_s=0.000086416 p95_s=0.000128792 p99_s=0.000128792 worst_s=0.000128792
+stage cursor_movement small count=16 median_s=0.000004125 p95_s=0.000004750 p99_s=0.000004750 worst_s=0.000004750
+stage text_mutation small count=16 median_s=0.000005791 p95_s=0.000014750 p99_s=0.000014750 worst_s=0.000014750
+stage caret small count=16 median_s=0.000004959 p95_s=0.000005416 p99_s=0.000005416 worst_s=0.000005416
+stage visible_update small count=16 median_s=0.001224959 p95_s=0.002329666 p99_s=0.002329666 worst_s=0.002329666
+stage main_thread small count=16 median_s=0.001246126 p95_s=0.002357125 p99_s=0.002357125 worst_s=0.002357125
+stage insert large count=8 median_s=0.000655959 p95_s=0.000694958 p99_s=0.000694958 worst_s=0.000694958
+stage delete large count=8 median_s=0.000892875 p95_s=0.001016083 p99_s=0.001016083 worst_s=0.001016083
+stage paste large count=8 median_s=0.000660083 p95_s=0.000859583 p99_s=0.000859583 worst_s=0.000859583
+stage multi_cursor large count=8 median_s=0.001184375 p95_s=0.001335209 p99_s=0.001335209 worst_s=0.001335209
+stage selection large count=8 median_s=0.000005625 p95_s=0.000006167 p99_s=0.000006167 worst_s=0.000006167
+stage undo large count=8 median_s=0.000109416 p95_s=0.000118959 p99_s=0.000118959 worst_s=0.000118959
+stage redo large count=8 median_s=0.000104459 p95_s=0.000110959 p99_s=0.000110959 worst_s=0.000110959
+stage cursor_movement large count=8 median_s=0.000004583 p95_s=0.000004750 p99_s=0.000004750 worst_s=0.000004750
+stage text_mutation large count=8 median_s=0.000016166 p95_s=0.000016708 p99_s=0.000016708 worst_s=0.000016708
+stage caret large count=8 median_s=0.000005250 p95_s=0.000005833 p99_s=0.000005833 worst_s=0.000005833
+stage visible_update large count=8 median_s=0.000622458 p95_s=0.000661458 p99_s=0.000661458 worst_s=0.000661458
+stage main_thread large count=8 median_s=0.000655959 p95_s=0.000694958 p99_s=0.000694958 worst_s=0.000694958
+stage incremental_parse highlighted_small count=16 median_s=0.000007000 p95_s=0.000049083 p99_s=0.000049083 worst_s=0.000049083
+stage incremental_parse highlighted_large count=8 median_s=0.000001917 p95_s=0.000002501 p99_s=0.000002501 worst_s=0.000002501
+stage insert highlighted_small count=16 median_s=0.000687750 p95_s=0.000773750 p99_s=0.000773750 worst_s=0.000773750
+stage insert highlighted_large count=8 median_s=0.000673042 p95_s=0.000750958 p99_s=0.000750958 worst_s=0.000750958
+stage visible_update highlighted_small count=16 median_s=0.000651375 p95_s=0.000745208 p99_s=0.000745208 worst_s=0.000745208
+stage visible_update highlighted_large count=8 median_s=0.000638125 p95_s=0.000664125 p99_s=0.000664125 worst_s=0.000664125
+stage typing_with_intelligence small count=16 median_s=0.002097500 p95_s=0.002207583 p99_s=0.002207583 worst_s=0.002207583
+stage typing_with_intelligence large count=8 median_s=0.002432625 p95_s=0.002523791 p99_s=0.002523791 worst_s=0.002523791
+stage completion_prepare small count=16 median_s=0.000001583 p95_s=0.000001917 p99_s=0.000001917 worst_s=0.000001917
+stage completion_prepare large count=8 median_s=0.000006583 p95_s=0.000008375 p99_s=0.000008375 worst_s=0.000008375
+stage text_mutation intelligence_large count=8 median_s=0.000150625 p95_s=0.000178500 p99_s=0.000178500 worst_s=0.000178500
+stage main_thread intelligence_large count=8 median_s=0.002432625 p95_s=0.002523791 p99_s=0.002523791 worst_s=0.002523791
+stage typing_with_popup small count=16 median_s=0.011769708 p95_s=0.018307584 p99_s=0.018307584 worst_s=0.018307584
+stage typing_with_popup large count=8 median_s=0.012848875 p95_s=0.017370041 p99_s=0.017370041 worst_s=0.017370041
+stage typing_with_popup large_no_documentation count=8 median_s=0.014537042 p95_s=0.024000791 p99_s=0.024000791 worst_s=0.024000791
+stage typing_during_background indexing_small count=16 median_s=0.002836749 p95_s=0.008710209 p99_s=0.008710209 worst_s=0.008710209
+stage typing_during_background indexing_large count=8 median_s=0.000466375 p95_s=0.000755916 p99_s=0.000755916 worst_s=0.000755916
+stage completion local count=12 median_s=0.000054459 p95_s=0.000097291 p99_s=0.000097291 worst_s=0.000097291
+stage completion indexed count=12 median_s=0.003655500 p95_s=0.003896958 p99_s=0.003896958 worst_s=0.003896958
+stage diagnostics duplicate_symbol count=12 median_s=0.000204458 p95_s=0.000546417 p99_s=0.000546417 worst_s=0.000546417
+stage index_query prefix count=20 median_s=0.000128834 p95_s=0.000133000 p99_s=0.000139250 worst_s=0.000139250
+note semantic_completion see=java-completion
+memory rss_before_bytes=192462848 rss_after_bytes=192479232 rss_delta_bytes=16384 allocation_before_bytes=78699488 allocation_after_bytes=78714288 allocation_delta_bytes=14800
+cpu typing_batch_wall_s=0.040345041 typing_batch_cpu_s=0.040359000 samples=20
+band small_idle_insert_median_s=0.001246126 large_insert_median_s=0.000655959 large_insert_worst_s=0.000694958 small_idle_insert_worst_s=0.002357125
+stage frame presented count=1 median_s=0.001005833 p95_s=0.001005833 p99_s=0.001005833 worst_s=0.001005833
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000005791 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004125 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000007000 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001224959 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.012848875 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000054459 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003655500 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000128834 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000204458 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## keystroke lines_100k.java middle
+=== keystroke audit/fixtures/lines_100k.java at middle (30 samples) ===
+  p50: 0.0002s  p95: 0.0002s
+=== interactive profile (reference audit/fixtures/lines_100k.java) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_middle,audit/fixtures/lines_100k.java,2875787,0.000186,
+keystroke_middle_p50,audit/fixtures/lines_100k.java,2875787,0.000179,
+keystroke_middle_p95,audit/fixtures/lines_100k.java,2875787,0.000194,
+stage insert small count=16 median_s=0.001330626 p95_s=0.002281708 p99_s=0.002281708 worst_s=0.002281708
+stage delete small count=16 median_s=0.001338000 p95_s=0.002231958 p99_s=0.002231958 worst_s=0.002231958
+stage paste small count=16 median_s=0.001482625 p95_s=0.002297750 p99_s=0.002297750 worst_s=0.002297750
+stage multi_cursor small count=16 median_s=0.001506334 p95_s=0.004486459 p99_s=0.004486459 worst_s=0.004486459
+stage selection small count=16 median_s=0.000005250 p95_s=0.000009209 p99_s=0.000009209 worst_s=0.000009209
+stage undo small count=16 median_s=0.000090666 p95_s=0.000181667 p99_s=0.000181667 worst_s=0.000181667
+stage redo small count=16 median_s=0.000091417 p95_s=0.000119667 p99_s=0.000119667 worst_s=0.000119667
+stage cursor_movement small count=16 median_s=0.000004083 p95_s=0.000007250 p99_s=0.000007250 worst_s=0.000007250
+stage text_mutation small count=16 median_s=0.000005792 p95_s=0.000013375 p99_s=0.000013375 worst_s=0.000013375
+stage caret small count=16 median_s=0.000004959 p95_s=0.000005875 p99_s=0.000005875 worst_s=0.000005875
+stage visible_update small count=16 median_s=0.001309500 p95_s=0.002258250 p99_s=0.002258250 worst_s=0.002258250
+stage main_thread small count=16 median_s=0.001330626 p95_s=0.002281708 p99_s=0.002281708 worst_s=0.002281708
+stage insert large count=8 median_s=0.000768042 p95_s=0.000799917 p99_s=0.000799917 worst_s=0.000799917
+stage delete large count=8 median_s=0.000995875 p95_s=0.001021167 p99_s=0.001021167 worst_s=0.001021167
+stage paste large count=8 median_s=0.000771333 p95_s=0.000982750 p99_s=0.000982750 worst_s=0.000982750
+stage multi_cursor large count=8 median_s=0.001287001 p95_s=0.001463458 p99_s=0.001463458 worst_s=0.001463458
+stage selection large count=8 median_s=0.000005625 p95_s=0.000005916 p99_s=0.000005916 worst_s=0.000005916
+stage undo large count=8 median_s=0.000106916 p95_s=0.000113083 p99_s=0.000113083 worst_s=0.000113083
+stage redo large count=8 median_s=0.000103125 p95_s=0.000109500 p99_s=0.000109500 worst_s=0.000109500
+stage cursor_movement large count=8 median_s=0.000004709 p95_s=0.000007416 p99_s=0.000007416 worst_s=0.000007416
+stage text_mutation large count=8 median_s=0.000016250 p95_s=0.000016583 p99_s=0.000016583 worst_s=0.000016583
+stage caret large count=8 median_s=0.000005500 p95_s=0.000006208 p99_s=0.000006208 worst_s=0.000006208
+stage visible_update large count=8 median_s=0.000734833 p95_s=0.000765500 p99_s=0.000765500 worst_s=0.000765500
+stage main_thread large count=8 median_s=0.000768042 p95_s=0.000799917 p99_s=0.000799917 worst_s=0.000799917
+stage incremental_parse highlighted_small count=16 median_s=0.000009834 p95_s=0.000018250 p99_s=0.000018250 worst_s=0.000018250
+stage incremental_parse highlighted_large count=8 median_s=0.000002042 p95_s=0.000002709 p99_s=0.000002709 worst_s=0.000002709
+stage insert highlighted_small count=16 median_s=0.000855417 p95_s=0.000931083 p99_s=0.000931083 worst_s=0.000931083
+stage insert highlighted_large count=8 median_s=0.000773417 p95_s=0.000787042 p99_s=0.000787042 worst_s=0.000787042
+stage visible_update highlighted_small count=16 median_s=0.000817917 p95_s=0.000885499 p99_s=0.000885499 worst_s=0.000885499
+stage visible_update highlighted_large count=8 median_s=0.000740875 p95_s=0.000747999 p99_s=0.000747999 worst_s=0.000747999
+stage typing_with_intelligence small count=16 median_s=0.002100959 p95_s=0.002205667 p99_s=0.002205667 worst_s=0.002205667
+stage typing_with_intelligence large count=8 median_s=0.002437208 p95_s=0.002512417 p99_s=0.002512417 worst_s=0.002512417
+stage completion_prepare small count=16 median_s=0.000001667 p95_s=0.000005667 p99_s=0.000005667 worst_s=0.000005667
+stage completion_prepare large count=8 median_s=0.000006792 p95_s=0.000008042 p99_s=0.000008042 worst_s=0.000008042
+stage text_mutation intelligence_large count=8 median_s=0.000154500 p95_s=0.000162875 p99_s=0.000162875 worst_s=0.000162875
+stage main_thread intelligence_large count=8 median_s=0.002437208 p95_s=0.002512417 p99_s=0.002512417 worst_s=0.002512417
+stage typing_with_popup small count=16 median_s=0.004313083 p95_s=0.006409376 p99_s=0.006409376 worst_s=0.006409376
+stage typing_with_popup large count=8 median_s=0.016234832 p95_s=0.017535499 p99_s=0.017535499 worst_s=0.017535499
+stage typing_with_popup large_no_documentation count=8 median_s=0.006409374 p95_s=0.008046666 p99_s=0.008046666 worst_s=0.008046666
+stage typing_during_background indexing_small count=16 median_s=0.002362208 p95_s=0.003777292 p99_s=0.003777292 worst_s=0.003777292
+stage typing_during_background indexing_large count=8 median_s=0.000504084 p95_s=0.000733167 p99_s=0.000733167 worst_s=0.000733167
+stage completion local count=12 median_s=0.000051875 p95_s=0.000101708 p99_s=0.000101708 worst_s=0.000101708
+stage completion indexed count=12 median_s=0.003773541 p95_s=0.003866709 p99_s=0.003866709 worst_s=0.003866709
+stage diagnostics duplicate_symbol count=12 median_s=0.000212334 p95_s=0.000613792 p99_s=0.000613792 worst_s=0.000613792
+stage index_query prefix count=20 median_s=0.000130417 p95_s=0.000141291 p99_s=0.000187083 worst_s=0.000187083
+note semantic_completion see=java-completion
+memory rss_before_bytes=195084288 rss_after_bytes=195100672 rss_delta_bytes=16384 allocation_before_bytes=79352656 allocation_after_bytes=79363792 allocation_delta_bytes=11136
+cpu typing_batch_wall_s=0.049988875 typing_batch_cpu_s=0.046213000 samples=20
+band small_idle_insert_median_s=0.001330626 large_insert_median_s=0.000768042 large_insert_worst_s=0.000799917 small_idle_insert_worst_s=0.002281708
+stage frame presented count=1 median_s=0.000641250 p95_s=0.000641250 p99_s=0.000641250 worst_s=0.000641250
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000005792 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004083 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000009834 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001309500 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.016234832 result=miss
+budget completion_local target_s=0.030000000 median_s=0.000051875 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003773541 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000130417 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000212334 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## keystroke lines_100k.java end
+=== keystroke audit/fixtures/lines_100k.java at end (30 samples) ===
+  p50: 0.0002s  p95: 0.0002s
+=== interactive profile (reference audit/fixtures/lines_100k.java) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_end,audit/fixtures/lines_100k.java,2875787,0.000156,
+keystroke_end_p50,audit/fixtures/lines_100k.java,2875787,0.000154,
+keystroke_end_p95,audit/fixtures/lines_100k.java,2875787,0.000174,
+stage insert small count=16 median_s=0.001273541 p95_s=0.002229124 p99_s=0.002229124 worst_s=0.002229124
+stage delete small count=16 median_s=0.001262708 p95_s=0.002257500 p99_s=0.002257500 worst_s=0.002257500
+stage paste small count=16 median_s=0.001544459 p95_s=0.002695375 p99_s=0.002695375 worst_s=0.002695375
+stage multi_cursor small count=16 median_s=0.001648750 p95_s=0.004327417 p99_s=0.004327417 worst_s=0.004327417
+stage selection small count=16 median_s=0.000006083 p95_s=0.000012958 p99_s=0.000012958 worst_s=0.000012958
+stage undo small count=16 median_s=0.000098208 p95_s=0.000122625 p99_s=0.000122625 worst_s=0.000122625
+stage redo small count=16 median_s=0.000093041 p95_s=0.000112416 p99_s=0.000112416 worst_s=0.000112416
+stage cursor_movement small count=16 median_s=0.000004458 p95_s=0.000011458 p99_s=0.000011458 worst_s=0.000011458
+stage text_mutation small count=16 median_s=0.000006250 p95_s=0.000026000 p99_s=0.000026000 worst_s=0.000026000
+stage caret small count=16 median_s=0.000005125 p95_s=0.000060458 p99_s=0.000060458 worst_s=0.000060458
+stage visible_update small count=16 median_s=0.001251000 p95_s=0.002205625 p99_s=0.002205625 worst_s=0.002205625
+stage main_thread small count=16 median_s=0.001273541 p95_s=0.002229124 p99_s=0.002229124 worst_s=0.002229124
+stage insert large count=8 median_s=0.000819250 p95_s=0.000919000 p99_s=0.000919000 worst_s=0.000919000
+stage delete large count=8 median_s=0.001044333 p95_s=0.001123916 p99_s=0.001123916 worst_s=0.001123916
+stage paste large count=8 median_s=0.000810667 p95_s=0.001013626 p99_s=0.001013626 worst_s=0.001013626
+stage multi_cursor large count=8 median_s=0.001399084 p95_s=0.001535042 p99_s=0.001535042 worst_s=0.001535042
+stage selection large count=8 median_s=0.000006042 p95_s=0.000010792 p99_s=0.000010792 worst_s=0.000010792
+stage undo large count=8 median_s=0.000115125 p95_s=0.000146000 p99_s=0.000146000 worst_s=0.000146000
+stage redo large count=8 median_s=0.000107208 p95_s=0.000120333 p99_s=0.000120333 worst_s=0.000120333
+stage cursor_movement large count=8 median_s=0.000004625 p95_s=0.000005166 p99_s=0.000005166 worst_s=0.000005166
+stage text_mutation large count=8 median_s=0.000017208 p95_s=0.000018084 p99_s=0.000018084 worst_s=0.000018084
+stage caret large count=8 median_s=0.000005500 p95_s=0.000019959 p99_s=0.000019959 worst_s=0.000019959
+stage visible_update large count=8 median_s=0.000781541 p95_s=0.000877875 p99_s=0.000877875 worst_s=0.000877875
+stage main_thread large count=8 median_s=0.000819250 p95_s=0.000919000 p99_s=0.000919000 worst_s=0.000919000
+stage incremental_parse highlighted_small count=16 median_s=0.000010667 p95_s=0.000018791 p99_s=0.000018791 worst_s=0.000018791
+stage incremental_parse highlighted_large count=8 median_s=0.000002083 p95_s=0.000061792 p99_s=0.000061792 worst_s=0.000061792
+stage insert highlighted_small count=16 median_s=0.000936208 p95_s=0.000979458 p99_s=0.000979458 worst_s=0.000979458
+stage insert highlighted_large count=8 median_s=0.000816083 p95_s=0.000891958 p99_s=0.000891958 worst_s=0.000891958
+stage visible_update highlighted_small count=16 median_s=0.000877958 p95_s=0.000929333 p99_s=0.000929333 worst_s=0.000929333
+stage visible_update highlighted_large count=8 median_s=0.000777334 p95_s=0.000833792 p99_s=0.000833792 worst_s=0.000833792
+stage typing_with_intelligence small count=16 median_s=0.002231208 p95_s=0.002693833 p99_s=0.002693833 worst_s=0.002693833
+stage typing_with_intelligence large count=8 median_s=0.002767875 p95_s=0.002954959 p99_s=0.002954959 worst_s=0.002954959
+stage completion_prepare small count=16 median_s=0.000002208 p95_s=0.000004000 p99_s=0.000004000 worst_s=0.000004000
+stage completion_prepare large count=8 median_s=0.000008208 p95_s=0.000011000 p99_s=0.000011000 worst_s=0.000011000
+stage text_mutation intelligence_large count=8 median_s=0.000189208 p95_s=0.000214833 p99_s=0.000214833 worst_s=0.000214833
+stage main_thread intelligence_large count=8 median_s=0.002767875 p95_s=0.002954959 p99_s=0.002954959 worst_s=0.002954959
+stage typing_with_popup small count=16 median_s=0.004295542 p95_s=0.004804458 p99_s=0.004804458 worst_s=0.004804458
+stage typing_with_popup large count=8 median_s=0.005422751 p95_s=0.005879374 p99_s=0.005879374 worst_s=0.005879374
+stage typing_with_popup large_no_documentation count=8 median_s=0.005503458 p95_s=0.006242499 p99_s=0.006242499 worst_s=0.006242499
+stage typing_during_background indexing_small count=16 median_s=0.002084375 p95_s=0.002467249 p99_s=0.002467249 worst_s=0.002467249
+stage typing_during_background indexing_large count=8 median_s=0.000441500 p95_s=0.000694375 p99_s=0.000694375 worst_s=0.000694375
+stage completion local count=12 median_s=0.000052833 p95_s=0.000130167 p99_s=0.000130167 worst_s=0.000130167
+stage completion indexed count=12 median_s=0.003796666 p95_s=0.003868792 p99_s=0.003868792 worst_s=0.003868792
+stage diagnostics duplicate_symbol count=12 median_s=0.000201000 p95_s=0.000568792 p99_s=0.000568792 worst_s=0.000568792
+stage index_query prefix count=20 median_s=0.000125750 p95_s=0.000195583 p99_s=0.000200875 worst_s=0.000200875
+note semantic_completion see=java-completion
+memory rss_before_bytes=191856640 rss_after_bytes=191889408 rss_delta_bytes=32768 allocation_before_bytes=79126928 allocation_after_bytes=79147168 allocation_delta_bytes=20240
+cpu typing_batch_wall_s=0.041773834 typing_batch_cpu_s=0.041785000 samples=20
+band small_idle_insert_median_s=0.001273541 large_insert_median_s=0.000819250 large_insert_worst_s=0.000919000 small_idle_insert_worst_s=0.002229124
+stage frame presented count=1 median_s=0.000474375 p95_s=0.000474375 p99_s=0.000474375 worst_s=0.000474375
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000006250 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004458 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000010667 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001251000 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.005422751 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000052833 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003796666 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000125750 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000201000 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## search lines_100k.java
+=== search audit/fixtures/lines_100k.java pattern=compareTo regex=true ===
+  [read file into String] 0.0007s
+  [TextView.search(for:) — legacy SearchController path (not the shipping find panel)] 0.0386s
+metric,file,size_bytes,seconds,extra
+search_regex,audit/fixtures/lines_100k.java,2875787,0.038636,3448 matches
+## save lines_100k.java
+=== save audit/fixtures/lines_100k.java after one edit ===
+  [read file into String] 0.0006s
+  [TextView.write after 1-character edit] 0.0355s
+metric,file,size_bytes,seconds,extra
+save_write,audit/fixtures/lines_100k.java,2875787,0.035472,generationMatched=true compacted=true
+## open one_line_1mb.json --mmap
+=== open audit/fixtures/one_line_1mb.json (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: true) ===
+  [TextViewState.load (mmap)] 0.0160s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0625s
+  [first layoutSubviews() (first-frame proxy)] 0.0191s
+  RSS: 8.39 MB -> 89.20 MB
+  RSS after 1s idle: 113.48 MB
+metric,file,size_bytes,seconds,extra
+load,audit/fixtures/one_line_1mb.json,1048632,0.016009,plain eager mmap
+syntax_tree_ready,audit/fixtures/one_line_1mb.json,1048632,0.000000,true
+set_state,audit/fixtures/one_line_1mb.json,1048632,0.062521,
+first_frame_proxy,audit/fixtures/one_line_1mb.json,1048632,0.019129,
+open_first_layout,audit/fixtures/one_line_1mb.json,1048632,0.097658,
+rss_delta,audit/fixtures/one_line_1mb.json,1048632,0.000000,80.81 MB
+rss_after_idle,audit/fixtures/one_line_1mb.json,1048632,0.000000,113.48 MB
+## open one_line_1mb.json --mmap --lang java --viewport
+=== open audit/fixtures/one_line_1mb.json (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: false) ===
+  [read file into String] 0.0003s
+  [TextViewState.init (line index + parse)] 0.0090s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0579s
+  [first layoutSubviews() (first-frame proxy)] 0.0184s
+  RSS: 8.39 MB -> 89.06 MB
+  RSS after 1s idle: 112.33 MB
+metric,file,size_bytes,seconds,extra
+read,audit/fixtures/one_line_1mb.json,1048632,0.000302,
+state_init,audit/fixtures/one_line_1mb.json,1048632,0.009002,plain eager string_contents
+line_index,audit/fixtures/one_line_1mb.json,1048632,0.009002,ingest + line index, no parse
+syntax_tree_ready,audit/fixtures/one_line_1mb.json,1048632,0.000000,true
+set_state,audit/fixtures/one_line_1mb.json,1048632,0.057876,
+first_frame_proxy,audit/fixtures/one_line_1mb.json,1048632,0.018423,
+open_first_layout,audit/fixtures/one_line_1mb.json,1048632,0.085603,
+rss_delta,audit/fixtures/one_line_1mb.json,1048632,0.000000,80.67 MB
+rss_after_idle,audit/fixtures/one_line_1mb.json,1048632,0.000000,112.33 MB
+## scroll one_line_1mb.json
+=== scroll audit/fixtures/one_line_1mb.json (60 frames) ===
+  avg frame: 0.00005s, worst: 0.00023s
+metric,file,size_bytes,seconds,extra
+scroll_avg_frame,audit/fixtures/one_line_1mb.json,1048632,0.000047,
+scroll_worst_frame,audit/fixtures/one_line_1mb.json,1048632,0.000234,
+## keystroke one_line_1mb.json start
+=== keystroke audit/fixtures/one_line_1mb.json at start (30 samples) ===
+  p50: 0.0133s  p95: 0.0146s
+=== interactive profile (reference audit/fixtures/one_line_1mb.json) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_start,audit/fixtures/one_line_1mb.json,1048632,0.013017,
+keystroke_start_p50,audit/fixtures/one_line_1mb.json,1048632,0.013347,
+keystroke_start_p95,audit/fixtures/one_line_1mb.json,1048632,0.014590,
+stage insert small count=16 median_s=0.001046958 p95_s=0.001970208 p99_s=0.001970208 worst_s=0.001970208
+stage delete small count=16 median_s=0.001164417 p95_s=0.001955542 p99_s=0.001955542 worst_s=0.001955542
+stage paste small count=16 median_s=0.001305834 p95_s=0.002346958 p99_s=0.002346958 worst_s=0.002346958
+stage multi_cursor small count=16 median_s=0.001224875 p95_s=0.004331917 p99_s=0.004331917 worst_s=0.004331917
+stage selection small count=16 median_s=0.000005625 p95_s=0.000006792 p99_s=0.000006792 worst_s=0.000006792
+stage undo small count=16 median_s=0.000095541 p95_s=0.000133875 p99_s=0.000133875 worst_s=0.000133875
+stage redo small count=16 median_s=0.000089625 p95_s=0.000321000 p99_s=0.000321000 worst_s=0.000321000
+stage cursor_movement small count=16 median_s=0.000004416 p95_s=0.000004833 p99_s=0.000004833 worst_s=0.000004833
+stage text_mutation small count=16 median_s=0.000006084 p95_s=0.000009833 p99_s=0.000009833 worst_s=0.000009833
+stage caret small count=16 median_s=0.000005208 p95_s=0.000006167 p99_s=0.000006167 worst_s=0.000006167
+stage visible_update small count=16 median_s=0.001023625 p95_s=0.001946832 p99_s=0.001946832 worst_s=0.001946832
+stage main_thread small count=16 median_s=0.001046958 p95_s=0.001970208 p99_s=0.001970208 worst_s=0.001970208
+stage insert large count=8 median_s=0.000402042 p95_s=0.000624541 p99_s=0.000624541 worst_s=0.000624541
+stage delete large count=8 median_s=0.000627083 p95_s=0.000768917 p99_s=0.000768917 worst_s=0.000768917
+stage paste large count=8 median_s=0.000407084 p95_s=0.000613041 p99_s=0.000613041 worst_s=0.000613041
+stage multi_cursor large count=8 median_s=0.000931417 p95_s=0.001104334 p99_s=0.001104334 worst_s=0.001104334
+stage selection large count=8 median_s=0.000005416 p95_s=0.000011250 p99_s=0.000011250 worst_s=0.000011250
+stage undo large count=8 median_s=0.000110333 p95_s=0.000160167 p99_s=0.000160167 worst_s=0.000160167
+stage redo large count=8 median_s=0.000103917 p95_s=0.000196416 p99_s=0.000196416 worst_s=0.000196416
+stage cursor_movement large count=8 median_s=0.000004500 p95_s=0.000005291 p99_s=0.000005291 worst_s=0.000005291
+stage text_mutation large count=8 median_s=0.000016459 p95_s=0.000036333 p99_s=0.000036333 worst_s=0.000036333
+stage caret large count=8 median_s=0.000005250 p95_s=0.000006959 p99_s=0.000006959 worst_s=0.000006959
+stage visible_update large count=8 median_s=0.000371124 p95_s=0.000551041 p99_s=0.000551041 worst_s=0.000551041
+stage main_thread large count=8 median_s=0.000402042 p95_s=0.000624541 p99_s=0.000624541 worst_s=0.000624541
+stage incremental_parse highlighted_small count=16 median_s=0.000003709 p95_s=0.000021666 p99_s=0.000021666 worst_s=0.000021666
+stage incremental_parse highlighted_large count=8 median_s=0.000004292 p95_s=0.000007999 p99_s=0.000007999 worst_s=0.000007999
+stage insert highlighted_small count=16 median_s=0.000450667 p95_s=0.000621375 p99_s=0.000621375 worst_s=0.000621375
+stage insert highlighted_large count=8 median_s=0.000634208 p95_s=0.000845792 p99_s=0.000845792 worst_s=0.000845792
+stage visible_update highlighted_small count=16 median_s=0.000421083 p95_s=0.000577584 p99_s=0.000577584 worst_s=0.000577584
+stage visible_update highlighted_large count=8 median_s=0.000589625 p95_s=0.000790292 p99_s=0.000790292 worst_s=0.000790292
+stage typing_with_intelligence small count=16 median_s=0.002310625 p95_s=0.002744417 p99_s=0.002744417 worst_s=0.002744417
+stage typing_with_intelligence large count=8 median_s=0.002276625 p95_s=0.002663750 p99_s=0.002663750 worst_s=0.002663750
+stage completion_prepare small count=16 median_s=0.000002250 p95_s=0.000008667 p99_s=0.000008667 worst_s=0.000008667
+stage completion_prepare large count=8 median_s=0.000006250 p95_s=0.000006709 p99_s=0.000006709 worst_s=0.000006709
+stage text_mutation intelligence_large count=8 median_s=0.000135583 p95_s=0.000145000 p99_s=0.000145000 worst_s=0.000145000
+stage main_thread intelligence_large count=8 median_s=0.002276625 p95_s=0.002663750 p99_s=0.002663750 worst_s=0.002663750
+stage typing_with_popup small count=16 median_s=0.004565583 p95_s=0.005151333 p99_s=0.005151333 worst_s=0.005151333
+stage typing_with_popup large count=8 median_s=0.005493166 p95_s=0.006000542 p99_s=0.006000542 worst_s=0.006000542
+stage typing_with_popup large_no_documentation count=8 median_s=0.005578916 p95_s=0.005833250 p99_s=0.005833250 worst_s=0.005833250
+stage typing_during_background indexing_small count=16 median_s=0.002077625 p95_s=0.002407875 p99_s=0.002407875 worst_s=0.002407875
+stage typing_during_background indexing_large count=8 median_s=0.000445333 p95_s=0.000694251 p99_s=0.000694251 worst_s=0.000694251
+stage completion local count=12 median_s=0.000054791 p95_s=0.000096000 p99_s=0.000096000 worst_s=0.000096000
+stage completion indexed count=12 median_s=0.003746000 p95_s=0.003787833 p99_s=0.003787833 worst_s=0.003787833
+stage diagnostics duplicate_symbol count=12 median_s=0.000206584 p95_s=0.000580833 p99_s=0.000580833 worst_s=0.000580833
+stage index_query prefix count=20 median_s=0.000129625 p95_s=0.000134000 p99_s=0.000178125 worst_s=0.000178125
+note semantic_completion see=java-completion
+memory rss_before_bytes=240173056 rss_after_bytes=240205824 rss_delta_bytes=32768 allocation_before_bytes=102696624 allocation_after_bytes=102735264 allocation_delta_bytes=38640
+cpu typing_batch_wall_s=0.045752083 typing_batch_cpu_s=0.044648000 samples=20
+band small_idle_insert_median_s=0.001046958 large_insert_median_s=0.000402042 large_insert_worst_s=0.000624541 small_idle_insert_worst_s=0.001970208
+stage frame presented count=1 median_s=0.000541500 p95_s=0.000541500 p99_s=0.000541500 worst_s=0.000541500
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000006084 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004416 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000003709 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001023625 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.005493166 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000054791 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003746000 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000129625 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000206584 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## keystroke one_line_1mb.json middle
+=== keystroke audit/fixtures/one_line_1mb.json at middle (30 samples) ===
+  p50: 0.0128s  p95: 0.0130s
+=== interactive profile (reference audit/fixtures/one_line_1mb.json) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_middle,audit/fixtures/one_line_1mb.json,1048632,0.012898,
+keystroke_middle_p50,audit/fixtures/one_line_1mb.json,1048632,0.012791,
+keystroke_middle_p95,audit/fixtures/one_line_1mb.json,1048632,0.013050,
+stage insert small count=16 median_s=0.001412791 p95_s=0.002454000 p99_s=0.002454000 worst_s=0.002454000
+stage delete small count=16 median_s=0.001428958 p95_s=0.002438083 p99_s=0.002438083 worst_s=0.002438083
+stage paste small count=16 median_s=0.001605791 p95_s=0.002618416 p99_s=0.002618416 worst_s=0.002618416
+stage multi_cursor small count=16 median_s=0.001630167 p95_s=0.004325833 p99_s=0.004325833 worst_s=0.004325833
+stage selection small count=16 median_s=0.000005958 p95_s=0.000007834 p99_s=0.000007834 worst_s=0.000007834
+stage undo small count=16 median_s=0.000097292 p95_s=0.000121084 p99_s=0.000121084 worst_s=0.000121084
+stage redo small count=16 median_s=0.000090959 p95_s=0.000111333 p99_s=0.000111333 worst_s=0.000111333
+stage cursor_movement small count=16 median_s=0.000004292 p95_s=0.000004750 p99_s=0.000004750 worst_s=0.000004750
+stage text_mutation small count=16 median_s=0.000006041 p95_s=0.000011959 p99_s=0.000011959 worst_s=0.000011959
+stage caret small count=16 median_s=0.000005041 p95_s=0.000005625 p99_s=0.000005625 worst_s=0.000005625
+stage visible_update small count=16 median_s=0.001390375 p95_s=0.002428624 p99_s=0.002428624 worst_s=0.002428624
+stage main_thread small count=16 median_s=0.001412791 p95_s=0.002454000 p99_s=0.002454000 worst_s=0.002454000
+stage insert large count=8 median_s=0.000417542 p95_s=0.000524251 p99_s=0.000524251 worst_s=0.000524251
+stage delete large count=8 median_s=0.000640666 p95_s=0.000867500 p99_s=0.000867500 worst_s=0.000867500
+stage paste large count=8 median_s=0.000420834 p95_s=0.000664791 p99_s=0.000664791 worst_s=0.000664791
+stage multi_cursor large count=8 median_s=0.000949251 p95_s=0.001341042 p99_s=0.001341042 worst_s=0.001341042
+stage selection large count=8 median_s=0.000005666 p95_s=0.000006458 p99_s=0.000006458 worst_s=0.000006458
+stage undo large count=8 median_s=0.000113167 p95_s=0.000136500 p99_s=0.000136500 worst_s=0.000136500
+stage redo large count=8 median_s=0.000106291 p95_s=0.000119334 p99_s=0.000119334 worst_s=0.000119334
+stage cursor_movement large count=8 median_s=0.000004625 p95_s=0.000004958 p99_s=0.000004958 worst_s=0.000004958
+stage text_mutation large count=8 median_s=0.000016709 p95_s=0.000021667 p99_s=0.000021667 worst_s=0.000021667
+stage caret large count=8 median_s=0.000005416 p95_s=0.000006417 p99_s=0.000006417 worst_s=0.000006417
+stage visible_update large count=8 median_s=0.000383375 p95_s=0.000485876 p99_s=0.000485876 worst_s=0.000485876
+stage main_thread large count=8 median_s=0.000417542 p95_s=0.000524251 p99_s=0.000524251 worst_s=0.000524251
+stage incremental_parse highlighted_small count=16 median_s=0.000004001 p95_s=0.000010250 p99_s=0.000010250 worst_s=0.000010250
+stage incremental_parse highlighted_large count=8 median_s=0.000001958 p95_s=0.000005500 p99_s=0.000005500 worst_s=0.000005500
+stage insert highlighted_small count=16 median_s=0.000412083 p95_s=0.000555125 p99_s=0.000555125 worst_s=0.000555125
+stage insert highlighted_large count=8 median_s=0.000431751 p95_s=0.000440500 p99_s=0.000440500 worst_s=0.000440500
+stage visible_update highlighted_small count=16 median_s=0.000384084 p95_s=0.000494750 p99_s=0.000494750 worst_s=0.000494750
+stage visible_update highlighted_large count=8 median_s=0.000396125 p95_s=0.000404834 p99_s=0.000404834 worst_s=0.000404834
+stage typing_with_intelligence small count=16 median_s=0.002230291 p95_s=0.002563625 p99_s=0.002563625 worst_s=0.002563625
+stage typing_with_intelligence large count=8 median_s=0.002291708 p95_s=0.002565876 p99_s=0.002565876 worst_s=0.002565876
+stage completion_prepare small count=16 median_s=0.000001916 p95_s=0.000003750 p99_s=0.000003750 worst_s=0.000003750
+stage completion_prepare large count=8 median_s=0.000006292 p95_s=0.000007458 p99_s=0.000007458 worst_s=0.000007458
+stage text_mutation intelligence_large count=8 median_s=0.000141666 p95_s=0.000185459 p99_s=0.000185459 worst_s=0.000185459
+stage main_thread intelligence_large count=8 median_s=0.002291708 p95_s=0.002565876 p99_s=0.002565876 worst_s=0.002565876
+stage typing_with_popup small count=16 median_s=0.004274333 p95_s=0.004714501 p99_s=0.004714501 worst_s=0.004714501
+stage typing_with_popup large count=8 median_s=0.013062417 p95_s=0.016440167 p99_s=0.016440167 worst_s=0.016440167
+stage typing_with_popup large_no_documentation count=8 median_s=0.012270708 p95_s=0.018342708 p99_s=0.018342708 worst_s=0.018342708
+stage typing_during_background indexing_small count=16 median_s=0.002416875 p95_s=0.003985333 p99_s=0.003985333 worst_s=0.003985333
+stage typing_during_background indexing_large count=8 median_s=0.000467917 p95_s=0.000825125 p99_s=0.000825125 worst_s=0.000825125
+stage completion local count=12 median_s=0.000053125 p95_s=0.000098250 p99_s=0.000098250 worst_s=0.000098250
+stage completion indexed count=12 median_s=0.003718500 p95_s=0.003877083 p99_s=0.003877083 worst_s=0.003877083
+stage diagnostics duplicate_symbol count=12 median_s=0.000204250 p95_s=0.000587584 p99_s=0.000587584 worst_s=0.000587584
+stage index_query prefix count=20 median_s=0.000128041 p95_s=0.000129750 p99_s=0.000172917 worst_s=0.000172917
+note semantic_completion see=java-completion
+memory rss_before_bytes=245219328 rss_after_bytes=245252096 rss_delta_bytes=32768 allocation_before_bytes=102778304 allocation_after_bytes=102812032 allocation_delta_bytes=33728
+cpu typing_batch_wall_s=0.040425167 typing_batch_cpu_s=0.040437000 samples=20
+band small_idle_insert_median_s=0.001412791 large_insert_median_s=0.000417542 large_insert_worst_s=0.000524251 small_idle_insert_worst_s=0.002454000
+stage frame presented count=1 median_s=0.000761958 p95_s=0.000761958 p99_s=0.000761958 worst_s=0.000761958
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000006041 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004292 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000004001 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001390375 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.013062417 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000053125 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003718500 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000128041 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000204250 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## keystroke one_line_1mb.json end
+=== keystroke audit/fixtures/one_line_1mb.json at end (30 samples) ===
+  p50: 0.0122s  p95: 0.0125s
+=== interactive profile (reference audit/fixtures/one_line_1mb.json) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_end,audit/fixtures/one_line_1mb.json,1048632,0.012120,
+keystroke_end_p50,audit/fixtures/one_line_1mb.json,1048632,0.012173,
+keystroke_end_p95,audit/fixtures/one_line_1mb.json,1048632,0.012547,
+stage insert small count=16 median_s=0.001349583 p95_s=0.002246334 p99_s=0.002246334 worst_s=0.002246334
+stage delete small count=16 median_s=0.001332667 p95_s=0.002250875 p99_s=0.002250875 worst_s=0.002250875
+stage paste small count=16 median_s=0.001469541 p95_s=0.002311083 p99_s=0.002311083 worst_s=0.002311083
+stage multi_cursor small count=16 median_s=0.001512250 p95_s=0.004138542 p99_s=0.004138542 worst_s=0.004138542
+stage selection small count=16 median_s=0.000005125 p95_s=0.000005875 p99_s=0.000005875 worst_s=0.000005875
+stage undo small count=16 median_s=0.000087292 p95_s=0.000099500 p99_s=0.000099500 worst_s=0.000099500
+stage redo small count=16 median_s=0.000086750 p95_s=0.000095625 p99_s=0.000095625 worst_s=0.000095625
+stage cursor_movement small count=16 median_s=0.000004208 p95_s=0.000004708 p99_s=0.000004708 worst_s=0.000004708
+stage text_mutation small count=16 median_s=0.000005792 p95_s=0.000016208 p99_s=0.000016208 worst_s=0.000016208
+stage caret small count=16 median_s=0.000004959 p95_s=0.000005375 p99_s=0.000005375 worst_s=0.000005375
+stage visible_update small count=16 median_s=0.001328458 p95_s=0.002225834 p99_s=0.002225834 worst_s=0.002225834
+stage main_thread small count=16 median_s=0.001349583 p95_s=0.002246334 p99_s=0.002246334 worst_s=0.002246334
+stage insert large count=8 median_s=0.000401833 p95_s=0.000498291 p99_s=0.000498291 worst_s=0.000498291
+stage delete large count=8 median_s=0.000640418 p95_s=0.000685000 p99_s=0.000685000 worst_s=0.000685000
+stage paste large count=8 median_s=0.000410792 p95_s=0.000614625 p99_s=0.000614625 worst_s=0.000614625
+stage multi_cursor large count=8 median_s=0.000921750 p95_s=0.001079709 p99_s=0.001079709 worst_s=0.001079709
+stage selection large count=8 median_s=0.000005542 p95_s=0.000008167 p99_s=0.000008167 worst_s=0.000008167
+stage undo large count=8 median_s=0.000108833 p95_s=0.000121709 p99_s=0.000121709 worst_s=0.000121709
+stage redo large count=8 median_s=0.000103958 p95_s=0.000117959 p99_s=0.000117959 worst_s=0.000117959
+stage cursor_movement large count=8 median_s=0.000004625 p95_s=0.000005083 p99_s=0.000005083 worst_s=0.000005083
+stage text_mutation large count=8 median_s=0.000016167 p95_s=0.000032375 p99_s=0.000032375 worst_s=0.000032375
+stage caret large count=8 median_s=0.000005334 p95_s=0.000006000 p99_s=0.000006000 worst_s=0.000006000
+stage visible_update large count=8 median_s=0.000369250 p95_s=0.000432125 p99_s=0.000432125 worst_s=0.000432125
+stage main_thread large count=8 median_s=0.000401833 p95_s=0.000498291 p99_s=0.000498291 worst_s=0.000498291
+stage incremental_parse highlighted_small count=16 median_s=0.000004458 p95_s=0.000023459 p99_s=0.000023459 worst_s=0.000023459
+stage incremental_parse highlighted_large count=8 median_s=0.000001749 p95_s=0.000004458 p99_s=0.000004458 worst_s=0.000004458
+stage insert highlighted_small count=16 median_s=0.000393209 p95_s=0.000460417 p99_s=0.000460417 worst_s=0.000460417
+stage insert highlighted_large count=8 median_s=0.000421417 p95_s=0.000430416 p99_s=0.000430416 worst_s=0.000430416
+stage visible_update highlighted_small count=16 median_s=0.000365709 p95_s=0.000429375 p99_s=0.000429375 worst_s=0.000429375
+stage visible_update highlighted_large count=8 median_s=0.000386833 p95_s=0.000399541 p99_s=0.000399541 worst_s=0.000399541
+stage typing_with_intelligence small count=16 median_s=0.002097083 p95_s=0.002135125 p99_s=0.002135125 worst_s=0.002135125
+stage typing_with_intelligence large count=8 median_s=0.002186333 p95_s=0.002201083 p99_s=0.002201083 worst_s=0.002201083
+stage completion_prepare small count=16 median_s=0.000001625 p95_s=0.000001833 p99_s=0.000001833 worst_s=0.000001833
+stage completion_prepare large count=8 median_s=0.000006000 p95_s=0.000006750 p99_s=0.000006750 worst_s=0.000006750
+stage text_mutation intelligence_large count=8 median_s=0.000129000 p95_s=0.000147167 p99_s=0.000147167 worst_s=0.000147167
+stage main_thread intelligence_large count=8 median_s=0.002186333 p95_s=0.002201083 p99_s=0.002201083 worst_s=0.002201083
+stage typing_with_popup small count=16 median_s=0.011382084 p95_s=0.016999375 p99_s=0.016999375 worst_s=0.016999375
+stage typing_with_popup large count=8 median_s=0.010713083 p95_s=0.016701958 p99_s=0.016701958 worst_s=0.016701958
+stage typing_with_popup large_no_documentation count=8 median_s=0.013168666 p95_s=0.019395667 p99_s=0.019395667 worst_s=0.019395667
+stage typing_during_background indexing_small count=16 median_s=0.002522999 p95_s=0.009804709 p99_s=0.009804709 worst_s=0.009804709
+stage typing_during_background indexing_large count=8 median_s=0.000462167 p95_s=0.000717792 p99_s=0.000717792 worst_s=0.000717792
+stage completion local count=12 median_s=0.000052583 p95_s=0.000102167 p99_s=0.000102167 worst_s=0.000102167
+stage completion indexed count=12 median_s=0.003697167 p95_s=0.003755375 p99_s=0.003755375 worst_s=0.003755375
+stage diagnostics duplicate_symbol count=12 median_s=0.000200958 p95_s=0.000551583 p99_s=0.000551583 worst_s=0.000551583
+stage index_query prefix count=20 median_s=0.000129458 p95_s=0.000131291 p99_s=0.000136875 worst_s=0.000136875
+note semantic_completion see=java-completion
+memory rss_before_bytes=240271360 rss_after_bytes=240287744 rss_delta_bytes=16384 allocation_before_bytes=102812240 allocation_after_bytes=102828800 allocation_delta_bytes=16560
+cpu typing_batch_wall_s=0.039566583 typing_batch_cpu_s=0.039577000 samples=20
+band small_idle_insert_median_s=0.001349583 large_insert_median_s=0.000401833 large_insert_worst_s=0.000498291 small_idle_insert_worst_s=0.002246334
+stage frame presented count=1 median_s=0.000624750 p95_s=0.000624750 p99_s=0.000624750 worst_s=0.000624750
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000005792 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004208 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000004458 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001328458 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.010713083 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000052583 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003697167 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000129458 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000200958 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## search one_line_1mb.json
+=== search audit/fixtures/one_line_1mb.json pattern=compareTo regex=true ===
+  [read file into String] 0.0004s
+  [TextView.search(for:) — legacy SearchController path (not the shipping find panel)] 0.0084s
+metric,file,size_bytes,seconds,extra
+search_regex,audit/fixtures/one_line_1mb.json,1048632,0.008430,0 matches
+## save one_line_1mb.json
+=== save audit/fixtures/one_line_1mb.json after one edit ===
+  [read file into String] 0.0003s
+  [TextView.write after 1-character edit] 0.0286s
+metric,file,size_bytes,seconds,extra
+save_write,audit/fixtures/one_line_1mb.json,1048632,0.028623,generationMatched=true compacted=true
+## open emoji_combining.txt --mmap
+=== open audit/fixtures/emoji_combining.txt (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: true) ===
+  [TextViewState.load (mmap)] 0.0231s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0586s
+  [first layoutSubviews() (first-frame proxy)] 0.0282s
+  RSS: 8.38 MB -> 71.95 MB
+  RSS after 1s idle: 73.14 MB
+metric,file,size_bytes,seconds,extra
+load,audit/fixtures/emoji_combining.txt,2097379,0.023141,plain eager mmap
+syntax_tree_ready,audit/fixtures/emoji_combining.txt,2097379,0.000000,true
+set_state,audit/fixtures/emoji_combining.txt,2097379,0.058589,
+first_frame_proxy,audit/fixtures/emoji_combining.txt,2097379,0.028171,
+open_first_layout,audit/fixtures/emoji_combining.txt,2097379,0.109901,
+rss_delta,audit/fixtures/emoji_combining.txt,2097379,0.000000,63.58 MB
+rss_after_idle,audit/fixtures/emoji_combining.txt,2097379,0.000000,73.14 MB
+## open emoji_combining.txt --mmap --lang java --viewport
+=== open audit/fixtures/emoji_combining.txt (highlighted: false, deferred: false, viewport: false, chunked: false, mmap: false) ===
+  [read file into String] 0.0042s
+  [TextViewState.init (line index + parse)] 0.0221s
+  isSyntaxTreeReady: true
+  [TextView.setState] 0.0682s
+  [first layoutSubviews() (first-frame proxy)] 0.0243s
+  RSS: 8.38 MB -> 76.17 MB
+  RSS after 1s idle: 77.27 MB
+metric,file,size_bytes,seconds,extra
+read,audit/fixtures/emoji_combining.txt,2097379,0.004155,
+state_init,audit/fixtures/emoji_combining.txt,2097379,0.022072,plain eager string_contents
+line_index,audit/fixtures/emoji_combining.txt,2097379,0.022072,ingest + line index, no parse
+syntax_tree_ready,audit/fixtures/emoji_combining.txt,2097379,0.000000,true
+set_state,audit/fixtures/emoji_combining.txt,2097379,0.068208,
+first_frame_proxy,audit/fixtures/emoji_combining.txt,2097379,0.024305,
+open_first_layout,audit/fixtures/emoji_combining.txt,2097379,0.118739,
+rss_delta,audit/fixtures/emoji_combining.txt,2097379,0.000000,67.80 MB
+rss_after_idle,audit/fixtures/emoji_combining.txt,2097379,0.000000,77.27 MB
+## scroll emoji_combining.txt
+=== scroll audit/fixtures/emoji_combining.txt (60 frames) ===
+  avg frame: 0.00005s, worst: 0.00044s
+metric,file,size_bytes,seconds,extra
+scroll_avg_frame,audit/fixtures/emoji_combining.txt,2097379,0.000051,
+scroll_worst_frame,audit/fixtures/emoji_combining.txt,2097379,0.000445,
+## keystroke emoji_combining.txt start
+=== keystroke audit/fixtures/emoji_combining.txt at start (30 samples) ===
+  p50: 0.0004s  p95: 0.0006s
+=== interactive profile (reference audit/fixtures/emoji_combining.txt) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_start,audit/fixtures/emoji_combining.txt,2097379,0.000473,
+keystroke_start_p50,audit/fixtures/emoji_combining.txt,2097379,0.000440,
+keystroke_start_p95,audit/fixtures/emoji_combining.txt,2097379,0.000582,
+stage insert small count=16 median_s=0.001118916 p95_s=0.002038125 p99_s=0.002038125 worst_s=0.002038125
+stage delete small count=16 median_s=0.001078333 p95_s=0.002041750 p99_s=0.002041750 worst_s=0.002041750
+stage paste small count=16 median_s=0.001206418 p95_s=0.002096709 p99_s=0.002096709 worst_s=0.002096709
+stage multi_cursor small count=16 median_s=0.001266000 p95_s=0.004185876 p99_s=0.004185876 worst_s=0.004185876
+stage selection small count=16 median_s=0.000005875 p95_s=0.000011459 p99_s=0.000011459 worst_s=0.000011459
+stage undo small count=16 median_s=0.000097333 p95_s=0.000130209 p99_s=0.000130209 worst_s=0.000130209
+stage redo small count=16 median_s=0.000094167 p95_s=0.000118125 p99_s=0.000118125 worst_s=0.000118125
+stage cursor_movement small count=16 median_s=0.000004500 p95_s=0.000004958 p99_s=0.000004958 worst_s=0.000004958
+stage text_mutation small count=16 median_s=0.000006417 p95_s=0.000016500 p99_s=0.000016500 worst_s=0.000016500
+stage caret small count=16 median_s=0.000005250 p95_s=0.000005791 p99_s=0.000005791 worst_s=0.000005791
+stage visible_update small count=16 median_s=0.001092792 p95_s=0.002015250 p99_s=0.002015250 worst_s=0.002015250
+stage main_thread small count=16 median_s=0.001118916 p95_s=0.002038125 p99_s=0.002038125 worst_s=0.002038125
+stage insert large count=8 median_s=0.000419083 p95_s=0.000427292 p99_s=0.000427292 worst_s=0.000427292
+stage delete large count=8 median_s=0.000651667 p95_s=0.000679875 p99_s=0.000679875 worst_s=0.000679875
+stage paste large count=8 median_s=0.000435250 p95_s=0.000651500 p99_s=0.000651500 worst_s=0.000651500
+stage multi_cursor large count=8 median_s=0.000952500 p95_s=0.001131541 p99_s=0.001131541 worst_s=0.001131541
+stage selection large count=8 median_s=0.000005792 p95_s=0.000006042 p99_s=0.000006042 worst_s=0.000006042
+stage undo large count=8 median_s=0.000109042 p95_s=0.000115792 p99_s=0.000115792 worst_s=0.000115792
+stage redo large count=8 median_s=0.000105000 p95_s=0.000112083 p99_s=0.000112083 worst_s=0.000112083
+stage cursor_movement large count=8 median_s=0.000004834 p95_s=0.000007667 p99_s=0.000007667 worst_s=0.000007667
+stage text_mutation large count=8 median_s=0.000016750 p95_s=0.000017250 p99_s=0.000017250 worst_s=0.000017250
+stage caret large count=8 median_s=0.000005625 p95_s=0.000006459 p99_s=0.000006459 worst_s=0.000006459
+stage visible_update large count=8 median_s=0.000384750 p95_s=0.000391541 p99_s=0.000391541 worst_s=0.000391541
+stage main_thread large count=8 median_s=0.000419083 p95_s=0.000427292 p99_s=0.000427292 worst_s=0.000427292
+stage incremental_parse highlighted_small count=16 median_s=0.000004001 p95_s=0.000008417 p99_s=0.000008417 worst_s=0.000008417
+stage incremental_parse highlighted_large count=8 median_s=0.000001875 p95_s=0.000006542 p99_s=0.000006542 worst_s=0.000006542
+stage insert highlighted_small count=16 median_s=0.000455042 p95_s=0.000582416 p99_s=0.000582416 worst_s=0.000582416
+stage insert highlighted_large count=8 median_s=0.000430958 p95_s=0.000462792 p99_s=0.000462792 worst_s=0.000462792
+stage visible_update highlighted_small count=16 median_s=0.000422333 p95_s=0.000528666 p99_s=0.000528666 worst_s=0.000528666
+stage visible_update highlighted_large count=8 median_s=0.000393084 p95_s=0.000422376 p99_s=0.000422376 worst_s=0.000422376
+stage typing_with_intelligence small count=16 median_s=0.002183500 p95_s=0.002663416 p99_s=0.002663416 worst_s=0.002663416
+stage typing_with_intelligence large count=8 median_s=0.002297750 p95_s=0.002525751 p99_s=0.002525751 worst_s=0.002525751
+stage completion_prepare small count=16 median_s=0.000001792 p95_s=0.000006458 p99_s=0.000006458 worst_s=0.000006458
+stage completion_prepare large count=8 median_s=0.000006458 p95_s=0.000007708 p99_s=0.000007708 worst_s=0.000007708
+stage text_mutation intelligence_large count=8 median_s=0.000150166 p95_s=0.000186167 p99_s=0.000186167 worst_s=0.000186167
+stage main_thread intelligence_large count=8 median_s=0.002297750 p95_s=0.002525751 p99_s=0.002525751 worst_s=0.002525751
+stage typing_with_popup small count=16 median_s=0.004286291 p95_s=0.008128959 p99_s=0.008128959 worst_s=0.008128959
+stage typing_with_popup large count=8 median_s=0.012781166 p95_s=0.017757875 p99_s=0.017757875 worst_s=0.017757875
+stage typing_with_popup large_no_documentation count=8 median_s=0.012572583 p95_s=0.022198209 p99_s=0.022198209 worst_s=0.022198209
+stage typing_during_background indexing_small count=16 median_s=0.002916709 p95_s=0.008836959 p99_s=0.008836959 worst_s=0.008836959
+stage typing_during_background indexing_large count=8 median_s=0.000477875 p95_s=0.000741333 p99_s=0.000741333 worst_s=0.000741333
+stage completion local count=12 median_s=0.000052000 p95_s=0.000100250 p99_s=0.000100250 worst_s=0.000100250
+stage completion indexed count=12 median_s=0.003699833 p95_s=0.003861875 p99_s=0.003861875 worst_s=0.003861875
+stage diagnostics duplicate_symbol count=12 median_s=0.000202000 p95_s=0.000555500 p99_s=0.000555500 worst_s=0.000555500
+stage index_query prefix count=20 median_s=0.000127708 p95_s=0.000141541 p99_s=0.000142167 worst_s=0.000142167
+note semantic_completion see=java-completion
+memory rss_before_bytes=204455936 rss_after_bytes=204488704 rss_delta_bytes=32768 allocation_before_bytes=79098064 allocation_after_bytes=79121968 allocation_delta_bytes=23904
+cpu typing_batch_wall_s=0.040874541 typing_batch_cpu_s=0.040878000 samples=20
+band small_idle_insert_median_s=0.001118916 large_insert_median_s=0.000419083 large_insert_worst_s=0.000427292 small_idle_insert_worst_s=0.002038125
+stage frame presented count=1 median_s=0.001332583 p95_s=0.001332583 p99_s=0.001332583 worst_s=0.001332583
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000006417 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004500 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000004001 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001092792 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.012781166 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000052000 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003699833 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000127708 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000202000 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## keystroke emoji_combining.txt middle
+=== keystroke audit/fixtures/emoji_combining.txt at middle (30 samples) ===
+  p50: 0.0004s  p95: 0.0004s
+=== interactive profile (reference audit/fixtures/emoji_combining.txt) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_middle,audit/fixtures/emoji_combining.txt,2097379,0.000391,
+keystroke_middle_p50,audit/fixtures/emoji_combining.txt,2097379,0.000373,
+keystroke_middle_p95,audit/fixtures/emoji_combining.txt,2097379,0.000391,
+stage insert small count=16 median_s=0.001391166 p95_s=0.002340334 p99_s=0.002340334 worst_s=0.002340334
+stage delete small count=16 median_s=0.001383625 p95_s=0.002324542 p99_s=0.002324542 worst_s=0.002324542
+stage paste small count=16 median_s=0.001536250 p95_s=0.002404542 p99_s=0.002404542 worst_s=0.002404542
+stage multi_cursor small count=16 median_s=0.001578166 p95_s=0.004213709 p99_s=0.004213709 worst_s=0.004213709
+stage selection small count=16 median_s=0.000005334 p95_s=0.000006375 p99_s=0.000006375 worst_s=0.000006375
+stage undo small count=16 median_s=0.000089792 p95_s=0.000095833 p99_s=0.000095833 worst_s=0.000095833
+stage redo small count=16 median_s=0.000087417 p95_s=0.000090042 p99_s=0.000090042 worst_s=0.000090042
+stage cursor_movement small count=16 median_s=0.000004167 p95_s=0.000004709 p99_s=0.000004709 worst_s=0.000004709
+stage text_mutation small count=16 median_s=0.000005792 p95_s=0.000012875 p99_s=0.000012875 worst_s=0.000012875
+stage caret small count=16 median_s=0.000005042 p95_s=0.000005709 p99_s=0.000005709 worst_s=0.000005709
+stage visible_update small count=16 median_s=0.001369792 p95_s=0.002312292 p99_s=0.002312292 worst_s=0.002312292
+stage main_thread small count=16 median_s=0.001391166 p95_s=0.002340334 p99_s=0.002340334 worst_s=0.002340334
+stage insert large count=8 median_s=0.000406958 p95_s=0.000418042 p99_s=0.000418042 worst_s=0.000418042
+stage delete large count=8 median_s=0.000629167 p95_s=0.000647167 p99_s=0.000647167 worst_s=0.000647167
+stage paste large count=8 median_s=0.000407959 p95_s=0.000614416 p99_s=0.000614416 worst_s=0.000614416
+stage multi_cursor large count=8 median_s=0.000922750 p95_s=0.001091334 p99_s=0.001091334 worst_s=0.001091334
+stage selection large count=8 median_s=0.000005542 p95_s=0.000005834 p99_s=0.000005834 worst_s=0.000005834
+stage undo large count=8 median_s=0.000105417 p95_s=0.000112291 p99_s=0.000112291 worst_s=0.000112291
+stage redo large count=8 median_s=0.000102166 p95_s=0.000106583 p99_s=0.000106583 worst_s=0.000106583
+stage cursor_movement large count=8 median_s=0.000004625 p95_s=0.000004792 p99_s=0.000004792 worst_s=0.000004792
+stage text_mutation large count=8 median_s=0.000016041 p95_s=0.000016667 p99_s=0.000016667 worst_s=0.000016667
+stage caret large count=8 median_s=0.000005417 p95_s=0.000006000 p99_s=0.000006000 worst_s=0.000006000
+stage visible_update large count=8 median_s=0.000371917 p95_s=0.000384708 p99_s=0.000384708 worst_s=0.000384708
+stage main_thread large count=8 median_s=0.000406958 p95_s=0.000418042 p99_s=0.000418042 worst_s=0.000418042
+stage incremental_parse highlighted_small count=16 median_s=0.000003584 p95_s=0.000009459 p99_s=0.000009459 worst_s=0.000009459
+stage incremental_parse highlighted_large count=8 median_s=0.000001791 p95_s=0.000004250 p99_s=0.000004250 worst_s=0.000004250
+stage insert highlighted_small count=16 median_s=0.000412458 p95_s=0.000446958 p99_s=0.000446958 worst_s=0.000446958
+stage insert highlighted_large count=8 median_s=0.000428750 p95_s=0.000438500 p99_s=0.000438500 worst_s=0.000438500
+stage visible_update highlighted_small count=16 median_s=0.000370291 p95_s=0.000421167 p99_s=0.000421167 worst_s=0.000421167
+stage visible_update highlighted_large count=8 median_s=0.000390250 p95_s=0.000400958 p99_s=0.000400958 worst_s=0.000400958
+stage typing_with_intelligence small count=16 median_s=0.002103249 p95_s=0.002414333 p99_s=0.002414333 worst_s=0.002414333
+stage typing_with_intelligence large count=8 median_s=0.002199375 p95_s=0.002219917 p99_s=0.002219917 worst_s=0.002219917
+stage completion_prepare small count=16 median_s=0.000001708 p95_s=0.000003041 p99_s=0.000003041 worst_s=0.000003041
+stage completion_prepare large count=8 median_s=0.000005917 p95_s=0.000006500 p99_s=0.000006500 worst_s=0.000006500
+stage text_mutation intelligence_large count=8 median_s=0.000139667 p95_s=0.000146500 p99_s=0.000146500 worst_s=0.000146500
+stage main_thread intelligence_large count=8 median_s=0.002199375 p95_s=0.002219917 p99_s=0.002219917 worst_s=0.002219917
+stage typing_with_popup small count=16 median_s=0.014075499 p95_s=0.017776833 p99_s=0.017776833 worst_s=0.017776833
+stage typing_with_popup large count=8 median_s=0.005938417 p95_s=0.020323542 p99_s=0.020323542 worst_s=0.020323542
+stage typing_with_popup large_no_documentation count=8 median_s=0.005842834 p95_s=0.011730542 p99_s=0.011730542 worst_s=0.011730542
+stage typing_during_background indexing_small count=16 median_s=0.002125667 p95_s=0.002449458 p99_s=0.002449458 worst_s=0.002449458
+stage typing_during_background indexing_large count=8 median_s=0.000445084 p95_s=0.000753750 p99_s=0.000753750 worst_s=0.000753750
+stage completion local count=12 median_s=0.000053583 p95_s=0.000099458 p99_s=0.000099458 worst_s=0.000099458
+stage completion indexed count=12 median_s=0.003785708 p95_s=0.003954959 p99_s=0.003954959 worst_s=0.003954959
+stage diagnostics duplicate_symbol count=12 median_s=0.000211875 p95_s=0.000595042 p99_s=0.000595042 worst_s=0.000595042
+stage index_query prefix count=20 median_s=0.000133542 p95_s=0.000137417 p99_s=0.000177250 worst_s=0.000177250
+note semantic_completion see=java-completion
+memory rss_before_bytes=205619200 rss_after_bytes=205668352 rss_delta_bytes=49152 allocation_before_bytes=80804432 allocation_after_bytes=80839024 allocation_delta_bytes=34592
+cpu typing_batch_wall_s=0.043156750 typing_batch_cpu_s=0.043120000 samples=20
+band small_idle_insert_median_s=0.001391166 large_insert_median_s=0.000406958 large_insert_worst_s=0.000418042 small_idle_insert_worst_s=0.002340334
+stage frame presented count=1 median_s=0.000511791 p95_s=0.000511791 p99_s=0.000511791 worst_s=0.000511791
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000005792 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004167 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000003584 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001369792 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.005938417 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000053583 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003785708 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000133542 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000211875 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## keystroke emoji_combining.txt end
+=== keystroke audit/fixtures/emoji_combining.txt at end (30 samples) ===
+  p50: 0.0001s  p95: 0.0001s
+=== interactive profile (reference audit/fixtures/emoji_combining.txt) ===
+  generated small 2417 bytes, large 784930 bytes
+  plain small
+  plain large
+  highlighted
+  syntax tree ready=true lines=83
+  syntax tree ready=false lines=24003
+  intelligence attached
+  typing with popup
+  typing while indexing
+  completion, diagnostics, index query
+  memory
+  cpu
+  frame
+metric,file,size_bytes,seconds,extra
+keystroke_end,audit/fixtures/emoji_combining.txt,2097379,0.000054,
+keystroke_end_p50,audit/fixtures/emoji_combining.txt,2097379,0.000054,
+keystroke_end_p95,audit/fixtures/emoji_combining.txt,2097379,0.000059,
+stage insert small count=16 median_s=0.001424250 p95_s=0.002464168 p99_s=0.002464168 worst_s=0.002464168
+stage delete small count=16 median_s=0.001374167 p95_s=0.002611958 p99_s=0.002611958 worst_s=0.002611958
+stage paste small count=16 median_s=0.001498625 p95_s=0.002850666 p99_s=0.002850666 worst_s=0.002850666
+stage multi_cursor small count=16 median_s=0.001580250 p95_s=0.004710625 p99_s=0.004710625 worst_s=0.004710625
+stage selection small count=16 median_s=0.000006083 p95_s=0.000010291 p99_s=0.000010291 worst_s=0.000010291
+stage undo small count=16 median_s=0.000097416 p95_s=0.000112333 p99_s=0.000112333 worst_s=0.000112333
+stage redo small count=16 median_s=0.000090208 p95_s=0.000099791 p99_s=0.000099791 worst_s=0.000099791
+stage cursor_movement small count=16 median_s=0.000004500 p95_s=0.000007833 p99_s=0.000007833 worst_s=0.000007833
+stage text_mutation small count=16 median_s=0.000006000 p95_s=0.000007083 p99_s=0.000007083 worst_s=0.000007083
+stage caret small count=16 median_s=0.000005167 p95_s=0.000005667 p99_s=0.000005667 worst_s=0.000005667
+stage visible_update small count=16 median_s=0.001402208 p95_s=0.002436084 p99_s=0.002436084 worst_s=0.002436084
+stage main_thread small count=16 median_s=0.001424250 p95_s=0.002464168 p99_s=0.002464168 worst_s=0.002464168
+stage insert large count=8 median_s=0.000449917 p95_s=0.000541666 p99_s=0.000541666 worst_s=0.000541666
+stage delete large count=8 median_s=0.000652500 p95_s=0.000849583 p99_s=0.000849583 worst_s=0.000849583
+stage paste large count=8 median_s=0.000428875 p95_s=0.000776208 p99_s=0.000776208 worst_s=0.000776208
+stage multi_cursor large count=8 median_s=0.000968833 p95_s=0.001224958 p99_s=0.001224958 worst_s=0.001224958
+stage selection large count=8 median_s=0.000005708 p95_s=0.000007375 p99_s=0.000007375 worst_s=0.000007375
+stage undo large count=8 median_s=0.000116959 p95_s=0.000143000 p99_s=0.000143000 worst_s=0.000143000
+stage redo large count=8 median_s=0.000109500 p95_s=0.000121375 p99_s=0.000121375 worst_s=0.000121375
+stage cursor_movement large count=8 median_s=0.000004667 p95_s=0.000005125 p99_s=0.000005125 worst_s=0.000005125
+stage text_mutation large count=8 median_s=0.000016875 p95_s=0.000022417 p99_s=0.000022417 worst_s=0.000022417
+stage caret large count=8 median_s=0.000005416 p95_s=0.000013584 p99_s=0.000013584 worst_s=0.000013584
+stage visible_update large count=8 median_s=0.000413917 p95_s=0.000502417 p99_s=0.000502417 worst_s=0.000502417
+stage main_thread large count=8 median_s=0.000449917 p95_s=0.000541666 p99_s=0.000541666 worst_s=0.000541666
+stage incremental_parse highlighted_small count=16 median_s=0.000003791 p95_s=0.000013083 p99_s=0.000013083 worst_s=0.000013083
+stage incremental_parse highlighted_large count=8 median_s=0.000001832 p95_s=0.000004875 p99_s=0.000004875 worst_s=0.000004875
+stage insert highlighted_small count=16 median_s=0.000413417 p95_s=0.000582459 p99_s=0.000582459 worst_s=0.000582459
+stage insert highlighted_large count=8 median_s=0.000431875 p95_s=0.000444667 p99_s=0.000444667 worst_s=0.000444667
+stage visible_update highlighted_small count=16 median_s=0.000378209 p95_s=0.000519167 p99_s=0.000519167 worst_s=0.000519167
+stage visible_update highlighted_large count=8 median_s=0.000399708 p95_s=0.000410916 p99_s=0.000410916 worst_s=0.000410916
+stage typing_with_intelligence small count=16 median_s=0.002249499 p95_s=0.002766750 p99_s=0.002766750 worst_s=0.002766750
+stage typing_with_intelligence large count=8 median_s=0.002345541 p95_s=0.002717042 p99_s=0.002717042 worst_s=0.002717042
+stage completion_prepare small count=16 median_s=0.000002084 p95_s=0.000007209 p99_s=0.000007209 worst_s=0.000007209
+stage completion_prepare large count=8 median_s=0.000006375 p95_s=0.000008375 p99_s=0.000008375 worst_s=0.000008375
+stage text_mutation intelligence_large count=8 median_s=0.000148125 p95_s=0.000191583 p99_s=0.000191583 worst_s=0.000191583
+stage main_thread intelligence_large count=8 median_s=0.002345541 p95_s=0.002717042 p99_s=0.002717042 worst_s=0.002717042
+stage typing_with_popup small count=16 median_s=0.009265707 p95_s=0.017700959 p99_s=0.017700959 worst_s=0.017700959
+stage typing_with_popup large count=8 median_s=0.012872791 p95_s=0.021228875 p99_s=0.021228875 worst_s=0.021228875
+stage typing_with_popup large_no_documentation count=8 median_s=0.010663250 p95_s=0.019121167 p99_s=0.019121167 worst_s=0.019121167
+stage typing_during_background indexing_small count=16 median_s=0.002497458 p95_s=0.009604459 p99_s=0.009604459 worst_s=0.009604459
+stage typing_during_background indexing_large count=8 median_s=0.000428417 p95_s=0.000696583 p99_s=0.000696583 worst_s=0.000696583
+stage completion local count=12 median_s=0.000052875 p95_s=0.000098000 p99_s=0.000098000 worst_s=0.000098000
+stage completion indexed count=12 median_s=0.003664917 p95_s=0.004075458 p99_s=0.004075458 worst_s=0.004075458
+stage diagnostics duplicate_symbol count=12 median_s=0.000201084 p95_s=0.000594333 p99_s=0.000594333 worst_s=0.000594333
+stage index_query prefix count=20 median_s=0.000128667 p95_s=0.000130959 p99_s=0.000145333 worst_s=0.000145333
+note semantic_completion see=java-completion
+memory rss_before_bytes=206290944 rss_after_bytes=206307328 rss_delta_bytes=16384 allocation_before_bytes=81074464 allocation_after_bytes=81108048 allocation_delta_bytes=33584
+cpu typing_batch_wall_s=0.042843167 typing_batch_cpu_s=0.042835000 samples=20
+band small_idle_insert_median_s=0.001424250 large_insert_median_s=0.000449917 large_insert_worst_s=0.000541666 small_idle_insert_worst_s=0.002464168
+stage frame presented count=1 median_s=0.001093250 p95_s=0.001093250 p99_s=0.001093250 worst_s=0.001093250
+dropped_frames count=0
+budget text_mutation target_s=0.001000000 median_s=0.000006000 result=pass
+budget cursor_movement target_s=0.001000000 median_s=0.000004500 result=pass
+budget incremental_parse target_s=0.005000000 median_s=0.000003791 result=pass
+budget visible_update target_s=0.016000000 median_s=0.001402208 result=pass
+budget typing_with_popup_large target_s=0.016000000 median_s=0.012872791 result=pass
+budget completion_local target_s=0.030000000 median_s=0.000052875 result=pass
+budget completion_indexed target_s=0.050000000 median_s=0.003664917 result=pass
+budget indexed_navigation target_s=0.050000000 median_s=0.000128667 result=pass
+budget diagnostics target_s=0.100000000 median_s=0.000201084 result=pass
+freeze_check result=pass threshold_s=1.000000000
+## search emoji_combining.txt
+=== search audit/fixtures/emoji_combining.txt pattern=compareTo regex=true ===
+  [read file into String] 0.0038s
+  [TextView.search(for:) — legacy SearchController path (not the shipping find panel)] 0.0204s
+metric,file,size_bytes,seconds,extra
+search_regex,audit/fixtures/emoji_combining.txt,2097379,0.020407,0 matches
+## save emoji_combining.txt
+=== save audit/fixtures/emoji_combining.txt after one edit ===
+  [read file into String] 0.0028s
+  [TextView.write after 1-character edit] 0.0271s
+metric,file,size_bytes,seconds,extra
+save_write,audit/fixtures/emoji_combining.txt,2097379,0.027132,generationMatched=true compacted=true
+DONE

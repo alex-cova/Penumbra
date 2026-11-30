@@ -149,7 +149,13 @@ extension IDEWorkspace {
         let urlBefore = document.url
         let languageBefore = document.languageIdentifier
         do {
-            _ = try await document.save(from: live?.host.textView, to: destination, progress: progress)
+            do {
+                _ = try await document.save(from: live?.host.textView, to: destination, progress: progress)
+            } catch DocumentWriteError.readOnlyFile where reason.isInteractive {
+                guard readOnlyOverwriteResolver(document) else { return .clean }
+                let options = DocumentWriteOptions(overwritesReadOnlyFile: true)
+                _ = try await document.save(from: live?.host.textView, to: destination, options: options, progress: progress)
+            }
         } catch {
             if reason.isInteractive { presentError(error) }
             return .failed(error.localizedDescription)
@@ -224,6 +230,14 @@ extension IDEWorkspace {
         if !report.failures.isEmpty { lines.append("Could not be written: \(report.failures.joined(separator: ", "))") }
         let saved = report.saved == 0 ? "Nothing was saved" : "Saved \(report.saved) file\(report.saved == 1 ? "" : "s")"
         notifications.post(saved, detail: lines.joined(separator: "\n"), severity: .warning)
+    }
+
+    static func askToOverwriteReadOnlyFile(_ document: WorkbenchDocument) -> Bool {
+        var alert = IDEAlert.confirm(
+            "\(document.displayName) is read-only.",
+            detail: "Saving replaces the file with your version and keeps it read-only.",
+            confirm: "Overwrite", isDestructive: true)
+        return alert.confirms()
     }
 
     // MARK: Autosave

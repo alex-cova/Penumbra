@@ -146,6 +146,8 @@ public final class IDEWorkspace {
     let diskSync = IDEOpenDocumentDiskSync()
     /// Asks what to do when a save would write over a newer file. Tests replace it.
     @ObservationIgnored var saveConflictResolver: @MainActor (WorkbenchDocument) -> SaveConflictChoice = IDEWorkspace.askAboutSaveConflict
+    /// Asks whether a save may replace a read-only file. Tests replace it.
+    @ObservationIgnored var readOnlyOverwriteResolver: @MainActor (WorkbenchDocument) -> Bool = IDEWorkspace.askToOverwriteReadOnlyFile
     /// Asks what to do with a buffer that closing its tab could not save. Tests replace it.
     /// Saves the unsaved files once typing pauses (Settings ▸ Saving).
     @ObservationIgnored let autosave = IDEAutosaveController()

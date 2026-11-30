@@ -1509,15 +1509,25 @@ public struct DocumentTextExport: Sendable {
     }
     /// Line endings to use when inserting a line break.
     ///
-    /// The value only affects new line breaks inserted in the text view and changing this value does not change the line endings of the text in the text view. Defaults to Unix (LF).
+    /// The value only affects new line breaks inserted in the text view and changing this value does not change the line endings of the text in the text view.
+    /// ``TextView/setState(_:addUndoAction:)`` sets it to the state's ``TextViewState/detectedLineEndings``, or to ``defaultLineEndings`` when the text has no line break.
     ///
-    /// The TextView will only update the line endings when text is modified through an external event, such as when the user typing on the keyboard, when the user is replacing selected text, and when pasting text into the text view. In all other cases, you should make sure that the text provided to the text view uses the desired line endings. This includes when calling ``TextView/setState(_:addUndoAction:)`` and ``TextView/replaceText(in:)``.
+    /// The TextView will only update the line endings when text is modified through an external event, such as when the user typing on the keyboard, when the user is replacing selected text, and when pasting text into the text view. In all other cases, you should make sure that the text provided to the text view uses the desired line endings. This includes when calling ``TextView/replaceText(in:)``.
     public var lineEndings: LineEnding {
         get {
             textInputView.lineEndings
         }
         set {
             textInputView.lineEndings = newValue
+        }
+    }
+    /// Line endings ``TextView/setState(_:addUndoAction:)`` applies when the new text has no line break to detect them from. Defaults to Unix (LF).
+    public var defaultLineEndings: LineEnding {
+        get {
+            textInputView.defaultLineEndings
+        }
+        set {
+            textInputView.defaultLineEndings = newValue
         }
     }
     /// When enabled the text view will present a menu with actions actions such as Copy and Replace after navigating to a highlighted range.
@@ -2371,6 +2381,19 @@ public struct DocumentTextExport: Sendable {
         } else {
             return nil
         }
+    }
+
+    /// The row and column at `location` with only CR, LF and CRLF ending a line, as the Language
+    /// Server Protocol and `EditorIntelligence` count lines. ``textLocation(at:)`` also ends lines
+    /// at U+0085, U+2028 and U+2029, as the editor draws them.
+    public func lspTextLocation(at location: Int) -> TextLocation? {
+        textInputView.lineManager.lspLinePosition(at: location).map(TextLocation.init)
+    }
+
+    /// The location of a row and column counted as ``lspTextLocation(at:)`` counts them, or `nil`
+    /// when it is outside the text.
+    public func location(atLSP textLocation: TextLocation) -> Int? {
+        textInputView.lineManager.location(lspLine: textLocation.lineNumber, column: textLocation.column)
     }
 
     /// UTF-16 offset closest to `point` in the text view's coordinate space.

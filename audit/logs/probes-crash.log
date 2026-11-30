@@ -1,0 +1,8 @@
+error: Process '/Applications/Xcode.app/Contents/Developer/usr/bin/xctest -XCTest AuditProbes.CrashProbes/testFindPanelReplaceWithHugeGroupNumber /Users/alex/Developer/Penumbra/audit/probes/.build/out/Products/Debug/AuditProbes.xctest' exited with unexpected signal code 5
+Test Suite 'Selected tests' started at 2026-11-30 10:21:24.506.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 10:21:24.507.
+Test Suite 'CrashProbes' started at 2026-11-30 10:21:24.507.
+Test Case '-[AuditProbes.CrashProbes testFindPanelReplaceWithHugeGroupNumber]' started.
+Penumbra/ReplacementStringParser.swift:62: Fatal error: We thought we were collecting a placeholder but the current character isn't valid in a placeholder and the collected string isn't a valid placeholder value either. Since we're peeking at the next character when starting a placeholder we should never be able to end up in this case.
+Note: Some test targets reported failures:
+  - AuditProbes (XCTest)

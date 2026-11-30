@@ -53,13 +53,12 @@ private extension ReplacementStringParser {
     private func takeCharacterInPlaceholder(_ character: Character, at index: String.Index) {
         if isCharacterValidInPlaceholderIndex(character) {
             collectedString += String(character)
-        } else if let component = makeComponent() {
-            components.append(component)
+        } else {
+            if let component = makeComponent() {
+                components.append(component)
+            }
             state = .default
             take(character, at: index)
-        } else {
-            // swiftlint:disable:next line_length
-            fatalError("We thought we were collecting a placeholder but the current character isn't valid in a placeholder and the collected string isn't a valid placeholder value either. Since we're peeking at the next character when starting a placeholder we should never be able to end up in this case.")
         }
     }
 
@@ -170,11 +169,15 @@ private extension ReplacementStringParser {
     }
 
     private func makePlaceholderComponent() -> ParsedReplacementString.Component? {
-        if !collectedString.isEmpty, let index = Int(collectedString) {
-            let parameters = ParsedReplacementString.Component.PlaceholderParameters(modifiers: collectedModifiers, index: index)
-            return .placeholder(parameters)
-        } else {
+        guard !collectedString.isEmpty else {
             return nil
         }
+        guard let index = Int(collectedString) else {
+            // Too many digits for a group number: no regex has that group, so it reads literally,
+            // as an out-of-range group does in ParsedReplacementString.
+            return .text("$" + collectedString)
+        }
+        let parameters = ParsedReplacementString.Component.PlaceholderParameters(modifiers: collectedModifiers, index: index)
+        return .placeholder(parameters)
     }
 }

@@ -7,7 +7,7 @@ import LanguageServerProtocol
 /// Concrete LSP client backed by ChimeHQ's `LanguageClient`.
 public actor LanguageServerClient: LSPClient {
     private let server: InitializingServer
-    private let inlayTransport: LSPInlayTransport?
+    private let transport: LSPRequestTransport?
     private nonisolated let inlayConnectionID = UUID()
     private let documentURI: @Sendable (Document) -> String
     private var uris: [DocumentID: String] = [:]
@@ -92,7 +92,7 @@ public actor LanguageServerClient: LSPClient {
     ) {
         self.init(
             server: server, documentURI: documentURI, onProgress: onProgress,
-            onInlayHintsChanged: onInlayHintsChanged, inlayTransport: nil
+            onInlayHintsChanged: onInlayHintsChanged, transport: nil
         )
     }
 
@@ -101,13 +101,13 @@ public actor LanguageServerClient: LSPClient {
         documentURI: @escaping @Sendable (Document) -> String,
         onProgress: (@Sendable ([LSPWorkProgress]) -> Void)?,
         onInlayHintsChanged: (@Sendable () -> Void)?,
-        inlayTransport: LSPInlayTransport?
+        transport: LSPRequestTransport?
     ) {
         self.server = server
         self.documentURI = documentURI
         self.onProgress = onProgress
         self.onInlayHintsChanged = onInlayHintsChanged
-        self.inlayTransport = inlayTransport
+        self.transport = transport
         Task { [weak self] in
             for await event in server.eventSequence {
                 guard let self else { return }
@@ -129,17 +129,17 @@ public actor LanguageServerClient: LSPClient {
         onInlayHintsChanged: (@Sendable () -> Void)? = nil
     ) -> LanguageServerClient {
         let framed = DataChannel(writeHandler: write, dataSequence: read).withMessageFraming()
-        let inlayTransport = LSPInlayTransport(write: framed.writeHandler, onRefresh: onInlayHintsChanged)
+        let transport = LSPRequestTransport(write: framed.writeHandler, onRefresh: onInlayHintsChanged)
         let (messages, continuation) = AsyncStream<Data>.makeStream()
         let relay = Task {
             for await message in framed.dataSequence {
-                if !(await inlayTransport.consume(message)) { continuation.yield(message) }
+                if !(await transport.consume(message)) { continuation.yield(message) }
             }
-            await inlayTransport.close()
+            await transport.close()
             continuation.finish()
         }
         continuation.onTermination = { _ in relay.cancel() }
-        let channel = DataChannel(writeHandler: { try await inlayTransport.forward($0) }, dataSequence: messages)
+        let channel = DataChannel(writeHandler: { try await transport.forward($0) }, dataSequence: messages)
         let connection = JSONRPCServerConnection(dataChannel: channel, addMessageFraming: false)
         let server = InitializingServer(server: connection) {
             let folders = workspaceRoot.map {
@@ -185,7 +185,7 @@ public actor LanguageServerClient: LSPClient {
         }
         return LanguageServerClient(
             server: server, documentURI: documentURI, onProgress: onProgress,
-            onInlayHintsChanged: onInlayHintsChanged, inlayTransport: inlayTransport
+            onInlayHintsChanged: onInlayHintsChanged, transport: transport
         )
     }
 
@@ -213,7 +213,7 @@ public actor LanguageServerClient: LSPClient {
             textDocument: textDocument(for: document),
             position: lspPosition(from: position)
         )
-        guard let hover = try await server.hover(params) else {
+        guard let hover = try await cancellableRequest("textDocument/hover", params, fallback: { try await server.hover(params) }) else {
             return nil
         }
         return EditorIntelligence.LSPHover(
@@ -238,7 +238,7 @@ public actor LanguageServerClient: LSPClient {
             position: lspPosition(from: position),
             context: CompletionContext(triggerKind: .invoked, triggerCharacter: nil)
         )
-        guard let result = try await server.completion(params) else {
+        guard let result = try await cancellableRequest("textDocument/completion", params, fallback: { try await server.completion(params) }) else {
             return LSPCompletionList(items: [], isIncomplete: false)
         }
         switch result {
@@ -314,7 +314,7 @@ public actor LanguageServerClient: LSPClient {
             textDocument: textDocument(for: document),
             position: lspPosition(from: position)
         )
-        guard let result = try await server.definition(params) else {
+        guard let result = try await cancellableRequest("textDocument/definition", params, fallback: { try await server.definition(params) }) else {
             return []
         }
         return eipLocations(from: result)
@@ -328,7 +328,7 @@ public actor LanguageServerClient: LSPClient {
             position: lspPosition(from: position),
             context: ReferenceContext(includeDeclaration: true)
         )
-        guard let result = try await server.references(params) else {
+        guard let result = try await cancellableRequest("textDocument/references", params, fallback: { try await server.references(params) }) else {
             return []
         }
         return result.map { EditorIntelligence.LSPLocation(uri: $0.uri, range: eipRange(from: $0.range)) }
@@ -341,7 +341,7 @@ public actor LanguageServerClient: LSPClient {
             textDocument: textDocument(for: document),
             position: lspPosition(from: position)
         )
-        guard let result = try await server.implementation(params) else {
+        guard let result = try await cancellableRequest("textDocument/implementation", params, fallback: { try await server.implementation(params) }) else {
             return []
         }
         return eipLocations(from: result)
@@ -354,7 +354,7 @@ public actor LanguageServerClient: LSPClient {
             textDocument: textDocument(for: document),
             position: lspPosition(from: position)
         )
-        guard let result = try await server.typeDefinition(params) else {
+        guard let result = try await cancellableRequest("textDocument/typeDefinition", params, fallback: { try await server.typeDefinition(params) }) else {
             return []
         }
         return eipLocations(from: result)
@@ -429,7 +429,7 @@ public actor LanguageServerClient: LSPClient {
                 triggerKind: CodeActionTriggerKind.invoked
             )
         )
-        guard let response = try await server.codeAction(params) else {
+        guard let response = try await cancellableRequest("textDocument/codeAction", params, fallback: { try await server.codeAction(params) }) else {
             return []
         }
         let uri = documentURI(document)
@@ -482,7 +482,7 @@ public actor LanguageServerClient: LSPClient {
             textDocument: textDocument(for: document),
             position: lspPosition(from: position)
         )
-        guard let help = try await server.signatureHelp(params) else {
+        guard let help = try await cancellableRequest("textDocument/signatureHelp", params, fallback: { try await server.signatureHelp(params) }) else {
             return nil
         }
         return EditorIntelligence.LSPSignatureHelp(
@@ -499,7 +499,7 @@ public actor LanguageServerClient: LSPClient {
         let document = openedDocument(matching: document)
         await ensureSynced(document)
         let params = SemanticTokensParams(textDocument: textDocument(for: document))
-        guard let tokens = try await server.semanticTokensFull(params) else {
+        guard let tokens = try await cancellableRequest("textDocument/semanticTokens/full", params, fallback: { try await server.semanticTokensFull(params) }) else {
             return EditorIntelligence.LSPSemanticTokens(resultId: nil, data: [])
         }
         return EditorIntelligence.LSPSemanticTokens(resultId: tokens.resultId, data: tokens.data)
@@ -514,7 +514,7 @@ public actor LanguageServerClient: LSPClient {
             textDocument: textDocument(for: document),
             previousResultId: previousResultId
         )
-        guard let response = try await server.semanticTokensFullDelta(params) else {
+        guard let response = try await cancellableRequest("textDocument/semanticTokens/full/delta", params, fallback: { try await server.semanticTokensFullDelta(params) }) else {
             return EditorIntelligence.LSPSemanticTokensDelta(resultId: nil, data: [])
         }
         switch response {
@@ -702,10 +702,32 @@ public actor LanguageServerClient: LSPClient {
         try? await server.sendNotification(.protocolCancelRequest(CancelParams(id: id)))
     }
 
+    /// How long a cancellable request waits for its answer before it is cancelled on the server.
+    static let requestTimeout: Duration = .seconds(30)
+
+    /// Sends a request the caller may abandon (completion, hover and the others asked again as
+    /// the user types) through the transport that can cancel it: cancelling the calling task sends
+    /// `$/cancelRequest`, so the server stops working on an answer nobody will read. A client
+    /// built on a ready-made server has no transport and goes through `fallback`, which cannot.
+    private func cancellableRequest<Params: Encodable & Sendable, Response: Decodable>(
+        _ method: String, _ params: Params, fallback: () async throws -> Response
+    ) async throws -> Response {
+        guard let transport else {
+            return try await fallback()
+        }
+        let data = try await transport.request(method, params: params, timeout: Self.requestTimeout)
+        return try JSONDecoder().decode(Response.self, from: data)
+    }
+
+    private func documentSymbols(for document: Document) async throws -> DocumentSymbolResponse {
+        let params = DocumentSymbolParams(textDocument: textDocument(for: document))
+        return try await cancellableRequest("textDocument/documentSymbol", params, fallback: { try await server.documentSymbol(params) })
+    }
+
     public func requestDocumentSymbols(for document: Document) async throws -> [LSPOutlineSymbol] {
         guard await allows(.structure) else { return [] }
         await ensureSynced(document)
-        guard let response = try await server.documentSymbol(DocumentSymbolParams(textDocument: textDocument(for: document))) else {
+        guard let response = try await documentSymbols(for: document) else {
             return []
         }
         switch response {
@@ -719,7 +741,7 @@ public actor LanguageServerClient: LSPClient {
     public func requestDocumentSymbolTree(for document: Document) async throws -> [EditorIntelligence.LSPDocumentSymbol] {
         guard await allows(.structure) else { return [] }
         await ensureSynced(document)
-        guard let response = try await server.documentSymbol(DocumentSymbolParams(textDocument: textDocument(for: document))) else {
+        guard let response = try await documentSymbols(for: document) else {
             return []
         }
         func convert(_ symbol: DocumentSymbol) -> EditorIntelligence.LSPDocumentSymbol {
@@ -765,8 +787,8 @@ public actor LanguageServerClient: LSPClient {
         try Task.checkCancellation()
         let params = InlayHintParams(textDocument: textDocument(for: document), range: lspRange(from: range))
         let hints: [LanguageServerProtocol.InlayHint]
-        if let inlayTransport {
-            let response = try await inlayTransport.request("textDocument/inlayHint", params: params)
+        if let transport {
+            let response = try await transport.request("textDocument/inlayHint", params: params)
             let items = try JSONDecoder().decode([LSPAny]?.self, from: response) ?? []
             hints = items.prefix(2048).compactMap { item in
                 guard let data = try? JSONEncoder().encode(item) else { return nil }
@@ -790,7 +812,8 @@ public actor LanguageServerClient: LSPClient {
         guard await allows(.codeVision), !Task.isCancelled else { return [] }
         await ensureSynced(document)
         try Task.checkCancellation()
-        let lenses = try await server.codeLens(CodeLensParams(textDocument: textDocument(for: document))) ?? []
+        let params = CodeLensParams(textDocument: textDocument(for: document))
+        let lenses = try await cancellableRequest("textDocument/codeLens", params, fallback: { try await server.codeLens(params) }) ?? []
         try Task.checkCancellation()
         return Array(lenses.prefix(Self.maximumCodeLenses))
     }
@@ -824,8 +847,8 @@ public actor LanguageServerClient: LSPClient {
     }
 
     func supportsInlayResolution(for document: Document, languageID: String) async -> Bool {
-        guard let inlayTransport else { return false }
-        if await inlayTransport.resolvesHints { return true }
+        guard let transport else { return false }
+        if await transport.resolvesHints { return true }
         return hasInlayRegistration(for: document, languageID: languageID, requiresResolve: true)
     }
 
@@ -836,12 +859,12 @@ public actor LanguageServerClient: LSPClient {
     }
 
     func resolveInlayHint(_ token: Data, for document: Document, languageID: String) async throws -> LSPRenderedInlayHint? {
-        guard token.count <= 4096, let inlayTransport else { return nil }
+        guard token.count <= 4096, let transport else { return nil }
         let decoded = try JSONDecoder().decode(InlayResolutionToken.self, from: token)
         guard decoded.connectionID == inlayConnectionID,
               await supportsInlayResolution(for: document, languageID: languageID) else { return nil }
         let hint = decoded.hint
-        let response = try await inlayTransport.request("inlayHint/resolve", params: hint)
+        let response = try await transport.request("inlayHint/resolve", params: hint)
         let resolved = try JSONDecoder().decode(LanguageServerProtocol.InlayHint.self, from: response)
         let rendered = LSPRenderedInlayHint(resolved)
         guard resolved.position == hint.position, rendered.label == LSPRenderedInlayHint(hint).label else { return nil }

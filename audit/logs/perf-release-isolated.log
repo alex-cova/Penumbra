@@ -1,0 +1,16 @@
+PROBE perf.emoji_combining.txt.config: wrap=true contentSize=(900.0, 172251.0)
+PROBE perf.emoji_combining.txt.open: size=2.0MB load=12.7ms firstFrame=217.1ms fullParse=0.0ms treeReady=true
+PROBE perf.emoji_combining.txt.memory: before=6.0MB afterOpen=62.9MB afterParse=62.8MB afterTyping=100.2MB delta=56.8MB
+PROBE perf.emoji_combining.txt.typing.sync: n=120 p50=4.22ms p95=5.31ms max=5.86ms mean=4.27ms
+PROBE perf.emoji_combining.txt.typing.withRunLoopTurn: n=120 p50=4.29ms p95=5.46ms max=6.03ms mean=4.35ms
+PROBE perf.emoji_combining.txt.enter: n=30 p50=4.86ms p95=7.39ms max=7.84ms mean=5.07ms
+PROBE perf.emoji_combining.txt.scroll.smooth: n=240 p50=8.33ms p95=9.18ms max=11.38ms mean=8.28ms
+PROBE perf.emoji_combining.txt.scroll.jump: n=40 p50=13.72ms p95=15.22ms max=24.93ms mean=13.53ms
+PROBE perf.one_line_1mb.json.config: wrap=true contentSize=(900.0, 228713.0)
+PROBE perf.one_line_1mb.json.open: size=1.0MB load=9.8ms firstFrame=199.7ms fullParse=29.1ms treeReady=true
+PROBE perf.one_line_1mb.json.memory: before=6.3MB afterOpen=100.3MB afterParse=100.3MB afterTyping=160.3MB delta=94.0MB
+PROBE perf.one_line_1mb.json.typing.sync: n=120 p50=25.15ms p95=25.42ms max=25.77ms mean=25.15ms
+PROBE perf.one_line_1mb.json.typing.withRunLoopTurn: n=120 p50=25.20ms p95=25.48ms max=25.82ms mean=25.19ms
+PROBE perf.one_line_1mb.json.enter: n=30 p50=11.94ms p95=12.28ms max=21.85ms mean=12.28ms
+PROBE perf.one_line_1mb.json.scroll.smooth: n=240 p50=8.34ms p95=8.64ms max=244.18ms mean=9.24ms
+PROBE perf.one_line_1mb.json.scroll.jump: n=40 p50=8.21ms p95=982.07ms max=8897.41ms mean=302.27ms

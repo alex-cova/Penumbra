@@ -1,0 +1,249 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 226 / 297]
+[Constructing description]
+[Pre-planning 1 / 6477]
+[Planning 1 / 6477]
+[Planning 2394 / 6477]
+[Planning 4371 / 6477]
+[Planning 5652 / 6477]
+[Planning deferred tasks]
+[Describing: 7125 / 15296]
+[Constructing 49 / 15296]
+[Constructing 1854 / 15296]
+[Constructing 8037 / 15296]
+[Starting]
+[1 / 595] TreeSitterSQLPenumbra
+warning: missing creator for mutated node: ('/Users/alex/Developer/Penumbra/Umbra/.build/out/Products/Debug/mlx-swift_Cmlx.bundle/Contents/MacOS')
+[13 / 438]
+[13 / 432]
+[13 / 225] TreeSitterSwiftQueries
+[23 / 109] Penumbra_Penumbra
+[35 / 49] UmbraConversationMCP
+[37 / 47] Umbra
+[48 / 58] Umbra
+/Users/alex/Developer/Penumbra/Umbra/Sources/Umbra/Recovery/IDERecoveryHarness.swift:268:28: warning: 'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+266 |                 return (value as? NSAccessibility.Role)?.rawValue ?? value
+267 |             }
+268 |             return element.accessibilityAttributeValue(name)
+    |                            `- warning: 'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h) [#DeprecatedDeclaration]
+269 |         }
+270 |         func walk(_ element: Any, path: [String]) -> [String: Any]? {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[53 / 90] Umbra
+[54 / 90] Umbra
+[56 / 62] UmbraTests-product
+[64 / 70] UmbraTests-product
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionWriteFailureTests.swift:13:9: warning: main actor-isolated property 'directory' can not be mutated from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionWriteFailureTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: mutation of this property is only permitted within the actor
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+ 12 |     override func setUpWithError() throws {
+ 13 |         directory = FileManager.default.temporaryDirectory
+    |         `- warning: main actor-isolated property 'directory' can not be mutated from a nonisolated context
+ 14 |             .appendingPathComponent("IDESessionWriteFailureTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionWriteFailureTests.swift:15:53: warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionWriteFailureTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: property declared here
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+    :
+ 13 |         directory = FileManager.default.temporaryDirectory
+ 14 |             .appendingPathComponent("IDESessionWriteFailureTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    |                                                     `- warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+ 16 |         files = IDESessionFiles(directory: directory)
+ 17 |     }
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionWriteFailureTests.swift:16:9: warning: main actor-isolated property 'files' can not be mutated from a nonisolated context
+  8 | final class IDESessionWriteFailureTests: XCTestCase {
+  9 |     private var directory: URL!
+ 10 |     private var files: IDESessionFiles!
+    |                 `- note: mutation of this property is only permitted within the actor
+ 11 | 
+ 12 |     override func setUpWithError() throws {
+    :
+ 14 |             .appendingPathComponent("IDESessionWriteFailureTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+ 16 |         files = IDESessionFiles(directory: directory)
+    |         `- warning: main actor-isolated property 'files' can not be mutated from a nonisolated context
+ 17 |     }
+ 18 | 
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionWriteFailureTests.swift:16:44: warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionWriteFailureTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: property declared here
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+    :
+ 14 |             .appendingPathComponent("IDESessionWriteFailureTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+ 16 |         files = IDESessionFiles(directory: directory)
+    |                                            `- warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+ 17 |     }
+ 18 | 
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionWriteFailureTests.swift:20:90: warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionWriteFailureTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: property declared here
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+    :
+ 18 | 
+ 19 |     override func tearDownWithError() throws {
+ 20 |         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+    |                                                                                          `- warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+ 21 |         try? FileManager.default.removeItem(at: directory)
+ 22 |     }
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionWriteFailureTests.swift:21:49: warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionWriteFailureTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: property declared here
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+    :
+ 19 |     override func tearDownWithError() throws {
+ 20 |         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+ 21 |         try? FileManager.default.removeItem(at: directory)
+    |                                                 `- warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+ 22 |     }
+ 23 | 
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionFilesTests.swift:13:9: warning: main actor-isolated property 'directory' can not be mutated from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionFilesTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: mutation of this property is only permitted within the actor
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+ 12 |     override func setUpWithError() throws {
+ 13 |         directory = FileManager.default.temporaryDirectory
+    |         `- warning: main actor-isolated property 'directory' can not be mutated from a nonisolated context
+ 14 |             .appendingPathComponent("IDESessionFilesTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionFilesTests.swift:15:53: warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionFilesTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: property declared here
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+    :
+ 13 |         directory = FileManager.default.temporaryDirectory
+ 14 |             .appendingPathComponent("IDESessionFilesTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    |                                                     `- warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+ 16 |         files = IDESessionFiles(directory: directory)
+ 17 |     }
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionFilesTests.swift:16:9: warning: main actor-isolated property 'files' can not be mutated from a nonisolated context
+  8 | final class IDESessionFilesTests: XCTestCase {
+  9 |     private var directory: URL!
+ 10 |     private var files: IDESessionFiles!
+    |                 `- note: mutation of this property is only permitted within the actor
+ 11 | 
+ 12 |     override func setUpWithError() throws {
+    :
+ 14 |             .appendingPathComponent("IDESessionFilesTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+ 16 |         files = IDESessionFiles(directory: directory)
+    |         `- warning: main actor-isolated property 'files' can not be mutated from a nonisolated context
+ 17 |     }
+ 18 | 
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionFilesTests.swift:16:44: warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionFilesTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: property declared here
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+    :
+ 14 |             .appendingPathComponent("IDESessionFilesTests-\(UUID().uuidString)", isDirectory: true)
+ 15 |         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+ 16 |         files = IDESessionFiles(directory: directory)
+    |                                            `- warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+ 17 |     }
+ 18 | 
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDESessionFilesTests.swift:20:49: warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+  7 | @MainActor
+  8 | final class IDESessionFilesTests: XCTestCase {
+  9 |     private var directory: URL!
+    |                 `- note: property declared here
+ 10 |     private var files: IDESessionFiles!
+ 11 | 
+    :
+ 18 | 
+ 19 |     override func tearDownWithError() throws {
+ 20 |         try? FileManager.default.removeItem(at: directory)
+    |                                                 `- warning: main actor-isolated property 'directory' can not be referenced from a nonisolated context
+ 21 |     }
+ 22 | 
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:91:15: warning: 'dirty' mutated after capture by sendable closure
+ 83 |         let mine = UUID(), restored = UUID()
+ 84 |         try store.write(manifest(restored), text: "from the last run")
+ 85 |         var dirty = [candidate(mine, "typed")]
+    |             `- note: variable defined here
+ 86 |         let journal = journal(store) { dirty }
+    |                                      | `- note: capturing use
+    |                                      `- note: variable captured by sendable closure
+ 87 |         journal.adopt([restored])
+ 88 |         journal.resume()
+ 89 |         await journal.flush()
+ 90 |         XCTAssertEqual(store.documentIDs(), [mine], "the handed entry had no buffer any more")
+ 91 |         dirty = []
+    |               `- warning: 'dirty' mutated after capture by sendable closure
+ 92 |         await journal.flush()
+ 93 |         XCTAssertEqual(store.documentIDs(), [])
+
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:237:20: warning: 'generation' mutated after capture by sendable closure
+226 |             try data.write(to: url, options: .atomic)
+227 |         }
+228 |         var generation: UInt64 = 1
+    |             `- note: variable defined here
+229 |         let journal = journal(store) { [self.candidate(id, "v\(generation)", generation: generation)] }
+    |                                      |                         |                         `- note: capturing use
+    |                                      |                         `- note: capturing use
+    |                                      `- note: variable captured by sendable closure
+230 |         journal.idleDelay = .milliseconds(20)
+231 |         journal.maximumRetryPeriods = 1_000
+    :
+235 |         try await Task.sleep(for: .milliseconds(100))
+236 |         failing.value = false
+237 |         generation = 2
+    |                    `- warning: 'generation' mutated after capture by sendable closure
+238 |         journal.noteEdit()
+239 |         await eventually("the edit waited for the backoff", seconds: 1) {
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDELocalModelsTests.swift:9:54: warning: 'StubHubProtocol' inherits an unavailable 'Sendable' conformance; conforming here risks data races [#UnavailableSendableConformance]
+  7 | 
+  8 | /// Answers the Hugging Face API and file downloads from memory.
+  9 | final class StubHubProtocol: URLProtocol, @unchecked Sendable {
+    |             |                                        `- warning: 'StubHubProtocol' inherits an unavailable 'Sendable' conformance; conforming here risks data races [#UnavailableSendableConformance]
+    |             `- note: 'StubHubProtocol' inherits unavailable conformance to protocol 'Sendable' from superclass here
+ 10 |     nonisolated(unsafe) static var routes: [String: (status: Int, data: Data)] = [:]
+ 11 |     private static let lock = NSLock()
+
+[#UnavailableSendableConformance]: <https://docs.swift.org/compiler/documentation/diagnostics/unavailable-sendable-conformance>
+[69 / 72] UmbraTests-product
+[70 / 75] UmbraTests-product
+[71 / 75] UmbraTests-product
+[72 / 75] UmbraTests-product
+[72 / 74] UmbraTests-product
+Build complete! (51.59 sec)
+swift build --package-path Umbra --build-tests 2>&1  140.59s user 15.61s system 232% cpu 1:07.05 total
+EXIT 0

@@ -1,0 +1,130 @@
+Test Suite 'Selected tests' started at 2026-11-30 10:18:59.004.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 10:18:59.005.
+Test Suite 'CrashProbes' started at 2026-11-30 10:18:59.005.
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithOrdinaryGroupNumber]' started.
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithOrdinaryGroupNumber]' passed (0.002 seconds).
+Test Suite 'CrashProbes' passed at 2026-11-30 10:18:59.007.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'EditingProbes' started at 2026-11-30 10:18:59.007.
+Test Case '-[AuditProbes.EditingProbes testArrowKeysNeverStopInsideAGraphemeCluster]' started.
+Test Case '-[AuditProbes.EditingProbes testArrowKeysNeverStopInsideAGraphemeCluster]' passed (0.241 seconds).
+Test Case '-[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:205: error: -[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange] : XCTAssertEqual failed: ("nil") is not equal to ("Optional("llo")") - an over-long proposed range should be clamped, not refused
+Test Case '-[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange]' failed (0.575 seconds).
+Test Case '-[AuditProbes.EditingProbes testBackspaceRemovesWholeClusters]' started.
+Test Case '-[AuditProbes.EditingProbes testBackspaceRemovesWholeClusters]' passed (0.061 seconds).
+Test Case '-[AuditProbes.EditingProbes testCaretMoveEndsTheTypingUndoGroup]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:256: error: -[AuditProbes.EditingProbes testCaretMoveEndsTheTypingUndoGroup] : XCTAssertEqual failed: ("") is not equal to ("hello") - undo removed text typed before the caret moved
+Test Case '-[AuditProbes.EditingProbes testCaretMoveEndsTheTypingUndoGroup]' failed (0.071 seconds).
+Test Case '-[AuditProbes.EditingProbes testCharacterIndexForScreenPoint]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:196: error: -[AuditProbes.EditingProbes testCharacterIndexForScreenPoint] : XCTAssertEqual failed: ("11") is not equal to ("6") - characterIndex(for:) gets screen coordinates; treating them as window coordinates returns the wrong index
+Test Case '-[AuditProbes.EditingProbes testCharacterIndexForScreenPoint]' failed (0.061 seconds).
+Test Case '-[AuditProbes.EditingProbes testCompositionAtSeveralCarets]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:185: error: -[AuditProbes.EditingProbes testCompositionAtSeveralCarets] : XCTAssertEqual failed: ("aか
+b") is not equal to ("aか
+bか") - VS Code/Sublime/Zed compose at every caret
+Test Case '-[AuditProbes.EditingProbes testCompositionAtSeveralCarets]' failed (0.057 seconds).
+Test Case '-[AuditProbes.EditingProbes testDeadKeyComposition]' started.
+Test Case '-[AuditProbes.EditingProbes testDeadKeyComposition]' passed (0.053 seconds).
+Test Case '-[AuditProbes.EditingProbes testEmacsBindings]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:240: error: -[AuditProbes.EditingProbes testEmacsBindings] : XCTAssertEqual failed: ("["⌃A", "⌃E", "⌃K", "⌃F", "⌃B", "⌃T"]") is not equal to ("[]") - Cocoa/Emacs text bindings that do nothing
+Test Case '-[AuditProbes.EditingProbes testEmacsBindings]' failed (0.538 seconds).
+Test Case '-[AuditProbes.EditingProbes testJapaneseCompositionCommitsAndUndoesAsOneStep]' started.
+Test Case '-[AuditProbes.EditingProbes testJapaneseCompositionCommitsAndUndoesAsOneStep]' passed (0.060 seconds).
+Test Case '-[AuditProbes.EditingProbes testKoreanComposition]' started.
+Test Case '-[AuditProbes.EditingProbes testKoreanComposition]' passed (0.059 seconds).
+Test Case '-[AuditProbes.EditingProbes testPressAndHoldAccentReplacesThePreviousCharacter]' started.
+Test Case '-[AuditProbes.EditingProbes testPressAndHoldAccentReplacesThePreviousCharacter]' passed (0.057 seconds).
+Test Case '-[AuditProbes.EditingProbes testRightToLeftAndCJKMovement]' started.
+Test Case '-[AuditProbes.EditingProbes testRightToLeftAndCJKMovement]' passed (0.057 seconds).
+Test Case '-[AuditProbes.EditingProbes testUndoDepth]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:271: error: -[AuditProbes.EditingProbes testUndoDepth] : XCTAssertGreaterThanOrEqual failed: ("100") is less than ("300") - undo history is capped below the edit count
+Test Case '-[AuditProbes.EditingProbes testUndoDepth]' failed (0.115 seconds).
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' passed (78.457 seconds).
+Test Case '-[AuditProbes.EditingProbes testUndoRestoresEveryCaret]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoRestoresEveryCaret]' passed (0.054 seconds).
+Test Case '-[AuditProbes.EditingProbes testVerticalMovementLandsOnAClusterBoundary]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:70: error: -[AuditProbes.EditingProbes testVerticalMovementLandsOnAClusterBoundary] : XCTAssertEqual failed: ("[1, 2, 3, 4, 56, 5, 57, 6, 58, 7, 9, 10, 11, 12, 13, 14, 15, 17, 19, 21, 22, 23]") is not equal to ("[]")
+Test Case '-[AuditProbes.EditingProbes testVerticalMovementLandsOnAClusterBoundary]' failed (0.068 seconds).
+Test Suite 'EditingProbes' failed at 2026-11-30 10:20:19.591.
+	 Executed 16 tests, with 7 failures (0 unexpected) in 80.583 (80.584) seconds
+Test Suite 'FileIOProbes' started at 2026-11-30 10:20:19.591.
+Test Case '-[AuditProbes.FileIOProbes testBinaryFileOpen]' started.
+Test Case '-[AuditProbes.FileIOProbes testBinaryFileOpen]' passed (0.005 seconds).
+Test Case '-[AuditProbes.FileIOProbes testCRFileKeepsCRWhenEnterIsTyped]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:61: error: -[AuditProbes.FileIOProbes testCRFileKeepsCRWhenEnterIsTyped] : XCTAssertEqual failed: ("1") is not equal to ("0") - Enter in a CR file wrote an LF
+Test Case '-[AuditProbes.FileIOProbes testCRFileKeepsCRWhenEnterIsTyped]' failed (0.059 seconds).
+Test Case '-[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:46: error: -[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped] : XCTAssertEqual failed: ("lf") is not equal to ("crlf") - a CRLF file should open with CRLF as the inserted line ending
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:47: error: -[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped] : XCTAssertEqual failed: ("1") is not equal to ("0") - Enter in a CRLF file wrote a bare LF: the file now has mixed line endings
+Test Case '-[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped]' failed (0.058 seconds).
+Test Case '-[AuditProbes.FileIOProbes testPasteIntoCRLFFile]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:74: error: -[AuditProbes.FileIOProbes testPasteIntoCRLFFile] : XCTAssertEqual failed: ("2") is not equal to ("0") - inserted LF text was not normalised to the file's CRLF
+Test Case '-[AuditProbes.FileIOProbes testPasteIntoCRLFFile]' failed (0.058 seconds).
+Test Case '-[AuditProbes.FileIOProbes testRoundTripUnchangedAndEdited]' started.
+Test Case '-[AuditProbes.FileIOProbes testRoundTripUnchangedAndEdited]' passed (0.551 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:174: error: -[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory] : failed - a writable file in a read-only folder cannot be saved (no in-place fallback): ioFailure
+Test Case '-[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory]' failed (0.054 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveOnFullDisk]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:181: -[AuditProbes.FileIOProbes testSaveOnFullDisk] : Test skipped - set AUDIT_FULL_VOLUME to a small mounted volume
+Test Case '-[AuditProbes.FileIOProbes testSaveOnFullDisk]' skipped (0.001 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveOverReadOnlyFile]' started.
+Test Case '-[AuditProbes.FileIOProbes testSaveOverReadOnlyFile]' passed (0.048 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:140: error: -[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink] : XCTAssertTrue failed - saving through a symlink replaced the link with a regular file
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:141: error: -[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink] : XCTAssertTrue failed - the symlink's target was not updated
+Test Case '-[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink]' failed (0.054 seconds).
+Test Suite 'FileIOProbes' failed at 2026-11-30 10:20:20.480.
+	 Executed 9 tests, with 1 test skipped and 7 failures (0 unexpected) in 0.888 (0.889) seconds
+Test Suite 'AuditProbes.xctest' failed at 2026-11-30 10:20:20.480.
+	 Executed 26 tests, with 1 test skipped and 14 failures (0 unexpected) in 81.472 (81.475) seconds
+Test Suite 'Selected tests' failed at 2026-11-30 10:20:20.480.
+	 Executed 26 tests, with 1 test skipped and 14 failures (0 unexpected) in 81.472 (81.476) seconds
+PROBE crash.regexReplace.ordinary: result='a[b]xc'
+PROBE unicode.arrows: forward=[1, 9, 10, 14, 15, 16, 18, 19, 20, 24, 25, 29, 30, 31, 32, 33, 34, 40, 41] backward=[40, 34, 33, 32, 31, 30, 29, 25, 24, 20, 19, 18, 16, 15, 14, 10, 9, 1, 0] inside-cluster stops=[]
+PROBE ime.attributedSubstring: result=nil actual={0, 0}
+PROBE unicode.backspace: lengths after each ⌫=[40, 34, 33, 32, 31, 30, 29, 25, 24, 20, 19, 18, 16, 15, 14, 10, 9, 1, 0] non-boundary=[] loneSurrogate=false
+PROBE undo.caretMove: typed='helXlo' after one ⌘Z='' (VS Code/Sublime/Xcode: 'hello')
+PROBE ime.characterIndex: firstRect(6)=(350.572265625, 942.0734375, 2.0, 16.296875) characterIndex(screen point)=11 (expected 6); far outside=0 (expected NSNotFound)
+PROBE ime.multicaret: text="aか\nb" carets=[{2, 0}]
+PROBE ime.deadKey: text='café'
+PROBE emacs.⌃A: text="hello world\nsecond line" caret=5
+PROBE emacs.⌃B: text="hello world\nsecond line" caret=5
+PROBE emacs.⌃D: text="ello world\nsecond line" caret=0
+PROBE emacs.⌃E: text="hello world\nsecond line" caret=5
+PROBE emacs.⌃F: text="hello world\nsecond line" caret=5
+PROBE emacs.⌃H: text="ello world\nsecond line" caret=0
+PROBE emacs.⌃K: text="hello world\nsecond line" caret=5
+PROBE emacs.⌃N: text="hello world\nsecond line" caret=14
+PROBE emacs.⌃P: text="hello world\nsecond line" caret=2
+PROBE emacs.⌃T: text="ab" caret=1
+PROBE emacs.failures: ["⌃A", "⌃E", "⌃K", "⌃F", "⌃B", "⌃T"]
+PROBE ime.japanese: marked={0, 2} committed='漢' hasMarkedAfter=false undo steps=[""]
+PROBE ime.korean: text='한글' caret={2, 0}
+PROBE ime.pressAndHold: text='café' caret={4, 0}
+PROBE unicode.rtl: right-arrow stops=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] logicalOrder=true (Xcode/NSTextView move visually through RTL runs)
+PROBE undo.depth: 300 separate edits, undo steps available=100, text left='01234567890123456789…' (200 chars)
+PROBE undo.large: replace-all 7632.2ms, undo 70199.6ms, restored identical=true
+PROBE undo.multicaret: after typing carets=[{4, 0}, {9, 0}, {16, 0}] after undo text="one\ntwo\nthree" carets=[{3, 0}, {7, 0}, {13, 0}]
+PROBE unicode.vertical: inside-cluster stops=[1, 2, 3, 4, 56, 5, 57, 6, 58, 7, 9, 10, 11, 12, 13, 14, 15, 17, 19, 21, 22, 23] of 54
+PROBE binary.open: refused: invalidEncoding
+PROBE cr.detected: state.detectedLineEndings=Optional(Penumbra.LineEnding.cr) textView.lineEndings=lf
+PROBE cr.enter: LF bytes after Enter + save = 1
+PROBE crlf.detected: state.detectedLineEndings=Optional(Penumbra.LineEnding.crlf) textView.lineEndings=lf
+PROBE crlf.enter: bare LF bytes after Enter + save = 1; saved=6c696e65206f6e6520636166c3a90a0d0a6c696e652074776f20c3bc6265720d0a6c696e65207468
+PROBE crlf.paste: bare LF bytes after inserting LF text + save = 2
+PROBE roundtrip.encodings/lf.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/crlf.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/cr.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf8_bom.txt: detected=TextFileEncoding(id: "utf8bom", displayName: "UTF-8 with BOM", shortName: "UTF-8 BOM", encoding: Unicode (UTF-8), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf16le_bom.txt: detected=TextFileEncoding(id: "utf16le", displayName: "UTF-16 LE", shortName: "UTF-16 LE", encoding: Unicode (UTF-16LE), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf16be_bom.txt: detected=TextFileEncoding(id: "utf16be", displayName: "UTF-16 BE", shortName: "UTF-16 BE", encoding: Unicode (UTF-16BE), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/latin1.txt: detected=TextFileEncoding(id: "cp1252", displayName: "Western (Windows 1252)", shortName: "Windows-1252", encoding: Western (Windows Latin 1), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/no_trailing_newline.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE readonly.dir.save: save failed: ioFailure — 'The file could not be written.'; original intact=true
+PROBE readonly.file.save: save SUCCEEDED over a 0444 file; content changed=true; mode now=444
+PROBE symlink.save: link still a symlink=false; target updated=false
+Note: Some test targets reported failures:
+  - AuditProbes (XCTest)

@@ -388,6 +388,28 @@ extension TextInputView {
             moveSelectionToCaretStop(.line, direction: .backward, extending: true)
         case #selector(moveToEndOfLineAndModifySelection(_:)):
             moveSelectionToCaretStop(.line, direction: .forward, extending: true)
+        case #selector(moveForward(_:)):
+            moveSelectionForArrowKey(direction: .right, flags: [])
+        case #selector(moveBackward(_:)):
+            moveSelectionForArrowKey(direction: .left, flags: [])
+        case #selector(moveForwardAndModifySelection(_:)):
+            moveSelectionForArrowKey(direction: .right, flags: .shift)
+        case #selector(moveBackwardAndModifySelection(_:)):
+            moveSelectionForArrowKey(direction: .left, flags: .shift)
+        case #selector(moveToBeginningOfParagraph(_:)):
+            moveSelections(to: .paragraph, direction: .backward, extending: false)
+        case #selector(moveToEndOfParagraph(_:)):
+            moveSelections(to: .paragraph, direction: .forward, extending: false)
+        case #selector(moveToBeginningOfParagraphAndModifySelection(_:)):
+            moveSelections(to: .paragraph, direction: .backward, extending: true)
+        case #selector(moveToEndOfParagraphAndModifySelection(_:)):
+            moveSelections(to: .paragraph, direction: .forward, extending: true)
+        case #selector(deleteToEndOfParagraph(_:)) where isEditable:
+            killToEndOfParagraph()
+        case #selector(yank(_:)) where isEditable:
+            yankKilledText()
+        case #selector(transpose(_:)) where isEditable:
+            transposeCharacters()
         case #selector(moveToBeginningOfDocument(_:)):
             moveSelectionToCaretStop(.document, direction: .backward, extending: false)
         case #selector(moveToEndOfDocument(_:)):
@@ -628,14 +650,19 @@ extension TextInputView {
 
     /// Home/End: every caret when there are several, otherwise the one selection.
     private func moveSelectionsToLineBoundary(_ direction: EditorTextDirection, extending: Bool) {
+        moveSelections(to: .line, direction: direction, extending: extending)
+    }
+
+    func moveSelections(to stop: CaretStop, direction: EditorTextDirection, extending: Bool) {
+        timedUndoManager.endUndoGrouping()
         guard isMultiCursorActive else {
-            moveSelectionToCaretStop(.line, direction: direction, extending: extending)
+            moveSelectionToCaretStop(stop, direction: direction, extending: extending)
             return
         }
         if extending {
-            extendAllSelections { caretStopLocation(.line, from: $0, direction: direction) }
+            extendAllSelections { caretStopLocation(stop, from: $0, direction: direction) }
         } else {
-            moveAllSelections(to: { caretStopLocation(.line, from: $0, direction: direction) }, direction: direction)
+            moveAllSelections(to: { caretStopLocation(stop, from: $0, direction: direction) }, direction: direction)
         }
     }
 
@@ -669,6 +696,7 @@ extension TextInputView {
     }
 
     private func moveSelectionForArrowKey(direction: EditorTextLayoutDirection, flags: NSEvent.ModifierFlags) {
+        timedUndoManager.endUndoGrouping()
         if flags.isEmpty, stepOverInlayHint(direction: direction) {
             return
         }
@@ -712,7 +740,10 @@ extension TextInputView {
         return nil
     }
 
+    /// Keyboard caret moves end the typing undo group, so ⌘Z undoes only the run typed since. A
+    /// selection set in code does not: hosts set one between the edits of a single undo step.
     private func moveSelectionToCaretStop(_ stop: CaretStop, direction: EditorTextDirection, extending: Bool) {
+        timedUndoManager.endUndoGrouping()
         guard let currentRange = selection else {
             return
         }

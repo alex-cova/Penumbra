@@ -1074,6 +1074,7 @@ final class TextInputView: EditorView {
         selectionOverlayController.enableCursorBlinks()
     }
     var lineEndings: LineEnding = .lf
+    var defaultLineEndings: LineEnding = .lf
     private(set) var isRestoringPreviouslyDeletedText = false
 
     // MARK: - Private
@@ -1279,8 +1280,14 @@ final class TextInputView: EditorView {
         }
         set {
             layoutManager.markedRange = newValue
+            if newValue == nil {
+                multiCaretMarkedRanges = nil
+            }
         }
     }
+    /// The marked text at every caret, in document order, while an input method composes with
+    /// several carets. `imeMarkedRange` is the primary caret's.
+    var multiCaretMarkedRanges: [NSRange]?
     private var floatingCaretView: FloatingCaretView?
     private var insertionPointColorBeforeFloatingBegan: NSColor = .label
     private var maximumLeadingCharacterPairComponentLength = 0
@@ -1671,6 +1678,7 @@ final class TextInputView: EditorView {
             gutterWidthService.invalidateLineNumberWidth()
             timedUndoManager.removeAllActions()
         }
+        lineEndings = state.detectedLineEndings ?? defaultLineEndings
         if let oldSelectedRange = selection {
             selection = safeSelectionRange(from: oldSelectedRange)
         }
@@ -3309,6 +3317,10 @@ extension TextInputView {
                 onTypingEvent?(.inserted(text))
             }
         }
+        if let markedRanges = multiCaretMarkedRanges {
+            replaceRangesAtAllSelections(markedRanges.map { ($0, preparedText) }, isolatedUndo: false)
+            return
+        }
         if multiSelectionController.hasMultipleSelections {
             if LineEnding(symbol: text) != nil {
                 insertLineBreakAtAllSelections()
@@ -3497,7 +3509,9 @@ extension TextInputView {
                 range: edit.range,
                 replacementText: edit.text,
                 start: TextLocation(edit.start),
-                oldEnd: TextLocation(edit.oldEnd)
+                oldEnd: TextLocation(edit.oldEnd),
+                lspStart: TextLocation(edit.lspStart),
+                lspOldEnd: TextLocation(edit.lspOldEnd)
             ))
         }
         delegate?.textInputViewDidChange(self)
@@ -3695,7 +3709,9 @@ extension TextInputView {
             range: range,
             replacementText: newString,
             start: TextLocation(textChange.startLinePosition),
-            oldEnd: TextLocation(textChange.oldEndLinePosition)
+            oldEnd: TextLocation(textChange.oldEndLinePosition),
+            lspStart: TextLocation(textChange.lspStartLinePosition),
+            lspOldEnd: TextLocation(textChange.lspOldEndLinePosition)
         )
         delegate?.textInputView(self, didChangeContent: change)
         if var session = snippetSession {
@@ -3885,7 +3901,7 @@ extension TextInputView {
         replacements.reduce(0) { $0 + ($1.text as NSString).length * 2 }
     }
 
-    private func prepareTextForInsertion(_ text: String) -> String {
+    func prepareTextForInsertion(_ text: String) -> String {
         // Ensure all line endings match our preferred line endings.
         var preparedText = text
         let lineEndingsToReplace: [LineEnding] = [.crlf, .cr, .lf].filter { $0 != lineEndings }
@@ -4036,37 +4052,63 @@ extension TextInputView {
     /// first line) and replaces each selection with its paired line — used for block-paste after
     /// a block-copy produced one line per caret, so distribution stays row-for-row rather than
     /// pasting the same text at every site.
-    private func insertDistributedTextAtAllSelections(_ lines: [String]) {
+    func insertDistributedTextAtAllSelections(_ lines: [String]) {
         let ascendingSelections = multiSelectionController.selections.sorted { $0.location < $1.location }
         guard ascendingSelections.count == lines.count else {
             return
         }
-        let pairs = zip(ascendingSelections, lines).sorted { $0.0.location > $1.0.location }
-        guard pairs.allSatisfy({ shouldChangeText(in: $0.0, replacementText: $0.1) }) else {
-            return
+        replaceRangesAtAllSelections(Array(zip(ascendingSelections, lines)))
+    }
+
+    /// Replaces each range with its own text as one undo step and leaves a caret after each
+    /// replacement, or `selectionInReplacement` (relative to its start) inside it; undo brings
+    /// back the selections from before. An empty range paired with empty text only keeps its
+    /// caret. The ranges must not overlap. `isolatedUndo: false` joins the open typing step, as
+    /// input-method composition does.
+    @discardableResult
+    func replaceRangesAtAllSelections(_ replacements: [(range: NSRange, text: String)],
+                                      selectionInReplacement: NSRange? = nil,
+                                      isolatedUndo: Bool = true) -> Bool {
+        let pairs = replacements.sorted { $0.range.location > $1.range.location }
+        guard pairs.contains(where: { $0.range.length > 0 || !$0.text.isEmpty }),
+              pairs.allSatisfy({ shouldChangeText(in: $0.range, replacementText: $0.text) }) else {
+            return false
         }
         imeMarkedRange = nil
-        timedUndoManager.beginIsolatedUndoGrouping()
-        let restoreRanges = multiSelectionController.selections
+        if isolatedUndo {
+            timedUndoManager.beginIsolatedUndoGrouping()
+        } else {
+            timedUndoManager.beginUndoGrouping()
+        }
+        let restoreRanges = selectedRanges
         let primaryIndex = multiSelectionController.primaryIndex
         var newSelections: [NSRange] = []
-        for (selection, text) in pairs {
-            replaceText(in: selection,
-                       with: text,
-                       selectedRangesAfterUndo: restoreRanges,
-                       primaryIndexAfterUndo: primaryIndex,
-                       updateSelection: false)
+        for (range, text) in pairs {
             let insertedLength = (text as NSString).length
-            appendCaret(at: selection.location + insertedLength, afterEditChangingLengthBy: insertedLength - selection.length, to: &newSelections)
+            if range.length > 0 || insertedLength > 0 {
+                replaceText(in: range,
+                           with: text,
+                           selectedRangesAfterUndo: restoreRanges,
+                           primaryIndexAfterUndo: primaryIndex,
+                           updateSelection: false)
+            }
+            let caret = selectionInReplacement.map {
+                NSRange(location: range.location + min($0.location, insertedLength),
+                        length: min($0.length, max(insertedLength - $0.location, 0)))
+            } ?? NSRange(location: range.location + insertedLength, length: 0)
+            appendCaret(caret, afterEditChangingLengthBy: insertedLength - range.length, to: &newSelections)
         }
-        timedUndoManager.endUndoGrouping()
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location }, notifyDelegate: false)
+        if isolatedUndo {
+            timedUndoManager.endUndoGrouping()
+        }
+        applySelectedRanges(MultiSelectionController.normalize(newSelections), primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.delegate?.textInputViewDidChangeSelection(self)
         }
+        return true
     }
 
     private func deleteBackwardAtAllSelections() {
@@ -5171,6 +5213,10 @@ extension TextInputView {
     }
 
     private func applyMarkedText(_ markedText: String?, selectedRange markedSelectedRange: NSRange) {
+        if multiCaretMarkedRanges != nil || multiSelectionController.hasMultipleSelections {
+            applyMarkedTextAtEveryCaret(markedText ?? "", selectedRange: markedSelectedRange)
+            return
+        }
         guard let range = imeMarkedRange ?? self.selection else {
             return
         }
@@ -5183,6 +5229,29 @@ extension TextInputView {
         // The selected range passed to setMarkedText(_:selectedRange:) is local to the marked range.
         let preferredSelectedRange = NSRange(location: range.location + markedSelectedRange.location, length: markedSelectedRange.length)
         _selectedRange = safeSelectionRange(from: preferredSelectedRange)
+        delegate?.textInputViewDidUpdateMarkedRange(self)
+    }
+
+    /// The same composition at every caret, like VS Code and Sublime. The primary caret's marked
+    /// range is the one the input method sees and the one underlined.
+    private func applyMarkedTextAtEveryCaret(_ markedText: String, selectedRange markedSelectedRange: NSRange) {
+        let ranges = multiCaretMarkedRanges ?? multiSelectionController.selections
+        let primaryIndex = multiSelectionController.primaryIndex
+        guard replaceRangesAtAllSelections(ranges.map { ($0, markedText) },
+                                           selectionInReplacement: markedSelectedRange,
+                                           isolatedUndo: false) else {
+            return
+        }
+        let length = markedText.utf16.count
+        if length > 0 {
+            var shift = 0
+            let marked = ranges.sorted { $0.location < $1.location }.map { range -> NSRange in
+                defer { shift += length - range.length }
+                return NSRange(location: range.location + shift, length: length)
+            }
+            imeMarkedRange = marked[min(primaryIndex, marked.count - 1)]
+            multiCaretMarkedRanges = marked
+        }
         delegate?.textInputViewDidUpdateMarkedRange(self)
     }
 

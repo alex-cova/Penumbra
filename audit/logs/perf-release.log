@@ -1,0 +1,40 @@
+Test Suite 'Selected tests' started at 2026-11-30 10:26:11.893.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 10:26:11.894.
+Test Suite 'PerformanceProbes' started at 2026-11-30 10:26:11.894.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (60.402 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 10:27:12.297.
+	 Executed 1 test, with 0 failures (0 unexpected) in 60.402 (60.403) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 10:27:12.297.
+	 Executed 1 test, with 0 failures (0 unexpected) in 60.402 (60.403) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 10:27:12.297.
+	 Executed 1 test, with 0 failures (0 unexpected) in 60.402 (60.404) seconds
+PROBE perf.large_10mb.java.open: size=10.0MB load=48.4ms firstFrame=221.8ms fullParse=0.0ms treeReady=true
+PROBE perf.large_10mb.java.memory: before=7.1MB afterOpen=64.7MB afterParse=64.6MB afterTyping=112.6MB delta=57.5MB
+PROBE perf.large_10mb.java.typing.sync: n=120 p50=6.95ms p95=10.94ms max=15.76ms mean=6.69ms
+PROBE perf.large_10mb.java.typing.withRunLoopTurn: n=120 p50=7.34ms p95=11.76ms max=17.90ms mean=7.19ms
+PROBE perf.large_10mb.java.enter: n=30 p50=9.18ms p95=13.12ms max=18.30ms mean=9.55ms
+PROBE perf.large_10mb.java.scroll.smooth: n=240 p50=8.33ms p95=9.60ms max=10.97ms mean=8.28ms
+PROBE perf.large_10mb.java.scroll.jump: n=40 p50=15.88ms p95=17.17ms max=18.18ms mean=15.49ms
+PROBE perf.lines_100k.java.open: size=2.7MB load=245.8ms firstFrame=298.2ms fullParse=0.0ms treeReady=true
+PROBE perf.lines_100k.java.memory: before=130.8MB afterOpen=146.3MB afterParse=140.6MB afterTyping=160.2MB delta=9.8MB
+PROBE perf.lines_100k.java.typing.sync: n=120 p50=6.44ms p95=10.56ms max=19.49ms mean=6.43ms
+PROBE perf.lines_100k.java.typing.withRunLoopTurn: n=120 p50=6.79ms p95=11.35ms max=20.98ms mean=6.78ms
+PROBE perf.lines_100k.java.enter: n=30 p50=8.35ms p95=11.11ms max=11.41ms mean=8.23ms
+PROBE perf.lines_100k.java.scroll.smooth: n=240 p50=8.21ms p95=9.79ms max=10.33ms mean=8.26ms
+PROBE perf.lines_100k.java.scroll.jump: n=40 p50=16.01ms p95=19.65ms max=20.80ms mean=16.05ms
+PROBE perf.one_line_1mb.json.open: size=1.0MB load=85.6ms firstFrame=149.5ms fullParse=52.7ms treeReady=true
+PROBE perf.one_line_1mb.json.memory: before=179.9MB afterOpen=236.8MB afterParse=229.3MB afterTyping=249.2MB delta=49.3MB
+PROBE perf.one_line_1mb.json.typing.sync: n=120 p50=25.35ms p95=26.13ms max=28.27ms mean=25.44ms
+PROBE perf.one_line_1mb.json.typing.withRunLoopTurn: n=120 p50=25.40ms p95=26.22ms max=28.36ms mean=25.49ms
+PROBE perf.one_line_1mb.json.enter: n=30 p50=11.95ms p95=12.32ms max=21.94ms mean=12.29ms
+PROBE perf.one_line_1mb.json.scroll.smooth: n=240 p50=8.33ms p95=8.62ms max=232.60ms mean=9.20ms
+PROBE perf.one_line_1mb.json.scroll.jump: n=40 p50=8.27ms p95=3031.71ms max=3993.29ms mean=313.95ms
+PROBE perf.emoji_combining.txt.open: size=2.0MB load=3505.7ms firstFrame=3570.2ms fullParse=0.0ms treeReady=true
+PROBE perf.emoji_combining.txt.memory: before=359.2MB afterOpen=383.9MB afterParse=383.8MB afterTyping=414.2MB delta=24.6MB
+PROBE perf.emoji_combining.txt.typing.sync: n=120 p50=5.59ms p95=8.99ms max=10.49ms mean=5.69ms
+PROBE perf.emoji_combining.txt.typing.withRunLoopTurn: n=120 p50=5.72ms p95=9.12ms max=10.65ms mean=5.81ms
+PROBE perf.emoji_combining.txt.enter: n=30 p50=6.68ms p95=8.86ms max=10.50ms mean=6.45ms
+PROBE perf.emoji_combining.txt.scroll.smooth: n=240 p50=8.28ms p95=9.17ms max=57.32ms mean=8.47ms
+PROBE perf.emoji_combining.txt.scroll.jump: n=40 p50=13.91ms p95=15.12ms max=26.00ms mean=13.74ms
+EXIT 0

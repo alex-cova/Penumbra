@@ -188,6 +188,74 @@ final class LineManager {
         handleShiftVisits = 0
     }
 
+    /// Offsets of the U+0085, U+2028 and U+2029 line breaks, in order; `nil` until first needed.
+    /// The editor ends lines at them and the Language Server Protocol does not, so
+    /// ``lspLinePosition(at:)`` takes them out. Kept current by every edit once read; a rebuild
+    /// drops it.
+    private var unicodeLineBreaks: [Int]?
+
+    /// Reads the Unicode line breaks now, so the first ``lspLinePosition(at:)`` on the main
+    /// thread does not scan the document. Called where the state is built, off the main thread.
+    func prepareUnicodeLineBreaks() {
+        if unicodeLineBreaks == nil {
+            unicodeLineBreaks = stringView.unicodeLineBreakOffsets()
+        }
+    }
+
+    /// Whether the editor's rows and the Language Server Protocol's lines differ anywhere.
+    var hasUnicodeLineBreaks: Bool {
+        prepareUnicodeLineBreaks()
+        return !(unicodeLineBreaks?.isEmpty ?? true)
+    }
+
+    /// Row and column of `location` with only CR, LF and CRLF ending a line, as the Language
+    /// Server Protocol and the editor-intelligence layer count them.
+    func lspLinePosition(at location: Int) -> LinePosition? {
+        guard let position = linePosition(at: location) else {
+            return nil
+        }
+        prepareUnicodeLineBreaks()
+        guard let breaks = unicodeLineBreaks, !breaks.isEmpty else {
+            return position
+        }
+        let breaksBefore = Self.countOfOffsets(below: location, in: breaks)
+        guard breaksBefore > 0 else {
+            return position
+        }
+        var row = position.row
+        var lineStart = location - position.column
+        while row > 0, Self.contains(lineStart - 1, in: breaks) {
+            row -= 1
+            lineStart = packed.location(ofRow: row)
+        }
+        return LinePosition(row: position.row - breaksBefore, column: location - lineStart)
+    }
+
+    /// The offset of `column` on the zero-based Language Server Protocol `line`, the inverse of
+    /// ``lspLinePosition(at:)``; `nil` past the end of the line (its line break included) or of
+    /// the document.
+    func location(lspLine line: Int, column: Int) -> Int? {
+        guard line >= 0, column >= 0 else {
+            return nil
+        }
+        prepareUnicodeLineBreaks()
+        guard let breaks = unicodeLineBreaks, !breaks.isEmpty else {
+            guard line < lineCount else {
+                return nil
+            }
+            let info = lineInfo(atRow: line)
+            return column <= info.totalLength ? info.location + column : nil
+        }
+        let startRow = firstRow(withLSPLineAtLeast: line, breaks: breaks)
+        guard startRow < lineCount, lspLine(ofRow: startRow, breaks: breaks) == line else {
+            return nil
+        }
+        let lastRow = firstRow(withLSPLineAtLeast: line + 1, breaks: breaks) - 1
+        let start = packed.location(ofRow: startRow)
+        let last = lineInfo(atRow: lastRow)
+        return column <= last.location + last.totalLength - start ? start + column : nil
+    }
+
     init(stringView: StringView, packedIndex: PackedLineIndex? = nil) {
         self.stringView = stringView
         packed = packedIndex ?? PackedLineIndex(estimatedLineHeight: 12)
@@ -222,6 +290,7 @@ final class LineManager {
 
     /// Rebuilds the line tree from precomputed per-line UTF-16 lengths, skipping a second newline scan.
     func rebuild(fromLineMetrics metrics: [LineMetric]) {
+        unicodeLineBreaks = nil
         handles.removeAll(keepingCapacity: false)
         packed.unregisterAllHandles()
         rowVersion &+= 1
@@ -237,6 +306,11 @@ final class LineManager {
     func removeCharacters(in range: NSRange) -> LineChangeSet {
         guard range.length > 0 else {
             return LineChangeSet()
+        }
+        if let breaks = unicodeLineBreaks, !breaks.isEmpty {
+            unicodeLineBreaks = breaks.compactMap { offset in
+                offset < range.location ? offset : offset >= range.upperBound ? offset - range.length : nil
+            }
         }
         guard let startRow = packed.row(containingUTF16: range.location) else {
             return LineChangeSet()
@@ -281,6 +355,15 @@ final class LineManager {
         let changeSet = LineChangeSet()
         guard packed.row(containingUTF16: location) != nil else {
             return LineChangeSet()
+        }
+        if let breaks = unicodeLineBreaks {
+            let inserted = StringView.unicodeLineBreakOffsets(in: string)
+            if !breaks.isEmpty || !inserted.isEmpty {
+                let split = Self.countOfOffsets(below: location, in: breaks)
+                unicodeLineBreaks = Array(breaks[..<split])
+                    + inserted.map { $0 + location }
+                    + breaks[split...].map { $0 + string.length }
+            }
         }
         var line = self.line(containingCharacterAt: location)!
         var lineLocation = line.location
@@ -555,6 +638,36 @@ private extension LineManager {
         inserted.data.byteCount = ByteCount(length * 2)
         _ = id
         return inserted
+    }
+
+    private func lspLine(ofRow row: Int, breaks: [Int]) -> Int {
+        row - Self.countOfOffsets(below: packed.location(ofRow: row), in: breaks)
+    }
+
+    private func firstRow(withLSPLineAtLeast line: Int, breaks: [Int]) -> Int {
+        var low = 0
+        var high = lineCount
+        while low < high {
+            let mid = (low + high) / 2
+            if lspLine(ofRow: mid, breaks: breaks) < line { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
+    /// How many of the ascending `offsets` are below `location`.
+    private static func countOfOffsets(below location: Int, in offsets: [Int]) -> Int {
+        var low = 0
+        var high = offsets.count
+        while low < high {
+            let mid = (low + high) / 2
+            if offsets[mid] < location { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
+    private static func contains(_ offset: Int, in offsets: [Int]) -> Bool {
+        let index = countOfOffsets(below: offset, in: offsets)
+        return index < offsets.count && offsets[index] == offset
     }
 
     private func getCharacter(at location: Int) -> Character? {

@@ -189,7 +189,7 @@ public final class PenumbraEditorAdapter: EditorAdapter, @unchecked Sendable {
 
     @MainActor
     private func makePosition(at offset: Int, in textView: TextView) -> TextPosition {
-        let textLocation = textView.textLocation(at: offset)
+        let textLocation = textView.lspTextLocation(at: offset)
         return TextPosition(
             line: textLocation?.lineNumber ?? 0,
             column: textLocation?.column ?? offset,
@@ -318,13 +318,13 @@ extension PenumbraEditorAdapter: TextViewDelegate {
 extension TextContentChange {
     var asTextEdit: TextEdit {
         let startPosition = TextPosition(
-            line: start.lineNumber,
-            column: start.column,
+            line: lspStart.lineNumber,
+            column: lspStart.column,
             utf16Offset: range.location
         )
         let endPosition = TextPosition(
-            line: oldEnd.lineNumber,
-            column: oldEnd.column,
+            line: lspOldEnd.lineNumber,
+            column: lspOldEnd.column,
             utf16Offset: range.location + range.length
         )
         return TextEdit(

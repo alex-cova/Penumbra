@@ -68,6 +68,53 @@ final class TimedUndoManagerTests: XCTestCase {
         XCTAssertFalse(undo.canUndo, "lowering the cap must discard the oldest groups, not just the ledger")
     }
 
+    func testTheDefaultCapKeepsALongSession() {
+        let textView = makeTextView()
+        let undo = textView.undoManager as! TimedUndoManager
+        for _ in 0 ..< 1_500 {
+            insertIsolated(textView, "a")
+        }
+        var steps = 0
+        while undo.canUndo {
+            undo.undo()
+            steps += 1
+        }
+        XCTAssertEqual(steps, 1_500)
+        XCTAssertEqual(textView.text, "")
+    }
+
+    func testMovingTheCaretWithTheKeyboardEndsTheTypingStep() {
+        let textView = makeFocusedTextView(text: "")
+        let textInputView = textView.minimapViewForTesting.lineDataSource!
+        for character in "hel" { textView.insertText(String(character)) }
+        textInputView.doCommand(by: #selector(NSResponder.moveLeft(_:)))
+        textView.insertText("X")
+        textInputView.doCommand(by: #selector(NSResponder.moveToEndOfLine(_:)))
+        for character in "lo" { textView.insertText(String(character)) }
+        XCTAssertEqual(textView.text, "heXllo")
+
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "heXl")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "hel")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "")
+    }
+
+    func testASelectionSetInCodeKeepsTheEditsOfOneStepTogether() {
+        let textView = makeFocusedTextView(text: "")
+        textView.insertText("a")
+        textView.undoManager?.beginUndoGrouping()
+        textView.replace(NSRange(location: 1, length: 0), withText: "bc")
+        textView.selectedRange = NSRange(location: 2, length: 0)
+        textView.replace(NSRange(location: 0, length: 0), withText: "x")
+        textView.undoManager?.endUndoGrouping()
+        XCTAssertEqual(textView.text, "xabc")
+
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "")
+    }
+
     func testRemoveAllActionsClearsTheUndoStack() {
         let textView = makeTextView()
         insertIsolated(textView, "hello")

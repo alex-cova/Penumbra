@@ -20,7 +20,8 @@ final class FileMapping: @unchecked Sendable {
     /// Clones `url` (or copies if `clonefile` is unavailable) and maps the clone.
     static func openPrivateClone(of url: URL) -> FileMapping? {
         let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("penumbra-\(UUID().uuidString).clone")
-        guard cloneOrCopy(from: url, to: tempURL) else {
+        // The copy fallback would copy a symbolic link rather than its file.
+        guard cloneOrCopy(from: DocumentWriter.resolvingSymbolicLink(url), to: tempURL) else {
             return nil
         }
         guard let mapping = FileMapping(url: tempURL) else {

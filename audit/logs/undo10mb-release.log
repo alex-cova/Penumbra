@@ -1,0 +1,5 @@
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' passed (10.407 seconds).
+Test Suite 'EditingProbes' passed at 2026-11-30 10:32:35.512.
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 10:32:35.512.
+Test Suite 'Selected tests' passed at 2026-11-30 10:32:35.512.
+PROBE undo.large: replace-all 1476.7ms, undo 8659.6ms, restored identical=true

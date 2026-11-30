@@ -129,12 +129,19 @@ public struct TextContentChange {
     public let replacementText: String
     public let start: TextLocation
     public let oldEnd: TextLocation
+    /// `start` and `oldEnd` with only CR, LF and CRLF ending a line, as the Language Server
+    /// Protocol counts lines. The editor also ends lines at U+0085, U+2028 and U+2029.
+    public let lspStart: TextLocation
+    public let lspOldEnd: TextLocation
 
-    public init(range: NSRange, replacementText: String, start: TextLocation, oldEnd: TextLocation) {
+    public init(range: NSRange, replacementText: String, start: TextLocation, oldEnd: TextLocation,
+                lspStart: TextLocation? = nil, lspOldEnd: TextLocation? = nil) {
         self.range = range
         self.replacementText = replacementText
         self.start = start
         self.oldEnd = oldEnd
+        self.lspStart = lspStart ?? start
+        self.lspOldEnd = lspOldEnd ?? oldEnd
     }
 }
 

@@ -149,6 +149,50 @@ final class IDESaveAllTests: XCTestCase {
         XCTAssertEqual(try read(url), "mine\n")
     }
 
+    func testAReadOnlyFileIsOverwrittenOnlyWhenTheUserSaysSo() async throws {
+        let url = try write("locked.txt", "base\n")
+        XCTAssertEqual(chmod(url.path, 0o444), 0)
+        let (document, host) = try await open(url)
+        edit(document, in: host, to: "mine\n")
+        var asked = 0
+        workspace.readOnlyOverwriteResolver = { _ in
+            asked += 1
+            return false
+        }
+
+        let declined = await workspace.saveDocument(document, reason: .explicit)
+        XCTAssertEqual(declined, .clean)
+        XCTAssertEqual(try read(url), "base\n")
+        XCTAssertTrue(document.isDirty)
+
+        workspace.readOnlyOverwriteResolver = { _ in
+            asked += 1
+            return true
+        }
+        let accepted = await workspace.saveDocument(document, reason: .explicit)
+        XCTAssertEqual(accepted, .saved)
+        XCTAssertEqual(asked, 2)
+        XCTAssertEqual(try read(url), "mine\n")
+        XCTAssertFalse(document.isDirty)
+    }
+
+    func testAutosaveLeavesAReadOnlyFileAlone() async throws {
+        let url = try write("locked-autosave.txt", "base\n")
+        XCTAssertEqual(chmod(url.path, 0o444), 0)
+        let (document, host) = try await open(url)
+        edit(document, in: host, to: "mine\n")
+        workspace.readOnlyOverwriteResolver = { _ in
+            XCTFail("autosave must not ask")
+            return true
+        }
+
+        let outcome = await workspace.saveDocument(document, reason: .autosaveFocusLoss)
+
+        guard case .failed = outcome else { return XCTFail("expected a failed save, got \(outcome)") }
+        XCTAssertEqual(try read(url), "base\n")
+        XCTAssertTrue(document.isDirty)
+    }
+
     func testAnExplicitSaveStillReturnsWhetherTheFileWasWritten() async throws {
         let url = try write("explicit.txt", "one\n")
         let (document, host) = try await open(url)

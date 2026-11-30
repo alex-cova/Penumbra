@@ -1,0 +1,5 @@
+Test Case '-[AuditProbes.EditingProbes testTypingAfterVerticalMoveKeepsTextValid]' passed (0.345 seconds).
+Test Suite 'EditingProbes' passed at 2026-11-30 10:35:45.605.
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 10:35:45.605.
+Test Suite 'Selected tests' passed at 2026-11-30 10:35:45.605.
+PROBE unicode.verticalThenType: ↑ landed at 1; text after typing x = U+FFFD U+0078 U+FFFD U+200D U+1F469 U+200D U+1F467 U+1F468 U+200D U+1F469 U+200D U+1F467 U+000A U+0061 U+0062; lone surrogate=false; saved bytes=efbfbd78efbfbde2808df09f91a9e2808df09f91a7f09f91a8e2808df09f91a9e2808df09f91a70a6162

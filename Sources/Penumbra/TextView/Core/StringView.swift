@@ -216,6 +216,34 @@ final class StringView {
         }
     }
 
+    /// UTF-16 offsets of every U+0085, U+2028 and U+2029, in order.
+    func unicodeLineBreakOffsets() -> [Int] {
+        withLock {
+            switch storage {
+            case .contiguous(let string):
+                return Self.unicodeLineBreakOffsets(in: string)
+            case .pieceTree(let tree):
+                return tree.unicodeLineBreakOffsets()
+            }
+        }
+    }
+
+    static let unicodeLineBreaks = CharacterSet(charactersIn: "\u{85}\u{2028}\u{2029}")
+
+    static func unicodeLineBreakOffsets(in string: NSString) -> [Int] {
+        var offsets: [Int] = []
+        var searchRange = NSRange(location: 0, length: string.length)
+        while searchRange.length > 0 {
+            let found = string.rangeOfCharacter(from: unicodeLineBreaks, options: .literal, range: searchRange)
+            guard found.location != NSNotFound else {
+                break
+            }
+            offsets.append(found.location)
+            searchRange = NSRange(location: found.upperBound, length: string.length - found.upperBound)
+        }
+        return offsets
+    }
+
     func rangeOfNextNewLine(startingAt location: Int) -> NSRange? {
         withLock {
             switch storage {

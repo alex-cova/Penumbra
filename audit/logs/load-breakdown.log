@@ -1,0 +1,10 @@
+PROBE load.ascii: bytes=2097144 lines=9709 WorkbenchDocument.load=11.4ms TextViewState(text:)=6.2ms
+PROBE load.familyZWJ: bytes=2097144 lines=9198 WorkbenchDocument.load=7.9ms TextViewState(text:)=7.6ms
+PROBE load.flags: bytes=2097120 lines=10280 WorkbenchDocument.load=4.1ms TextViewState(text:)=7.2ms
+PROBE load.combining: bytes=2096928 lines=7281 WorkbenchDocument.load=6.5ms TextViewState(text:)=10.5ms
+PROBE load.skinTone: bytes=2097144 lines=19418 WorkbenchDocument.load=7.6ms TextViewState(text:)=7.7ms
+PROBE load.arabic: bytes=2096952 lines=6721 WorkbenchDocument.load=4.9ms TextViewState(text:)=10.5ms
+PROBE load.cjk: bytes=2097060 lines=4993 WorkbenchDocument.load=5.3ms TextViewState(text:)=8.2ms
+PROBE load.zeroWidth: bytes=2097024 lines=5461 WorkbenchDocument.load=6.6ms TextViewState(text:)=8.8ms
+PROBE load.bmpOnlyNonASCII: bytes=2097144 lines=19418 WorkbenchDocument.load=8.0ms TextViewState(text:)=10.9ms
+PROBE load.astralOnly: bytes=2097108 lines=13443 WorkbenchDocument.load=4.1ms TextViewState(text:)=7.2ms

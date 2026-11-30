@@ -191,6 +191,56 @@ final class DocumentWriterTests: XCTestCase {
         assertNoWriterTemps(in: dest.deletingLastPathComponent())
     }
 
+    func testSavingThroughASymbolicLinkWritesTheTargetAndKeepsTheLink() throws {
+        let target = try uniqueDest(named: "real.txt")
+        try "old".write(to: target, atomically: true, encoding: .utf8)
+        let link = target.deletingLastPathComponent().appendingPathComponent("link.txt")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "real.txt")
+        _ = try DocumentWriter.write(.contiguous("new"), to: link)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), "real.txt")
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "new")
+        assertNoWriterTemps(in: target.deletingLastPathComponent())
+    }
+
+    func testSavingThroughADanglingSymbolicLinkCreatesItsTarget() throws {
+        let target = try uniqueDest(named: "missing.txt")
+        let link = target.deletingLastPathComponent().appendingPathComponent("dangling.txt")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "missing.txt")
+        _ = try DocumentWriter.write(.contiguous("created"), to: link)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), "missing.txt")
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "created")
+    }
+
+    func testReadOnlyFileIsRefusedUnlessOverwriteIsAllowed() throws {
+        let dest = try uniqueDest(named: "locked.txt")
+        try "old".write(to: dest, atomically: true, encoding: .utf8)
+        XCTAssertEqual(chmod(dest.path, 0o444), 0)
+        XCTAssertThrowsError(try DocumentWriter.write(.contiguous("new"), to: dest)) { error in
+            XCTAssertEqual(error as? DocumentWriteError, .readOnlyFile)
+        }
+        XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), "old")
+        assertNoWriterTemps(in: dest.deletingLastPathComponent())
+
+        _ = try DocumentWriter.write(.contiguous("new"), to: dest, options: DocumentWriteOptions(overwritesReadOnlyFile: true))
+        XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), "new")
+        var status = stat()
+        XCTAssertEqual(lstat(dest.path, &status), 0)
+        XCTAssertEqual(status.st_mode & 0o777, 0o444)
+    }
+
+    func testReadOnlyFolderReportsPermissionDenied() throws {
+        let dest = try uniqueDest(named: "file.txt")
+        try "old".write(to: dest, atomically: true, encoding: .utf8)
+        let directory = dest.deletingLastPathComponent()
+        XCTAssertEqual(chmod(directory.path, 0o555), 0)
+        defer { chmod(directory.path, 0o755) }
+        XCTAssertThrowsError(try DocumentWriter.write(.contiguous("new"), to: dest)) { error in
+            XCTAssertEqual(error as? DocumentWriteError, .permissionDenied)
+            XCTAssertEqual((error as? LocalizedError)?.errorDescription, "You don't have permission to write the file there.")
+        }
+        XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), "old")
+    }
+
     func testNonUTF8EncodingIsWritten() throws {
         let dest = try uniqueDest(named: "latin1.txt")
         _ = try DocumentWriter.write(

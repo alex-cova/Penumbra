@@ -2050,7 +2050,7 @@ public final class EditorIntelligenceController {
     }
 
     private func livePosition(at offset: Int, in textView: TextView) -> TextPosition {
-        let location = textView.textLocation(at: offset)
+        let location = textView.lspTextLocation(at: offset)
         return TextPosition(line: location?.lineNumber ?? 0, column: location?.column ?? offset, utf16Offset: offset)
     }
 
@@ -2879,7 +2879,7 @@ public final class EditorIntelligenceController {
     }
 
     private func hoverPosition(at offset: Int, in textView: TextView) -> TextPosition {
-        let location = textView.textLocation(at: offset)
+        let location = textView.lspTextLocation(at: offset)
         return TextPosition(line: location?.lineNumber ?? 0, column: location?.column ?? offset, utf16Offset: offset)
     }
 
