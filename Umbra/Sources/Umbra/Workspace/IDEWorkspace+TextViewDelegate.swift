@@ -32,6 +32,7 @@ extension IDEWorkspace: TextViewDelegate {
         // tab row here re-renders the SwiftUI shell, which lays the editor out again.
         noteActiveDocumentEdited()
         autosave.noteEdit()
+        recoveryJournal.noteEdit()
         changeMarkers.refresh(textView: textView, url: textView.documentURL, git: gitStatus)
     }
 

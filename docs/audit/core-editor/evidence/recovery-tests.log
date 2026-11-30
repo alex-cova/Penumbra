@@ -1,0 +1,213 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:45:58.698.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 18:45:58.699.
+Test Suite 'ExternalFileChangesTests' started at 2026-11-29 18:45:58.699.
+Test Case '-[UmbraTests.ExternalFileChangesTests testACleanTabReloadsAndKeepsItsCaret]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testACleanTabReloadsAndKeepsItsCaret] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testACleanTabReloadsAndKeepsItsCaret]' passed (0.688 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testADeletedFileKeepsItsTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testADeletedFileKeepsItsTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testADeletedFileKeepsItsTab]' passed (0.459 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testADirtyTabGetsTheBannerAndKeepsItsText]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testADirtyTabGetsTheBannerAndKeepsItsText] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testADirtyTabGetsTheBannerAndKeepsItsText]' passed (0.532 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testALooseFileReloadsThroughTheWatcher]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testALooseFileReloadsThroughTheWatcher] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testALooseFileReloadsThroughTheWatcher]' passed (0.985 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testARestoredCleanFileMissingOnDiskGetsTheBanner]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testARestoredCleanFileMissingOnDiskGetsTheBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testARestoredCleanFileMissingOnDiskGetsTheBanner]' passed (0.127 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testARestoredDirtyFileMissingOnDiskGetsTheBanner]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testARestoredDirtyFileMissingOnDiskGetsTheBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testARestoredDirtyFileMissingOnDiskGetsTheBanner]' passed (0.159 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testARestoredFileThatStillExistsGetsNoBanner]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testARestoredFileThatStillExistsGetsNoBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testARestoredFileThatStillExistsGetsNoBanner]' passed (0.159 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testASameSizeEditInTheMiddleOfALargeFileIsAChange]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testASameSizeEditInTheMiddleOfALargeFileIsAChange] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testASameSizeEditInTheMiddleOfALargeFileIsAChange]' passed (0.166 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testKeepMineIsNotAskedAgainForTheSameBytes]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testKeepMineIsNotAskedAgainForTheSameBytes] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testKeepMineIsNotAskedAgainForTheSameBytes]' passed (0.993 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testNeverOnlyNotifies]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testNeverOnlyNotifies] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testNeverOnlyNotifies]' passed (0.807 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testOwnSaveAndTouchDoNotReload]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testOwnSaveAndTouchDoNotReload] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testOwnSaveAndTouchDoNotReload]' passed (0.895 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testPromptAsksEvenForACleanTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testPromptAsksEvenForACleanTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testPromptAsksEvenForACleanTab]' passed (0.469 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testSavingOverANewerFileAsks]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testSavingOverANewerFileAsks] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testSavingOverANewerFileAsks]' passed (0.450 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testSavingRightAfterKeepMineDoesNotAsk]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testSavingRightAfterKeepMineDoesNotAsk] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testSavingRightAfterKeepMineDoesNotAsk]' passed (0.459 seconds).
+Test Case '-[UmbraTests.ExternalFileChangesTests testTheAgentsSaveRefusesANewerFileAndRaisesTheBanner]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.ExternalFileChangesTests testTheAgentsSaveRefusesANewerFileAndRaisesTheBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.ExternalFileChangesTests testTheAgentsSaveRefusesANewerFileAndRaisesTheBanner]' passed (0.436 seconds).
+Test Suite 'ExternalFileChangesTests' passed at 2026-11-29 18:46:06.485.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 7.783 (7.786) seconds
+Test Suite 'IDEBookmarkStoreTests' started at 2026-11-29 18:46:06.485.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testAMnemonicNamesOneBookmarkPerProject]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testAMnemonicNamesOneBookmarkPerProject]' passed (0.004 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testAProjectAlwaysHasADefaultListNamedAfterIt]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testAProjectAlwaysHasADefaultListNamedAfterIt]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testChangesFromAnotherStoreAreNotOverwritten]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testChangesFromAnotherStoreAreNotOverwritten]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testDeletingAListDeletesItsBookmarksButNotTheLastList]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testDeletingAListDeletesItsBookmarksButNotTheLastList]' passed (0.004 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testMnemonicCharactersAreDigitsAndUppercasedLetters]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testMnemonicCharactersAreDigitsAndUppercasedLetters]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testMoveLinesFollowsEditsAndDropsDeletedLines]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testMoveLinesFollowsEditsAndDropsDeletedLines]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testNewBookmarksGoToTheDefaultListWhichCanChange]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testNewBookmarksGoToTheDefaultListWhichCanChange]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testNextAndPreviousWalkByPathThenLineAndWrap]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testNextAndPreviousWalkByPathThenLineAndWrap]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testOlderFilesWithoutListsStillLoad]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testOlderFilesWithoutListsStillLoad]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testProjectsKeepSeparateBookmarks]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testProjectsKeepSeparateBookmarks]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testRemovingTheMnemonicKeepsTheBookmark]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testRemovingTheMnemonicKeepsTheBookmark]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testSettingTheSameMnemonicAgainOnTheSameLineDisplacesNothing]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testSettingTheSameMnemonicAgainOnTheSameLineDisplacesNothing]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testToggleAddsThenRemovesAndRemembersAcrossStores]' started.
+Test Case '-[UmbraTests.IDEBookmarkStoreTests testToggleAddsThenRemovesAndRemembersAcrossStores]' passed (0.002 seconds).
+Test Suite 'IDEBookmarkStoreTests' passed at 2026-11-29 18:46:06.510.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.024 (0.025) seconds
+Test Suite 'IDERestoreWindowsTests' started at 2026-11-29 18:46:06.510.
+Test Case '-[UmbraTests.IDERestoreWindowsTests testARestoreJobIsNotTakenByAFolderOrFileRequest]' started.
+Test Case '-[UmbraTests.IDERestoreWindowsTests testARestoreJobIsNotTakenByAFolderOrFileRequest]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDERestoreWindowsTests testEachQueuedWindowOpensOneWindowAndHandsOutItsOwnSessionInOrder]' started.
+Test Case '-[UmbraTests.IDERestoreWindowsTests testEachQueuedWindowOpensOneWindowAndHandsOutItsOwnSessionInOrder]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDERestoreWindowsTests testQueuingNothingOpensNothing]' started.
+Test Case '-[UmbraTests.IDERestoreWindowsTests testQueuingNothingOpensNothing]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDERestoreWindowsTests testWindowsQueuedBeforeOpenWindowIsWiredOpenWhenItIs]' started.
+Test Case '-[UmbraTests.IDERestoreWindowsTests testWindowsQueuedBeforeOpenWindowIsWiredOpenWhenItIs]' passed (0.000 seconds).
+Test Suite 'IDERestoreWindowsTests' passed at 2026-11-29 18:46:06.511.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'IDESaveActionsTests' started at 2026-11-29 18:46:06.511.
+Test Case '-[UmbraTests.IDESaveActionsTests testACarriageReturnIsALineBreakNotWhitespace]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testACarriageReturnIsALineBreakNotWhitespace]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testAChangedLineIsTheOnlyChangedRow]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testAChangedLineIsTheOnlyChangedRow]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testADeletedLineChangesNoRowOfTheNewText]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testADeletedLineChangesNoRowOfTheNewText]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testAFileThatEndsWithABreakIsLeftAlone]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testAFileThatEndsWithABreakIsLeftAlone]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testAllRowsLoseTheirTrailingSpacesAndTabs]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testAllRowsLoseTheirTrailingSpacesAndTabs]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testAMissingFinalNewlineIsAdded]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testAMissingFinalNewlineIsAdded]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testAnEmptyFileStaysEmpty]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testAnEmptyFileStaysEmpty]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testANewFileChangesEveryRow]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testANewFileChangesEveryRow]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testAnUnchangedFileHasNoChangedRows]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testAnUnchangedFileHasNoChangedRows]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testAWhitespaceOnlyLineBecomesEmpty]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testAWhitespaceOnlyLineBecomesEmpty]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testInsertedLinesAreChangedAndAFollowingLineIsNot]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testInsertedLinesAreChangedAndAFollowingLineIsNot]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testNothingToStripIsNoReplacement]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testNothingToStripIsNoReplacement]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testOnlyTheGivenRowsAreStripped]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testOnlyTheGivenRowsAreStripped]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testRowsAreMergedIntoRangesOfTheirContent]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testRowsAreMergedIntoRangesOfTheirContent]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testTheEndingSpacesAndTheMissingBreakAreFixedTogether]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testTheEndingSpacesAndTheMissingBreakAreFixedTogether]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testTheFilesOwnLineBreakStyleIsUsed]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testTheFilesOwnLineBreakStyleIsUsed]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testTheKeptRowKeepsItsSpaces]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testTheKeptRowKeepsItsSpaces]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testTheLastLineWithoutABreakIsStripped]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testTheLastLineWithoutABreakIsStripped]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESaveActionsTests testTheRowOfAnOffsetIncludesTheEndOfItsLine]' started.
+Test Case '-[UmbraTests.IDESaveActionsTests testTheRowOfAnOffsetIncludesTheEndOfItsLine]' passed (0.000 seconds).
+Test Suite 'IDESaveActionsTests' passed at 2026-11-29 18:46:06.514.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'IDESaveAllTests' started at 2026-11-29 18:46:06.514.
+Test Case '-[UmbraTests.IDESaveAllTests testAnExplicitSaveStillReturnsWhetherTheFileWasWritten]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testAnExplicitSaveStillReturnsWhetherTheFileWasWritten] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testAnExplicitSaveStillReturnsWhetherTheFileWasWritten]' passed (0.438 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testASaveThatMayNotAskRefusesANewerFileAndRaisesTheBanner]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testASaveThatMayNotAskRefusesANewerFileAndRaisesTheBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testASaveThatMayNotAskRefusesANewerFileAndRaisesTheBanner]' passed (0.440 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testReloadAllRaisesTheBannerForATabWithUnsavedEdits]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testReloadAllRaisesTheBannerForATabWithUnsavedEdits] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testReloadAllRaisesTheBannerForATabWithUnsavedEdits]' passed (0.441 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testReloadAllReloadsACleanTabEvenWhenThePolicyIsNever]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testReloadAllReloadsACleanTabEvenWhenThePolicyIsNever] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testReloadAllReloadsACleanTabEvenWhenThePolicyIsNever]' passed (0.492 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllAsksAboutANewerFileLikeSave]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testSaveAllAsksAboutANewerFileLikeSave] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllAsksAboutANewerFileLikeSave]' passed (0.441 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllListsAnUntitledBufferInsteadOfAskingForAName]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testSaveAllListsAnUntitledBufferInsteadOfAskingForAName] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllListsAnUntitledBufferInsteadOfAskingForAName]' passed (0.178 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllWithNothingUnsavedDoesNothing]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/Library/EditorKit/EditorView.swift:48: warning: -[UmbraTests.IDESaveAllTests testSaveAllWithNothingUnsavedDoesNothing] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllWithNothingUnsavedDoesNothing]' passed (0.441 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllWritesTheLiveTabAndTheOneInTheBackground]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testSaveAllWritesTheLiveTabAndTheOneInTheBackground] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testSaveAllWritesTheLiveTabAndTheOneInTheBackground]' passed (0.730 seconds).
+Test Case '-[UmbraTests.IDESaveAllTests testUnsavedPathsFollowTheDirtyBuffers]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESaveAllTests testUnsavedPathsFollowTheDirtyBuffers] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESaveAllTests testUnsavedPathsFollowTheDirtyBuffers]' passed (0.475 seconds).
+Test Suite 'IDESaveAllTests' passed at 2026-11-29 18:46:10.591.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 4.076 (4.077) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 18:46:10.591.
+	 Executed 60 tests, with 0 failures (0 unexpected) in 11.886 (11.893) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:46:10.591.
+	 Executed 60 tests, with 0 failures (0 unexpected) in 11.886 (11.894) seconds

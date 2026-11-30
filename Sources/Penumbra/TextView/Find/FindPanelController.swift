@@ -156,13 +156,17 @@ private extension FindPanelController {
     }
 
     private func updateMatchLabel() {
+        // A windowed regex result can leave long matches out: mark the count and say why.
+        let notice = session.query.isEmpty ? nil : session.incompleteNotice
+        panelView.matchLabelNotice = notice
+        let mark = notice == nil ? "" : "?"
         guard session.matchCount > 0, let currentIndex = session.currentIndex else {
-            panelView.matchLabelText = session.query.isEmpty ? "" : "0/0"
+            panelView.matchLabelText = session.query.isEmpty ? "" : "0/0\(mark)"
             panelView.hasMatches = false
             return
         }
         panelView.hasMatches = true
-        panelView.matchLabelText = "\(currentIndex + 1)/\(session.matchCount)\(session.isComplete ? "" : "+")"
+        panelView.matchLabelText = "\(currentIndex + 1)/\(session.matchCount)\(session.isComplete ? "" : "+")\(mark)"
     }
 
     private func updateFindEmphases() {

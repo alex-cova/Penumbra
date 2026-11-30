@@ -231,6 +231,21 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         return document
     }
 
+    /// The text of a document that no editor is showing: the buffer captured when its tab was left
+    /// (or loaded), else ``text``. Sendable; call ``DocumentTextExport/materializeUTF16Text()`` off
+    /// the main actor. Nil for a file-backed document whose buffer is not here (it is live in a
+    /// `TextView`; export from that instead with ``TextView/exportDocumentText()``).
+    public func exportBufferText() -> DocumentTextExport? {
+        if let pendingState {
+            if let snapshot = pendingState.stringView.contentSnapshot() {
+                return DocumentTextExport(snapshot: snapshot, fallback: "")
+            }
+            return DocumentTextExport(snapshot: nil, fallback: pendingState.stringView.string as String)
+        }
+        guard !isFileBacked else { return nil }
+        return DocumentTextExport(snapshot: nil, fallback: text)
+    }
+
     public func makeEIPDocument(version: Int = 0) -> Document {
         let snapshot: TextSnapshot
         if isFileBacked || rangeReader != nil {

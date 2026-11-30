@@ -1,0 +1,140 @@
+Another instance of SwiftPM (PID: 94585) is already running using '/Users/alex/Developer/Penumbra/.build', waiting until that process has finished execution...Test Suite 'Selected tests' started at 2026-11-29 18:35:43.850.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:35:43.851.
+Test Suite 'ContentSizeServiceTests' started at 2026-11-29 18:35:43.851.
+Test Case '-[PenumbraTests.ContentSizeServiceTests testContentWidthReflectsWidestLineEvenAfterItScrollsOutOfViewAndIsEvicted]' started.
+Test Case '-[PenumbraTests.ContentSizeServiceTests testContentWidthReflectsWidestLineEvenAfterItScrollsOutOfViewAndIsEvicted]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.ContentSizeServiceTests testRemoveLineWidthsIsSafeToCallWithNoMeasuredLines]' started.
+Test Case '-[PenumbraTests.ContentSizeServiceTests testRemoveLineWidthsIsSafeToCallWithNoMeasuredLines]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ContentSizeServiceTests testResetDropsCachedLineWidths]' started.
+Test Case '-[PenumbraTests.ContentSizeServiceTests testResetDropsCachedLineWidths]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ContentSizeServiceTests testTrackedLongestLineSurvivesEvictionEvenWhenNotInTheExemptSet]' started.
+Test Case '-[PenumbraTests.ContentSizeServiceTests testTrackedLongestLineSurvivesEvictionEvenWhenNotInTheExemptSet]' passed (0.000 seconds).
+Test Suite 'ContentSizeServiceTests' passed at 2026-11-29 18:35:43.877.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.025 (0.025) seconds
+Test Suite 'IntelliJKeymapIntegrationTests' started at 2026-11-29 18:35:43.877.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testColumnSelectionModeTogglePersistsAcrossSelectionAssignment]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testColumnSelectionModeTogglePersistsAcrossSelectionAssignment]' passed (0.122 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testCommandDStillDuplicatesUnderIntelliJKeymap]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testCommandDStillDuplicatesUnderIntelliJKeymap]' passed (0.025 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testCommandLInvokesGoToLineUnderDefaultKeymap]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testCommandLInvokesGoToLineUnderDefaultKeymap]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testCommandLRoutesToGoToLineActionUnderIntelliJKeymap]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testCommandLRoutesToGoToLineActionUnderIntelliJKeymap]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testControlShiftJJoinsLines]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testControlShiftJJoinsLines]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testDoubleShiftInvokesGoToFileAction]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testDoubleShiftInvokesGoToFileAction]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testExpandSelectionClimbsSyntaxNodes]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testExpandSelectionClimbsSyntaxNodes]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testJoinLinesIsMultiCaretAware]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testJoinLinesIsMultiCaretAware]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testMoveStatementRelocatesWholeBlock]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testMoveStatementRelocatesWholeBlock]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testOptionUpArrowExpandsSelectionWithoutTreeSitter]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testOptionUpArrowExpandsSelectionWithoutTreeSitter]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testPerformDrivesActionsProgrammatically]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testPerformDrivesActionsProgrammatically]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testSurroundSelectionWrapsWithUniversalTemplate]' started.
+Test Case '-[PenumbraTests.IntelliJKeymapIntegrationTests testSurroundSelectionWrapsWithUniversalTemplate]' passed (0.020 seconds).
+Test Suite 'IntelliJKeymapIntegrationTests' passed at 2026-11-29 18:35:44.208.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.330 (0.331) seconds
+Test Suite 'KeymapPresetParityTests' started at 2026-11-29 18:35:44.208.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testEveryPresetBindsNavigationFoldingRenameAndProblems]' started.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testEveryPresetBindsNavigationFoldingRenameAndProblems]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.KeymapPresetParityTests testEveryPresetCanOpenTheCommandPaletteAndQuickOpen]' started.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testEveryPresetCanOpenTheCommandPaletteAndQuickOpen]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapPresetParityTests testIntelliJIsUntouchedByTheNewDefaults]' started.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testIntelliJIsUntouchedByTheNewDefaults]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapPresetParityTests testSublimeAndDefaultFoldWithSublimesKeys]' started.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testSublimeAndDefaultFoldWithSublimesKeys]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapPresetParityTests testTheHistoricalBindingsAreStillInDefault]' started.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testTheHistoricalBindingsAreStillInDefault]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapPresetParityTests testVSCodeIsItsOwnSetNotDefaultPlusExtras]' started.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testVSCodeIsItsOwnSetNotDefaultPlusExtras]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapPresetParityTests testVSCodeKeysForTheActionsPenumbraImplements]' started.
+Test Case '-[PenumbraTests.KeymapPresetParityTests testVSCodeKeysForTheActionsPenumbraImplements]' passed (0.000 seconds).
+Test Suite 'KeymapPresetParityTests' passed at 2026-11-29 18:35:44.212.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'KeymapTests' started at 2026-11-29 18:35:44.212.
+Test Case '-[PenumbraTests.KeymapTests testArrowEventsMatchByKeyCodeNotCharacter]' started.
+Test Case '-[PenumbraTests.KeymapTests testArrowEventsMatchByKeyCodeNotCharacter]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testCommandUIsGoToSuperMethodOnlyInIntelliJKeymap]' started.
+Test Case '-[PenumbraTests.KeymapTests testCommandUIsGoToSuperMethodOnlyInIntelliJKeymap]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testContextActionsAndOptimizeImportsShortcuts]' started.
+Test Case '-[PenumbraTests.KeymapTests testContextActionsAndOptimizeImportsShortcuts]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testControlSpaceResolvesToTriggerCompletion]' started.
+Test Case '-[PenumbraTests.KeymapTests testControlSpaceResolvesToTriggerCompletion]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testDoubleShiftDetectorFiresOnSecondTapWithinWindow]' started.
+Test Case '-[PenumbraTests.KeymapTests testDoubleShiftDetectorFiresOnSecondTapWithinWindow]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testDoubleShiftDetectorResetsAfterOtherInput]' started.
+Test Case '-[PenumbraTests.KeymapTests testDoubleShiftDetectorResetsAfterOtherInput]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testExpiredChordPrefixFallsBackToStandaloneResolution]' started.
+Test Case '-[PenumbraTests.KeymapTests testExpiredChordPrefixFallsBackToStandaloneResolution]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testIntelliJKeymapRebindsConflictingShortcuts]' started.
+Test Case '-[PenumbraTests.KeymapTests testIntelliJKeymapRebindsConflictingShortcuts]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testMarkdownPreviewShortcutOnShippedPresets]' started.
+Test Case '-[PenumbraTests.KeymapTests testMarkdownPreviewShortcutOnShippedPresets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testQuickDocumentationShortcuts]' started.
+Test Case '-[PenumbraTests.KeymapTests testQuickDocumentationShortcuts]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testSingleChordResolvesToAction]' started.
+Test Case '-[PenumbraTests.KeymapTests testSingleChordResolvesToAction]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testStrokeForActionIsInverseOfBinding]' started.
+Test Case '-[PenumbraTests.KeymapTests testStrokeForActionIsInverseOfBinding]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testSublimeKeymapBindsGoToLineOnCommandGAndCommandL]' started.
+Test Case '-[PenumbraTests.KeymapTests testSublimeKeymapBindsGoToLineOnCommandGAndCommandL]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testSublimeKeymapMatchesSublimeTextSemanticsForDAndF]' started.
+Test Case '-[PenumbraTests.KeymapTests testSublimeKeymapMatchesSublimeTextSemanticsForDAndF]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testToggleCaseShortcutOnShippedPresets]' started.
+Test Case '-[PenumbraTests.KeymapTests testToggleCaseShortcutOnShippedPresets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testTwoStepChordArmsThenCompletes]' started.
+Test Case '-[PenumbraTests.KeymapTests testTwoStepChordArmsThenCompletes]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testTypeHierarchyShortcutOnTheIntelliJKeymapOnly]' started.
+Test Case '-[PenumbraTests.KeymapTests testTypeHierarchyShortcutOnTheIntelliJKeymapOnly]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.KeymapTests testUnboundStrokeIsUnhandled]' started.
+Test Case '-[PenumbraTests.KeymapTests testUnboundStrokeIsUnhandled]' passed (0.000 seconds).
+Test Suite 'KeymapTests' passed at 2026-11-29 18:35:44.215.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'OverlayScrollerTests' started at 2026-11-29 18:35:44.215.
+Test Case '-[PenumbraTests.OverlayScrollerTests testBothScrollersLeaveTheCornerClear]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testBothScrollersLeaveTheCornerClear]' passed (0.224 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testClickingBelowTheKnobPagesTowardTheClick]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testClickingBelowTheKnobPagesTowardTheClick]' passed (0.247 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheHorizontalKnobScrollsHorizontally]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheHorizontalKnobScrollsHorizontally]' passed (0.224 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheKnobScrollsTheDocument]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheKnobScrollsTheDocument]' passed (0.262 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerAppearsForAnOverflowingUnwrappedLine]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerAppearsForAnOverflowingUnwrappedLine]' passed (0.229 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsHiddenWhenLinesWrap]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsHiddenWhenLinesWrap]' passed (0.229 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsIndependentOfTheMinimap]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsIndependentOfTheMinimap]' passed (0.225 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleKeepsTheScrollerVisibleAndReservesItsStrip]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleKeepsTheScrollerVisibleAndReservesItsStrip]' passed (0.458 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleReservesNothingWhileTheMinimapIsShown]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleReservesNothingWhileTheMinimapIsShown]' passed (0.261 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollersCanBeTurnedOff]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollersCanBeTurnedOff]' passed (0.248 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollingRevealsTheScrollerAndAnIdleScrollerDoesNotSwallowClicks]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollingRevealsTheScrollerAndAnIdleScrollerDoesNotSwallowClicks]' passed (0.269 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testTurningTheMinimapOffBringsTheVerticalScrollerBack]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testTurningTheMinimapOffBringsTheVerticalScrollerBack]' passed (0.244 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerAppearsWhenMinimapIsOffAndDocumentOverflows]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerAppearsWhenMinimapIsOffAndDocumentOverflows]' passed (0.233 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhenTheDocumentFits]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhenTheDocumentFits]' passed (0.242 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhileTheMinimapIsShown]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhileTheMinimapIsShown]' passed (0.266 seconds).
+Test Suite 'OverlayScrollerTests' passed at 2026-11-29 18:35:48.077.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 3.860 (3.863) seconds
+Test Suite 'TextViewHorizontalClampTests' started at 2026-11-29 18:35:48.078.
+Test Case '-[PenumbraTests.TextViewHorizontalClampTests testAnOffsetThatTheContentStillAllowsIsKept]' started.
+Test Case '-[PenumbraTests.TextViewHorizontalClampTests testAnOffsetThatTheContentStillAllowsIsKept]' passed (0.283 seconds).
+Test Case '-[PenumbraTests.TextViewHorizontalClampTests testGrowingTheViewBringsAHorizontalOffsetBackWhenEveryLineFits]' started.
+Test Case '-[PenumbraTests.TextViewHorizontalClampTests testGrowingTheViewBringsAHorizontalOffsetBackWhenEveryLineFits]' passed (0.268 seconds).
+Test Suite 'TextViewHorizontalClampTests' passed at 2026-11-29 18:35:48.629.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.551 (0.551) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:35:48.629.
+	 Executed 58 tests, with 0 failures (0 unexpected) in 4.771 (4.778) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:35:48.629.
+	 Executed 58 tests, with 0 failures (0 unexpected) in 4.771 (4.779) seconds

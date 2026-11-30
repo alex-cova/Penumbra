@@ -1,0 +1,17 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:28:15.501.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 18:28:15.501.
+Test Suite 'IDEEditorSplitLayoutTests' started at 2026-11-29 18:28:15.501.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:191: error: -[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor] : XCTAssertGreaterThanOrEqual failed: ("0") is less than ("3") - the pane jumped from 616.9366851324793 to 1238.0: [616.9366851324793, 1221.8564271243479, 1227.550072246636, 1232.5743095807286, 1234.4999075755638, 1235.7438075852442, 1236.8334640316032, 1237.429603123332, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0]
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor]' failed (2.679 seconds).
+Test Suite 'IDEEditorSplitLayoutTests' failed at 2026-11-29 18:28:18.181.
+	 Executed 1 test, with 1 failure (0 unexpected) in 2.679 (2.679) seconds
+Test Suite 'UmbraTests.xctest' failed at 2026-11-29 18:28:18.181.
+	 Executed 1 test, with 1 failure (0 unexpected) in 2.679 (2.679) seconds
+Test Suite 'Selected tests' failed at 2026-11-29 18:28:18.181.
+	 Executed 1 test, with 1 failure (0 unexpected) in 2.679 (2.680) seconds
+Note: Some test targets reported failures:
+  - UmbraTests (XCTest)

@@ -197,7 +197,17 @@ let package = Package(
             ],
             exclude: [
                 "CLAUDE.md",
+                "Coverage/CLAUDE.md",
+                "Debug/CLAUDE.md",
+                "Diagrams/CLAUDE.md",
+                "HeapDump/CLAUDE.md",
                 "Inspections/CLAUDE.md",
+                "Launch/CLAUDE.md",
+                "Libraries/CLAUDE.md",
+                "Maven/CLAUDE.md",
+                "Modules/CLAUDE.md",
+                "Navigation/CLAUDE.md",
+                "Platform/CLAUDE.md",
                 "Profiling/CLAUDE.md",
                 "Semantics/CLAUDE.md"
             ],
@@ -351,6 +361,6 @@ let package = Package(
             "HexKit",
             "GitIntelligence",
             .product(name: "LanguageServerProtocol", package: "LanguageServerProtocol")
-        ], exclude: ["Fixtures/SwiftProfiling", "Fixtures/SwiftCoverage", "Fixtures/SwiftCorpus", "Fixtures/SwiftParityCorpus", "Fixtures/TypeScriptCorpus", "Fixtures/SwiftViews", "Fixtures/JavaDifferential"], resources: [.copy("Fixtures/Java"), .copy("Fixtures/JavaBytecode"), .copy("Fixtures/Gradle"), .copy("Fixtures/JavaCompletionCorpus"), .copy("Fixtures/JavaNavigationCorpus"), .copy("Fixtures/JUnit"), .copy("Fixtures/JavaCoverage"), .copy("Fixtures/JavaProfiling"), .copy("Fixtures/JavaParityCorpus"), .copy("Fixtures/JavaCommandCorpus"), .copy("Fixtures/XcodeTests"), .copy("MermaidCorpus")], swiftSettings: swift6)
+        ], exclude: ["Fixtures/SwiftProfiling", "Fixtures/SwiftCoverage", "Fixtures/SwiftCorpus", "Fixtures/SwiftParityCorpus", "Fixtures/TypeScriptCorpus", "Fixtures/SwiftViews", "Fixtures/JavaDifferential"], resources: [.copy("Fixtures/Java"), .copy("Fixtures/JavaBytecode"), .copy("Fixtures/Gradle"), .copy("Fixtures/JavaCompletionCorpus"), .copy("Fixtures/JavaNavigationCorpus"), .copy("Fixtures/JUnit"), .copy("Fixtures/JavaCoverage"), .copy("Fixtures/JavaProfiling"), .copy("Fixtures/JavaParityCorpus"), .copy("Fixtures/JavaCommandCorpus"), .copy("Fixtures/JavaGenericAudit"), .copy("Fixtures/JavaReceiverAudit"), .copy("Fixtures/XcodeTests"), .copy("MermaidCorpus")], swiftSettings: swift6)
     ]
 )

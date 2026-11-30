@@ -148,20 +148,33 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
         XCTAssertEqual(view.materializeCount, 0)
     }
 
-    func testFooDotStarBarAcrossTwoMiBIsSkipped() async throws {
+    /// A match longer than a window used to be skipped silently on a file-backed buffer (audit:
+    /// `docs/audit/core-editor/evidence/regex-window-fixture.swift`). Within the whole-text limit it
+    /// is found, like the contiguous path; past the limit (forced here) windows still miss it, and
+    /// the outcome says the result may be incomplete.
+    func testFooDotStarBarAcrossTwoMiBIsFoundAndWindowsBeyondTheLimitSaySoWhenTheyMissIt() async throws {
         let text = "foo" + String(repeating: "x", count: twoMiB) + "bar"
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
         XCTAssertNil(FindSearchEngine.debugRegexWindowUTF16)
 
         let options = FindSearchOptions(query: "foo.*bar", matchCase: true, useRegex: true)
+        let whole = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        XCTAssertNil(whole.errorMessage)
+        XCTAssertNil(whole.incompleteNotice)
+        XCTAssertEqual(whole.matchCount, 1)
+        XCTAssertEqual(whole.currentRange, NSRange(location: 0, length: twoMiB + 6))
+        let contiguous = FindSearchEngine.search(options: options, in: text, anchorLocation: 0)
+        XCTAssertEqual(contiguous.matchCount, 1)
+        XCTAssertEqual(FindSearchEngine.findNext(options: options, in: snapshot, after: 0), whole.currentRange)
+        XCTAssertEqual(view.materializeCount, 0, "built from the snapshot, never from the live buffer")
+
+        FindSearchEngine.debugRegexContiguousLimitUTF16 = 1024
+        defer { FindSearchEngine.debugRegexContiguousLimitUTF16 = nil }
         let windowed = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
         XCTAssertNil(windowed.errorMessage)
         XCTAssertEqual(windowed.matchCount, 0)
-        XCTAssertNil(windowed.currentRange)
-        let contiguous = FindSearchEngine.search(options: options, in: text, anchorLocation: 0)
-        XCTAssertEqual(contiguous.matchCount, 1)
-        XCTAssertEqual(view.materializeCount, 0)
+        XCTAssertEqual(windowed.incompleteNotice, FindSearchEngine.windowedRegexNotice)
     }
 
     func testFindPreviousBeforeEndAndEndPlusOneOnTwoMiB() async throws {

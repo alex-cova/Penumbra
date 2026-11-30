@@ -32,6 +32,8 @@ public final class FindSession {
     public private(set) var currentRange: NSRange?
     public private(set) var highlightRanges: [NSRange] = []
     public private(set) var errorMessage: String?
+    /// The last result may leave long matches out (``FindSearchOutcome/incompleteNotice``).
+    public private(set) var incompleteNotice: String?
     /// `false` while a long scan is still running and the counts above are a progress snapshot.
     public private(set) var isComplete = true
 
@@ -49,7 +51,7 @@ public final class FindSession {
     public var matchCountLabel: String {
         if query.isEmpty { return "" }
         if let errorMessage { return errorMessage }
-        guard matchCount > 0 else { return "No matches" }
+        guard matchCount > 0 else { return incompleteNotice == nil ? "No matches" : "No matches (search may be incomplete)" }
         if let currentIndex {
             if isComplete {
                 return "\(currentIndex + 1) of \(matchCount)"
@@ -108,6 +110,7 @@ public final class FindSession {
             return
         }
         errorMessage = nil
+        incompleteNotice = outcome.incompleteNotice
         matchCount = outcome.matchCount
         currentIndex = outcome.currentIndex
         currentRange = outcome.currentRange

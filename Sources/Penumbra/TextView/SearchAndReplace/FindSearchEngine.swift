@@ -9,6 +9,9 @@ public struct FindSearchOutcome: Sendable, Equatable {
     public let errorMessage: String?
     /// `false` while a long scan is still running and this snapshot is a progress update.
     public let isComplete: Bool
+    /// Set when the result may leave matches out: a regular expression over a document too large
+    /// to search as one string, scanned in windows, where a match longer than a window is not seen.
+    public let incompleteNotice: String?
 
     public init(
         matchCount: Int,
@@ -16,7 +19,8 @@ public struct FindSearchOutcome: Sendable, Equatable {
         currentRange: NSRange?,
         highlightRanges: [NSRange],
         errorMessage: String?,
-        isComplete: Bool = true
+        isComplete: Bool = true,
+        incompleteNotice: String? = nil
     ) {
         self.matchCount = matchCount
         self.currentIndex = currentIndex
@@ -24,6 +28,16 @@ public struct FindSearchOutcome: Sendable, Equatable {
         self.highlightRanges = highlightRanges
         self.errorMessage = errorMessage
         self.isComplete = isComplete
+        self.incompleteNotice = incompleteNotice
+    }
+
+    /// The same outcome, saying it may be incomplete.
+    func noting(_ notice: String?) -> FindSearchOutcome {
+        FindSearchOutcome(
+            matchCount: matchCount, currentIndex: currentIndex, currentRange: currentRange,
+            highlightRanges: highlightRanges, errorMessage: errorMessage, isComplete: isComplete,
+            incompleteNotice: notice
+        )
     }
 
     public static let empty = FindSearchOutcome(
@@ -111,6 +125,11 @@ public struct FindSearchOptions: Sendable, Equatable {
 /// match longer than unique + right pad (for example `foo.*bar` with `bar` 2 MiB past `foo`) is
 /// missed; there is no extend-on-touch heuristic. Contiguous `NSString` documents keep whole-string
 /// `enumerateMatches`.
+///
+/// So a long match is not lost, a regex over a non-contiguous source of at most
+/// ``regexContiguousLimitUTF16`` units is run on one string built from it (the scheduler runs this
+/// off the main actor); only a larger source is scanned in windows, and its outcome carries
+/// ``FindSearchOutcome/incompleteNotice``.
 public enum FindSearchEngine {
     public static let maxHighlightedMatches = 100
     /// Literal/regex scans above this size run off the main actor when possible (see
@@ -122,6 +141,24 @@ public enum FindSearchEngine {
     public static let regexWindowUTF16 = 1_048_576
     /// Left and right pad for regex windows.
     public static let regexOverlapUTF16 = 64 * 1024
+    /// A non-contiguous source up to this many UTF-16 units (32 MiB of string) is searched with a
+    /// regex as one string, so matches of any length are found; above it, windows.
+    public static let regexContiguousLimitUTF16 = 16 * 1_048_576
+    /// What a windowed regex result says about itself.
+    public static let windowedRegexNotice = "Matches longer than 1 MB may be missed in a file this large."
+    /// Overridable in tests (nil = ``regexContiguousLimitUTF16``).
+    nonisolated(unsafe) static var debugRegexContiguousLimitUTF16: Int?
+
+    /// The whole text of `source` as one string when a regex should run on it that way: always for
+    /// a contiguous source, and for a non-contiguous one within the limit. A test that forces a
+    /// small window (``debugRegexWindowUTF16``) is exercising windows and gets nil.
+    static func regexWholeText(of source: any FindTextSource) -> String? {
+        if let ns = source.contiguousNSString { return ns as String }
+        if debugRegexWindowUTF16 != nil, debugRegexContiguousLimitUTF16 == nil { return nil }
+        let limit = debugRegexContiguousLimitUTF16 ?? regexContiguousLimitUTF16
+        guard source.utf16Length <= limit else { return nil }
+        return source.substring(utf16Offset: 0, length: source.utf16Length)
+    }
 
     /// Overridable in tests so a match can be forced across a unique/right-pad cut without a 64 KB fixture.
     nonisolated(unsafe) static var debugLiteralWindowUTF16: Int?
@@ -641,22 +678,24 @@ public enum FindSearchEngine {
         maxHighlights: Int,
         onProgress: (@Sendable (FindSearchOutcome) -> Void)?
     ) throws -> FindSearchOutcome {
-        if let ns = source.contiguousNSString {
+        if let text = regexWholeText(of: source) {
             return try contiguousRegexSearch(
                 options: options,
-                in: ns as String,
+                in: text,
                 anchorLocation: anchorLocation,
                 maxHighlights: maxHighlights,
                 onProgress: onProgress
             )
         }
-        return try windowedRegexSearch(
+        let outcome = try windowedRegexSearch(
             options: options,
             in: source,
             anchorLocation: anchorLocation,
             maxHighlights: maxHighlights,
             onProgress: onProgress
         )
+        // Whole-word search is a `\b…\b` around literal text: no match is longer than the query.
+        return options.useRegex ? outcome.noting(windowedRegexNotice) : outcome
     }
 
     private static func contiguousRegexSearch(
@@ -746,13 +785,15 @@ public enum FindSearchEngine {
         in source: any FindTextSource,
         after location: Int
     ) throws -> NSRange? {
-        if let ns = source.contiguousNSString {
-            let text = ns as String
+        if let text = regexWholeText(of: source) {
+            let ns = text as NSString
             let regex = try FindRegexCache.regex(pattern: regexPattern(for: options), options: regexOptions(for: options))
             let start = min(max(location, 0), ns.length)
             let range = NSRange(location: start, length: ns.length - start)
             guard range.length > 0 else { return nil }
-            return regex.firstMatch(in: text, options: [], range: range)?.range
+            // The text before `start` is context, not a new start of input: `^` and `\b` judge
+            // the real neighbours.
+            return regex.firstMatch(in: text, options: [.withTransparentBounds, .withoutAnchoringBounds], range: range)?.range
         }
         return try windowedRegexNext(options: options, in: source, after: location)
     }
@@ -762,13 +803,14 @@ public enum FindSearchEngine {
         in source: any FindTextSource,
         before location: Int
     ) throws -> NSRange? {
-        if let ns = source.contiguousNSString {
-            let text = ns as String
+        if let text = regexWholeText(of: source) {
+            let ns = text as NSString
             let regex = try FindRegexCache.regex(pattern: regexPattern(for: options), options: regexOptions(for: options))
             let limit = min(max(location, 0), ns.length)
             let full = NSRange(location: 0, length: limit)
             var last: NSRange?
-            regex.enumerateMatches(in: text, options: [], range: full) { result, _, stop in
+            // `limit` is not the end of the text: `$` must not match there unless the text ends.
+            regex.enumerateMatches(in: text, options: [.withTransparentBounds, .withoutAnchoringBounds], range: full) { result, _, stop in
                 if Task.isCancelled {
                     stop.pointee = true
                     return
@@ -786,8 +828,8 @@ public enum FindSearchEngine {
         in source: any FindTextSource,
         replacement: String
     ) throws -> [FindReplaceMatch] {
-        if let ns = source.contiguousNSString {
-            return try contiguousRegexReplaceAllMatches(options: options, in: ns as String, replacement: replacement)
+        if let text = regexWholeText(of: source) {
+            return try contiguousRegexReplaceAllMatches(options: options, in: text, replacement: replacement)
         }
         return try windowedRegexReplaceAllMatches(options: options, in: source, replacement: replacement)
     }

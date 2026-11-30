@@ -1,0 +1,7 @@
+2026-11-29 18:54:55.268 check[6616:1451284] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 18:54:55.268 check[6616:1451284] Penumbra Metal: No Metal device or command queue
+2026-11-29 18:54:55.298 check[6616:1451284] IOSurfaceSharedEventAddEventListener failed: 10000003
+file-backed: true
+live buffer: "edited\n"
+restored buffer: "before\n"
+disk: "before\n"

@@ -1,0 +1,13 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:51:08.153.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:51:08.154.
+Test Suite 'WorkbenchTests' started at 2026-11-29 18:51:08.154.
+Test Case '-[PenumbraTests.WorkbenchTests testReloadReplacesStaleTextOfCleanTabAndKeepsDirtyTabText]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testReloadReplacesStaleTextOfCleanTabAndKeepsDirtyTabText]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testRestoreThenReloadFileBackedDocumentsReloadsMmapContent]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testRestoreThenReloadFileBackedDocumentsReloadsMmapContent]' passed (0.003 seconds).
+Test Suite 'WorkbenchTests' passed at 2026-11-29 18:51:08.167.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.012 (0.013) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:51:08.167.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.012 (0.013) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:51:08.167.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.012 (0.014) seconds

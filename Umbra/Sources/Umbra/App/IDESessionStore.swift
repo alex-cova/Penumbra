@@ -390,8 +390,10 @@ struct IDESessionFiles {
     func loadApp() -> IDEAppSessionRecord? { read(IDEAppSessionRecord.self, at: appURL) }
     func loadWindow() -> IDEWindowSession? { read(IDEWindowSession.self, at: windowURL) }
 
-    func saveApp(_ record: IDEAppSessionRecord) { write(record, to: appURL) }
-    func saveWindow(_ session: IDEWindowSession) { write(session, to: windowURL) }
+    /// Each save replaces its file atomically, so a failed write leaves the previous file as it
+    /// was, and throws ``IDESessionWriteError`` so the caller can say so.
+    func saveApp(_ record: IDEAppSessionRecord) throws { try write(record, to: appURL) }
+    func saveWindow(_ session: IDEWindowSession) throws { try write(session, to: windowURL) }
 
     /// Every stored window, most recently key first. Without a `windows.json` the old single window
     /// is the only one. Entries that have no `windowID` get one, and the file is written then, so
@@ -411,15 +413,16 @@ struct IDESessionFiles {
             windows[index].windowID = UUID()
             needsWrite = true
         }
-        if needsWrite { saveWindows(windows) }
+        // Best effort: the ids are returned either way, and the next save writes them.
+        if needsWrite { try? saveWindows(windows) }
         return windows
     }
 
-    func saveWindows(_ windows: [IDEWindowSession]) { write(windows, to: windowsURL) }
+    func saveWindows(_ windows: [IDEWindowSession]) throws { try write(windows, to: windowsURL) }
 
     /// Stores `session` as its window's entry: in place when the window is already listed, at the
     /// front when it is new. A session with no `windowID` cannot be matched and is ignored.
-    func upsertWindow(_ session: IDEWindowSession) {
+    func upsertWindow(_ session: IDEWindowSession) throws {
         guard let id = session.windowID else { return }
         var windows = loadWindows()
         if let index = windows.firstIndex(where: { $0.windowID == id }) {
@@ -427,14 +430,14 @@ struct IDESessionFiles {
         } else {
             windows.insert(session, at: 0)
         }
-        saveWindows(windows)
+        try saveWindows(windows)
     }
 
     /// Drops a window's entry; writes nothing when it has none.
-    func removeWindow(id: UUID) {
+    func removeWindow(id: UUID) throws {
         let windows = loadWindows()
         guard windows.contains(where: { $0.windowID == id }) else { return }
-        saveWindows(windows.filter { $0.windowID != id })
+        try saveWindows(windows.filter { $0.windowID != id })
     }
 
     /// First launch after the split: turns `session.json` into `app.json` and `last-window.json`.
@@ -445,9 +448,10 @@ struct IDESessionFiles {
         guard !fileManager.fileExists(atPath: appURL.path),
               let legacy = read(IDELegacySession.self, at: legacyURL) else { return }
         let (app, window) = legacy.split()
-        saveApp(app)
+        // A failed migration is tried again at the next launch: `app.json` is still missing.
+        try? saveApp(app)
         if !fileManager.fileExists(atPath: windowURL.path) {
-            saveWindow(window)
+            try? saveWindow(window)
         }
     }
 
@@ -456,11 +460,76 @@ struct IDESessionFiles {
         return try? JSONDecoder().decode(type, from: data)
     }
 
-    private func write<T: Encodable>(_ value: T, to url: URL) {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(value) else { return }
-        try? data.write(to: url, options: .atomic)
+    /// Encodes and replaces `url` atomically (a temporary file renamed over it), so an interrupted
+    /// or failed write never leaves a half-written session: the previous file stays as it was.
+    private func write<T: Encodable>(_ value: T, to url: URL) throws {
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(value)
+        } catch {
+            throw IDESessionWriteError(url: url, stage: .encoding, underlying: error)
+        }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            throw IDESessionWriteError(url: url, stage: .directory, underlying: error)
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw IDESessionWriteError(url: url, stage: .writing, underlying: error)
+        }
     }
+}
+
+/// A session or recovery file that could not be written. The previous file is unchanged: every
+/// write goes to a temporary file that is renamed over it only once complete.
+struct IDESessionWriteError: Error, LocalizedError {
+    enum Stage: String, Sendable {
+        case encoding
+        case directory
+        case writing
+    }
+
+    let url: URL
+    let stage: Stage
+    let underlying: any Error
+
+    /// The POSIX code underneath Foundation's error, when there is one.
+    var posixCode: POSIXErrorCode? {
+        Self.posixCode(of: underlying)
+    }
+
+    static func posixCode(of error: any Error) -> POSIXErrorCode? {
+        let nsError = error as NSError
+        if nsError.domain == NSPOSIXErrorDomain { return POSIXErrorCode(rawValue: Int32(nsError.code)) }
+        if let inner = nsError.userInfo[NSUnderlyingErrorKey] as? NSError { return posixCode(of: inner) }
+        if nsError.domain == NSCocoaErrorDomain {
+            switch nsError.code {
+            case NSFileWriteOutOfSpaceError: return .ENOSPC
+            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: return .EACCES
+            case NSFileWriteVolumeReadOnlyError: return .EROFS
+            default: return nil
+            }
+        }
+        return nil
+    }
+
+    var isDiskFull: Bool { posixCode == .ENOSPC || posixCode == .EDQUOT }
+    var isPermissionDenied: Bool { posixCode == .EACCES || posixCode == .EPERM || posixCode == .EROFS }
+
+    /// A short reason for the notification: what the user can do something about.
+    var reason: String {
+        if isDiskFull { return "The disk is full." }
+        if isPermissionDenied { return "Umbra does not have permission to write to \(url.deletingLastPathComponent().path)." }
+        switch stage {
+        case .encoding: return "The session could not be encoded."
+        case .directory: return "The folder \(url.deletingLastPathComponent().path) could not be created."
+        case .writing: return (underlying as NSError).localizedDescription
+        }
+    }
+
+    var errorDescription: String? { "Couldn't write \(url.lastPathComponent): \(reason)" }
 }
 
 /// The app's own `windows.json`, for the workspace and root view.
@@ -476,16 +545,84 @@ enum IDEWindowSessionStore {
     }
 
     /// Stores one window's session under its `windowID`.
+    @MainActor
     static func save(_ session: IDEWindowSession) {
-        IDESessionFiles.standard.upsertWindow(session)
+        IDESessionWriteReporter.shared.record { try IDESessionFiles.standard.upsertWindow(session) }
     }
 
+    @MainActor
     static func remove(windowID: UUID) {
-        IDESessionFiles.standard.removeWindow(id: windowID)
+        IDESessionWriteReporter.shared.record { try IDESessionFiles.standard.removeWindow(id: windowID) }
     }
 
     /// Replaces the whole list: at quit (every open window) and when the last window closes (just that one).
+    @MainActor
     static func replaceAll(_ sessions: [IDEWindowSession]) {
-        IDESessionFiles.standard.saveWindows(sessions)
+        IDESessionWriteReporter.shared.record { try IDESessionFiles.standard.saveWindows(sessions) }
+    }
+}
+
+/// Tells the user when the session could not be written, once per run of failures, and again when
+/// writing works after a failure. The session files are replaced atomically, so a failure leaves
+/// the last good session on disk; what is lost is only what changed since.
+@MainActor
+final class IDESessionWriteReporter {
+    static let shared = IDESessionWriteReporter()
+
+    init() {}
+
+    /// What a failure or a recovery is told to: the most recent window's notification centre.
+    /// Replaceable in tests.
+    var post: (_ title: String, _ detail: String, _ severity: IDENotificationSeverity) -> Void = { title, detail, severity in
+        IDEWindowRegistry.shared.workspaces.first?.notifications.post(
+            title, detail: detail, category: .general, severity: severity
+        )
+    }
+
+    /// The failure being reported, until a write succeeds.
+    private(set) var currentFailure: IDESessionWriteError?
+    /// Every failure seen since launch (bounded), for tests and diagnostics.
+    private(set) var failureCount = 0
+
+    /// Runs one session write and reports its outcome. Returns whether it succeeded.
+    @discardableResult
+    func record(_ write: () throws -> Void) -> Bool {
+        do {
+            try write()
+            succeeded()
+            return true
+        } catch let error as IDESessionWriteError {
+            failed(error)
+        } catch {
+            failed(IDESessionWriteError(url: IDESessionFiles.standard.directory, stage: .writing, underlying: error))
+        }
+        return false
+    }
+
+    func failed(_ error: IDESessionWriteError) {
+        failureCount += 1
+        NSLog("Umbra: session write failed: %@", error.localizedDescription)
+        guard currentFailure == nil else {
+            currentFailure = error
+            return
+        }
+        currentFailure = error
+        post(
+            "Umbra couldn't save the window session",
+            "\(error.reason) The last saved session is kept; tabs and layout changed since then will not be restored if Umbra quits unexpectedly.",
+            .error
+        )
+    }
+
+    func succeeded() {
+        guard currentFailure != nil else { return }
+        currentFailure = nil
+        post("The window session is being saved again", "Umbra could write its session files again.", .success)
+    }
+
+    /// Test seam: forget any failure.
+    func reset() {
+        currentFailure = nil
+        failureCount = 0
     }
 }

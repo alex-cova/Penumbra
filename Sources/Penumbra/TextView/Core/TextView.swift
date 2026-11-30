@@ -307,7 +307,10 @@ public struct DocumentTextExport: Sendable {
         textInputView.stringView.contentGeneration
     }
 
-    var stringViewObjectIdentifier: ObjectIdentifier {
+    /// Identifies the buffer the view is showing. It changes when ``setState(_:addUndoAction:)``
+    /// swaps in another document, so with ``contentGeneration`` (which starts again from zero for
+    /// the new buffer) it tells "this exact text" apart from another buffer's.
+    public var stringViewObjectIdentifier: ObjectIdentifier {
         ObjectIdentifier(textInputView.stringView)
     }
     /// When false, the editor stays on screen but is skipped in the window key-view loop, so Tab
@@ -1986,6 +1989,9 @@ public struct DocumentTextExport: Sendable {
         // canvas beside a dark gutter (DefaultTheme reads appearance colors).
         backgroundColor = .textBackgroundColor
         textInputView.delegate = self
+        textInputView.planMultiCaretInsertion = { [unowned self] text, ranges in
+            self.planMultiCaretPairs(text, in: ranges)
+        }
         textInputView.onFlagsChanged = { [weak self] event in
             self?.onHoverEvent?(event)
         }
@@ -2410,6 +2416,38 @@ public struct DocumentTextExport: Sendable {
     ///   - completion: Called when the content have been parsed or when parsing fails.
     public func setLanguageMode(_ languageMode: LanguageMode, completion: ((Bool) -> Void)? = nil) {
         textInputView.setLanguageMode(languageMode, completion: completion)
+    }
+
+    /// What VoiceOver and other assistive apps call the editor's text area (for example the file
+    /// name). Nil reads as "Editor".
+    public var accessibilityEditorLabel: String? {
+        get { textInputView.accessibilityEditorLabel }
+        set { textInputView.accessibilityEditorLabel = newValue }
+    }
+
+    /// The editor is a scroll area holding one text area, as an `NSTextView` in a scroll view is:
+    /// assistive apps find the text through it.
+    override open func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    override open func accessibilityRole() -> NSAccessibility.Role? {
+        .scrollArea
+    }
+
+    override open func accessibilityLabel() -> String? {
+        textInputView.accessibilityLabel()
+    }
+
+    /// The text area assistive apps read, for tests.
+    var accessibilityTextArea: TextInputView { textInputView }
+
+    override open func accessibilityChildren() -> [Any]? {
+        var children = super.accessibilityChildren() ?? []
+        if !children.contains(where: { ($0 as AnyObject) === textInputView }) {
+            children.insert(textInputView, at: 0)
+        }
+        return children
     }
 
     /// Inserts text at the location of the caret or, if no selection or caret is present, at the end of the text.
@@ -3099,6 +3137,56 @@ private extension TextView {
         }
     }
 
+    /// Character pairs at several carets (`TextInputView.planMultiCaretInsertion`): each caret is
+    /// judged on its own text, the same rules as for one caret — skip over a trailing component
+    /// right after it, wrap a selection, complete a pair where `CharacterPairContext` allows — and
+    /// a caret where no pair applies gets the plain character. Nil when no caret pairs.
+    func planMultiCaretPairs(_ text: String, in ranges: [NSRange]) -> [TextInputView.MultiCaretInsertion]? {
+        guard isEditable, !textInputView.isRestoringPreviouslyDeletedText else {
+            return nil
+        }
+        let trailingPair = characterPairs.first { $0.trailing == text }
+        let leadingPair = characterPairs.first { $0.leading == text }
+        guard trailingPair != nil || leadingPair != nil else {
+            return nil
+        }
+        var plans: [TextInputView.MultiCaretInsertion] = []
+        var paired = false
+        for range in ranges {
+            if let pair = trailingPair, range.length == 0 {
+                let trailingLength = pair.trailing.utf16.count
+                let following = textInputView.text(in: NSRange(location: range.location, length: trailingLength))
+                if following == pair.trailing,
+                   editorDelegate?.textView(self, shouldSkipTrailingComponentOf: pair, in: range) ?? true {
+                    plans.append(.init(replacement: nil, selectionOffset: trailingLength, selectionLength: 0))
+                    paired = true
+                    continue
+                }
+            }
+            if let pair = leadingPair, editorDelegate?.textView(self, shouldInsert: pair, in: range) ?? true {
+                let leadingLength = pair.leading.utf16.count
+                if range.length == 0 {
+                    let completes = (pair as? BasicCharacterPair).map { shouldCompleteCharacterPair($0, at: range.location) } ?? true
+                    if completes {
+                        plans.append(.init(replacement: pair.leading + pair.trailing, selectionOffset: leadingLength, selectionLength: 0))
+                        paired = true
+                        continue
+                    }
+                } else if let selected = textInputView.text(in: range) {
+                    plans.append(.init(replacement: pair.leading + selected + pair.trailing,
+                                       selectionOffset: leadingLength, selectionLength: range.length))
+                    paired = true
+                    continue
+                }
+            }
+            guard editorDelegate?.textView(self, shouldChangeTextIn: range, replacementText: text) ?? true else {
+                return []
+            }
+            plans.append(.init(replacement: text, selectionOffset: text.utf16.count, selectionLength: 0))
+        }
+        return paired ? plans : nil
+    }
+
     private func insertLeadingComponent(of characterPair: CharacterPair, in range: NSRange) -> Bool {
         let shouldInsertCharacterPair = editorDelegate?.textView(self, shouldInsert: characterPair, in: range) ?? true
         guard shouldInsertCharacterPair else {
@@ -3470,6 +3558,7 @@ extension TextView: TextInputViewDelegate {
     }
 
     func textInputViewDidChange(_ view: TextInputView) {
+        textInputView.postAccessibilityValueChanged()
         editorFragmentPreview.dismiss()
         setNeedsLayout()
         if !isApplyingMirroredEdit, !isApplyingHistoryNavigation {
@@ -3492,6 +3581,7 @@ extension TextView: TextInputViewDelegate {
     }
 
     func textInputViewDidChangeSelection(_ view: TextInputView) {
+        textInputView.postAccessibilitySelectionChanged()
         if !isApplyingHistoryNavigation {
             navigationHistory.noteCursor(currentNavigationEntry())
         }

@@ -149,6 +149,15 @@ public final class IDEWorkspace {
     /// Asks what to do with a buffer that closing its tab could not save. Tests replace it.
     /// Saves the unsaved files once typing pauses (Settings ▸ Saving).
     @ObservationIgnored let autosave = IDEAutosaveController()
+    /// Copies of the unsaved buffers, so a crash or a kill does not lose them (`Recovery/`).
+    @ObservationIgnored let recoveryJournal = IDERecoveryJournal()
+    /// The session folder the recovery copies live under. Nil means `IDESessionFiles.standard`
+    /// when session persistence is on, and no copies when it is off. Tests set a folder of their own.
+    @ObservationIgnored var recoverySessionFiles: IDESessionFiles?
+    /// What restoring the previous run's recovery copies found, for tests and the harness.
+    @ObservationIgnored var lastRecoveryRestore: IDERecoveryRestoreReport?
+    /// The restore a stored session started (files reloaded, recovery copies applied).
+    @ObservationIgnored var sessionRestoreTask: Task<Void, Never>?
     /// Files autosave could not write and already said so about, until they save again.
     @ObservationIgnored var autosaveReportedFailures: Set<String> = []
     /// A Build Project waiting for the saves of the last second (Settings ▸ Saving).
@@ -252,6 +261,9 @@ public final class IDEWorkspace {
     /// also hand it a folder or file request meant for another window.
     @ObservationIgnored
     private var restoredFromSessionJob = false
+    /// Window ids that have a stored session, set on the first window of a launch: recovery copies
+    /// of any other window are this window's to restore. Nil for every other window.
+    @ObservationIgnored var adoptsOrphanedRecovery: Set<UUID>?
 
     /// The window is closing and has already dealt with its stored entry; a later save (a debounced
     /// panel resize, say) must not write it back.
@@ -1085,6 +1097,7 @@ public final class IDEWorkspace {
         // one takes the first and queues a window for each of the others. A window opened for one of
         // those takes its stored session; one opened next to another window starts empty.
         let registry = IDEWindowRegistry.shared
+        configureRecoveryJournal()
         if Self.isSessionPersistenceEnabled, let session = registry.takeRestoreSession() {
             restoredFromSessionJob = true
             adoptStoredWindow(session)
@@ -1093,9 +1106,13 @@ public final class IDEWorkspace {
             let stored = IDEWindowSessionStore.loadAll()
             let first = stored.first ?? .empty
             adoptStoredWindow(first)
+            // The first window of a launch also takes the recovery copies of windows that have no
+            // stored session (it was never written, or a write failed).
+            adoptsOrphanedRecovery = Set(stored.compactMap(\.windowID))
             loadSession(first)
             registry.queueRestoredWindows(Array(stored.dropFirst()))
         } else {
+            recoveryJournal.resume()
             startedAsExtraWindow = true
             // A window that does not restore still opens at the widths the user last used, which
             // is what `IDERootView` shows; the workspace must agree or its first save resets them.
@@ -1172,6 +1189,7 @@ public final class IDEWorkspace {
     func teardown() {
         guard !isTornDown else { return }
         isTornDown = true
+        recoveryJournal.stop()
         // The services drop what they took from the environment (open-buffer lookups, consent).
         Task { [languages] in await languages.stop() }
         breakpointPopover.dismiss()
@@ -3803,6 +3821,8 @@ public final class IDEWorkspace {
         let registry = IDEWindowRegistry.shared
         if registry.isTerminating { return }
         hasStoredSessionForClose = true
+        // Closing was confirmed: everything was saved, or the user chose to drop what was not.
+        recoveryJournal.discardAllNow()
         if registry.forgetsFolderWhenClosing(self) {
             saveSessionForgettingFolder()
         } else {
@@ -3824,6 +3844,15 @@ public final class IDEWorkspace {
     /// Becomes the window `session` was stored for, so later saves update that entry.
     private func adoptStoredWindow(_ session: IDEWindowSession) {
         if let id = session.windowID { windowID = id }
+    }
+
+    /// Restores `session` into this window as a launch would (its id, layout, tabs, reloaded files
+    /// and recovery copies) and waits for it. For tests and the full-app harness, on a workspace
+    /// that has not loaded a session yet.
+    func restoreStoredSessionAndWait(_ session: IDEWindowSession) async {
+        adoptStoredWindow(session)
+        loadSession(session)
+        await sessionRestoreTask?.value
     }
 
     // MARK: - Private
@@ -3895,7 +3924,16 @@ public final class IDEWorkspace {
             }
         }
 
-        if let restoration = session.restoration {
+        guard let restoration = session.restoration else {
+            sessionRestoreTask = Task {
+                await restoreRecoveredDocuments()
+                rebuildLayoutHosts()
+                refreshPresentation()
+                showsWelcome = !hasOpenDocuments
+            }
+            return
+        }
+        do {
             workbench.restore(from: restoration, languageResolver: IDELanguageSupport.languageResolver)
             // Restored files were not opened through `openDocument`, so give each its starting point too.
             for document in workbench.allDocuments() where document.contentKind == .text {
@@ -3904,11 +3942,13 @@ public final class IDEWorkspace {
                     databaseSupport.bindConsole(workbenchID: document.id, documentID: document.documentID, binding: binding)
                 }
             }
-            Task {
+            sessionRestoreTask = Task {
                 try? await workbench.reloadFileBackedDocuments(
                     languageResolver: IDELanguageSupport.fileBackedLanguageResolver,
                     languageProvider: Self.languageProvider
                 )
+                // The unsaved text of the previous run goes back over what the files hold.
+                await restoreRecoveredDocuments()
                 rebuildLayoutHosts()
                 refreshPresentation()
                 // Tabs whose files vanished while Umbra was closed reload to empty buffers with
@@ -6308,6 +6348,8 @@ public final class IDEWorkspace {
         host: IDEEditorPaneHost
     ) {
         guard let document = pane.selectedDocument else { return }
+        // What VoiceOver calls the editor's text area: the file it shows.
+        host.textView.accessibilityEditorLabel = "\(document.displayName), editor"
         if document.contentKind != .profile { host.profileViewer.hide() }
         if document.contentKind != .heapDump { host.heapDumpViewer.hide() }
         if document.contentKind == .profile {

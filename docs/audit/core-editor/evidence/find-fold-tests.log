@@ -1,0 +1,215 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:37:58.546.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:37:58.547.
+Test Suite 'BatchReplaceSyntaxTests' started at 2026-11-29 18:37:58.547.
+Test Case '-[PenumbraTests.BatchReplaceSyntaxTests testBatchReplaceThatChangesLineLengthsReparsesAndHighlightsWithoutCrashing]' started.
+Test Case '-[PenumbraTests.BatchReplaceSyntaxTests testBatchReplaceThatChangesLineLengthsReparsesAndHighlightsWithoutCrashing]' passed (1.166 seconds).
+Test Suite 'BatchReplaceSyntaxTests' passed at 2026-11-29 18:37:59.714.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1.166 (1.167) seconds
+Test Suite 'FindPanelControllerTests' started at 2026-11-29 18:37:59.714.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' passed (0.460 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' passed (0.084 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' passed (0.067 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' passed (0.371 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' passed (0.079 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' passed (0.075 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' passed (0.075 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' passed (0.159 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' passed (0.078 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' passed (0.072 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' passed (0.082 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' passed (0.091 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' passed (0.076 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' passed (0.399 seconds).
+Test Suite 'FindPanelControllerTests' passed at 2026-11-29 18:38:01.906.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 2.186 (2.192) seconds
+Test Suite 'FindPanelEscapeTests' started at 2026-11-29 18:38:01.906.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInFindFieldClosesTheBar]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInFindFieldClosesTheBar]' passed (0.029 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInReplaceFieldClosesTheBar]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInReplaceFieldClosesTheBar]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testFieldsUseTheBarAsDelegate]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testFieldsUseTheBarAsDelegate]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testReturnInFindFieldSelectsNextMatch]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testReturnInFindFieldSelectsNextMatch]' passed (0.007 seconds).
+Test Suite 'FindPanelEscapeTests' passed at 2026-11-29 18:38:01.959.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.053 (0.053) seconds
+Test Suite 'FindSearchEnginePieceTreeTests' started at 2026-11-29 18:38:01.959.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCaseInsensitiveMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCaseInsensitiveMatchStartingInUniqueAndEndingInRightPad]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCRLFOnTheUniqueCut]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCRLFOnTheUniqueCut]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiExactlyOnUniqueBoundary]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiExactlyOnUniqueBoundary]' passed (0.012 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiStraddlingUniqueCutIsCountedOnce]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiStraddlingUniqueCutIsCountedOnce]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testHighSurrogateAtSearchRegionEndStillDecodesFollowingPair]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testHighSurrogateAtSearchRegionEndStillDecodesFollowingPair]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testLiteralSearchAfterMiddleEditAgreesWithStringAndDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testLiteralSearchAfterMiddleEditAgreesWithStringAndDoesNotMaterialize]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testMatchStartingInUniqueAndEndingInRightPad]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testRegexAndWholeWordOnPieceTreeDoNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testRegexAndWholeWordOnPieceTreeDoNotMaterialize]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplaceAllMatchesLiteralOnPieceTree]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplaceAllMatchesLiteralOnPieceTree]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplacementTextLiteralOnPieceTreeDoesNotNeedRegex]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplacementTextLiteralOnPieceTreeDoesNotNeedRegex]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testSmallWindowHookStraddlesUniqueAndRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testSmallWindowHookStraddlesUniqueAndRightPad]' passed (0.001 seconds).
+Test Suite 'FindSearchEnginePieceTreeTests' passed at 2026-11-29 18:38:02.018.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.058 (0.059) seconds
+Test Suite 'FindSessionTests' started at 2026-11-29 18:38:02.018.
+Test Case '-[PenumbraTests.FindSessionTests testCappedHighlightRangesCentersWindowAroundCurrentIndex]' started.
+Test Case '-[PenumbraTests.FindSessionTests testCappedHighlightRangesCentersWindowAroundCurrentIndex]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesAndSelectNextOnFileBackedSourceDoNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesAndSelectNextOnFileBackedSourceDoNotMaterialize]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesEnumeratesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesEnumeratesEveryMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesOnSourceEnumeratesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesOnSourceEnumeratesEveryMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesThrowsOnInvalidRegex]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesThrowsOnInvalidRegex]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesWithZeroLengthRegexTerminates]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesWithZeroLengthRegexTerminates]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testHideClearsHighlightsAndPresentation]' started.
+Test Case '-[PenumbraTests.FindSessionTests testHideClearsHighlightsAndPresentation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelReflectsState]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelReflectsState]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelShowsPlusWhileScanIsIncomplete]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelShowsPlusWhileScanIsIncomplete]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelSurfacesTheErrorMessage]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelSurfacesTheErrorMessage]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchesSnapshotComparesQueryAndOptions]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchesSnapshotComparesQueryAndOptions]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testReplaceAllReplacesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testReplaceAllReplacesEveryMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReplacesAndReturnsNewSelection]' started.
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReplacesAndReturnsNewSelection]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReturnsNilWithoutACurrentMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReturnsNilWithoutACurrentMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextAndPreviousOnSourceWrapAround]' started.
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextAndPreviousOnSourceWrapAround]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextWrapsAroundToTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextWrapsAroundToTheFirstMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testSelectPreviousWrapsAroundToTheLastMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testSelectPreviousWrapsAroundToTheLastMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testShowFindAndShowReplaceSetReplaceMode]' started.
+Test Case '-[PenumbraTests.FindSessionTests testShowFindAndShowReplaceSetReplaceMode]' passed (0.000 seconds).
+Test Suite 'FindSessionTests' passed at 2026-11-29 18:38:02.023.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'FoldingControllerTests' started at 2026-11-29 18:38:02.023.
+Test Case '-[PenumbraTests.FoldingControllerTests testAdjustedSelectionCreatesNoLineHandles]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testAdjustedSelectionCreatesNoLineHandles]' passed (0.046 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapseAllAction]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapseAllAction]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapseAndExpandActions]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapseAndExpandActions]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapsingAdjustsSelectionInsideHiddenLines]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapsingAdjustsSelectionInsideHiddenLines]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapsingHidesLinesAndZeroesTheirHeight]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testCollapsingHidesLinesAndZeroesTheirHeight]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testDisablingFoldingExpandsEverything]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testDisablingFoldingExpandsEverything]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testEditOnAFoldsClosingLineRescansIt]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testEditOnAFoldsClosingLineRescansIt]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testExpandingOuterFoldKeepsCollapsedInnerFoldHidden]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testExpandingOuterFoldKeepsCollapsedInnerFoldHidden]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testExpandingRestoresVisibilityAndPositiveHeight]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testExpandingRestoresVisibilityAndPositiveHeight]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testFullRecomputeIsSkippedForVeryLargeDocuments]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testFullRecomputeIsSkippedForVeryLargeDocuments]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testIncrementalRecomputeDoesNotDuplicateRegionsOutsideTheWindow]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testIncrementalRecomputeDoesNotDuplicateRegionsOutsideTheWindow]' passed (0.013 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testIncrementalRecomputePreservesADistantCollapsedFold]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testIncrementalRecomputePreservesADistantCollapsedFold]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testIncrementalRecomputeScansAWindowNotTheWholeDocument]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testIncrementalRecomputeScansAWindowNotTheWholeDocument]' passed (0.010 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testIndentationProviderComputesNestedFold]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testIndentationProviderComputesNestedFold]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testIndentationProviderRecomputeCreatesNoLineHandles]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testIndentationProviderRecomputeCreatesNoLineHandles]' passed (0.072 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testNavigationLocationsSkipCollapsedFold]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testNavigationLocationsSkipCollapsedFold]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testNestingDepthsMatchPairwiseCount]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testNestingDepthsMatchPairwiseCount]' passed (0.051 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testNewlineInsideAFoldShiftsLaterFolds]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testNewlineInsideAFoldShiftsLaterFolds]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testNodesCoveringTheSameLinesMakeOneFold]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testNodesCoveringTheSameLinesMakeOneFold]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testRecomputeWithoutCollapsedFoldsCreatesNoLineHandlesForFoldBodies]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testRecomputeWithoutCollapsedFoldsCreatesNoLineHandlesForFoldBodies]' passed (0.096 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testSupersededEditUpdateKeepsItsDirtyRows]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testSupersededEditUpdateKeepsItsDirtyRows]' passed (0.645 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testTreeSitterPlaceholderUsesBlockStyle]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testTreeSitterPlaceholderUsesBlockStyle]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testTreeSitterProviderEditDoesNotDropDistantFolds]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testTreeSitterProviderEditDoesNotDropDistantFolds]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testVerticalCaretMovementSkipsCollapsedFold]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testVerticalCaretMovementSkipsCollapsedFold]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.FoldingControllerTests testVisibleCaretLocationUsesHeaderLineWhenInsideHiddenFold]' started.
+Test Case '-[PenumbraTests.FoldingControllerTests testVisibleCaretLocationUsesHeaderLineWhenInsideHiddenFold]' passed (0.002 seconds).
+Test Suite 'FoldingControllerTests' passed at 2026-11-29 18:38:02.985.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 0.959 (0.962) seconds
+Test Suite 'ProjectReplacePlannerTests' started at 2026-11-29 18:38:02.986.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAFilterNarrowsTheFilesAReplaceWillPlan]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAFilterNarrowsTheFilesAReplaceWillPlan]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAMatchSpanningLinesEndsOnALaterLine]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAMatchSpanningLinesEndsOnALaterLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAMatchThatWouldBeReplacedByItselfIsLeftOut]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAMatchThatWouldBeReplacedByItselfIsLeftOut]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAnEmptyReplacementDeletesTheMatches]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testAnEmptyReplacementDeletesTheMatches]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testCaseSensitiveQueryOnlyMatchesTheSameCase]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testCaseSensitiveQueryOnlyMatchesTheSameCase]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testEmptyMatchesCanInsertAtLineStarts]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testEmptyMatchesCanInsertAtLineStarts]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testEmptyOrInvalidQueriesPlanNothing]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testEmptyOrInvalidQueriesPlanNothing]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testEntriesCarryLinesColumnsAndTheLineText]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testEntriesCarryLinesColumnsAndTheLineText]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testLiteralQueryIsCaseInsensitiveByDefault]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testLiteralQueryIsCaseInsensitiveByDefault]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testLiteralReplacementIsNotATemplate]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testLiteralReplacementIsNotATemplate]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testOffsetsAreUTF16UnitsSoEmojiAndAccentsLineUp]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testOffsetsAreUTF16UnitsSoEmojiAndAccentsLineUp]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testRegexReplacementCanUseCaptureGroups]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testRegexReplacementCanUseCaptureGroups]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testThePlanBuildsAWorkspaceEditThatAppliesEveryEntry]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testThePlanBuildsAWorkspaceEditThatAppliesEveryEntry]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testTheSearchAndThePlannerFindTheSameMatches]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testTheSearchAndThePlannerFindTheSameMatches]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testWholeWordSkipsMatchesInsideWords]' started.
+Test Case '-[PenumbraTests.ProjectReplacePlannerTests testWholeWordSkipsMatchesInsideWords]' passed (0.000 seconds).
+Test Suite 'ProjectReplacePlannerTests' passed at 2026-11-29 18:38:02.997.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.010 (0.011) seconds
+Test Suite 'TreeSitterFoldingProviderConcurrencyTests' started at 2026-11-29 18:38:02.997.
+Test Case '-[PenumbraTests.TreeSitterFoldingProviderConcurrencyTests testAnUnboundedRunOfEditsNeverGrowsTheQueueWithoutLimit]' started.
+Test Case '-[PenumbraTests.TreeSitterFoldingProviderConcurrencyTests testAnUnboundedRunOfEditsNeverGrowsTheQueueWithoutLimit]' passed (0.012 seconds).
+Test Case '-[PenumbraTests.TreeSitterFoldingProviderConcurrencyTests testEditsFromOneThreadWhileScansRunOnAnother]' started.
+Test Case '-[PenumbraTests.TreeSitterFoldingProviderConcurrencyTests testEditsFromOneThreadWhileScansRunOnAnother]' passed (0.241 seconds).
+Test Suite 'TreeSitterFoldingProviderConcurrencyTests' passed at 2026-11-29 18:38:03.250.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.253 (0.253) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:38:03.250.
+	 Executed 91 tests, with 0 failures (0 unexpected) in 4.690 (4.703) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:38:03.250.
+	 Executed 91 tests, with 0 failures (0 unexpected) in 4.690 (4.704) seconds
+DBG text "/*function f() {\n  a();\n}*/\nlet b = 1;\n"
+DBG tree (program (comment) (lexical_declaration (variable_declarator name: (identifier) value: (number))))
+DBG after []

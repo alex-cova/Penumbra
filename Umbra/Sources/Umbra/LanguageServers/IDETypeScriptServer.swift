@@ -10,8 +10,9 @@ enum IDETypeScriptServer {
     static let pathKey = "umbra.typescript.serverPath"
 
     /// Not `.semanticTokens`: the semantic tier outranks the native one while the server is connected,
-    /// and the LSP semantic-token provider asks the server about a document it never opened
-    /// (`untitled:…`), so it can never answer and the native colours would freeze. `.formatting` stays:
+    /// so the server's colours would replace `TypeScriptSemanticTokenProvider`'s. (The old reason, a
+    /// request about an `untitled:…` document the server never opened, is fixed: the provider names
+    /// the opened file URI. Not yet checked against a live server.) `.formatting` stays:
     /// the native TypeScript service has no formatter, and that request names the real document.
     /// Not `.structure`: the LSP outline would take over from `TypeScriptStructureProvider`'s while connected.
     static let features: Set<LanguageFeature> = [

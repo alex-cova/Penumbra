@@ -1,0 +1,1024 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 3 / 140]
+[Using on-disk description]
+[1 / 2] TypeScriptIntelligence-product
+[1 / 124] PenumbraLuna
+[3 / 54] Penumbra
+[7 / 58] Penumbra
+[9 / 60] Penumbra
+[23 / 84] TreeSitterGoPenumbra
+[24 / 84] TreeSitterGitIgnorePenumbra
+[25 / 84] TreeSitterDiffPenumbra
+[27 / 84] TreeSitterCPenumbra
+[42 / 99]
+[53 / 108] TreeSitterRustPenumbra
+[64 / 114] TreeSitterKotlinPenumbra
+[70 / 114] TreeSitterGitIgnorePenumbra
+[71 / 114] TreeSitterDiffPenumbra
+[79 / 123]
+[93 / 131] Penumbra
+[111 / 144] TreeSitterRustPenumbra
+[118 / 134] PenumbraGraphQLLanguage-product
+[118 / 134] SmokeTest-product
+[125 / 138] PenumbraLanguages
+[130 / 138] SmokeTest-product
+[131 / 140] SmokeTest-product
+[132 / 140] PerfHarness-product
+[134 / 140] PerfHarness-product
+[135 / 142] PerfHarness-product
+[136 / 142] PenumbraTests-product
+[139 / 145] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:195:22: [1;33mwarning: [1;39mcall to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+    [0;36m|[0;0m                      `- [1;33mwarning: [1;39mcall to main actor-isolated initializer 'init(contentRect:styleMask:backing:defer:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+[0;36m197 |[0;0m         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:293:1: [1;39mnote: [1;39mcalls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m291 |[0;0m - (NSRect)contentRectForFrameRect:(NSRect)frameRect;
+ [0;36m292 |[0;0m 
+ [0;36m293 |[0;0m - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag NS_DESIGNATED_INITIALIZER;
+     [0;36m|[0;0m |- [1;39mnote: [1;39mcalls to initializer 'init(contentRect:styleMask:backing:defer:)' from outside of its actor context are implicitly asynchronous[0;0m
+     [0;36m|[0;0m `- [1;39mnote: [1;39mmain actor isolation inferred from inheritance from class 'NSResponder'[0;0m
+ [0;36m294 |[0;0m - (instancetype)initWithContentRect:(NSRect)contentRect styleMask:(NSWindowStyleMask)style backing:(NSBackingStoreType)backingStoreType defer:(BOOL)flag screen:(nullable NSScreen *)screen;
+ [0;36m295 |[0;0m - (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE; // Use initWithContentRect:. This method will throw an exception for coders that support allowsKeyedCoding, and is only available for compatibility with non keyed coding.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:197:24: [1;33mwarning: [1;39mcall to main actor-isolated initializer 'init(frame:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+[0;36m197 |[0;0m         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+    [0;36m|[0;0m                        `- [1;33mwarning: [1;39mcall to main actor-isolated initializer 'init(frame:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m198 |[0;0m         textView.isEditable = true
+[0;36m199 |[0;0m         textView.isSelectable = true
+
+Penumbra.TextView.init:2:28: [1;39mnote: [1;39mcalls to initializer 'init(frame:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor override public init(frame: CGRect)}
+  [0;36m|[0;0m                            `- [1;39mnote: [1;39mcalls to initializer 'init(frame:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:198:18: [1;33mwarning: [1;39mmain actor-isolated property 'isEditable' can not be mutated from a nonisolated context[0;0m
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+[0;36m197 |[0;0m         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+[0;36m198 |[0;0m         textView.isEditable = true
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'isEditable' can not be mutated from a nonisolated context[0;0m
+[0;36m199 |[0;0m         textView.isSelectable = true
+[0;36m200 |[0;0m         window.contentView = textView
+
+Penumbra.TextView.isEditable:2:23: [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var isEditable: Bool { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:199:18: [1;33mwarning: [1;39mmain actor-isolated property 'isSelectable' can not be mutated from a nonisolated context[0;0m
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+[0;36m197 |[0;0m         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+[0;36m198 |[0;0m         textView.isEditable = true
+[0;36m199 |[0;0m         textView.isSelectable = true
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'isSelectable' can not be mutated from a nonisolated context[0;0m
+[0;36m200 |[0;0m         window.contentView = textView
+[0;36m201 |[0;0m         window.makeKeyAndOrderFront(nil)
+
+Penumbra.TextView.isSelectable:2:23: [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var isSelectable: Bool { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:200:16: [1;33mwarning: [1;39mmain actor-isolated property 'contentView' can not be mutated from a nonisolated context[0;0m
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+    [0;36m:[0;0m
+[0;36m198 |[0;0m         textView.isEditable = true
+[0;36m199 |[0;0m         textView.isSelectable = true
+[0;36m200 |[0;0m         window.contentView = textView
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39mmain actor-isolated property 'contentView' can not be mutated from a nonisolated context[0;0m
+[0;36m201 |[0;0m         window.makeKeyAndOrderFront(nil)
+[0;36m202 |[0;0m         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:337:47: [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+ [0;36m335 |[0;0m - (void)setTitleWithRepresentedFilename:(NSString *)filename;
+ [0;36m336 |[0;0m @property (getter=isExcludedFromWindowsMenu) BOOL excludedFromWindowsMenu;
+ [0;36m337 |[0;0m @property (nullable, strong) __kindof NSView *contentView;
+     [0;36m|[0;0m                                               `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+ [0;36m338 |[0;0m @property (nullable, weak) id<NSWindowDelegate> delegate;
+ [0;36m339 |[0;0m @property (readonly) NSInteger windowNumber;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:201:16: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+    [0;36m:[0;0m
+[0;36m199 |[0;0m         textView.isSelectable = true
+[0;36m200 |[0;0m         window.contentView = textView
+[0;36m201 |[0;0m         window.makeKeyAndOrderFront(nil)
+    [0;36m|[0;0m                `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'makeKeyAndOrderFront' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m202 |[0;0m         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+[0;36m203 |[0;0m         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:422:1: [1;39mnote: [1;39mcalls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m420 |[0;0m 
+ [0;36m421 |[0;0m - (void)center;
+ [0;36m422 |[0;0m - (void)makeKeyAndOrderFront:(nullable id)sender;
+     [0;36m|[0;0m |- [1;39mnote: [1;39mcalls to instance method 'makeKeyAndOrderFront' from outside of its actor context are implicitly asynchronous[0;0m
+     [0;36m|[0;0m `- [1;39mnote: [1;39mmain actor isolation inferred from inheritance from class 'NSResponder'[0;0m
+ [0;36m423 |[0;0m - (void)orderFront:(nullable id)sender;
+ [0;36m424 |[0;0m - (void)orderBack:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:203:18: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'setState(_:addUndoAction:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+    [0;36m:[0;0m
+[0;36m201 |[0;0m         window.makeKeyAndOrderFront(nil)
+[0;36m202 |[0;0m         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+[0;36m203 |[0;0m         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'setState(_:addUndoAction:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m204 |[0;0m         textView.layoutIfNeeded()
+[0;36m205 |[0;0m         XCTAssertTrue(textView.focusTextInput())
+
+Penumbra.TextView.setState:2:24: [1;39mnote: [1;39mcalls to instance method 'setState(_:addUndoAction:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public func setState(_ state: Penumbra.TextViewState, addUndoAction: Bool = false)}
+  [0;36m|[0;0m                        `- [1;39mnote: [1;39mcalls to instance method 'setState(_:addUndoAction:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:204:18: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'layoutIfNeeded()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m192 |[0;0m /// both strings). Checked through the syntax tree and through the line scan used without one.
+[0;36m193 |[0;0m final class BlockCommentStringLiteralTests: XCTestCase {
+[0;36m194 |[0;0m     private func makeTextView(_ text: String) -> TextView {
+    [0;36m|[0;0m                  `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'makeTextView' part of global actor 'MainActor'[0;0m
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+    [0;36m:[0;0m
+[0;36m202 |[0;0m         let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+[0;36m203 |[0;0m         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+[0;36m204 |[0;0m         textView.layoutIfNeeded()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'layoutIfNeeded()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m205 |[0;0m         XCTAssertTrue(textView.focusTextInput())
+[0;36m206 |[0;0m         return textView
+
+Penumbra.EditorView.layoutIfNeeded:2:22: [1;39mnote: [1;39mcalls to instance method 'layoutIfNeeded()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class EditorView {
+[0;36m2 |[0;0m @MainActor open func layoutIfNeeded()}
+  [0;36m|[0;0m                      `- [1;39mnote: [1;39mcalls to instance method 'layoutIfNeeded()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:205:32: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'focusTextInput()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m203 |[0;0m         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+[0;36m204 |[0;0m         textView.layoutIfNeeded()
+[0;36m205 |[0;0m         XCTAssertTrue(textView.focusTextInput())
+    [0;36m|[0;0m                                `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'focusTextInput()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m206 |[0;0m         return textView
+[0;36m207 |[0;0m     }
+
+Penumbra.TextView.focusTextInput:3:26: [1;39mnote: [1;39mcalls to instance method 'focusTextInput()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @discardableResult
+[0;36m3 |[0;0m   @MainActor public func focusTextInput() -> Bool}
+  [0;36m|[0;0m                          `- [1;39mnote: [1;39mcalls to instance method 'focusTextInput()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m4 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:216:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m214 |[0;0m             context: { location in
+[0;36m215 |[0;0m                 let lineStart = ns.lineRange(for: NSRange(location: location, length: 0)).location
+[0;36m216 |[0;0m                 return TextInputView.lexicalDelimiterContext(
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m217 |[0;0m                     lineBefore: ns.substring(with: NSRange(location: lineStart, length: location - lineStart))
+[0;36m218 |[0;0m                 )
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:235:18: [1;33mwarning: [1;39mmain actor-isolated property 'selectedRange' can not be mutated from a nonisolated context[0;0m
+[0;36m231 |[0;0m     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+[0;36m232 |[0;0m 
+[0;36m233 |[0;0m     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'[0;0m
+[0;36m234 |[0;0m         let textView = makeTextView(auditText)
+[0;36m235 |[0;0m         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'selectedRange' can not be mutated from a nonisolated context[0;0m
+[0;36m236 |[0;0m 
+[0;36m237 |[0;0m         textView.toggleBlockComment()
+
+Penumbra.TextView.selectedRange:2:23: [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var selectedRange: NSRange { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:237:18: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m231 |[0;0m     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+[0;36m232 |[0;0m 
+[0;36m233 |[0;0m     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'[0;0m
+[0;36m234 |[0;0m         let textView = makeTextView(auditText)
+[0;36m235 |[0;0m         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+[0;36m236 |[0;0m 
+[0;36m237 |[0;0m         textView.toggleBlockComment()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m238 |[0;0m 
+[0;36m239 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+
+Penumbra.TextView.toggleBlockComment:2:24: [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public func toggleBlockComment()}
+  [0;36m|[0;0m                        `- [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:239:33: [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m237 |[0;0m         textView.toggleBlockComment()
+[0;36m238 |[0;0m 
+[0;36m239 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+    [0;36m|[0;0m                                 `- [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m240 |[0;0m         textView.undoManager?.undo()
+[0;36m241 |[0;0m         XCTAssertEqual(textView.text, auditText)
+
+Penumbra.TextView.text:2:23: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var text: String { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:240:31: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'undo()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m231 |[0;0m     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+[0;36m232 |[0;0m 
+[0;36m233 |[0;0m     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'[0;0m
+[0;36m234 |[0;0m         let textView = makeTextView(auditText)
+[0;36m235 |[0;0m         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    [0;36m:[0;0m
+[0;36m238 |[0;0m 
+[0;36m239 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+[0;36m240 |[0;0m         textView.undoManager?.undo()
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'undo()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m241 |[0;0m         XCTAssertEqual(textView.text, auditText)
+[0;36m242 |[0;0m         textView.undoManager?.redo()
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSUndoManager.h:96:1: [1;39mnote: [1;39mcalls to instance method 'undo()' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m94 |[0;0m /// This method also invokes ``endUndoGrouping`` if the nesting level is 1. Raises an ``NSInternalInconsistencyException`` if more than one undo group is open (that is, if the last group isn’t at the top level).
+ [0;36m95 |[0;0m /// This method posts an ``NSUndoManagerCheckpointNotification``.
+ [0;36m96 |[0;0m - (void)undo;
+    [0;36m|[0;0m `- [1;39mnote: [1;39mcalls to instance method 'undo()' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m97 |[0;0m 
+ [0;36m98 |[0;0m /// Performs the operations in the last group on the redo stack, if there are any, recording them on the undo stack as a single group.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:240:18: [1;33mwarning: [1;39mmain actor-isolated property 'undoManager' can not be referenced from a nonisolated context[0;0m
+[0;36m231 |[0;0m     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+[0;36m232 |[0;0m 
+[0;36m233 |[0;0m     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'[0;0m
+[0;36m234 |[0;0m         let textView = makeTextView(auditText)
+[0;36m235 |[0;0m         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    [0;36m:[0;0m
+[0;36m238 |[0;0m 
+[0;36m239 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+[0;36m240 |[0;0m         textView.undoManager?.undo()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'undoManager' can not be referenced from a nonisolated context[0;0m
+[0;36m241 |[0;0m         XCTAssertEqual(textView.text, auditText)
+[0;36m242 |[0;0m         textView.undoManager?.redo()
+
+Penumbra.TextView.undoManager:2:32: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor override public var undoManager: UndoManager? { get }}
+  [0;36m|[0;0m                                `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:241:33: [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m239 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+[0;36m240 |[0;0m         textView.undoManager?.undo()
+[0;36m241 |[0;0m         XCTAssertEqual(textView.text, auditText)
+    [0;36m|[0;0m                                 `- [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m242 |[0;0m         textView.undoManager?.redo()
+[0;36m243 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+
+Penumbra.TextView.text:2:23: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var text: String { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:242:31: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'redo()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m231 |[0;0m     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+[0;36m232 |[0;0m 
+[0;36m233 |[0;0m     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'[0;0m
+[0;36m234 |[0;0m         let textView = makeTextView(auditText)
+[0;36m235 |[0;0m         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    [0;36m:[0;0m
+[0;36m240 |[0;0m         textView.undoManager?.undo()
+[0;36m241 |[0;0m         XCTAssertEqual(textView.text, auditText)
+[0;36m242 |[0;0m         textView.undoManager?.redo()
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'redo()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m243 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+[0;36m244 |[0;0m     }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSUndoManager.h:102:1: [1;39mnote: [1;39mcalls to instance method 'redo()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m100 |[0;0m /// Raises an ``NSInternalInconsistencyException`` if the method is invoked during an undo operation.
+[0;36m101 |[0;0m /// This method posts an ``NSUndoManagerCheckpointNotification`` and ``NSUndoManagerWillRedoChangeNotification`` before it performs the redo operation, and it posts the ``NSUndoManagerDidRedoChangeNotification`` after it performs the redo operation.
+[0;36m102 |[0;0m - (void)redo;
+    [0;36m|[0;0m `- [1;39mnote: [1;39mcalls to instance method 'redo()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m103 |[0;0m 
+[0;36m104 |[0;0m /// Performs the undo operations in the last undo group (whether top-level or nested), recording the operations on the redo stack as a single group.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:242:18: [1;33mwarning: [1;39mmain actor-isolated property 'undoManager' can not be referenced from a nonisolated context[0;0m
+[0;36m231 |[0;0m     private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+[0;36m232 |[0;0m 
+[0;36m233 |[0;0m     func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testTheAuditFixtureCommentsTheLineAndLeavesBothStrings()' part of global actor 'MainActor'[0;0m
+[0;36m234 |[0;0m         let textView = makeTextView(auditText)
+[0;36m235 |[0;0m         textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+    [0;36m:[0;0m
+[0;36m240 |[0;0m         textView.undoManager?.undo()
+[0;36m241 |[0;0m         XCTAssertEqual(textView.text, auditText)
+[0;36m242 |[0;0m         textView.undoManager?.redo()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'undoManager' can not be referenced from a nonisolated context[0;0m
+[0;36m243 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+[0;36m244 |[0;0m     }
+
+Penumbra.TextView.undoManager:2:32: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor override public var undoManager: UndoManager? { get }}
+  [0;36m|[0;0m                                `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:243:33: [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m241 |[0;0m         XCTAssertEqual(textView.text, auditText)
+[0;36m242 |[0;0m         textView.undoManager?.redo()
+[0;36m243 |[0;0m         XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+    [0;36m|[0;0m                                 `- [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m244 |[0;0m     }
+[0;36m245 |[0;0m 
+
+Penumbra.TextView.text:2:23: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var text: String { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:255:18: [1;33mwarning: [1;39mmain actor-isolated property 'selectedRange' can not be mutated from a nonisolated context[0;0m
+[0;36m249 |[0;0m     }
+[0;36m250 |[0;0m 
+[0;36m251 |[0;0m     func testARealCommentNextToStringDelimitersStillUnwraps() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testARealCommentNextToStringDelimitersStillUnwraps()' part of global actor 'MainActor'[0;0m
+[0;36m252 |[0;0m         let text = "a = \"*/\"; /* body */ b = '/*';"
+[0;36m253 |[0;0m         let caret = NSRange(location: (text as NSString).range(of: "body").location + 1, length: 0)
+[0;36m254 |[0;0m         let textView = makeTextView(text)
+[0;36m255 |[0;0m         textView.selectedRange = caret
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'selectedRange' can not be mutated from a nonisolated context[0;0m
+[0;36m256 |[0;0m         textView.toggleBlockComment()
+[0;36m257 |[0;0m         XCTAssertEqual(textView.text, "a = \"*/\"; body b = '/*';")
+
+Penumbra.TextView.selectedRange:2:23: [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var selectedRange: NSRange { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:256:18: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m249 |[0;0m     }
+[0;36m250 |[0;0m 
+[0;36m251 |[0;0m     func testARealCommentNextToStringDelimitersStillUnwraps() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testARealCommentNextToStringDelimitersStillUnwraps()' part of global actor 'MainActor'[0;0m
+[0;36m252 |[0;0m         let text = "a = \"*/\"; /* body */ b = '/*';"
+[0;36m253 |[0;0m         let caret = NSRange(location: (text as NSString).range(of: "body").location + 1, length: 0)
+[0;36m254 |[0;0m         let textView = makeTextView(text)
+[0;36m255 |[0;0m         textView.selectedRange = caret
+[0;36m256 |[0;0m         textView.toggleBlockComment()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m257 |[0;0m         XCTAssertEqual(textView.text, "a = \"*/\"; body b = '/*';")
+[0;36m258 |[0;0m         XCTAssertEqual(lexicalToggle(text, [caret]), "a = \"*/\"; body b = '/*';")
+
+Penumbra.TextView.toggleBlockComment:2:24: [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public func toggleBlockComment()}
+  [0;36m|[0;0m                        `- [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:257:33: [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m255 |[0;0m         textView.selectedRange = caret
+[0;36m256 |[0;0m         textView.toggleBlockComment()
+[0;36m257 |[0;0m         XCTAssertEqual(textView.text, "a = \"*/\"; body b = '/*';")
+    [0;36m|[0;0m                                 `- [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m258 |[0;0m         XCTAssertEqual(lexicalToggle(text, [caret]), "a = \"*/\"; body b = '/*';")
+[0;36m259 |[0;0m     }
+
+Penumbra.TextView.text:2:23: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var text: String { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:267:18: [1;33mwarning: [1;39mmain actor-isolated property 'selectedRange' can not be mutated from a nonisolated context[0;0m
+[0;36m259 |[0;0m     }
+[0;36m260 |[0;0m 
+[0;36m261 |[0;0m     func testACloseInsideAStringInsideTheCommentRangeIsNotTheClose() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testACloseInsideAStringInsideTheCommentRangeIsNotTheClose()' part of global actor 'MainActor'[0;0m
+[0;36m262 |[0;0m         // The `*/` in the string after the comment must not be taken for the comment's end when the
+[0;36m263 |[0;0m         // comment's own close is farther: here the comment closes on the next line.
+    [0;36m:[0;0m
+[0;36m265 |[0;0m         let caret = NSRange(location: 3, length: 0)
+[0;36m266 |[0;0m         let textView = makeTextView(text)
+[0;36m267 |[0;0m         textView.selectedRange = caret
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'selectedRange' can not be mutated from a nonisolated context[0;0m
+[0;36m268 |[0;0m         textView.toggleBlockComment()
+[0;36m269 |[0;0m         XCTAssertEqual(textView.text, "start\nstill s = \"*/\";")
+
+Penumbra.TextView.selectedRange:2:23: [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var selectedRange: NSRange { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:268:18: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m259 |[0;0m     }
+[0;36m260 |[0;0m 
+[0;36m261 |[0;0m     func testACloseInsideAStringInsideTheCommentRangeIsNotTheClose() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testACloseInsideAStringInsideTheCommentRangeIsNotTheClose()' part of global actor 'MainActor'[0;0m
+[0;36m262 |[0;0m         // The `*/` in the string after the comment must not be taken for the comment's end when the
+[0;36m263 |[0;0m         // comment's own close is farther: here the comment closes on the next line.
+    [0;36m:[0;0m
+[0;36m266 |[0;0m         let textView = makeTextView(text)
+[0;36m267 |[0;0m         textView.selectedRange = caret
+[0;36m268 |[0;0m         textView.toggleBlockComment()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m269 |[0;0m         XCTAssertEqual(textView.text, "start\nstill s = \"*/\";")
+[0;36m270 |[0;0m     }
+
+Penumbra.TextView.toggleBlockComment:2:24: [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public func toggleBlockComment()}
+  [0;36m|[0;0m                        `- [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:269:33: [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m267 |[0;0m         textView.selectedRange = caret
+[0;36m268 |[0;0m         textView.toggleBlockComment()
+[0;36m269 |[0;0m         XCTAssertEqual(textView.text, "start\nstill s = \"*/\";")
+    [0;36m|[0;0m                                 `- [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m270 |[0;0m     }
+[0;36m271 |[0;0m 
+
+Penumbra.TextView.text:2:23: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var text: String { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:273:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m271 |[0;0m 
+[0;36m272 |[0;0m     func testTemplateLiteralsAndEscapedQuotesAreLiterals() {
+[0;36m273 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = `a "), .literal)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m274 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+[0;36m275 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:274:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m272 |[0;0m     func testTemplateLiteralsAndEscapedQuotesAreLiterals() {
+[0;36m273 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = `a "), .literal)
+[0;36m274 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m275 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+[0;36m276 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:275:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m273 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = `a "), .literal)
+[0;36m274 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+[0;36m275 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m276 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+[0;36m277 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:276:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m274 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+[0;36m275 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+[0;36m276 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m277 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+[0;36m278 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:277:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m275 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+[0;36m276 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+[0;36m277 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'lexicalDelimiterContext(lineBefore:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m278 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+[0;36m279 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+
+Penumbra.TextInputView.lexicalDelimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func lexicalDelimiterContext(lineBefore: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'lexicalDelimiterContext(lineBefore:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:278:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m276 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+[0;36m277 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+[0;36m278 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m279 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+[0;36m280 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+
+Penumbra.TextInputView.delimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:279:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m277 |[0;0m         XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+[0;36m278 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+[0;36m279 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m280 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+[0;36m281 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "identifier"), .code)
+
+Penumbra.TextInputView.delimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:280:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m278 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+[0;36m279 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+[0;36m280 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m281 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "identifier"), .code)
+[0;36m282 |[0;0m     }
+
+Penumbra.TextInputView.delimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:281:38: [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m279 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+[0;36m280 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+[0;36m281 |[0;0m         XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "identifier"), .code)
+    [0;36m|[0;0m                                      `- [1;33mwarning: [1;39mcall to main actor-isolated static method 'delimiterContext(forNodeType:)' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m282 |[0;0m     }
+[0;36m283 |[0;0m 
+
+Penumbra.TextInputView.delimiterContext:2:33: [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextInputView {
+[0;36m2 |[0;0m @MainActor internal static func delimiterContext(forNodeType type: String) -> Penumbra.BlockCommentService.DelimiterContext}
+  [0;36m|[0;0m                                 `- [1;39mnote: [1;39mcalls to static method 'delimiterContext(forNodeType:)' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:288:18: [1;33mwarning: [1;39mmain actor-isolated property 'selectedRanges' can not be mutated from a nonisolated context[0;0m
+[0;36m282 |[0;0m     }
+[0;36m283 |[0;0m 
+[0;36m284 |[0;0m     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'[0;0m
+[0;36m285 |[0;0m         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+[0;36m286 |[0;0m         let textView = makeTextView(text)
+[0;36m287 |[0;0m         let ns = text as NSString
+[0;36m288 |[0;0m         textView.selectedRanges = [
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'selectedRanges' can not be mutated from a nonisolated context[0;0m
+[0;36m289 |[0;0m             NSRange(location: ns.range(of: "s =").location, length: 0),
+[0;36m290 |[0;0m             NSRange(location: ns.range(of: " c ").location + 1, length: 0),
+
+Penumbra.TextView.selectedRanges:2:23: [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var selectedRanges: [NSRange] { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:292:18: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m282 |[0;0m     }
+[0;36m283 |[0;0m 
+[0;36m284 |[0;0m     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'[0;0m
+[0;36m285 |[0;0m         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+[0;36m286 |[0;0m         let textView = makeTextView(text)
+    [0;36m:[0;0m
+[0;36m290 |[0;0m             NSRange(location: ns.range(of: " c ").location + 1, length: 0),
+[0;36m291 |[0;0m         ]
+[0;36m292 |[0;0m         textView.toggleBlockComment()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'toggleBlockComment()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m293 |[0;0m         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+[0;36m294 |[0;0m         textView.undoManager?.undo()
+
+Penumbra.TextView.toggleBlockComment:2:24: [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public func toggleBlockComment()}
+  [0;36m|[0;0m                        `- [1;39mnote: [1;39mcalls to instance method 'toggleBlockComment()' from outside of its actor context are implicitly asynchronous[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:293:33: [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m291 |[0;0m         ]
+[0;36m292 |[0;0m         textView.toggleBlockComment()
+[0;36m293 |[0;0m         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+    [0;36m|[0;0m                                 `- [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m294 |[0;0m         textView.undoManager?.undo()
+[0;36m295 |[0;0m         XCTAssertEqual(textView.text, text)
+
+Penumbra.TextView.text:2:23: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var text: String { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:294:31: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'undo()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m282 |[0;0m     }
+[0;36m283 |[0;0m 
+[0;36m284 |[0;0m     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'[0;0m
+[0;36m285 |[0;0m         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+[0;36m286 |[0;0m         let textView = makeTextView(text)
+    [0;36m:[0;0m
+[0;36m292 |[0;0m         textView.toggleBlockComment()
+[0;36m293 |[0;0m         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+[0;36m294 |[0;0m         textView.undoManager?.undo()
+    [0;36m|[0;0m                               `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'undo()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m295 |[0;0m         XCTAssertEqual(textView.text, text)
+[0;36m296 |[0;0m     }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSUndoManager.h:96:1: [1;39mnote: [1;39mcalls to instance method 'undo()' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m94 |[0;0m /// This method also invokes ``endUndoGrouping`` if the nesting level is 1. Raises an ``NSInternalInconsistencyException`` if more than one undo group is open (that is, if the last group isn’t at the top level).
+ [0;36m95 |[0;0m /// This method posts an ``NSUndoManagerCheckpointNotification``.
+ [0;36m96 |[0;0m - (void)undo;
+    [0;36m|[0;0m `- [1;39mnote: [1;39mcalls to instance method 'undo()' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m97 |[0;0m 
+ [0;36m98 |[0;0m /// Performs the operations in the last group on the redo stack, if there are any, recording them on the undo stack as a single group.
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:294:18: [1;33mwarning: [1;39mmain actor-isolated property 'undoManager' can not be referenced from a nonisolated context[0;0m
+[0;36m282 |[0;0m     }
+[0;36m283 |[0;0m 
+[0;36m284 |[0;0m     func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+    [0;36m|[0;0m          `- [1;39mnote: [1;39madd '@MainActor' to make instance method 'testCaretsOnStringLinesAndInsideACommentAreOneUndoStep()' part of global actor 'MainActor'[0;0m
+[0;36m285 |[0;0m         let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+[0;36m286 |[0;0m         let textView = makeTextView(text)
+    [0;36m:[0;0m
+[0;36m292 |[0;0m         textView.toggleBlockComment()
+[0;36m293 |[0;0m         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+[0;36m294 |[0;0m         textView.undoManager?.undo()
+    [0;36m|[0;0m                  `- [1;33mwarning: [1;39mmain actor-isolated property 'undoManager' can not be referenced from a nonisolated context[0;0m
+[0;36m295 |[0;0m         XCTAssertEqual(textView.text, text)
+[0;36m296 |[0;0m     }
+
+Penumbra.TextView.undoManager:2:32: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor override public var undoManager: UndoManager? { get }}
+  [0;36m|[0;0m                                `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:295:33: [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m293 |[0;0m         XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+[0;36m294 |[0;0m         textView.undoManager?.undo()
+[0;36m295 |[0;0m         XCTAssertEqual(textView.text, text)
+    [0;36m|[0;0m                                 `- [1;33mwarning: [1;39mmain actor-isolated property 'text' can not be referenced from a nonisolated autoclosure[0;0m
+[0;36m296 |[0;0m     }
+[0;36m297 |[0;0m 
+
+Penumbra.TextView.text:2:23: [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m1 |[0;0m class TextView {
+[0;36m2 |[0;0m @MainActor public var text: String { get set }}
+  [0;36m|[0;0m                       `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m3 |[0;0m 
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BlockCommentTests.swift:197:24: [1;33mwarning: [1;39mnon-Sendable 'TextView'-typed result can not be returned from main actor-isolated initializer 'init(frame:)' to nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\]
+[0;36m195 |[0;0m         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+[0;36m196 |[0;0m                               styleMask: [.titled], backing: .buffered, defer: false)
+[0;36m197 |[0;0m         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+    [0;36m|[0;0m                        `- [1;33mwarning: [1;39mnon-Sendable 'TextView'-typed result can not be returned from main actor-isolated initializer 'init(frame:)' to nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/region-isolation\RegionIsolation]8;;\]
+[0;36m198 |[0;0m         textView.isEditable = true
+[0;36m199 |[0;0m         textView.isSelectable = true
+
+Penumbra.TextView:1:23: [1;39mnote: [1;39mclass 'TextView' does not conform to the 'Sendable' protocol[0;0m
+  [0;36m1 |[0;0m @MainActor open class TextView : Penumbra.EditorScrollView {
+    [0;36m|[0;0m                       `- [1;39mnote: [1;39mclass 'TextView' does not conform to the 'Sendable' protocol[0;0m
+  [0;36m2 |[0;0m     @MainActor weak public var editorDelegate: (any Penumbra.TextViewDelegate)?
+  [0;36m3 |[0;0m     @MainActor public var keyDownHandler: ((NSEvent) -> Bool)?
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[#RegionIsolation]: <https://docs.swift.org/compiler/documentation/diagnostics/region-isolation>
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[145 / 148] PenumbraTests-product
+[146 / 151] PenumbraTests-product
+[148 / 151] PenumbraTests-product
+[151 / 152] PerfHarness-product
+Build complete! (18.61 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:41:48.365.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:41:48.366.
+Test Suite 'BlockCommentServiceTests' started at 2026-11-29 20:41:48.366.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testAMultilineSelectionWrapsAsOneComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testAMultilineSelectionWrapsAsOneComment]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testBlankLineGetsAnEmptyCommentWithTheCaretInside]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testBlankLineGetsAnEmptyCommentWithTheCaretInside]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretAfterAClosedCommentIsNotInsideIt]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretAfterAClosedCommentIsNotInsideIt]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretInLeadingWhitespaceStaysPut]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretInLeadingWhitespaceStaysPut]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testDelimitersWithoutSpacesUnwrapCleanly]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testDelimitersWithoutSpacesUnwrapCleanly]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testEveryCaretGetsItsOwnComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testEveryCaretGetsItsOwnComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testHTMLDelimiters]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testHTMLDelimiters]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testRefusesToWrapTextThatAlreadyContainsTheClosingDelimiter]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testRefusesToWrapTextThatAlreadyContainsTheClosingDelimiter]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTogglingTwiceRestoresTheText]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTogglingTwiceRestoresTheText]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoAdjacentCommentsAreNotTreatedAsOne]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoAdjacentCommentsAreNotTreatedAsOne]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsInTheSameCommentUnwrapItOnce]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsInTheSameCommentUnwrapItOnce]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsOnTheSameLineWrapItOnce]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsOnTheSameLineWrapItOnce]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheCaretIsInsideTheComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheCaretIsInsideTheComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsInsideTheComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsInsideTheComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsTheComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsTheComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsASelectionAndKeepsItSelected]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsASelectionAndKeepsItSelected]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsTheCaretLineContentAndKeepsIndent]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsTheCaretLineContentAndKeepsIndent]' passed (0.000 seconds).
+Test Suite 'BlockCommentServiceTests' passed at 2026-11-29 20:41:48.370.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'BlockCommentStringLiteralTests' started at 2026-11-29 20:41:48.370.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testACloseInsideAStringInsideTheCommentRangeIsNotTheClose]' started.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testACloseInsideAStringInsideTheCommentRangeIsNotTheClose]' passed (0.150 seconds).
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testARealCommentNextToStringDelimitersStillUnwraps]' started.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testARealCommentNextToStringDelimitersStillUnwraps]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testAStringFullOfDelimitersStaysBounded]' started.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testAStringFullOfDelimitersStaysBounded]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testCaretsOnStringLinesAndInsideACommentAreOneUndoStep]' started.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testCaretsOnStringLinesAndInsideACommentAreOneUndoStep]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testTemplateLiteralsAndEscapedQuotesAreLiterals]' started.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testTemplateLiteralsAndEscapedQuotesAreLiterals]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testTheAuditFixtureCommentsTheLineAndLeavesBothStrings]' started.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testTheAuditFixtureCommentsTheLineAndLeavesBothStrings]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testTheLineScanAgreesWithoutASyntaxTree]' started.
+Test Case '-[PenumbraTests.BlockCommentStringLiteralTests testTheLineScanAgreesWithoutASyntaxTree]' passed (0.000 seconds).
+Test Suite 'BlockCommentStringLiteralTests' passed at 2026-11-29 20:41:48.581.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.211 (0.211) seconds
+Test Suite 'BlockCommentTextViewTests' started at 2026-11-29 20:41:48.581.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testDoesNothingWithoutBlockCommentSyntax]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testDoesNothingWithoutBlockCommentSyntax]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testIsOneUndoStepAcrossCarets]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testIsOneUndoStepAcrossCarets]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testLineCommentStillWorksAlongsideIt]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testLineCommentStillWorksAlongsideIt]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testOptionCommandSlashRoutesToItUnderTheIntelliJKeymap]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testOptionCommandSlashRoutesToItUnderTheIntelliJKeymap]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testWrapsTheSelectionInTheView]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testWrapsTheSelectionInTheView]' passed (0.017 seconds).
+Test Suite 'BlockCommentTextViewTests' passed at 2026-11-29 20:41:48.669.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.088 (0.088) seconds
+Test Suite 'BracketNavigationLiteralTests' started at 2026-11-29 20:41:48.670.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testABracketInsideAStringDoesNotStartAJump]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testABracketInsideAStringDoesNotStartAJump]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testBracketsInCommentsAreSkipped]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testBracketsInCommentsAreSkipped]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testFromTheClosingBraceBackOverAStringOpener]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testFromTheClosingBraceBackOverAStringOpener]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testNestedAndUnbalancedCodeStillWorks]' started.
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/BracketNavigationTests.swift:159: error: -[PenumbraTests.BracketNavigationLiteralTests testNestedAndUnbalancedCodeStillWorks] : XCTAssertNil failed: "2"
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testNestedAndUnbalancedCodeStillWorks]' failed (1.779 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheAuditFixtureLandsAfterTheStructuralBrace]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheAuditFixtureLandsAfterTheStructuralBrace]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheEnclosingBracketIgnoresOnesInStrings]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheEnclosingBracketIgnoresOnesInStrings]' passed (0.000 seconds).
+Test Suite 'BracketNavigationLiteralTests' failed at 2026-11-29 20:41:50.471.
+	 Executed 6 tests, with 1 failure (0 unexpected) in 1.801 (1.802) seconds
+Test Suite 'BracketNavigationTests' started at 2026-11-29 20:41:50.471.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' passed (0.000 seconds).
+Test Suite 'BracketNavigationTests' passed at 2026-11-29 20:41:50.477.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.005 (0.006) seconds
+Test Suite 'CodeBlockNavigatorTests' started at 2026-11-29 20:41:50.477.
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testEndAgainMovesOutToTheNextBlock]' started.
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testEndAgainMovesOutToTheNextBlock]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testEndIsJustAfterTheInnermostClosingBrace]' started.
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testEndIsJustAfterTheInnermostClosingBrace]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testNothingAroundTheCaretAtTheTopLevel]' started.
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testNothingAroundTheCaretAtTheTopLevel]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testStartAgainMovesOutToTheNextBlock]' started.
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testStartAgainMovesOutToTheNextBlock]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testStartIsTheInnermostOpeningBraceBeforeTheCaret]' started.
+Test Case '-[PenumbraTests.CodeBlockNavigatorTests testStartIsTheInnermostOpeningBraceBeforeTheCaret]' passed (0.000 seconds).
+Test Suite 'CodeBlockNavigatorTests' passed at 2026-11-29 20:41:50.478.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'EmphasisManagerTests' started at 2026-11-29 20:41:50.478.
+Test Case '-[PenumbraTests.EmphasisManagerTests testAddPathIsCappedPerGroup]' started.
+Test Case '-[PenumbraTests.EmphasisManagerTests testAddPathIsCappedPerGroup]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.EmphasisManagerTests testFlashEmphasisIsRemovedAutomatically]' started.
+Test Case '-[PenumbraTests.EmphasisManagerTests testFlashEmphasisIsRemovedAutomatically]' passed (0.774 seconds).
+Test Case '-[PenumbraTests.EmphasisManagerTests testGroupedEmphasesMergeWithUserRanges]' started.
+Test Case '-[PenumbraTests.EmphasisManagerTests testGroupedEmphasesMergeWithUserRanges]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.EmphasisManagerTests testReplacePathStaysUncapped]' started.
+Test Case '-[PenumbraTests.EmphasisManagerTests testReplacePathStaysUncapped]' passed (0.003 seconds).
+Test Suite 'EmphasisManagerTests' passed at 2026-11-29 20:41:51.258.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.779 (0.779) seconds
+Test Suite 'IncrementalHighlightConsistencyTests' started at 2026-11-29 20:41:51.258.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockComment]' passed (2.895 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockCommentThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockCommentThenScrollingDown]' passed (3.489 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEnterInsideABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEnterInsideABlockComment]' passed (2.741 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockComment]' passed (2.901 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentOnItsOwnLineThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentOnItsOwnLineThenScrollingDown]' passed (3.607 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentThenScrollingDown]' passed (3.512 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testRemovingTheLineThatOpensABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testRemovingTheLineThatOpensABlockComment]' passed (2.760 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseClosingABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseClosingABlockComment]' passed (2.831 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseOpeningABlockCommentAtTheStart]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseOpeningABlockCommentAtTheStart]' passed (2.841 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testUndoingABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testUndoingABlockComment]' passed (3.070 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testViewportPolicyOpeningABlockCommentThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testViewportPolicyOpeningABlockCommentThenScrollingDown]' passed (3.420 seconds).
+Test Suite 'IncrementalHighlightConsistencyTests' passed at 2026-11-29 20:42:25.324.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 34.065 (34.066) seconds
+Test Suite 'JavaIdentifierScannerTests' started at 2026-11-29 20:42:25.324.
+Test Case '-[PenumbraTests.JavaIdentifierScannerTests testSkipsLineAndBlockComments]' started.
+Test Case '-[PenumbraTests.JavaIdentifierScannerTests testSkipsLineAndBlockComments]' passed (0.000 seconds).
+Test Suite 'JavaIdentifierScannerTests' passed at 2026-11-29 20:42:25.324.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'StatementCompletionServiceTests' started at 2026-11-29 20:42:25.324.
+Test Case '-[PenumbraTests.StatementCompletionServiceTests testAnOpenBlockCommentIsLeftAlone]' started.
+Test Case '-[PenumbraTests.StatementCompletionServiceTests testAnOpenBlockCommentIsLeftAlone]' passed (0.000 seconds).
+Test Suite 'StatementCompletionServiceTests' passed at 2026-11-29 20:42:25.325.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'PenumbraTests.xctest' failed at 2026-11-29 20:42:25.325.
+	 Executed 71 tests, with 1 failure (0 unexpected) in 36.953 (36.959) seconds
+Test Suite 'Selected tests' failed at 2026-11-29 20:42:25.325.
+	 Executed 71 tests, with 1 failure (0 unexpected) in 36.953 (36.960) seconds
+Note: Some test targets reported failures:
+  - PenumbraTests (XCTest)
+Building for debugging...
+[Computing dependencies]
+[Provisioning 2 / 140]
+[Using on-disk description]
+[1 / 2] TypeScriptIntelligence-product
+[1 / 138] TreeSitterSQLQueries
+[2 / 15] PenumbraTests-product
+[3 / 9] PenumbraTests-product
+[24 / 32]
+[26 / 32] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[30 / 33] PenumbraTests-product
+[31 / 36] PenumbraTests-product
+[33 / 36] PenumbraTests-product
+Build complete! (10.30 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:42:48.619.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:42:48.620.
+Test Suite 'BracketNavigationLiteralTests' started at 2026-11-29 20:42:48.620.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testABracketInsideAStringDoesNotStartAJump]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testABracketInsideAStringDoesNotStartAJump]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testBracketsInCommentsAreSkipped]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testBracketsInCommentsAreSkipped]' passed (0.082 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testFromTheClosingBraceBackOverAStringOpener]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testFromTheClosingBraceBackOverAStringOpener]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testNestedAndUnbalancedCodeStillWorks]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testNestedAndUnbalancedCodeStillWorks]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheAuditFixtureLandsAfterTheStructuralBrace]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheAuditFixtureLandsAfterTheStructuralBrace]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheEnclosingBracketIgnoresOnesInStrings]' started.
+Test Case '-[PenumbraTests.BracketNavigationLiteralTests testTheEnclosingBracketIgnoresOnesInStrings]' passed (0.000 seconds).
+Test Suite 'BracketNavigationLiteralTests' passed at 2026-11-29 20:42:48.718.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.098 (0.098) seconds
+Test Suite 'BracketNavigationTests' started at 2026-11-29 20:42:48.718.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' passed (0.000 seconds).
+Test Suite 'BracketNavigationTests' passed at 2026-11-29 20:42:48.724.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.005 (0.006) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 20:42:48.724.
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.103 (0.104) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 20:42:48.724.
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.103 (0.105) seconds

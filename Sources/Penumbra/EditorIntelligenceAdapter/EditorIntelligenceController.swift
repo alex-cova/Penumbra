@@ -1808,6 +1808,9 @@ public final class EditorIntelligenceController {
         }
     }
 
+    /// `unsavedBuffers` (standardized path → text) are the open buffers with unsaved edits; those
+    /// files are searched as the editor has them, not as the disk does.
+    ///
     /// Disk-wide project search — the counterpart to ``searchWorkspace(query:matchWholeWord:useRegularExpression:)``,
     /// which only sees open documents. Runs off the main actor; call from an
     /// ``onRequestProjectSearch`` handler that presents its own results UI.
@@ -1818,7 +1821,8 @@ public final class EditorIntelligenceController {
         matchWholeWord: Bool = false,
         useRegularExpression: Bool = false,
         filter: ProjectSearchFilter = .none,
-        visibleRelativePaths: Set<String>? = nil
+        visibleRelativePaths: Set<String>? = nil,
+        unsavedBuffers: [String: String] = [:]
     ) async -> [ProjectSearchResult] {
         let searchQuery = WorkspaceSearchQuery(
             text: query,
@@ -1827,7 +1831,8 @@ public final class EditorIntelligenceController {
             useRegularExpression: useRegularExpression
         )
         return await projectSearchEngine.search(
-            searchQuery, in: root, filter: filter, visibleRelativePaths: visibleRelativePaths)
+            searchQuery, in: root, filter: filter, visibleRelativePaths: visibleRelativePaths,
+            overlays: unsavedBuffers)
     }
 
     /// Mount the breadcrumb bar above the text view inside a container.

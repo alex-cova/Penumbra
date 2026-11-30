@@ -649,6 +649,15 @@ final class TextInputView: EditorView {
             }
         }
     }
+    /// Plans a character typed at several carets when a character pair applies at any of them
+    /// (`TextView` sets it). Gets the ranges in descending order and returns one plan per range in
+    /// that order; nil means no pair applies (the plain path runs), an empty array refuses the edit.
+    var planMultiCaretInsertion: ((_ text: String, _ ranges: [NSRange]) -> [MultiCaretInsertion]?)?
+    /// What assistive apps call the editor (``TextView/accessibilityEditorLabel``).
+    var accessibilityEditorLabel: String?
+    /// Accessibility notifications posted, for tests.
+    var accessibilityValueChangedPosts = 0
+    var accessibilitySelectionChangedPosts = 0
     var characterPairs: [CharacterPair] = [] {
         didSet {
             maximumLeadingCharacterPairComponentLength = characterPairs.map(\.leading.utf16.count).max() ?? 0
@@ -1178,7 +1187,7 @@ final class TextInputView: EditorView {
         return (NSAttributedString(attributedString: attributedString), controller.lineHeight)
     }
     private let layoutManager: LayoutManager
-    private let timedUndoManager = TimedUndoManager()
+    let timedUndoManager = TimedUndoManager()
     private let indentController: IndentController
     private let lineMovementController: LineMovementController
     private let pageGuideController = PageGuideController()
@@ -3032,6 +3041,7 @@ extension TextInputView {
         let targets = selectedRanges.map { range -> NSRange in
             let origin = range.length == 0 ? range.location : range.upperBound
             guard let target = BracketNavigation.target(from: origin, documentLength: length,
+                                                        isStructural: { self.isStructuralBracket(at: $0) },
                                                         substring: { stringView.substring(in: $0) }),
                   target != origin || range.length > 0 else {
                 return range
@@ -3890,10 +3900,27 @@ extension TextInputView {
     /// undo still restores the real pre-edit *selections*, not those ranges, since a caller like
     /// `replaceAtAllSelections(relativeStartOffset:length:with:)` derives them from the selections
     /// rather than using the selections themselves as the edit ranges.
+    /// One caret's share of a typed character that a character pair shapes: what replaces its
+    /// range (nil leaves the text alone, as when typing over a trailing component), and where its
+    /// selection goes, relative to the range's start.
+    struct MultiCaretInsertion: Equatable {
+        var replacement: String?
+        var selectionOffset: Int
+        var selectionLength: Int
+    }
+
+
     func insertTextAtAllSelections(_ text: String, at explicitRanges: [NSRange]? = nil) {
         let originalSelections = multiSelectionController.selections
         let editRanges = (explicitRanges ?? originalSelections).sorted { $0.location > $1.location }
         guard !editRanges.isEmpty else {
+            return
+        }
+        if let plans = planMultiCaretInsertion?(text, editRanges) {
+            guard plans.count == editRanges.count else {
+                return
+            }
+            applyMultiCaretInsertions(plans, at: editRanges, originalSelections: originalSelections)
             return
         }
         guard editRanges.allSatisfy({ shouldChangeText(in: $0, replacementText: text) }) else {
@@ -3959,6 +3986,41 @@ extension TextInputView {
     /// descending document order). Every caret recorded so far sits below this edit, so the
     /// edit's net length change moves it; the new caret is already in final coordinates because
     /// nothing above it has been edited yet — the edits still to come shift it in turn.
+    /// Applies one plan per range (ranges descending) as one undo step; undo brings back every
+    /// original caret, and each caret ends where its own plan puts it.
+    private func applyMultiCaretInsertions(_ plans: [MultiCaretInsertion], at ranges: [NSRange], originalSelections: [NSRange]) {
+        imeMarkedRange = nil
+        let primaryIndex = multiSelectionController.primaryIndex
+        let edits = plans.contains { $0.replacement != nil }
+        if edits {
+            timedUndoManager.beginIsolatedUndoGrouping()
+        }
+        var newSelections: [NSRange] = []
+        for (range, plan) in zip(ranges, plans) {
+            let selection = NSRange(location: range.location + plan.selectionOffset, length: plan.selectionLength)
+            if let replacement = plan.replacement {
+                replaceText(in: range, with: replacement, selectedRangesAfterUndo: originalSelections,
+                            primaryIndexAfterUndo: primaryIndex, updateSelection: false)
+                appendCaret(selection, afterEditChangingLengthBy: replacement.utf16.count - range.length, to: &newSelections)
+            } else {
+                appendCaret(selection, afterEditChangingLengthBy: 0, to: &newSelections)
+            }
+        }
+        if edits {
+            timedUndoManager.endUndoGrouping()
+        }
+        applySelectedRanges(MultiSelectionController.normalize(newSelections.sorted { $0.location < $1.location }),
+                            notifyDelegate: false)
+        setNeedsLayout()
+        if edits {
+            delegate?.textInputViewDidChange(self)
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.delegate?.textInputViewDidChangeSelection(self)
+        }
+    }
+
     private func appendCaret(at location: Int, afterEditChangingLengthBy delta: Int, to carets: inout [NSRange]) {
         appendCaret(NSRange(location: location, length: 0), afterEditChangingLengthBy: delta, to: &carets)
     }
@@ -4293,6 +4355,7 @@ extension TextInputView {
         let stringView = self.stringView
         let service = BlockCommentService(delimiters: delimiters,
                                           documentLength: stringView.length,
+                                          context: { [unowned self] in self.blockCommentDelimiterContext(at: $0) },
                                           substring: { stringView.substring(in: $0) })
         guard let result = service.toggle(ranges) else {
             return
@@ -4315,6 +4378,72 @@ extension TextInputView {
         } else {
             applySelectedRanges(MultiSelectionController.normalize(result.selections), primaryIndex: primaryIndex)
         }
+    }
+
+    /// Whether the bracket at `location` is code, not text inside a string or comment: the same
+    /// classification as block-comment delimiters (syntax tree, else a bounded scan of the line).
+    func isStructuralBracket(at location: Int) -> Bool {
+        blockCommentDelimiterContext(at: location) == .code
+    }
+
+    /// What the block-comment delimiter at `location` is part of: the syntax tree's node there when
+    /// the tree covers it, else a scan of the line up to it (strings, characters, template literals
+    /// and comments that start on that line). A line longer than the scan bound counts as code, as
+    /// the scan did before it knew about strings.
+    func blockCommentDelimiterContext(at location: Int) -> BlockCommentService.DelimiterContext {
+        if let node = syntaxNode(at: location) {
+            return Self.delimiterContext(forNodeType: node.type)
+        }
+        guard let line = lineManager.line(containingCharacterAt: location) else {
+            return .code
+        }
+        let lineStart = line.location
+        guard location - lineStart <= 4096,
+              let prefix = stringView.substring(in: NSRange(location: lineStart, length: location - lineStart)) else {
+            return .code
+        }
+        return Self.lexicalDelimiterContext(lineBefore: prefix)
+    }
+
+    static func delimiterContext(forNodeType type: String) -> BlockCommentService.DelimiterContext {
+        let type = type.lowercased()
+        if type.contains("comment") {
+            return .comment
+        }
+        let literalMarkers = ["string", "char", "template", "regex", "heredoc", "text_block", "quoted"]
+        return literalMarkers.contains(where: type.contains) ? .literal : .code
+    }
+
+    /// The state at the end of `lineBefore`: inside a quoted literal or comment begun on the line.
+    static func lexicalDelimiterContext(lineBefore: String) -> BlockCommentService.DelimiterContext {
+        let units = Array(lineBefore.utf16)
+        let slash = UInt16(ascii: "/"), star = UInt16(ascii: "*")
+        var index = 0
+        while index < units.count {
+            let unit = units[index]
+            if unit == slash, index + 1 < units.count {
+                if units[index + 1] == slash {
+                    return .comment
+                }
+                if units[index + 1] == star {
+                    guard let end = CodeTextScanner.blockCommentEnd(units, from: index + 2) else {
+                        return .comment
+                    }
+                    index = end
+                    continue
+                }
+            }
+            if unit == UInt16(ascii: "\"") || unit == UInt16(ascii: "'") || unit == UInt16(ascii: "`") {
+                let end = CodeTextScanner.skipQuoted(units, from: index, quote: unit)
+                if end >= units.count, !(end - 1 > index && units[end - 1] == unit && units[end - 2] != UInt16(ascii: "\\")) {
+                    return .literal
+                }
+                index = end
+                continue
+            }
+            index += 1
+        }
+        return .code
     }
 
     private func toggleComment(in ranges: [NSRange], commentPrefix: String) {

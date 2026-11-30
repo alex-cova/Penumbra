@@ -1,0 +1,44 @@
+Test Suite 'Selected tests' started at 2026-11-29 19:22:57.285.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 19:22:57.285.
+Test Suite 'BreadcrumbContainerRangeTests' started at 2026-11-29 19:22:57.286.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbFallsBackWhenNoContainerRanges]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbFallsBackWhenNoContainerRanges]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbNestsTypeThenMethodViaContainerRange]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbNestsTypeThenMethodViaContainerRange]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testCaretAtTheOriginDoesNotListIndexedWords]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testCaretAtTheOriginDoesNotListIndexedWords]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testDeclarationSymbolsCarryContainerRange]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testDeclarationSymbolsCarryContainerRange]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testOverlappingRangesCollapseToTheInnermostChain]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testOverlappingRangesCollapseToTheInnermostChain]' passed (0.000 seconds).
+Test Suite 'BreadcrumbContainerRangeTests' passed at 2026-11-29 19:22:57.288.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'JavaBreadcrumbProviderTests' started at 2026-11-29 19:22:57.288.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretBetweenMembersShowsTheEnclosingType]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretBetweenMembersShowsTheEnclosingType]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretInAFieldInitializerShowsOnlyTheType]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretInAFieldInitializerShowsOnlyTheType]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretInAMethodBodyListsTypesThenMethodWithParameterTypes]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretInAMethodBodyListsTypesThenMethodWithParameterTypes]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretOutsideEveryDeclarationIsEmptyButHandled]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testCaretOutsideEveryDeclarationIsEmptyButHandled]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testConstructorIsLabeledByItsClassName]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testConstructorIsLabeledByItsClassName]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testEditingTheTextRefreshesTheCachedOutline]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testEditingTheTextRefreshesTheCachedOutline]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testOtherLanguagesFallBackToTheGenericBreadcrumbs]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testOtherLanguagesFallBackToTheGenericBreadcrumbs]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testOverloadsAreDistinguishedAndQualifiersAndVarargsAreSimplified]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testOverloadsAreDistinguishedAndQualifiersAndVarargsAreSimplified]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testSegmentRangeSelectsTheDeclarationName]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testSegmentRangeSelectsTheDeclarationName]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testTopLevelInterfaceMethod]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testTopLevelInterfaceMethod]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testUnparsedTextAtTheOriginIsNotACrumbPerLine]' started.
+Test Case '-[PenumbraTests.JavaBreadcrumbProviderTests testUnparsedTextAtTheOriginIsNotACrumbPerLine]' passed (0.001 seconds).
+Test Suite 'JavaBreadcrumbProviderTests' passed at 2026-11-29 19:22:57.300.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.011 (0.011) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 19:22:57.300.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.013 (0.014) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 19:22:57.300.
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.013 (0.015) seconds

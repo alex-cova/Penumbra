@@ -11,9 +11,11 @@ enum IDESourceKitServer {
 
     /// Not `.formatting` and not `.semanticTokens`: the semantic tier outranks the native one while
     /// the server is connected, so claiming them would hand both away from `SwiftFormattingProvider`
-    /// and `SwiftSemanticTokenProvider`. The LSP semantic-token provider asks the server about a
-    /// document it never opened (`untitled:…`, error -32001), so it can never answer and the colours
-    /// freeze; and SourceKit's formatter is swift-format with its own style, not the editor's
+    /// and `SwiftSemanticTokenProvider`. (The LSP semantic-token provider used to ask about an
+    /// `untitled:…` document the server never opened, error -32001; it now asks about the opened file
+    /// URI, `LSPFakeServerTests.testSemanticTokensAreRequestedForTheOpenedDocumentAndFollowItsLatestText`.
+    /// Turning it on would still hand the colours away from the native tier and has not been checked
+    /// against a live SourceKit-LSP.) And SourceKit's formatter is swift-format with its own style, not the editor's
     /// indentation settings. Not `.structure` either: it would put the server's `documentSymbol` outline
     /// in front of `SwiftStructureProvider`'s while connected (F26 gave the LSP service an outline).
     static let features: Set<LanguageFeature> = [

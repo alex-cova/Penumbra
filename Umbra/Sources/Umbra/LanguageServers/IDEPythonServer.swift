@@ -12,10 +12,9 @@ enum IDEPythonServer {
 
     /// What `pylsp` answers. Not `.implementation` or `.typeDefinition`: the server does not
     /// implement those requests. Not `.callHierarchy`, `.typeHierarchy` or `.inlayHints`: it does
-    /// not offer them either. Not `.semanticTokens`: the LSP semantic-token provider asks the
-    /// server about a document it never opened (`untitled:…`), so it can never answer and the
-    /// native colours would freeze (the same reason the TypeScript and SourceKit definitions
-    /// exclude it). `.structure` stays, unlike TypeScript: there is no native Python outline for
+    /// not offer them either. Not `.semanticTokens` yet: the provider's request used to name an
+    /// `untitled:…` document the server never opened; it now names the opened file URI, but pylsp's
+    /// tokens have not been checked against a live server or the tree-sitter colours. `.structure` stays, unlike TypeScript: there is no native Python outline for
     /// the server's `documentSymbol` to take over from.
     static let features: Set<LanguageFeature> = [
         .completion, .hover, .signatureHelp, .definition, .references,

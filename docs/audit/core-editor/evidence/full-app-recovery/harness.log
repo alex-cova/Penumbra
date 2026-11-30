@@ -1,0 +1,75 @@
+[21:13:45] Building Umbra (Debug)…
+Building for debugging...
+[Computing dependencies]
+[Using on-disk description]
+[1 / 82] TreeSitterMermaidPenumbra
+[1 / 405] CCryptoBoringSSL
+[1 / 214] NIOTLS
+[2 / 16] TreeSitterGoPenumbra
+warning: missing creator for mutated node: ('/Users/alex/Developer/Penumbra/Umbra/.build/out/Products/Debug/mlx-swift_Cmlx.bundle/Contents/MacOS')
+Build complete! (3.95 sec)
+[21:13:55] binary /Users/alex/Developer/Penumbra/Umbra/.build/out/Products/Debug/UmbraRecoveryHarness-5CBE29808304 (28eba2e843c9d879), root /private/tmp/umbra-recovery-harness.eH8O2D, git 8be724cd + working tree
+[21:14:07] app 62303 reported 1-edit.json
+[21:14:07] PASS  profile is isolated (home, Application Support, session folder, defaults domain)
+[21:14:07] PASS  typing made all three tabs dirty
+[21:14:07] PASS  sample.txt is file-backed
+[21:14:07] PASS  three recovery copies were written before the kill
+[21:14:07] PASS  original file unchanged before save
+[21:14:07] SIGKILL 62303
+[21:14:11] app 62399 reported 2-relaunch.json
+[21:14:12] PASS  sample.txt edits recovered exactly
+[21:14:12] PASS  the relaunch put the copies back into their stored tabs (session written with the copies)
+[21:14:12] PASS  sample.txt selection recovered
+[21:14:12] PASS  latin.txt edits and encoding recovered
+[21:14:12] PASS  untitled buffer recovered
+[21:14:12] PASS  no conflicts, nothing invalid
+[21:14:12] PASS  the user was told what was recovered
+[21:14:12] PASS  full-app AX: the editor's text area is under a scroll area whose parents reach the window
+INFO  full-app AX downward walk from the window: did not list the text area (in-process walk; no AX client available: AXIsProcessTrusted is false)
+[21:14:12] PASS  original file still unchanged after recovery
+[21:14:12] SIGKILL 62399
+[21:14:16] app 62479 reported 3-conflict.json
+[21:14:16] PASS  conflict detected for sample.txt
+[21:14:16] PASS  buffer keeps the recovered edits
+[21:14:16] PASS  the changed-on-disk banner is up (Reload · Keep Mine · Compare)
+[21:14:16] PASS  disk keeps the external version
+[21:14:16] SIGKILL 62479
+[21:14:16] PASS  the relaunch put the copies back into the stored tabs (the session was written)
+[21:14:20] recovery and session folders made read-only
+[21:14:29] app 62543 reported 4-unwritable.json
+[21:14:29] PASS  the failed recovery write is reported as an error notification
+[21:14:29] PASS  the journal knows it failed (permission)
+[21:14:29] PASS  the buffer itself has the newest edit
+[21:14:29] SIGKILL 62543
+after the unwritable run: 3 valid, 0 invalid copies, latin.txt = 'à la café latin\n'
+[21:14:29] PASS  recovery copies verify (after the unwritable run)
+[21:14:33] app 62639 reported 5-after-unwritable.json
+[21:14:33] PASS  after the failure, the last valid copy restores (edit made while unwritable is lost, as reported)
+[21:14:33] SIGKILL 62639
+created: /private/tmp/umbra-recovery-harness.eH8O2D/small.dmghdiutil: WARNING: 'hdiutil create -size -volname ...' is deprecated. Please use 'diskutil image create from/blank -size --volumeName ...' instead.
+
+hdiutil: WARNING: 'hdiutil attach -mountpoint -nobrowse ...' is deprecated. Please use 'diskutil image attach --mountPoint --mountOptions nobrowse ...' instead.
+/dev/disk8          	GUID_partition_scheme          	
+/dev/disk8s1        	Apple_HFS                      	/private/tmp/umbra-recovery-harness.eH8O2D/small
+[21:14:36] disk image filled
+[21:14:46] app 62705 reported 6-diskfull.json
+Filesystem   1024-blocks Used Available Capacity iused      ifree %iused  Mounted on
+/dev/disk8s1        2008 2008         0   100%       5 4294967274    0%   /private/tmp/umbra-recovery-harness.eH8O2D/small
+[21:14:46] PASS  disk full is reported as an error (recovery or session)
+[21:14:46] SIGKILL 62705
+hdiutil: WARNING: 'hdiutil detach -force ...' is deprecated. Please use 'diskutil eject force ...' instead.
+"disk8" ejected.
+[21:14:51] SIGKILL 62791
+[21:14:54] SIGKILL 62804
+[21:14:58] SIGKILL 62817
+[21:15:01] SIGKILL 62830
+[21:15:04] SIGKILL 62846
+[21:15:08] SIGKILL 62862
+[21:15:10] SIGKILL 62877
+[21:15:15] SIGKILL 62890
+after 8 kills during writes: 1 valid, 0 invalid copies
+[21:15:15] PASS  recovery copies verify (after 8 kills during writes)
+[21:15:19] app 62908 reported 8-after-kills.json
+[21:15:19] PASS  after the kills the big buffer restores to one of its edited states
+[21:15:19] SIGKILL 62908
+[21:15:19] Done: 0 failure(s). Reports in /Users/alex/Developer/Penumbra/docs/audit/core-editor/evidence/full-app-recovery

@@ -1,0 +1,126 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:26:03.548.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 18:26:03.549.
+Test Suite 'IDEEditorSplitLayoutTests' started at 2026-11-29 18:26:03.549.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAFileBackedTabKeepsItsTextInTheNewPane]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testAFileBackedTabKeepsItsTextInTheNewPane] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAFileBackedTabKeepsItsTextInTheNewPane]' skipped (0.002 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAPaneKeepsItsEditorViewWhenAnotherOpensBesideIt]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testAPaneKeepsItsEditorViewWhenAnotherOpensBesideIt] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAPaneKeepsItsEditorViewWhenAnotherOpensBesideIt]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheSecondPaneGivesTheAreaBack]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testClosingTheSecondPaneGivesTheAreaBack] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheSecondPaneGivesTheAreaBack]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingAPanesLastTabOnAnotherPanesEdgeClosesTheSource]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingAPanesLastTabOnAnotherPanesEdgeClosesTheSource] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingAPanesLastTabOnAnotherPanesEdgeClosesTheSource]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingATabOnItsOwnPanesEdgeSplitsItOff]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingATabOnItsOwnPanesEdgeSplitsItOff] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingATabOnItsOwnPanesEdgeSplitsItOff]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheBottomEdgeStacksThePanes]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheBottomEdgeStacksThePanes] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheBottomEdgeStacksThePanes]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheLeadingEdgePutsTheNewPaneFirst]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheLeadingEdgePutsTheNewPaneFirst] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheLeadingEdgePutsTheNewPaneFirst]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitDownSharesTheAreaEvenly]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testSplitDownSharesTheAreaEvenly] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitDownSharesTheAreaEvenly]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightAnimatesTheExistingPane]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testSplitRightAnimatesTheExistingPane] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightAnimatesTheExistingPane]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightSharesTheAreaEvenly]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testSplitRightSharesTheAreaEvenly] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightSharesTheAreaEvenly]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingAgainSharesTheAreaInThree]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testSplittingAgainSharesTheAreaInThree] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingAgainSharesTheAreaInThree]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingDownBesideAnotherPaneNestsInTheOtherDirection]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testSplittingDownBesideAnotherPaneNestsInTheOtherDirection] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingDownBesideAnotherPaneNestsInTheOtherDirection]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheDropTargetFollowsThePanesAsLaidOut]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testTheDropTargetFollowsThePanesAsLaidOut] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheDropTargetFollowsThePanesAsLaidOut]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheOnlyTabOfAPaneCannotSplitItsOwnPane]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testTheOnlyTabOfAPaneCannotSplitItsOwnPane] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheOnlyTabOfAPaneCannotSplitItsOwnPane]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testUnsplitLeavesOnePaneWithTheWholeArea]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:19: -[UmbraTests.IDEEditorSplitLayoutTests testUnsplitLeavesOnePaneWithTheWholeArea] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testUnsplitLeavesOnePaneWithTheWholeArea]' skipped (0.000 seconds).
+Test Suite 'IDEEditorSplitLayoutTests' passed at 2026-11-29 18:26:03.555.
+	 Executed 17 tests, with 17 tests skipped and 0 failures (0 unexpected) in 0.005 (0.006) seconds
+Test Suite 'IDEEditorSplitMirrorTests' started at 2026-11-29 18:26:03.555.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:18: -[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:18: -[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:18: -[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:18: -[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:18: -[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:18: -[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond]' skipped (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:18: -[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst] : Test skipped - set UMBRA_UI_TESTS=1 to run tests that need a window server
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst]' skipped (0.000 seconds).
+Test Suite 'IDEEditorSplitMirrorTests' passed at 2026-11-29 18:26:03.557.
+	 Executed 7 tests, with 7 tests skipped and 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'IDELargeFileStateTests' started at 2026-11-29 18:26:03.557.
+Test Case '-[UmbraTests.IDELargeFileStateTests testLoweredBasePolicyDegradesWithoutALift]' started.
+Test Case '-[UmbraTests.IDELargeFileStateTests testLoweredBasePolicyDegradesWithoutALift]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDELargeFileStateTests testNoticesPostOncePerKey]' started.
+Test Case '-[UmbraTests.IDELargeFileStateTests testNoticesPostOncePerKey]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDELargeFileStateTests testPolicyIsBaseUntilLifted]' started.
+Test Case '-[UmbraTests.IDELargeFileStateTests testPolicyIsBaseUntilLifted]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDELargeFileStateTests testSniffMarksConsumeOnce]' started.
+Test Case '-[UmbraTests.IDELargeFileStateTests testSniffMarksConsumeOnce]' passed (0.000 seconds).
+Test Suite 'IDELargeFileStateTests' passed at 2026-11-29 18:26:03.558.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'IDESessionWindowPolicyTests' started at 2026-11-29 18:26:03.558.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testABlankWindowNextToOthersNeverBecomesTheSessionWindowEvenWhenKey]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testABlankWindowNextToOthersNeverBecomesTheSessionWindowEvenWhenKey]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testActivatingAnUnregisteredWindowIsIgnored]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testActivatingAnUnregisteredWindowIsIgnored]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testActivatingARegisteredWindowMovesItToTheFront]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testActivatingARegisteredWindowMovesItToTheFront]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testAKeyWindowRegistersAtTheFrontAndAnotherAtTheBack]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testAKeyWindowRegistersAtTheFrontAndAnotherAtTheBack]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingABackgroundWindowChangesNothing]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingABackgroundWindowChangesNothing]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingABlankWindowChangesNothing]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingABlankWindowChangesNothing]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingAnUnknownWindowChangesNothing]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingAnUnknownWindowChangesNothing]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingTheSessionWindowHandsOverToTheNextKeyWindowWithContent]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testClosingTheSessionWindowHandsOverToTheNextKeyWindowWithContent]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testNobodyTakesOverWhenOnlyBlankWindowsRemain]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testNobodyTakesOverWhenOnlyBlankWindowsRemain]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testNoSessionWindowWhenEveryWindowIsBlankOrThereAreNone]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testNoSessionWindowWhenEveryWindowIsBlankOrThereAreNone]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testRegisteringTwiceKeepsTheOrder]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testRegisteringTwiceKeepsTheOrder]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testRestoresOnlyWithNoWindowAndNoPendingOpen]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testRestoresOnlyWithNoWindowAndNoPendingOpen]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testTheMostRecentlyKeyWindowWithContentIsTheSessionWindow]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testTheMostRecentlyKeyWindowWithContentIsTheSessionWindow]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testUsingABlankWindowMakesItTheSessionWindowWhenItIsKey]' started.
+Test Case '-[UmbraTests.IDESessionWindowPolicyTests testUsingABlankWindowMakesItTheSessionWindowWhenItIsKey]' passed (0.000 seconds).
+Test Suite 'IDESessionWindowPolicyTests' passed at 2026-11-29 18:26:03.560.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 18:26:03.560.
+	 Executed 42 tests, with 24 tests skipped and 0 failures (0 unexpected) in 0.009 (0.011) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:26:03.560.
+	 Executed 42 tests, with 24 tests skipped and 0 failures (0 unexpected) in 0.009 (0.012) seconds

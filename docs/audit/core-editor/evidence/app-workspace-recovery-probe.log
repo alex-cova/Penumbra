@@ -1,0 +1,61 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 107 / 297]
+[Constructing description]
+[Pre-planning 1 / 6477]
+[Planning 1 / 6477]
+[Planning 2346 / 6477]
+[Planning 4319 / 6477]
+[Planning 5771 / 6477]
+[Planning deferred tasks]
+[Describing: 7561 / 15296]
+[Constructing 101 / 15296]
+[Constructing 2044 / 15296]
+[Constructing 8553 / 15296]
+[Starting]
+[1 / 3]
+[1 / 2] MLXLMCommon
+[1 / 2] mlx-swift_Cmlx
+warning: missing creator for mutated node: ('/Users/alex/Developer/Penumbra/Umbra/.build/out/Products/Debug/mlx-swift_Cmlx.bundle/Contents/MacOS')
+[4 / 6] SpanPreview
+[5 / 6] NIOPosix
+[8 / 10] swift-crypto_CryptoBoringWrapper
+[9 / 11] MongoKittenCore
+[10 / 12] Glob
+[12 / 14] Penumbra
+[16 / 19] Penumbra_TreeSitterTOMLQueries
+[28 / 30] TreeSitterDiffQueries
+[29 / 31] UmbraAgentSupport
+[30 / 32] umbra-conversation-mcp-product
+[36 / 48] UmbraTests-product
+[38 / 50] UmbraTests-product
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDELocalModelsTests.swift:9:54: warning: 'StubHubProtocol' inherits an unavailable 'Sendable' conformance; conforming here risks data races [#UnavailableSendableConformance]
+  7 | 
+  8 | /// Answers the Hugging Face API and file downloads from memory.
+  9 | final class StubHubProtocol: URLProtocol, @unchecked Sendable {
+    |             |                                        `- warning: 'StubHubProtocol' inherits an unavailable 'Sendable' conformance; conforming here risks data races [#UnavailableSendableConformance]
+    |             `- note: 'StubHubProtocol' inherits unavailable conformance to protocol 'Sendable' from superclass here
+ 10 |     nonisolated(unsafe) static var routes: [String: (status: Int, data: Data)] = [:]
+ 11 |     private static let lock = NSLock()
+
+[#UnavailableSendableConformance]: <https://docs.swift.org/compiler/documentation/diagnostics/unavailable-sendable-conformance>
+[43 / 49] UmbraTests-product
+[44 / 49] UmbraTests-product
+[45 / 49] UmbraTests-product
+[46 / 49] UmbraTests-product
+Build complete! (18.46 sec)
+Test Suite 'Selected tests' started at 2026-11-29 19:35:09.210.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 19:35:09.211.
+Test Suite 'AuditRecoveryTemporaryTests' started at 2026-11-29 19:35:09.211.
+Test Case '-[UmbraTests.AuditRecoveryTemporaryTests testWorkspaceSessionRoundTripForDirtyFileBackedText]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.AuditRecoveryTemporaryTests testWorkspaceSessionRoundTripForDirtyFileBackedText] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.AuditRecoveryTemporaryTests testWorkspaceSessionRoundTripForDirtyFileBackedText]' passed (5.363 seconds).
+Test Suite 'AuditRecoveryTemporaryTests' passed at 2026-11-29 19:35:14.575.
+	 Executed 1 test, with 0 failures (0 unexpected) in 5.363 (5.364) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 19:35:14.575.
+	 Executed 1 test, with 0 failures (0 unexpected) in 5.363 (5.364) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 19:35:14.575.
+	 Executed 1 test, with 0 failures (0 unexpected) in 5.363 (5.365) seconds
+AUDIT live="edited\n" restored="before\n" disk="before\n"

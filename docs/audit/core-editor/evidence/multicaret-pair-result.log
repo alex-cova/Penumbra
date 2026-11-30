@@ -1,0 +1,7 @@
+2026-11-29 19:04:22.473 pair[7095:1460040] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:04:22.474 pair[7095:1460040] Penumbra Metal: No Metal device or command queue
+before selections: [{1, 0}, {3, 0}]
+text: "a()\nb()"
+selections: [{4, 0}]
+after next character: "a()\nXb()"
+after undo: "a()\nb()", selections: [{4, 0}]

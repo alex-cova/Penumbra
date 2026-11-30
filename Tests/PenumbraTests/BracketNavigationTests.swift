@@ -1,4 +1,6 @@
 import XCTest
+import AppKit
+import TestTreeSitterLanguages
 @testable import Penumbra
 
 final class BracketNavigationTests: XCTestCase {
@@ -85,5 +87,76 @@ final class BracketNavigationTests: XCTestCase {
             (padded as NSString).substring(with: range)
         }
         XCTAssertEqual(paddedFound, 10_004)
+    }
+}
+
+/// Brackets inside strings and comments are not partners (audit:
+/// `docs/audit/core-editor/evidence/bracket-navigation-fixture.swift`, where the caret landed after
+/// the `}` in `print("}")`). Through the production action with a syntax tree, and through the line
+/// scan used without one.
+@MainActor
+final class BracketNavigationLiteralTests: XCTestCase {
+    private func makeTextView(_ text: String) -> TextView {
+        let view = TextView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+        view.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+        return view
+    }
+
+    private func lexicalTarget(_ text: String, caret: Int) -> Int? {
+        let ns = text as NSString
+        return BracketNavigation.target(from: caret, in: ns, windowStart: 0, isStructural: { location in
+            let lineStart = ns.lineRange(for: NSRange(location: location, length: 0)).location
+            return TextInputView.lexicalDelimiterContext(
+                lineBefore: ns.substring(with: NSRange(location: lineStart, length: location - lineStart))
+            ) == .code
+        })
+    }
+
+    private func jump(_ text: String, caretAfter marker: String, backwards: Bool = false) -> Int {
+        let view = makeTextView(text)
+        let ns = text as NSString
+        let location = ns.range(of: marker, options: backwards ? .backwards : []).location + (marker as NSString).length
+        view.selectedRange = NSRange(location: location, length: 0)
+        XCTAssertTrue(view.perform(EditorActionID("goToMatchingBracket")))
+        return view.selectedRange.location
+    }
+
+    func testTheAuditFixtureLandsAfterTheStructuralBrace() {
+        let text = "func f() { print(\"}\") }"
+        XCTAssertEqual(jump(text, caretAfter: "{"), (text as NSString).length)
+        XCTAssertEqual(lexicalTarget(text, caret: 10), (text as NSString).length)
+    }
+
+    func testFromTheClosingBraceBackOverAStringOpener() {
+        let text = "x = { a: \"{\", b: '{' }"
+        let length = (text as NSString).length
+        let view = makeTextView(text)
+        view.selectedRange = NSRange(location: length, length: 0)
+        _ = view.perform(EditorActionID("goToMatchingBracket"))
+        XCTAssertEqual(view.selectedRange.location, 5)
+        XCTAssertEqual(lexicalTarget(text, caret: length), 5)
+    }
+
+    func testBracketsInCommentsAreSkipped() {
+        let text = "if (a) { // }\n  b() /* } */\n}"
+        XCTAssertEqual(jump(text, caretAfter: "{"), (text as NSString).length)
+    }
+
+    func testTheEnclosingBracketIgnoresOnesInStrings() {
+        let text = "call(\"(\", x"
+        // Caret after `x`: the innermost enclosing opener is the call's `(`, not the one in the string.
+        XCTAssertEqual(lexicalTarget(text, caret: (text as NSString).length), 5)
+    }
+
+    func testABracketInsideAStringDoesNotStartAJump() {
+        let text = "s = \"(\"; t = 1"
+        XCTAssertNil(lexicalTarget(text, caret: 6))
+    }
+
+    func testNestedAndUnbalancedCodeStillWorks() {
+        XCTAssertEqual(lexicalTarget("a(b(c)d)", caret: 2), 8)
+        // No partner: the fallback is "after the enclosing opener", where the caret already is.
+        XCTAssertEqual(lexicalTarget("a(b", caret: 2), 2)
     }
 }

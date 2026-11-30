@@ -1,0 +1,12 @@
+focus requested: true
+editor is accessibility element: false
+editor role: Optional(__C.NSAccessibilityRole(_rawValue: AXUnknown))
+editor value: nil
+editor accessibility children: Optional([])
+input is accessibility element: false
+input role: Optional(__C.NSAccessibilityRole(_rawValue: AXUnknown))
+input value: nil
+input label: nil
+reference is accessibility element: true
+reference role: Optional(__C.NSAccessibilityRole(_rawValue: AXTextArea))
+reference value: Optional("alpha beta")

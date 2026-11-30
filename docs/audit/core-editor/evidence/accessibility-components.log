@@ -1,0 +1,58 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:40:25.455.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:40:25.456.
+Test Suite 'CompletionPanelViewTests' started at 2026-11-29 18:40:25.456.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testARefreshKeepsTheSelectedRowAtTheSameDistanceFromTheTop]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testARefreshKeepsTheSelectedRowAtTheSameDistanceFromTheTop]' passed (0.044 seconds).
+Test Case '-[PenumbraTests.CompletionPanelViewTests testARefreshWithTheSameRowsDoesNotMoveTheList]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testARefreshWithTheSameRowsDoesNotMoveTheList]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.CompletionPanelViewTests testOnlyClippedRowsGetATooltipCandidate]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testOnlyClippedRowsGetATooltipCandidate]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.CompletionPanelViewTests testOnlyTheRowsOnScreenAreAccessibilityChildren]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testOnlyTheRowsOnScreenAreAccessibilityChildren]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.CompletionPanelViewTests testTheKeyHintAddsAFooterAndCanBeSwitchedOff]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testTheKeyHintAddsAFooterAndCanBeSwitchedOff]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.CompletionPanelViewTests testTheListStartsOverWhenTheAnchoredRowIsGone]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testTheListStartsOverWhenTheAnchoredRowIsGone]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.CompletionPanelViewTests testVoiceOverSeesOneRowPerVisibleItemWithItsLabel]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testVoiceOverSeesOneRowPerVisibleItemWithItsLabel]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.CompletionPanelViewTests testWithNothingSelectedTheTopVisibleRowIsTheAnchor]' started.
+Test Case '-[PenumbraTests.CompletionPanelViewTests testWithNothingSelectedTheTopVisibleRowIsTheAnchor]' passed (0.001 seconds).
+Test Suite 'CompletionPanelViewTests' passed at 2026-11-29 18:40:25.507.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.051 (0.051) seconds
+Test Suite 'FindPanelControllerTests' started at 2026-11-29 18:40:25.507.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' passed (0.452 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' passed (0.078 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' passed (0.071 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' passed (0.397 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' passed (0.090 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' passed (0.085 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' passed (0.077 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' passed (0.200 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' passed (0.077 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' passed (0.079 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' passed (0.083 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' passed (0.082 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' passed (0.072 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' passed (0.394 seconds).
+Test Suite 'FindPanelControllerTests' passed at 2026-11-29 18:40:27.770.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 2.258 (2.263) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:40:27.771.
+	 Executed 23 tests, with 0 failures (0 unexpected) in 2.308 (2.315) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:40:27.771.
+	 Executed 23 tests, with 0 failures (0 unexpected) in 2.308 (2.316) seconds

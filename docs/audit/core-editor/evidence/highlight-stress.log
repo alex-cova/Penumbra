@@ -1,0 +1,12 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:26:43.426.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:26:43.427.
+Test Suite 'IncrementalHighlightConsistencyTests' started at 2026-11-29 18:26:43.427.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testStressSettledMultiCaretHeadings]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testStressSettledMultiCaretHeadings]' passed (17.213 seconds).
+Test Suite 'IncrementalHighlightConsistencyTests' passed at 2026-11-29 18:27:00.641.
+	 Executed 1 test, with 0 failures (0 unexpected) in 17.213 (17.214) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:27:00.641.
+	 Executed 1 test, with 0 failures (0 unexpected) in 17.213 (17.214) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:27:00.641.
+	 Executed 1 test, with 0 failures (0 unexpected) in 17.213 (17.215) seconds
+stress iteration 0

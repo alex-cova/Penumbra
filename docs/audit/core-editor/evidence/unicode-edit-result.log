@@ -1,0 +1,13 @@
+2026-11-29 19:01:51.887 unicode[6923:1458551] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:01:51.887 unicode[6923:1458551] Penumbra Metal: No Metal device or command queue
+2026-11-29 19:01:51.919 unicode[6923:1458551] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:01:51.925 unicode[6923:1458551] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:01:51.931 unicode[6923:1458551] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:01:51.937 unicode[6923:1458551] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:01:51.944 unicode[6923:1458551] IOSurfaceSharedEventAddEventListener failed: 10000003
+"😀" deletion="AB" undo=true redo=true
+"é" deletion="AB" undo=true redo=true
+"👨‍👩‍👧‍👦" deletion="AB" undo=true redo=true
+"🇲🇽" deletion="AB" undo=true redo=true
+CRLF deletion="AB\nC" undo=true
+multi deletion="AB\nCD" undo=true redo=true

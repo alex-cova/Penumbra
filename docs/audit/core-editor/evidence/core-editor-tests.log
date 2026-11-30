@@ -1,0 +1,402 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:17:59.259.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:17:59.260.
+Test Suite 'BatchReplaceUndoTests' started at 2026-11-29 18:17:59.260.
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testRedoReappliesTheBatchReplaceAfterUndo]' started.
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testRedoReappliesTheBatchReplaceAfterUndo]' passed (0.090 seconds).
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testRepeatedUndoRedoRoundTripsCleanly]' started.
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testRepeatedUndoRedoRoundTripsCleanly]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testUndoRestoresOriginalTextAfterBatchReplace]' started.
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testUndoRestoresOriginalTextAfterBatchReplace]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testUndoRestoresOriginalTextWithManyReplacements]' started.
+Test Case '-[PenumbraTests.BatchReplaceUndoTests testUndoRestoresOriginalTextWithManyReplacements]' passed (0.007 seconds).
+Test Suite 'BatchReplaceUndoTests' passed at 2026-11-29 18:17:59.374.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.113 (0.114) seconds
+Test Suite 'BlockCommentTextViewTests' started at 2026-11-29 18:17:59.374.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testDoesNothingWithoutBlockCommentSyntax]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testDoesNothingWithoutBlockCommentSyntax]' passed (0.067 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testIsOneUndoStepAcrossCarets]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testIsOneUndoStepAcrossCarets]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testLineCommentStillWorksAlongsideIt]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testLineCommentStillWorksAlongsideIt]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testOptionCommandSlashRoutesToItUnderTheIntelliJKeymap]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testOptionCommandSlashRoutesToItUnderTheIntelliJKeymap]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testWrapsTheSelectionInTheView]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testWrapsTheSelectionInTheView]' passed (0.020 seconds).
+Test Suite 'BlockCommentTextViewTests' passed at 2026-11-29 18:17:59.520.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.146 (0.146) seconds
+Test Suite 'BracketNavigationTests' started at 2026-11-29 18:17:59.520.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' passed (0.000 seconds).
+Test Suite 'BracketNavigationTests' passed at 2026-11-29 18:17:59.525.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'BreadcrumbContainerRangeTests' started at 2026-11-29 18:17:59.525.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbFallsBackWhenNoContainerRanges]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbFallsBackWhenNoContainerRanges]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbNestsTypeThenMethodViaContainerRange]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbNestsTypeThenMethodViaContainerRange]' passed (0.038 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testCaretAtTheOriginDoesNotListIndexedWords]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testCaretAtTheOriginDoesNotListIndexedWords]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testDeclarationSymbolsCarryContainerRange]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testDeclarationSymbolsCarryContainerRange]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testOverlappingRangesCollapseToTheInnermostChain]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testOverlappingRangesCollapseToTheInnermostChain]' passed (0.000 seconds).
+Test Suite 'BreadcrumbContainerRangeTests' passed at 2026-11-29 18:17:59.569.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.043 (0.044) seconds
+Test Suite 'ColumnSelectionModeTests' started at 2026-11-29 18:17:59.569.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testArrowKeysGrowTheRectangleInStickyMode]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testArrowKeysGrowTheRectangleInStickyMode]' passed (0.034 seconds).
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testEscapeExitsMode]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testEscapeExitsMode]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testRectangleSurvivesOrdinarySelectionAssignment]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testRectangleSurvivesOrdinarySelectionAssignment]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testToggleTurnsModeOnAndOff]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testToggleTurnsModeOnAndOff]' passed (0.019 seconds).
+Test Suite 'ColumnSelectionModeTests' passed at 2026-11-29 18:17:59.662.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.093 (0.093) seconds
+Test Suite 'FindSearchEngineRegexWindowTests' started at 2026-11-29 18:17:59.662.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testCancellationMidWindow]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testCancellationMidWindow]' passed (0.067 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFindPreviousBeforeEndAndEndPlusOneOnTwoMiB]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFindPreviousBeforeEndAndEndPlusOneOnTwoMiB]' passed (0.383 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFooDotStarBarAcrossTwoMiBIsSkipped]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFooDotStarBarAcrossTwoMiBIsSkipped]' passed (0.152 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testLookbehindAssertionStartsInPreviousUniquePrefix]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testLookbehindAssertionStartsInPreviousUniquePrefix]' passed (0.073 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testMatchStartingInUniqueAndEndingInRightPad]' passed (0.074 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testOnlyMatchNearStartFindPreviousDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testOnlyMatchNearStartFindPreviousDoesNotMaterialize]' passed (0.140 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplaceAllMatchesRegexOnPieceTree]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplaceAllMatchesRegexOnPieceTree]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplacementTextUsesPaddedWindowOnPieceTree]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplacementTextUsesPaddedWindowOnPieceTree]' passed (0.057 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowCaretIsNotDoubleCountedAtWindowStarts]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowCaretIsNotDoubleCountedAtWindowStarts]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowHookMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowHookMatchStartingInUniqueAndEndingInRightPad]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBCaretWholeWordAndZeroLengthCaretAgreeWithContiguous]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBCaretWholeWordAndZeroLengthCaretAgreeWithContiguous]' passed (0.306 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBDollarMatchesOnceAtEOF]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBDollarMatchesOnceAtEOF]' passed (0.275 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBTrailingNewlineCaretDoesNotMatchEOFAndDollarDoes]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBTrailingNewlineCaretDoesNotMatchEOFAndDollarDoes]' passed (0.334 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterNonWordCharacterMatches]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterNonWordCharacterMatches]' passed (0.075 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterWordCharacterDoesNotMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterWordCharacterDoesNotMatch]' passed (0.064 seconds).
+Test Suite 'FindSearchEngineRegexWindowTests' passed at 2026-11-29 18:18:01.667.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 2.004 (2.005) seconds
+Test Suite 'FindSearchEngineTests' started at 2026-11-29 18:18:01.667.
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPastAllMatchesWrapsToTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPastAllMatchesWrapsToTheFirstMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPicksTheFirstMatchAtOrAfterTheAnchorLocation]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPicksTheFirstMatchAtOrAfterTheAnchorLocation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testCancelledSearchStillReturnsEmptyEvenWithProgressCallback]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testCancelledSearchStillReturnsEmptyEvenWithProgressCallback]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testEmptyQueryReturnsEmptyOutcome]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testEmptyQueryReturnsEmptyOutcome]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextAdvancesPastCurrentMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextAdvancesPastCurrentMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextReturnsNilWhenNothingAfterLocation]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextReturnsNilWhenNothingAfterLocation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindPreviousReturnsLastMatchBeforeLocation]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindPreviousReturnsLastMatchBeforeLocation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryCollapsesStartsAndEndsWithToContains]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryCollapsesStartsAndEndsWithToContains]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryMapsFullWordAndRegularExpression]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryMapsFullWordAndRegularExpression]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsToSearchQueryRoundTrips]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsToSearchQueryRoundTrips]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testHighlightRangesAreWindowedAroundTheCurrentMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testHighlightRangesAreWindowedAroundTheCurrentMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testInvalidRegexSurfacesAnErrorMessageInsteadOfCrashingOrSilentlyEmpty]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testInvalidRegexSurfacesAnErrorMessageInsteadOfCrashingOrSilentlyEmpty]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchCountsAllMatchesCaseInsensitiveByDefault]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchCountsAllMatchesCaseInsensitiveByDefault]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchStopsScanningOnceCancelled]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchStopsScanningOnceCancelled]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralWindowConstants]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralWindowConstants]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testMatchCaseTrueMakesSearchCaseSensitive]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testMatchCaseTrueMakesSearchCaseSensitive]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testNoMatchesReturnsEmptyOutcome]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testNoMatchesReturnsEmptyOutcome]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexCaretMatchesEachLine]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexCaretMatchesEachLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexOnNonContiguousSourceWindowsWithoutContiguousString]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexOnNonContiguousSourceWindowsWithoutContiguousString]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchMatchesPattern]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchMatchesPattern]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchProgressReportsIncompleteOutcomes]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchProgressReportsIncompleteOutcomes]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchStopsScanningOnceCancelled]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchStopsScanningOnceCancelled]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllLiteral]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllLiteral]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesAppliesUppercaseModifier]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesAppliesUppercaseModifier]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesExpandsVSCodeCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesExpandsVSCodeCaptureGroups]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesLiteralReturnsPerMatchRanges]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesLiteralReturnsPerMatchRanges]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesStopsScanningOnceCancelled]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesStopsScanningOnceCancelled]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllRegexSupportsCaptureGroupTemplates]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllRegexSupportsCaptureGroupTemplates]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllThrowsOnInvalidRegex]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllThrowsOnInvalidRegex]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplacementTextExpandsCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplacementTextExpandsCaptureGroups]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testSearchProgressReportsIncompleteOutcomesThenACompleteResult]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testSearchProgressReportsIncompleteOutcomesThenACompleteResult]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadAgreesWithStringForLiteral]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadAgreesWithStringForLiteral]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadRegexOnContiguousStringStillWorks]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadRegexOnContiguousStringStillWorks]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testWholeWordDoesNotMatchInsideALongerWord]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testWholeWordDoesNotMatchInsideALongerWord]' passed (0.000 seconds).
+Test Suite 'FindSearchEngineTests' passed at 2026-11-29 18:18:01.681.
+	 Executed 34 tests, with 0 failures (0 unexpected) in 0.012 (0.014) seconds
+Test Suite 'FoldingToggleTests' started at 2026-11-29 18:18:01.681.
+Test Case '-[PenumbraTests.FoldingToggleTests testALandingScanAsksForALayoutPass]' started.
+Test Case '-[PenumbraTests.FoldingToggleTests testALandingScanAsksForALayoutPass]' passed (0.045 seconds).
+Test Case '-[PenumbraTests.FoldingToggleTests testAProviderSetWhileFoldingIsOffIsScannedWhenFoldingIsTurnedOn]' started.
+Test Case '-[PenumbraTests.FoldingToggleTests testAProviderSetWhileFoldingIsOffIsScannedWhenFoldingIsTurnedOn]' passed (0.045 seconds).
+Test Case '-[PenumbraTests.FoldingToggleTests testCenteringOnALateChangeBeforeTheFoldsLandStillShowsIt]' started.
+Test Case '-[PenumbraTests.FoldingToggleTests testCenteringOnALateChangeBeforeTheFoldsLandStillShowsIt]' passed (0.196 seconds).
+Test Case '-[PenumbraTests.FoldingToggleTests testFoldObserversHearTheScanThatMovesTheLines]' started.
+Test Case '-[PenumbraTests.FoldingToggleTests testFoldObserversHearTheScanThatMovesTheLines]' passed (0.053 seconds).
+Test Case '-[PenumbraTests.FoldingToggleTests testTheViewportIsLaidOutAgainWhenAFoldScanLands]' started.
+Test Case '-[PenumbraTests.FoldingToggleTests testTheViewportIsLaidOutAgainWhenAFoldScanLands]' passed (0.052 seconds).
+Test Case '-[PenumbraTests.FoldingToggleTests testTurningFoldingOffRestoresTheContentHeightAndOnFoldsAgain]' started.
+Test Case '-[PenumbraTests.FoldingToggleTests testTurningFoldingOffRestoresTheContentHeightAndOnFoldsAgain]' passed (0.076 seconds).
+Test Suite 'FoldingToggleTests' passed at 2026-11-29 18:18:02.148.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.467 (0.468) seconds
+Test Suite 'LargeFileOpenTests' started at 2026-11-29 18:18:02.148.
+Test Case '-[PenumbraTests.LargeFileOpenTests testRefreshGutterChromeShowsLineNumbersAfterSetState]' started.
+Test Case '-[PenumbraTests.LargeFileOpenTests testRefreshGutterChromeShowsLineNumbersAfterSetState]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.LargeFileOpenTests testTreeSitterSQLParserOpensWithoutFullFoldScan]' started.
+Test Case '-[PenumbraTests.LargeFileOpenTests testTreeSitterSQLParserOpensWithoutFullFoldScan]' passed (1.301 seconds).
+Test Suite 'LargeFileOpenTests' passed at 2026-11-29 18:18:03.466.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.317 (1.318) seconds
+Test Suite 'MarkdownStickyLinesTests' started at 2026-11-29 18:18:03.466.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testFourthLevelHeadingsAreNotPinned]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testFourthLevelHeadingsAreNotPinned]' passed (0.028 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHashesInsideACodeFenceAreNotHeadings]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHashesInsideACodeFenceAreNotHeadings]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingLevelsNestOutermostFirst]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingLevelsNestOutermostFirst]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingsArePinnedInAScrolledTextView]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingsArePinnedInAScrolledTextView]' passed (0.315 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testMarkdownIsRegisteredWithItsSectionRule]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testMarkdownIsRegisteredWithItsSectionRule]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testPinnedHeadingTextIsNotLargerThanTheEditorFont]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testPinnedHeadingTextIsNotLargerThanTheEditorFont]' passed (0.293 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testRowOnTheHeadingItselfIsNotBelowIt]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testRowOnTheHeadingItselfIsNotBelowIt]' passed (0.044 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testScrollbarPreviewHeadingTextIsNotLargerThanTheEditorFont]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testScrollbarPreviewHeadingTextIsNotLargerThanTheEditorFont]' passed (0.259 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSectionEndsAtTheNextHeadingOfTheSameOrAHigherLevel]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSectionEndsAtTheNextHeadingOfTheSameOrAHigherLevel]' passed (0.048 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingDoesNotPinUnderAnAtxSection]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingDoesNotPinUnderAnAtxSection]' passed (0.027 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingsAreNotPinned]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingsAreNotPinned]' passed (0.047 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSiblingSectionReplacesThePreviousOne]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSiblingSectionReplacesThePreviousOne]' passed (0.046 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testTextBeforeTheFirstHeadingHasNoScopes]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testTextBeforeTheFirstHeadingHasNoScopes]' passed (0.023 seconds).
+Test Suite 'MarkdownStickyLinesTests' passed at 2026-11-29 18:18:04.650.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.182 (1.184) seconds
+Test Suite 'MinimapViewTests' started at 2026-11-29 18:18:04.650.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapCollapsesImmediatelyWithoutWaitingForLayout]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapCollapsesImmediatelyWithoutWaitingForLayout]' passed (0.280 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapDoesNotLeaveTrailingChrome]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapDoesNotLeaveTrailingChrome]' passed (0.520 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapStaysCollapsedAfterThemeAndAppearanceChanges]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapStaysCollapsedAfterThemeAndAppearanceChanges]' passed (0.309 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testDrawIsBoundedByViewportNotDocumentLength]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDrawIsBoundedByViewportNotDocumentLength]' passed (0.311 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyAndSingleLineDocumentsDoNotCrash]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyAndSingleLineDocumentsDoNotCrash]' passed (0.543 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyDocumentHidesMinimapUntilTextArrives]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyDocumentHidesMinimapUntilTextArrives]' passed (0.250 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testLayoutSubviewsRepairsStaleMinimapFrameWhenDisabled]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testLayoutSubviewsRepairsStaleMinimapFrameWhenDisabled]' passed (0.245 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testMinimapPaintsMoreColorsWithSyntaxHighlightingThanWithout]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testMinimapPaintsMoreColorsWithSyntaxHighlightingThanWithout]' passed (0.554 seconds).
+Test Suite 'MinimapViewTests' passed at 2026-11-29 18:18:07.663.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 3.011 (3.013) seconds
+Test Suite 'MultiSelectionEditingTests' started at 2026-11-29 18:18:07.663.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testBlockPasteDistributingOneLinePerCaretKeepsCaretsAfterEachLine]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testBlockPasteDistributingOneLinePerCaretKeepsCaretsAfterEachLine]' passed (0.034 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCommandRightThenSpaceAppendsASpaceToEveryLine]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCommandRightThenSpaceAppendsASpaceToEveryLine]' passed (0.041 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCopyAtMultipleSelectionsJoinsWithLineEnding]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCopyAtMultipleSelectionsJoinsWithLineEnding]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtMultipleSelectionsRemovesEveryRange]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtMultipleSelectionsRemovesEveryRange]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtSeveralSelectionsKeepsCaretsAtTheirCutPoints]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtSeveralSelectionsKeepsCaretsAtTheirCutPoints]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteBackwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteBackwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteForwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteForwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveLinesDownOntoCRLFFileWithoutTrailingNewlineKeepsMovedText]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveLinesDownOntoCRLFFileWithoutTrailingNewlineKeepsMovedText]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesDownWithTwoNonAdjacentCaretGroups]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesDownWithTwoNonAdjacentCaretGroups]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpAbortsEntirelyWhenAnyGroupIsAtTheDocumentEdge]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpAbortsEntirelyWhenAnyGroupIsAtTheDocumentEdge]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpWithTwoNonAdjacentCaretGroups]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpWithTwoNonAdjacentCaretGroups]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testNewlineAtMultipleCaretsInsertsAtEverySite]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testNewlineAtMultipleCaretsInsertsAtEverySite]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteDistributesOneLinePerCaretWhenLineCountMatches]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteDistributesOneLinePerCaretWhenLineCountMatches]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteInsertsWholeClipboardAtEveryCaretWhenLineCountDoesNotMatch]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteInsertsWholeClipboardAtEveryCaretWhenLineCountDoesNotMatch]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testReplacingSelectionsOfDifferentLengthsKeepsCaretsAligned]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testReplacingSelectionsOfDifferentLengthsKeepsCaretsAligned]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftLeftOutdentsOnlyLinesThatHaveThePrefix]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftLeftOutdentsOnlyLinesThatHaveThePrefix]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightIndentsEveryLineTouchedByNonAdjacentCaretGroups]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightIndentsEveryLineTouchedByNonAdjacentCaretGroups]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightOnFullLineDoesNotIndentTheFollowingLine]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightOnFullLineDoesNotIndentTheFollowingLine]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightPreservesCaretColumnsAfterIndenting]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightPreservesCaretColumnsAfterIndenting]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingAtSeveralSitesLeavesEachCaretAfterItsOwnInsertion]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingAtSeveralSitesLeavesEachCaretAfterItsOwnInsertion]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingSeveralCharactersShiftsCaretsByEveryInsertionAbove]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingSeveralCharactersShiftsCaretsByEveryInsertionAbove]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretIndentRestoresAllCarets]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretIndentRestoresAllCarets]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretInsertRestoresAllCarets]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretInsertRestoresAllCarets]' passed (0.018 seconds).
+Test Suite 'MultiSelectionEditingTests' passed at 2026-11-29 18:18:08.177.
+	 Executed 23 tests, with 0 failures (0 unexpected) in 0.512 (0.514) seconds
+Test Suite 'SemanticHighlightStoreTests' started at 2026-11-29 18:18:08.177.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testAnEditTouchingTheEdgeOfAHighlightKeepsIt]' started.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testAnEditTouchingTheEdgeOfAHighlightKeepsIt]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testEditsShiftLaterHighlightsAndDropOverlappingOnes]' started.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testEditsShiftLaterHighlightsAndDropOverlappingOnes]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testEmptyStoreAndReplacement]' started.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testEmptyStoreAndReplacement]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testLineRangesAffectedByReplacingDetectsAddedAndRemovedHighlights]' started.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testLineRangesAffectedByReplacingDetectsAddedAndRemovedHighlights]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testLineRangesAffectedByReplacingIsEmptyWhenUnchanged]' started.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testLineRangesAffectedByReplacingIsEmptyWhenUnchanged]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testQueriesReturnOnlyIntersectingHighlightsInOrder]' started.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testQueriesReturnOnlyIntersectingHighlightsInOrder]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testTextViewAcceptsSemanticHighlightsAndSurvivesEdits]' started.
+Test Case '-[PenumbraTests.SemanticHighlightStoreTests testTextViewAcceptsSemanticHighlightsAndSurvivesEdits]' passed (0.007 seconds).
+Test Suite 'SemanticHighlightStoreTests' passed at 2026-11-29 18:18:08.186.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
+Test Suite 'StickyLinesTests' started at 2026-11-29 18:18:08.186.
+Test Case '-[PenumbraTests.StickyLinesTests testClassAndMethodArePinnedInsideAMethodBody]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testClassAndMethodArePinnedInsideAMethodBody]' passed (0.474 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testClickJumpsToTheHeaderBelowItsAncestors]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testClickJumpsToTheHeaderBelowItsAncestors]' passed (0.498 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testEditingAHeaderRefreshesThePinnedText]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testEditingAHeaderRefreshesThePinnedText]' passed (0.551 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testElseIfDoesNotRepeatTheOuterIf]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testElseIfDoesNotRepeatTheOuterIf]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testFirstRowAndOneLineBlocksHaveNoScopes]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testFirstRowAndOneLineBlocksHaveNoScopes]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testLanguageWithoutStickyTypesPinsOnlyDeclarations]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testLanguageWithoutStickyTypesPinsOnlyDeclarations]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testLastLineIsPushedUpAsItsBlockEnds]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testLastLineIsPushedUpAsItsBlockEnds]' passed (0.305 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testMaximumCountKeepsTheInnermostBlocks]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testMaximumCountKeepsTheInnermostBlocks]' passed (0.298 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testNoLineNumbersMeansNoPinnedNumberColumn]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testNoLineNumbersMeansNoPinnedNumberColumn]' passed (0.306 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testNothingIsPinnedAtTheTop]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testNothingIsPinnedAtTheTop]' passed (0.312 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testPinnedLineNumbersUseTheGuttersLineNumberColumn]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testPinnedLineNumbersUseTheGuttersLineNumberColumn]' passed (1.069 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testRowOnTheHeaderItselfIsNotAboveItself]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testRowOnTheHeaderItselfIsNotAboveItself]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testScopesAroundANestedStatementAreOutermostFirst]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testScopesAroundANestedStatementAreOutermostFirst]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testScrollingAFullDocumentCreatesNoLineHandlesForStickyLines]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testScrollingAFullDocumentCreatesNoLineHandlesForStickyLines]' passed (3.863 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testTurningThemOffHidesThePanel]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testTurningThemOffHidesThePanel]' passed (0.309 seconds).
+Test Suite 'StickyLinesTests' passed at 2026-11-29 18:18:16.176.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 7.989 (7.990) seconds
+Test Suite 'TextViewKeyboardSelectionTests' started at 2026-11-29 18:18:16.176.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testArrowKeyCaretMoveNotifiesDelegate]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testArrowKeyCaretMoveNotifiesDelegate]' passed (0.137 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testCaretSurvivesBecomingReadOnlyAndBack]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testCaretSurvivesBecomingReadOnlyAndBack]' passed (0.030 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testCommandZUndoesAndCommandShiftZRedoes]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testCommandZUndoesAndCommandShiftZRedoes]' passed (0.033 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testPlainLeftArrowWithExistingSelectionCollapsesToLocation]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testPlainLeftArrowWithExistingSelectionCollapsesToLocation]' passed (0.033 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testPlainRightArrowWithExistingSelectionCollapsesToUpperBound]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testPlainRightArrowWithExistingSelectionCollapsesToUpperBound]' passed (0.029 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorDoesNotInsertText]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorDoesNotInsertText]' passed (0.028 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorDoesNotPaste]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorDoesNotPaste]' passed (0.031 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorShowsCaret]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorShowsCaret]' passed (0.026 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorSupportsArrowNavigation]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorSupportsArrowNavigation]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorSupportsShiftSelection]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testReadOnlyEditorSupportsShiftSelection]' passed (0.027 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testResponderChainUndoAndRedo]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testResponderChainUndoAndRedo]' passed (0.033 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftCommandRightArrowExtendsToEndOfLine]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftCommandRightArrowExtendsToEndOfLine]' passed (0.030 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftLeftArrowShrinksThenExtendsTheOtherWay]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftLeftArrowShrinksThenExtendsTheOtherWay]' passed (0.027 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftOptionRightArrowExtendsByWord]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftOptionRightArrowExtendsByWord]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftRightArrowExtendsSelectionRepeatedly]' started.
+Test Case '-[PenumbraTests.TextViewKeyboardSelectionTests testShiftRightArrowExtendsSelectionRepeatedly]' passed (0.024 seconds).
+Test Suite 'TextViewKeyboardSelectionTests' passed at 2026-11-29 18:18:16.714.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.536 (0.537) seconds
+Test Suite 'TimedUndoManagerTests' started at 2026-11-29 18:18:16.714.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testByteCapDropsOldestGroup]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testByteCapDropsOldestGroup]' passed (0.010 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testFourthIsolatedEditDropsTheOldestGroupWhenCappedAtThree]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testFourthIsolatedEditDropsTheOldestGroupWhenCappedAtThree]' passed (0.011 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testLoweringTheGroupCapAfterEditsEvictsOldestGroups]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testLoweringTheGroupCapAfterEditsEvictsOldestGroups]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testRemoveAllActionsClearsTheUndoStack]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testRemoveAllActionsClearsTheUndoStack]' passed (0.007 seconds).
+Test Suite 'TimedUndoManagerTests' passed at 2026-11-29 18:18:16.750.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.036 (0.037) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:18:16.750.
+	 Executed 174 tests, with 0 failures (0 unexpected) in 17.474 (17.490) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:18:16.750.
+	 Executed 174 tests, with 0 failures (0 unexpected) in 17.474 (17.491) seconds

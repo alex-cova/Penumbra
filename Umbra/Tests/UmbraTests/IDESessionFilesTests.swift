@@ -99,8 +99,8 @@ final class IDESessionFilesTests: XCTestCase {
         files.migrateLegacySessionIfNeeded()
 
         // The app moves on; a later launch must not bring the old session back over it.
-        files.saveApp(IDEAppSessionRecord(recentProjects: [URL(fileURLWithPath: "/tmp/new")]))
-        files.saveWindow(IDEWindowSession(sidebarWidth: 400))
+        try files.saveApp(IDEAppSessionRecord(recentProjects: [URL(fileURLWithPath: "/tmp/new")]))
+        try files.saveWindow(IDEWindowSession(sidebarWidth: 400))
         files.migrateLegacySessionIfNeeded()
 
         XCTAssertEqual(files.loadApp()?.recentProjects, [URL(fileURLWithPath: "/tmp/new")])
@@ -185,7 +185,7 @@ final class IDESessionFilesTests: XCTestCase {
             closedSidebarTabs: [.breakpoints]
         )
 
-        files.saveWindow(session)
+        try files.saveWindow(session)
         let loaded = try XCTUnwrap(files.loadWindow())
 
         XCTAssertEqual(loaded.projectRootBookmark, Data([9, 9]))
@@ -199,7 +199,7 @@ final class IDESessionFilesTests: XCTestCase {
     }
 
     func testCorruptWindowFileDoesNotAffectTheAppFile() throws {
-        files.saveApp(IDEAppSessionRecord(recentProjects: [URL(fileURLWithPath: "/tmp/p")]))
+        try files.saveApp(IDEAppSessionRecord(recentProjects: [URL(fileURLWithPath: "/tmp/p")]))
         try Data("{ broken".utf8).write(to: files.windowURL)
 
         XCTAssertNil(files.loadWindow())
@@ -207,7 +207,7 @@ final class IDESessionFilesTests: XCTestCase {
     }
 
     func testCorruptAppFileDoesNotAffectTheWindowFile() throws {
-        files.saveWindow(IDEWindowSession(sidebarWidth: 333))
+        try files.saveWindow(IDEWindowSession(sidebarWidth: 333))
         try Data("{ broken".utf8).write(to: files.appURL)
 
         XCTAssertNil(files.loadApp())
@@ -225,9 +225,9 @@ final class IDESessionFilesTests: XCTestCase {
         IDEWindowSession(windowID: id, sidebarWidth: width)
     }
 
-    func testEveryWindowRoundTripsInOrder() {
+    func testEveryWindowRoundTripsInOrder() throws {
         let ids = [UUID(), UUID(), UUID()]
-        files.saveWindows([window(ids[0], width: 201), window(ids[1], width: 202), window(ids[2], width: 203)])
+        try files.saveWindows([window(ids[0], width: 201), window(ids[1], width: 202), window(ids[2], width: 203)])
 
         let loaded = files.loadWindows()
 
@@ -236,7 +236,7 @@ final class IDESessionFilesTests: XCTestCase {
     }
 
     func testAnOldLastWindowFileBecomesTheOnlyStoredWindow() throws {
-        files.saveWindow(IDEWindowSession(projectRootBookmark: Data([7]), sidebarWidth: 321))
+        try files.saveWindow(IDEWindowSession(projectRootBookmark: Data([7]), sidebarWidth: 321))
 
         let first = files.loadWindows()
 
@@ -249,17 +249,17 @@ final class IDESessionFilesTests: XCTestCase {
         XCTAssertTrue(exists(files.windowURL), "last-window.json is left alone for a downgrade")
     }
 
-    func testWindowsJsonWinsOverTheOldLastWindowFile() {
+    func testWindowsJsonWinsOverTheOldLastWindowFile() throws {
         let id = UUID()
-        files.saveWindow(IDEWindowSession(sidebarWidth: 111))
-        files.saveWindows([window(id, width: 222)])
+        try files.saveWindow(IDEWindowSession(sidebarWidth: 111))
+        try files.saveWindows([window(id, width: 222)])
 
         XCTAssertEqual(files.loadWindows().map(\.sidebarWidth), [222])
     }
 
     func testAnEntryWithoutAnIdGetsOneAndKeepsItsPlace() throws {
         let known = UUID()
-        files.saveWindows([window(known, width: 1), window(nil, width: 2)])
+        try files.saveWindows([window(known, width: 1), window(nil, width: 2)])
 
         let loaded = files.loadWindows()
 
@@ -269,38 +269,38 @@ final class IDESessionFilesTests: XCTestCase {
         XCTAssertEqual(files.loadWindows().map(\.windowID), loaded.map(\.windowID))
     }
 
-    func testUpsertUpdatesAWindowInPlaceAndPutsANewOneFirst() {
+    func testUpsertUpdatesAWindowInPlaceAndPutsANewOneFirst() throws {
         let a = UUID(), b = UUID(), c = UUID()
-        files.saveWindows([window(a, width: 1), window(b, width: 2)])
+        try files.saveWindows([window(a, width: 1), window(b, width: 2)])
 
-        files.upsertWindow(window(b, width: 20))
+        try files.upsertWindow(window(b, width: 20))
         XCTAssertEqual(files.loadWindows().map(\.windowID), [a, b])
         XCTAssertEqual(files.loadWindows().map(\.sidebarWidth), [1, 20])
 
-        files.upsertWindow(window(c, width: 3))
+        try files.upsertWindow(window(c, width: 3))
         XCTAssertEqual(files.loadWindows().map(\.windowID), [c, a, b])
     }
 
-    func testAWindowWithoutAnIdCannotBeStored() {
-        files.upsertWindow(window(nil, width: 5))
+    func testAWindowWithoutAnIdCannotBeStored() throws {
+        try files.upsertWindow(window(nil, width: 5))
 
         XCTAssertFalse(exists(files.windowsURL))
     }
 
-    func testRemovingAWindowDropsOnlyItsEntryAndWritesNothingForAStranger() {
+    func testRemovingAWindowDropsOnlyItsEntryAndWritesNothingForAStranger() throws {
         let a = UUID(), b = UUID()
-        files.saveWindows([window(a, width: 1), window(b, width: 2)])
+        try files.saveWindows([window(a, width: 1), window(b, width: 2)])
 
-        files.removeWindow(id: a)
+        try files.removeWindow(id: a)
         XCTAssertEqual(files.loadWindows().map(\.windowID), [b])
 
         let before = try? Data(contentsOf: files.windowsURL)
-        files.removeWindow(id: UUID())
+        try files.removeWindow(id: UUID())
         XCTAssertEqual(try? Data(contentsOf: files.windowsURL), before)
     }
 
     func testACorruptWindowsFileLoadsAsNoWindowsAndLeavesTheAppFileAlone() throws {
-        files.saveApp(IDEAppSessionRecord(recentProjects: [URL(fileURLWithPath: "/tmp/p")]))
+        try files.saveApp(IDEAppSessionRecord(recentProjects: [URL(fileURLWithPath: "/tmp/p")]))
         try Data("{ broken".utf8).write(to: files.windowsURL)
 
         XCTAssertTrue(files.loadWindows().isEmpty)
@@ -318,8 +318,8 @@ final class IDESessionFilesTests: XCTestCase {
 
     // MARK: - App state
 
-    func testAppStateRestoresRecentsFromDisk() {
-        files.saveApp(IDEAppSessionRecord(
+    func testAppStateRestoresRecentsFromDisk() throws {
+        try files.saveApp(IDEAppSessionRecord(
             recentFiles: [URL(fileURLWithPath: "/tmp/f")],
             recentlyEditedFiles: [URL(fileURLWithPath: "/tmp/e")],
             recentProjects: [URL(fileURLWithPath: "/tmp/p")]

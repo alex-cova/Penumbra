@@ -1,0 +1,5 @@
+2026-11-29 19:07:45.664 comment[7649:1462995] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:07:45.665 comment[7649:1462995] Penumbra Metal: No Metal device or command queue
+before: "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+after: "const open = \"\";\nlet x = 1;\nconst close = \"\";\n"
+undo restores: true

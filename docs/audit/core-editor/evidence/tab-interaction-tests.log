@@ -1,0 +1,37 @@
+Test Suite 'Selected tests' started at 2026-11-29 19:27:07.642.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 19:27:07.643.
+Test Suite 'IDEHostedWindowRetentionTests' started at 2026-11-29 19:27:07.643.
+Test Case '-[UmbraTests.IDEHostedWindowRetentionTests testAClosedHostedWindowFreesItsWorkspace]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEHostedWindowRetentionTests.swift:55: warning: -[UmbraTests.IDEHostedWindowRetentionTests testAClosedHostedWindowFreesItsWorkspace] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEHostedWindowRetentionTests testAClosedHostedWindowFreesItsWorkspace]' passed (9.706 seconds).
+Test Suite 'IDEHostedWindowRetentionTests' passed at 2026-11-29 19:27:17.349.
+	 Executed 1 test, with 0 failures (0 unexpected) in 9.706 (9.706) seconds
+Test Suite 'IDETabDragInteractionTests' started at 2026-11-29 19:27:17.349.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testAPressThatDoesNotMoveIsAClickNotADrag]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testAPressThatDoesNotMoveIsAClickNotADrag] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testAPressThatDoesNotMoveIsAClickNotADrag]' passed (1.263 seconds).
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingATabAlongItsBarOpensTheGapAndTheDropReorders]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testDraggingATabAlongItsBarOpensTheGapAndTheDropReorders] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingATabAlongItsBarOpensTheGapAndTheDropReorders]' passed (1.709 seconds).
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingToAnotherPanesBarInsertsWhereTheGapOpened]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testDraggingToAnotherPanesBarInsertsWhereTheGapOpened] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingToAnotherPanesBarInsertsWhereTheGapOpened]' passed (2.277 seconds).
+Test Case '-[UmbraTests.IDETabDragInteractionTests testEscapeMidDragLeavesEverythingWhereItWas]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testEscapeMidDragLeavesEverythingWhereItWas] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testEscapeMidDragLeavesEverythingWhereItWas]' passed (2.169 seconds).
+Test Suite 'IDETabDragInteractionTests' passed at 2026-11-29 19:27:24.768.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 7.419 (7.419) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 19:27:24.768.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 17.124 (17.125) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 19:27:24.768.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 17.124 (17.126) seconds

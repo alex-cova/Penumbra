@@ -1,0 +1,54 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:46:40.121.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 18:46:40.122.
+Test Suite 'IDEAutosaveControllerTests' started at 2026-11-29 18:46:40.122.
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testAnEditFollowedByQuietSaves]' started.
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testAnEditFollowedByQuietSaves]' passed (0.443 seconds).
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testAnotherEditAfterASaveStartsAnotherWait]' started.
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testAnotherEditAfterASaveStartsAnotherWait]' passed (0.310 seconds).
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testEditsDuringASaveGetTheirOwnPeriod]' started.
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testEditsDuringASaveGetTheirOwnPeriod]' passed (0.302 seconds).
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testItWaitsAnotherPeriodWhileSavingWouldBeUnwelcome]' started.
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testItWaitsAnotherPeriodWhileSavingWouldBeUnwelcome]' passed (0.513 seconds).
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testNothingHappensWhenItIsOff]' started.
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testNothingHappensWhenItIsOff]' passed (0.259 seconds).
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testTypingKeepsPushingTheSaveBack]' started.
+Test Case '-[UmbraTests.IDEAutosaveControllerTests testTypingKeepsPushingTheSaveBack]' passed (0.616 seconds).
+Test Suite 'IDEAutosaveControllerTests' passed at 2026-11-29 18:46:42.567.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 2.443 (2.445) seconds
+Test Suite 'IDEAutosaveWorkspaceTests' started at 2026-11-29 18:46:42.567.
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testAutosaveLeavesAnUntitledBufferAlone]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEAutosaveWorkspaceTests testAutosaveLeavesAnUntitledBufferAlone] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testAutosaveLeavesAnUntitledBufferAlone]' passed (0.466 seconds).
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testAutosaveNeverOverwritesANewerFileAndNeverAsks]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/Library/EditorKit/EditorView.swift:48: warning: -[UmbraTests.IDEAutosaveWorkspaceTests testAutosaveNeverOverwritesANewerFileAndNeverAsks] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testAutosaveNeverOverwritesANewerFileAndNeverAsks]' passed (0.474 seconds).
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testFocusLossDoesNothingWhenTheSettingIsOff]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEAutosaveWorkspaceTests testFocusLossDoesNothingWhenTheSettingIsOff] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testFocusLossDoesNothingWhenTheSettingIsOff]' passed (0.794 seconds).
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testFocusLossSavesEveryUnsavedFile]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEAutosaveWorkspaceTests testFocusLossSavesEveryUnsavedFile] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testFocusLossSavesEveryUnsavedFile]' passed (0.541 seconds).
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testIdleAutosaveWritesTheFileAndKeepsTheBufferOpen]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEAutosaveWorkspaceTests testIdleAutosaveWritesTheFileAndKeepsTheBufferOpen] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testIdleAutosaveWritesTheFileAndKeepsTheBufferOpen]' passed (0.595 seconds).
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testTheIdleSettingsAreClampedAndKeptInTheSnapshot]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEAutosaveWorkspaceTests testTheIdleSettingsAreClampedAndKeptInTheSnapshot] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEAutosaveWorkspaceTests testTheIdleSettingsAreClampedAndKeptInTheSnapshot]' passed (0.158 seconds).
+Test Suite 'IDEAutosaveWorkspaceTests' passed at 2026-11-29 18:46:45.596.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 3.028 (3.029) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 18:46:45.596.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 5.470 (5.474) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:46:45.596.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 5.470 (5.475) seconds

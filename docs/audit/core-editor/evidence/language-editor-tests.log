@@ -1,0 +1,200 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:20:50.361.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:20:50.362.
+Test Suite 'HTMLIndentationTests' started at 2026-11-29 18:20:50.362.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElements]' started.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElements]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelected]' started.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelected]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelectedContainingLineBreak]' started.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelectedContainingLineBreak]' passed (0.000 seconds).
+Test Suite 'HTMLIndentationTests' passed at 2026-11-29 18:20:50.370.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.007 (0.008) seconds
+Test Suite 'IncrementalHighlightConsistencyTests' started at 2026-11-29 18:20:50.370.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockComment]' passed (3.113 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockCommentThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingABlockCommentThenScrollingDown]' passed (3.756 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingAFence]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testClosingAFence]' passed (2.947 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testDeletingAHeadingLine]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testDeletingAHeadingLine]' passed (2.618 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testDeletingASetextUnderline]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testDeletingASetextUnderline]' passed (2.930 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testDeletingHeadingMarkers]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testDeletingHeadingMarkers]' passed (2.870 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEditingAboveABodyWithTemplates]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEditingAboveABodyWithTemplates]' passed (3.053 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEditingAboveTheViewportWhileScrolled]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEditingAboveTheViewportWhileScrolled]' passed (4.019 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEnterInsideABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testEnterInsideABlockComment]' passed (2.705 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testMovingASwiftUIBlockLeavesNoStaleColours]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testMovingASwiftUIBlockLeavesNoStaleColours]' passed (11.754 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockComment]' passed (2.948 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentOnItsOwnLineThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentOnItsOwnLineThenScrollingDown]' passed (3.747 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningABlockCommentThenScrollingDown]' passed (3.741 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningAFenceAtTheTopOfALongDocumentThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningAFenceAtTheTopOfALongDocumentThenScrollingDown]' passed (3.897 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningAFenceRecoloursTheLinesBelow]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningAFenceRecoloursTheLinesBelow]' passed (3.158 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningATemplateLiteral]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testOpeningATemplateLiteral]' passed (2.686 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testRemovingTheLineThatOpensABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testRemovingTheLineThatOpensABlockComment]' passed (2.715 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSelectingAndDeletingHeadingMarkers]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSelectingAndDeletingHeadingMarkers]' passed (2.655 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSemanticTokensPaintTheCharactersTheyName]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSemanticTokensPaintTheCharactersTheyName]' passed (6.836 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testStressSettledMultiCaretHeadings]' started.
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/IncrementalHighlightConsistencyTests.swift:296: -[PenumbraTests.IncrementalHighlightConsistencyTests testStressSettledMultiCaretHeadings] : Test skipped - set PENUMBRA_HIGHLIGHT_STRESS=<iterations> to run
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testStressSettledMultiCaretHeadings]' skipped (0.002 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseClosingABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseClosingABlockComment]' passed (2.736 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseOpeningABlockCommentAtTheStart]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseOpeningABlockCommentAtTheStart]' passed (2.728 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseOpeningAFence]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseOpeningAFence]' passed (3.028 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseTypingHeadingMarkersAtTheStart]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testSyncParseTypingHeadingMarkersAtTheStart]' passed (2.622 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingABlockQuoteMarker]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingABlockQuoteMarker]' passed (2.638 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingAScriptTagInjectsJavaScript]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingAScriptTagInjectsJavaScript]' passed (4.691 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingASetextUnderlineTurnsThePreviousLineIntoAHeading]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingASetextUnderlineTurnsThePreviousLineIntoAHeading]' passed (3.224 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingATemplateInsideABody]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingATemplateInsideABody]' passed (2.670 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingHeadingMarkers]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingHeadingMarkers]' passed (2.765 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingHeadingMarkersAtSeveralCarets]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testTypingHeadingMarkersAtSeveralCarets]' passed (2.748 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testUndoingABlockComment]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testUndoingABlockComment]' passed (3.050 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testUndoingHeadingMarkerDeletion]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testUndoingHeadingMarkerDeletion]' passed (3.158 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testViewportPolicyOpeningABlockCommentThenScrollingDown]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testViewportPolicyOpeningABlockCommentThenScrollingDown]' passed (3.291 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testViewportPolicyTypingHeadingMarkersBelowTheFold]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testViewportPolicyTypingHeadingMarkersBelowTheFold]' passed (3.180 seconds).
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testWrappingAParagraphInBold]' started.
+Test Case '-[PenumbraTests.IncrementalHighlightConsistencyTests testWrappingAParagraphInBold]' passed (3.031 seconds).
+Test Suite 'IncrementalHighlightConsistencyTests' passed at 2026-11-29 18:22:48.082.
+	 Executed 35 tests, with 1 test skipped and 0 failures (0 unexpected) in 117.708 (117.712) seconds
+Test Suite 'JSONIndentationTests' started at 2026-11-29 18:22:48.082.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterNestedObject]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterNestedObject]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterTwoLinesOnSingleLine]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterTwoLinesOnSingleLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAtDocumentStart]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAtDocumentStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakBeforeClosingBracket]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakBeforeClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInNestedObject]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInNestedObject]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInObject]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInObject]' passed (0.000 seconds).
+Test Suite 'JSONIndentationTests' passed at 2026-11-29 18:22:48.083.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'JavaScriptIndentationTests' started at 2026-11-29 18:22:48.083.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakAtDocumentStart]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakAtDocumentStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBetweenBrackets]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBetweenBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBrackets]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakInMiddleOfLine]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakInMiddleOfLine]' passed (0.000 seconds).
+Test Suite 'JavaScriptIndentationTests' passed at 2026-11-29 18:22:48.084.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'LineCommentAndInsertLineTests' started at 2026-11-29 18:22:48.084.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCaretStaysAtTheEquivalentPositionAfterTheEditNotInsideTheIndent]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCaretStaysAtTheEquivalentPositionAfterTheEditNotInsideTheIndent]' passed (0.028 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsAtTheIndentLevel]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsAtTheIndentLevel]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsEveryLineTouchedByAMultiLineSelection]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsEveryLineTouchedByAMultiLineSelection]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveAddsABlankLineAndMovesTheCaretOntoIt]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveAddsABlankLineAndMovesTheCaretOntoIt]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveOnTheFirstLineWorks]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveOnTheFirstLineWorks]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowAddsABlankLineAndMovesTheCaretOntoIt]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowAddsABlankLineAndMovesTheCaretOntoIt]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowMatchesTheCurrentLinesIndentation]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowMatchesTheCurrentLinesIndentation]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowOnTheFinalLineWithNoTrailingNewlineStillWorks]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowOnTheFinalLineWithNoTrailingNewlineStillWorks]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowRunsPerCaretAndIsOneUndoStep]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowRunsPerCaretAndIsOneUndoStep]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsANoOpWithNoCommentPrefixConfigured]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsANoOpWithNoCommentPrefixConfigured]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsOneUndoStep]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsOneUndoStep]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandReturnInsertsLineBelow]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandReturnInsertsLineBelow]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandShiftReturnInsertsLineAbove]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandShiftReturnInsertsLineAbove]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandSlashTogglesComment]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandSlashTogglesComment]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testRunsPerCaretWhenMultipleSelectionsAreActive]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testRunsPerCaretWhenMultipleSelectionsAreActive]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortIsOneUndoStep]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortIsOneUndoStep]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesAscending]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesAscending]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesDescending]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesDescending]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortWithASingleLineSelectionIsANoOp]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortWithASingleLineSelectionIsANoOp]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglesAnUncommentedLineOn]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglesAnUncommentedLineOn]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglingTwiceReturnsToTheOriginalText]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglingTwiceReturnsToTheOriginalText]' passed (0.020 seconds).
+Test Suite 'LineCommentAndInsertLineTests' passed at 2026-11-29 18:22:48.515.
+	 Executed 21 tests, with 0 failures (0 unexpected) in 0.429 (0.431) seconds
+Test Suite 'PythonIndentationTests' started at 2026-11-29 18:22:48.515.
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunction]' started.
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunction]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunctionWithMultipleFunctions]' started.
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunctionWithMultipleFunctions]' passed (0.000 seconds).
+Test Suite 'PythonIndentationTests' passed at 2026-11-29 18:22:48.517.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'SmartCharacterPairTests' started at 2026-11-29 18:22:48.517.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testBackspaceRemovesBothComponents]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testBackspaceRemovesBothComponents]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testGenericAngleOnlyAfterTypeName]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testGenericAngleOnlyAfterTypeName]' passed (0.037 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisBeforeIdentifierIsTypedAlone]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisBeforeIdentifierIsTypedAlone]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisInsertsPair]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisInsertsPair]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testPairWrapsASelectionRegardlessOfContext]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testPairWrapsASelectionRegardlessOfContext]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testQuoteAfterLetterIsTypedAlone]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testQuoteAfterLetterIsTypedAlone]' passed (0.042 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testTypingTheClosingCharacterSkipsOverIt]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testTypingTheClosingCharacterSkipsOverIt]' passed (0.022 seconds).
+Test Suite 'SmartCharacterPairTests' passed at 2026-11-29 18:22:48.698.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.181 (0.181) seconds
+Test Suite 'SyntaxHighlightApplyTests' started at 2026-11-29 18:22:48.698.
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testAdjacentSameStyleTokensMerge]' started.
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testAdjacentSameStyleTokensMerge]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testNestedTokenInheritsEnclosingFont]' started.
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testNestedTokenInheritsEnclosingFont]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testParagraphStylesAreInternedByTabWidth]' started.
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testParagraphStylesAreInternedByTabWidth]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testTraitOnlyTokensAreKept]' started.
+Test Case '-[PenumbraTests.SyntaxHighlightApplyTests testTraitOnlyTokensAreKept]' passed (0.000 seconds).
+Test Suite 'SyntaxHighlightApplyTests' passed at 2026-11-29 18:22:48.699.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:22:48.699.
+	 Executed 82 tests, with 1 test skipped and 0 failures (0 unexpected) in 118.329 (118.337) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:22:48.699.
+	 Executed 82 tests, with 1 test skipped and 0 failures (0 unexpected) in 118.329 (118.338) seconds
+Unrecognized highlight name: 'spell'. Add the highlight name to HighlightName.swift if you want to add support for syntax highlighting it. This message will only be shown once per highlight name.
+swift block move: scroll 0.0
+swift block move: scroll 0.15
+swift block move: scroll 0.3
+swift block move: scroll 0.6

@@ -1,0 +1,5 @@
+2026-11-29 19:20:05.812 regex-file[8035:1469327] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:20:05.813 regex-file[8035:1469327] Penumbra Metal: No Metal device or command queue
+file-backed: true
+foundation matches: 1
+editor-source matches: 0, error: nil

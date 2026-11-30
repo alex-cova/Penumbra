@@ -124,6 +124,9 @@ final class IDEWindowRegistry {
     /// windows that close after it leave the stored list alone (`isTerminating`).
     func noteTermination() {
         isTerminating = true
+        // A confirmed quit has saved every buffer or been told the rest would be lost, so the
+        // recovery copies go. Only a quit that never got here (a crash, a kill) leaves them.
+        for workspace in workspaces { workspace.recoveryJournal.discardAllNow() }
         guard IDEWorkspace.isSessionPersistenceEnabled else { return }
         IDEWindowSessionStore.replaceAll(Self.sessionsForTermination(of: workspaces))
     }

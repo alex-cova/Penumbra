@@ -1,0 +1,9 @@
+2026-11-29 19:25:07.685 find-panel[10836:1477639] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:25:07.685 find-panel[10836:1477639] Penumbra Metal: No Metal device or command queue
+2026-11-29 19:25:08.069 find-panel[10836:1477642] Connection Invalid error for service com.apple.hiservices-xpcservice.
+2026-11-29 19:25:08.069 find-panel[10836:1477639] Error received in message reply handler: Connection invalid
+2026-11-29 19:25:08.079 find-panel[10836:1477639] +[NSXPCSharedListener endpointForReply:withListenerName:replyErrorCode:]: an error occurred while attempting to obtain endpoint for listener 'ClientCallsAuxiliary': Connection invalid
+2026-11-29 19:25:08.080 find-panel[10836:1477642] +[NSXPCSharedListener endpointForReply:withListenerName:replyErrorCode:]: an error occurred while attempting to obtain endpoint for listener 'com.apple.view-bridge': Connection invalid
+file-backed: true
+short regex label: 1/1
+long regex label: 0/0

@@ -24,6 +24,17 @@ public protocol SemanticTokenProviding: Sendable {
     /// The highlights of `source` in position order, or nil when cancelled or the source cannot be
     /// analysed. Runs off the main actor; the host drops the result if the text moved on.
     func semanticHighlights(forSource source: String) async -> [SemanticHighlight]?
+
+    /// The same for the open document at `documentURL` (nil for an untitled buffer). A provider
+    /// that asks a server about the document must use this: a language server only answers for
+    /// a document it was told about (`didOpen`), under that URI. The default ignores the URL.
+    func semanticHighlights(forSource source: String, documentURL: URL?) async -> [SemanticHighlight]?
+}
+
+extension SemanticTokenProviding {
+    public func semanticHighlights(forSource source: String, documentURL: URL?) async -> [SemanticHighlight]? {
+        await semanticHighlights(forSource: source)
+    }
 }
 
 // MARK: - Gutter line markers

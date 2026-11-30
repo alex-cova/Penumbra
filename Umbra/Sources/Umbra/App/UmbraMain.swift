@@ -14,6 +14,11 @@ enum UmbraMain {
             exit(status)
         }
         #if DEBUG
+        if IDERecoveryHarness.stepPath != nil {
+            MainActor.assumeIsolated {
+                IDERecoveryHarness.installIfRequested()
+            }
+        }
         if CommandLine.arguments.contains("--acp-ui-test") {
             MainActor.assumeIsolated {
                 IDEACPUITestBootstrap.installIfRequested()

@@ -307,6 +307,8 @@ extension IDEWorkspace {
     /// keystroke.
     func updateUnsavedMarkers() {
         let dirty = workbench.allDocuments().filter(\.isDirty)
+        // A buffer saved, reverted or closed: its recovery copy goes at the next pass.
+        recoveryJournal.noteEdit()
         let paths = Set(dirty.compactMap { $0.url?.standardizedFileURL.path })
         if paths != unsavedPaths { unsavedPaths = paths }
         let edited = !dirty.isEmpty && preferences.markModifiedTabs

@@ -1,0 +1,75 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 3 / 297]
+[Using on-disk description]
+[1 / 114] _SwiftSyntaxCShims
+[1 / 395] NIOCore
+[1 / 369] Penumbra_TreeSitterGoQueries
+[1 / 127] MLX
+[4 / 18] PenumbraLanguages
+[4 / 16] Umbra
+[24 / 48]
+/Users/alex/Developer/Penumbra/Umbra/Sources/Umbra/Recovery/IDERecoveryHarness.swift:248:21: [1;33mwarning: [1;39m'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h)[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m246 |[0;0m         // Through the attribute interface every element answers, AppKit's and SwiftUI's alike.
+[0;36m247 |[0;0m         func attribute(_ element: NSObject, _ name: NSAccessibility.Attribute) -> Any? {
+[0;36m248 |[0;0m             element.accessibilityAttributeValue(name)
+    [0;36m|[0;0m                     `- [1;33mwarning: [1;39m'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h)[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m249 |[0;0m         }
+[0;36m250 |[0;0m         func walk(_ element: Any, path: [String]) -> [String: Any]? {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[36 / 48] Umbra
+/Users/alex/Developer/Penumbra/Umbra/Sources/Umbra/Recovery/IDERecoveryHarness.swift:248:21: [1;33mwarning: [1;39m'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h)[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m246 |[0;0m         // Through the attribute interface every element answers, AppKit's and SwiftUI's alike.
+[0;36m247 |[0;0m         func attribute(_ element: NSObject, _ name: NSAccessibility.Attribute) -> Any? {
+[0;36m248 |[0;0m             element.accessibilityAttributeValue(name)
+    [0;36m|[0;0m                     `- [1;33mwarning: [1;39m'accessibilityAttributeValue' was deprecated in macOS 10.10: Use the NSAccessibility protocol methods instead (see NSAccessibilityProtocols.h)[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration\DeprecatedDeclaration]8;;\]
+[0;36m249 |[0;0m         }
+[0;36m250 |[0;0m         func walk(_ element: Any, path: [String]) -> [String: Any]? {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[36 / 48] Umbra-product
+[36 / 48] Umbra
+[37 / 48] Umbra-product
+[40 / 52] Umbra
+[45 / 56] Umbra-product
+[45 / 56] Umbra
+[46 / 56] Umbra-product
+[47 / 56] Umbra-product
+[49 / 55] UmbraTests-product
+[51 / 57] UmbraTests-product
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDELocalModelsTests.swift:9:54: [1;33mwarning: [1;39m'StubHubProtocol' inherits an unavailable 'Sendable' conformance; conforming here risks data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unavailable-sendable-conformance\UnavailableSendableConformance]8;;\]
+  [0;36m7 |[0;0m 
+  [0;36m8 |[0;0m /// Answers the Hugging Face API and file downloads from memory.
+  [0;36m9 |[0;0m final class StubHubProtocol: URLProtocol, @unchecked Sendable {
+    [0;36m|[0;0m             |                                        `- [1;33mwarning: [1;39m'StubHubProtocol' inherits an unavailable 'Sendable' conformance; conforming here risks data races[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unavailable-sendable-conformance\UnavailableSendableConformance]8;;\]
+    [0;36m|[0;0m             `- [1;39mnote: [1;39m'StubHubProtocol' inherits unavailable conformance to protocol 'Sendable' from superclass here[0;0m
+ [0;36m10 |[0;0m     nonisolated(unsafe) static var routes: [String: (status: Int, data: Data)] = [:]
+ [0;36m11 |[0;0m     private static let lock = NSLock()
+
+[#UnavailableSendableConformance]: <https://docs.swift.org/compiler/documentation/diagnostics/unavailable-sendable-conformance>
+[55 / 58] UmbraTests-product
+[56 / 61] UmbraTests-product
+[57 / 61] UmbraTests-product
+[58 / 61] UmbraTests-product
+warning: missing creator for mutated node: ('/Users/alex/Developer/Penumbra/Umbra/.build/out/Products/Debug/mlx-swift_Cmlx.bundle/Contents/MacOS')
+Build complete! (48.21 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:59:48.883.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 20:59:48.884.
+Test Suite 'IDEFindInFilesUnsavedTests' started at 2026-11-29 20:59:48.884.
+Test Case '-[UmbraTests.IDEFindInFilesUnsavedTests testFindInFilesListsAMatchOnlyInTheUnsavedBufferAndDropsOneRemovedFromIt]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDEFindInFilesUnsavedTests testFindInFilesListsAMatchOnlyInTheUnsavedBufferAndDropsOneRemovedFromIt] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEFindInFilesUnsavedTests testFindInFilesListsAMatchOnlyInTheUnsavedBufferAndDropsOneRemovedFromIt]' passed (5.700 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesUnsavedTests testReplaceInFilesChangesTheUnsavedOnlyMatchInItsEditorAndLeavesTheDiskAlone]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDEFindInFilesUnsavedTests testReplaceInFilesChangesTheUnsavedOnlyMatchInItsEditorAndLeavesTheDiskAlone] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEFindInFilesUnsavedTests testReplaceInFilesChangesTheUnsavedOnlyMatchInItsEditorAndLeavesTheDiskAlone]' passed (1.807 seconds).
+Test Suite 'IDEFindInFilesUnsavedTests' passed at 2026-11-29 20:59:56.391.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 7.506 (7.507) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 20:59:56.391.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 7.506 (7.507) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 20:59:56.391.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 7.506 (7.508) seconds

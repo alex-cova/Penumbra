@@ -496,6 +496,7 @@ public actor LanguageServerClient: LSPClient {
         guard await allows(.semanticTokens) else {
             return EditorIntelligence.LSPSemanticTokens(resultId: nil, data: [])
         }
+        let document = openedDocument(matching: document)
         await ensureSynced(document)
         let params = SemanticTokensParams(textDocument: textDocument(for: document))
         guard let tokens = try await server.semanticTokensFull(params) else {
@@ -663,6 +664,21 @@ public actor LanguageServerClient: LSPClient {
         guard force || document.contentSnapshot.utf16Length != state.utf16Length else { return false }
         await notifyFullChange(document, version: state.version + 1, alignsEvents: alignsEvents)
         return true
+    }
+
+    /// A request built from a text and a file URL alone (semantic tokens) carries a fresh document
+    /// id. When this client opened a document under the same URI, the request is about that one:
+    /// it takes its id, so the text is resent first when the server's copy is behind and the
+    /// answer's positions are those of `document`'s text.
+    func openedDocument(matching document: Document) -> Document {
+        guard sent[document.id] == nil, document.url != nil else { return document }
+        let uri = documentURI(document)
+        guard let openID = uris.first(where: { $0.value == uri && sent[$0.key] != nil })?.key else { return document }
+        return Document(
+            id: openID, url: document.url, displayName: document.displayName,
+            contentSnapshot: document.contentSnapshot, selection: document.selection, cursor: document.cursor,
+            viewport: document.viewport, languageIdentifier: document.languageIdentifier
+        )
     }
 
     /// Called before a request about `document`, so the server answers about the text on screen.

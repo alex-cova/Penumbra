@@ -1,0 +1,40 @@
+Test Suite 'Selected tests' started at 2026-11-29 19:23:14.375.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 19:23:14.375.
+Test Suite 'SwiftIntelligenceTests' started at 2026-11-29 19:23:14.376.
+Test Case '-[UmbraTests.SwiftIntelligenceTests testStructureBreadcrumbsAndTokens]' started.
+Test Case '-[UmbraTests.SwiftIntelligenceTests testStructureBreadcrumbsAndTokens]' passed (0.013 seconds).
+Test Suite 'SwiftIntelligenceTests' passed at 2026-11-29 19:23:14.388.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.013 (0.013) seconds
+Test Suite 'TypeScriptIntelligenceTests' started at 2026-11-29 19:23:14.388.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testAutoImportInsertsARelativeImport]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testAutoImportInsertsARelativeImport]' passed (0.008 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testCompletionOffersLocalsImportsAndAnnotatedMembersAndNothingForJava]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testCompletionOffersLocalsImportsAndAnnotatedMembersAndNothingForJava]' passed (0.002 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testDeepNestingStillIndexesTheLeaf]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testDeepNestingStillIndexesTheLeaf]' passed (0.018 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testDefinitionOfAnImportedName]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testDefinitionOfAnImportedName]' passed (0.002 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testParserSeesAnInterfaceAndTheJavaParserStaysJava]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testParserSeesAnInterfaceAndTheJavaParserStaysJava]' passed (0.001 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testProvidersReturnNothingForAJavaDocument]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testProvidersReturnNothingForAJavaDocument]' passed (0.000 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testRelativeImportResolvesAndNodeModulesIsAbsentAndTheOpenBufferWins]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testRelativeImportResolvesAndNodeModulesIsAbsentAndTheOpenBufferWins]' passed (0.003 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testRenameReplacesBothUsesOfALocal]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testRenameReplacesBothUsesOfALocal]' passed (0.001 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testStructureListsTheMethodAndTheClassNameIsATypeToken]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testStructureListsTheMethodAndTheClassNameIsATypeToken]' passed (0.002 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testSyntaxErrorOnABrokenFunctionAndNoneOnAConst]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testSyntaxErrorOnABrokenFunctionAndNoneOnAConst]' passed (0.000 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testTSXAndJSXFilesHighlightWithTheTSXGrammar]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testTSXAndJSXFilesHighlightWithTheTSXGrammar]' passed (0.126 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testTSXGrammarReadsJSX]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testTSXGrammarReadsJSX]' passed (0.001 seconds).
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testUsagesOfAnExportIncludeTheImportAndSkipAShadowingLocal]' started.
+Test Case '-[UmbraTests.TypeScriptIntelligenceTests testUsagesOfAnExportIncludeTheImportAndSkipAShadowingLocal]' passed (0.002 seconds).
+Test Suite 'TypeScriptIntelligenceTests' passed at 2026-11-29 19:23:14.556.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.166 (0.167) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 19:23:14.556.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.179 (0.180) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 19:23:14.556.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.179 (0.181) seconds

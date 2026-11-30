@@ -1,0 +1,47 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:41:38.461.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:41:38.462.
+Test Suite 'JavaSemanticTokenProviderTests' started at 2026-11-29 18:41:38.462.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testALargeFileIsClassifiedQuickly]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testALargeFileIsClassifiedQuickly]' passed (0.496 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testAParameterShadowsAFieldAndALocalShadowsBoth]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testAParameterShadowsAFieldAndALocalShadowsBoth]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testCancellationAbandonsThePass]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testCancellationAbandonsThePass]' passed (0.581 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testEnumConstantsAndRecordComponents]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testEnumConstantsAndRecordComponents]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testExternalTypesUseTheIndexToTellInterfacesFromClasses]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testExternalTypesUseTheIndexToTellInterfacesFromClasses]' passed (0.010 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testFieldsStaticnessAndConstants]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testFieldsStaticnessAndConstants]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testHighlightNamesPeelToBaseNames]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testHighlightNamesPeelToBaseNames]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testMethodDeclarationsCallsAndConstructors]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testMethodDeclarationsCallsAndConstructors]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testParametersLocalsAndTypeParameters]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testParametersLocalsAndTypeParameters]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testRangesAreUTF16EvenAfterNonASCIIText]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testRangesAreUTF16EvenAfterNonASCIIText]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testSyntaxErrorsDoNotCrashAndStillClassifyWhatIsThere]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testSyntaxErrorsDoNotCrashAndStillClassifyWhatIsThere]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testTokensAreOrderedAndInBounds]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testTokensAreOrderedAndInBounds]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testTypesAreClassifiedByKind]' started.
+Test Case '-[PenumbraTests.JavaSemanticTokenProviderTests testTypesAreClassifiedByKind]' passed (0.001 seconds).
+Test Suite 'JavaSemanticTokenProviderTests' passed at 2026-11-29 18:41:39.562.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.099 (1.100) seconds
+Test Suite 'SwiftSemanticTokenProviderTests' started at 2026-11-29 18:41:39.562.
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testLowercaseCallsStayFunctionCalls]' started.
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testLowercaseCallsStayFunctionCalls]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testMemberCallsStayFunctionCalls]' started.
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testMemberCallsStayFunctionCalls]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testTokensCoverWholeIdentifiersInTheAgentSettingsFixture]' started.
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testTokensCoverWholeIdentifiersInTheAgentSettingsFixture]' passed (0.049 seconds).
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testUppercaseViewCallsAreLeftToTheGrammar]' started.
+Test Case '-[PenumbraTests.SwiftSemanticTokenProviderTests testUppercaseViewCallsAreLeftToTheGrammar]' passed (0.000 seconds).
+Test Suite 'SwiftSemanticTokenProviderTests' passed at 2026-11-29 18:41:39.621.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.059 (0.059) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:41:39.621.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 1.158 (1.159) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:41:39.621.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 1.158 (1.160) seconds
+SEMANTIC lines=8005 tokens=26002 seconds=0.4872950315475464

@@ -1,0 +1,5 @@
+2026-11-29 19:11:40.899 bracket[7773:1464981] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:11:40.899 bracket[7773:1464981] Penumbra Metal: No Metal device or command queue
+handled: true
+caret after navigation: 19
+string brace: 18, structural brace: 22

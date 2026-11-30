@@ -1,0 +1,234 @@
+Test Suite 'Selected tests' started at 2026-11-29 19:20:35.059.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 19:20:35.060.
+Test Suite 'BlockSelectionTests' started at 2026-11-29 19:20:35.060.
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionClampsRowShorterThanBlockButLongerThanLeftEdge]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionClampsRowShorterThanBlockButLongerThanLeftEdge]' passed (0.134 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionOverEvenWidthLines]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionOverEvenWidthLines]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionOverRaggedLinesClampsShortRowsAndCollapsesEmptyRowToACaret]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionOverRaggedLinesClampsShortRowsAndCollapsesEmptyRowToACaret]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionSpanningOffScreenRowsTypesetsThemOnDemand]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionSpanningOffScreenRowsTypesetsThemOnDemand]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionStartingMidLine]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testBlockSelectionStartingMidLine]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testCommandRightCollapsesAColumnDragWithWidthToLineEnds]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testCommandRightCollapsesAColumnDragWithWidthToLineEnds]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testCommandRightThenSpaceAfterAColumnDragAppendsToEveryLine]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testCommandRightThenSpaceAfterAColumnDragAppendsToEveryLine]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testControlShiftDownArrowGrowsBlockSelectionByOneRow]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testControlShiftDownArrowGrowsBlockSelectionByOneRow]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testControlShiftRightArrowGrowsBlockSelectionByOneColumn]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testControlShiftRightArrowGrowsBlockSelectionByOneColumn]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testEscapeEndsBlockSelectionAndCollapsesToPrimaryCaret]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testEscapeEndsBlockSelectionAndCollapsesToPrimaryCaret]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testNonBlockSelectionMutationEndsBlockSelection]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testNonBlockSelectionMutationEndsBlockSelection]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.BlockSelectionTests testTypingIntoActiveBlockReplacesEveryRow]' started.
+Test Case '-[PenumbraTests.BlockSelectionTests testTypingIntoActiveBlockReplacesEveryRow]' passed (0.017 seconds).
+Test Suite 'BlockSelectionTests' passed at 2026-11-29 19:20:35.394.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.333 (0.334) seconds
+Test Suite 'BreadcrumbContainerRangeTests' started at 2026-11-29 19:20:35.394.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbFallsBackWhenNoContainerRanges]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbFallsBackWhenNoContainerRanges]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbNestsTypeThenMethodViaContainerRange]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testBreadcrumbNestsTypeThenMethodViaContainerRange]' passed (0.083 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testCaretAtTheOriginDoesNotListIndexedWords]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testCaretAtTheOriginDoesNotListIndexedWords]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testDeclarationSymbolsCarryContainerRange]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testDeclarationSymbolsCarryContainerRange]' passed (0.013 seconds).
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testOverlappingRangesCollapseToTheInnermostChain]' started.
+Test Case '-[PenumbraTests.BreadcrumbContainerRangeTests testOverlappingRangesCollapseToTheInnermostChain]' passed (0.000 seconds).
+Test Suite 'BreadcrumbContainerRangeTests' passed at 2026-11-29 19:20:35.494.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.099 (0.100) seconds
+Test Suite 'ColumnSelectionModeTests' started at 2026-11-29 19:20:35.494.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testArrowKeysGrowTheRectangleInStickyMode]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testArrowKeysGrowTheRectangleInStickyMode]' passed (0.038 seconds).
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testEscapeExitsMode]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testEscapeExitsMode]' passed (0.031 seconds).
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testRectangleSurvivesOrdinarySelectionAssignment]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testRectangleSurvivesOrdinarySelectionAssignment]' passed (0.025 seconds).
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testToggleTurnsModeOnAndOff]' started.
+Test Case '-[PenumbraTests.ColumnSelectionModeTests testToggleTurnsModeOnAndOff]' passed (0.020 seconds).
+Test Suite 'ColumnSelectionModeTests' passed at 2026-11-29 19:20:35.608.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.114 (0.114) seconds
+Test Suite 'MarkdownStickyLinesTests' started at 2026-11-29 19:20:35.608.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testFourthLevelHeadingsAreNotPinned]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testFourthLevelHeadingsAreNotPinned]' passed (0.030 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHashesInsideACodeFenceAreNotHeadings]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHashesInsideACodeFenceAreNotHeadings]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingLevelsNestOutermostFirst]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingLevelsNestOutermostFirst]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingsArePinnedInAScrolledTextView]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testHeadingsArePinnedInAScrolledTextView]' passed (0.304 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testMarkdownIsRegisteredWithItsSectionRule]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testMarkdownIsRegisteredWithItsSectionRule]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testPinnedHeadingTextIsNotLargerThanTheEditorFont]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testPinnedHeadingTextIsNotLargerThanTheEditorFont]' passed (0.257 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testRowOnTheHeadingItselfIsNotBelowIt]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testRowOnTheHeadingItselfIsNotBelowIt]' passed (0.026 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testScrollbarPreviewHeadingTextIsNotLargerThanTheEditorFont]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testScrollbarPreviewHeadingTextIsNotLargerThanTheEditorFont]' passed (0.267 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSectionEndsAtTheNextHeadingOfTheSameOrAHigherLevel]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSectionEndsAtTheNextHeadingOfTheSameOrAHigherLevel]' passed (0.027 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingDoesNotPinUnderAnAtxSection]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingDoesNotPinUnderAnAtxSection]' passed (0.028 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingsAreNotPinned]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSetextHeadingsAreNotPinned]' passed (0.051 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSiblingSectionReplacesThePreviousOne]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testSiblingSectionReplacesThePreviousOne]' passed (0.047 seconds).
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testTextBeforeTheFirstHeadingHasNoScopes]' started.
+Test Case '-[PenumbraTests.MarkdownStickyLinesTests testTextBeforeTheFirstHeadingHasNoScopes]' passed (0.023 seconds).
+Test Suite 'MarkdownStickyLinesTests' passed at 2026-11-29 19:20:36.719.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 1.110 (1.111) seconds
+Test Suite 'MinimapGeometryTests' started at 2026-11-29 19:20:36.719.
+Test Case '-[PenumbraTests.MinimapGeometryTests testClickRoundTripsToTheSameContentOffset]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testClickRoundTripsToTheSameContentOffset]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testContentOffsetNeverExceedsScrollableMinimapRange]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testContentOffsetNeverExceedsScrollableMinimapRange]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testDegenerateInputsDoNotProduceNaNOrCrash]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testDegenerateInputsDoNotProduceNaNOrCrash]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testDragIsMonotonicAndFullTravelCoversEntireScrollRange]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testDragIsMonotonicAndFullTravelCoversEntireScrollRange]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorFlushAtBothEndsForLargeDocument]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorFlushAtBothEndsForLargeDocument]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorFlushWithLargeTextContainerInset]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorFlushWithLargeTextContainerInset]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorNeverExtendsPastTheDrawnContent]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorNeverExtendsPastTheDrawnContent]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorStaysInsideBoundsAcrossFullScrollRange]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testIndicatorStaysInsideBoundsAcrossFullScrollRange]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testShortDocumentPinsIndicatorToTopWithNoContentOffset]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testShortDocumentPinsIndicatorToTopWithNoContentOffset]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapGeometryTests testShortScrollableDocumentDoesNotSlideItsContent]' started.
+Test Case '-[PenumbraTests.MinimapGeometryTests testShortScrollableDocumentDoesNotSlideItsContent]' passed (0.000 seconds).
+Test Suite 'MinimapGeometryTests' passed at 2026-11-29 19:20:36.721.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'MinimapRowBuilderTests' started at 2026-11-29 19:20:36.721.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testAdjacentRunsWithTheSameColorMerge]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testAdjacentRunsWithTheSameColorMerge]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testDifferentColorsDoNotMerge]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testDifferentColorsDoNotMerge]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testFlatRowColorsEveryNonWhitespaceColumnWithTheBaseColor]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testFlatRowColorsEveryNonWhitespaceColumnWithTheBaseColor]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testLeadingSpacesShiftTheStartColumn]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testLeadingSpacesShiftTheStartColumn]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testLeadingTabStartsBarAtTheTabStop]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testLeadingTabStartsBarAtTheTabStop]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testSurrogatePairCountsAsOneColumn]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testSurrogatePairCountsAsOneColumn]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testTrailingColumnsFadeInDescendingSteps]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testTrailingColumnsFadeInDescendingSteps]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testTruncatesAtMaxColumnsAndClipsRatherThanDropsAStraddlingCapture]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testTruncatesAtMaxColumnsAndClipsRatherThanDropsAStraddlingCapture]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testWhitespaceBreaksARunEvenAtTheSameColor]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testWhitespaceBreaksARunEvenAtTheSameColor]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testWhitespaceOnlyLineProducesNoSegments]' started.
+Test Case '-[PenumbraTests.MinimapRowBuilderTests testWhitespaceOnlyLineProducesNoSegments]' passed (0.000 seconds).
+Test Suite 'MinimapRowBuilderTests' passed at 2026-11-29 19:20:36.723.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'MinimapRowCacheTests' started at 2026-11-29 19:20:36.723.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testColumnBudgetChangeClearsEverything]' started.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testColumnBudgetChangeClearsEverything]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowCacheTests testDocumentEpochBumpClearsEverything]' started.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testDocumentEpochBumpClearsEverything]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowCacheTests testEndFrameEvictsRowsNotVisitedThisFrame]' started.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testEndFrameEvictsRowsNotVisitedThisFrame]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowCacheTests testInvalidateProvisionalRowsDropsOnlyProvisionalOnes]' started.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testInvalidateProvisionalRowsDropsOnlyProvisionalOnes]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowCacheTests testRemoveDropsOnlyTheGivenLines]' started.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testRemoveDropsOnlyTheGivenLines]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowCacheTests testStoresAndReturnsRows]' started.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testStoresAndReturnsRows]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.MinimapRowCacheTests testThemeGenerationBumpClearsEverything]' started.
+Test Case '-[PenumbraTests.MinimapRowCacheTests testThemeGenerationBumpClearsEverything]' passed (0.000 seconds).
+Test Suite 'MinimapRowCacheTests' passed at 2026-11-29 19:20:36.724.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'MinimapViewTests' started at 2026-11-29 19:20:36.724.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapCollapsesImmediatelyWithoutWaitingForLayout]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapCollapsesImmediatelyWithoutWaitingForLayout]' passed (0.276 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapDoesNotLeaveTrailingChrome]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapDoesNotLeaveTrailingChrome]' passed (0.488 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapStaysCollapsedAfterThemeAndAppearanceChanges]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDisabledMinimapStaysCollapsedAfterThemeAndAppearanceChanges]' passed (0.309 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testDrawIsBoundedByViewportNotDocumentLength]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testDrawIsBoundedByViewportNotDocumentLength]' passed (0.308 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyAndSingleLineDocumentsDoNotCrash]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyAndSingleLineDocumentsDoNotCrash]' passed (0.522 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyDocumentHidesMinimapUntilTextArrives]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testEmptyDocumentHidesMinimapUntilTextArrives]' passed (0.260 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testLayoutSubviewsRepairsStaleMinimapFrameWhenDisabled]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testLayoutSubviewsRepairsStaleMinimapFrameWhenDisabled]' passed (0.249 seconds).
+Test Case '-[PenumbraTests.MinimapViewTests testMinimapPaintsMoreColorsWithSyntaxHighlightingThanWithout]' started.
+Test Case '-[PenumbraTests.MinimapViewTests testMinimapPaintsMoreColorsWithSyntaxHighlightingThanWithout]' passed (0.564 seconds).
+Test Suite 'MinimapViewTests' passed at 2026-11-29 19:20:39.704.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 2.977 (2.980) seconds
+Test Suite 'OverlayScrollerTests' started at 2026-11-29 19:20:39.704.
+Test Case '-[PenumbraTests.OverlayScrollerTests testBothScrollersLeaveTheCornerClear]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testBothScrollersLeaveTheCornerClear]' passed (0.242 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testClickingBelowTheKnobPagesTowardTheClick]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testClickingBelowTheKnobPagesTowardTheClick]' passed (0.280 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheHorizontalKnobScrollsHorizontally]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheHorizontalKnobScrollsHorizontally]' passed (0.239 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheKnobScrollsTheDocument]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testDraggingTheKnobScrollsTheDocument]' passed (0.291 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerAppearsForAnOverflowingUnwrappedLine]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerAppearsForAnOverflowingUnwrappedLine]' passed (0.237 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsHiddenWhenLinesWrap]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsHiddenWhenLinesWrap]' passed (0.254 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsIndependentOfTheMinimap]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testHorizontalScrollerIsIndependentOfTheMinimap]' passed (0.238 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleKeepsTheScrollerVisibleAndReservesItsStrip]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleKeepsTheScrollerVisibleAndReservesItsStrip]' passed (0.513 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleReservesNothingWhileTheMinimapIsShown]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testLegacyStyleReservesNothingWhileTheMinimapIsShown]' passed (0.274 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollersCanBeTurnedOff]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollersCanBeTurnedOff]' passed (0.275 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollingRevealsTheScrollerAndAnIdleScrollerDoesNotSwallowClicks]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testScrollingRevealsTheScrollerAndAnIdleScrollerDoesNotSwallowClicks]' passed (0.278 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testTurningTheMinimapOffBringsTheVerticalScrollerBack]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testTurningTheMinimapOffBringsTheVerticalScrollerBack]' passed (0.267 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerAppearsWhenMinimapIsOffAndDocumentOverflows]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerAppearsWhenMinimapIsOffAndDocumentOverflows]' passed (0.266 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhenTheDocumentFits]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhenTheDocumentFits]' passed (0.283 seconds).
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhileTheMinimapIsShown]' started.
+Test Case '-[PenumbraTests.OverlayScrollerTests testVerticalScrollerIsHiddenWhileTheMinimapIsShown]' passed (0.258 seconds).
+Test Suite 'OverlayScrollerTests' passed at 2026-11-29 19:20:43.903.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 4.195 (4.198) seconds
+Test Suite 'StickyLinesTests' started at 2026-11-29 19:20:43.903.
+Test Case '-[PenumbraTests.StickyLinesTests testClassAndMethodArePinnedInsideAMethodBody]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testClassAndMethodArePinnedInsideAMethodBody]' passed (0.359 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testClickJumpsToTheHeaderBelowItsAncestors]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testClickJumpsToTheHeaderBelowItsAncestors]' passed (0.302 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testEditingAHeaderRefreshesThePinnedText]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testEditingAHeaderRefreshesThePinnedText]' passed (0.538 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testElseIfDoesNotRepeatTheOuterIf]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testElseIfDoesNotRepeatTheOuterIf]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testFirstRowAndOneLineBlocksHaveNoScopes]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testFirstRowAndOneLineBlocksHaveNoScopes]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testLanguageWithoutStickyTypesPinsOnlyDeclarations]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testLanguageWithoutStickyTypesPinsOnlyDeclarations]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testLastLineIsPushedUpAsItsBlockEnds]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testLastLineIsPushedUpAsItsBlockEnds]' passed (0.307 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testMaximumCountKeepsTheInnermostBlocks]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testMaximumCountKeepsTheInnermostBlocks]' passed (0.304 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testNoLineNumbersMeansNoPinnedNumberColumn]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testNoLineNumbersMeansNoPinnedNumberColumn]' passed (0.305 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testNothingIsPinnedAtTheTop]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testNothingIsPinnedAtTheTop]' passed (0.300 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testPinnedLineNumbersUseTheGuttersLineNumberColumn]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testPinnedLineNumbersUseTheGuttersLineNumberColumn]' passed (1.060 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testRowOnTheHeaderItselfIsNotAboveItself]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testRowOnTheHeaderItselfIsNotAboveItself]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testScopesAroundANestedStatementAreOutermostFirst]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testScopesAroundANestedStatementAreOutermostFirst]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testScrollingAFullDocumentCreatesNoLineHandlesForStickyLines]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testScrollingAFullDocumentCreatesNoLineHandlesForStickyLines]' passed (3.947 seconds).
+Test Case '-[PenumbraTests.StickyLinesTests testTurningThemOffHidesThePanel]' started.
+Test Case '-[PenumbraTests.StickyLinesTests testTurningThemOffHidesThePanel]' passed (0.301 seconds).
+Test Suite 'StickyLinesTests' passed at 2026-11-29 19:20:51.631.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 7.726 (7.728) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 19:20:51.631.
+	 Executed 99 tests, with 0 failures (0 unexpected) in 16.557 (16.571) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 19:20:51.631.
+	 Executed 99 tests, with 0 failures (0 unexpected) in 16.557 (16.572) seconds

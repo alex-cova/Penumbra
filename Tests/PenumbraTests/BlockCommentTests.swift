@@ -186,3 +186,123 @@ final class BlockCommentTextViewTests: XCTestCase {
         XCTAssertEqual(textView.text, "// let x = 1")
     }
 }
+
+/// Delimiters inside string literals are not comment delimiters (audit:
+/// `docs/audit/core-editor/evidence/block-comment-string-fixture.swift`, which removed the contents of
+/// both strings). Checked through the syntax tree and through the line scan used without one.
+final class BlockCommentStringLiteralTests: XCTestCase {
+    private func makeTextView(_ text: String) -> TextView {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        textView.isEditable = true
+        textView.isSelectable = true
+        window.contentView = textView
+        window.makeKeyAndOrderFront(nil)
+        let language = TreeSitterLanguage(tree_sitter_javascript(), lineCommentPrefix: "//", blockCommentDelimiters: .cStyle)
+        textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: language))
+        textView.layoutIfNeeded()
+        XCTAssertTrue(textView.focusTextInput())
+        return textView
+    }
+
+    private func lexicalToggle(_ text: String, _ selections: [NSRange]) -> String? {
+        let ns = text as NSString
+        let service = BlockCommentService(
+            delimiters: .cStyle,
+            documentLength: ns.length,
+            context: { location in
+                let lineStart = ns.lineRange(for: NSRange(location: location, length: 0)).location
+                return TextInputView.lexicalDelimiterContext(
+                    lineBefore: ns.substring(with: NSRange(location: lineStart, length: location - lineStart))
+                )
+            },
+            substring: { range in
+                guard range.location >= 0, range.upperBound <= ns.length else { return nil }
+                return ns.substring(with: range)
+            }
+        )
+        guard let result = service.toggle(selections) else { return nil }
+        let output = NSMutableString(string: text)
+        for edit in result.edits.reversed() { output.replaceCharacters(in: edit.range, with: edit.replacement) }
+        return output as String
+    }
+
+    private let auditText = "const open = \"/*\";\nlet x = 1;\nconst close = \"*/\";\n"
+
+    func testTheAuditFixtureCommentsTheLineAndLeavesBothStrings() {
+        let textView = makeTextView(auditText)
+        textView.selectedRange = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+
+        textView.toggleBlockComment()
+
+        XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, auditText)
+        textView.undoManager?.redo()
+        XCTAssertEqual(textView.text, "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+    }
+
+    func testTheLineScanAgreesWithoutASyntaxTree() {
+        let caret = NSRange(location: (auditText as NSString).range(of: "x = 1").location, length: 0)
+        XCTAssertEqual(lexicalToggle(auditText, [caret]), "const open = \"/*\";\n/* let x = 1; */\nconst close = \"*/\";\n")
+    }
+
+    func testARealCommentNextToStringDelimitersStillUnwraps() {
+        let text = "a = \"*/\"; /* body */ b = '/*';"
+        let caret = NSRange(location: (text as NSString).range(of: "body").location + 1, length: 0)
+        let textView = makeTextView(text)
+        textView.selectedRange = caret
+        textView.toggleBlockComment()
+        XCTAssertEqual(textView.text, "a = \"*/\"; body b = '/*';")
+        XCTAssertEqual(lexicalToggle(text, [caret]), "a = \"*/\"; body b = '/*';")
+    }
+
+    func testACloseInsideAStringInsideTheCommentRangeIsNotTheClose() {
+        // The `*/` in the string after the comment must not be taken for the comment's end when the
+        // comment's own close is farther: here the comment closes on the next line.
+        let text = "/* start\nstill */ s = \"*/\";"
+        let caret = NSRange(location: 3, length: 0)
+        let textView = makeTextView(text)
+        textView.selectedRange = caret
+        textView.toggleBlockComment()
+        XCTAssertEqual(textView.text, "start\nstill s = \"*/\";")
+    }
+
+    func testTemplateLiteralsAndEscapedQuotesAreLiterals() {
+        XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = `a "), .literal)
+        XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"a \\\" b "), .literal)
+        XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = \"done\"; "), .code)
+        XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; /* open "), .comment)
+        XCTAssertEqual(TextInputView.lexicalDelimiterContext(lineBefore: "x = 1; // "), .comment)
+        XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "string_fragment"), .literal)
+        XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "template_string"), .literal)
+        XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "comment"), .comment)
+        XCTAssertEqual(TextInputView.delimiterContext(forNodeType: "identifier"), .code)
+    }
+
+    func testCaretsOnStringLinesAndInsideACommentAreOneUndoStep() {
+        let text = "s = \"/*\";\n/* c */\nt = \"*/\";"
+        let textView = makeTextView(text)
+        let ns = text as NSString
+        textView.selectedRanges = [
+            NSRange(location: ns.range(of: "s =").location, length: 0),
+            NSRange(location: ns.range(of: " c ").location + 1, length: 0),
+        ]
+        textView.toggleBlockComment()
+        XCTAssertEqual(textView.text, "/* s = \"/*\"; */\nc\nt = \"*/\";")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, text)
+    }
+
+    func testAStringFullOfDelimitersStaysBounded() {
+        let noise = String(repeating: "\"/*\" ", count: 200)
+        let text = noise + "\nlet y = 2;\n" + String(repeating: "\"*/\" ", count: 200)
+        let caret = NSRange(location: (text as NSString).range(of: "y = 2").location, length: 0)
+        let start = Date()
+        let result = lexicalToggle(text, [caret])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        // After 64 literal candidates the scan gives up on finding a comment and comments the line.
+        XCTAssertEqual(result, noise + "\n/* let y = 2; */\n" + String(repeating: "\"*/\" ", count: 200))
+    }
+}

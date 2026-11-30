@@ -5,13 +5,45 @@ import Foundation
 /// already inside one. Computes edits and the selections that follow them; mutates nothing.
 ///
 /// Comments are found by scanning text in a bounded window around each selection, so cost never
-/// depends on document size. The scan does not know about strings, so a `/*` inside a string
-/// literal counts as a comment start.
+/// depends on document size. Each delimiter the scan finds is checked with ``context``: one inside a
+/// string or character literal is not a delimiter, so `"/*"` never pairs with a real `*/` (the host
+/// asks the syntax tree, and without one a bounded scan of the delimiter's line).
 struct BlockCommentService {
+    /// What a delimiter found at a document offset is part of.
+    enum DelimiterContext: Equatable {
+        /// A comment, or code (an opening delimiter about to start one): it counts.
+        case comment
+        case code
+        /// Inside a string, character, template or regex literal: it does not count.
+        case literal
+    }
+
     let delimiters: BlockCommentDelimiters
     let documentLength: Int
     /// Text of a UTF-16 range, or nil when the range is invalid.
     let substring: (NSRange) -> String?
+    /// Classifies the delimiter that starts at a document offset. The default trusts every match.
+    let context: (Int) -> DelimiterContext
+
+    init(
+        delimiters: BlockCommentDelimiters,
+        documentLength: Int,
+        context: @escaping (Int) -> DelimiterContext = { _ in .code },
+        substring: @escaping (NSRange) -> String?
+    ) {
+        self.delimiters = delimiters
+        self.documentLength = documentLength
+        self.context = context
+        self.substring = substring
+    }
+
+    /// Candidates looked at on each side before giving up: a window full of `"/*"` strings must not
+    /// make the scan quadratic.
+    static let maximumCandidates = 64
+
+    private func counts(_ location: Int) -> Bool {
+        context(location) != .literal
+    }
 
     /// UTF-16 units read on each side of a caret.
     static let window = 4096
@@ -151,7 +183,8 @@ struct BlockCommentService {
         let firstClose = content.range(of: delimiters.close,
                                        range: NSRange(location: first + open.length,
                                                       length: last - first - open.length))
-        guard firstClose.location == closeStart else {
+        guard firstClose.location == closeStart,
+              counts(range.location + first), counts(range.location + closeStart) else {
             return nil
         }
         return unwrapEdits(openStart: range.location + first, closeStart: range.location + closeStart)
@@ -181,8 +214,12 @@ struct BlockCommentService {
                               range: NSRange(location: afterStart, length: afterText.length - afterStart)).location != NSNotFound else {
             return nil
         }
-        return unwrapEdits(openStart: beforeStart + beforeEnd - openLength,
-                           closeStart: range.upperBound + afterStart)
+        let openStart = beforeStart + beforeEnd - openLength
+        let closeStart = range.upperBound + afterStart
+        guard counts(openStart), counts(closeStart) else {
+            return nil
+        }
+        return unwrapEdits(openStart: openStart, closeStart: closeStart)
     }
 
     private func planCaret(_ caret: Int) -> Plan? {
@@ -193,7 +230,7 @@ struct BlockCommentService {
         }
         let text = window as NSString
         let local = caret - start
-        if let (openStart, closeStart) = enclosingComment(around: local, in: text) {
+        if let (openStart, closeStart) = enclosingComment(around: local, in: text, windowStart: start) {
             guard let edits = unwrapEdits(openStart: start + openStart, closeStart: start + closeStart) else {
                 return nil
             }
@@ -203,27 +240,50 @@ struct BlockCommentService {
     }
 
     /// Local offsets of the `open` and `close` delimiters of the comment holding `caret`, if any.
-    private func enclosingComment(around caret: Int, in text: NSString) -> (Int, Int)? {
+    /// Delimiters inside literals are skipped over, so the nearest real `/*` before the caret and
+    /// the first real `*/` after it are what pair.
+    private func enclosingComment(around caret: Int, in text: NSString, windowStart: Int) -> (Int, Int)? {
         let openLength = (delimiters.open as NSString).length
-        let before = text.range(of: delimiters.open, options: .backwards,
-                                range: NSRange(location: 0, length: caret))
-        guard before.location != NSNotFound else {
+        guard let openStart = nearest(delimiters.open, in: text,
+                                      range: NSRange(location: 0, length: caret), backwards: true,
+                                      windowStart: windowStart) else {
             return nil
         }
-        let openEnd = before.location + openLength
+        let openEnd = openStart + openLength
         let bodyStart = min(openEnd, caret)
         // A close between the open and the caret means the comment ended before the caret.
-        if text.range(of: delimiters.close,
-                      range: NSRange(location: bodyStart, length: caret - bodyStart)).location != NSNotFound {
+        if nearest(delimiters.close, in: text, range: NSRange(location: bodyStart, length: caret - bodyStart),
+                   backwards: false, windowStart: windowStart) != nil {
             return nil
         }
         let closeSearchStart = max(caret, openEnd)
-        let after = text.range(of: delimiters.close,
-                               range: NSRange(location: closeSearchStart, length: text.length - closeSearchStart))
-        guard after.location != NSNotFound else {
+        guard let closeStart = nearest(delimiters.close, in: text,
+                                       range: NSRange(location: closeSearchStart, length: text.length - closeSearchStart),
+                                       backwards: false, windowStart: windowStart),
+              closeStart >= openEnd else {
             return nil
         }
-        return (before.location, after.location)
+        return (openStart, closeStart)
+    }
+
+    /// The local offset of the nearest occurrence of `needle` in `range` that ``context`` counts.
+    private func nearest(_ needle: String, in text: NSString, range: NSRange, backwards: Bool, windowStart: Int) -> Int? {
+        var remaining = range
+        for _ in 0..<Self.maximumCandidates {
+            guard remaining.length > 0 else { return nil }
+            let found = text.range(of: needle, options: backwards ? .backwards : [], range: remaining)
+            guard found.location != NSNotFound else { return nil }
+            if counts(windowStart + found.location) {
+                return found.location
+            }
+            if backwards {
+                remaining = NSRange(location: remaining.location, length: found.location - remaining.location)
+            } else {
+                let next = found.location + 1
+                remaining = NSRange(location: next, length: NSMaxRange(range) - next)
+            }
+        }
+        return nil
     }
 
     private func planLine(caret: Int, windowStart: Int, windowEnd: Int, text: NSString) -> Plan? {

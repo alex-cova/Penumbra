@@ -1,0 +1,191 @@
+Test Suite 'Selected tests' started at 2026-11-29 19:06:04.917.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 19:06:04.917.
+Test Suite 'BlockCommentServiceTests' started at 2026-11-29 19:06:04.917.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testAMultilineSelectionWrapsAsOneComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testAMultilineSelectionWrapsAsOneComment]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testBlankLineGetsAnEmptyCommentWithTheCaretInside]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testBlankLineGetsAnEmptyCommentWithTheCaretInside]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretAfterAClosedCommentIsNotInsideIt]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretAfterAClosedCommentIsNotInsideIt]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretInLeadingWhitespaceStaysPut]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testCaretInLeadingWhitespaceStaysPut]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testDelimitersWithoutSpacesUnwrapCleanly]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testDelimitersWithoutSpacesUnwrapCleanly]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testEveryCaretGetsItsOwnComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testEveryCaretGetsItsOwnComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testHTMLDelimiters]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testHTMLDelimiters]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testRefusesToWrapTextThatAlreadyContainsTheClosingDelimiter]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testRefusesToWrapTextThatAlreadyContainsTheClosingDelimiter]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTogglingTwiceRestoresTheText]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTogglingTwiceRestoresTheText]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoAdjacentCommentsAreNotTreatedAsOne]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoAdjacentCommentsAreNotTreatedAsOne]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsInTheSameCommentUnwrapItOnce]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsInTheSameCommentUnwrapItOnce]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsOnTheSameLineWrapItOnce]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testTwoCaretsOnTheSameLineWrapItOnce]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheCaretIsInsideTheComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheCaretIsInsideTheComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsInsideTheComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsInsideTheComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsTheComment]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testUnwrapsWhenTheSelectionIsTheComment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsASelectionAndKeepsItSelected]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsASelectionAndKeepsItSelected]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsTheCaretLineContentAndKeepsIndent]' started.
+Test Case '-[PenumbraTests.BlockCommentServiceTests testWrapsTheCaretLineContentAndKeepsIndent]' passed (0.000 seconds).
+Test Suite 'BlockCommentServiceTests' passed at 2026-11-29 19:06:04.922.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'BlockCommentTextViewTests' started at 2026-11-29 19:06:04.922.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testDoesNothingWithoutBlockCommentSyntax]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testDoesNothingWithoutBlockCommentSyntax]' passed (0.149 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testIsOneUndoStepAcrossCarets]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testIsOneUndoStepAcrossCarets]' passed (0.025 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testLineCommentStillWorksAlongsideIt]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testLineCommentStillWorksAlongsideIt]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testOptionCommandSlashRoutesToItUnderTheIntelliJKeymap]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testOptionCommandSlashRoutesToItUnderTheIntelliJKeymap]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testWrapsTheSelectionInTheView]' started.
+Test Case '-[PenumbraTests.BlockCommentTextViewTests testWrapsTheSelectionInTheView]' passed (0.016 seconds).
+Test Suite 'BlockCommentTextViewTests' passed at 2026-11-29 19:06:05.145.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.222 (0.223) seconds
+Test Suite 'BracketNavigationTests' started at 2026-11-29 19:06:05.145.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterClosingBracketLandsAfterOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretAfterOpeningBracketLandsAfterClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeClosingBracketLandsBeforeOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretBeforeOpeningBracketLandsBeforeClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testCaretInsideABlockMovesAfterTheEnclosingOpeningBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testDifferentBracketKindsDoNotCountAsNesting]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testEnclosingSearchSkipsBalancedPairs]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testMatchingBeyondTheSearchWindowIsNotFound]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNestedBracketsMatchTheirOwnPartner]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testNoBracketsMeansNoTarget]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testPressingTwiceReturnsToTheStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testQuotesAreNotBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testUnbalancedOpeningBracketStaysPut]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' started.
+Test Case '-[PenumbraTests.BracketNavigationTests testWindowOffsetIsAppliedToTheResult]' passed (0.000 seconds).
+Test Suite 'BracketNavigationTests' passed at 2026-11-29 19:06:05.150.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'HTMLIndentationTests' started at 2026-11-29 19:06:05.150.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElements]' started.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElements]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelected]' started.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelected]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelectedContainingLineBreak]' started.
+Test Case '-[PenumbraTests.HTMLIndentationTests testInsertingLineBreakInElementsWithCharactersSelectedContainingLineBreak]' passed (0.000 seconds).
+Test Suite 'HTMLIndentationTests' passed at 2026-11-29 19:06:05.151.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'JSONIndentationTests' started at 2026-11-29 19:06:05.151.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterNestedObject]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterNestedObject]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterTwoLinesOnSingleLine]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAfterTwoLinesOnSingleLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAtDocumentStart]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakAtDocumentStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakBeforeClosingBracket]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakBeforeClosingBracket]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInNestedObject]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInNestedObject]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInObject]' started.
+Test Case '-[PenumbraTests.JSONIndentationTests testInsertingLineBreakInObject]' passed (0.000 seconds).
+Test Suite 'JSONIndentationTests' passed at 2026-11-29 19:06:05.152.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'JavaScriptIndentationTests' started at 2026-11-29 19:06:05.152.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakAtDocumentStart]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakAtDocumentStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBetweenBrackets]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBetweenBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBrackets]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakBrackets]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakInMiddleOfLine]' started.
+Test Case '-[PenumbraTests.JavaScriptIndentationTests testInsertingLineBreakInMiddleOfLine]' passed (0.000 seconds).
+Test Suite 'JavaScriptIndentationTests' passed at 2026-11-29 19:06:05.153.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'LineCommentAndInsertLineTests' started at 2026-11-29 19:06:05.153.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCaretStaysAtTheEquivalentPositionAfterTheEditNotInsideTheIndent]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCaretStaysAtTheEquivalentPositionAfterTheEditNotInsideTheIndent]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsAtTheIndentLevel]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsAtTheIndentLevel]' passed (0.015 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsEveryLineTouchedByAMultiLineSelection]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testCommentsEveryLineTouchedByAMultiLineSelection]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveAddsABlankLineAndMovesTheCaretOntoIt]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveAddsABlankLineAndMovesTheCaretOntoIt]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveOnTheFirstLineWorks]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineAboveOnTheFirstLineWorks]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowAddsABlankLineAndMovesTheCaretOntoIt]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowAddsABlankLineAndMovesTheCaretOntoIt]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowMatchesTheCurrentLinesIndentation]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowMatchesTheCurrentLinesIndentation]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowOnTheFinalLineWithNoTrailingNewlineStillWorks]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowOnTheFinalLineWithNoTrailingNewlineStillWorks]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowRunsPerCaretAndIsOneUndoStep]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testInsertLineBelowRunsPerCaretAndIsOneUndoStep]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsANoOpWithNoCommentPrefixConfigured]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsANoOpWithNoCommentPrefixConfigured]' passed (0.015 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsOneUndoStep]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testIsOneUndoStep]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandReturnInsertsLineBelow]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandReturnInsertsLineBelow]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandShiftReturnInsertsLineAbove]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandShiftReturnInsertsLineAbove]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandSlashTogglesComment]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testKeyboardShortcutCommandSlashTogglesComment]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testRunsPerCaretWhenMultipleSelectionsAreActive]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testRunsPerCaretWhenMultipleSelectionsAreActive]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortIsOneUndoStep]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortIsOneUndoStep]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesAscending]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesAscending]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesDescending]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortsSelectedLinesDescending]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortWithASingleLineSelectionIsANoOp]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testSortWithASingleLineSelectionIsANoOp]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglesAnUncommentedLineOn]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglesAnUncommentedLineOn]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglingTwiceReturnsToTheOriginalText]' started.
+Test Case '-[PenumbraTests.LineCommentAndInsertLineTests testTogglingTwiceReturnsToTheOriginalText]' passed (0.016 seconds).
+Test Suite 'LineCommentAndInsertLineTests' passed at 2026-11-29 19:06:05.509.
+	 Executed 21 tests, with 0 failures (0 unexpected) in 0.354 (0.356) seconds
+Test Suite 'PythonIndentationTests' started at 2026-11-29 19:06:05.509.
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunction]' started.
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunction]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunctionWithMultipleFunctions]' started.
+Test Case '-[PenumbraTests.PythonIndentationTests testInsertingLineBreakAfterFunctionWithMultipleFunctions]' passed (0.000 seconds).
+Test Suite 'PythonIndentationTests' passed at 2026-11-29 19:06:05.511.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'SmartCharacterPairTests' started at 2026-11-29 19:06:05.511.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testBackspaceRemovesBothComponents]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testBackspaceRemovesBothComponents]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testGenericAngleOnlyAfterTypeName]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testGenericAngleOnlyAfterTypeName]' passed (0.036 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisBeforeIdentifierIsTypedAlone]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisBeforeIdentifierIsTypedAlone]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisInsertsPair]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testOpeningParenthesisInsertsPair]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testPairWrapsASelectionRegardlessOfContext]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testPairWrapsASelectionRegardlessOfContext]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testQuoteAfterLetterIsTypedAlone]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testQuoteAfterLetterIsTypedAlone]' passed (0.031 seconds).
+Test Case '-[PenumbraTests.SmartCharacterPairTests testTypingTheClosingCharacterSkipsOverIt]' started.
+Test Case '-[PenumbraTests.SmartCharacterPairTests testTypingTheClosingCharacterSkipsOverIt]' passed (0.016 seconds).
+Test Suite 'SmartCharacterPairTests' passed at 2026-11-29 19:06:05.661.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.149 (0.149) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 19:06:05.661.
+	 Executed 79 tests, with 0 failures (0 unexpected) in 0.738 (0.743) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 19:06:05.661.
+	 Executed 79 tests, with 0 failures (0 unexpected) in 0.738 (0.744) seconds

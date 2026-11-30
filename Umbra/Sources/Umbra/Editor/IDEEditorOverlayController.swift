@@ -42,9 +42,11 @@ final class IDEEditorOverlayController {
             return
         }
         settle.schedule(textView: textView, id: Self.semanticID, phase: .visible, after: delay) { textView, snapshot in
+            // The file the editor shows: a language server answers only for the document it opened.
+            let documentURL = textView.documentURL
             let highlights = await runDetached(priority: .utility) { () -> [SemanticHighlight]? in
                 guard !Task.isCancelled else { return nil }
-                return await provider.semanticHighlights(forSource: snapshot.text)
+                return await provider.semanticHighlights(forSource: snapshot.text, documentURL: documentURL)
             }
             guard !Task.isCancelled, let highlights, textView.contentGeneration == snapshot.generation else { return }
             textView.setSemanticHighlights(highlights.map {

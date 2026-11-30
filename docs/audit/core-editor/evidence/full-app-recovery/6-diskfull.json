@@ -1,0 +1,80 @@
+{
+  "accessibility" : {
+    "error" : "no text area in the window's accessibility tree",
+    "tree" : [
+      "AXWindow",
+      " AXGroup",
+      " AXButton",
+      " AXButton",
+      "  AXGroup",
+      " AXButton"
+    ],
+    "upwardFromTextArea" : [
+      "TextView children: AXTextArea",
+      "AXScrollArea",
+      "AXGroup",
+      "AXWindow",
+      "AXApplication"
+    ],
+    "visited" : 6
+  },
+  "applicationSupport" : "\/tmp\/umbra-recovery-harness.eH8O2D\/home\/Library\/Application Support",
+  "conflicts" : [
+
+  ],
+  "documents" : [
+    {
+      "displayName" : "disk.txt",
+      "encoding" : "utf8",
+      "externalChange" : "none",
+      "id" : "B44D89DF-E706-42AC-9330-40CBE1A0B699",
+      "isDirty" : true,
+      "path" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/project\/disk.txt",
+      "selection" : [
+        4,
+        0
+      ],
+      "text" : "full\n"
+    }
+  ],
+  "edited" : [
+    {
+      "dirtyAfterTyping" : true,
+      "id" : "B44D89DF-E706-42AC-9330-40CBE1A0B699",
+      "isFileBacked" : true,
+      "path" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/project\/disk.txt"
+    }
+  ],
+  "failed" : [
+
+  ],
+  "home" : "\/tmp\/umbra-recovery-harness.eH8O2D\/home",
+  "invalid" : [
+
+  ],
+  "isSessionPersistenceEnabled" : true,
+  "notifications" : [
+    {
+      "detail" : "The disk is full. The last recovery copy is kept, but edits since then would be lost if Umbra quit unexpectedly. Save your files to keep them.",
+      "severity" : "error",
+      "title" : "Umbra couldn't back up unsaved changes"
+    }
+  ],
+  "phase" : "edit",
+  "pid" : 62705,
+  "processName" : "UmbraRecoveryHarness-5CBE29808304",
+  "ready" : true,
+  "recoveryEntries" : [
+
+  ],
+  "recoveryFailure" : "Couldn't write 655F759F-5663-47FC-9106-0EAA010AE575: The disk is full.",
+  "reopened" : [
+
+  ],
+  "restoredIntoTabs" : [
+
+  ],
+  "sessionDirectory" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/small\/session",
+  "sessionFailure" : null,
+  "windowID" : "655F759F-5663-47FC-9106-0EAA010AE575"
+}

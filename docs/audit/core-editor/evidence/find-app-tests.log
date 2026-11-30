@@ -1,0 +1,74 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:37:51.765.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 18:37:51.765.
+Test Suite 'IDEFindInFilesModelTests' started at 2026-11-29 18:37:51.765.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testANewSearchEndsTheEscapeTrip]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testANewSearchEndsTheEscapeTrip]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testAnInvalidMaskIsNamed]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testAnInvalidMaskIsNamed]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testArrowKeysClampAtTheEnds]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testArrowKeysClampAtTheEnds]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testAScopeFolderOutsideTheProjectFallsBackToTheProject]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testAScopeFolderOutsideTheProjectFallsBackToTheProject]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testASupersededSearchDoesNotReplaceNewerResults]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testASupersededSearchDoesNotReplaceNewerResults]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeFromTheEditorDoesNothingWhileHidden]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeFromTheEditorDoesNothingWhileHidden]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeFromTheEditorReturnsToTheQueryWhenThereIsNoHit]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeFromTheEditorReturnsToTheQueryWhenThereIsNoHit]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeFromTheEditorReturnsToTheSelectedHit]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeFromTheEditorReturnsToTheSelectedHit]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeIsLeftToTheEditorUnlessAHitWasOpenedFromTheDrawer]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testEscapeIsLeftToTheEditorUnlessAHitWasOpenedFromTheDrawer]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testFailClearsTheSelectionAndTheFocusRequest]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testFailClearsTheSelectionAndTheFocusRequest]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testOpeningAHitStartsAndHidingTheDrawerEndsTheEscapeTrip]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testOpeningAHitStartsAndHidingTheDrawerEndsTheEscapeTrip]' passed (0.253 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testOptionsDescribeTheQuery]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testOptionsDescribeTheQuery]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testResultsSelectTheFirstHitAndKeepItAcrossARerun]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testResultsSelectTheFirstHitAndKeepItAcrossARerun]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testResultsSetTheStatusLine]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testResultsSetTheStatusLine]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testShowSaysWhatToDoOnlyTheFirstTime]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testShowSaysWhatToDoOnlyTheFirstTime]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testTheFileListScopesUseTheWindowsFiles]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testTheFileListScopesUseTheWindowsFiles]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testTheScopeIsDescribedForTheReplaceWarning]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testTheScopeIsDescribedForTheReplaceWarning]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testTheWorkspaceOffersEditorEscapeToFindInFiles]' started.
+Test Case '-[UmbraTests.IDEFindInFilesModelTests testTheWorkspaceOffersEditorEscapeToFindInFiles]' passed (0.007 seconds).
+Test Suite 'IDEFindInFilesModelTests' passed at 2026-11-29 18:37:52.033.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.267 (0.268) seconds
+Test Suite 'IDEReplaceInFilesTests' started at 2026-11-29 18:37:52.033.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAFileChangedAfterThePlanIsLeftAloneAndReported]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEReplaceInFilesTests testAFileChangedAfterThePlanIsLeftAloneAndReported] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAFileChangedAfterThePlanIsLeftAloneAndReported]' passed (0.159 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAFileOutsideTheProjectIsRefused]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEReplaceInFilesTests testAFileOutsideTheProjectIsRefused] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAFileOutsideTheProjectIsRefused]' passed (0.037 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAFileTheEditorCannotReadCountsAsChanged]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAFileTheEditorCannotReadCountsAsChanged]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAnEditWhoseTextMovedIsDropped]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAnEditWhoseTextMovedIsDropped]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAnUnchangedFileKeepsEveryEdit]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testAnUnchangedFileKeepsEveryEdit]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testARangePastTheEndOfTheFileIsDropped]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testARangePastTheEndOfTheFileIsDropped]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testDeselectedEntriesAreNotApplied]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testDeselectedEntriesAreNotApplied]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testOnlyTheEditsThatDriftedAreDropped]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testOnlyTheEditsThatDriftedAreDropped]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testRegexReplacementWithCaptureGroupsRewritesTheFile]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testRegexReplacementWithCaptureGroupsRewritesTheFile]' passed (0.019 seconds).
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testReplaceAcrossFilesRewritesThemOnDisk]' started.
+Test Case '-[UmbraTests.IDEReplaceInFilesTests testReplaceAcrossFilesRewritesThemOnDisk]' passed (0.003 seconds).
+Test Suite 'IDEReplaceInFilesTests' passed at 2026-11-29 18:37:52.259.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.225 (0.226) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 18:37:52.259.
+	 Executed 28 tests, with 0 failures (0 unexpected) in 0.492 (0.494) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:37:52.259.
+	 Executed 28 tests, with 0 failures (0 unexpected) in 0.492 (0.495) seconds

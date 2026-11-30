@@ -27,11 +27,14 @@ final class IDEAppState {
     @ObservationIgnored private let files: IDESessionFiles
     @ObservationIgnored private let preferences: IDEPreferences?
     @ObservationIgnored private var lastSaved: IDEAppSessionRecord?
+    @ObservationIgnored private let writeReporter: IDESessionWriteReporter
 
-    /// Loads `app.json` and, when `preferences` is given, applies the saved snapshot to it.
-    init(files: IDESessionFiles, preferences: IDEPreferences?) {
+    /// Loads `app.json` and, when `preferences` is given, applies the saved snapshot to it. A failed
+    /// write is reported through `writeReporter`.
+    init(files: IDESessionFiles, preferences: IDEPreferences?, writeReporter: IDESessionWriteReporter = .shared) {
         self.files = files
         self.preferences = preferences
+        self.writeReporter = writeReporter
         if let record = files.loadApp() {
             recentFiles = record.recentFiles
             recentlyEditedFiles = record.recentlyEditedFiles
@@ -52,7 +55,8 @@ final class IDEAppState {
             preferences: preferences?.snapshot() ?? lastSaved?.preferences
         )
         guard record != lastSaved else { return }
-        files.saveApp(record)
+        // Not marked saved when the write fails, so the next save tries again.
+        guard writeReporter.record({ try files.saveApp(record) }) else { return }
         lastSaved = record
     }
 }

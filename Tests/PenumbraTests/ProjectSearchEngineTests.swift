@@ -290,3 +290,73 @@ final class ProjectSearchEngineTests: XCTestCase {
     }
 }
 
+
+/// Unsaved buffers searched in place of the disk (audit:
+/// `docs/audit/core-editor/evidence/unsaved-project-search-fixture.swift`: no hit for a match only in
+/// the buffer, and a hit for one removed only from the buffer).
+final class ProjectSearchOverlayTests: XCTestCase {
+    private var root: URL!
+    private let engine = ProjectSearchEngine()
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("project-search-overlay-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func write(_ name: String, _ text: String) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    func testAMatchOnlyInTheUnsavedBufferIsFoundWithItsLineAndColumn() async throws {
+        let file = try write("example.txt", "baseline\n")
+        let overlay = [file.standardizedFileURL.path: "first\n  é unsavedneedle\n"]
+        let hits = await engine.search(WorkspaceSearchQuery(text: "unsavedneedle"), in: root, overlays: overlay)
+        XCTAssertEqual(hits.count, 1)
+        XCTAssertEqual(hits.first?.line, 1)
+        XCTAssertEqual(hits.first?.column, 4)
+        XCTAssertEqual(hits.first?.preview, "  é unsavedneedle")
+        XCTAssertEqual(hits.first?.range.start.utf16Offset, 10)
+    }
+
+    func testAMatchRemovedOnlyFromTheBufferIsNotReported() async throws {
+        let file = try write("example.txt", "unsavedneedle\n")
+        let none = await engine.search(WorkspaceSearchQuery(text: "unsavedneedle"), in: root,
+                                       overlays: [file.standardizedFileURL.path: "removed\n"])
+        XCTAssertEqual(none, [])
+        let disk = await engine.search(WorkspaceSearchQuery(text: "unsavedneedle"), in: root)
+        XCTAssertEqual(disk.count, 1, "without the overlay the disk still has it")
+    }
+
+    func testOverlaysStillFollowTheMaskAndOtherFilesComeFromDisk() async throws {
+        let swift = try write("a.swift", "nothing\n")
+        let text = try write("b.txt", "needle on disk\n")
+        let filter = ProjectSearchFilter(mask: FileMask("*.txt"))
+        let hits = await engine.search(
+            WorkspaceSearchQuery(text: "needle"), in: root, filter: filter,
+            overlays: [swift.standardizedFileURL.path: "needle in an excluded file\n"]
+        )
+        XCTAssertEqual(hits.map(\.url.lastPathComponent), [text.lastPathComponent])
+    }
+
+    func testRegexAndCaseSensitivityApplyToTheOverlay() async throws {
+        let file = try write("r.txt", "x\n")
+        let overlays = [file.standardizedFileURL.path: "Alpha1 alpha2\n"]
+        let regex = await engine.search(WorkspaceSearchQuery(text: "alpha\\d", isCaseSensitive: true, useRegularExpression: true),
+                                        in: root, overlays: overlays)
+        XCTAssertEqual(regex.map(\.column), [7])
+    }
+
+    func testAnEmptyOverlayIsSearchedAsEmpty() async throws {
+        let file = try write("e.txt", "needle\n")
+        let hits = await engine.search(WorkspaceSearchQuery(text: "needle"), in: root,
+                                       overlays: [file.standardizedFileURL.path: ""])
+        XCTAssertEqual(hits, [])
+    }
+}

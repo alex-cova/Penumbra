@@ -1,0 +1,135 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:26:40.170.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 18:26:40.171.
+Test Suite 'IDEEditorSplitLayoutTests' started at 2026-11-29 18:26:40.171.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAFileBackedTabKeepsItsTextInTheNewPane]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testAFileBackedTabKeepsItsTextInTheNewPane] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAFileBackedTabKeepsItsTextInTheNewPane]' passed (3.964 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAPaneKeepsItsEditorViewWhenAnotherOpensBesideIt]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testAPaneKeepsItsEditorViewWhenAnotherOpensBesideIt] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testAPaneKeepsItsEditorViewWhenAnotherOpensBesideIt]' passed (1.531 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:191: error: -[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor] : XCTAssertGreaterThanOrEqual failed: ("0") is less than ("3") - the pane jumped from 616.5707505473524 to 1238.0: [616.5707505473524, 1217.94680908977, 1225.692958612961, 1231.9453361518651, 1234.0932618037525, 1235.3391055696486, 1236.54607711988, 1236.954748564825, 1237.248680199453, 1237.4294647766515, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0, 1238.0]
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingAPaneAnimatesTheSurvivor]' failed (2.440 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers]' passed (3.591 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheSecondPaneGivesTheAreaBack]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testClosingTheSecondPaneGivesTheAreaBack] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testClosingTheSecondPaneGivesTheAreaBack]' passed (2.224 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingAPanesLastTabOnAnotherPanesEdgeClosesTheSource]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingAPanesLastTabOnAnotherPanesEdgeClosesTheSource] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingAPanesLastTabOnAnotherPanesEdgeClosesTheSource]' passed (4.191 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingATabOnItsOwnPanesEdgeSplitsItOff]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingATabOnItsOwnPanesEdgeSplitsItOff] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingATabOnItsOwnPanesEdgeSplitsItOff]' passed (2.686 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheBottomEdgeStacksThePanes]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheBottomEdgeStacksThePanes] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheBottomEdgeStacksThePanes]' passed (2.671 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheLeadingEdgePutsTheNewPaneFirst]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheLeadingEdgePutsTheNewPaneFirst] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testDroppingOnTheLeadingEdgePutsTheNewPaneFirst]' passed (2.669 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitDownSharesTheAreaEvenly]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testSplitDownSharesTheAreaEvenly] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitDownSharesTheAreaEvenly]' passed (1.574 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightAnimatesTheExistingPane]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testSplitRightAnimatesTheExistingPane] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightAnimatesTheExistingPane]' passed (1.761 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightSharesTheAreaEvenly]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testSplitRightSharesTheAreaEvenly] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplitRightSharesTheAreaEvenly]' passed (1.580 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingAgainSharesTheAreaInThree]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testSplittingAgainSharesTheAreaInThree] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingAgainSharesTheAreaInThree]' passed (2.272 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingDownBesideAnotherPaneNestsInTheOtherDirection]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testSplittingDownBesideAnotherPaneNestsInTheOtherDirection] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testSplittingDownBesideAnotherPaneNestsInTheOtherDirection]' passed (2.290 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheDropTargetFollowsThePanesAsLaidOut]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testTheDropTargetFollowsThePanesAsLaidOut] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheDropTargetFollowsThePanesAsLaidOut]' passed (1.574 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheOnlyTabOfAPaneCannotSplitItsOwnPane]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testTheOnlyTabOfAPaneCannotSplitItsOwnPane] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testTheOnlyTabOfAPaneCannotSplitItsOwnPane]' passed (1.496 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testUnsplitLeavesOnePaneWithTheWholeArea]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitLayoutTests.swift:35: warning: -[UmbraTests.IDEEditorSplitLayoutTests testUnsplitLeavesOnePaneWithTheWholeArea] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitLayoutTests testUnsplitLeavesOnePaneWithTheWholeArea]' passed (3.663 seconds).
+Test Suite 'IDEEditorSplitLayoutTests' failed at 2026-11-29 18:27:22.349.
+	 Executed 17 tests, with 1 failure (0 unexpected) in 42.176 (42.178) seconds
+Test Suite 'IDEEditorSplitMirrorTests' started at 2026-11-29 18:27:22.349.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText]' passed (1.494 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits]' passed (2.694 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes]' passed (2.591 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText]' passed (3.134 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo]' passed (3.384 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond]' passed (2.610 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst]' passed (2.056 seconds).
+Test Suite 'IDEEditorSplitMirrorTests' passed at 2026-11-29 18:27:40.311.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 17.961 (17.962) seconds
+Test Suite 'UmbraTests.xctest' failed at 2026-11-29 18:27:40.311.
+	 Executed 24 tests, with 1 failure (0 unexpected) in 60.137 (60.140) seconds
+Test Suite 'Selected tests' failed at 2026-11-29 18:27:40.311.
+	 Executed 24 tests, with 1 failure (0 unexpected) in 60.137 (60.141) seconds
+Note: Some test targets reported failures:
+  - UmbraTests (XCTest)

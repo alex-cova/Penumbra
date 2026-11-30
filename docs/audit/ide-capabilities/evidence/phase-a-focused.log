@@ -1,0 +1,140 @@
+Test Suite 'Selected tests' started at 2026-11-29 16:53:20.723.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 16:53:20.724.
+Test Suite 'EditorIntelligenceControllerRenameTests' started at 2026-11-29 16:53:20.724.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testBlockingErrorIsReportedAndPlanNotPresented]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testBlockingErrorIsReportedAndPlanNotPresented]' passed (0.395 seconds).
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testCancelledPromptDoesNotPlan]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testCancelledPromptDoesNotPlan]' passed (0.308 seconds).
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testPlanIsPresentedAndApplyRunsThroughHost]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testPlanIsPresentedAndApplyRunsThroughHost]' passed (0.364 seconds).
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testPrepareReturningNilNeverPrompts]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testPrepareReturningNilNeverPrompts]' passed (0.305 seconds).
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testRenameActionIsHandledWithoutProviderAndDoesNotPrompt]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testRenameActionIsHandledWithoutProviderAndDoesNotPrompt]' passed (0.260 seconds).
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testRenameIsBoundInEveryPreset]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testRenameIsBoundInEveryPreset]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testRenameTargetDefaultValidation]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testRenameTargetDefaultValidation]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testUnchangedNameIsIgnored]' started.
+Test Case '-[PenumbraTests.EditorIntelligenceControllerRenameTests testUnchangedNameIsIgnored]' passed (0.304 seconds).
+Test Suite 'EditorIntelligenceControllerRenameTests' passed at 2026-11-29 16:53:22.665.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 1.938 (1.941) seconds
+Test Suite 'ProjectSearchEngineTests' started at 2026-11-29 16:53:22.665.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryOutsideTheRootIsRefused]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryOutsideTheRootIsRefused]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryScopeSearchesOnlyThatFolder]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryScopeSearchesOnlyThatFolder]' passed (0.012 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskIsRelativeToTheRootEvenWithADirectoryScope]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskIsRelativeToTheRootEvenWithADirectoryScope]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskNarrowsTheFiles]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskNarrowsTheFiles]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testANegatedDirectoryIsPrunedFromTheWalk]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testANegatedDirectoryIsPrunedFromTheWalk]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnEmptyVisibleSetDoesNotFallBackToTheWalk]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnEmptyVisibleSetDoesNotFallBackToTheWalk]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnInvalidMaskFindsNothing]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnInvalidMaskFindsNothing]' passed (0.005 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testBinaryFileIsSkipped]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testBinaryFileIsSkipped]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testCaseSensitiveFlagRestrictsMatches]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testCaseSensitiveFlagRestrictsMatches]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testEmptyQueryReturnsEmpty]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testEmptyQueryReturnsEmpty]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testFilesUnderRootFindsNestedFileAndSearchAgreesWithSearchByFileList]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testFilesUnderRootFindsNestedFileAndSearchAgreesWithSearchByFileList]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitCountIsCappedAtMaxResults]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitCountIsCappedAtMaxResults]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitRangeLiesOnTheMatchingLine]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitRangeLiesOnTheMatchingLine]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testIgnoredDirectoryIsSkipped]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testIgnoredDirectoryIsSkipped]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMatchWholeWordFlagExcludesSubstringMatches]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMatchWholeWordFlagExcludesSubstringMatches]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMissQueryReturnsEmpty]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMissQueryReturnsEmpty]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMultipleHitsInOneFileAreAllReturnedWithIncreasingLines]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMultipleHitsInOneFileAreAllReturnedWithIncreasingLines]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testNoFilterChangesNothing]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testNoFilterChangesNothing]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOnlyFilesSearchesExactlyThoseFiles]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOnlyFilesSearchesExactlyThoseFiles]' passed (0.005 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOversizedFileIsSkipped]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOversizedFileIsSkipped]' passed (0.013 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testRegularExpressionFlagTreatsQueryAsAPattern]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testRegularExpressionFlagTreatsQueryAsAPattern]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSearchFindsHitInNestedFile]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSearchFindsHitInNestedFile]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSkippedExtensionIsNotOpened]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSkippedExtensionIsNotOpened]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSymbolicLinkIsNotFollowedByDefault]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSymbolicLinkIsNotFollowedByDefault]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testVisiblePathsReplaceTheWalkAndKeepTheFixedIgnoreList]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testVisiblePathsReplaceTheWalkAndKeepTheFixedIgnoreList]' passed (0.003 seconds).
+Test Suite 'ProjectSearchEngineTests' passed at 2026-11-29 16:53:22.779.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 0.112 (0.114) seconds
+Test Suite 'SearchEverywhereEngineTests' started at 2026-11-29 16:53:22.779.
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testDebouncedSearchDeliversLatestQueryOnly]' started.
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testDebouncedSearchDeliversLatestQueryOnly]' passed (0.026 seconds).
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testEmptySectionsAreDropped]' started.
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testEmptySectionsAreDropped]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testEqualScoresKeepTheProvidersOrder]' started.
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testEqualScoresKeepTheProvidersOrder]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testPerCallLimitOverridesTheProviderLimit]' started.
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testPerCallLimitOverridesTheProviderLimit]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testSectionsAreOrderedBySectionOrder]' started.
+Test Case '-[PenumbraTests.SearchEverywhereEngineTests testSectionsAreOrderedBySectionOrder]' passed (0.000 seconds).
+Test Suite 'SearchEverywhereEngineTests' passed at 2026-11-29 16:53:22.807.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.028 (0.028) seconds
+Test Suite 'SwiftRefactoringCompileTests' started at 2026-11-29 16:53:22.807.
+Test Case '-[PenumbraTests.SwiftRefactoringCompileTests testEveryRefactoringLeavesCodeThatStillCompiles]' started.
+Test Case '-[PenumbraTests.SwiftRefactoringCompileTests testEveryRefactoringLeavesCodeThatStillCompiles]' passed (31.710 seconds).
+Test Suite 'SwiftRefactoringCompileTests' passed at 2026-11-29 16:53:54.517.
+	 Executed 1 test, with 0 failures (0 unexpected) in 31.710 (31.710) seconds
+Test Suite 'TextFileEncodingTests' started at 2026-11-29 16:53:54.517.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryDataIsNotGuessed]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryDataIsNotGuessed]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryFileStillFailsToOpen]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryFileStillFailsToOpen]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testByteOrderMarksAreWrittenAndDropped]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testByteOrderMarksAreWrittenAndDropped]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testDetectsByteOrderMarks]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testDetectsByteOrderMarks]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testDocumentOpensLatin1AndSavesItBack]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testDocumentOpensLatin1AndSavesItBack]' passed (0.013 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testEveryOfferedEncodingRoundTripsASCII]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testEveryOfferedEncodingRoundTripsASCII]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testExplicitEncodingIsStrict]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testExplicitEncodingIsStrict]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testGuessesUTF16WithoutAMark]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testGuessesUTF16WithoutAMark]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testIdentifiersAreUnique]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testIdentifiersAreUnique]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testRegionalEncodingsRoundTrip]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testRegionalEncodingsRoundTrip]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testUnrepresentableCharacterIsNil]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testUnrepresentableCharacterIsNil]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testUTF8BOMIsKeptAcrossASave]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testUTF8BOMIsKeptAcrossASave]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testWesternTextGuessesWindows1252]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testWesternTextGuessesWindows1252]' passed (0.000 seconds).
+Test Suite 'TextFileEncodingTests' passed at 2026-11-29 16:53:54.545.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.027 (0.028) seconds
+Test Suite 'WorkspaceEditTests' started at 2026-11-29 16:53:54.545.
+Test Case '-[PenumbraTests.WorkspaceEditTests testApplyRejectsOutOfBoundsAndOverlap]' started.
+Test Case '-[PenumbraTests.WorkspaceEditTests testApplyRejectsOutOfBoundsAndOverlap]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkspaceEditTests testApplyToStringUsesLineAndColumnAndKeepsOtherText]' started.
+Test Case '-[PenumbraTests.WorkspaceEditTests testApplyToStringUsesLineAndColumnAndKeepsOtherText]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkspaceEditTests testOrderedEditsRunFromEndToStart]' started.
+Test Case '-[PenumbraTests.WorkspaceEditTests testOrderedEditsRunFromEndToStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkspaceEditTests testPlanWorkspaceEditSelection]' started.
+Test Case '-[PenumbraTests.WorkspaceEditTests testPlanWorkspaceEditSelection]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkspaceEditTests testValidationAcceptsAdjacentEditsAndFlagsOverlap]' started.
+Test Case '-[PenumbraTests.WorkspaceEditTests testValidationAcceptsAdjacentEditsAndFlagsOverlap]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkspaceEditTests testValidationFlagsInvertedRangeAndDuplicateRenames]' started.
+Test Case '-[PenumbraTests.WorkspaceEditTests testValidationFlagsInvertedRangeAndDuplicateRenames]' passed (0.000 seconds).
+Test Suite 'WorkspaceEditTests' passed at 2026-11-29 16:53:54.546.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 16:53:54.546.
+	 Executed 58 tests, with 0 failures (0 unexpected) in 33.816 (33.823) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 16:53:54.547.
+	 Executed 58 tests, with 0 failures (0 unexpected) in 33.816 (33.824) seconds

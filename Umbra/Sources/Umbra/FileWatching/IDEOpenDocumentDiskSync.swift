@@ -154,6 +154,27 @@ final class IDEOpenDocumentDiskSync {
         }
     }
 
+    // MARK: Recovery
+
+    /// The disk as the buffer for `path` last matched it, for a recovery copy. `known` is false
+    /// while the first read is still running (or the path is not open).
+    func recoveryBaseline(for path: String) -> (known: Bool, snapshot: DiskSnapshot?) {
+        guard let entry = entries[path], entry.pendingBaseline == nil else { return (false, nil) }
+        return (true, entry.baseline)
+    }
+
+    /// A buffer came back from a recovery copy: what the disk held when those edits were made is
+    /// the baseline, not what it holds now, so a file changed since (by another editor, git, a
+    /// sync) raises the banner, and a deleted one the deleted banner, instead of being taken as
+    /// the starting point. Judged at once.
+    func adoptRecoveredBaseline(path: String, snapshot: DiskSnapshot?) {
+        if entries[path] == nil { entries[path] = Entry() }
+        entries[path]?.pendingBaseline?.cancel()
+        entries[path]?.pendingBaseline = nil
+        entries[path]?.baseline = snapshot
+        reconcile(path)
+    }
+
     // MARK: Changes
 
     /// A batch of paths the watcher reported. Only open files are looked at.

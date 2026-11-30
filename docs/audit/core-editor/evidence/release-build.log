@@ -1,0 +1,1251 @@
+Building for production...
+[Computing dependencies]
+[Constructing description]
+[Pre-planning 1 / 6241]
+[Planning 1 / 6241]
+[Planning 2445 / 6241]
+[Planning 4320 / 6241]
+[Planning 5760 / 6241]
+[Planning deferred tasks]
+[Constructing 1 / 14494]
+[Constructing 2126 / 14494]
+[Constructing 9752 / 14494]
+[Starting]
+[375 / 3427] SwiftSyntax603
+[984 / 3427] CNIOFreeBSD
+[1181 / 3427] mlx-swift_Cmlx
+[1182 / 3475] _NIODataStructures
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/scaled_dot_product_attention_vjp.metal:3:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/scaled_dot_product_attention_vjp.metal:3:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/random.metal:3:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/random.metal:3:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/rope.metal:5:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/rope.metal:5:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/searchsorted.metal:6:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/searchsorted.metal:6:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/searchsorted.metal:7:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/sort.h:43:8: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    if constexpr (metal::is_floating_point_v<T>) {
+       ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/sort.h:49:15: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    } else if constexpr (metal::is_same_v<T, complex64_t>) {
+              ^
+9 warnings generated.
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/rms_norm.metal:6:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/rms_norm.metal:6:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/layer_norm.metal:6:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/layer_norm.metal:6:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+[1189 / 3475] TreeSitterRustQueries
+[1190 / 3478] TreeSitterMermaidQueries
+[1191 / 3493] TreeSitterKotlinQueries
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update_vjp.metal:1:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update_vjp.h:7:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/atomic.h:106:8: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    if constexpr (metal::is_floating_point_v<T>) {
+       ^
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update_vjp.metal:1:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update_vjp.h:8:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update_vjp.metal:1:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update_vjp.h:8:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update_vjp.metal:2:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    PROCESS_CHUNK_SG(false, S_tile, C);
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:103:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:104:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(KT_tile, k_ + kk, Dk * Hk, B)                                    \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:125:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:134:5: note: expanded from macro 'PROCESS_CHUNK_SG'
+    LOAD_M(V_tile, v_ + dv_idx, Dv * Hv, B)                                    \
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:143:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(Q_tile, q_ + kk, Hk * Dk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:144:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:162:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    PROCESS_CHUNK_SG(true, S_tile, short(T - t));
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:103:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:104:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(KT_tile, k_ + kk, Dk * Hk, B)                                    \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:125:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:134:5: note: expanded from macro 'PROCESS_CHUNK_SG'
+    LOAD_M(V_tile, v_ + dv_idx, Dv * Hv, B)                                    \
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:143:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(Q_tile, q_ + kk, Hk * Dk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:144:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:162:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+22 warnings generated.
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/scaled_dot_product_attention.metal:4:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/scaled_dot_product_attention.metal:4:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+[1193 / 3493] TreeSitterHTTPQueries
+[1199 / 3567] TreeSitterBashQueries
+[1200 / 3568] SwiftSyntax603
+[1203 / 3572] SwiftSyntax601
+[1214 / 3582] LocalModelStore
+[1216 / 3587] InternalCollectionsUtilities
+[1217 / 3588] Instrumentation
+[1221 / 3624] FSEventsWrapper
+[1224 / 3645] DiagramKit
+[1226 / 3701]
+[1227 / 3714] CoreMetrics
+[1232 / 3724]
+[1235 / 3724]
+[1240 / 3727]
+[1251 / 3728]
+[1268 / 3799]
+[1313 / 3799]
+[1327 / 3799]
+[1335 / 3799]
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/steel_attention.metal:4:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/steel_attention.metal:4:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/steel_attention.metal:6:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:3:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/attn.h:6:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/../../steel/attn/mma.h:11:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/../../steel/utils/integral_constant.h:105:6: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+  if constexpr (start < stop) {
+     ^
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/steel_attention.metal:6:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:234:6: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+  if constexpr (!q_in_registers) {
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:314:10: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+      if constexpr (!q_in_registers) {
+         ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:323:10: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+      if constexpr (!q_in_registers) {
+         ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:330:8: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    if constexpr (WN == 2) {
+       ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:441:16: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+            if constexpr (is_bool) {
+               ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:511:14: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+          if constexpr (BD >= 128) {
+             ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/steel/attn/kernels/../../../steel/attn/kernels/steel_attention.h:521:14: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+          if constexpr (BD >= 128) {
+             ^
+15 warnings generated.
+[1345 / 3799]
+[1363 / 3799]
+[1382 / 3799] TreeSitterSQL
+[1392 / 3799]
+[1395 / 3799]
+[1396 / 3799]
+[1406 / 3799] ConcurrencyHelpers
+[1412 / 3799]
+[1419 / 3799] ConcurrencyHelpers
+[1429 / 3799]
+[1441 / 3799]
+[1455 / 3799] _NIODataStructures
+[1463 / 3799]
+[1471 / 3799]
+[1477 / 3799]
+[1481 / 3799]
+[1494 / 3799]
+[1501 / 3799]
+[1508 / 3799]
+[1516 / 3799]
+[1522 / 3799]
+[1526 / 3799]
+[1530 / 3799]
+[1543 / 3799]
+[1547 / 3799]
+[1550 / 3799]
+[1554 / 3799] JSONRPC
+[1556 / 3799] XcodeProjectFormat
+[1557 / 3799] TreeSitterTOMLQueries
+[1559 / 3799] TreeSitterSQLQueries
+[1560 / 3799] TreeSitterRustQueries
+[1570 / 3799] TreeSitterSwiftQueries
+[1581 / 3799] TreeSitterGitIgnoreQueries
+[1596 / 3799] TreeSitterKotlinQueries
+[1608 / 3799] TreeSitterHTTPQueries
+[1652 / 3799] TreeSitterDiffQueries
+[1663 / 3799]
+[1664 / 3799] FSEventsWrapper
+[1673 / 3799]
+[1677 / 3799]
+[1686 / 3799]
+[1687 / 3799]
+[1688 / 3799]
+[1690 / 3799]
+[1693 / 3799] SubprocessKit
+[1698 / 3799]
+[1700 / 3799]
+[1706 / 3799]
+[1707 / 3799] Glob
+[1714 / 3799]
+[1717 / 3799]
+[1733 / 3799]
+[1736 / 3799]
+[1737 / 3799]
+[1741 / 3799] DiagramKit
+[1744 / 3799] SwiftASN1
+[1746 / 3799]
+[1748 / 3799] Crypto
+[1751 / 3799] EventSource
+[1757 / 3799] Cmlx
+[1760 / 3799] Crypto
+[1777 / 3799] Cmlx
+[1778 / 3799] Cmlx
+[1779 / 3799] Cmlx
+[1780 / 3799] SwiftASN1
+[1788 / 3799] Cmlx
+[1789 / 3799] Cmlx
+[1791 / 3799] Cmlx
+[1791 / 3799] FernflowerKit
+[1800 / 3799] Cmlx
+[1805 / 3799] Cmlx
+[1809 / 3799] Cmlx
+[1815 / 3799] Cmlx
+[1818 / 3799] Cmlx
+[1819 / 3799] Cmlx
+[1821 / 3799] XcodeProjectFormat
+[1823 / 3799] XcodeProjectFormat
+[1831 / 3799] Cmlx
+[1833 / 3799] Cmlx
+[1835 / 3799] Cmlx
+[1836 / 3799] Cmlx
+[1837 / 3799] Cmlx
+[1838 / 3799] Cmlx
+[1839 / 3799] Cmlx
+[1841 / 3799] Cmlx
+[1843 / 3799] Cmlx
+[1845 / 3799] Cmlx
+[1846 / 3799] EditorIntelligence
+[1855 / 3799] Cmlx
+[1857 / 3799] Cmlx
+[1858 / 3799] Cmlx
+[1860 / 3799] Cmlx
+[1862 / 3799] Cmlx
+[1863 / 3799] DiagramKit
+[1865 / 3799] DiagramKit
+[1870 / 3799] Cmlx
+[1871 / 3799] Cmlx
+[1872 / 3799] Cmlx
+[1873 / 3799] Cmlx
+[1874 / 3799] Cmlx
+[1875 / 3799] Cmlx
+[1877 / 3799] Cmlx
+[1878 / 3799] Cmlx
+[1880 / 3799] Cmlx
+[1882 / 3799] Cmlx
+[1884 / 3799] Cmlx
+[1886 / 3799] Cmlx
+[1887 / 3799] Cmlx
+[1888 / 3799] Cmlx
+[1890 / 3799] Cmlx
+[1891 / 3799] Cmlx
+[1892 / 3799] Cmlx
+[1893 / 3799] Cmlx
+[1894 / 3799] Cmlx
+[1895 / 3799] Cmlx
+[1896 / 3799] Cmlx
+[1897 / 3799] Cmlx
+[1898 / 3799] Cmlx
+[1900 / 3799] Cmlx
+[1901 / 3799] Cmlx
+[1903 / 3799] Cmlx
+[1904 / 3799] Cmlx
+[1905 / 3799] Cmlx
+[1909 / 3799] Cmlx
+[1913 / 3799] Cmlx
+[1918 / 3799] Cmlx
+[1919 / 3799] Cmlx
+[1920 / 3799] Cmlx
+[1922 / 3799] Cmlx
+[1923 / 3799] Cmlx
+[1925 / 3799] Cmlx
+[1926 / 3799] Cmlx
+[1928 / 3799] Cmlx
+[1929 / 3799] Cmlx
+[1930 / 3799] Cmlx
+[1933 / 3799] Cmlx
+[1934 / 3799] Cmlx
+[1937 / 3799] Cmlx
+[1938 / 3799] Cmlx
+[1939 / 3799] Cmlx
+[1940 / 3799] Cmlx
+[1941 / 3799] Cmlx
+[1943 / 3799] Cmlx
+[1944 / 3799] Cmlx
+[1945 / 3799] Cmlx
+[1946 / 3799] Cmlx
+[1948 / 3799] Cmlx
+[1951 / 3799] AgentKit
+[1958 / 3799] Cmlx
+[1959 / 3799] Cmlx
+[1961 / 3799] Cmlx
+[1962 / 3799] Cmlx
+[1963 / 3799] Cmlx
+[1964 / 3799] Cmlx
+[1967 / 3799] Cmlx
+[1968 / 3799] Cmlx
+[1969 / 3799] Cmlx
+[1970 / 3799] Cmlx
+[1971 / 3799] Cmlx
+[1972 / 3799] Cmlx
+[1973 / 3799] Cmlx
+[1974 / 3799] Cmlx
+[1975 / 3799] Cmlx
+[1976 / 3799] Cmlx
+[1980 / 3799] Cmlx
+[1981 / 3799] Cmlx
+[1982 / 3799] Cmlx
+[1983 / 3799] Cmlx
+[1984 / 3799] Cmlx
+[1985 / 3799] Cmlx
+[1987 / 3799] CNIOBoringSSL
+[1989 / 3799] CNIOBoringSSL
+[1991 / 3799] CNIOBoringSSL
+[1993 / 3799] CNIOBoringSSL
+[1994 / 3799] CNIOBoringSSL
+[1998 / 3799] CNIOBoringSSL
+[2000 / 3799] CNIOBoringSSL
+[2007 / 3799] CNIOBoringSSL
+[2012 / 3799] CNIOBoringSSL
+[2017 / 3799] CNIOBoringSSL
+[2019 / 3799] CNIOBoringSSL
+[2023 / 3799] CNIOBoringSSL
+[2025 / 3799] CNIOBoringSSL
+[2035 / 3799] CNIOBoringSSL
+[2040 / 3799] CNIOBoringSSL
+[2042 / 3799] CNIOBoringSSL
+[2048 / 3799] CNIOBoringSSL
+[2049 / 3799] CNIOBoringSSL
+[2051 / 3799] CNIOBoringSSL
+[2056 / 3799] CNIOBoringSSL
+[2058 / 3799] CNIOBoringSSL
+[2063 / 3799] CNIOBoringSSL
+[2069 / 3799] CNIOBoringSSL
+[2070 / 3799] CNIOBoringSSL
+[2071 / 3799] CNIOBoringSSL
+[2075 / 3799] CNIOBoringSSL
+[2081 / 3799] CNIOBoringSSL
+[2086 / 3799] CNIOBoringSSL
+[2088 / 3799] CNIOBoringSSL
+[2091 / 3799] CNIOBoringSSL
+[2092 / 3799] CNIOBoringSSL
+[2094 / 3799] CNIOBoringSSL
+[2097 / 3799] CNIOBoringSSL
+[2099 / 3799] CNIOBoringSSL
+[2100 / 3799] CNIOBoringSSL
+[2102 / 3799] CNIOBoringSSL
+[2104 / 3799] CNIOBoringSSL
+[2107 / 3799] CNIOBoringSSL
+[2111 / 3799] CNIOBoringSSL
+[2120 / 3799] CNIOBoringSSL
+[2136 / 3799] CNIOBoringSSL
+[2143 / 3799] CNIOBoringSSL
+[2144 / 3799] CNIOBoringSSL
+[2147 / 3799] CNIOBoringSSL
+[2155 / 3799] CNIOBoringSSL
+[2159 / 3799] CNIOBoringSSL
+[2162 / 3799] CNIOBoringSSL
+[2166 / 3799] CNIOBoringSSL
+[2167 / 3799] CNIOBoringSSL
+[2171 / 3799] CNIOBoringSSL
+[2174 / 3799] CNIOBoringSSL
+[2177 / 3799] CNIOBoringSSL
+[2182 / 3799] CNIOBoringSSL
+[2185 / 3799] CNIOBoringSSL
+[2188 / 3799] CNIOBoringSSL
+[2191 / 3799] CNIOBoringSSL
+[2198 / 3799] CNIOBoringSSL
+[2207 / 3799] CNIOBoringSSL
+[2212 / 3799] CNIOBoringSSL
+[2219 / 3799] CNIOBoringSSL
+[2224 / 3799] CNIOBoringSSL
+[2231 / 3799] CNIOBoringSSL
+[2242 / 3799] CNIOBoringSSL
+[2245 / 3799] CNIOBoringSSL
+[2254 / 3799] CNIOBoringSSL
+[2257 / 3799] CNIOBoringSSL
+[2262 / 3799] CNIOBoringSSL
+[2264 / 3799] CNIOBoringSSL
+[2269 / 3799] CNIOBoringSSL
+[2270 / 3799] CNIOBoringSSL
+[2274 / 3799] CNIOBoringSSL
+[2277 / 3799] CNIOBoringSSL
+[2283 / 3799] CNIOBoringSSL
+[2284 / 3799] CNIOBoringSSL
+[2289 / 3799] CNIOBoringSSL
+[2293 / 3799] CNIOBoringSSL
+[2297 / 3799] CNIOBoringSSL
+[2299 / 3799] CNIOBoringSSL
+[2305 / 3799] CNIOBoringSSL
+[2313 / 3799] CNIOBoringSSL
+[2323 / 3799] CNIOBoringSSL
+[2327 / 3799] CNIOBoringSSL
+[2333 / 3799] CNIOBoringSSL
+[2338 / 3799] CNIOBoringSSL
+[2341 / 3799] CNIOBoringSSL
+[2346 / 3799] CNIOBoringSSL
+[2354 / 3799] CNIOBoringSSL
+[2365 / 3799] CNIOBoringSSL
+[2374 / 3799] CNIOBoringSSL
+[2375 / 3799] CNIOBoringSSL
+[2381 / 3799] CNIOBoringSSL
+[2383 / 3799] CNIOBoringSSL
+[2389 / 3799] CCryptoBoringSSL
+[2393 / 3799] CCryptoBoringSSL
+[2395 / 3799] CCryptoBoringSSL
+[2398 / 3799] CCryptoBoringSSL
+[2401 / 3799] CCryptoBoringSSL
+[2408 / 3799] CCryptoBoringSSL
+[2411 / 3799] CCryptoBoringSSL
+[2412 / 3799] CCryptoBoringSSL
+[2417 / 3799] CCryptoBoringSSL
+[2419 / 3799] CCryptoBoringSSL
+[2423 / 3799] CCryptoBoringSSL
+[2424 / 3799] CCryptoBoringSSL
+[2429 / 3799] CCryptoBoringSSL
+[2441 / 3799] CCryptoBoringSSL
+[2448 / 3799] CCryptoBoringSSL
+[2455 / 3799] CCryptoBoringSSL
+[2456 / 3799] CNIOBoringSSL
+[2460 / 3799] CCryptoBoringSSL
+[2464 / 3799] CCryptoBoringSSL
+[2466 / 3799] CCryptoBoringSSL
+[2472 / 3799] CCryptoBoringSSL
+[2476 / 3799] CCryptoBoringSSL
+[2480 / 3799] CCryptoBoringSSL
+[2482 / 3799] CCryptoBoringSSL
+[2488 / 3799] CCryptoBoringSSL
+[2497 / 3799] CCryptoBoringSSL
+[2511 / 3799] CCryptoBoringSSL
+[2521 / 3799] CCryptoBoringSSL
+[2524 / 3799] CCryptoBoringSSL
+[2529 / 3799] CCryptoBoringSSL
+[2534 / 3799] CCryptoBoringSSL
+[2538 / 3799] CCryptoBoringSSL
+[2542 / 3799] CCryptoBoringSSL
+[2547 / 3799] CCryptoBoringSSL
+[2550 / 3799] CCryptoBoringSSL
+[2557 / 3799] CCryptoBoringSSL
+[2558 / 3799] CCryptoBoringSSL
+[2563 / 3799] CCryptoBoringSSL
+[2567 / 3799] CCryptoBoringSSL
+[2573 / 3799] CCryptoBoringSSL
+[2583 / 3799] CCryptoBoringSSL
+[2585 / 3799] CCryptoBoringSSL
+[2592 / 3799] CCryptoBoringSSL
+[2594 / 3799] CCryptoBoringSSL
+[2602 / 3799] CCryptoBoringSSL
+[2614 / 3799] CCryptoBoringSSL
+[2619 / 3799] CCryptoBoringSSL
+[2627 / 3799] CCryptoBoringSSL
+[2629 / 3799] CCryptoBoringSSL
+[2634 / 3799] CCryptoBoringSSL
+[2636 / 3799] CCryptoBoringSSL
+[2641 / 3799] CCryptoBoringSSL
+[2643 / 3799] CCryptoBoringSSL
+[2648 / 3799] CCryptoBoringSSL
+[2652 / 3799] CCryptoBoringSSL
+[2656 / 3799] CCryptoBoringSSL
+[2660 / 3799] CCryptoBoringSSL
+[2664 / 3799] CCryptoBoringSSL
+[2669 / 3799] CCryptoBoringSSL
+[2674 / 3799] CCryptoBoringSSL
+[2684 / 3799] CCryptoBoringSSL
+[2693 / 3799] CCryptoBoringSSL
+[2699 / 3799] CCryptoBoringSSL
+[2703 / 3799] CCryptoBoringSSL
+[2707 / 3799] CCryptoBoringSSL
+[2710 / 3799] CCryptoBoringSSL
+[2719 / 3799] CCryptoBoringSSL
+[2730 / 3799] CCryptoBoringSSL
+[2740 / 3799] CCryptoBoringSSL
+[2742 / 3799] CCryptoBoringSSL
+[2747 / 3799] CCryptoBoringSSL
+[2750 / 3799] CCryptoBoringSSL
+[2753 / 3799] yyjson
+[2756 / 3799] mlx-swift_Cmlx
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/dot.metal:3:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/dot.h:5:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/dot.metal:3:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/dot.h:5:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+[2769 / 3810] _NIOBase64
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/conv.metal:8:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/conv.metal:8:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+[2781 / 3820]
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/arg_reduce.metal:6:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/arg_reduce.metal:6:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+7 warnings generated.
+[2801 / 3822]
+[2812 / 3822] TreeSitterTypeScript
+[2817 / 3822] _SwiftSyntaxCShims
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.metal:1:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:4:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:9:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:157:54: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex32_t) == 2 * sizeof(half));
+                                                     ^
+                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:158:55: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex64_t) == 2 * sizeof(float));
+                                                      ^
+                                                      , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:159:70: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+static_assert(sizeof(complex_t<bfloat16_t>) == 2 * sizeof(bfloat16_t));
+                                                                     ^
+                                                                     , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:305:78: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+    (complex_t<half>{1.0h, 2.0h} * complex_t<half>{3.0h, 4.0h}).real == -5.0h);
+                                                                             ^
+                                                                             , ""
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/complex.h:309:35: warning: 'static_assert' with no message is a C++17 extension [-Wc++17-extensions]
+        .real == bfloat16_t(-5.0f));
+                                  ^
+                                  , ""
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.metal:1:
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:4:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:80:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> max = complex_t<T>(
+  ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/utils.h:83:3: warning: inline variables are a C++17 extension [-Wc++17-extensions]
+  inline static constexpr constant complex_t<T> min = complex_t<T>(
+  ^
+In file included from /Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.metal:1:
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    PROCESS_CHUNK_SG(false, S_tile, C);
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:103:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:104:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(KT_tile, k_ + kk, Dk * Hk, B)                                    \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:125:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:134:5: note: expanded from macro 'PROCESS_CHUNK_SG'
+    LOAD_M(V_tile, v_ + dv_idx, Dv * Hv, B)                                    \
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:143:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(Q_tile, q_ + kk, Hk * Dk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:144:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:249:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:162:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+    PROCESS_CHUNK_SG(true, S_tile, short(T - t));
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:103:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:104:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(KT_tile, k_ + kk, Dk * Hk, B)                                    \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:125:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(K_tile, k_ + kk, Dk * Hk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:134:5: note: expanded from macro 'PROCESS_CHUNK_SG'
+    LOAD_M(V_tile, v_ + dv_idx, Dv * Hv, B)                                    \
+    ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:143:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_M(Q_tile, q_ + kk, Hk * Dk, B)                                      \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:50:6: note: expanded from macro 'LOAD_M'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:144:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:258:5: warning: constexpr if is a C++17 extension [-Wc++17-extensions]
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:162:7: note: expanded from macro 'PROCESS_CHUNK_SG'
+      LOAD_MT(K_tile, k_ + kk, Hk * Dk, B)                                     \
+      ^
+/Users/alex/Developer/Penumbra/Umbra/.build/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h:62:6: note: expanded from macro 'LOAD_MT'
+  if constexpr (B) {                                                           \
+     ^
+21 warnings generated.
+[2823 / 3822] mlx-swift_Cmlx
+[2823 / 3822] _SwiftSyntaxCShims
+[2829 / 3822] TreeSitterTypeScript
+[2833 / 3822] TreeSitterMarkdown
+[2834 / 3822] TreeSitterMarkdown
+[2839 / 3822] TreeSitterMermaid
+[2845 / 3822] TreeSitterJava
+[2848 / 3822] TreeSitterGraphQL
+[2851 / 3822] TreeSitterGraphQL
+[2854 / 3822] TreeSitterGoQueries
+[2862 / 3822] TreeSitterGo
+[2867 / 3822] TreeSitterCpp
+[2874 / 3822] TreeSitterCQueries
+[2878 / 3822] TreeSitterBashQueries
+[2879 / 3822] TreeSitterBashQueries
+[2881 / 3822] TreeSitterGo
+[2885 / 3822] TreeSitterC
+[2891 / 3834]
+[2896 / 3834] TestTreeSitterLanguages
+[2901 / 3834] TreeSitterBash
+[2909 / 3834] TreeSitterKotlin
+[2930 / 3834] Instrumentation
+[2937 / 3834] FSEventsWrapper-product
+[2954 / 3834] CNIOWASI
+[2958 / 3834] CNIOOpenBSD
+[2976 / 3844] CNIOFreeBSD
+[2986 / 3888]
+[3006 / 3893]
+[3017 / 3893]
+[3023 / 3894] BitCollections
+[3025 / 3894]
+[3045 / 3894] swift-crypto_CryptoBoringWrapper
+[3060 / 3896] XcodeProjectFormat
+[3074 / 3900] SwiftSyntax510
+[3081 / 3900]
+[3085 / 3902] SpanPreview
+[3095 / 3903] SwiftSyntax
+[3112 / 3917] NIOConcurrencyHelpers
+[3115 / 3918] OrderedCollections
+[3117 / 3920] LanguageSyntax
+[3119 / 3920] UnixSignals
+[3127 / 3921] InternalCollectionsUtilities
+[3131 / 3922] HexKit
+[3133 / 3924] HashTreeCollections
+[3135 / 3926] LanguageServerProtocol
+[3138 / 3927] Metrics
+[3150 / 3929] EventSource
+[3154 / 3930] DatabaseCore
+[3156 / 3930] Crypto
+[3159 / 3933] ComplexModule
+[3162 / 3934]
+[3165 / 3934] ComplexModule
+[3175 / 3934]
+[3176 / 3934] HuggingFace
+[3177 / 3934]
+[3180 / 3934] LanguageSyntax
+[3187 / 3934] HashTreeCollections
+[3188 / 3934] HashTreeCollections
+[3197 / 3934]
+[3200 / 3934] TreeSitter
+[3219 / 3934]
+[3237 / 3934] Penumbra_TreeSitterCppQueries
+[3261 / 3934] Cmlx
+[3273 / 3944] TypeScriptIntelligence
+[3275 / 3946] Jinja
+[3277 / 3947] Tracing
+[3278 / 3948] Jinja
+[3279 / 3952] DequeModule
+[3283 / 3953] _RopeModule
+[3289 / 3953] Tracing
+[3294 / 3954] CryptoExtras
+[3297 / 3957] Algorithms
+[3298 / 3959] AgentKitApple
+[3305 / 3959] GitIntelligence
+[3311 / 3959]
+[3313 / 3959] Atomics
+[3314 / 3960] AgentKitApple
+[3315 / 3960] BitCollections
+[3326 / 3960]
+[3328 / 3960]
+[3330 / 3960] JavaIntelligence
+[3331 / 3960] SQLIntelligence
+[3349 / 3960] SpanPreview
+[3360 / 3960] ServiceContextModule
+[3368 / 3960] NIOConcurrencyHelpers
+[3374 / 3965] NIOCore
+[3376 / 3968] GitIntelligence
+[3378 / 3968] Collections
+[3384 / 3969] BitCollections
+[3393 / 3971]
+[3396 / 3971] AsyncAlgorithms
+[3397 / 3972] AsyncAlgorithms
+[3398 / 3972] PenumbraLuna
+[3413 / 3972] Penumbra_TreeSitterRustQueries
+[3426 / 3972] Penumbra_Penumbra
+[3435 / 3974] Penumbra
+[3436 / 3974] MLX
+[3437 / 3976] LanguageServerProtocol
+[3442 / 3979] _ConnectionPoolModule
+[3447 / 3979] _ConnectionPoolModule
+[3478 / 3979] TypeScriptIntelligence
+[3480 / 3981] TypeScriptIntelligence
+[3492 / 3983] TreeSitterRustQueries
+[3502 / 3983] TreeSitterJavaQueries
+[3509 / 3983] LanguageClient
+[3514 / 3983] AgentKitApple
+[3516 / 3983] LanguageClient
+[3523 / 3984] EditorIntelligenceLSP
+[3526 / 3986] AsyncAlgorithms
+[3533 / 3987] ServiceLifecycle
+[3535 / 3988] Jinja
+[3542 / 3989] Hub
+[3547 / 3995]
+[3548 / 3995]
+[3549 / 3995] ServiceLifecycle
+[3555 / 3995] NIOCore
+[3566 / 4000] BSON
+[3569 / 4003] NIOFoundationEssentialsCompat
+[3570 / 4008]
+[3572 / 4009]
+[3575 / 4009] NIOFoundationEssentialsCompat
+[3582 / 4009] NIOPosix
+[3599 / 4010] NIOEmbedded
+[3599 / 4010] EditorIntelligenceLSP
+/Users/alex/Developer/Penumbra/Sources/EditorIntelligenceLSP/LanguageServerClient.swift:294:38: warning: 'prepareTypeHeirarchy(params:)' is deprecated: renamed to 'prepareTypeHierarchy(_:)' [#DeprecatedDeclaration]
+ 292 |         await ensureSynced(document)
+ 293 |         let params = TypeHierarchyPrepareParams(textDocument: textDocument(for: document), position: lspPosition(from: position))
+ 294 |         let items = try await server.prepareTypeHeirarchy(params: params) ?? []
+     |                                      |- warning: 'prepareTypeHeirarchy(params:)' is deprecated: renamed to 'prepareTypeHierarchy(_:)' [#DeprecatedDeclaration]
+     |                                      `- note: use 'prepareTypeHierarchy(_:)' instead
+ 295 |         return items.compactMap(LSPHierarchySymbol.init(type:))
+ 296 |     }
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[3605 / 4010] Tokenizers
+[3607 / 4011] SQLKit
+[3613 / 4011] MLX
+[3620 / 4012] MLXNN
+[3622 / 4013] BSON
+[3628 / 4013] Tokenizers
+[3634 / 4013] MLXNN
+[3641 / 4014] MLXOptimizers
+[3643 / 4015] MLXOptimizers
+[3650 / 4016] NIOPosix
+[3658 / 4018] NIO
+[3671 / 4026] NIO
+[3681 / 4037]
+[3684 / 4038] NIOFoundationCompat
+[3690 / 4040]
+[3691 / 4040] NIOFoundationCompat
+[3698 / 4040] NIOTLS
+[3706 / 4042] NIOSSL
+[3711 / 4048]
+[3713 / 4048]
+[3714 / 4048] DNSProtocol
+[3720 / 4048] NIOTransportServices
+[3727 / 4049] DNSClient
+[3729 / 4050] NIOSSL
+[3738 / 4053] MongoCore
+[3743 / 4056] PostgresNIO
+[3744 / 4056] AsyncKit
+[3756 / 4056] MongoCore
+[3763 / 4057] MongoClient
+[3765 / 4058] MySQLNIO
+[3772 / 4059] MySQLKit
+[3774 / 4060] MongoClient
+[3781 / 4061] MongoKittenCore
+[3783 / 4062] MySQLKit
+[3789 / 4062] MongoKittenCore
+[3796 / 4063] MongoKitten
+[3798 / 4064] MongoKitten
+[3804 / 4064] PostgresNIO
+[3811 / 4065] PostgresKit
+[3813 / 4066] PostgresKit
+[3820 / 4067] DatabaseKit
+[3823 / 4069] DatabaseKit
+[3829 / 4069] MLXLMCommon
+[3836 / 4070] MLXLLM
+[3838 / 4071] Penumbra
+[3851 / 4087] TreeSitterKotlinPenumbra
+[3852 / 4087] TreeSitterJavaPenumbra
+[3856 / 4095] TreeSitterDiffPenumbra
+[3859 / 4100] TreeSitterKotlinPenumbra
+[3860 / 4101] TreeSitterJavaPenumbra
+[3863 / 4103] TreeSitterKotlinPenumbra
+[3868 / 4103] TreeSitterGoPenumbra
+[3882 / 4113]
+[3884 / 4113] TreeSitterHTTPPenumbra
+[3899 / 4113] TreeSitterSQLPenumbra
+[3922 / 4116] TreeSitterHTTPPenumbra
+[3930 / 4118] TreeSitterCPenumbra
+[3978 / 4118] TreeSitterJavaPenumbra
+[3985 / 4118] TreeSitterSwiftPenumbra
+[3997 / 4118] PenumbraMarkdownLanguage
+[4004 / 4119] PenumbraLanguages
+[4008 / 4122] PenumbraLanguages
+[4014 / 4122] MLXLLM
+[4021 / 4123] AgentKitMLX
+[4024 / 4125] AgentKitMLX
+[4031 / 4126] UmbraAgentSupport
+[4033 / 4127] UmbraAgentSupport
+[4039 / 4127] SwiftSyntax
+[4048 / 4130] SwiftBasicFormat
+[4054 / 4133] SwiftBasicFormat
+[4060 / 4133] SwiftDiagnostics
+[4066 / 4133] JavaIntelligence
+[4073 / 4134] JavaIntelligence
+[4073 / 4134] SpringIntelligence
+[4075 / 4135] SwiftParser
+[4083 / 4137] SwiftParserDiagnostics
+[4087 / 4139] SwiftOperators
+[4093 / 4139] SpringIntelligence
+[4099 / 4139] SwiftParserDiagnostics
+[4106 / 4140] SwiftSyntaxBuilder
+[4108 / 4141] SwiftSyntaxBuilder
+[4115 / 4142] SwiftIfConfig
+[4117 / 4143] SwiftIfConfig
+[4124 / 4144] SwiftLexicalLookup
+[4126 / 4145] SwiftLexicalLookup
+[4133 / 4146] SwiftIntelligence
+[4135 / 4147] SwiftIntelligence
+[4142 / 4148] Umbra-product
+[4149 / 4156]
+[4150 / 4156]
+[4151 / 4156] Umbra-product
+[4153 / 4156] Umbra-product
+[4154 / 4156] Umbra-product
+Build complete! (623.32 sec)

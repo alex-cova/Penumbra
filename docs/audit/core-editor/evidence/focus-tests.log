@@ -1,0 +1,181 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:29:48.629.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 18:29:48.629.
+Test Suite 'IDEKeymapPresetTests' started at 2026-11-29 18:29:48.629.
+Test Case '-[UmbraTests.IDEKeymapPresetTests testEveryPresetCarriesItsKeymapAndMenuColumn]' started.
+Test Case '-[UmbraTests.IDEKeymapPresetTests testEveryPresetCarriesItsKeymapAndMenuColumn]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEKeymapPresetTests testNoChordEndsInAKeyAMenuHandlesFirst]' started.
+Test Case '-[UmbraTests.IDEKeymapPresetTests testNoChordEndsInAKeyAMenuHandlesFirst]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEKeymapPresetTests testNoMenuShortcutShadowsADifferentKeymapActionInAnyPreset]' started.
+Test Case '-[UmbraTests.IDEKeymapPresetTests testNoMenuShortcutShadowsADifferentKeymapActionInAnyPreset]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEKeymapPresetTests testTheLanguageServersLeaveTheOutlineToTheNativeProviders]' started.
+Test Case '-[UmbraTests.IDEKeymapPresetTests testTheLanguageServersLeaveTheOutlineToTheNativeProviders]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEKeymapPresetTests testTheSublimeAndDefaultMenusKeepTheKeysTheFoldChordsRelyOn]' started.
+Test Case '-[UmbraTests.IDEKeymapPresetTests testTheSublimeAndDefaultMenusKeepTheKeysTheFoldChordsRelyOn]' passed (0.001 seconds).
+Test Suite 'IDEKeymapPresetTests' passed at 2026-11-29 18:29:48.634.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'IDEListKeyboardTests' started at 2026-11-29 18:29:48.634.
+Test Case '-[UmbraTests.IDEListKeyboardTests testAISidebarOrderIsOpenChatsThenSavedRowsPerGroup]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testAISidebarOrderIsOpenChatsThenSavedRowsPerGroup]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testAListMovesFromNoneAndStopsAtTheEnds]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testAListMovesFromNoneAndStopsAtTheEnds]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheChangeSelectionAndStopAtTheEnds]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheChangeSelectionAndStopAtTheEnds]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheCommitFileSelectionThroughAllChanges]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheCommitFileSelectionThroughAllChanges]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheCommitSelectionAndStopAtTheEnds]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheCommitSelectionAndStopAtTheEnds]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheStashSelectionAndStopAtTheEnds]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testArrowKeysMoveTheStashSelectionAndStopAtTheEnds]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testBranchPopupOrderPutsActionsFirstUntilSearchFilters]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testBranchPopupOrderPutsActionsFirstUntilSearchFilters]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testCommandLIsTheAddressShortcutOnlyWithBareCommand]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testCommandLIsTheAddressShortcutOnlyWithBareCommand]' passed (0.005 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testFlattenedDebugValueRowsStayLazyUntilExpanded]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testFlattenedDebugValueRowsStayLazyUntilExpanded]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testFlattenedTestRowsFollowCollapse]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testFlattenedTestRowsFollowCollapse]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testGitPushKeyboardInsertsFilesUnderTheExpandedCommit]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testGitPushKeyboardInsertsFilesUnderTheExpandedCommit]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testGradleTaskPickerSortsGroupsAndTasksAndPreservesOrderWhenFiltering]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testGradleTaskPickerSortsGroupsAndTasksAndPreservesOrderWhenFiltering]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testHistoryKeyboardOrderFollowsThePaintedRows]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testHistoryKeyboardOrderFollowsThePaintedRows]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testInspectionByNameIsTitleSortedThenFilteredByWords]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testInspectionByNameIsTitleSortedThenFilteredByWords]' passed (0.004 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testProjectTaskListWalksPaintedTaskPaths]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testProjectTaskListWalksPaintedTaskPaths]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testStreamTraceArrowsStayInAStageThenHopKeepingTheRow]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testStreamTraceArrowsStayInAStageThenHopKeepingTheRow]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testTypeaheadBufferStartsANewQueryAfterIdle]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testTypeaheadBufferStartsANewQueryAfterIdle]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEListKeyboardTests testTypeaheadMatchesAPrefixAndCyclesARepeatedLetter]' started.
+Test Case '-[UmbraTests.IDEListKeyboardTests testTypeaheadMatchesAPrefixAndCyclesARepeatedLetter]' passed (0.000 seconds).
+Test Suite 'IDEListKeyboardTests' passed at 2026-11-29 18:29:48.651.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.016 (0.017) seconds
+Test Suite 'IDEPreferencesKeyboardTests' started at 2026-11-29 18:29:48.651.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testADockedAgentPanelLeavesTheEditorInTheKeyLoop]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEPreferencesKeyboardTests testADockedAgentPanelLeavesTheEditorInTheKeyLoop] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testADockedAgentPanelLeavesTheEditorInTheKeyLoop]' passed (0.301 seconds).
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testAnUnknownPageStartsFromTheFirstVisibleRow]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEPreferencesKeyboardTests testAnUnknownPageStartsFromTheFirstVisibleRow] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testAnUnknownPageStartsFromTheFirstVisibleRow]' passed (0.158 seconds).
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testArrowKeysStayOnTheEndsOfTheSettingsSidebar]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEPreferencesKeyboardTests testArrowKeysStayOnTheEndsOfTheSettingsSidebar] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testArrowKeysStayOnTheEndsOfTheSettingsSidebar]' passed (0.166 seconds).
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testExplorerFilterEscapeClearsBeforeItDismisses]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEPreferencesKeyboardTests testExplorerFilterEscapeClearsBeforeItDismisses] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testExplorerFilterEscapeClearsBeforeItDismisses]' passed (0.170 seconds).
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testOpeningSettingsLeavesEditorStateAlone]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEPreferencesKeyboardTests testOpeningSettingsLeavesEditorStateAlone] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testOpeningSettingsLeavesEditorStateAlone]' passed (0.167 seconds).
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testSettingsRequestsUseTheSamePresentationAndUpdateContext]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEPreferencesKeyboardTests testSettingsRequestsUseTheSamePresentationAndUpdateContext] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testSettingsRequestsUseTheSamePresentationAndUpdateContext]' passed (0.173 seconds).
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testTheAgentPageTakesTheEditorOutOfTheKeyLoopAndClosingItBringsItBack]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEPreferencesKeyboardTests testTheAgentPageTakesTheEditorOutOfTheKeyLoopAndClosingItBringsItBack] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEPreferencesKeyboardTests testTheAgentPageTakesTheEditorOutOfTheKeyLoopAndClosingItBringsItBack]' passed (0.175 seconds).
+Test Suite 'IDEPreferencesKeyboardTests' passed at 2026-11-29 18:29:49.963.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 1.311 (1.312) seconds
+Test Suite 'IDESidebarFocusTests' started at 2026-11-29 18:29:49.963.
+Test Case '-[UmbraTests.IDESidebarFocusTests testAConsumedRequestIsNotTakenByAnotherTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testAConsumedRequestIsNotTakenByAnotherTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testAConsumedRequestIsNotTakenByAnotherTab]' passed (0.169 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testClickingATabDoesNotRequestFocus]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testClickingATabDoesNotRequestFocus] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testClickingATabDoesNotRequestFocus]' passed (0.166 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testConsumingFocusClearsThePendingTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testConsumingFocusClearsThePendingTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testConsumingFocusClearsThePendingTab]' passed (0.170 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testGoToToolWindowFocusesTheChosenSidebarTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testGoToToolWindowFocusesTheChosenSidebarTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testGoToToolWindowFocusesTheChosenSidebarTab]' passed (0.171 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testHidingASidebarTabClearsTheFocusRequest]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testHidingASidebarTabClearsTheFocusRequest] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testHidingASidebarTabClearsTheFocusRequest]' passed (0.174 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testShowingASidebarTabRequestsFocusOnThatTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testShowingASidebarTabRequestsFocusOnThatTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testShowingASidebarTabRequestsFocusOnThatTab]' passed (0.177 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testShowingBookmarksOrHistoryRequestsFocusOnThatTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testShowingBookmarksOrHistoryRequestsFocusOnThatTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testShowingBookmarksOrHistoryRequestsFocusOnThatTab]' passed (0.169 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testSwitchingTabsRequestsFocusOnTheNewTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testSwitchingTabsRequestsFocusOnTheNewTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testSwitchingTabsRequestsFocusOnTheNewTab]' passed (0.169 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleProjectSidebarHideClearsTheFocusRequest]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testToggleProjectSidebarHideClearsTheFocusRequest] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleProjectSidebarHideClearsTheFocusRequest]' passed (0.166 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleProjectSidebarShowRequestsFocus]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testToggleProjectSidebarShowRequestsFocus] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleProjectSidebarShowRequestsFocus]' passed (0.169 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleSidebarHideClearsTheFocusRequest]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testToggleSidebarHideClearsTheFocusRequest] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleSidebarHideClearsTheFocusRequest]' passed (0.173 seconds).
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleSidebarShowRequestsFocus]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDESidebarFocusTests testToggleSidebarShowRequestsFocus] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDESidebarFocusTests testToggleSidebarShowRequestsFocus]' passed (0.171 seconds).
+Test Suite 'IDESidebarFocusTests' passed at 2026-11-29 18:29:52.008.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 2.044 (2.045) seconds
+Test Suite 'IDEViewFocusTests' started at 2026-11-29 18:29:52.008.
+Test Case '-[UmbraTests.IDEViewFocusTests testAConsumedRequestMovesFocusToTheView]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEViewFocusTests testAConsumedRequestMovesFocusToTheView] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEViewFocusTests testAConsumedRequestMovesFocusToTheView]' passed (0.435 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testAPanelMountedByAShortcutConsumesTheRequestOnAppear]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEViewFocusTests testAPanelMountedByAShortcutConsumesTheRequestOnAppear] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEViewFocusTests testAPanelMountedByAShortcutConsumesTheRequestOnAppear]' passed (0.306 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testARequestThatIsNotForThisViewDoesNotTakeFocus]' started.
+Test Case '-[UmbraTests.IDEViewFocusTests testARequestThatIsNotForThisViewDoesNotTakeFocus]' passed (0.348 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testASecondRequestFiresAfterTheFirstWasConsumed]' started.
+Test Case '-[UmbraTests.IDEViewFocusTests testASecondRequestFiresAfterTheFirstWasConsumed]' passed (0.505 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testTheBookmarksPanelConsumesOnlyItsOwnShortcutRequest]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3535: warning: -[UmbraTests.IDEViewFocusTests testTheBookmarksPanelConsumesOnlyItsOwnShortcutRequest] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEViewFocusTests testTheBookmarksPanelConsumesOnlyItsOwnShortcutRequest]' passed (0.615 seconds).
+Test Suite 'IDEViewFocusTests' passed at 2026-11-29 18:29:54.220.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 2.210 (2.212) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 18:29:54.220.
+	 Executed 47 tests, with 0 failures (0 unexpected) in 5.585 (5.591) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:29:54.220.
+	 Executed 47 tests, with 0 failures (0 unexpected) in 5.585 (5.592) seconds

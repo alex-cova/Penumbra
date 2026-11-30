@@ -1,0 +1,131 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 2 / 140]
+[Using on-disk description]
+[1 / 1]
+[1 / 213] Penumbra_TreeSitterGoQueries
+[2 / 75] EditorIntelligence
+[4 / 77] EditorIntelligence
+[13 / 87] LanguageSyntax
+[19 / 92] EditorIntelligenceLSP
+[27 / 101] LanguageSyntax-product
+[27 / 101] EditorIntelligenceLSP
+[30 / 100] TypeScriptIntelligence
+[33 / 102] SwiftIntelligence
+[39 / 103] Penumbra
+[48 / 111] JavaIntelligence
+[48 / 111] SwiftIntelligence
+[51 / 110] Penumbra
+[66 / 132] TreeSitterGoPenumbra
+[67 / 132] TreeSitterGitIgnorePenumbra
+[68 / 132] TreeSitterDiffPenumbra
+[68 / 132] TreeSitterHTTPPenumbra
+[83 / 143] TreeSitterTOMLPenumbra
+[87 / 143] TreeSitterTOMLPenumbra
+[94 / 148] TreeSitterMermaidPenumbra
+[100 / 153]
+[107 / 158] JavaIntelligence
+[110 / 158]
+[110 / 158] Penumbra
+[111 / 158] Penumbra
+[112 / 149] TreeSitterGitIgnorePenumbra
+[129 / 171]
+[136 / 169] TreeSitterCPenumbra
+[155 / 174] TreeSitterJavaPenumbra
+[163 / 183] SmokeTest-product
+[169 / 188]
+[171 / 188] SpringIntelligence
+[179 / 187] SmokeTest-product
+[179 / 187] PerfHarness-product
+[182 / 190] PerfHarness-product
+[184 / 190] PerfHarness-product
+[185 / 191] PenumbraTests-product
+[196 / 202] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[202 / 205] PenumbraTests-product
+[203 / 208] PenumbraTests-product
+[205 / 208] PenumbraTests-product
+[206 / 207] SmokeTest-product
+[208 / 209] PerfHarness-product
+Build complete! (22.30 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:30:54.722.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:30:54.722.
+Test Suite 'ProjectSearchEngineTests' started at 2026-11-29 20:30:54.722.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryOutsideTheRootIsRefused]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryOutsideTheRootIsRefused]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryScopeSearchesOnlyThatFolder]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testADirectoryScopeSearchesOnlyThatFolder]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskIsRelativeToTheRootEvenWithADirectoryScope]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskIsRelativeToTheRootEvenWithADirectoryScope]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskNarrowsTheFiles]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAMaskNarrowsTheFiles]' passed (0.011 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testANegatedDirectoryIsPrunedFromTheWalk]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testANegatedDirectoryIsPrunedFromTheWalk]' passed (0.005 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnEmptyVisibleSetDoesNotFallBackToTheWalk]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnEmptyVisibleSetDoesNotFallBackToTheWalk]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnInvalidMaskFindsNothing]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testAnInvalidMaskFindsNothing]' passed (0.005 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testBinaryFileIsSkipped]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testBinaryFileIsSkipped]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testCaseSensitiveFlagRestrictsMatches]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testCaseSensitiveFlagRestrictsMatches]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testEmptyQueryReturnsEmpty]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testEmptyQueryReturnsEmpty]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testFilesUnderRootFindsNestedFileAndSearchAgreesWithSearchByFileList]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testFilesUnderRootFindsNestedFileAndSearchAgreesWithSearchByFileList]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitCountIsCappedAtMaxResults]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitCountIsCappedAtMaxResults]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitRangeLiesOnTheMatchingLine]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testHitRangeLiesOnTheMatchingLine]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testIgnoredDirectoryIsSkipped]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testIgnoredDirectoryIsSkipped]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMatchWholeWordFlagExcludesSubstringMatches]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMatchWholeWordFlagExcludesSubstringMatches]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMissQueryReturnsEmpty]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMissQueryReturnsEmpty]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMultipleHitsInOneFileAreAllReturnedWithIncreasingLines]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testMultipleHitsInOneFileAreAllReturnedWithIncreasingLines]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testNoFilterChangesNothing]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testNoFilterChangesNothing]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOnlyFilesSearchesExactlyThoseFiles]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOnlyFilesSearchesExactlyThoseFiles]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOversizedFileIsSkipped]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testOversizedFileIsSkipped]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testRegularExpressionFlagTreatsQueryAsAPattern]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testRegularExpressionFlagTreatsQueryAsAPattern]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSearchFindsHitInNestedFile]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSearchFindsHitInNestedFile]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSkippedExtensionIsNotOpened]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSkippedExtensionIsNotOpened]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSymbolicLinkIsNotFollowedByDefault]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testSymbolicLinkIsNotFollowedByDefault]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testVisiblePathsReplaceTheWalkAndKeepTheFixedIgnoreList]' started.
+Test Case '-[PenumbraTests.ProjectSearchEngineTests testVisiblePathsReplaceTheWalkAndKeepTheFixedIgnoreList]' passed (0.004 seconds).
+Test Suite 'ProjectSearchEngineTests' passed at 2026-11-29 20:30:54.852.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 0.127 (0.129) seconds
+Test Suite 'ProjectSearchOverlayTests' started at 2026-11-29 20:30:54.852.
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testAMatchOnlyInTheUnsavedBufferIsFoundWithItsLineAndColumn]' started.
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testAMatchOnlyInTheUnsavedBufferIsFoundWithItsLineAndColumn]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testAMatchRemovedOnlyFromTheBufferIsNotReported]' started.
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testAMatchRemovedOnlyFromTheBufferIsNotReported]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testAnEmptyOverlayIsSearchedAsEmpty]' started.
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testAnEmptyOverlayIsSearchedAsEmpty]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testOverlaysStillFollowTheMaskAndOtherFilesComeFromDisk]' started.
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testOverlaysStillFollowTheMaskAndOtherFilesComeFromDisk]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testRegexAndCaseSensitivityApplyToTheOverlay]' started.
+Test Case '-[PenumbraTests.ProjectSearchOverlayTests testRegexAndCaseSensitivityApplyToTheOverlay]' passed (0.003 seconds).
+Test Suite 'ProjectSearchOverlayTests' passed at 2026-11-29 20:30:54.866.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.014 (0.014) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 20:30:54.866.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 0.140 (0.143) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 20:30:54.866.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 0.140 (0.144) seconds
+EXIT 0

@@ -1,0 +1,6 @@
+2026-11-29 19:22:14.269 wrap[8550:1471629] IOSurfaceSharedEventAddEventListener failed: 10000003
+2026-11-29 19:22:14.269 wrap[8550:1471629] Penumbra Metal: No Metal device or command queue
+first line UTF-16 units: 400
+second line Y without wrapping: 19.556249618530273
+second line Y with wrapping: 312.8999938964844
+wrapping increases height: true

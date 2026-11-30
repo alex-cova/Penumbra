@@ -1,0 +1,115 @@
+{
+  "accessibility" : {
+    "error" : "no text area in the window's accessibility tree",
+    "tree" : [
+      "AXWindow",
+      " AXGroup",
+      " AXButton",
+      " AXButton",
+      "  AXGroup",
+      " AXButton"
+    ],
+    "upwardFromTextArea" : [
+      "TextView children: AXTextArea",
+      "AXScrollArea",
+      "AXGroup",
+      "AXWindow",
+      "AXApplication"
+    ],
+    "visited" : 6
+  },
+  "applicationSupport" : "\/tmp\/umbra-recovery-harness.eH8O2D\/home\/Library\/Application Support",
+  "conflicts" : [
+
+  ],
+  "documents" : [
+    {
+      "displayName" : "sample.txt",
+      "encoding" : "utf8",
+      "externalChange" : "none",
+      "id" : "2167525D-B200-4CAF-AAAF-E38065D73C19",
+      "isDirty" : true,
+      "path" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/project\/sample.txt",
+      "selection" : [
+        2,
+        3
+      ],
+      "text" : "edited ünï 👩🏽‍💻\n"
+    },
+    {
+      "displayName" : "latin.txt",
+      "encoding" : "cp1252",
+      "externalChange" : "none",
+      "id" : "1F1F82E9-DC4C-4186-8F41-255F5D90C12D",
+      "isDirty" : true,
+      "path" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/project\/latin.txt",
+      "selection" : [
+        5,
+        0
+      ],
+      "text" : "à la café latin\n"
+    },
+    {
+      "displayName" : "Untitled",
+      "encoding" : "utf8",
+      "externalChange" : "none",
+      "id" : "9CA6AA4E-9EBD-4762-9B4B-4D46256AAF28",
+      "isDirty" : true,
+      "path" : null,
+      "selection" : [
+        16,
+        0
+      ],
+      "text" : "scratch\nline two"
+    }
+  ],
+  "edited" : [
+    {
+      "dirtyAfterTyping" : true,
+      "id" : "2167525D-B200-4CAF-AAAF-E38065D73C19",
+      "isFileBacked" : true,
+      "path" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/project\/sample.txt"
+    },
+    {
+      "dirtyAfterTyping" : true,
+      "id" : "1F1F82E9-DC4C-4186-8F41-255F5D90C12D",
+      "isFileBacked" : true,
+      "path" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/project\/latin.txt"
+    },
+    {
+      "dirtyAfterTyping" : true,
+      "id" : "9CA6AA4E-9EBD-4762-9B4B-4D46256AAF28",
+      "untitled" : true
+    }
+  ],
+  "failed" : [
+
+  ],
+  "home" : "\/tmp\/umbra-recovery-harness.eH8O2D\/home",
+  "invalid" : [
+
+  ],
+  "isSessionPersistenceEnabled" : true,
+  "notifications" : [
+
+  ],
+  "phase" : "edit",
+  "pid" : 62303,
+  "processName" : "UmbraRecoveryHarness-5CBE29808304",
+  "ready" : true,
+  "recoveryEntries" : [
+    "1F1F82E9-DC4C-4186-8F41-255F5D90C12D",
+    "2167525D-B200-4CAF-AAAF-E38065D73C19",
+    "9CA6AA4E-9EBD-4762-9B4B-4D46256AAF28"
+  ],
+  "recoveryFailure" : null,
+  "reopened" : [
+
+  ],
+  "restoredIntoTabs" : [
+
+  ],
+  "sessionDirectory" : "\/private\/tmp\/umbra-recovery-harness.eH8O2D\/session-1",
+  "sessionFailure" : null,
+  "windowID" : "71A9A1A8-8133-4FAC-9708-717EBE5BDF31"
+}

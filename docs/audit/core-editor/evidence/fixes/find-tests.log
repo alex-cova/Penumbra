@@ -1,0 +1,671 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 6 / 140]
+[Using on-disk description]
+[1 / 1]
+[1 / 230] SubprocessKit
+[3 / 53] Penumbra
+[6 / 56] Penumbra
+[10 / 42] Penumbra
+[11 / 42] Penumbra
+[18 / 24] PenumbraLanguages-product
+[18 / 24] SmokeTest-product
+[18 / 24] PerfHarness-product
+[18 / 24] PenumbraTests-product
+[38 / 46]
+[40 / 46] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[46 / 49] PenumbraTests-product
+[47 / 52] PenumbraTests-product
+[49 / 52] PenumbraTests-product
+[52 / 53] PerfHarness-product
+Build complete! (14.93 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:36:19.593.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:36:19.594.
+Test Suite 'AppearanceChangeSmokeTests' started at 2026-11-29 20:36:19.594.
+Test Case '-[PenumbraTests.AppearanceChangeSmokeTests testFindPanelBarViewRebakesBackgroundWithoutCrashing]' started.
+Test Case '-[PenumbraTests.AppearanceChangeSmokeTests testFindPanelBarViewRebakesBackgroundWithoutCrashing]' passed (0.072 seconds).
+Test Suite 'AppearanceChangeSmokeTests' passed at 2026-11-29 20:36:19.666.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.072 (0.072) seconds
+Test Suite 'FindPanelControllerTests' started at 2026-11-29 20:36:19.666.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' passed (0.435 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' passed (0.070 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' passed (0.011 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' passed (0.063 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' passed (0.368 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' passed (0.062 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' passed (0.061 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' passed (0.066 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' passed (0.155 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' passed (0.064 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' passed (0.059 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' passed (0.063 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' passed (0.064 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' passed (0.065 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' passed (0.387 seconds).
+Test Suite 'FindPanelControllerTests' passed at 2026-11-29 20:36:21.663.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 1.995 (1.997) seconds
+Test Suite 'FindPanelEscapeTests' started at 2026-11-29 20:36:21.664.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInFindFieldClosesTheBar]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInFindFieldClosesTheBar]' passed (0.011 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInReplaceFieldClosesTheBar]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInReplaceFieldClosesTheBar]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testFieldsUseTheBarAsDelegate]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testFieldsUseTheBarAsDelegate]' passed (0.008 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testReturnInFindFieldSelectsNextMatch]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testReturnInFindFieldSelectsNextMatch]' passed (0.006 seconds).
+Test Suite 'FindPanelEscapeTests' passed at 2026-11-29 20:36:21.697.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.032 (0.033) seconds
+Test Suite 'FindSearchEnginePieceTreeTests' started at 2026-11-29 20:36:21.697.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCaseInsensitiveMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCaseInsensitiveMatchStartingInUniqueAndEndingInRightPad]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCRLFOnTheUniqueCut]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testCRLFOnTheUniqueCut]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiExactlyOnUniqueBoundary]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiExactlyOnUniqueBoundary]' passed (0.012 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiStraddlingUniqueCutIsCountedOnce]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testEmojiStraddlingUniqueCutIsCountedOnce]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testHighSurrogateAtSearchRegionEndStillDecodesFollowingPair]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testHighSurrogateAtSearchRegionEndStillDecodesFollowingPair]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testLiteralSearchAfterMiddleEditAgreesWithStringAndDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testLiteralSearchAfterMiddleEditAgreesWithStringAndDoesNotMaterialize]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testMatchStartingInUniqueAndEndingInRightPad]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testRegexAndWholeWordOnPieceTreeDoNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testRegexAndWholeWordOnPieceTreeDoNotMaterialize]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplaceAllMatchesLiteralOnPieceTree]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplaceAllMatchesLiteralOnPieceTree]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplacementTextLiteralOnPieceTreeDoesNotNeedRegex]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testReplacementTextLiteralOnPieceTreeDoesNotNeedRegex]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testSmallWindowHookStraddlesUniqueAndRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEnginePieceTreeTests testSmallWindowHookStraddlesUniqueAndRightPad]' passed (0.001 seconds).
+Test Suite 'FindSearchEnginePieceTreeTests' passed at 2026-11-29 20:36:21.751.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.054 (0.055) seconds
+Test Suite 'FindSearchEngineRegexWindowTests' started at 2026-11-29 20:36:21.751.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testCancellationMidWindow]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testCancellationMidWindow]' passed (0.071 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFindPreviousBeforeEndAndEndPlusOneOnTwoMiB]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFindPreviousBeforeEndAndEndPlusOneOnTwoMiB]' passed (0.461 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFooDotStarBarAcrossTwoMiBIsFoundAndWindowsBeyondTheLimitSaySoWhenTheyMissIt]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testFooDotStarBarAcrossTwoMiBIsFoundAndWindowsBeyondTheLimitSaySoWhenTheyMissIt]' passed (0.180 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testLookbehindAssertionStartsInPreviousUniquePrefix]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testLookbehindAssertionStartsInPreviousUniquePrefix]' passed (0.073 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testMatchStartingInUniqueAndEndingInRightPad]' passed (0.069 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testOnlyMatchNearStartFindPreviousDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testOnlyMatchNearStartFindPreviousDoesNotMaterialize]' passed (0.139 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplaceAllMatchesRegexOnPieceTree]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplaceAllMatchesRegexOnPieceTree]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplacementTextUsesPaddedWindowOnPieceTree]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testReplacementTextUsesPaddedWindowOnPieceTree]' passed (0.054 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowCaretIsNotDoubleCountedAtWindowStarts]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowCaretIsNotDoubleCountedAtWindowStarts]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowHookMatchStartingInUniqueAndEndingInRightPad]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testSmallWindowHookMatchStartingInUniqueAndEndingInRightPad]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBCaretWholeWordAndZeroLengthCaretAgreeWithContiguous]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBCaretWholeWordAndZeroLengthCaretAgreeWithContiguous]' passed (0.291 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBDollarMatchesOnceAtEOF]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBDollarMatchesOnceAtEOF]' passed (0.262 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBTrailingNewlineCaretDoesNotMatchEOFAndDollarDoes]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testTwoMiBTrailingNewlineCaretDoesNotMatchEOFAndDollarDoes]' passed (0.337 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterNonWordCharacterMatches]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterNonWordCharacterMatches]' passed (0.069 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterWordCharacterDoesNotMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineRegexWindowTests testWordBoundaryAtOneMiBCutAfterWordCharacterDoesNotMatch]' passed (0.063 seconds).
+Test Suite 'FindSearchEngineRegexWindowTests' passed at 2026-11-29 20:36:23.825.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 2.073 (2.074) seconds
+Test Suite 'FindSearchEngineTests' started at 2026-11-29 20:36:23.825.
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPastAllMatchesWrapsToTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPastAllMatchesWrapsToTheFirstMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPicksTheFirstMatchAtOrAfterTheAnchorLocation]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testAnchorPicksTheFirstMatchAtOrAfterTheAnchorLocation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testCancelledSearchStillReturnsEmptyEvenWithProgressCallback]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testCancelledSearchStillReturnsEmptyEvenWithProgressCallback]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testEmptyQueryReturnsEmptyOutcome]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testEmptyQueryReturnsEmptyOutcome]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextAdvancesPastCurrentMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextAdvancesPastCurrentMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextReturnsNilWhenNothingAfterLocation]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindNextReturnsNilWhenNothingAfterLocation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindPreviousReturnsLastMatchBeforeLocation]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindPreviousReturnsLastMatchBeforeLocation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryCollapsesStartsAndEndsWithToContains]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryCollapsesStartsAndEndsWithToContains]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryMapsFullWordAndRegularExpression]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsFromSearchQueryMapsFullWordAndRegularExpression]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsToSearchQueryRoundTrips]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testFindSearchOptionsToSearchQueryRoundTrips]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testHighlightRangesAreWindowedAroundTheCurrentMatch]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testHighlightRangesAreWindowedAroundTheCurrentMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testInvalidRegexSurfacesAnErrorMessageInsteadOfCrashingOrSilentlyEmpty]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testInvalidRegexSurfacesAnErrorMessageInsteadOfCrashingOrSilentlyEmpty]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchCountsAllMatchesCaseInsensitiveByDefault]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchCountsAllMatchesCaseInsensitiveByDefault]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchStopsScanningOnceCancelled]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralSearchStopsScanningOnceCancelled]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralWindowConstants]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testLiteralWindowConstants]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testMatchCaseTrueMakesSearchCaseSensitive]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testMatchCaseTrueMakesSearchCaseSensitive]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testNoMatchesReturnsEmptyOutcome]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testNoMatchesReturnsEmptyOutcome]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexCaretMatchesEachLine]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexCaretMatchesEachLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexOnNonContiguousSourceWindowsWithoutContiguousString]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexOnNonContiguousSourceWindowsWithoutContiguousString]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchMatchesPattern]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchMatchesPattern]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchProgressReportsIncompleteOutcomes]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchProgressReportsIncompleteOutcomes]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchStopsScanningOnceCancelled]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testRegexSearchStopsScanningOnceCancelled]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllLiteral]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllLiteral]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesAppliesUppercaseModifier]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesAppliesUppercaseModifier]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesExpandsVSCodeCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesExpandsVSCodeCaptureGroups]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesLiteralReturnsPerMatchRanges]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesLiteralReturnsPerMatchRanges]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesStopsScanningOnceCancelled]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllMatchesStopsScanningOnceCancelled]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllRegexSupportsCaptureGroupTemplates]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllRegexSupportsCaptureGroupTemplates]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllThrowsOnInvalidRegex]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplaceAllThrowsOnInvalidRegex]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplacementTextExpandsCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testReplacementTextExpandsCaptureGroups]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testSearchProgressReportsIncompleteOutcomesThenACompleteResult]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testSearchProgressReportsIncompleteOutcomesThenACompleteResult]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadAgreesWithStringForLiteral]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadAgreesWithStringForLiteral]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadRegexOnContiguousStringStillWorks]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testSourceOverloadRegexOnContiguousStringStillWorks]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSearchEngineTests testWholeWordDoesNotMatchInsideALongerWord]' started.
+Test Case '-[PenumbraTests.FindSearchEngineTests testWholeWordDoesNotMatchInsideALongerWord]' passed (0.000 seconds).
+Test Suite 'FindSearchEngineTests' passed at 2026-11-29 20:36:23.838.
+	 Executed 34 tests, with 0 failures (0 unexpected) in 0.011 (0.013) seconds
+Test Suite 'FindSessionTests' started at 2026-11-29 20:36:23.838.
+Test Case '-[PenumbraTests.FindSessionTests testCappedHighlightRangesCentersWindowAroundCurrentIndex]' started.
+Test Case '-[PenumbraTests.FindSessionTests testCappedHighlightRangesCentersWindowAroundCurrentIndex]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesAndSelectNextOnFileBackedSourceDoNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesAndSelectNextOnFileBackedSourceDoNotMaterialize]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesEnumeratesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesEnumeratesEveryMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesOnSourceEnumeratesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesOnSourceEnumeratesEveryMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesThrowsOnInvalidRegex]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesThrowsOnInvalidRegex]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesWithZeroLengthRegexTerminates]' started.
+Test Case '-[PenumbraTests.FindSessionTests testFindRangesWithZeroLengthRegexTerminates]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testHideClearsHighlightsAndPresentation]' started.
+Test Case '-[PenumbraTests.FindSessionTests testHideClearsHighlightsAndPresentation]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelReflectsState]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelReflectsState]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelShowsPlusWhileScanIsIncomplete]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelShowsPlusWhileScanIsIncomplete]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelSurfacesTheErrorMessage]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchCountLabelSurfacesTheErrorMessage]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testMatchesSnapshotComparesQueryAndOptions]' started.
+Test Case '-[PenumbraTests.FindSessionTests testMatchesSnapshotComparesQueryAndOptions]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testReplaceAllReplacesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testReplaceAllReplacesEveryMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReplacesAndReturnsNewSelection]' started.
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReplacesAndReturnsNewSelection]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReturnsNilWithoutACurrentMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testReplaceCurrentReturnsNilWithoutACurrentMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextAndPreviousOnSourceWrapAround]' started.
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextAndPreviousOnSourceWrapAround]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextWrapsAroundToTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testSelectNextWrapsAroundToTheFirstMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testSelectPreviousWrapsAroundToTheLastMatch]' started.
+Test Case '-[PenumbraTests.FindSessionTests testSelectPreviousWrapsAroundToTheLastMatch]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.FindSessionTests testShowFindAndShowReplaceSetReplaceMode]' started.
+Test Case '-[PenumbraTests.FindSessionTests testShowFindAndShowReplaceSetReplaceMode]' passed (0.000 seconds).
+Test Suite 'FindSessionTests' passed at 2026-11-29 20:36:23.842.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'IntelliJEditorActionTests' started at 2026-11-29 20:36:23.843.
+Test Case '-[PenumbraTests.IntelliJEditorActionTests testFindNextWithNoQueryOpensTheFindPanel]' started.
+Test Case '-[PenumbraTests.IntelliJEditorActionTests testFindNextWithNoQueryOpensTheFindPanel]' passed (0.069 seconds).
+Test Suite 'IntelliJEditorActionTests' passed at 2026-11-29 20:36:23.911.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.069 (0.069) seconds
+Test Suite 'SearchQueryTests' started at 2026-11-29 20:36:23.911.
+Test Case '-[PenumbraTests.SearchQueryTests testContainsMatchMethod]' started.
+Test Case '-[PenumbraTests.SearchQueryTests testContainsMatchMethod]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SearchQueryTests testEndsWithMatchMethod]' started.
+Test Case '-[PenumbraTests.SearchQueryTests testEndsWithMatchMethod]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SearchQueryTests testFullWordMatchMethod]' started.
+Test Case '-[PenumbraTests.SearchQueryTests testFullWordMatchMethod]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SearchQueryTests testRegularExpressionMatchMethod]' started.
+Test Case '-[PenumbraTests.SearchQueryTests testRegularExpressionMatchMethod]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.SearchQueryTests testStartsWithMatchMethod]' started.
+Test Case '-[PenumbraTests.SearchQueryTests testStartsWithMatchMethod]' passed (0.000 seconds).
+Test Suite 'SearchQueryTests' passed at 2026-11-29 20:36:23.913.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.001) seconds
+Test Suite 'TextViewFindPanelInsetTests' started at 2026-11-29 20:36:23.913.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testFindPanelViewIsFramedAtTheTopOfTheTextView]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testFindPanelViewIsFramedAtTheTopOfTheTextView]' passed (0.023 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelRestoresTheOriginalContentInset]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelRestoresTheOriginalContentInset]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelReturnsContentOffsetToItsPriorPosition]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelReturnsContentOffsetToItsPriorPosition]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testMinimumContentOffsetTracksTheReservedTopInset]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testMinimumContentOffsetTracksTheReservedTopInset]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testRepeatedFindPanelWillShowWithATallerHeightShiftsContentByTheDeltaOnly]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testRepeatedFindPanelWillShowWithATallerHeightShiftsContentByTheDeltaOnly]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelAddsItsHeightToAdjustedContentInsetTop]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelAddsItsHeightToAdjustedContentInsetTop]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelPushesContentAtRestDownByThePanelHeight]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelPushesContentAtRestDownByThePanelHeight]' passed (0.017 seconds).
+Test Suite 'TextViewFindPanelInsetTests' passed at 2026-11-29 20:36:24.046.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.133 (0.134) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 20:36:24.046.
+	 Executed 111 tests, with 0 failures (0 unexpected) in 4.444 (4.453) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 20:36:24.046.
+	 Executed 111 tests, with 0 failures (0 unexpected) in 4.444 (4.454) seconds
+Building for debugging...
+[Computing dependencies]
+[Provisioning 2 / 140]
+[Pre-planning 1 / 3699]
+[Planning 1529 / 3699]
+[Planning deferred tasks]
+[Constructing 292 / 7806]
+[Constructing 7637 / 7806]
+[1 / 226] TreeSitterHTTPQueries
+[20 / 132] Penumbra_PenumbraTests
+[25 / 104] Penumbra
+[29 / 108] Penumbra
+[30 / 109] Penumbra
+[45 / 133] Penumbra
+[47 / 133] TreeSitterSwiftPenumbra
+[62 / 148]
+[68 / 148] TreeSitterGoPenumbra
+[80 / 160] TreeSitterGitIgnorePenumbra
+[90 / 160]
+[92 / 154] Penumbra-product
+[94 / 153] TreeSitterTOMLPenumbra
+[96 / 156]
+[99 / 155] TreeSitterSQLPenumbra
+[101 / 158] TreeSitterSQLPenumbra
+[119 / 171] TreeSitterMermaidPenumbra
+[131 / 173] TreeSitterHTTPPenumbra
+[141 / 183] SmokeTest-product
+[147 / 189] SmokeTest-product
+[154 / 168] PerfHarness-product
+[156 / 168] PerfHarness-product
+[157 / 170] PerfHarness-product
+[158 / 170] PenumbraTests-product
+[164 / 176] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:17: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'close()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+   [0;36m|[0;0m                 `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'close()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:392:1: [1;39mnote: [1;39mcalls to instance method 'close()' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m390 |[0;0m 
+ [0;36m391 |[0;0m @property (readonly) NSEventModifierFlags resizeFlags;
+ [0;36m392 |[0;0m - (void)close;
+     [0;36m|[0;0m |- [1;39mnote: [1;39mcalls to instance method 'close()' from outside of its actor context are implicitly asynchronous[0;0m
+     [0;36m|[0;0m `- [1;39mnote: [1;39mmain actor isolation inferred from inheritance from class 'NSResponder'[0;0m
+ [0;36m393 |[0;0m @property (getter=isReleasedWhenClosed) BOOL releasedWhenClosed;
+ [0;36m394 |[0;0m - (void)miniaturize:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:9: [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be referenced from a nonisolated context[0;0m
+ [0;36m8 |[0;0m @MainActor
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m11 |[0;0m     private var file: URL?
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+   [0;36m|[0;0m         `- [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be referenced from a nonisolated context[0;0m
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:15:9: [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be mutated from a nonisolated context[0;0m
+ [0;36m8 |[0;0m @MainActor
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m11 |[0;0m     private var file: URL?
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+[0;36m15 |[0;0m         window = nil
+   [0;36m|[0;0m         `- [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be mutated from a nonisolated context[0;0m
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+[0;36m17 |[0;0m         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:16:16: [1;33mwarning: [1;39mmain actor-isolated property 'file' can not be referenced from a nonisolated context[0;0m
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+[0;36m11 |[0;0m     private var file: URL?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+   [0;36m|[0;0m                `- [1;33mwarning: [1;39mmain actor-isolated property 'file' can not be referenced from a nonisolated context[0;0m
+[0;36m17 |[0;0m         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+[0;36m18 |[0;0m     }
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[170 / 176] PenumbraTests-product
+[171 / 176] PenumbraTests-product
+[173 / 176] PenumbraTests-product
+[176 / 177] PerfHarness-product
+Build complete! (20.55 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:37:18.516.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:37:18.516.
+Test Suite 'AppearanceChangeSmokeTests' started at 2026-11-29 20:37:18.516.
+Test Case '-[PenumbraTests.AppearanceChangeSmokeTests testFindPanelBarViewRebakesBackgroundWithoutCrashing]' started.
+Test Case '-[PenumbraTests.AppearanceChangeSmokeTests testFindPanelBarViewRebakesBackgroundWithoutCrashing]' passed (0.070 seconds).
+Test Suite 'AppearanceChangeSmokeTests' passed at 2026-11-29 20:37:18.587.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.070 (0.071) seconds
+Test Suite 'FindPanelControllerTests' started at 2026-11-29 20:37:18.587.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testDocumentRefreshDoesNotReveal]' passed (0.425 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextStepsToTheNextMatchAfterThePanelIsHidden]' passed (0.070 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindNextWithoutAQueryOpensThePanel]' passed (0.012 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testFindPreviousWrapsToTheLastMatch]' passed (0.064 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testHidingCancelsInFlightSearch]' passed (0.372 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchDoesNotWrapWhenWrapAroundDisabled]' passed (0.069 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextMatchWrapsWhenWrapAroundEnabled]' passed (0.064 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testNextRevealsTheSteppedToMatch]' passed (0.067 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testOpenPanelAndReplaceAllOnFileBackedBufferDoesNotMaterialize]' passed (0.140 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllExpandsRegexCaptureGroups]' passed (0.061 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceAllReplacesEveryMatch]' passed (0.061 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testReplaceCurrentReplacesTheSelectedMatch]' passed (0.061 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowRevealsTheFirstMatch]' passed (0.062 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testShowWithInitialQuerySelectsFirstMatchImmediately]' passed (0.063 seconds).
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' started.
+Test Case '-[PenumbraTests.FindPanelControllerTests testTypingIsDebouncedBeforeUpdatingSelection]' passed (0.383 seconds).
+Test Suite 'FindPanelControllerTests' passed at 2026-11-29 20:37:20.562.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 1.973 (1.975) seconds
+Test Suite 'FindPanelEscapeTests' started at 2026-11-29 20:37:20.563.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInFindFieldClosesTheBar]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInFindFieldClosesTheBar]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInReplaceFieldClosesTheBar]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testCancelOperationInReplaceFieldClosesTheBar]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testFieldsUseTheBarAsDelegate]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testFieldsUseTheBarAsDelegate]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.FindPanelEscapeTests testReturnInFindFieldSelectsNextMatch]' started.
+Test Case '-[PenumbraTests.FindPanelEscapeTests testReturnInFindFieldSelectsNextMatch]' passed (0.006 seconds).
+Test Suite 'FindPanelEscapeTests' passed at 2026-11-29 20:37:20.603.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.040 (0.041) seconds
+Test Suite 'FindPanelLongRegexTests' started at 2026-11-29 20:37:20.603.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testABufferPastTheWholeTextLimitSaysTheCountMayBeIncomplete]' started.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testABufferPastTheWholeTextLimitSaysTheCountMayBeIncomplete]' passed (0.614 seconds).
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testALongMatchOnAFileBackedBufferIsCountedAndSelected]' started.
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:60: error: -[PenumbraTests.FindPanelLongRegexTests testALongMatchOnAFileBackedBufferIsCountedAndSelected] : XCTAssertEqual failed: ("{0, 5}") is not equal to ("{0, 1200008}")
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testALongMatchOnAFileBackedBufferIsCountedAndSelected]' failed (2.359 seconds).
+Test Suite 'FindPanelLongRegexTests' failed at 2026-11-29 20:37:23.576.
+	 Executed 2 tests, with 1 failure (0 unexpected) in 2.973 (2.973) seconds
+Test Suite 'IntelliJEditorActionTests' started at 2026-11-29 20:37:23.576.
+Test Case '-[PenumbraTests.IntelliJEditorActionTests testFindNextWithNoQueryOpensTheFindPanel]' started.
+Test Case '-[PenumbraTests.IntelliJEditorActionTests testFindNextWithNoQueryOpensTheFindPanel]' passed (0.017 seconds).
+Test Suite 'IntelliJEditorActionTests' passed at 2026-11-29 20:37:23.594.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.017 (0.018) seconds
+Test Suite 'TextViewFindPanelInsetTests' started at 2026-11-29 20:37:23.594.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testFindPanelViewIsFramedAtTheTopOfTheTextView]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testFindPanelViewIsFramedAtTheTopOfTheTextView]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelRestoresTheOriginalContentInset]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelRestoresTheOriginalContentInset]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelReturnsContentOffsetToItsPriorPosition]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testHidingFindPanelReturnsContentOffsetToItsPriorPosition]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testMinimumContentOffsetTracksTheReservedTopInset]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testMinimumContentOffsetTracksTheReservedTopInset]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testRepeatedFindPanelWillShowWithATallerHeightShiftsContentByTheDeltaOnly]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testRepeatedFindPanelWillShowWithATallerHeightShiftsContentByTheDeltaOnly]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelAddsItsHeightToAdjustedContentInsetTop]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelAddsItsHeightToAdjustedContentInsetTop]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelPushesContentAtRestDownByThePanelHeight]' started.
+Test Case '-[PenumbraTests.TextViewFindPanelInsetTests testShowingFindPanelPushesContentAtRestDownByThePanelHeight]' passed (0.017 seconds).
+Test Suite 'TextViewFindPanelInsetTests' passed at 2026-11-29 20:37:23.721.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.126 (0.127) seconds
+Test Suite 'PenumbraTests.xctest' failed at 2026-11-29 20:37:23.721.
+	 Executed 30 tests, with 1 failure (0 unexpected) in 5.200 (5.204) seconds
+Test Suite 'Selected tests' failed at 2026-11-29 20:37:23.721.
+	 Executed 30 tests, with 1 failure (0 unexpected) in 5.200 (5.205) seconds
+Note: Some test targets reported failures:
+  - PenumbraTests (XCTest)
+Building for debugging...
+[Computing dependencies]
+[Provisioning 3 / 140]
+[Using on-disk description]
+[1 / 2] PenumbraTests-product
+[1 / 133] Penumbra_Penumbra
+[2 / 9] PenumbraTests-product
+[3 / 9] PenumbraTests-product
+[24 / 32]
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:17: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'close()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+   [0;36m|[0;0m                 `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'close()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:392:1: [1;39mnote: [1;39mcalls to instance method 'close()' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m390 |[0;0m 
+ [0;36m391 |[0;0m @property (readonly) NSEventModifierFlags resizeFlags;
+ [0;36m392 |[0;0m - (void)close;
+     [0;36m|[0;0m |- [1;39mnote: [1;39mcalls to instance method 'close()' from outside of its actor context are implicitly asynchronous[0;0m
+     [0;36m|[0;0m `- [1;39mnote: [1;39mmain actor isolation inferred from inheritance from class 'NSResponder'[0;0m
+ [0;36m393 |[0;0m @property (getter=isReleasedWhenClosed) BOOL releasedWhenClosed;
+ [0;36m394 |[0;0m - (void)miniaturize:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:9: [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be referenced from a nonisolated context[0;0m
+ [0;36m8 |[0;0m @MainActor
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m11 |[0;0m     private var file: URL?
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+   [0;36m|[0;0m         `- [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be referenced from a nonisolated context[0;0m
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:15:9: [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be mutated from a nonisolated context[0;0m
+ [0;36m8 |[0;0m @MainActor
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m11 |[0;0m     private var file: URL?
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+[0;36m15 |[0;0m         window = nil
+   [0;36m|[0;0m         `- [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be mutated from a nonisolated context[0;0m
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+[0;36m17 |[0;0m         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:16:16: [1;33mwarning: [1;39mmain actor-isolated property 'file' can not be referenced from a nonisolated context[0;0m
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+[0;36m11 |[0;0m     private var file: URL?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+   [0;36m|[0;0m                `- [1;33mwarning: [1;39mmain actor-isolated property 'file' can not be referenced from a nonisolated context[0;0m
+[0;36m17 |[0;0m         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+[0;36m18 |[0;0m     }
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[26 / 32] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[30 / 33] PenumbraTests-product
+[31 / 36] PenumbraTests-product
+[33 / 36] PenumbraTests-product
+Build complete! (10.36 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:37:46.588.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:37:46.588.
+Test Suite 'FindPanelLongRegexTests' started at 2026-11-29 20:37:46.588.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testABufferPastTheWholeTextLimitSaysTheCountMayBeIncomplete]' started.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testABufferPastTheWholeTextLimitSaysTheCountMayBeIncomplete]' passed (0.682 seconds).
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testALongMatchOnAFileBackedBufferIsCountedAndSelected]' started.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testALongMatchOnAFileBackedBufferIsCountedAndSelected]' passed (123.385 seconds).
+Test Suite 'FindPanelLongRegexTests' passed at 2026-11-29 20:39:50.656.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 124.067 (124.067) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 20:39:50.656.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 124.067 (124.067) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 20:39:50.656.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 124.067 (124.068) seconds
+Building for debugging...
+[Computing dependencies]
+[Provisioning 2 / 140]
+[Using on-disk description]
+[1 / 1]
+[1 / 214] Penumbra_TreeSitterCppQueries
+[1 / 36] Penumbra_PenumbraTests
+[3 / 9] PenumbraTests-product
+[24 / 32]
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:17: [1;33mwarning: [1;39mcall to main actor-isolated instance method 'close()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+   [0;36m|[0;0m                 `- [1;33mwarning: [1;39mcall to main actor-isolated instance method 'close()' in a synchronous nonisolated context[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call\ActorIsolatedCall]8;;\]
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSWindow.h:392:1: [1;39mnote: [1;39mcalls to instance method 'close()' from outside of its actor context are implicitly asynchronous[0;0m
+ [0;36m390 |[0;0m 
+ [0;36m391 |[0;0m @property (readonly) NSEventModifierFlags resizeFlags;
+ [0;36m392 |[0;0m - (void)close;
+     [0;36m|[0;0m |- [1;39mnote: [1;39mcalls to instance method 'close()' from outside of its actor context are implicitly asynchronous[0;0m
+     [0;36m|[0;0m `- [1;39mnote: [1;39mmain actor isolation inferred from inheritance from class 'NSResponder'[0;0m
+ [0;36m393 |[0;0m @property (getter=isReleasedWhenClosed) BOOL releasedWhenClosed;
+ [0;36m394 |[0;0m - (void)miniaturize:(nullable id)sender;
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:14:9: [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be referenced from a nonisolated context[0;0m
+ [0;36m8 |[0;0m @MainActor
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m11 |[0;0m     private var file: URL?
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+   [0;36m|[0;0m         `- [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be referenced from a nonisolated context[0;0m
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:15:9: [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be mutated from a nonisolated context[0;0m
+ [0;36m8 |[0;0m @MainActor
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mmutation of this property is only permitted within the actor[0;0m
+[0;36m11 |[0;0m     private var file: URL?
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+[0;36m15 |[0;0m         window = nil
+   [0;36m|[0;0m         `- [1;33mwarning: [1;39mmain actor-isolated property 'window' can not be mutated from a nonisolated context[0;0m
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+[0;36m17 |[0;0m         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/FindPanelLongRegexTests.swift:16:16: [1;33mwarning: [1;39mmain actor-isolated property 'file' can not be referenced from a nonisolated context[0;0m
+ [0;36m9 |[0;0m final class FindPanelLongRegexTests: XCTestCase {
+[0;36m10 |[0;0m     private var window: NSWindow?
+[0;36m11 |[0;0m     private var file: URL?
+   [0;36m|[0;0m                 `- [1;39mnote: [1;39mproperty declared here[0;0m
+[0;36m12 |[0;0m 
+[0;36m13 |[0;0m     override func tearDown() {
+[0;36m14 |[0;0m         window?.close()
+[0;36m15 |[0;0m         window = nil
+[0;36m16 |[0;0m         if let file { try? FileManager.default.removeItem(at: file) }
+   [0;36m|[0;0m                `- [1;33mwarning: [1;39mmain actor-isolated property 'file' can not be referenced from a nonisolated context[0;0m
+[0;36m17 |[0;0m         FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
+[0;36m18 |[0;0m     }
+
+[#ActorIsolatedCall]: <https://docs.swift.org/compiler/documentation/diagnostics/actor-isolated-call>
+[26 / 32] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[31 / 34] PenumbraTests-product
+[32 / 37] PenumbraTests-product
+[34 / 37] PenumbraTests-product
+Build complete! (10.56 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:40:27.063.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:40:27.064.
+Test Suite 'FindPanelLongRegexTests' started at 2026-11-29 20:40:27.064.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testABufferPastTheWholeTextLimitSaysTheCountMayBeIncomplete]' started.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testABufferPastTheWholeTextLimitSaysTheCountMayBeIncomplete]' passed (0.692 seconds).
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testALongMatchOnAFileBackedBufferIsCountedAndSelected]' started.
+Test Case '-[PenumbraTests.FindPanelLongRegexTests testALongMatchOnAFileBackedBufferIsCountedAndSelected]' passed (0.885 seconds).
+Test Suite 'FindPanelLongRegexTests' passed at 2026-11-29 20:40:28.640.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.576 (1.577) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 20:40:28.640.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.576 (1.577) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 20:40:28.640.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.576 (1.578) seconds

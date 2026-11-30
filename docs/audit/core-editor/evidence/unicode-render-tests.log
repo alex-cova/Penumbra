@@ -1,0 +1,202 @@
+Test Suite 'Selected tests' started at 2026-11-29 18:38:46.028.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 18:38:46.029.
+Test Suite 'FindTextSourceTests' started at 2026-11-29 18:38:46.029.
+Test Case '-[PenumbraTests.FindTextSourceTests testSnapshotContiguousNSStringIsNil]' started.
+Test Case '-[PenumbraTests.FindTextSourceTests testSnapshotContiguousNSStringIsNil]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.FindTextSourceTests testSnapshotSubstringEmitsUnpairedSurrogates]' started.
+Test Case '-[PenumbraTests.FindTextSourceTests testSnapshotSubstringEmitsUnpairedSurrogates]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindTextSourceTests testStringFindTextSourceAndSnapshotAgreeOnSubstring]' started.
+Test Case '-[PenumbraTests.FindTextSourceTests testStringFindTextSourceAndSnapshotAgreeOnSubstring]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.FindTextSourceTests testStringFindTextSourceExposesContiguousNSString]' started.
+Test Case '-[PenumbraTests.FindTextSourceTests testStringFindTextSourceExposesContiguousNSString]' passed (0.000 seconds).
+Test Suite 'FindTextSourceTests' passed at 2026-11-29 18:38:46.039.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.010 (0.010) seconds
+Test Suite 'PenumbraEditorAdapterMultiSelectionTests' started at 2026-11-29 18:38:46.039.
+Test Case '-[PenumbraTests.PenumbraEditorAdapterMultiSelectionTests testAdapterReportsAdditionalSelectionRanges]' started.
+Test Case '-[PenumbraTests.PenumbraEditorAdapterMultiSelectionTests testAdapterReportsAdditionalSelectionRanges]' passed (0.236 seconds).
+Test Suite 'PenumbraEditorAdapterMultiSelectionTests' passed at 2026-11-29 18:38:46.275.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.236 (0.236) seconds
+Test Suite 'TextFileEncodingTests' started at 2026-11-29 18:38:46.275.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryDataIsNotGuessed]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryDataIsNotGuessed]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryFileStillFailsToOpen]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryFileStillFailsToOpen]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testByteOrderMarksAreWrittenAndDropped]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testByteOrderMarksAreWrittenAndDropped]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testDetectsByteOrderMarks]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testDetectsByteOrderMarks]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testDocumentOpensLatin1AndSavesItBack]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testDocumentOpensLatin1AndSavesItBack]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testEveryOfferedEncodingRoundTripsASCII]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testEveryOfferedEncodingRoundTripsASCII]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testExplicitEncodingIsStrict]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testExplicitEncodingIsStrict]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testGuessesUTF16WithoutAMark]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testGuessesUTF16WithoutAMark]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testIdentifiersAreUnique]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testIdentifiersAreUnique]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testRegionalEncodingsRoundTrip]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testRegionalEncodingsRoundTrip]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testUnrepresentableCharacterIsNil]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testUnrepresentableCharacterIsNil]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testUTF8BOMIsKeptAcrossASave]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testUTF8BOMIsKeptAcrossASave]' passed (0.014 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testWesternTextGuessesWindows1252]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testWesternTextGuessesWindows1252]' passed (0.001 seconds).
+Test Suite 'TextFileEncodingTests' passed at 2026-11-29 18:38:46.327.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.051 (0.052) seconds
+Test Suite 'TextInputStringTokenizerTests' started at 2026-11-29 18:38:46.327.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testBeginningOfDocumentIsAtBoundary]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testBeginningOfDocumentIsAtBoundary]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testBeginningOfLineFragmentIsAtBoundary]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testBeginningOfLineFragmentIsAtBoundary]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testEndOfDocumentIsAtBoundary]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testEndOfDocumentIsAtBoundary]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testEndOfLineFragmentIsAtBoundary]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testEndOfLineFragmentIsAtBoundary]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMegaLineParagraphMovementDoesNotWalkEveryCharacter]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMegaLineParagraphMovementDoesNotWalkEveryCharacter]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMegaLineWordMovementJumpsTheAlphanumericRun]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMegaLineWordMovementJumpsTheAlphanumericRun]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMiddleOfLineFragmentIsNotAtBoundary]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMiddleOfLineFragmentIsNotAtBoundary]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingBackwardToWordBoundaryLandsOnTheWordStart]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingBackwardToWordBoundaryLandsOnTheWordStart]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingForwardFromWhitespaceLandsOnTheNextWord]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingForwardFromWhitespaceLandsOnTheNextWord]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingForwardToWordBoundarySkipsTheCurrentWord]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingForwardToWordBoundarySkipsTheCurrentWord]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfFirstLineFragmentFromBeginningOfDocument]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfFirstLineFragmentFromBeginningOfDocument]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfFirstLineFragmentFromWithinFirstLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfFirstLineFragmentFromWithinFirstLineFragment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfLineFineFragmentFromEmptyLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfLineFineFragmentFromEmptyLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfLineFromEmptyLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfLineFromEmptyLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfLineFromWithinLastLineFragmentInLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfLineFromWithinLastLineFragmentInLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromBeginningOfDocument]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromBeginningOfDocument]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromMiddleOfFirstLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromMiddleOfFirstLineFragment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromMiddleOfLastLineFragmentInLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromMiddleOfLastLineFragmentInLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromMiddleOfSecondLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfParagraphFromMiddleOfSecondLineFragment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfSecondLineFragmentFromWithinSecondLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToBeginningOfSecondLineFragmentFromWithinSecondLineFragment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfFirstLineFragmentFromBeginningOfDocument]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfFirstLineFragmentFromBeginningOfDocument]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfFirstLineFragmentFromWithinFirstLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfFirstLineFragmentFromWithinFirstLineFragment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfLineFineFragmentFromEmptyLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfLineFineFragmentFromEmptyLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfLineFromEmptyLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfLineFromEmptyLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfLineFromWithinLastLineFragmentInLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfLineFromWithinLastLineFragmentInLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromBeginningOfDocument]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromBeginningOfDocument]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromMiddleOfFirstLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromMiddleOfFirstLineFragment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromMiddleOfLastLineFragmentInLine]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromMiddleOfLastLineFragmentInLine]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromMiddleOfSecondLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfParagraphFromMiddleOfSecondLineFragment]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfSecondLineFragmentFromWithinSecondLineFragment]' started.
+Test Case '-[PenumbraTests.TextInputStringTokenizerTests testMovingToEndOfSecondLineFragmentFromWithinSecondLineFragment]' passed (0.000 seconds).
+Test Suite 'TextInputStringTokenizerTests' passed at 2026-11-29 18:38:46.341.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 0.012 (0.014) seconds
+Test Suite 'TextViewMetalSmokeTests' started at 2026-11-29 18:38:46.341.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testCanvasLeavingWindowDoesNotCrash]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testCanvasLeavingWindowDoesNotCrash]' passed (0.081 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testColorsAfterTypingMatchAFreshlyOpenedDocument]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testColorsAfterTypingMatchAFreshlyOpenedDocument]' passed (1.183 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testDefaultPathNeverBlocksOnTheGPUWhileScrollingAndTyping]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testDefaultPathNeverBlocksOnTheGPUWhileScrollingAndTyping]' passed (0.687 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testHorizontalScrollReextractsLongLine]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testHorizontalScrollReextractsLongLine]' passed (0.402 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testInvisibleCharacterToggleUnderMetalDoesNotCrash]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testInvisibleCharacterToggleUnderMetalDoesNotCrash]' passed (0.068 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testLayoutPresentsGlyphInstancesOntoTheCanvas]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testLayoutPresentsGlyphInstancesOntoTheCanvas]' passed (0.034 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMarkedTextAndUnmarkTextUnderMetalDoesNotCrash]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMarkedTextAndUnmarkTextUnderMetalDoesNotCrash]' passed (0.027 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalGlyphSnapshotHasPaintedPixels]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalGlyphSnapshotHasPaintedPixels]' passed (0.273 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalHoldsSyntaxColorsInsteadOfDefaultWhenEditOutrunsHighlight]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalHoldsSyntaxColorsInsteadOfDefaultWhenEditOutrunsHighlight]' passed (0.775 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalMovesCaretWhenReturnAppendsEmptyLineAtEndOfDocument]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalMovesCaretWhenReturnAppendsEmptyLineAtEndOfDocument]' passed (0.465 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalMovesHeldGlyphsWhenFragmentFrameChangesWhileHighlightPending]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalMovesHeldGlyphsWhenFragmentFrameChangesWhileHighlightPending]' passed (0.270 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPaintsNewlyInsertedLineImmediatelyWhileHighlightIsPending]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPaintsNewlyInsertedLineImmediatelyWhileHighlightIsPending]' passed (0.313 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsEditedExistingLineWhileHighlightIsPending]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsEditedExistingLineWhileHighlightIsPending]' passed (1.223 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsGlyphsAfterTypingWithoutExplicitLayout]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsGlyphsAfterTypingWithoutExplicitLayout]' passed (2.286 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsGlyphsOnScreen]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsGlyphsOnScreen]' passed (0.261 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsGlyphsWhenAutoLayoutHostedInDarkAppearance]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalPresentsGlyphsWhenAutoLayoutHostedInDarkAppearance]' passed (0.365 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalRepaintsAfterReturnInsertsLineBreak]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalRepaintsAfterReturnInsertsLineBreak]' passed (1.348 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalRepaintsGlyphsAfterHostReturnsToWindow]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalRepaintsGlyphsAfterHostReturnsToWindow]' passed (0.604 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalShiftsFollowingLineWhenReturnInsertsEmptyLine]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalShiftsFollowingLineWhenReturnInsertsEmptyLine]' passed (1.076 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalSkipsUnchangedDecorationBuilds]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testMetalSkipsUnchangedDecorationBuilds]' passed (0.028 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testOpaqueMetalCanvasPaintsMethodSeparatorLikePageGuide]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testOpaqueMetalCanvasPaintsMethodSeparatorLikePageGuide]' passed (1.450 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testOpaqueMetalCanvasPresentsLineSelectionAndPageGuide]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testOpaqueMetalCanvasPresentsLineSelectionAndPageGuide]' passed (0.922 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnMidViewportMovesEveryFollowingLine]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnMidViewportMovesEveryFollowingLine]' passed (0.393 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnMovesInlayDecorationsWithoutRebuildingThem]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnMovesInlayDecorationsWithoutRebuildingThem]' passed (0.500 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnMovesLinesBelowWithoutReextractingThem]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnMovesLinesBelowWithoutReextractingThem]' passed (0.388 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnUsesDirtyPageRebuildInsteadOfFullRegroup]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testReturnUsesDirtyPageRebuildInsteadOfFullRegroup]' passed (1.003 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testScrollingInSmallStepsPaintsEveryVisibleLine]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testScrollingInSmallStepsPaintsEveryVisibleLine]' passed (0.624 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testScrollingUnderMetalDoesNotCrash]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testScrollingUnderMetalDoesNotCrash]' passed (0.087 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testSplitTwoMetalTextViewsInOneWindowPresentIndependently]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testSplitTwoMetalTextViewsInOneWindowPresentIndependently]' passed (0.046 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testSwiftUIHostedMetalPresentsRepeatedReturnsWithoutResize]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testSwiftUIHostedMetalPresentsRepeatedReturnsWithoutResize]' passed (1.941 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTogglingMetalOffRestoresFragmentViews]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTogglingMetalOffRestoresFragmentViews]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTwoTextViewsShareOneGlyphAtlas]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTwoTextViewsShareOneGlyphAtlas]' passed (0.038 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTypingOneCharacterKeepsGlyphsOnLinesBelow]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTypingOneCharacterKeepsGlyphsOnLinesBelow]' passed (0.134 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTypingUnderMetalKeepsBackendActiveAndTextCorrect]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testTypingUnderMetalKeepsBackendActiveAndTextCorrect]' passed (0.048 seconds).
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testWidthChangeKeepsTheGlyphsOfLinesThatStayOnScreen]' started.
+Test Case '-[PenumbraTests.TextViewMetalSmokeTests testWidthChangeKeepsTheGlyphsOfLinesThatStayOnScreen]' passed (0.504 seconds).
+Test Suite 'TextViewMetalSmokeTests' passed at 2026-11-29 18:39:06.215.
+	 Executed 35 tests, with 0 failures (0 unexpected) in 19.868 (19.874) seconds
+Test Suite 'WordCaretStopsTests' started at 2026-11-29 18:39:06.215.
+Test Case '-[PenumbraTests.WordCaretStopsTests testCamelHumps]' started.
+Test Case '-[PenumbraTests.WordCaretStopsTests testCamelHumps]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.WordCaretStopsTests testPunctuationRunsAreWords]' started.
+Test Case '-[PenumbraTests.WordCaretStopsTests testPunctuationRunsAreWords]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.WordCaretStopsTests testRepeatedPunctuationIsOneWord]' started.
+Test Case '-[PenumbraTests.WordCaretStopsTests testRepeatedPunctuationIsOneWord]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.WordCaretStopsTests testSurrogatePairIsNeverSplit]' started.
+Test Case '-[PenumbraTests.WordCaretStopsTests testSurrogatePairIsNeverSplit]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WordCaretStopsTests testUnderscoreAndDollarSeparateHumpsOnlyWithCamelHumps]' started.
+Test Case '-[PenumbraTests.WordCaretStopsTests testUnderscoreAndDollarSeparateHumpsOnlyWithCamelHumps]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.WordCaretStopsTests testWhitespaceIsSkipped]' started.
+Test Case '-[PenumbraTests.WordCaretStopsTests testWhitespaceIsSkipped]' passed (0.001 seconds).
+Test Suite 'WordCaretStopsTests' passed at 2026-11-29 18:39:06.220.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.004 (0.005) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 18:39:06.220.
+	 Executed 89 tests, with 0 failures (0 unexpected) in 20.180 (20.192) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 18:39:06.221.
+	 Executed 89 tests, with 0 failures (0 unexpected) in 20.180 (20.193) seconds

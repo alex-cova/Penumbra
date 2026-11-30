@@ -153,28 +153,35 @@ public actor ProjectSearchEngine {
 
     /// Enumerates `root` then searches the results. A blank (or whitespace-only, outside regex
     /// mode) `query.text` yields no results.
+    ///
+    /// `overlays` holds the text of open buffers with unsaved edits, keyed by standardized file
+    /// path: a listed file whose path is there is searched in that text instead of on disk, so a
+    /// match typed but not saved is found and one deleted but not saved is not.
     public func search(
         _ query: WorkspaceSearchQuery,
         in root: URL,
         policy: FileEnumerationPolicy = .default,
         filter: ProjectSearchFilter = .none,
         maxResults: Int = 2_000,
-        visibleRelativePaths: Set<String>? = nil
+        visibleRelativePaths: Set<String>? = nil,
+        overlays: [String: String] = [:]
     ) async -> [ProjectSearchResult] {
         guard !isEffectivelyEmpty(query) else {
             return []
         }
         let files = await files(under: root, policy: policy, filter: filter, visibleRelativePaths: visibleRelativePaths)
-        return await search(query, files: files, policy: policy, maxResults: maxResults)
+        return await search(query, files: files, policy: policy, maxResults: maxResults, overlays: overlays)
     }
 
     /// Searches `files` for `query`. Exposed separately so callers with their own candidate list
-    /// (e.g. an already-enumerated project index) can skip re-scanning the disk tree.
+    /// (e.g. an already-enumerated project index) can skip re-scanning the disk tree. `overlays`
+    /// as in ``search(_:in:policy:filter:maxResults:visibleRelativePaths:overlays:)``.
     public func search(
         _ query: WorkspaceSearchQuery,
         files: [URL],
         policy: FileEnumerationPolicy = .default,
-        maxResults: Int = 2_000
+        maxResults: Int = 2_000,
+        overlays: [String: String] = [:]
     ) async -> [ProjectSearchResult] {
         guard !isEffectivelyEmpty(query) else {
             return []
@@ -185,7 +192,12 @@ public actor ProjectSearchEngine {
         var results: [ProjectSearchResult] = []
         for file in files {
             guard !Task.isCancelled, results.count < maxResults else { break }
-            searchFile(file, regex: regex, policy: policy, maxResults: maxResults, into: &results)
+            if !overlays.isEmpty, let text = overlays[file.standardizedFileURL.path] {
+                if policy.skippedExtensions.contains(file.pathExtension.lowercased()) { continue }
+                searchText(text, url: file, regex: regex, maxResults: maxResults, into: &results)
+            } else {
+                searchFile(file, regex: regex, policy: policy, maxResults: maxResults, into: &results)
+            }
         }
         return results
     }
@@ -274,7 +286,16 @@ public actor ProjectSearchEngine {
         guard let data = try? Data(contentsOf: url, options: [.mappedIfSafe]) else { return }
         if data.contains(0) { return }
         guard let text = String(data: data, encoding: .utf8) else { return }
+        searchText(text, url: url, regex: regex, maxResults: maxResults, into: &results)
+    }
 
+    private func searchText(
+        _ text: String,
+        url: URL,
+        regex: NSRegularExpression,
+        maxResults: Int,
+        into results: inout [ProjectSearchResult]
+    ) {
         let nsText = text as NSString
         let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
         var lineNumber = 0

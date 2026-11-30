@@ -703,6 +703,83 @@ final class LSPFakeServerTests: XCTestCase {
         XCTAssertEqual(peer.methods.filter { $0 == "textDocument/didChange" }.count, 1)
     }
 
+    /// Semantic tokens are asked about the document the sync opened, under its file URI (the old
+    /// provider sent `untitled:…`, which SourceKit-LSP refuses with -32001, so the colours froze;
+    /// `Umbra/Sources/Umbra/LanguageServers/IDESourceKitServer.swift`). The text the editor has is
+    /// sent first when the server's copy is behind, so the token positions are the editor's.
+    func testSemanticTokensAreRequestedForTheOpenedDocumentAndFollowItsLatestText() async throws {
+        let toServer = Pipe()
+        let fromServer = Pipe()
+        let peer = ScriptedLSPPeer()
+        peer.supportsSemanticTokens = true
+        let server = Task.detached {
+            peer.serve(reading: toServer.fileHandleForReading, writing: fromServer.fileHandleForWriting)
+        }
+        let clientWrite = HandleWriter(toServer.fileHandleForWriting)
+        let (stream, continuation) = AsyncStream<Data>.makeStream()
+        let reader = Task.detached {
+            let handle = fromServer.fileHandleForReading
+            while true {
+                let data = handle.availableData
+                if data.isEmpty {
+                    continuation.finish()
+                    return
+                }
+                continuation.yield(data)
+            }
+        }
+        defer {
+            clientWrite.close()
+            try? fromServer.fileHandleForWriting.close()
+            server.cancel()
+            reader.cancel()
+        }
+        let client = LanguageServerClient.make(
+            write: { try clientWrite.write($0) },
+            read: stream,
+            documentURI: { $0.url?.absoluteString ?? "untitled:\($0.id)" },
+            workspaceRoot: URL(fileURLWithPath: "/tmp")
+        )
+        let url = URL(fileURLWithPath: "/tmp/A.swift")
+        let origin = TextPosition(line: 0, column: 0, utf16Offset: 0)
+        let opened = Document(
+            url: url, displayName: "A.swift", contentSnapshot: TextSnapshot(version: 0, text: "let b = 1"),
+            selection: Selection(range: EditorIntelligence.TextRange(start: origin, end: origin)),
+            cursor: Cursor(position: origin), viewport: Viewport(x: 0, y: 0, width: 100, height: 100),
+            languageIdentifier: "swift"
+        )
+        await client.notifyOpened(opened, languageID: "swift", version: 1)
+        let advertised = await client.advertisedFeatures()
+        XCTAssertTrue(advertised.contains(.semanticTokens))
+        let box = LSPConnectionBox(client: client)
+        box.setSupportedFeatures(advertised)
+        let service = LSPLanguageService(
+            configuration: LSPLanguageConfiguration(
+                name: "sourcekit-lsp", languageIdentifiers: ["swift"], enabledFeatures: [.semanticTokens],
+                diagnosticSource: .sourceKitLSP
+            ),
+            connections: box
+        )
+        let provider = try XCTUnwrap(service.providers.semanticTokens)
+
+        // Without a URL there is no document the server knows: nothing is asked, nil comes back.
+        let untitled = await provider.semanticHighlights(forSource: "let b = 1")
+        XCTAssertNil(untitled)
+        XCTAssertEqual(peer.semanticTokenRequestURIs, [])
+
+        // The editor typed `let box = 1` but the debounced sync has not sent it yet.
+        let answer = await provider.semanticHighlights(forSource: "let box = 1", documentURL: url)
+        let highlights = try XCTUnwrap(answer)
+        XCTAssertEqual(peer.semanticTokenRequestURIs, [url.absoluteString])
+        XCTAssertEqual(peer.mirroredText(for: url.absoluteString), "let box = 1", "the text went before the request")
+        XCTAssertEqual(highlights.map(\.range), [4..<7])
+
+        // A file the server never opened is refused by the server; the provider answers nil, so
+        // the host keeps its own colours instead of clearing them.
+        let stranger = await provider.semanticHighlights(forSource: "let z = 1", documentURL: URL(fileURLWithPath: "/tmp/B.swift"))
+        XCTAssertNil(stranger)
+    }
+
     // MARK: - Incremental document sync (P1)
 
     func testIncrementalDidChangeSendsOneRangedChange() async throws {
@@ -1465,6 +1542,15 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
     /// Advertise `codeLensProvider` (with resolve) and `executeCommandProvider` (only `server.run`), and answer
     /// `textDocument/codeLens` and `codeLens/resolve`.
     var supportsCodeLens = false
+    /// Advertise semantic tokens and answer `textDocument/semanticTokens/full` only for a document
+    /// that was opened, refusing any other URI as SourceKit-LSP does (-32001).
+    var supportsSemanticTokens = false
+    private var semanticURIs: [String] = []
+    var semanticTokenRequestURIs: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return semanticURIs
+    }
 
     /// After `initialized`, ask the client to create a progress token and report on it.
     var scriptsProgress = false
@@ -1588,6 +1674,26 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         }
         if method == "textDocument/inlayHint", inlayMode == .withholdResponse { return }
         guard let id = object["id"], !(id is NSNull) else { return }
+        if method == "textDocument/semanticTokens/full" {
+            let uri = ((object["params"] as? [String: Any])?["textDocument"] as? [String: Any])?["uri"] as? String ?? ""
+            lock.lock()
+            semanticURIs.append(uri)
+            let text = mirrored[uri]
+            lock.unlock()
+            let reply: [String: Any]
+            if let text {
+                // One token: the identifier after `let `, if the text starts with one.
+                let length = text.hasPrefix("let ") ? text.dropFirst(4).prefix { $0.isLetter }.utf16.count : 0
+                reply = ["jsonrpc": "2.0", "id": id, "result": ["data": length > 0 ? [0, 4, length, 0, 0] : [Int]()]]
+            } else {
+                reply = ["jsonrpc": "2.0", "id": id, "error": ["code": -32001, "message": "No document for \(uri)"]]
+            }
+            let body = (try? JSONSerialization.data(withJSONObject: reply)) ?? Data()
+            var framed = Data("Content-Length: \(body.count)\r\n\r\n".utf8)
+            framed.append(body)
+            try? output.write(contentsOf: framed)
+            return
+        }
         if method == "workspace/executeCommand", appliesEditOnCommand {
             lock.lock()
             deferredCommandID = id
@@ -1597,7 +1703,8 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         }
         let body = Self.response(
             id: id, method: method, incompleteCompletion: incompleteCompletion, syncKind: syncKind,
-            supportsInlay: inlayMode == .enabled || inlayMode == .withholdResponse, supportsCodeLens: supportsCodeLens
+            supportsInlay: inlayMode == .enabled || inlayMode == .withholdResponse, supportsCodeLens: supportsCodeLens,
+            supportsSemanticTokens: supportsSemanticTokens
         )
         var framed = Data("Content-Length: \(body.count)\r\n\r\n".utf8)
         framed.append(body)
@@ -1662,7 +1769,7 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
 
     private static func response(
         id: Any, method: String, incompleteCompletion: Bool = false, syncKind: Int? = nil, supportsInlay: Bool = false,
-        supportsCodeLens: Bool = false
+        supportsCodeLens: Bool = false, supportsSemanticTokens: Bool = false
     ) -> Data {
         let result: Any
         switch method {
@@ -1679,6 +1786,11 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
                 capabilities["textDocumentSync"] = syncKind
             }
             if supportsInlay { capabilities["inlayHintProvider"] = ["resolveProvider": true] }
+            if supportsSemanticTokens {
+                capabilities["semanticTokensProvider"] = [
+                    "legend": ["tokenTypes": ["variable"], "tokenModifiers": [String]()], "full": true,
+                ] as [String: Any]
+            }
             if supportsCodeLens {
                 capabilities["codeLensProvider"] = ["resolveProvider": true]
                 capabilities["executeCommandProvider"] = ["commands": ["server.run"]]

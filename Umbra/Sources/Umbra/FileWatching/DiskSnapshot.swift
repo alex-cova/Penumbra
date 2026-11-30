@@ -4,7 +4,7 @@ import Foundation
 /// What a file on disk holds, enough to tell "changed" from "touched". A watcher event only says a
 /// path was written; two snapshots with the same hash mean the bytes did not change (a `touch`, an
 /// xattr write, a formatter that rewrote the same text, Umbra's own save).
-struct DiskSnapshot: Equatable, Sendable {
+struct DiskSnapshot: Equatable, Sendable, Codable {
     var size: UInt64
     var modificationDate: Date
     /// SHA-256 of the bytes, or of the first and last ``sampleLength`` bytes plus the size for a

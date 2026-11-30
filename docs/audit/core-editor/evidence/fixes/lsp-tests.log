@@ -1,0 +1,92 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 2 / 140]
+[Using on-disk description]
+[1 / 1]
+[1 / 189] SubprocessKit
+[2 / 10] Penumbra_PenumbraTests
+[3 / 9] PenumbraTests-product
+[24 / 32]
+[26 / 32] PenumbraTests-product
+/Users/alex/Developer/Penumbra/Tests/PenumbraTests/SpringIntelligence/SpringRuntimeParityTests.swift:202:26: [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m200 |[0;0m         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
+[0;36m201 |[0;0m         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
+[0;36m202 |[0;0m             let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+    [0;36m|[0;0m                          `- [1;33mwarning: [1;39mno calls to throwing functions occur within 'try' expression[0;0m [#]8;;https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker\UnnecessaryEffectMarker]8;;\]
+[0;36m203 |[0;0m             let scoped = SpringProjectModel()
+[0;36m204 |[0;0m             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
+
+[#UnnecessaryEffectMarker]: <https://docs.swift.org/compiler/documentation/diagnostics/unnecessary-effect-marker>
+[32 / 35] PenumbraTests-product
+[33 / 38] PenumbraTests-product
+[35 / 38] PenumbraTests-product
+Build complete! (10.51 sec)
+Test Suite 'Selected tests' started at 2026-11-29 20:46:43.023.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-29 20:46:43.024.
+Test Suite 'LSPFakeServerTests' started at 2026-11-29 20:46:43.024.
+Test Case '-[PenumbraTests.LSPFakeServerTests testACommandIsNotRunWhenNoOneIsCollectingItsEdit]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testACommandIsNotRunWhenNoOneIsCollectingItsEdit]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testAFalseHoverCapabilityIsOffAndResolveIsRecorded]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testAFalseHoverCapabilityIsOffAndResolveIsRecorded]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testAFileOverTheSizeLimitIsNotSentAndOneThatGrowsPastItIsClosed]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testAFileOverTheSizeLimitIsNotSentAndOneThatGrowsPastItIsClosed]' passed (0.061 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testAPartCommandRunsOnlyWhenTheServerDeclaredIt]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testAPartCommandRunsOnlyWhenTheServerDeclaredIt]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testAReadOnlyGeneratedInterfaceGetsTheHigherLimitAndAnEditableFileDoesNot]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testAReadOnlyGeneratedInterfaceGetsTheHigherLimitAndAnEditableFileDoesNot]' passed (0.031 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testARefactoringTheServerOffersAsACommandIsRunAndItsEditComesBackAsTheAction]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testARefactoringTheServerOffersAsACommandIsRunAndItsEditComesBackAsTheAction]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testARequestFirstSendsTheTextTheEditorHasAndAskingTwiceSendsItOnce]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testARequestFirstSendsTheTextTheEditorHasAndAskingTwiceSendsItOnce]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testAServerWithoutCodeLensGivesNoCodeVisionProvider]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testAServerWithoutCodeLensGivesNoCodeVisionProvider]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testAShowReferencesLensAsksForTheEditorsReferencesAtTheSymbol]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testAShowReferencesLensAsksForTheEditorsReferencesAtTheSymbol]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testCancellingInlayRequestSendsProtocolCancellationAndUnblocksCaller]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testCancellingInlayRequestSendsProtocolCancellationAndUnblocksCaller]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testCapabilitiesGateRequestsAndResolveAndHierarchiesRoundTrip]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testCapabilitiesGateRequestsAndResolveAndHierarchiesRoundTrip]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testCodeActionContextIsTheServersOwnDiagnosticAtThePosition]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testCodeActionContextIsTheServersOwnDiagnosticAtThePosition]' passed (0.029 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testCodeActionsAreRequestedWithLiteralSupportAndOnlyApplicableOnesSurvive]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testCodeActionsAreRequestedWithLiteralSupportAndOnlyApplicableOnesSurvive]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testCodeLensesBecomeCodeVisionAndAnUnresolvedOneIsResolvedWhenShown]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testCodeLensesBecomeCodeVisionAndAnUnresolvedOneIsResolvedWhenShown]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testDocumentSyncSendsTheMappedLSPLanguageIDInDidOpen]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testDocumentSyncSendsTheMappedLSPLanguageIDInDidOpen]' passed (0.028 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testDocumentSyncSendsTheServersLanguageAndOnlyRealChanges]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testDocumentSyncSendsTheServersLanguageAndOnlyRealChanges]' passed (0.122 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testDynamicInlayRegistrationMatchesOnlyItsDocumentSelector]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testDynamicInlayRegistrationMatchesOnlyItsDocumentSelector]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testFullSyncServerStillReceivesWholeText]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testFullSyncServerStillReceivesWholeText]' passed (0.058 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalDidChangeSendsOneRangedChange]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalDidChangeSendsOneRangedChange]' passed (0.063 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalMirrorHoldsAcrossRandomEditsAndRequests]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalMirrorHoldsAcrossRandomEditsAndRequests]' passed (2.569 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalPathNeverReadsTheWholeSnapshot]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalPathNeverReadsTheWholeSnapshot]' passed (0.064 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalRangeCharacterIsUTF16]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testIncrementalRangeCharacterIsUTF16]' passed (0.061 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testInitializationOptionsReachTheServer]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testInitializationOptionsReachTheServer]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testInlayHintsRoundTripAndRefreshWithoutParameters]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testInlayHintsRoundTripAndRefreshWithoutParameters]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testMultipartLabelsKeepTheirLocationsAndCommandsAsLinkedParts]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testMultipartLabelsKeepTheirLocationsAndCommandsAsLinkedParts]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testOnlyACommandTheServerDeclaredIsRunAndOnlyOnAClick]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testOnlyACommandTheServerDeclaredIsRunAndOnlyOnAClick]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testRequestDrivenResendFallsBackToFullTextThenRecovers]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testRequestDrivenResendFallsBackToFullTextThenRecovers]' passed (0.081 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testSemanticTokensAreRequestedForTheOpenedDocumentAndFollowItsLatestText]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testSemanticTokensAreRequestedForTheOpenedDocumentAndFollowItsLatestText]' passed (0.005 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testTheCompletionListSaysWhetherTheServerCutItShort]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testTheCompletionListSaysWhetherTheServerCutItShort]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.LSPFakeServerTests testWorkDoneProgressIsAdvertisedAnsweredAndReported]' started.
+Test Case '-[PenumbraTests.LSPFakeServerTests testWorkDoneProgressIsAdvertisedAnsweredAndReported]' passed (0.024 seconds).
+Test Suite 'LSPFakeServerTests' passed at 2026-11-29 20:46:46.295.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 3.267 (3.271) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-29 20:46:46.295.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 3.267 (3.271) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 20:46:46.295.
+	 Executed 30 tests, with 0 failures (0 unexpected) in 3.267 (3.272) seconds

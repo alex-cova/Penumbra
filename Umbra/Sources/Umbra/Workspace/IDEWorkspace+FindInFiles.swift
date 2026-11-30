@@ -64,6 +64,8 @@ extension IDEWorkspace {
         findInFiles.resetStaleScope(root: root)
         let filter = findInFilesFilter
         let generation = findInFiles.beginSearch()
+        // Unsaved edits count: a file is searched as its editor has it, not as the disk does.
+        let unsaved = agentUnsavedBuffers()
         Task {
             let visible = await IDEGitVisibleFiles.relativePaths(under: root)
             let hits = await intelligenceController.searchProject(
@@ -73,7 +75,8 @@ extension IDEWorkspace {
                 matchWholeWord: findInFiles.matchesWholeWord,
                 useRegularExpression: findInFiles.usesRegex,
                 filter: filter,
-                visibleRelativePaths: visible
+                visibleRelativePaths: visible,
+                unsavedBuffers: unsaved
             )
             findInFiles.setResults(hits, generation: generation)
         }
@@ -109,9 +112,11 @@ extension IDEWorkspace {
         let filter = findInFilesFilter
         let replacement = findInFiles.replacement
         findInFiles.status = "Preparing the replacement…"
+        let unsaved = agentUnsavedBuffers()
         Task {
             let visible = await IDEGitVisibleFiles.relativePaths(under: root)
-            // The search only picks the files; each is then read as the editor or disk has it now.
+            // The search only picks the files (unsaved buffers searched as the editor has them);
+            // each is then read as the editor or disk has it now.
             let hits = await intelligenceController.searchProject(
                 query.text,
                 in: root,
@@ -119,7 +124,8 @@ extension IDEWorkspace {
                 matchWholeWord: query.matchWholeWord,
                 useRegularExpression: query.useRegularExpression,
                 filter: filter,
-                visibleRelativePaths: visible
+                visibleRelativePaths: visible,
+                unsavedBuffers: unsaved
             )
             var urls: [URL] = []
             var seen = Set<String>()

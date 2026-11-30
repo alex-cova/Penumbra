@@ -1,0 +1,8 @@
+metric,file,size_bytes,seconds,extra
+load,/tmp/umbra-core-100m.txt,104857600,0.402832,plain eager mmap
+syntax_tree_ready,/tmp/umbra-core-100m.txt,104857600,0.000000,true
+set_state,/tmp/umbra-core-100m.txt,104857600,0.048706,
+first_frame_proxy,/tmp/umbra-core-100m.txt,104857600,0.005099,
+open_first_layout,/tmp/umbra-core-100m.txt,104857600,0.456638,
+rss_delta,/tmp/umbra-core-100m.txt,104857600,0.000000,67.42 MB
+rss_after_idle,/tmp/umbra-core-100m.txt,104857600,0.000000,75.97 MB

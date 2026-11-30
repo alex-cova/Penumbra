@@ -71,12 +71,20 @@ struct LSPReadySemanticTokens: SemanticTokenProviding {
     let languages: Set<String>
     let connections: any LSPConnectionProviding
 
+    /// Without a URL the request names an `untitled:` document the server never opened, which a
+    /// server refuses (SourceKit-LSP: -32001): nil, so the host keeps its own colours.
     func semanticHighlights(forSource source: String) async -> [SemanticHighlight]? {
+        await semanticHighlights(forSource: source, documentURL: nil)
+    }
+
+    /// Asks about the document the workspace sync opened on the server, under its file URI.
+    func semanticHighlights(forSource source: String, documentURL: URL?) async -> [SemanticHighlight]? {
+        guard let documentURL else { return nil }
         let language = languages.sorted().first
         guard let client = lspClient(connections, feature: .semanticTokens, languages: languages, documentLanguage: language) else {
             return nil
         }
-        let document = lspDocument(source: source, url: nil, language: language, utf16Offset: 0)
+        let document = lspDocument(source: source, url: documentURL, language: language, utf16Offset: 0)
         guard let tokens = try? await client.requestSemanticTokens(for: document) else { return nil }
         return LSPSemanticTokenDecoder.decode(tokens.data).compactMap { token in
             guard let start = utf16Offset(line: token.line, character: token.character, in: source) else { return nil }

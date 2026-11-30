@@ -33,6 +33,13 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
             matchLabel.stringValue = matchLabelText
         }
     }
+    /// Said by the match label's tooltip and to VoiceOver when the result may be incomplete.
+    var matchLabelNotice: String? {
+        didSet {
+            matchLabel.toolTip = matchLabelNotice
+            matchLabel.setAccessibilityHelp(matchLabelNotice)
+        }
+    }
 
     /// Whether Prev/Next/Replace/All have anything to act on; kept in sync by the controller.
     var hasMatches = false {
