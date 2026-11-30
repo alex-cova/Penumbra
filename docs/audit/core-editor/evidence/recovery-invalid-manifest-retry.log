@@ -1,0 +1,2 @@
+malformed: body_before=true invalid=1 restored=0 manifest_after=true body_after=false
+future-version: body_before=true invalid=1 restored=0 manifest_after=true body_after=false

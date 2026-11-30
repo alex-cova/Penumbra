@@ -47,3 +47,5 @@ A release build was started with `swift build --package-path Umbra -c release --
 A disposable Swift fixture compiled an unchanged copy of `Umbra/Sources/Umbra/Explorer/IDEFileOperations.swift` and demonstrated that `createFile` follows a symlinked project child and creates a file outside the project. Fixture source and reproduction are saved in `evidence/explorer-symlink-fixture.swift` and `PHASE_A_FINDINGS.md`. The temporary fixture deleted its test directories; GUI reachability and other operations remain unverified.
 
 Release build completed: `swift build --package-path Umbra -c release --product Umbra` exited 0 after 623.32 seconds; full log preserved at `../core-editor/evidence/release-build.log`. Following the user's narrowed request, active work has moved to `../core-editor/`; the broader audit remains incomplete.
+
+2026-11-30: a core-editor recovery fix pass changed recovery code and `WorkbenchDocument` selection state; see `../core-editor/FULL_APP_RECOVERY_VERIFICATION.md` (Recovery fix pass). It does not advance this broader audit's phases, which remain incomplete.

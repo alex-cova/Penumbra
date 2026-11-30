@@ -1,0 +1,2 @@
+after load: invalid=1 restored=0 manifest=true body=true
+after empty journal pass: success=true manifest=false body=false

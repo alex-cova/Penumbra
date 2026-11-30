@@ -1,0 +1,149 @@
+# isolated run: 2026-11-30T06:29:33Z root=/tmp/umbra-tests-iso.jJ0cah
+# HOME=CFFIXED_USER_HOME=/tmp/umbra-tests-iso.jJ0cah/home; filter=PenumbraTests.WorkbenchTests,PenumbraTests.WorkbenchSaveTests,PenumbraTests.WorkbenchDocumentSnapshotAfterCaptureTests,PenumbraTests.PenumbraWorkbenchEditorAdapterTests,PenumbraTests.MultiSelectionEditingTests
+# git HEAD 13bd0110 + working tree
+Test Suite 'Selected tests' started at 2026-11-30 00:29:35.248.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-30 00:29:35.249.
+Test Suite 'MultiSelectionEditingTests' started at 2026-11-30 00:29:35.249.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testBlockPasteDistributingOneLinePerCaretKeepsCaretsAfterEachLine]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testBlockPasteDistributingOneLinePerCaretKeepsCaretsAfterEachLine]' passed (0.198 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCommandRightThenSpaceAppendsASpaceToEveryLine]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCommandRightThenSpaceAppendsASpaceToEveryLine]' passed (0.033 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCopyAtMultipleSelectionsJoinsWithLineEnding]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCopyAtMultipleSelectionsJoinsWithLineEnding]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtMultipleSelectionsRemovesEveryRange]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtMultipleSelectionsRemovesEveryRange]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtSeveralSelectionsKeepsCaretsAtTheirCutPoints]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testCutAtSeveralSelectionsKeepsCaretsAtTheirCutPoints]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteBackwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteBackwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteForwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testDeleteForwardAtSeveralSitesKeepsCaretsAtTheirDeletionPoints]' passed (0.020 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveLinesDownOntoCRLFFileWithoutTrailingNewlineKeepsMovedText]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveLinesDownOntoCRLFFileWithoutTrailingNewlineKeepsMovedText]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesDownWithTwoNonAdjacentCaretGroups]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesDownWithTwoNonAdjacentCaretGroups]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpAbortsEntirelyWhenAnyGroupIsAtTheDocumentEdge]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpAbortsEntirelyWhenAnyGroupIsAtTheDocumentEdge]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpWithTwoNonAdjacentCaretGroups]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testMoveSelectedLinesUpWithTwoNonAdjacentCaretGroups]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testNewlineAtMultipleCaretsInsertsAtEverySite]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testNewlineAtMultipleCaretsInsertsAtEverySite]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteDistributesOneLinePerCaretWhenLineCountMatches]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteDistributesOneLinePerCaretWhenLineCountMatches]' passed (0.019 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteInsertsWholeClipboardAtEveryCaretWhenLineCountDoesNotMatch]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testPasteInsertsWholeClipboardAtEveryCaretWhenLineCountDoesNotMatch]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testReplacingSelectionsOfDifferentLengthsKeepsCaretsAligned]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testReplacingSelectionsOfDifferentLengthsKeepsCaretsAligned]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftLeftOutdentsOnlyLinesThatHaveThePrefix]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftLeftOutdentsOnlyLinesThatHaveThePrefix]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightIndentsEveryLineTouchedByNonAdjacentCaretGroups]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightIndentsEveryLineTouchedByNonAdjacentCaretGroups]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightOnFullLineDoesNotIndentTheFollowingLine]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightOnFullLineDoesNotIndentTheFollowingLine]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightPreservesCaretColumnsAfterIndenting]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testShiftRightPreservesCaretColumnsAfterIndenting]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingAtSeveralSitesLeavesEachCaretAfterItsOwnInsertion]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingAtSeveralSitesLeavesEachCaretAfterItsOwnInsertion]' passed (0.018 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingSeveralCharactersShiftsCaretsByEveryInsertionAbove]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testTypingSeveralCharactersShiftsCaretsByEveryInsertionAbove]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretIndentRestoresAllCarets]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretIndentRestoresAllCarets]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretInsertRestoresAllCarets]' started.
+Test Case '-[PenumbraTests.MultiSelectionEditingTests testUndoAfterMultiCaretInsertRestoresAllCarets]' passed (0.017 seconds).
+Test Suite 'MultiSelectionEditingTests' passed at 2026-11-30 00:29:35.848.
+	 Executed 23 tests, with 0 failures (0 unexpected) in 0.596 (0.599) seconds
+Test Suite 'WorkbenchDocumentSnapshotAfterCaptureTests' started at 2026-11-30 00:29:35.848.
+Test Case '-[PenumbraTests.WorkbenchDocumentSnapshotAfterCaptureTests testTheBridgedSnapshotFollowsTheCapturedEdits]' started.
+Test Case '-[PenumbraTests.WorkbenchDocumentSnapshotAfterCaptureTests testTheBridgedSnapshotFollowsTheCapturedEdits]' passed (0.269 seconds).
+Test Suite 'WorkbenchDocumentSnapshotAfterCaptureTests' passed at 2026-11-30 00:29:36.117.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.269 (0.269) seconds
+Test Suite 'WorkbenchSaveTests' started at 2026-11-30 00:29:36.117.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testCancelledQueuedWriteDoesNotAcquireLock]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testCancelledQueuedWriteDoesNotAcquireLock]' passed (0.100 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testCancelPublicTextViewWriteLeavesDestUnchanged]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testCancelPublicTextViewWriteLeavesDestUnchanged]' passed (0.075 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testEditingBackgroundBufferDuringSaveLeavesNewEditUnsaved]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testEditingBackgroundBufferDuringSaveLeavesNewEditUnsaved]' passed (0.044 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testEditingUntitledTextDuringSaveLeavesNewEditUnsaved]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testEditingUntitledTextDuringSaveLeavesNewEditUnsaved]' passed (0.034 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testFailedSaveAsKeepsOriginalFileAndDirtyBufferForRetry]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testFailedSaveAsKeepsOriginalFileAndDirtyBufferForRetry]' passed (0.004 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testFileBackedSaveWithoutViewThrowsBufferUnavailable]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testFileBackedSaveWithoutViewThrowsBufferUnavailable]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testProgressCallbackGenerationBumpLeavesDirty]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testProgressCallbackGenerationBumpLeavesDirty]' passed (0.062 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveAsUpdatesURL]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveAsUpdatesURL]' passed (0.036 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveDoesNotRebindRangeReaderAfterSetState]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveDoesNotRebindRangeReaderAfterSetState]' passed (0.050 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveFromLoadedDocumentMatchesFileAndClearsDirty]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveFromLoadedDocumentMatchesFileAndClearsDirty]' passed (0.024 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveInfersLanguageIdentifierFromDestinationExtension]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSaveInfersLanguageIdentifierFromDestinationExtension]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSetStateDuringWriteDoesNotCompactTheNewBuffer]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testSetStateDuringWriteDoesNotCompactTheNewBuffer]' passed (0.031 seconds).
+Test Case '-[PenumbraTests.WorkbenchSaveTests testUntitledSaveWritesTextAndUpdatesURL]' started.
+Test Case '-[PenumbraTests.WorkbenchSaveTests testUntitledSaveWritesTextAndUpdatesURL]' passed (0.001 seconds).
+Test Suite 'WorkbenchSaveTests' passed at 2026-11-30 00:29:36.583.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.464 (0.466) seconds
+Test Suite 'WorkbenchTests' started at 2026-11-30 00:29:36.583.
+Test Case '-[PenumbraTests.WorkbenchTests testClosePaneFallsBackToRemainingPane]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testClosePaneFallsBackToRemainingPane]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testConcurrentPaneSyncDoesNotRaceVersions]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testConcurrentPaneSyncDoesNotRaceVersions]' passed (0.005 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testDisambiguatedTitlesAppendsParentDirectoryOnCollision]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testDisambiguatedTitlesAppendsParentDirectoryOnCollision]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testDisambiguatedTitlesLeavesUniqueNamesUnchanged]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testDisambiguatedTitlesLeavesUniqueNamesUnchanged]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testDisambiguatedTitlesLeavesUntitledBuffersUnchangedEvenOnCollision]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testDisambiguatedTitlesLeavesUntitledBuffersUnchangedEvenOnCollision]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testEditorPaneOpensAndSelects]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testEditorPaneOpensAndSelects]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testNestedSplitWritesBackThroughRecursion]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testNestedSplitWritesBackThroughRecursion]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testReloadReplacesStaleTextOfCleanTabAndKeepsDirtyTabText]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testReloadReplacesStaleTextOfCleanTabAndKeepsDirtyTabText]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testReloadResolvesInjectedLanguagesWithTheProvider]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testReloadResolvesInjectedLanguagesWithTheProvider]' passed (0.017 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testRestorationPreservesSplitAxis]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testRestorationPreservesSplitAxis]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testRestorationPreservesSplitLayout]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testRestorationPreservesSplitLayout]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testRestorationRoundTripPreservesTabsAndSelection]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testRestorationRoundTripPreservesTabsAndSelection]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testRestoreThenReloadFileBackedDocumentsReloadsMmapContent]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testRestoreThenReloadFileBackedDocumentsReloadsMmapContent]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testSnapshotEncodesIsFileBacked]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testSnapshotEncodesIsFileBacked]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testSplitActivePaneAddsSecondPane]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testSplitActivePaneAddsSecondPane]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testSplitFromBareRootProducesCorrectAxisForAllEdges]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testSplitFromBareRootProducesCorrectAxisForAllEdges]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testSplitFromContainerRootHandlesSiblingAndOrthogonalCases]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testSplitFromContainerRootHandlesSiblingAndOrthogonalCases]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testTabListEngineSelectionAfterClose]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testTabListEngineSelectionAfterClose]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testTemporaryTabDoesNotReuseADirtySlot]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testTemporaryTabDoesNotReuseADirtySlot]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testTemporaryTabReuseCopiesFileBackedState]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testTemporaryTabReuseCopiesFileBackedState]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testTemporaryTabReusesCleanSlot]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testTemporaryTabReusesCleanSlot]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testWorkbenchAdapterReportsOpenDocuments]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testWorkbenchAdapterReportsOpenDocuments]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testWorkbenchAggregatesDocuments]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testWorkbenchAggregatesDocuments]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.WorkbenchTests testWorkbenchDocumentLoadReusesPendingState]' started.
+Test Case '-[PenumbraTests.WorkbenchTests testWorkbenchDocumentLoadReusesPendingState]' passed (0.001 seconds).
+Test Suite 'WorkbenchTests' passed at 2026-11-30 00:29:36.621.
+	 Executed 24 tests, with 0 failures (0 unexpected) in 0.036 (0.038) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-30 00:29:36.621.
+	 Executed 61 tests, with 0 failures (0 unexpected) in 1.365 (1.371) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 00:29:36.621.
+	 Executed 61 tests, with 0 failures (0 unexpected) in 1.365 (1.372) seconds
+# xctest exit status: 0
+# defaults domain [xctest]: unchanged
+# defaults domain [umbra]: unchanged
+# real-profile files named umbra/penumbra/xctest modified during the run:
+# fake home contents (top):
+/tmp/umbra-tests-iso.jJ0cah/home

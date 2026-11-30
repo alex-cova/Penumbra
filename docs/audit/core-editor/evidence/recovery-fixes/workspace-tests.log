@@ -1,0 +1,97 @@
+# isolated run: 2026-11-30T05:51:52Z root=/tmp/umbra-tests-iso.1YJ1V2
+# HOME=CFFIXED_USER_HOME=/tmp/umbra-tests-iso.1YJ1V2/home; filter=UmbraTests.IDERecoveryWorkspaceTests
+# git HEAD 13bd0110 + working tree
+Test Suite 'Selected tests' started at 2026-11-29 23:51:52.534.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 23:51:52.535.
+Test Suite 'IDERecoveryWorkspaceTests' started at 2026-11-29 23:51:52.535.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testACopyWithoutASessionOpensAsANewTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testACopyWithoutASessionOpensAsANewTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testACopyWithoutASessionOpensAsANewTab]' passed (8.444 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal]' passed (0.766 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADeletedFileComesBackAsItsEditsWithTheDeletedBanner]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testADeletedFileComesBackAsItsEditsWithTheDeletedBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADeletedFileComesBackAsItsEditsWithTheDeletedBanner]' passed (0.756 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry]' passed (0.243 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAFailedRecoveryWriteIsReportedAndThePreviousCopySurvives]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAFailedRecoveryWriteIsReportedAndThePreviousCopySurvives] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+2026-11-29 23:52:03.178 xctest[90839:1850220] Umbra: recovery write failed: Couldn't write 96328C38-1F25-4519-BFF2-BEE21B7802E8-F6DE1400-5404-4A4D-89F3-789B22E028EC.body: Umbra does not have permission to write to /var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryWorkspaceTests-F773B6D5-A862-4F6C-9A10-B91FAE8868B7/session/Recovery/28F6E660-F19D-4B78-B4B9-3B1F25CA4C32.
+2026-11-29 23:52:03.198 xctest[90839:1850220] Umbra: recovery write failed: Couldn't write 96328C38-1F25-4519-BFF2-BEE21B7802E8-1E48ACD1-C9BE-4682-9C51-E26064B69EDA.body: Umbra does not have permission to write to /var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryWorkspaceTests-F773B6D5-A862-4F6C-9A10-B91FAE8868B7/session/Recovery/28F6E660-F19D-4B78-B4B9-3B1F25CA4C32.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAFailedRecoveryWriteIsReportedAndThePreviousCopySurvives]' passed (0.469 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder]' passed (0.233 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnExternalChangeSinceTheEditsKeepsBothVersionsAndRaisesTheBanner]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAnExternalChangeSinceTheEditsKeepsBothVersionsAndRaisesTheBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnExternalChangeSinceTheEditsKeepsBothVersionsAndRaisesTheBanner]' passed (1.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testANonUTF8FileKeepsItsEncodingThroughRecoveryAndSave]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testANonUTF8FileKeepsItsEncodingThroughRecoveryAndSave] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testANonUTF8FileKeepsItsEncodingThroughRecoveryAndSave]' passed (0.745 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDirtyFileBackedAndUntitledEditsComeBackWithTheirSelectionAndTheFileIsUntouched]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testDirtyFileBackedAndUntitledEditsComeBackWithTheirSelectionAndTheFileIsUntouched] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDirtyFileBackedAndUntitledEditsComeBackWithTheirSelectionAndTheFileIsUntouched]' passed (0.874 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingAWindowThenRelaunchingBringsNothingBack]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testDiscardingAWindowThenRelaunchingBringsNothingBack] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingAWindowThenRelaunchingBringsNothingBack]' passed (0.641 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingDropsTheFolder]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testDiscardingDropsTheFolder] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingDropsTheFolder]' passed (0.433 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab]' passed (1.273 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testReloadFromTheBannerTakesTheDiskVersionAndDropsTheCopy]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testReloadFromTheBannerTakesTheDiskVersionAndDropsTheCopy] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testReloadFromTheBannerTakesTheDiskVersionAndDropsTheCopy]' passed (0.796 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSavingRemovesTheCopyAndUnsavedOnlyBuffersAreKept]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testSavingRemovesTheCopyAndUnsavedOnlyBuffersAreKept] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSavingRemovesTheCopyAndUnsavedOnlyBuffersAreKept]' passed (0.719 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSettingOnlyTheSelectionDropsSavedCarets]' started.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSettingOnlyTheSelectionDropsSavedCarets]' passed (0.007 seconds).
+Test Suite 'IDERecoveryWorkspaceTests' passed at 2026-11-29 23:52:09.938.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 17.401 (17.403) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 23:52:09.938.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 17.401 (17.403) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 23:52:09.938.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 17.401 (17.404) seconds
+# xctest exit status: 0
+# defaults domain [xctest]: unchanged
+# defaults domain [umbra]: unchanged
+# real-profile files named umbra/penumbra/xctest modified during the run:
+/Users/alex/Library/Preferences/com.apple.dt.xctest.tool.plist
+# fake home contents (top):
+/tmp/umbra-tests-iso.1YJ1V2/home
+/tmp/umbra-tests-iso.1YJ1V2/home/Library
+/tmp/umbra-tests-iso.1YJ1V2/home/Library/Caches
+/tmp/umbra-tests-iso.1YJ1V2/home/Library/Caches/com.apple.dt.xctest.tool
+/tmp/umbra-tests-iso.1YJ1V2/home/Library/Caches/com.apple.dt.xctest.tool/JavaIndex

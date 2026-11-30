@@ -1,5 +1,68 @@
 # Core editor test results — audit, then fix pass (2026-11-29)
 
+## Split close animation fix (2026-11-30)
+
+Same revision, working tree and isolation as the recovery pass below (`UMBRA_UI_TESTS=1`, offscreen window, disposable home). Investigation used temporary instrumentation and a temporary diagnostic test, all removed; their results are summarized here.
+
+| Check | Result |
+| --- | --- |
+| Before the fix, closing at different times after opening (survivor width per ~25 ms sample) | 600 ms: 616 → 1214 in one sample; 700, 900, 1100, 1300, 1500 ms: animated. With a timing curve: 300 ms (mid-open) 819 → 1232, 450 ms animated |
+| Survivor frames applied after the close (AppKit `setFrameSize`, timestamps) | SwiftUI layout animation, no overlap: 40 sizes / 457 ms, median 12.5 ms. A per-frame `TimelineView` driver tried and discarded: 19 sizes / 457 ms, median 24.8 ms |
+| Minimal SwiftUI reproduction (`HStack`, `NSViewRepresentable`, `withAnimation(.smooth(duration: 0.3))`) | Retarget 150 ms into an animation: smooth; same plus 150 ms of main-thread work: 583 → 934 in one sample; 1,200 ms (nothing running) plus the work: smooth |
+| With the fix, close at 300 / 600 / 1500 ms | 763 → 618 → 710 → 883 → …; 617 → 653 → 804 → 910 → …; 616 → 619 → 756 → 867 → …. Frames applied: 44 sizes / 464 ms, median 10.9–11.5 ms, in both the 600 and 1500 ms cases |
+| `IDEEditorSplitLayoutTests`, three runs | 18 tests, 0 failures each ([1](evidence/recovery-fixes/split-fix-run-1.log), [2](evidence/recovery-fixes/split-fix-run-2.log), [3](evidence/recovery-fixes/split-fix-run-3.log)), including `testClosingAPaneAnimatesTheSurvivor` and the new `testClosingAPaneWhileItIsStillOpeningAnimatesTheSurvivor` |
+| The two close tests with `Split.swift` / `SplitPanes.swift` reverted to HEAD | 2 tests, 2 failures ([log](evidence/recovery-fixes/split-without-fix.log)) |
+| Split mirror, tab drag interaction, root-view invalidation, view focus, hosted-window retention, layout paths, tab drop | 40 tests, 0 failures; Umbra and test-runner preference domains unchanged ([log](evidence/recovery-fixes/split-fix-related-ui.log)) |
+
+Not run after this change: the full Umbra suite (the change applies only to splits with `animatesFraction`, which is the editor chain), Release builds, a visible-window or person-observed review.
+
+## Recovery fix pass (2026-11-30)
+
+Revision `13bd0110` on `main` plus the working tree (the audit's uncommitted reports and fixtures, and this pass's changes). Same machine and toolchain as below. Debug builds. **No app was launched**; every run went through `xcrun xctest` with `HOME`/`CFFIXED_USER_HOME` in a fresh disposable root ([wrapper](evidence/recovery-fixes/isolated-xctest.sh); what it does and does not isolate is in the [recovery report](FULL_APP_RECOVERY_VERIFICATION.md#isolation-used-in-this-pass)). Logs: `evidence/recovery-fixes/`.
+
+| Run | Outcome | Log |
+| --- | --- | --- |
+| `IDERecoveryStoreTests`, `IDERecoveryJournalTests` | 20 tests, 0 failures (5 store and 7 journal tests new) | [store-journal-tests.log](evidence/recovery-fixes/store-journal-tests.log) |
+| `IDERecoveryWorkspaceTests` | 15 tests, 0 failures (6 new) | [workspace-tests.log](evidence/recovery-fixes/workspace-tests.log) |
+| Same three classes against a scratch copy with each fix's logic reverted | 35 tests, 13 failing (33 failed assertions) — every new defect test fails, every pre-existing test passes; two new tests pass there and are not regression proofs (see the report) | [fixes-reverted-tests.log](evidence/recovery-fixes/fixes-reverted-tests.log) |
+| `UMBRA_UI_TESTS=1`: session write failure, session files, restore windows, close folder, external changes, harness isolation, split mirror, Find in Files unsaved, diff tabs | 94 tests, 0 failures | [related-app-tests.log](evidence/recovery-fixes/related-app-tests.log) |
+| `UMBRA_UI_TESTS=1`: autosave (controller, workspace) and `IDEEditorSplitLayoutTests` | 29 tests, 2 failures: `testClosingAPaneAnimatesTheSurvivor` (known defect) and `testSplitRightAnimatesTheExistingPane` (2 intermediate samples, 3 required) while the scratch build ran | [autosave-split-tests.log](evidence/recovery-fixes/autosave-split-tests.log) |
+| The two split animation tests again, machine idle, twice | Open passed 2/2; close failed 2/2 (616.8 → ~1,217 in the first sample) | [run 1](evidence/recovery-fixes/split-animation-idle-1.log), [run 2](evidence/recovery-fixes/split-animation-idle-2.log) |
+| Full Umbra suite (no `UMBRA_UI_TESTS`) | 3,639 tests, 103 skipped, **3 failures**, 1,633.9 s: the known `SwiftModelTests.testRepositorySwiftFilesStayWithinTheSyntaxProblemCeiling` (it flags the audit's own untracked fixtures `block-comment-string-fixture.swift` and `bracket-navigation-fixture.swift`, which were left as they are) and two assertions of `IDEAgentTabsTests.testTwoChatsRunAtTheSameTimeWithTheirOwnTranscripts` (the two chats' answers swapped) | [umbra-full-suite.log](evidence/recovery-fixes/umbra-full-suite.log) |
+| That agent-tabs test alone, three times | 3/3 passed: intermittent under full-suite load, in agent code this pass did not touch; not investigated | [1](evidence/recovery-fixes/agent-tabs-rerun-1.log), [2](evidence/recovery-fixes/agent-tabs-rerun-2.log), [3](evidence/recovery-fixes/agent-tabs-rerun-3.log) |
+| Library: `WorkbenchTests`, `WorkbenchSaveTests`, `WorkbenchDocumentSnapshotAfterCaptureTests`, `PenumbraWorkbenchEditorAdapterTests`, `MultiSelectionEditingTests` | 61 tests, 0 failures | [library-workbench-tests.log](evidence/recovery-fixes/library-workbench-tests.log) |
+
+Not run: the full library suite (the library change is additive state on `WorkbenchDocument`), `PerfHarness` (no change touches typing, layout, scrolling or rendering; the selection capture runs on tab switches, split moves, session saves and the split-mirror reload fallback and costs one array of the carets), the full-app recovery harness (see the report), any GUI, keyboard or VoiceOver check.
+
+**Real-profile check.** Every run's log ends with a before/after comparison. Umbra's own preferences domain (`com.umbra.editor`) was unchanged in every run, and no real-profile file named `*umbra*`, `*penumbra*` or `*xctest*` changed in any run. The test runner's domain (`com.apple.dt.xctest.tool`) was unchanged in every targeted run but **changed in the full-suite run**: two values Umbra tests store there (`com.umbra.editor.javaPostfix` and `com.umbra.terminal.settings`) were rewritten as JSON with the keys in another order. All fields captured in the log decode to the same values as before; the log kept only the first 20 diff lines, so the tail of the old terminal value was not compared (the saved wrapper now keeps the full diff). These are entries of the test runner's domain, which earlier full-suite runs also write, not Umbra's preferences.
+
+Earlier probes in this pass (not tests): a uniquely named probe binary showed that `CFFIXED_USER_HOME` moves Application Support and Caches but not `UserDefaults`, even with `__CFPREFERENCES_AVOID_DAEMON=1`; its two plists were deleted afterwards.
+
+## Evidence review at revision 13bd0110
+
+The working tree was clean at the start of this continuation; audit reports and fixtures are now tracked in commit `13bd0110`, unlike the handoff's earlier state. The full-suite logs below are from the preceding working tree, not a fresh run at this commit. The library log ends `EXIT 0`; the Umbra log ends `EXIT 1` with the documented fixture syntax-ceiling failure. Suite totals overlap the focused runs and must not be added together.
+
+The historical full-app recovery harness checks in-process notification and conflict state rather than visible presentation, and its random kill timing does not prove interruption during a write. See the [evidence review](FULL_APP_RECOVERY_VERIFICATION.md) for the isolation and scenario limits.
+
+`swift test --package-path Umbra --skip-build --filter 'IDERecoveryStoreTests|IDERecoveryHarnessIsolationTests'` was rechecked: 11 tests passed, zero failures. The eight store tests include simulated interrupted manifest and failed body writes, permission failure and corrupted-body rejection; the three guard tests cover selected path and argument cases. This used an existing test build, so it does not independently establish a fresh current-source build. The first sandboxed attempt ran no tests because Swift could not write its module cache ([log](evidence/recovery-store-recheck.log)); the approved retry passed ([log](evidence/recovery-store-recheck-elevated.log)). Tests used disposable temporary directories and the retry could write Swift's compiler cache.
+
+`swiftc -module-cache-path /tmp/umbra-invalid-manifest-build/cache Umbra/Sources/Umbra/Recovery/IDERecoveryStore.swift docs/audit/core-editor/evidence/recovery-invalid-manifest-fixture.swift -o /tmp/umbra-invalid-manifest-build/probe`, then the probe, reproduced body deletion for both malformed JSON and an unsupported future manifest version. The fixture uses production store code and minimal stand-ins for unrelated types; it creates and removes a UUID-named temporary directory ([source](evidence/recovery-invalid-manifest-fixture.swift), [output](evidence/recovery-invalid-manifest-result.log)). This is a store-level fault-injection result, not an app crash/relaunch test.
+
+Compiled `IDERecoveryStore.swift` and `IDERecoveryJournal.swift` with a minimal standalone Penumbra export stub and [probe](evidence/recovery-invalid-journal-fixture.swift). After the fixture injected a body hash mismatch, store load retained both files, but a journal pass supplied with no candidates returned success and removed both; a second run reproduced this ([output](evidence/recovery-invalid-journal-result.log), [retry](evidence/recovery-invalid-journal-retry.log)). This tests production component cleanup in a disposable directory; it does not establish the full-app candidate set or recoverability of the damaged text. Reproduce from the repository root:
+
+```sh
+mkdir -p /tmp/umbra-invalid-manifest-build
+swiftc -emit-module -emit-library -module-name Penumbra -module-cache-path /tmp/umbra-invalid-manifest-build/cache docs/audit/core-editor/evidence/recovery-journal-penumbra-stub.swift -o /tmp/umbra-invalid-manifest-build/libPenumbra.dylib
+swiftc -module-cache-path /tmp/umbra-invalid-manifest-build/cache -I /tmp/umbra-invalid-manifest-build -L /tmp/umbra-invalid-manifest-build -lPenumbra -Xlinker -rpath -Xlinker /tmp/umbra-invalid-manifest-build Umbra/Sources/Umbra/Recovery/IDERecoveryStore.swift Umbra/Sources/Umbra/Recovery/IDERecoveryJournal.swift docs/audit/core-editor/evidence/recovery-invalid-journal-fixture.swift -o /tmp/umbra-invalid-manifest-build/journal-probe
+/tmp/umbra-invalid-manifest-build/journal-probe
+```
+
+The [discard-race fixture](evidence/recovery-discard-race-fixture.swift) uses the same production store/journal and stub module, pauses a backup export before writing, calls `discardAllNow()`, then releases the backup. Twice the removed recovery folder reappeared with the discarded text ([result](evidence/recovery-discard-race-result.log), [retry](evidence/recovery-discard-race-retry.log)). Reproduce by building the stub as above, substituting the discard fixture and `discard-probe` output name in the second command, then running that executable. This is a controlled component race, not an observed app-window close.
+
+Compiled `IDERecoveryStore.swift` with [recovery-multiselection-store-fixture.swift](evidence/recovery-multiselection-store-fixture.swift); two UTF-16 ranges survived a write/load round trip ([result](evidence/recovery-multiselection-store-result.log)). The fixture exercises storage only. Source tracing shows the workspace restoration path selects only the first range; neither the existing full-app harness nor workspace test exercises multi-selection restoration.
+
+Compiled the production recovery store and journal with [recovery-idle-retry-fixture.swift](evidence/recovery-idle-retry-fixture.swift) and the same Penumbra stub used above. Fault injection produced a failed first backup, then allowed writes. During 500 ms of idle time following the change (ten times the fixture's 50 ms idle delay), no retry occurred; `noteEdit()` triggered a successful write. Two runs agreed ([result](evidence/recovery-idle-retry-result.log), [repeat](evidence/recovery-idle-retry-repeat.log)). The failure is injected; the default delay and full-app UI were not exercised.
+
 Revision `8be724cd972073e2cf798d0f8803f2950e6d963f`, branch `main`, pre-existing modified `Package.swift`. macOS 27.2.1 arm64, Xcode 27.2, Swift 6.4.2. The current working tree, including that modification, was used.
 
 - `swift build --package-path Umbra -c release --product Umbra`: exit 0; 623.32 s reported build time. Full log: [release build](evidence/release-build.log). This establishes a build, not a GUI test.

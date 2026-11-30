@@ -1,0 +1,34 @@
+Test Suite 'Selected tests' started at 2026-11-29 22:55:55.318.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 22:55:55.318.
+Test Suite 'IDERecoveryHarnessIsolationTests' started at 2026-11-29 22:55:55.318.
+Test Case '-[UmbraTests.IDERecoveryHarnessIsolationTests testAFullyIsolatedProfileIsAccepted]' started.
+Test Case '-[UmbraTests.IDERecoveryHarnessIsolationTests testAFullyIsolatedProfileIsAccepted]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDERecoveryHarnessIsolationTests testEveryStoreOutsideTheRootIsRefused]' started.
+Test Case '-[UmbraTests.IDERecoveryHarnessIsolationTests testEveryStoreOutsideTheRootIsRefused]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDERecoveryHarnessIsolationTests testTmpAndPrivateTmpSpellingsAreTheSameRoot]' started.
+Test Case '-[UmbraTests.IDERecoveryHarnessIsolationTests testTmpAndPrivateTmpSpellingsAreTheSameRoot]' passed (0.000 seconds).
+Test Suite 'IDERecoveryHarnessIsolationTests' passed at 2026-11-29 22:55:55.322.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.004 (0.004) seconds
+Test Suite 'IDERecoveryStoreTests' started at 2026-11-29 22:55:55.322.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testADamagedBodyIsRefusedButNotDeleted]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testADamagedBodyIsRefusedButNotDeleted]' passed (0.004 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAFailedBodyWriteKeepsThePreviousCopy]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAFailedBodyWriteKeepsThePreviousCopy]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnInterruptedManifestWriteKeepsThePreviousCopyAndCleansTheStrayBody]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnInterruptedManifestWriteKeepsThePreviousCopyAndCleansTheStrayBody]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnUnwritableFolderThrowsAPermissionErrorAndKeepsThePreviousCopy]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnUnwritableFolderThrowsAPermissionErrorAndKeepsThePreviousCopy]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testOrphanedStoresAreTheFoldersOfWindowsWithNoSession]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testOrphanedStoresAreTheFoldersOfWindowsWithNoSession]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRemoveDropsOneEntryAndRemoveAllTheFolder]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRemoveDropsOneEntryAndRemoveAllTheFolder]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRewritingReplacesTheBodyAndLeavesOneFile]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRewritingReplacesTheBodyAndLeavesOneFile]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRoundTripKeepsTheExactTextIncludingUnicodeAndLineEndings]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRoundTripKeepsTheExactTextIncludingUnicodeAndLineEndings]' passed (0.002 seconds).
+Test Suite 'IDERecoveryStoreTests' passed at 2026-11-29 22:55:55.340.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.017 (0.018) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-29 22:55:55.340.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.021 (0.022) seconds
+Test Suite 'Selected tests' passed at 2026-11-29 22:55:55.340.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.021 (0.023) seconds

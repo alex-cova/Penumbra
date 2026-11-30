@@ -11,8 +11,14 @@ struct IDERecoveryRestoreReport: Equatable, Sendable {
     var conflicts: [String] = []
     /// Copies that could not be used and were left on disk.
     var invalid: [String] = []
-    /// Copies that were read but could not be applied (the text could not be loaded).
+    /// Where those were moved (`IDERecoveryStore.quarantine`), out of reach of every window.
+    var quarantined: [String] = []
+    /// Copies that were read but could not be applied (the text could not be loaded). They stay
+    /// where they are and are offered again at the next launch.
     var failed: [UUID] = []
+    /// Copies from another folder (or under another tab's id) whose source entry was removed after
+    /// this window's folder held their text.
+    var movedIntoWindow: [UUID] = []
 }
 
 /// Recovery copies of unsaved buffers (`IDERecoveryJournal`): wiring, what each pass copies, and
@@ -51,7 +57,7 @@ extension IDEWorkspace {
             let export: DocumentTextExport
             let fingerprint: IDERecoveryJournal.Candidate.Fingerprint
             let length: Int
-            var selection = [document.selectedRange]
+            var selection = document.selectedRanges
             if let live = livePane(for: document) {
                 let textView = live.host.textView
                 export = textView.exportDocumentText()
@@ -102,7 +108,8 @@ extension IDEWorkspace {
     /// tab when the session did not list it. A buffer whose file changed since the edits keeps the
     /// edits, the file is not touched, and the External Changes banner offers Reload, Keep Mine and
     /// Compare. Copies are deleted only once the journal has written them for this window (or the
-    /// buffer is no longer unsaved). Then journaling starts.
+    /// buffer is no longer unsaved); a copy that could not be applied stays for the next launch,
+    /// and one that could not be read is moved to `Recovery/Unreadable/`. Then journaling starts.
     func restoreRecoveredDocuments() async {
         defer { recoveryJournal.resume() }
         guard let ownStore = recoveryStore, let sessionFiles = recoverySessionFilesInUse else { return }
@@ -111,13 +118,22 @@ extension IDEWorkspace {
             stores += IDERecoveryStore.orphanedStores(in: sessionFiles, knownWindowIDs: known.union([windowID]))
         }
         adoptsOrphanedRecovery = nil
-        let loaded = await Task.detached(priority: .userInitiated) { stores.map { ($0, $0.load()) } }.value
+        let loaded = await Task.detached(priority: .userInitiated) {
+            stores.map { store -> (IDERecoveryStore, IDERecoveryLoadResult, URL?) in
+                let result = store.load()
+                // Before the journal runs: a later copy of the same document would otherwise
+                // replace the unreadable manifest and remove its bodies.
+                return (store, result, store.quarantine(result.invalid))
+            }
+        }.value
         var report = IDERecoveryRestoreReport()
-        var adopted: [IDERecoveryStore] = []
+        /// Entries whose text now lives in a buffer under another id or came from another folder:
+        /// removed from their source only once this window's folder holds that buffer.
+        var moves: [(source: IDERecoveryStore, sourceID: UUID, targetID: UUID)] = []
         var restoredNames: [String] = []
-        for (store, result) in loaded {
+        for (store, result, quarantine) in loaded {
             report.invalid += result.invalid.map { "\(store.directory.lastPathComponent)/\($0)" }
-            if store != ownStore, !result.documents.isEmpty { adopted.append(store) }
+            if let quarantine { report.quarantined.append(quarantine.path) }
             for recovered in result.documents {
                 let documents = workbench.allDocuments()
                 let target = documents.first { $0.id == recovered.manifest.documentID }
@@ -135,6 +151,12 @@ extension IDEWorkspace {
                 guard let applied else {
                     report.failed.append(recovered.manifest.documentID)
                     continue
+                }
+                if store == ownStore, applied.id == recovered.manifest.documentID {
+                    // Same folder, same id: the journal's next copy replaces it in place.
+                    recoveryJournal.adopt([applied.id])
+                } else {
+                    moves.append((store, recovered.manifest.documentID, applied.id))
                 }
                 restoredNames.append(applied.displayName)
                 if let url = applied.url, recovered.manifest.hasDiskBaseline {
@@ -164,19 +186,44 @@ extension IDEWorkspace {
             )
         }
         if !report.invalid.isEmpty {
+            let place = report.quarantined.first ?? IDERecoveryStore.root(in: sessionFiles).path
             notifications.post(
                 "Some recovery data could not be read",
-                detail: "It was left in \(IDERecoveryStore.root(in: sessionFiles).path).",
+                detail: "It was not opened and was kept in \(place).",
                 category: .general,
                 severity: .warning
             )
         }
-        // Another window's copies are now this window's buffers: copy them here before deleting them.
-        guard !adopted.isEmpty else { return }
-        recoveryJournal.resume()
-        if await recoveryJournal.flush() {
-            for store in adopted { try? store.removeAll() }
+        if !report.failed.isEmpty {
+            notifications.post(
+                "Some unsaved changes could not be reopened",
+                detail: "\(report.failed.count) recovery cop\(report.failed.count == 1 ? "y was" : "ies were") kept and will be offered again at the next launch.",
+                category: .general,
+                severity: .warning
+            )
         }
+        // Copies now held by this window's buffers under another id or from another folder: write
+        // them here first, then remove each source entry whose buffer this folder now holds. The
+        // rest of a source folder (an entry that was not applied or not written) stays.
+        lastRecoveryRestore = report
+        guard !moves.isEmpty else { return }
+        recoveryJournal.resume()
+        _ = await recoveryJournal.flush()
+        var removals: [IDERecoveryStore: Set<UUID>] = [:]
+        for move in moves where recoveryJournal.hasWrittenCopy(of: move.targetID) {
+            removals[move.source, default: []].insert(move.sourceID)
+            report.movedIntoWindow.append(move.sourceID)
+        }
+        for (store, ids) in removals {
+            if store == ownStore {
+                // The old entry under another id is now the journal's to remove (next pass).
+                recoveryJournal.adopt(ids)
+            } else {
+                try? store.remove(documentIDs: ids)
+            }
+        }
+        lastRecoveryRestore = report
+        if removals[ownStore] != nil { _ = await recoveryJournal.flush() }
     }
 
     /// Replaces a restored tab's text with its recovery copy. A file-backed tab gets a file-backed
@@ -198,7 +245,7 @@ extension IDEWorkspace {
         }
         document.encoding = encoding
         document.isDirty = true
-        document.selectedRange = Self.clamped(manifest.selectedRanges.first?.nsRange, to: manifest.utf16Length)
+        Self.applySelection(of: manifest, to: document)
         document.contentGeneration &+= 1
         return true
     }
@@ -214,13 +261,21 @@ extension IDEWorkspace {
             text: recovered.text,
             language: nil,
             languageIdentifier: identifier,
-            isDirty: true,
-            selectedRange: Self.clamped(manifest.selectedRanges.first?.nsRange, to: manifest.utf16Length)
+            isDirty: true
         )
+        Self.applySelection(of: manifest, to: document)
         document.language = IDELanguageSupport.fileBackedLanguageResolver(document: document)
         document.encoding = TextFileEncoding.named(manifest.encodingID) ?? .utf8
         workbench.openDocument(document)
         return document
+    }
+
+    /// Every saved selection (several carets come back as several), clamped to the copy's length.
+    /// The manifest does not record which caret was primary: the first in document order is.
+    private static func applySelection(of manifest: IDERecoveryManifest, to document: WorkbenchDocument) {
+        let ranges = manifest.selectedRanges.map { clamped($0.nsRange, to: manifest.utf16Length) }
+        let primary = ranges.first ?? NSRange(location: 0, length: 0)
+        document.setSelectedRanges(ranges, primary: primary)
     }
 
     private static func clamped(_ range: NSRange?, to length: Int) -> NSRange {

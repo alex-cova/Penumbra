@@ -44,7 +44,20 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
     public var language: TreeSitterLanguage?
     public var languageIdentifier: String?
     public var isDirty: Bool
-    public var selectedRange: NSRange
+    /// The selection (with several carets, the primary one). Setting it on its own drops
+    /// ``multipleSelectedRanges``, so code that moves a background tab's caret does not bring old
+    /// carets back.
+    public var selectedRange: NSRange {
+        didSet { if !isSettingSelectedRanges { multipleSelectedRanges = [] } }
+    }
+    /// Every selection when the editor last had more than one (multiple carets), else empty.
+    /// Set with ``setSelectedRanges(_:primary:)``.
+    public private(set) var multipleSelectedRanges: [NSRange] = []
+    private var isSettingSelectedRanges = false
+    /// ``multipleSelectedRanges`` when there are several, else `[selectedRange]`.
+    public var selectedRanges: [NSRange] {
+        multipleSelectedRanges.count > 1 ? multipleSelectedRanges : [selectedRange]
+    }
     public var scrollOffset: CGPoint
     /// One-shot `TextViewState` from ``load(contentsOf:language:languageIdentifier:parsePolicy:io:)``.
     /// Consumed on first apply so the workbench does not rebuild the line index from `text`.
@@ -108,6 +121,15 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         self.scrollOffset = scrollOffset
         self.isFileBacked = false
         self.rangeReader = nil
+    }
+
+    /// Records every selection of the editor: `ranges` (kept only when there are several) and the
+    /// primary one, which becomes ``selectedRange``.
+    public func setSelectedRanges(_ ranges: [NSRange], primary: NSRange) {
+        isSettingSelectedRanges = true
+        selectedRange = primary
+        isSettingSelectedRanges = false
+        multipleSelectedRanges = ranges.count > 1 ? ranges : []
     }
 
     /// Loads a document from disk via mmap ingest (falling back to streamed reads).

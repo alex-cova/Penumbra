@@ -1,6 +1,49 @@
 import Foundation
 import Penumbra
 
+/// Lets a discard win over a pass that is already writing off the main actor. Every store write
+/// and removal of a pass runs inside `perform`, under the lock; `close()` takes the same lock, so it
+/// waits for at most the one write in progress, and nothing the pass does after it touches the
+/// folder. Without it a pass paused before its write recreated a folder that a confirmed window
+/// close or quit had just removed (audit CE-23, `evidence/recovery-discard-race-fixture.swift`).
+final class IDERecoveryWriteGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isClosed = false
+    private var writtenIDs: Set<UUID> = []
+
+    /// Runs `body` unless the gate is closed; nil when it was not run. A `documentID` given is
+    /// recorded once `body` returns, under the same lock, so a discard knows the entry is the
+    /// window's even before the pass reports back.
+    func perform<T>(writing documentID: UUID? = nil, _ body: () throws -> T) rethrows -> T? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !isClosed else { return nil }
+        let result = try body()
+        if let documentID { writtenIDs.insert(documentID) }
+        return result
+    }
+
+    /// Every document a `perform(writing:)` wrote through this gate.
+    var written: Set<UUID> {
+        lock.lock()
+        defer { lock.unlock() }
+        return writtenIDs
+    }
+
+    /// Waits for a write in progress, then refuses every later one.
+    func close() {
+        lock.lock()
+        isClosed = true
+        lock.unlock()
+    }
+
+    var closed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isClosed
+    }
+}
+
 /// Keeps a copy of every unsaved text buffer of one window in its recovery folder
 /// (``IDERecoveryStore``), so edits survive Umbra being killed, crashing or the Mac losing power
 /// before they are saved. The original file is never written.
@@ -8,8 +51,10 @@ import Penumbra
 /// Typing costs one counter bump (`noteEdit()`): one task sleeps for `idleDelay`, then copies the
 /// buffers that changed since their last copy. The copy is a piece-tree snapshot taken on the main
 /// actor; the string, the hash and the write happen off it. An entry goes when its buffer is no
-/// longer unsaved (saved, reverted, closed); a write that fails leaves the previous entry as it was
-/// and is reported once until writing works again.
+/// longer unsaved (saved, reverted, closed); only entries this journal wrote or was handed
+/// (`adopt`) are ever removed by a pass, so a copy the window never applied stays. A write that
+/// fails leaves the previous entry as it was, is reported once until writing works again, and is
+/// retried while idle on a widening interval (`maximumRetryPeriods`).
 @MainActor
 final class IDERecoveryJournal {
     typealias Sleeper = @Sendable (Duration) async throws -> Void
@@ -50,6 +95,10 @@ final class IDERecoveryJournal {
     /// of tens of megabytes, which every idle second would be too much.
     var largeBufferUTF16Length = 4 * 1024 * 1024
     var largeBufferInterval: TimeInterval = 10
+    /// After a failed pass with nothing newer to write, the next attempt waits 2 idle periods, then
+    /// 4, 8 … up to this many (about a minute at the default `idleDelay`), for as long as the
+    /// failure lasts. An edit is still tried after the usual idle period.
+    var maximumRetryPeriods = 60
 
     /// While true, nothing is written or removed: the window has not yet applied what the previous
     /// run left, and a pass now would delete it.
@@ -69,6 +118,15 @@ final class IDERecoveryJournal {
     private var warnedTooLarge: Set<UUID> = []
     /// A large buffer was left for a later pass; the idle task keeps going until it is written.
     private var hasDeferredWrites = false
+    /// Entries a pass may remove: written by this journal, or applied to a buffer of this window
+    /// (`adopt`). Anything else in the folder is a copy nobody has seen yet and stays.
+    private(set) var ownedDocumentIDs: Set<UUID> = []
+    private var gate = IDERecoveryWriteGate()
+    /// `generation` when the last pass started; a newer one means there is something new to write.
+    private var attemptedGeneration: UInt64 = 0
+    /// Idle periods to wait before retrying a failure (0 while nothing is failing).
+    private(set) var retryPeriods = 0
+    private var idlePeriodsSinceAttempt = 0
 
     init(sleeper: @escaping Sleeper = { try await Task.sleep(for: $0) }) {
         self.sleeper = sleeper
@@ -89,14 +147,30 @@ final class IDERecoveryJournal {
                     continue
                 }
                 self.deferrals = 0
+                // A failure with nothing new to write: retry only once the widening interval is up.
+                if self.currentFailure != nil, self.generation == self.attemptedGeneration, !self.hasDeferredWrites {
+                    self.idlePeriodsSinceAttempt += 1
+                    if self.idlePeriodsSinceAttempt < self.retryPeriods { continue }
+                }
+                self.idlePeriodsSinceAttempt = 0
                 _ = await self.flush()
-                if self.generation == seen, !self.hasDeferredWrites { break }
+                if self.generation == seen, !self.hasDeferredWrites, self.currentFailure == nil { break }
             }
             self?.task = nil
         }
     }
 
     private var deferrals = 0
+
+    /// Entries the restore applied to this window's buffers: a pass may now replace or remove them.
+    func adopt(_ documentIDs: Set<UUID>) {
+        ownedDocumentIDs.formUnion(documentIDs)
+    }
+
+    /// Whether the last pass that saw `documentID` wrote a copy of it to this window's folder.
+    func hasWrittenCopy(of documentID: UUID) -> Bool {
+        written[documentID] != nil
+    }
 
     /// Starts journaling once the restored session's recovered text has been applied.
     func resume() {
@@ -141,6 +215,9 @@ final class IDERecoveryJournal {
 
     private func runOnePass() async -> Bool {
         guard let store = store() else { return true }
+        attemptedGeneration = generation
+        let gate = gate
+        let owned = ownedDocumentIDs
         let candidates = collect()
         var wanted: [UUID: Candidate] = [:]
         for candidate in candidates { wanted[candidate.manifest.documentID] = candidate }
@@ -169,11 +246,14 @@ final class IDERecoveryJournal {
             var removedIDs: [UUID] = []
             var failure: IDESessionWriteError?
             for job in jobs {
+                guard !gate.closed else { break }
                 let text = job.export.materializeUTF16Text()
                 var manifest = job.manifest
                 manifest.savedAt = Date()
                 do {
-                    try store.write(manifest, text: text)
+                    // Under the gate: a discard either waits for this write and removes it, or
+                    // came first and this writes nothing.
+                    guard try gate.perform(writing: manifest.documentID, { try store.write(manifest, text: text) }) != nil else { break }
                     writtenIDs.append(manifest.documentID)
                 } catch let error as IDESessionWriteError {
                     failure = failure ?? error
@@ -181,9 +261,9 @@ final class IDERecoveryJournal {
                     failure = failure ?? IDESessionWriteError(url: store.directory, stage: .writing, underlying: error)
                 }
             }
-            for id in store.documentIDs() where !keep.contains(id) {
+            for id in store.documentIDs() where !keep.contains(id) && owned.contains(id) {
                 do {
-                    try store.remove(documentID: id)
+                    guard try gate.perform({ try store.remove(documentID: id) }) != nil else { break }
                     removedIDs.append(id)
                 } catch let error as IDESessionWriteError {
                     failure = failure ?? error
@@ -191,10 +271,14 @@ final class IDERecoveryJournal {
             }
             return (writtenIDs, removedIDs, failure)
         }.value
+        // Discarded while this pass ran: what it wrote went with the folder, or was never written.
+        if gate.closed { return false }
         for id in outcome.written {
             if let fingerprint = wanted[id]?.fingerprint { written[id] = fingerprint }
             lastWrite[id] = Date()
+            ownedDocumentIDs.insert(id)
         }
+        for id in outcome.removed { ownedDocumentIDs.remove(id) }
         for id in written.keys where !keep.contains(id) { written[id] = nil }
         for id in lastWrite.keys where !keep.contains(id) { lastWrite[id] = nil }
         warnedTooLarge.formIntersection(keep)
@@ -208,9 +292,11 @@ final class IDERecoveryJournal {
             )
         }
         if let failure = outcome.failure {
+            retryPeriods = retryPeriods == 0 ? min(2, maximumRetryPeriods) : min(retryPeriods * 2, maximumRetryPeriods)
             reportFailure(failure)
             return false
         }
+        retryPeriods = 0
         if currentFailure != nil {
             currentFailure = nil
             post("Unsaved changes are being backed up again", "Umbra could write its recovery copies again.", .success)
@@ -236,25 +322,41 @@ final class IDERecoveryJournal {
         task = nil
         isSuspended = true
         // A pass already writing finishes first, so nothing it writes outlives the removal.
+        let closing = gate
+        closing.close()
         if let running { _ = await running.value }
-        written = [:]
-        guard let store = store() else { return }
-        do {
-            try store.removeAll()
-        } catch let error as IDESessionWriteError {
-            NSLog("Umbra: could not remove recovery data: %@", error.localizedDescription)
-        } catch {}
+        removeDiscarded()
     }
 
-    /// Quitting was confirmed (every buffer saved, or the user agreed to lose what was not): drop
-    /// the folder now, synchronously, since the process is about to end.
+    /// Quitting or closing the window was confirmed (every buffer saved, or the user agreed to lose
+    /// what was not): drop the folder now, synchronously, since the window or process is about to
+    /// end. A pass already writing off the main actor is stopped through the gate: this waits for
+    /// its one write in progress, and it writes nothing after.
     func discardAllNow() {
         task?.cancel()
         task = nil
         isSuspended = true
+        gate.close()
+        removeDiscarded()
+    }
+
+    /// Removes what this window's buffers had in the folder, and the folder when nothing else is
+    /// left. A copy the window never applied (it could not be read into a buffer) was never shown
+    /// to the user, so discarding the window's edits does not discard it.
+    private func removeDiscarded() {
+        let owned = ownedDocumentIDs.union(gate.written)
         written = [:]
+        lastWrite = [:]
+        ownedDocumentIDs = []
+        currentFailure = nil
+        retryPeriods = 0
+        gate = IDERecoveryWriteGate()
         guard let store = store() else { return }
-        try? store.removeAll()
+        do {
+            try store.remove(documentIDs: owned)
+        } catch let error as IDESessionWriteError {
+            NSLog("Umbra: could not remove recovery data: %@", error.localizedDescription)
+        } catch {}
     }
 
     /// Forgets what was written so the next pass writes every buffer again (after the window

@@ -288,6 +288,169 @@ final class IDERecoveryWorkspaceTests: XCTestCase {
         XCTAssertEqual(posts.last?.1, .success)
     }
 
+    // MARK: Audit CE-23 follow-up (docs/audit/core-editor/FULL_APP_RECOVERY_VERIFICATION.md)
+
+    /// Several carets come back as several, for the shown tab and for one that was in the
+    /// background when the copy was taken. Before, only the first range reached the editor.
+    func testEveryCaretComesBackForTheShownAndABackgroundTab() async throws {
+        let a = try write("carets-a.txt", "alpha\nbeta\ngamma\n")
+        let b = try write("carets-b.txt", "one\ntwo\n")
+        let first = makeWorkspace()
+        let (documentA, viewA) = try await open(a, in: first)
+        edit(viewA, NSRange(location: 0, length: 0), "// ", document: documentA)
+        let caretsA = [NSRange(location: 3, length: 0), NSRange(location: 9, length: 4), NSRange(location: 14, length: 0)]
+        viewA.selectedRanges = caretsA
+        XCTAssertEqual(viewA.selectedRanges, caretsA)
+
+        // B takes the view; A is now a background tab and keeps its carets in the document.
+        let (documentB, viewB) = try await open(b, in: first)
+        XCTAssertEqual(documentA.selectedRanges, caretsA, "switching away dropped the extra carets")
+        edit(viewB, NSRange(location: 0, length: 0), "+", document: documentB)
+        let caretsB = [NSRange(location: 1, length: 0), NSRange(location: 5, length: 0)]
+        viewB.selectedRanges = caretsB
+
+        // Back to A in the same window: its carets come back.
+        let (_, shownA) = try await shownText(of: documentA, in: first)
+        XCTAssertEqual(shownA, caretsA[0])
+        XCTAssertEqual(first.host(for: first.workbench.activePaneID).textView.selectedRanges, caretsA)
+        let (_, _) = try await shownText(of: documentB, in: first)
+        first.host(for: first.workbench.activePaneID).textView.selectedRanges = caretsB
+
+        let session = try await crash(first)
+        let second = makeWorkspace()
+        await second.restoreStoredSessionAndWait(session)
+        for (document, carets) in [(documentA, caretsA), (documentB, caretsB)] {
+            let restored = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
+            XCTAssertEqual(restored.selectedRanges, carets)
+            _ = try await shownText(of: restored, in: second)
+            let pane = try XCTUnwrap(second.workbench.panes.first { $0.documents.contains { $0 === restored } })
+            XCTAssertEqual(second.host(for: pane.id).textView.selectedRanges, carets, "\(document.displayName)")
+        }
+    }
+
+    /// Moving one caret of a background tab (go to line, a jump) drops the old extra carets.
+    func testSettingOnlyTheSelectionDropsSavedCarets() {
+        let document = WorkbenchDocument(text: "abcdef")
+        document.setSelectedRanges([NSRange(location: 1, length: 0), NSRange(location: 3, length: 0)],
+                                   primary: NSRange(location: 1, length: 0))
+        XCTAssertEqual(document.selectedRanges.count, 2)
+        document.selectedRange = NSRange(location: 5, length: 0)
+        XCTAssertEqual(document.selectedRanges, [NSRange(location: 5, length: 0)])
+        XCTAssertEqual(document.multipleSelectedRanges, [])
+    }
+
+    /// Writes an orphan window folder (a window whose session entry was never stored).
+    private func orphanStore() -> IDERecoveryStore {
+        IDERecoveryStore.forWindow(UUID(), in: sessionFiles)
+    }
+
+    private func orphanManifest(_ id: UUID, name: String) -> IDERecoveryManifest {
+        IDERecoveryManifest(
+            documentID: id, url: nil, displayName: name, encodingID: "utf8", languageIdentifier: nil,
+            selectedRanges: [IDERecoveryRange(NSRange(location: 0, length: 0))], diskBaseline: nil,
+            hasDiskBaseline: false, savedAt: Date(), bodyFile: "", byteCount: 0, utf16Length: 0, sha256: ""
+        )
+    }
+
+    /// An orphan folder with one readable and one damaged entry: the readable one opens and moves
+    /// into this window, the damaged one is kept (moved to Unreadable) with its body intact.
+    /// Before, adopting the readable one removed the whole orphan folder.
+    func testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry() async throws {
+        let orphan = orphanStore()
+        let good = UUID(), damaged = UUID()
+        try orphan.write(orphanManifest(good, name: "Good"), text: "readable")
+        let damagedEntry = try orphan.write(orphanManifest(damaged, name: "Damaged"), text: "original")
+        try Data("corrupted but maybe salvageable".utf8).write(to: orphan.directory.appendingPathComponent(damagedEntry.bodyFile))
+
+        let second = makeWorkspace()
+        second.adoptsOrphanedRecovery = []
+        await second.restoreStoredSessionAndWait(IDEWindowSession(windowID: UUID()))
+        let report = try XCTUnwrap(second.lastRecoveryRestore)
+        XCTAssertEqual(report.reopened, [good])
+        XCTAssertEqual(report.invalid, ["\(orphan.directory.lastPathComponent)/\(damaged.uuidString).json"])
+        XCTAssertEqual(report.movedIntoWindow, [good])
+        let quarantine = URL(fileURLWithPath: try XCTUnwrap(report.quarantined.first))
+        XCTAssertEqual(try String(contentsOf: quarantine.appendingPathComponent(damagedEntry.bodyFile), encoding: .utf8),
+                       "corrupted but maybe salvageable")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: quarantine.appendingPathComponent("\(damaged.uuidString).json").path))
+        XCTAssertEqual(second.recoveryStore?.load().documents.map(\.text), ["readable"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.directory.path), "nothing else was left in the orphan folder")
+        XCTAssertTrue(second.notifications.items.contains { $0.title == "Some recovery data could not be read" })
+    }
+
+    /// An adopted copy this window could not write (too large to copy here) stays in its orphan
+    /// folder; the one it wrote leaves it. Before, the whole orphan folder was removed after a pass
+    /// that reported success.
+    func testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder() async throws {
+        let orphan = orphanStore()
+        let small = UUID(), large = UUID()
+        try orphan.write(orphanManifest(small, name: "Small"), text: "short")
+        let largeText = String(repeating: "x", count: 500)
+        try orphan.write(orphanManifest(large, name: "Large"), text: largeText)
+
+        let second = makeWorkspace()
+        second.recoveryJournal.maximumUTF16Length = 100
+        second.adoptsOrphanedRecovery = []
+        await second.restoreStoredSessionAndWait(IDEWindowSession(windowID: UUID()))
+        let report = try XCTUnwrap(second.lastRecoveryRestore)
+        XCTAssertEqual(Set(report.reopened), [small, large])
+        XCTAssertEqual(report.movedIntoWindow, [small])
+        XCTAssertEqual(orphan.documentIDs(), [large])
+        XCTAssertEqual(orphan.load().documents.map(\.text), [largeText], "the only copy of the large buffer was kept")
+        XCTAssertEqual(second.recoveryStore?.documentIDs(), [small])
+    }
+
+    /// A damaged copy in the window's own folder is reported, kept (moved aside) and not deleted by
+    /// the journal; the tab's next copy does not replace it. Before, the first pass with no buffer
+    /// for it removed the manifest and the body.
+    func testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal() async throws {
+        let file = try write("damaged.txt", "base\n")
+        let first = makeWorkspace()
+        let (document, textView) = try await open(file, in: first)
+        edit(textView, NSRange(location: 0, length: 4), "mine", document: document)
+        let session = try await crash(first)
+        let ownStore = try XCTUnwrap(first.recoveryStore)
+        let entry = try XCTUnwrap(ownStore.load().documents.first?.manifest)
+        try Data("damaged".utf8).write(to: ownStore.directory.appendingPathComponent(entry.bodyFile))
+
+        let second = makeWorkspace()
+        await second.restoreStoredSessionAndWait(session)
+        let report = try XCTUnwrap(second.lastRecoveryRestore)
+        XCTAssertEqual(report.invalid.count, 1)
+        let quarantine = URL(fileURLWithPath: try XCTUnwrap(report.quarantined.first))
+        let restored = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
+        // The tab is edited again and journaled under the same document id.
+        let (_, _) = try await shownText(of: restored, in: second)
+        let view = second.host(for: second.workbench.activePaneID).textView
+        edit(view, NSRange(location: 0, length: 0), "new ", document: restored)
+        let flushed = await second.recoveryJournal.flush()
+        XCTAssertTrue(flushed)
+        XCTAssertEqual(try String(contentsOf: quarantine.appendingPathComponent(entry.bodyFile), encoding: .utf8), "damaged")
+        XCTAssertEqual(second.recoveryStore?.load().documents.map(\.text), ["new base\n"])
+    }
+
+    /// A confirmed close or quit discards the window's copies, including one a pass was writing
+    /// at that moment, so the next launch does not offer the discarded text as an orphan.
+    func testDiscardingAWindowThenRelaunchingBringsNothingBack() async throws {
+        let file = try write("closed.txt", "base\n")
+        let first = makeWorkspace()
+        let (document, textView) = try await open(file, in: first)
+        edit(textView, NSRange(location: 0, length: 4), "dropped", document: document)
+        await first.recoveryJournal.flush()
+        textView.replace(NSRange(location: 0, length: 7), withText: "dropped again")
+        // The window close / quit was confirmed while a pass may be running.
+        let pass = Task { await first.recoveryJournal.flush() }
+        first.recoveryJournal.discardAllNow()
+        _ = await pass.value
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.recoveryStore!.directory.path))
+
+        let second = makeWorkspace()
+        second.adoptsOrphanedRecovery = []
+        await second.restoreStoredSessionAndWait(IDEWindowSession(windowID: UUID()))
+        XCTAssertEqual(second.lastRecoveryRestore?.reopened, [])
+        XCTAssertFalse(second.workbench.allDocuments().contains { $0.id == document.id })
+    }
+
     func testDiscardingDropsTheFolder() async throws {
         let file = try write("discard.txt", "base\n")
         let workspace = makeWorkspace()

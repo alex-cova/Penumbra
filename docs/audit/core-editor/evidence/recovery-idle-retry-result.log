@@ -1,0 +1,4 @@
+2026-11-29 23:36:31.497 retry-probe[87685:1834948] Umbra: recovery write failed: The operation couldn’t be completed. (main.IDESessionWriteError error 1.)
+initial_failure: attempts=1 entries=0 failure=true
+storage_available_idle: attempts=1 entries=0 failure=true
+after_new_edit_signal: attempts=3 entries=1 failure=false success_notice=true

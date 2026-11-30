@@ -6269,7 +6269,9 @@ public final class IDEWorkspace {
                 changed = true
             }
         }
-        document.selectedRange = textView.selectedRange
+        // Every caret, not only the primary one: recovery copies a background tab from this
+        // (audit CE-03/CE-23), and switching back puts them all back.
+        document.setSelectedRanges(textView.selectedRanges, primary: textView.selectedRange)
         document.scrollOffset = textView.contentOffset
         host.loadedBufferGeneration = textView.contentGeneration
         if changed {
@@ -6608,6 +6610,14 @@ public final class IDEWorkspace {
         host.textView.largeFileTier = document.largeFileNotice?.tier ?? .normal
         if isSameDocumentRefresh, let lastSelectedRange = host.lastSelectedRange {
             host.textView.selectedRange = lastSelectedRange
+        } else if document.multipleSelectedRanges.count > 1 {
+            let length = host.textView.documentLength
+            let valid = document.multipleSelectedRanges.filter { $0.location >= 0 && $0.length >= 0 && NSMaxRange($0) <= length }
+            if valid.isEmpty {
+                host.textView.selectedRange = document.selectedRange
+            } else {
+                host.textView.selectedRanges = valid
+            }
         } else {
             host.textView.selectedRange = document.selectedRange
         }

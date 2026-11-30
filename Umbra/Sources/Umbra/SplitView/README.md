@@ -139,4 +139,10 @@ rather than fighting each other.
     set the fraction). `IDEEditorSplitChain` leans on both: every pane is the first side of a link, the
     last link with `hiddenSide: .secondary`, so a pane that opens beside another one grows in and the
     first one's share animates. The hidden side's view is not in the tree while it is hidden.
+  - Those two animated changes start on the next main-queue turn (`Split.animateAfterThisTurn`). While
+    another animation is running, SwiftUI times a new one from its transaction, so the 100–200 ms of
+    synchronous work a pane close does after its change used the animation up and the survivor jumped
+    to its full width (a pane closed within ~0.6 s of opening it, while the opening spring settled).
+    Reproduced with a bare `HStack` and `withAnimation` plus 150 ms of work during a running animation.
+    Splits without `animatesFraction` are unchanged.
 - **Not copied:** `SplitModifiers.swift` (`.hSplit`/`.vSplit` view modifiers; unused).

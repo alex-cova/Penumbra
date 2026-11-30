@@ -1,0 +1,2 @@
+after discard: recovery_directory_exists=false
+after in-flight pass completes: success=true recovered=["discarded unsaved text\n"] directory_exists=true

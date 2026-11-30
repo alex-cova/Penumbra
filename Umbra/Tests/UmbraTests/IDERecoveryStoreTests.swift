@@ -130,6 +130,99 @@ final class IDERecoveryStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
     }
 
+    // MARK: Unreadable entries keep their text (audit CE-23, evidence/recovery-invalid-manifest-*)
+
+    private func bodies(of id: UUID, in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0.hasPrefix("\(id.uuidString)-") && $0.hasSuffix(".body") }
+    }
+
+    /// A malformed manifest cannot name its body, so `load()` must not treat the body as a stray.
+    func testAMalformedManifestKeepsItsBody() throws {
+        let store = IDERecoveryStore(directory: directory)
+        let id = UUID()
+        let written = try store.write(manifest(id), text: "only copy of the edits")
+        try Data("{ not json".utf8).write(to: store.manifestURL(for: id))
+
+        let loaded = store.load()
+        XCTAssertEqual(loaded.documents, [])
+        XCTAssertEqual(loaded.invalid, ["\(id.uuidString).json"])
+        let body = directory.appendingPathComponent(written.bodyFile)
+        XCTAssertEqual(try String(contentsOf: body, encoding: .utf8), "only copy of the edits", "the body was deleted")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.manifestURL(for: id).path))
+        _ = store.load()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: body.path), "a second read keeps it too")
+    }
+
+    /// A manifest from a newer Umbra is refused, and its body stays for that version to read.
+    func testAManifestFromANewerVersionKeepsItsBody() throws {
+        let store = IDERecoveryStore(directory: directory)
+        let id = UUID()
+        var written = try store.write(manifest(id), text: "newer format")
+        written.version = IDERecoveryManifest.currentVersion + 1
+        try JSONEncoder().encode(written).write(to: store.manifestURL(for: id))
+
+        let loaded = store.load()
+        XCTAssertEqual(loaded.invalid, ["\(id.uuidString).json"])
+        XCTAssertEqual(try bodies(of: id, in: directory), [written.bodyFile])
+    }
+
+    /// Protecting an unreadable entry does not stop the cleanup of other documents' strays, and a
+    /// manifest whose name is not a document id keeps every stray (it could be any of them).
+    func testStraysOfOtherDocumentsAreStillRemovedUnlessAManifestCannotBeAttributed() throws {
+        let store = IDERecoveryStore(directory: directory)
+        let broken = UUID(), healthy = UUID()
+        try store.write(manifest(broken), text: "b")
+        try Data("garbage".utf8).write(to: store.manifestURL(for: broken))
+        let kept = try store.write(manifest(healthy), text: "h")
+        let stray = directory.appendingPathComponent("\(healthy.uuidString)-stray.body")
+        try Data("interrupted".utf8).write(to: stray)
+
+        XCTAssertEqual(store.load().documents.map(\.text), ["h"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stray.path), "the healthy document's stray goes")
+        XCTAssertEqual(try bodies(of: broken, in: directory).count, 1, "the broken document's body stays")
+        XCTAssertEqual(try bodies(of: healthy, in: directory), [kept.bodyFile])
+
+        try Data("interrupted".utf8).write(to: stray)
+        try Data("?".utf8).write(to: directory.appendingPathComponent("renamed.json"))
+        _ = store.load()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stray.path), "an unattributable manifest keeps every stray")
+    }
+
+    func testQuarantineMovesAnUnreadableEntryWithItsBodiesOutOfTheWindowFolder() throws {
+        let files = IDESessionFiles(directory: directory)
+        let window = UUID()
+        let store = IDERecoveryStore.forWindow(window, in: files)
+        let broken = UUID(), healthy = UUID()
+        let brokenEntry = try store.write(manifest(broken), text: "salvage me")
+        try Data("{".utf8).write(to: store.manifestURL(for: broken))
+        try store.write(manifest(healthy), text: "fine")
+
+        let loaded = store.load()
+        let target = try XCTUnwrap(store.quarantine(loaded.invalid))
+        XCTAssertEqual(target.deletingLastPathComponent(), IDERecoveryStore.unreadableRoot(besides: store.directory))
+        XCTAssertEqual(try String(contentsOf: target.appendingPathComponent(brokenEntry.bodyFile), encoding: .utf8), "salvage me")
+        XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("\(broken.uuidString).json")), Data("{".utf8))
+        XCTAssertEqual(store.documentIDs(), [healthy], "the readable entry stays in place")
+        XCTAssertEqual(store.load().invalid, [])
+        XCTAssertEqual(IDERecoveryStore.orphanedStores(in: files, knownWindowIDs: []).map(\.directory.lastPathComponent),
+                       [window.uuidString], "the Unreadable folder is never taken for a window's")
+        XCTAssertNil(store.quarantine([]))
+    }
+
+    /// Removing the entries copied elsewhere keeps an entry that was not, and the folder with it.
+    func testRemovingSomeEntriesKeepsTheRestAndDropsAnEmptyFolder() throws {
+        let store = IDERecoveryStore(directory: directory)
+        let a = UUID(), b = UUID()
+        try store.write(manifest(a), text: "a")
+        try store.write(manifest(b), text: "b")
+        try store.remove(documentIDs: [a])
+        XCTAssertEqual(store.documentIDs(), [b])
+        XCTAssertEqual(store.load().documents.map(\.text), ["b"])
+        try store.remove(documentIDs: [b])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+    }
+
     func testOrphanedStoresAreTheFoldersOfWindowsWithNoSession() throws {
         let files = IDESessionFiles(directory: directory)
         let known = UUID(), orphan = UUID()

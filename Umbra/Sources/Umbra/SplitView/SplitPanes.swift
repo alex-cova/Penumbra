@@ -144,8 +144,10 @@ struct SplitPanes<Primary: View, Secondary: View, Divider: SplitDivider>: View {
         .onChange(of: hiddenSide) { _, newValue in
             // Showing or hiding a side is a change of layout like the fraction's: animated when
             // the caller animates its divider, so a pane that opens beside a lone one grows in.
+            // On the next turn (`Split.animateAfterThisTurn`): the change that hid the side is
+            // still doing its synchronous work in this one.
             if animatesFraction {
-                IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { hideHolder.side = newValue }
+                Split<EmptyView, Splitter, EmptyView>.animateAfterThisTurn { hideHolder.side = newValue }
             } else {
                 hideHolder.side = newValue
             }

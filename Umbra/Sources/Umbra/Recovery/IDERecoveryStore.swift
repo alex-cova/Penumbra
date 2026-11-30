@@ -69,11 +69,12 @@ struct IDERecoveryFileIO: Sendable {
 /// written first (atomically, under a new name), then the manifest is replaced atomically, and only
 /// then is the old body deleted. A body no manifest names is what an interrupted write leaves, and
 /// is removed when the folder is read. Synchronous and not main-actor: call it off the main actor.
-struct IDERecoveryStore: Sendable, Equatable {
+struct IDERecoveryStore: Sendable, Hashable {
     let directory: URL
     var io: IDERecoveryFileIO = .standard
 
     static func == (lhs: IDERecoveryStore, rhs: IDERecoveryStore) -> Bool { lhs.directory == rhs.directory }
+    func hash(into hasher: inout Hasher) { hasher.combine(directory) }
 
     /// `Recovery/` inside the session folder, so `--session-dir` (and a test's folder) moves it too.
     static func root(in sessionFiles: IDESessionFiles) -> URL {
@@ -139,17 +140,26 @@ struct IDERecoveryStore: Sendable, Equatable {
         return manifest
     }
 
-    /// Every usable entry, oldest first. Bodies no manifest names are deleted.
+    /// Every usable entry, oldest first. Bodies no manifest names are deleted, except those of a
+    /// document whose manifest could not be used: an unreadable or newer manifest cannot say which
+    /// body is its own, so every body of that document is kept (audit CE-23).
     func load() -> IDERecoveryLoadResult {
         var result = IDERecoveryLoadResult()
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         var referenced = Set<String>()
+        var protectedPrefixes = Set<String>()
+        var keepsEveryStrayBody = false
         for name in names where name.hasSuffix(".json") {
             let url = directory.appendingPathComponent(name)
             guard let data = try? Data(contentsOf: url),
                   let manifest = try? JSONDecoder().decode(IDERecoveryManifest.self, from: data),
                   manifest.version <= IDERecoveryManifest.currentVersion else {
                 result.invalid.append(name)
+                if let id = Self.documentID(ofManifestNamed: name) {
+                    protectedPrefixes.insert("\(id.uuidString)-")
+                } else {
+                    keepsEveryStrayBody = true
+                }
                 continue
             }
             referenced.insert(manifest.bodyFile)
@@ -159,11 +169,14 @@ struct IDERecoveryStore: Sendable, Equatable {
                   Self.hash(body) == manifest.sha256,
                   let text = String(data: body, encoding: .utf8) else {
                 result.invalid.append(name)
+                protectedPrefixes.insert("\(manifest.documentID.uuidString)-")
                 continue
             }
             result.documents.append(IDERecoveredDocument(manifest: manifest, text: text))
         }
-        for name in names where name.hasSuffix(".body") && !referenced.contains(name) {
+        result.invalid.sort()
+        for name in names where name.hasSuffix(".body") && !referenced.contains(name) && !keepsEveryStrayBody
+            && !protectedPrefixes.contains(where: { name.hasPrefix($0) }) {
             try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
         }
         for name in names where name.hasPrefix(".") && name.hasSuffix(".tmp") {
@@ -195,6 +208,66 @@ struct IDERecoveryStore: Sendable, Equatable {
         removeBodies(of: documentID, except: nil)
     }
 
+    /// Moves entries `load()` could not use (manifest file names from `IDERecoveryLoadResult.invalid`)
+    /// with every body of their documents into `Recovery/Unreadable/<folder>-<date>/`, where no
+    /// window reads, writes or removes anything. Left where they were, a later copy of the same
+    /// document would replace the manifest and remove the bodies. Returns the folder, or nil when
+    /// nothing was moved. What cannot be moved stays where it is.
+    @discardableResult
+    func quarantine(_ manifestNames: [String], now: Date = Date()) -> URL? {
+        guard !manifestNames.isEmpty else { return nil }
+        let fileManager = FileManager.default
+        let names = (try? fileManager.contentsOfDirectory(atPath: directory.path)) ?? []
+        var moving = Set<String>()
+        for manifestName in manifestNames where names.contains(manifestName) {
+            moving.insert(manifestName)
+            if let id = Self.documentID(ofManifestNamed: manifestName) {
+                let prefix = "\(id.uuidString)-"
+                moving.formUnion(names.filter { $0.hasPrefix(prefix) && $0.hasSuffix(".body") })
+            }
+        }
+        guard !moving.isEmpty else { return nil }
+        let stamp = ISO8601DateFormatter.string(from: now, timeZone: .current, formatOptions: [.withFullDate, .withTime])
+        let target = Self.unreadableRoot(besides: directory)
+            .appendingPathComponent("\(directory.lastPathComponent)-\(stamp)-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        do {
+            try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+        } catch {
+            return nil
+        }
+        var moved = 0
+        for name in moving.sorted() {
+            do {
+                try fileManager.moveItem(at: directory.appendingPathComponent(name), to: target.appendingPathComponent(name))
+                moved += 1
+            } catch {
+                NSLog("Umbra: could not move unreadable recovery file %@: %@", name, error.localizedDescription)
+            }
+        }
+        if moved == 0 {
+            try? fileManager.removeItem(at: target)
+            return nil
+        }
+        return target
+    }
+
+    /// Where `quarantine` puts entries: next to the window folders, under a name no window id has.
+    static func unreadableRoot(besides windowDirectory: URL) -> URL {
+        windowDirectory.deletingLastPathComponent().appendingPathComponent("Unreadable", isDirectory: true)
+    }
+
+    /// Drops the entries of `documentIDs`, then the folder if nothing else is left in it. For
+    /// entries copied elsewhere: anything else in the folder (an entry that was not applied) stays.
+    func remove(documentIDs: Set<UUID>) throws {
+        for id in documentIDs.sorted(by: { $0.uuidString < $1.uuidString }) {
+            try remove(documentID: id)
+        }
+        let rest = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        if rest.allSatisfy({ $0.hasPrefix(".") }) {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
     /// Drops the folder. Only for edits the user chose to discard, or entries already copied elsewhere.
     func removeAll() throws {
         guard FileManager.default.fileExists(atPath: directory.path) else { return }
@@ -211,6 +284,12 @@ struct IDERecoveryStore: Sendable, Equatable {
         for name in names where name.hasPrefix(prefix) && name.hasSuffix(".body") && name != kept {
             try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
         }
+    }
+
+    /// The document a manifest file is named after (`<uuid>.json`), or nil for any other name.
+    static func documentID(ofManifestNamed name: String) -> UUID? {
+        guard name.hasSuffix(".json") else { return nil }
+        return UUID(uuidString: String(name.dropLast(5)))
     }
 
     static func hash(_ data: Data) -> String {

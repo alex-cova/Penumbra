@@ -105,11 +105,29 @@ struct Split<P: View, D: SplitDivider, S: View>: View {
                 // Umbra: a drag has already moved `constrainedFraction` here, so only a change made
                 // from outside (a pane opening, closing or re-spreading) moves anything.
                 if fraction.animatesChanges {
-                    IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { constrainedFraction = new }
+                    Self.animateAfterThisTurn { constrainedFraction = new }
                 } else {
                     constrainedFraction = new
                 }
             }
+        }
+    }
+
+    /// Umbra: runs `change` with the pane animation on the next main-queue turn.
+    ///
+    /// SwiftUI times an animation from the moment its transaction happens when another animation
+    /// is already running in the window, and from the first frame drawn when none is. A pane
+    /// closing does 100–200 ms of synchronous work after its change (the workspace rebuilds its
+    /// hosts, the tree is rebuilt and laid out; Debug), so a pane closed while the opening spring
+    /// was still settling (~0.6 s after opening it) had used up its animation before the first
+    /// frame and the survivor jumped to its full width. Reproduced with a bare `HStack` and
+    /// `withAnimation` followed by 150 ms of work during a running animation; with no animation
+    /// running, the same work only delayed the start. Started on the next turn, the animation's
+    /// clock starts after that work (`IDEEditorSplitLayoutTests.testClosingAPaneAnimatesTheSurvivor`,
+    /// `…WhileItIsStillOpeningAnimatesTheSurvivor`).
+    static func animateAfterThisTurn(_ change: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.async {
+            IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { change() }
         }
     }
 

@@ -1,0 +1,192 @@
+# isolated run: 2026-11-30T07:44:56Z root=/tmp/umbra-tests-iso.ivEsIf
+# HOME=CFFIXED_USER_HOME=/tmp/umbra-tests-iso.ivEsIf/home; filter=UmbraTests.IDEEditorSplitMirrorTests,UmbraTests.IDETabDragInteractionTests,UmbraTests.IDERootViewInvalidationTests,UmbraTests.IDEViewFocusTests,UmbraTests.IDEHostedWindowRetentionTests,UmbraTests.IDEEditorLayoutPathsTests,UmbraTests.IDEEditorTabDropTests
+Test Suite 'Selected tests' started at 2026-11-30 01:44:59.816.
+Test Suite 'UmbraTests.xctest' started at 2026-11-30 01:44:59.817.
+Test Suite 'IDEEditorLayoutPathsTests' started at 2026-11-30 01:44:59.817.
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testABarePaneIsTheFirstChildOfAChainOfOne]' started.
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testABarePaneIsTheFirstChildOfAChainOfOne]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testClosingTheLastPaneKeepsEveryPlace]' started.
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testClosingTheLastPaneKeepsEveryPlace]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testNestingInTheOtherDirectionMovesThePane]' started.
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testNestingInTheOtherDirectionMovesThePane]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testOpeningAfterTheLastPaneKeepsEveryPlace]' started.
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testOpeningAfterTheLastPaneKeepsEveryPlace]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testOpeningOrClosingBeforeAnotherPaneMovesIt]' started.
+Test Case '-[UmbraTests.IDEEditorLayoutPathsTests testOpeningOrClosingBeforeAnotherPaneMovesIt]' passed (0.000 seconds).
+Test Suite 'IDEEditorLayoutPathsTests' passed at 2026-11-30 01:44:59.819.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.001 (0.002) seconds
+Test Suite 'IDEEditorSplitMirrorTests' started at 2026-11-30 01:44:59.819.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testBothPanesStartWithTheSameText]' passed (6.720 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testClosingAPaneKeepsTheEdits]' passed (2.530 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testDeleteAndUndoReachBothPanes]' passed (2.401 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testEditsFlowBothWaysAndKeepEachCaretOnItsText]' passed (2.960 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testFileBackedDocumentMirrorsToo]' passed (3.201 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheFirstPaneShowsInTheSecond]' passed (2.432 seconds).
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEEditorSplitMirrorTests.swift:36: warning: -[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEEditorSplitMirrorTests testTypingInTheNewPaneShowsInTheFirst]' passed (1.902 seconds).
+Test Suite 'IDEEditorSplitMirrorTests' passed at 2026-11-30 01:45:21.966.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 22.146 (22.147) seconds
+Test Suite 'IDEEditorTabDropTests' started at 2026-11-30 01:45:21.966.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testACornerGoesToTheNearerEdge]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testACornerGoesToTheNearerEdge]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testALonelyTabCannotSplitItsOwnPane]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testALonelyTabCannotSplitItsOwnPane]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testAnotherPanesBarAndMiddleTakeTheTab]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testAnotherPanesBarAndMiddleTakeTheTab]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testAnotherPanesEdgeSplitsIt]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testAnotherPanesEdgeSplitsIt]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testNoRoomToSplitFallsBackToTheMiddle]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testNoRoomToSplitFallsBackToTheMiddle]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testOutsideEveryPaneIsNothing]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testOutsideEveryPaneIsNothing]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testOverAnyBarTheTabGoesWhereTheBarSays]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testOverAnyBarTheTabGoesWhereTheBarSays]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheHighlightIsHalfTheEditorOnTheEdge]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheHighlightIsHalfTheEditorOnTheEdge]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheMiddleIsTheMiddle]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheMiddleIsTheMiddle]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheOuterQuarterOfASideIsThatEdge]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheOuterQuarterOfASideIsThatEdge]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheSourcePaneOnlyTakesAnEdgeSplit]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheSourcePaneOnlyTakesAnEdgeSplit]' passed (0.000 seconds).
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheTabBarIsNotTheTopEdge]' started.
+Test Case '-[UmbraTests.IDEEditorTabDropTests testTheTabBarIsNotTheTopEdge]' passed (0.000 seconds).
+Test Suite 'IDEEditorTabDropTests' passed at 2026-11-30 01:45:21.968.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'IDEHostedWindowRetentionTests' started at 2026-11-30 01:45:21.968.
+Test Case '-[UmbraTests.IDEHostedWindowRetentionTests testAClosedHostedWindowFreesItsWorkspace]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDEHostedWindowRetentionTests.swift:55: warning: -[UmbraTests.IDEHostedWindowRetentionTests testAClosedHostedWindowFreesItsWorkspace] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEHostedWindowRetentionTests testAClosedHostedWindowFreesItsWorkspace]' passed (0.749 seconds).
+Test Suite 'IDEHostedWindowRetentionTests' passed at 2026-11-30 01:45:22.717.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.749 (0.749) seconds
+Test Suite 'IDERootViewInvalidationTests' started at 2026-11-30 01:45:22.717.
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testChangingTheColourSchemeRepaintsTheChromeThroughObservation]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERootViewInvalidationTests.swift:42: warning: -[UmbraTests.IDERootViewInvalidationTests testChangingTheColourSchemeRepaintsTheChromeThroughObservation] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testChangingTheColourSchemeRepaintsTheChromeThroughObservation]' passed (2.623 seconds).
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testDockedAgentResizesWithOnlyAFolderOpen]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERootViewInvalidationTests.swift:42: warning: -[UmbraTests.IDERootViewInvalidationTests testDockedAgentResizesWithOnlyAFolderOpen] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testDockedAgentResizesWithOnlyAFolderOpen]' passed (1.646 seconds).
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testEditingDoesNotReEvaluateTheRootView]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERootViewInvalidationTests.swift:42: warning: -[UmbraTests.IDERootViewInvalidationTests testEditingDoesNotReEvaluateTheRootView] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testEditingDoesNotReEvaluateTheRootView]' passed (9.441 seconds).
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testLiveResizeCost]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERootViewInvalidationTests.swift:42: warning: -[UmbraTests.IDERootViewInvalidationTests testLiveResizeCost] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testLiveResizeCost]' passed (6.270 seconds).
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testSidebarToggleCost]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERootViewInvalidationTests.swift:42: warning: -[UmbraTests.IDERootViewInvalidationTests testSidebarToggleCost] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testSidebarToggleCost]' passed (4.967 seconds).
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testStructuralChangesAndWhatTheyCost]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDERootViewInvalidationTests.swift:42: warning: -[UmbraTests.IDERootViewInvalidationTests testStructuralChangesAndWhatTheyCost] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERootViewInvalidationTests testStructuralChangesAndWhatTheyCost]' passed (6.414 seconds).
+Test Suite 'IDERootViewInvalidationTests' passed at 2026-11-30 01:45:54.078.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 31.360 (31.361) seconds
+Test Suite 'IDETabDragInteractionTests' started at 2026-11-30 01:45:54.078.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testAPressThatDoesNotMoveIsAClickNotADrag]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testAPressThatDoesNotMoveIsAClickNotADrag] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testAPressThatDoesNotMoveIsAClickNotADrag]' passed (1.248 seconds).
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingATabAlongItsBarOpensTheGapAndTheDropReorders]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testDraggingATabAlongItsBarOpensTheGapAndTheDropReorders] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingATabAlongItsBarOpensTheGapAndTheDropReorders]' passed (1.722 seconds).
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingToAnotherPanesBarInsertsWhereTheGapOpened]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testDraggingToAnotherPanesBarInsertsWhereTheGapOpened] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testDraggingToAnotherPanesBarInsertsWhereTheGapOpened]' passed (4.277 seconds).
+Test Case '-[UmbraTests.IDETabDragInteractionTests testEscapeMidDragLeavesEverythingWhereItWas]' started.
+/Users/alex/Developer/Penumbra/Umbra/Tests/UmbraTests/IDETabDragInteractionTests.swift:36: warning: -[UmbraTests.IDETabDragInteractionTests testEscapeMidDragLeavesEverythingWhereItWas] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDETabDragInteractionTests testEscapeMidDragLeavesEverythingWhereItWas]' passed (2.143 seconds).
+Test Suite 'IDETabDragInteractionTests' passed at 2026-11-30 01:46:03.468.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 9.389 (9.390) seconds
+Test Suite 'IDEViewFocusTests' started at 2026-11-30 01:46:03.468.
+Test Case '-[UmbraTests.IDEViewFocusTests testAConsumedRequestMovesFocusToTheView]' started.
+Test Case '-[UmbraTests.IDEViewFocusTests testAConsumedRequestMovesFocusToTheView]' passed (0.345 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testAPanelMountedByAShortcutConsumesTheRequestOnAppear]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDEViewFocusTests testAPanelMountedByAShortcutConsumesTheRequestOnAppear] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEViewFocusTests testAPanelMountedByAShortcutConsumesTheRequestOnAppear]' passed (0.301 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testARequestThatIsNotForThisViewDoesNotTakeFocus]' started.
+Test Case '-[UmbraTests.IDEViewFocusTests testARequestThatIsNotForThisViewDoesNotTakeFocus]' passed (0.340 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testASecondRequestFiresAfterTheFirstWasConsumed]' started.
+Test Case '-[UmbraTests.IDEViewFocusTests testASecondRequestFiresAfterTheFirstWasConsumed]' passed (0.509 seconds).
+Test Case '-[UmbraTests.IDEViewFocusTests testTheBookmarksPanelConsumesOnlyItsOwnShortcutRequest]' started.
+/Users/alex/Developer/Penumbra/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDEViewFocusTests testTheBookmarksPanelConsumesOnlyItsOwnShortcutRequest] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDEViewFocusTests testTheBookmarksPanelConsumesOnlyItsOwnShortcutRequest]' passed (0.633 seconds).
+Test Suite 'IDEViewFocusTests' passed at 2026-11-30 01:46:05.597.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 2.128 (2.129) seconds
+Test Suite 'UmbraTests.xctest' passed at 2026-11-30 01:46:05.597.
+	 Executed 40 tests, with 0 failures (0 unexpected) in 65.775 (65.780) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 01:46:05.597.
+	 Executed 40 tests, with 0 failures (0 unexpected) in 65.775 (65.781) seconds
+ROOTBODY switching the colour scheme: IDERootView=1 IDEToolbarPanel=0 IDELeftSidebar=1 IDEEditorLayoutNode=0 IDEStatusBarPanel=2 IDETerminalPanel=1 IDEStatusToast=0 IDEStatusPositionLabel=2
+ROOTBODY typing 40 characters: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=40
+ROOTBODY moving the caret 40 times: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=39
+ROOTBODY scrolling 60 steps: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=0
+ROOTBODY Enter 20 times: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=20
+ROOTBODY selecting 20 ranges: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=19
+ROOTBODY live resize, 60 ticks: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=0
+RESIZECOST ticks=60 median=24.33ms p90=27.97ms max=31.50ms
+RESIZECOST sidebar toggles ms: 13.10 14.42 13.54 13.79 14.84 15.45
+SIDEBARCOST show median=12.88ms p90=13.29ms max=13.29ms
+SIDEBARCOST hide median=12.74ms p90=12.90ms max=13.04ms
+ROOTBODY opening a second tab: IDERootView=1 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=2 IDEStatusBarPanel=4 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=0
+EPOCH opening a second tab bumped layoutEpoch by 1
+ROOTBODY switching back to the first tab: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=1 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=0
+EPOCH switching back bumped layoutEpoch by 0
+ROOTBODY clicking between two tabs 6 times: IDERootView=0 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=1 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=0
+EPOCH clicking tabs bumped layoutEpoch by 0
+ROOTBODY toggling the sidebar: IDERootView=1 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=0
+ROOTBODY toggling the bottom terminal: IDERootView=1 IDEToolbarPanel=0 IDELeftSidebar=0 IDEEditorLayoutNode=0 IDEStatusBarPanel=0 IDETerminalPanel=0 IDEStatusToast=0 IDEStatusPositionLabel=0
+# xctest exit status: 0
+# defaults domain [xctest]: unchanged
+# defaults domain [umbra]: unchanged
+# real-profile files named umbra/penumbra/xctest modified during the run:

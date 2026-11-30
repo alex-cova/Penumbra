@@ -1,0 +1,179 @@
+# isolated run: 2026-11-30T05:59:06Z root=/tmp/umbra-tests-iso.6aUSXa
+# HOME=CFFIXED_USER_HOME=/tmp/umbra-tests-iso.6aUSXa/home; filter=UmbraTests.IDERecoveryStoreTests,UmbraTests.IDERecoveryJournalTests,UmbraTests.IDERecoveryWorkspaceTests
+# git HEAD 13bd0110 + working tree
+Test Suite 'Selected tests' started at 2026-11-29 23:59:09.972.
+Test Suite 'UmbraTests.xctest' started at 2026-11-29 23:59:09.974.
+Test Suite 'IDERecoveryJournalTests' started at 2026-11-29 23:59:09.974.
+Test Case '-[UmbraTests.IDERecoveryJournalTests testADiscardKeepsEntriesTheWindowNeverApplied]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:165: error: -[UmbraTests.IDERecoveryJournalTests testADiscardKeepsEntriesTheWindowNeverApplied] : XCTAssertEqual failed: ("[]") is not equal to ("[F7B27F58-1532-428D-B8A5-4AA2D8D1EACC]")
+Test Case '-[UmbraTests.IDERecoveryJournalTests testADiscardKeepsEntriesTheWindowNeverApplied]' failed (6.441 seconds).
+Test Case '-[UmbraTests.IDERecoveryJournalTests testADiscardWinsOverAPassThatIsAlreadyWriting]' started.
+2026-11-29 23:59:16.638 xctest[3396:1887187] Umbra: could not remove recovery data: Couldn't write IDERecoveryJournalTests-2A51C380-5391-439F-A932-4A39DB71EFAB: Umbra does not have permission to write to /var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:123: error: -[UmbraTests.IDERecoveryJournalTests testADiscardWinsOverAPassThatIsAlreadyWriting] : XCTAssertFalse failed - the discard removed what was being written
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:126: error: -[UmbraTests.IDERecoveryJournalTests testADiscardWinsOverAPassThatIsAlreadyWriting] : XCTAssertFalse failed - a discarded pass does not report success
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:127: error: -[UmbraTests.IDERecoveryJournalTests testADiscardWinsOverAPassThatIsAlreadyWriting] : XCTAssertFalse failed - the pass recreated the discarded folder
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:128: error: -[UmbraTests.IDERecoveryJournalTests testADiscardWinsOverAPassThatIsAlreadyWriting] : XCTAssertEqual failed: ("[Umbra.IDERecoveredDocument(manifest: Umbra.IDERecoveryManifest(version: 1, documentID: 1C9E3B9F-4118-4F81-A01B-9CC9DA3E3D61, url: nil, displayName: "Untitled", encodingID: "utf8", languageIdentifier: nil, selectedRanges: [Umbra.IDERecoveryRange(location: 0, length: 0)], diskBaseline: nil, hasDiskBaseline: false, savedAt: 2026-11-30 05:59:16 +0000, bodyFile: "1C9E3B9F-4118-4F81-A01B-9CC9DA3E3D61-8154011F-AFB8-4654-ABC3-F7D87B431A67.body", byteCount: 13, utf16Length: 13, sha256: "d76b4db824d00f06ba9ebbb2404c7686d77ea3d108e4cc3776c5bb3aa335ed67"), text: "discarded two")]") is not equal to ("[]")
+Test Case '-[UmbraTests.IDERecoveryJournalTests testADiscardWinsOverAPassThatIsAlreadyWriting]' failed (0.235 seconds).
+Test Case '-[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval]' started.
+2026-11-29 23:59:16.684 xctest[3396:1887187] Umbra: recovery write failed: Couldn't write DEB1A94A-C77D-470D-8974-2D9C9FFCD8E7-ECFAAD40-921B-4002-9564-3FFBE3A75AFF.body: The disk is full.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:194: error: -[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval] : XCTAssertGreaterThanOrEqual failed: ("1") is less than ("3") - no retry happened while idle
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:198: error: -[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval] : XCTAssertEqual failed: ("2") is not equal to ("8")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:55: error: -[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval] : XCTAssertTrue failed - the copy was not retried once writing worked again
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:204: error: -[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval] : XCTAssertEqual failed: ("[]") is not equal to ("["unsaved"]")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:55: error: -[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval] : XCTAssertTrue failed - no success notice
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:206: error: -[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval] : XCTAssertNil failed: "IDESessionWriteError(url: file:///var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryJournalTests-B5291B7C-26D2-42D3-834A-02BA6F786F67/DEB1A94A-C77D-470D-8974-2D9C9FFCD8E7-ECFAAD40-921B-4002-9564-3FFBE3A75AFF.body, stage: Umbra.IDESessionWriteError.Stage.writing, underlying: Error Domain=NSPOSIXErrorDomain Code=28 "No space left on device")"
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:207: error: -[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval] : XCTAssertEqual failed: ("2") is not equal to ("0")
+Test Case '-[UmbraTests.IDERecoveryJournalTests testAFailedCopyIsRetriedWhileIdleOnAWideningInterval]' failed (9.717 seconds).
+Test Case '-[UmbraTests.IDERecoveryJournalTests testAnEditWhileFailingIsTriedWithoutWaitingForTheBackoff]' started.
+2026-11-29 23:59:26.397 xctest[3396:1887187] Umbra: recovery write failed: Couldn't write E7F76B8E-68C7-42D6-BC8D-741DC0E18EA5-57E8C565-13B4-4C68-8081-A13E635AD7E2.body: Umbra does not have permission to write to /var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryJournalTests-15CD6C53-2C7C-485D-B971-DF9B3A0D9BA5.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:55: error: -[UmbraTests.IDERecoveryJournalTests testAnEditWhileFailingIsTriedWithoutWaitingForTheBackoff] : XCTAssertTrue failed - first attempt
+Test Case '-[UmbraTests.IDERecoveryJournalTests testAnEditWhileFailingIsTriedWithoutWaitingForTheBackoff]' failed (5.158 seconds).
+Test Case '-[UmbraTests.IDERecoveryJournalTests testAPassDoesNotRemoveEntriesItNeitherWroteNorWasHanded]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:75: error: -[UmbraTests.IDERecoveryJournalTests testAPassDoesNotRemoveEntriesItNeitherWroteNorWasHanded] : XCTAssertEqual failed: ("[]") is not equal to ("[E1778EEF-161A-4847-BF44-89CBF13AE9BB, 0676A767-E4E6-413B-B1C7-6637CDBBF9F9]")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:76: error: -[UmbraTests.IDERecoveryJournalTests testAPassDoesNotRemoveEntriesItNeitherWroteNorWasHanded] : XCTAssertEqual failed: threw error "Error Domain=NSCocoaErrorDomain Code=260 "The file “0676A767-E4E6-413B-B1C7-6637CDBBF9F9-9B608535-FD80-4127-AA1F-4D1BD0D6BF1D.body” couldn’t be opened because there is no such file." UserInfo={NSFilePath=/var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryJournalTests-71FD408D-E94A-45E8-9D29-3F08DAF2A91C/0676A767-E4E6-413B-B1C7-6637CDBBF9F9-9B608535-FD80-4127-AA1F-4D1BD0D6BF1D.body, NSURL=file:///var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryJournalTests-71FD408D-E94A-45E8-9D29-3F08DAF2A91C/0676A767-E4E6-413B-B1C7-6637CDBBF9F9-9B608535-FD80-4127-AA1F-4D1BD0D6BF1D.body, NSUnderlyingError=0x79c0b58690 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}"
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryJournalTests.swift:77: error: -[UmbraTests.IDERecoveryJournalTests testAPassDoesNotRemoveEntriesItNeitherWroteNorWasHanded] : XCTAssertEqual failed: ("[]") is not equal to ("["never shown"]")
+Test Case '-[UmbraTests.IDERecoveryJournalTests testAPassDoesNotRemoveEntriesItNeitherWroteNorWasHanded]' failed (0.008 seconds).
+Test Case '-[UmbraTests.IDERecoveryJournalTests testOwnedEntriesAreRemovedWhenTheirBufferIsNoLongerUnsaved]' started.
+Test Case '-[UmbraTests.IDERecoveryJournalTests testOwnedEntriesAreRemovedWhenTheirBufferIsNoLongerUnsaved]' passed (0.012 seconds).
+Test Case '-[UmbraTests.IDERecoveryJournalTests testTheAsyncDiscardAlsoLeavesNothingBehind]' started.
+Test Case '-[UmbraTests.IDERecoveryJournalTests testTheAsyncDiscardAlsoLeavesNothingBehind]' passed (0.116 seconds).
+Test Suite 'IDERecoveryJournalTests' failed at 2026-11-29 23:59:31.661.
+	 Executed 7 tests, with 16 failures (1 unexpected) in 21.686 (21.688) seconds
+Test Suite 'IDERecoveryStoreTests' started at 2026-11-29 23:59:31.661.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testADamagedBodyIsRefusedButNotDeleted]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testADamagedBodyIsRefusedButNotDeleted]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAFailedBodyWriteKeepsThePreviousCopy]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAFailedBodyWriteKeepsThePreviousCopy]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAMalformedManifestKeepsItsBody]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryStoreTests.swift:151: error: -[UmbraTests.IDERecoveryStoreTests testAMalformedManifestKeepsItsBody] : XCTAssertEqual failed: threw error "Error Domain=NSCocoaErrorDomain Code=260 "The file “C33883FC-124F-4081-9CF8-EA6A500ECE96-C0A16D6F-943A-404B-AEEE-65163BF3CD83.body” couldn’t be opened because there is no such file." UserInfo={NSFilePath=/var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryStoreTests-D2453A04-94CE-4E70-8B3D-3BECAD163F1A/C33883FC-124F-4081-9CF8-EA6A500ECE96-C0A16D6F-943A-404B-AEEE-65163BF3CD83.body, NSURL=file:///var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryStoreTests-D2453A04-94CE-4E70-8B3D-3BECAD163F1A/C33883FC-124F-4081-9CF8-EA6A500ECE96-C0A16D6F-943A-404B-AEEE-65163BF3CD83.body, NSUnderlyingError=0x79c0b583c0 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}" - the body was deleted
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryStoreTests.swift:154: error: -[UmbraTests.IDERecoveryStoreTests testAMalformedManifestKeepsItsBody] : XCTAssertTrue failed - a second read keeps it too
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAMalformedManifestKeepsItsBody]' failed (0.004 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAManifestFromANewerVersionKeepsItsBody]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryStoreTests.swift:167: error: -[UmbraTests.IDERecoveryStoreTests testAManifestFromANewerVersionKeepsItsBody] : XCTAssertEqual failed: ("[]") is not equal to ("["D65D1004-CAC5-4DA0-99B6-53877EB4876B-70925F5C-1BCE-49F7-8EF3-450A23B8CAE2.body"]")
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAManifestFromANewerVersionKeepsItsBody]' failed (0.003 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnInterruptedManifestWriteKeepsThePreviousCopyAndCleansTheStrayBody]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnInterruptedManifestWriteKeepsThePreviousCopyAndCleansTheStrayBody]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnUnwritableFolderThrowsAPermissionErrorAndKeepsThePreviousCopy]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testAnUnwritableFolderThrowsAPermissionErrorAndKeepsThePreviousCopy]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testOrphanedStoresAreTheFoldersOfWindowsWithNoSession]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testOrphanedStoresAreTheFoldersOfWindowsWithNoSession]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testQuarantineMovesAnUnreadableEntryWithItsBodiesOutOfTheWindowFolder]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryStoreTests.swift:204: error: -[UmbraTests.IDERecoveryStoreTests testQuarantineMovesAnUnreadableEntryWithItsBodiesOutOfTheWindowFolder] : XCTAssertEqual failed: threw error "Error Domain=NSCocoaErrorDomain Code=260 "The file “69C92816-8EE2-46F0-8CA3-7C3881027E4C-FE43E62A-42C1-4629-86E0-24123D9AF83A.body” couldn’t be opened because there is no such file." UserInfo={NSFilePath=/var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryStoreTests-42FD1DF4-0AE2-4F74-B45D-2987B19E4D6F/Recovery/Unreadable/C11B6405-9620-446F-B4CC-1EA0B5EA8B12-2026-11-29T235931-E9011C04/69C92816-8EE2-46F0-8CA3-7C3881027E4C-FE43E62A-42C1-4629-86E0-24123D9AF83A.body, NSURL=file:///var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryStoreTests-42FD1DF4-0AE2-4F74-B45D-2987B19E4D6F/Recovery/Unreadable/C11B6405-9620-446F-B4CC-1EA0B5EA8B12-2026-11-29T235931-E9011C04/69C92816-8EE2-46F0-8CA3-7C3881027E4C-FE43E62A-42C1-4629-86E0-24123D9AF83A.body, NSUnderlyingError=0x79c0b5b900 {Error Domain=NSPOSIXErrorDomain Code=2 "No such file or directory"}}"
+Test Case '-[UmbraTests.IDERecoveryStoreTests testQuarantineMovesAnUnreadableEntryWithItsBodiesOutOfTheWindowFolder]' failed (0.006 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRemoveDropsOneEntryAndRemoveAllTheFolder]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRemoveDropsOneEntryAndRemoveAllTheFolder]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRemovingSomeEntriesKeepsTheRestAndDropsAnEmptyFolder]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRemovingSomeEntriesKeepsTheRestAndDropsAnEmptyFolder]' passed (0.003 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRewritingReplacesTheBodyAndLeavesOneFile]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRewritingReplacesTheBodyAndLeavesOneFile]' passed (0.002 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRoundTripKeepsTheExactTextIncludingUnicodeAndLineEndings]' started.
+Test Case '-[UmbraTests.IDERecoveryStoreTests testRoundTripKeepsTheExactTextIncludingUnicodeAndLineEndings]' passed (0.001 seconds).
+Test Case '-[UmbraTests.IDERecoveryStoreTests testStraysOfOtherDocumentsAreStillRemovedUnlessAManifestCannotBeAttributed]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryStoreTests.swift:183: error: -[UmbraTests.IDERecoveryStoreTests testStraysOfOtherDocumentsAreStillRemovedUnlessAManifestCannotBeAttributed] : XCTAssertEqual failed: ("0") is not equal to ("1") - the broken document's body stays
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryStoreTests.swift:189: error: -[UmbraTests.IDERecoveryStoreTests testStraysOfOtherDocumentsAreStillRemovedUnlessAManifestCannotBeAttributed] : XCTAssertTrue failed - an unattributable manifest keeps every stray
+Test Case '-[UmbraTests.IDERecoveryStoreTests testStraysOfOtherDocumentsAreStillRemovedUnlessAManifestCannotBeAttributed]' failed (0.004 seconds).
+Test Suite 'IDERecoveryStoreTests' failed at 2026-11-29 23:59:31.701.
+	 Executed 13 tests, with 6 failures (2 unexpected) in 0.039 (0.040) seconds
+Test Suite 'IDERecoveryWorkspaceTests' started at 2026-11-29 23:59:31.701.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testACopyWithoutASessionOpensAsANewTab]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testACopyWithoutASessionOpensAsANewTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testACopyWithoutASessionOpensAsANewTab]' passed (0.758 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:420: error: -[UmbraTests.IDERecoveryWorkspaceTests testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal] : XCTUnwrap failed: expected non-nil value of type "String"
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADamagedCopyInTheWindowsOwnFolderSurvivesTheJournal]' failed (0.758 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADeletedFileComesBackAsItsEditsWithTheDeletedBanner]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testADeletedFileComesBackAsItsEditsWithTheDeletedBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testADeletedFileComesBackAsItsEditsWithTheDeletedBanner]' passed (0.772 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:372: error: -[UmbraTests.IDERecoveryWorkspaceTests testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry] : XCTUnwrap failed: expected non-nil value of type "String"
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAdoptingAMixedOrphanFolderKeepsTheDamagedEntry]' failed (0.240 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAFailedRecoveryWriteIsReportedAndThePreviousCopySurvives]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAFailedRecoveryWriteIsReportedAndThePreviousCopySurvives] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+2026-11-29 23:59:34.664 xctest[3396:1887187] Umbra: recovery write failed: Couldn't write 8B9843A8-15D0-473B-A376-E49579089BD1-F2ADD458-5069-42F9-B86F-968D1CAB9ECC.body: Umbra does not have permission to write to /var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryWorkspaceTests-C98DFCAA-204C-4DBC-A161-53928D391A50/session/Recovery/41186ECB-2AD0-4BE2-93AA-58F738C278F9.
+2026-11-29 23:59:34.684 xctest[3396:1887187] Umbra: recovery write failed: Couldn't write 8B9843A8-15D0-473B-A376-E49579089BD1-80DB0BFB-5DF1-4DFB-8657-3793EC908890.body: Umbra does not have permission to write to /var/folders/wv/rkrsk6zx3_13jwt1swt7py840000gn/T/IDERecoveryWorkspaceTests-C98DFCAA-204C-4DBC-A161-53928D391A50/session/Recovery/41186ECB-2AD0-4BE2-93AA-58F738C278F9.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAFailedRecoveryWriteIsReportedAndThePreviousCopySurvives]' passed (0.470 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:397: error: -[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder] : XCTAssertEqual failed: ("[EE6C021F-F3CD-462B-A9C7-C130D5C53658, 8C20BA8A-257B-461C-983F-9730B88B8349]") is not equal to ("[EE6C021F-F3CD-462B-A9C7-C130D5C53658]")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:398: error: -[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder] : XCTAssertEqual failed: ("[]") is not equal to ("[8C20BA8A-257B-461C-983F-9730B88B8349]")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:399: error: -[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder] : XCTAssertEqual failed: ("[]") is not equal to ("["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]") - the only copy of the large buffer was kept
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnAdoptedCopyThatWasNotWrittenHereStaysInItsOrphanFolder]' failed (0.234 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnExternalChangeSinceTheEditsKeepsBothVersionsAndRaisesTheBanner]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testAnExternalChangeSinceTheEditsKeepsBothVersionsAndRaisesTheBanner] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testAnExternalChangeSinceTheEditsKeepsBothVersionsAndRaisesTheBanner]' passed (1.001 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testANonUTF8FileKeepsItsEncodingThroughRecoveryAndSave]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testANonUTF8FileKeepsItsEncodingThroughRecoveryAndSave] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testANonUTF8FileKeepsItsEncodingThroughRecoveryAndSave]' passed (0.758 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDirtyFileBackedAndUntitledEditsComeBackWithTheirSelectionAndTheFileIsUntouched]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testDirtyFileBackedAndUntitledEditsComeBackWithTheirSelectionAndTheFileIsUntouched] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDirtyFileBackedAndUntitledEditsComeBackWithTheirSelectionAndTheFileIsUntouched]' passed (0.867 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingAWindowThenRelaunchingBringsNothingBack]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testDiscardingAWindowThenRelaunchingBringsNothingBack] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingAWindowThenRelaunchingBringsNothingBack]' passed (0.619 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingDropsTheFolder]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testDiscardingDropsTheFolder] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testDiscardingDropsTheFolder]' passed (0.427 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:307: error: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : XCTAssertEqual failed: ("[{3, 0}]") is not equal to ("[{3, 0}, {9, 4}, {14, 0}]") - switching away dropped the extra carets
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:315: error: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : XCTAssertEqual failed: ("[{3, 0}]") is not equal to ("[{3, 0}, {9, 4}, {14, 0}]")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:324: error: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : XCTAssertEqual failed: ("[{3, 0}]") is not equal to ("[{3, 0}, {9, 4}, {14, 0}]")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:327: error: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : XCTAssertEqual failed: ("[{3, 0}]") is not equal to ("[{3, 0}, {9, 4}, {14, 0}]") - carets-a.txt
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:324: error: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : XCTAssertEqual failed: ("[{1, 0}]") is not equal to ("[{1, 0}, {5, 0}]")
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Umbra/Tests/UmbraTests/IDERecoveryWorkspaceTests.swift:327: error: -[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab] : XCTAssertEqual failed: ("[{1, 0}]") is not equal to ("[{1, 0}, {5, 0}]") - carets-b.txt
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testEveryCaretComesBackForTheShownAndABackgroundTab]' failed (1.244 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testReloadFromTheBannerTakesTheDiskVersionAndDropsTheCopy]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testReloadFromTheBannerTakesTheDiskVersionAndDropsTheCopy] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testReloadFromTheBannerTakesTheDiskVersionAndDropsTheCopy]' passed (0.828 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSavingRemovesTheCopyAndUnsavedOnlyBuffersAreKept]' started.
+/private/tmp/claude-501/-Users-alex-Developer-Penumbra/23644a81-11b6-454b-8b9f-5a0e8ac767e1/scratchpad/mutant/Sources/Penumbra/TextView/Core/TextView.swift:3625: warning: -[UmbraTests.IDERecoveryWorkspaceTests testSavingRemovesTheCopyAndUnsavedOnlyBuffersAreKept] : Conflicting constraints detected: <private>.
+
+Will attempt to recover by breaking <private>.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSavingRemovesTheCopyAndUnsavedOnlyBuffersAreKept]' passed (0.724 seconds).
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSettingOnlyTheSelectionDropsSavedCarets]' started.
+Test Case '-[UmbraTests.IDERecoveryWorkspaceTests testSettingOnlyTheSelectionDropsSavedCarets]' passed (0.007 seconds).
+Test Suite 'IDERecoveryWorkspaceTests' failed at 2026-11-29 23:59:41.412.
+	 Executed 15 tests, with 11 failures (0 unexpected) in 9.708 (9.710) seconds
+Test Suite 'UmbraTests.xctest' failed at 2026-11-29 23:59:41.412.
+	 Executed 35 tests, with 33 failures (3 unexpected) in 31.434 (31.438) seconds
+Test Suite 'Selected tests' failed at 2026-11-29 23:59:41.412.
+	 Executed 35 tests, with 33 failures (3 unexpected) in 31.434 (31.439) seconds
+# xctest exit status: 1
+# defaults domain [xctest]: unchanged
+# defaults domain [umbra]: unchanged
+# real-profile files named umbra/penumbra/xctest modified during the run:
+/Users/alex/Library/Preferences/com.apple.dt.xctest.tool.plist
+# fake home contents (top):
+/tmp/umbra-tests-iso.6aUSXa/home
+/tmp/umbra-tests-iso.6aUSXa/home/Library
+/tmp/umbra-tests-iso.6aUSXa/home/Library/Caches
+/tmp/umbra-tests-iso.6aUSXa/home/Library/Caches/com.apple.dt.xctest.tool
+/tmp/umbra-tests-iso.6aUSXa/home/Library/Caches/com.apple.dt.xctest.tool/JavaIndex

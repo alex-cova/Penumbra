@@ -191,6 +191,25 @@ final class IDEEditorSplitLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(between.count, 3, "the pane jumped from \(start) to \(end): \(samples)")
     }
 
+    /// Closing a pane while it is still opening. SwiftUI times an animation started during another
+    /// one from its transaction, so the close's own synchronous work used it up and the survivor
+    /// jumped to its full width in one frame (0.3 s in: 819 → 1232). The split now starts the
+    /// animation on the next turn (`Split.animateAfterThisTurn`). The opening may finish its last
+    /// few points first, so the survivor is measured from its narrowest width.
+    func testClosingAPaneWhileItIsStillOpeningAnimatesTheSurvivor() async throws {
+        try XCTSkipIf(IDEAppearance.Motion.reduceMotion, "Reduce Motion is on")
+        workspace.splitRight()
+        try await Task.sleep(for: .milliseconds(300))
+        window.contentView?.layoutSubtreeIfNeeded()
+        workspace.closeActivePane()
+        let samples = await sampleWidestEditor(for: 0.8)
+        let end = try XCTUnwrap(samples.last)
+        let narrowest = try XCTUnwrap(samples.min())
+        XCTAssertEqual(end, workspace.editorAreaSize.width, accuracy: 20, "the survivor took the area back: \(samples)")
+        let between = samples.filter { $0 > narrowest + 40 && $0 < end - 40 }
+        XCTAssertGreaterThanOrEqual(between.count, 3, "the pane jumped from \(narrowest) to \(end): \(samples)")
+    }
+
     // MARK: Changes that move a pane (no animation, still laid out right)
 
     func testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers() async throws {
