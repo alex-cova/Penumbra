@@ -4,6 +4,9 @@ struct TextEditResult {
     let textChange: TextChange
     let lineChangeSet: LineChangeSet
     var didAddOrRemoveLines: Bool {
+        if lineChangeSet.structureRebuilt {
+            return true
+        }
         let didAddLines = !lineChangeSet.insertedLines.isEmpty
         let didRemoveLines = !lineChangeSet.removedLines.isEmpty
         return didAddLines || didRemoveLines
@@ -11,6 +14,11 @@ struct TextEditResult {
 }
 
 final class TextEditHelper {
+    /// An edit that inserts or removes more lines than this rebuilds the line index in one pass.
+    /// Inserting line by line is tens of microseconds per line, so a few hundred thousand lines
+    /// blocks the main thread for seconds. The threshold stays above anything a keystroke does.
+    static let bulkLineEditThreshold = 2_048
+
     private let stringView: StringView
     private let lineManager: LineManager
     private let lineEndings: LineEnding
@@ -36,6 +44,17 @@ final class TextEditHelper {
         let lspOldEndLinePosition = hadUnicodeLineBreaks
             ? lineManager.lspLinePosition(at: range.location + range.length) ?? oldEndLinePosition
             : oldEndLinePosition
+        if spansBulkLines(removed: range, inserted: newString) {
+            return replaceByRebuildingLineIndex(
+                range: range,
+                newString: newString,
+                nsNewString: nsNewString,
+                byteRange: byteRange,
+                oldEndLinePosition: oldEndLinePosition,
+                lspOldEndLinePosition: lspOldEndLinePosition,
+                hadUnicodeLineBreaks: hadUnicodeLineBreaks
+            )
+        }
         stringView.replaceText(in: range, with: newString)
         let lineChangeSet = LineChangeSet()
         let lineChangeSetFromRemovingCharacters = lineManager.removeCharacters(in: range)
@@ -80,6 +99,9 @@ final class TextEditHelper {
         /// holds the text it had before, whatever row it moved to. IDs only: holding the nodes
         /// would make every later insert and removal in the batch walk them.
         let touchedLineIDs: Set<DocumentLineNodeID>
+        /// At least one replacement rebuilt the line index. `touchedLineIDs` does not name the
+        /// lines that existed before that rebuild.
+        var structureRebuilt: Bool = false
     }
 
     /// One applied batch replacement with the line positions a `TextContentChange` needs.
@@ -99,6 +121,7 @@ final class TextEditHelper {
         var inverseReplacements: [BatchReplaceSet.Replacement] = []
         var appliedEdits: [AppliedEdit] = []
         var touchedLineIDs: Set<DocumentLineNodeID> = []
+        var structureRebuilt = false
         for replacement in sortedReplacements where !replacedRanges.contains(where: { $0.overlaps(replacement.range) }) {
             let range = replacement.range
             let adjustedRange = snappingToGraphemeBoundaries(
@@ -110,6 +133,10 @@ final class TextEditHelper {
                 ?? LinePosition(row: 0, column: 0)
             let result = replaceText(in: adjustedRange, with: replacement.text)
             let lineChangeSet = result.lineChangeSet
+            if lineChangeSet.structureRebuilt {
+                structureRebuilt = true
+                touchedLineIDs = []
+            }
             touchedLineIDs.formUnion(lineChangeSet.editedLines.map(\.id))
             touchedLineIDs.formUnion(lineChangeSet.insertedLines.map(\.id))
             touchedLineIDs.formUnion(lineChangeSet.removedLines.map(\.id))
@@ -125,7 +152,65 @@ final class TextEditHelper {
         }
         return BatchApplication(inverseReplacements: inverseReplacements,
                                 appliedEdits: appliedEdits,
-                                touchedLineIDs: touchedLineIDs)
+                                touchedLineIDs: touchedLineIDs,
+                                structureRebuilt: structureRebuilt)
+    }
+
+    /// True when the removed line span or the inserted newline count is past
+    /// ``bulkLineEditThreshold``. The insertion scan stops at the threshold.
+    private func spansBulkLines(removed range: NSRange, inserted newString: String) -> Bool {
+        let startRow = lineManager.linePosition(at: range.location)?.row ?? 0
+        let endOffset = range.location + range.length
+        let endRow = lineManager.linePosition(at: endOffset)?.row
+            ?? lineManager.linePosition(at: stringView.length)?.row
+            ?? startRow
+        if endRow - startRow > Self.bulkLineEditThreshold {
+            return true
+        }
+        var newlines = 0
+        var previousWasCR = false
+        for byte in newString.utf8 {
+            let isBreak = byte == 0x0A || byte == 0x0D
+            if isBreak && !(byte == 0x0A && previousWasCR) {
+                newlines += 1
+                if newlines > Self.bulkLineEditThreshold {
+                    return true
+                }
+            }
+            previousWasCR = byte == 0x0D
+        }
+        return false
+    }
+
+    private func replaceByRebuildingLineIndex(
+        range: NSRange,
+        newString: String,
+        nsNewString: NSString,
+        byteRange: ByteRange,
+        oldEndLinePosition: LinePosition,
+        lspOldEndLinePosition: LinePosition,
+        hadUnicodeLineBreaks: Bool
+    ) -> TextEditResult {
+        let oldLineCount = lineManager.lineCount
+        stringView.replaceText(in: range, with: newString)
+        lineManager.rebuild()
+        let lineChangeSet = LineChangeSet()
+        lineChangeSet.markStructureRebuilt(fromLineCount: oldLineCount, toLineCount: lineManager.lineCount)
+        let startLinePosition = lineManager.linePosition(at: range.location) ?? LinePosition(row: 0, column: 0)
+        let newEndLinePosition = lineManager.linePosition(at: range.location + nsNewString.length) ?? startLinePosition
+        let lspStartLinePosition = hadUnicodeLineBreaks
+            ? lineManager.lspLinePosition(at: range.location) ?? startLinePosition
+            : startLinePosition
+        let textChange = TextChange(
+            byteRange: byteRange,
+            bytesAdded: newString.byteCount,
+            oldEndLinePosition: oldEndLinePosition,
+            startLinePosition: startLinePosition,
+            newEndLinePosition: newEndLinePosition,
+            lspStartLinePosition: lspStartLinePosition,
+            lspOldEndLinePosition: lspOldEndLinePosition
+        )
+        return TextEditResult(textChange: textChange, lineChangeSet: lineChangeSet)
     }
 
     private func snappingToGraphemeBoundaries(_ range: NSRange) -> NSRange {

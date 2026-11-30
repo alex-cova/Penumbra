@@ -60,12 +60,29 @@ public struct DocumentWriteOptions: Sendable, Equatable {
     /// write throws ``DocumentWriteError/readOnlyFile`` instead, since the atomic rename would
     /// otherwise succeed whenever the folder is writable.
     public var overwritesReadOnlyFile: Bool = false
+    /// Drops trailing whitespace on each line before the bytes are written. Set from EditorConfig.
+    public var trimTrailingWhitespace: Bool = false
+    /// Appends a line break when the buffer does not already end in one.
+    public var insertFinalNewline: Bool = false
+    /// Rewrites every line ending to this value. Nil keeps the buffer's endings.
+    public var lineEndingOverride: LineEnding? = nil
 
-    public init(encoding: String.Encoding = .utf8, byteOrderMark: Bool = false, atomic: Bool = true, overwritesReadOnlyFile: Bool = false) {
+    public init(
+        encoding: String.Encoding = .utf8,
+        byteOrderMark: Bool = false,
+        atomic: Bool = true,
+        overwritesReadOnlyFile: Bool = false,
+        trimTrailingWhitespace: Bool = false,
+        insertFinalNewline: Bool = false,
+        lineEndingOverride: LineEnding? = nil
+    ) {
         self.encoding = encoding
         self.byteOrderMark = byteOrderMark
         self.atomic = atomic
         self.overwritesReadOnlyFile = overwritesReadOnlyFile
+        self.trimTrailingWhitespace = trimTrailingWhitespace
+        self.insertFinalNewline = insertFinalNewline
+        self.lineEndingOverride = lineEndingOverride
     }
 
     public init(_ encoding: TextFileEncoding, atomic: Bool = true, overwritesReadOnlyFile: Bool = false) {
@@ -128,9 +145,32 @@ enum DocumentWriter {
         if integrity.blocksSave {
             throw DocumentWriteError.corruptText
         }
+        let source = applyingSaveTransforms(source, options: options)
         return try PenumbraSignposts.interval("DocumentWriter.write") {
             try writeUTF8(source, to: resolvingSymbolicLink(url), options: options, progress: progress)
         }
+    }
+
+    /// Applies EditorConfig's on-save rules. Skipped when none are set, so a normal save still
+    /// streams a piece tree without copying it.
+    private static func applyingSaveTransforms(_ source: DocumentWriteSource, options: DocumentWriteOptions) -> DocumentWriteSource {
+        guard options.trimTrailingWhitespace || options.insertFinalNewline || options.lineEndingOverride != nil else {
+            return source
+        }
+        let text: String
+        switch source {
+        case .contiguous(let string):
+            text = string
+        case .pieceTree(let snapshot):
+            text = DocumentTextExport(snapshot: snapshot, fallback: "").materializeUTF16Text()
+        }
+        let transformed = EditorConfig.transformForSave(
+            text,
+            trimTrailingWhitespace: options.trimTrailingWhitespace,
+            insertFinalNewline: options.insertFinalNewline,
+            lineEnding: options.lineEndingOverride
+        )
+        return .contiguous(transformed)
     }
 
     /// The file a save through `url` must replace. `rename` over a symbolic link replaces the
@@ -172,7 +212,17 @@ enum DocumentWriter {
         }
 
         let directory = url.deletingLastPathComponent()
-        let created = try createTemp(inDirectory: directory, destName: url.lastPathComponent)
+        let created: (path: String, fd: Int32)
+        do {
+            created = try createTemp(inDirectory: directory, destName: url.lastPathComponent)
+        } catch DocumentWriteError.permissionDenied, DocumentWriteError.readOnlyVolume {
+            // The file itself can be writable when its folder is not (mode 755 directory, 644 file
+            // owned by the user is the common case; a directory the user cannot create in). A sibling
+            // temp cannot be created there. Write the bytes in the temporary directory and copy them
+            // onto the destination when that file is writable.
+            guard canWriteExistingFile(url) else { throw DocumentWriteError.permissionDenied }
+            return try writeViaTemporaryDirectory(source, to: url, options: options, transcoded: transcoded, progress: progress)
+        }
         var fd = created.fd
         let tempPath = created.path
         var committed = false
@@ -368,6 +418,120 @@ enum DocumentWriter {
         }
         if let limit = debugFailAfterBytes, written >= Int64(limit) {
             throw DocumentWriteError.ioFailure
+        }
+    }
+
+    /// True when `url` is an existing file the process may write. A missing path is not: creating
+    /// it still needs a writable directory.
+    private static func canWriteExistingFile(_ url: URL) -> Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+            return false
+        }
+        return url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return false }
+            return access(path, W_OK) == 0
+        }
+    }
+
+    /// Writes to a temp file outside the destination directory, then copies the bytes over `url`.
+    /// Used when the destination file is writable and its directory is not.
+    private static func writeViaTemporaryDirectory(
+        _ source: DocumentWriteSource,
+        to url: URL,
+        options: DocumentWriteOptions,
+        transcoded: Data?,
+        progress: (@Sendable (Int64, Int64) -> Void)?
+    ) throws -> DocumentWriteFooter {
+        let created = try createTemp(
+            inDirectory: FileManager.default.temporaryDirectory,
+            destName: url.lastPathComponent
+        )
+        var fd = created.fd
+        let tempPath = created.path
+        defer {
+            if fd >= 0 {
+                close(fd)
+            }
+            unlink(tempPath)
+        }
+        var written: Int64 = 0
+        var footer = FooterAccumulator()
+        if let transcoded {
+            try transcoded.withUnsafeBytes { buffer in
+                let total = Int64(buffer.count)
+                progress?(0, total)
+                try streamBytes(buffer, fd: fd, written: &written, total: total, footer: &footer, progress: progress)
+            }
+        } else {
+            if options.byteOrderMark, let mark = TextFileEncoding.byteOrderMark(for: options.encoding) {
+                try mark.withUnsafeBytes { buffer in
+                    try streamBytes(
+                        buffer, fd: fd, written: &written, total: Int64(buffer.count), footer: &footer, progress: nil
+                    )
+                }
+            }
+            try streamUTF8(source, fd: fd, written: &written, footer: &footer, progress: progress)
+        }
+        try applyMetadata(to: fd, tempPath: tempPath, destination: url)
+        if fsync(fd) != 0 {
+            throw failure(errno)
+        }
+        if close(fd) != 0 {
+            fd = -1
+            throw failure(errno)
+        }
+        fd = -1
+        try checkInterrupted(written: written)
+        try replaceFileContents(of: url, withFileAt: tempPath)
+        if written == 0 {
+            progress?(0, 0)
+        }
+        return footer.finish()
+    }
+
+    /// Copies `tempPath` over an existing writable file and truncates it to the new length.
+    private static func replaceFileContents(of destination: URL, withFileAt tempPath: String) throws {
+        let destFD = destination.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return open(path, O_WRONLY | O_CLOEXEC)
+        }
+        guard destFD >= 0 else { throw failure(errno) }
+        defer { close(destFD) }
+        let sourceFD = tempPath.withCString { open($0, O_RDONLY | O_CLOEXEC) }
+        guard sourceFD >= 0 else { throw failure(errno) }
+        defer { close(sourceFD) }
+        var buffer = [UInt8](repeating: 0, count: writeChunkSize)
+        var written: Int64 = 0
+        while true {
+            let count = buffer.withUnsafeMutableBytes { read(sourceFD, $0.baseAddress, $0.count) }
+            if count == 0 { break }
+            if count < 0 {
+                if errno == EINTR { continue }
+                throw failure(errno)
+            }
+            var sent = 0
+            while sent < count {
+                let wrote = buffer.withUnsafeBytes { raw -> Int in
+                    guard let base = raw.baseAddress else { return -1 }
+                    return Darwin.write(destFD, base.advanced(by: sent), count - sent)
+                }
+                if wrote < 0 {
+                    if errno == EINTR { continue }
+                    throw failure(errno)
+                }
+                if wrote == 0 {
+                    throw DocumentWriteError.ioFailure
+                }
+                sent += wrote
+            }
+            written += Int64(count)
+        }
+        if ftruncate(destFD, off_t(written)) != 0 {
+            throw failure(errno)
+        }
+        if fsync(destFD) != 0 {
+            throw failure(errno)
         }
     }
 

@@ -152,6 +152,27 @@ public struct ThemePalette: Sendable, Equatable, Identifiable {
 
     /// Text-selection highlight shared by ``PaletteTheme/selectionColor`` and live
     /// `TextView.selectionHighlightColor` when an app applies chrome in place.
+    /// Line numbers use the text color, which is the Increase Contrast variant of this palette.
+    public func withIncreasedContrast() -> ThemePalette {
+        ThemePalette(
+            id: id, name: name, isDark: isDark,
+            background: background, text: text,
+            gutterBackground: gutterBackground, gutterHairline: gutterHairline, lineNumber: text,
+            selectedLineBackground: selectedLineBackground, selectedLinesLineNumber: text,
+            selectedLinesGutterBackground: selectedLinesGutterBackground,
+            invisibleCharacters: invisibleCharacters,
+            pageGuideHairline: pageGuideHairline, pageGuideBackground: pageGuideBackground,
+            markedTextBackground: markedTextBackground,
+            comment: comment, constant: constant, type: type, function: function,
+            keyword: keyword, number: number, property: property, string: string,
+            variableBuiltin: variableBuiltin, punctuation: punctuation,
+            diffPlus: diffPlus, diffMinus: diffMinus, diffDelta: diffDelta,
+            markupHeading: markupHeading, markupQuote: markupQuote, markupRaw: markupRaw,
+            markupLinkURL: markupLinkURL, markupLinkLabel: markupLinkLabel,
+            selectionColor: selectionColor
+        )
+    }
+
     public static func selectionHighlightColor(isDark: Bool) -> NSColor {
         _ = isDark
         return NSColor(rgb: 0x3B82F6, alpha: 125 / 255)

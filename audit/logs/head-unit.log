@@ -1,0 +1,157 @@
+HEAD ebb570e695db0ec0965f06ebb525895616a68422
+=== unit filters ===
+Building for debugging...
+[Computing dependencies]
+[Provisioning 3 / 140]
+[Using on-disk description]
+[1 / 1]
+[1 / 290] Penumbra_PenumbraTests
+[1 / 53] Penumbra_Penumbra
+Build complete! (2.50 sec)
+Test Suite 'Selected tests' started at 2026-11-30 12:54:35.762.
+Test Suite 'PenumbraTests.xctest' started at 2026-11-30 12:54:35.763.
+Test Suite 'DocumentWriterTests' started at 2026-11-30 12:54:35.763.
+Test Case '-[PenumbraTests.DocumentWriterTests testBOMIsNotWrittenFromLoadedFile]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testBOMIsNotWrittenFromLoadedFile]' passed (0.007 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testByteOrderMarkIsWrittenFirst]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testByteOrderMarkIsWrittenFirst]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testCancelledWriteLeavesDestUnchangedAndNoTemps]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testCancelledWriteLeavesDestUnchangedAndNoTemps]' passed (0.045 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testCheckpointsMatchScannerOnLargeASCII]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testCheckpointsMatchScannerOnLargeASCII]' passed (0.022 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testContentGenerationIncrementsOnReplaceAndStringSetter]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testContentGenerationIncrementsOnReplaceAndStringSetter]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testCRLFSplitAcrossPiecesCountsAsOneLineFeed]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testCRLFSplitAcrossPiecesCountsAsOneLineFeed]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testDebugFailAfterBytesLeavesDestIntact]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testDebugFailAfterBytesLeavesDestIntact]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testExistingExecutableModeIsPreserved]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testExistingExecutableModeIsPreserved]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testExistingXattrSurvivesOverwrite]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testExistingXattrSurvivesOverwrite]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testNewFileIsNotLeftWorldUnreadable]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testNewFileIsNotLeftWorldUnreadable]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testNonUTF8EncodingIsWritten]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testNonUTF8EncodingIsWritten]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testPieceTreeAfterMiddleInsertEqualsOriginalPlusEdits]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testPieceTreeAfterMiddleInsertEqualsOriginalPlusEdits]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testPieceTreeSourceIsTranscoded]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testPieceTreeSourceIsTranscoded]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testReadOnlyFileIsRefusedUnlessOverwriteIsAllowed]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testReadOnlyFileIsRefusedUnlessOverwriteIsAllowed]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testReadOnlyFolderReportsPermissionDenied]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testReadOnlyFolderReportsPermissionDenied]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testRoundTripContiguousLFCRLFEmojiAndEmpty]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testRoundTripContiguousLFCRLFEmojiAndEmpty]' passed (0.003 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testRoundTripPieceTreeLFCRLFEmojiAndEmpty]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testRoundTripPieceTreeLFCRLFEmojiAndEmpty]' passed (0.006 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testSavingThroughADanglingSymbolicLinkCreatesItsTarget]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testSavingThroughADanglingSymbolicLinkCreatesItsTarget]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testSavingThroughASymbolicLinkWritesTheTargetAndKeepsTheLink]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testSavingThroughASymbolicLinkWritesTheTargetAndKeepsTheLink]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.DocumentWriterTests testUnrepresentableCharactersThrowAndLeaveNoFile]' started.
+Test Case '-[PenumbraTests.DocumentWriterTests testUnrepresentableCharactersThrowAndLeaveNoFile]' passed (0.000 seconds).
+Test Suite 'DocumentWriterTests' passed at 2026-11-30 12:54:35.867.
+	 Executed 20 tests, with 0 failures (0 unexpected) in 0.102 (0.104) seconds
+Test Suite 'EmacsKeyBindingTests' started at 2026-11-30 12:54:35.867.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testAKillAfterMovingStartsAFreshBuffer]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testAKillAfterMovingStartsAFreshBuffer]' passed (0.147 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testControlAGoesToColumnZeroPastTheIndentation]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testControlAGoesToColumnZeroPastTheIndentation]' passed (0.078 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testControlKeysGoThroughTheStandardKeyBindings]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testControlKeysGoThroughTheStandardKeyBindings]' passed (0.364 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testKillAndYankAtEveryCaret]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testKillAndYankAtEveryCaret]' passed (0.053 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testKillsInARowYankBackTogether]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testKillsInARowYankBackTogether]' passed (0.100 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testReadOnlyEditorIgnoresKillAndTranspose]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testReadOnlyEditorIgnoresKillAndTranspose]' passed (0.135 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testTransposeAtEveryCaret]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testTransposeAtEveryCaret]' passed (0.111 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testTransposeKeepsGraphemeClustersWhole]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testTransposeKeepsGraphemeClustersWhole]' passed (0.108 seconds).
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testTwoCaretsOnOneLineKillOnce]' started.
+Test Case '-[PenumbraTests.EmacsKeyBindingTests testTwoCaretsOnOneLineKillOnce]' passed (0.096 seconds).
+Test Suite 'EmacsKeyBindingTests' passed at 2026-11-30 12:54:37.061.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 1.193 (1.194) seconds
+Test Suite 'GraphemeBoundarySelectionTests' started at 2026-11-30 12:54:37.061.
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testFindAndReplaceInsideAClusterReplacesTheWholeCluster]' started.
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testFindAndReplaceInsideAClusterReplacesTheWholeCluster]' passed (0.129 seconds).
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testLanguageServerEditsThatLandInsideAClusterReplaceTheWholeCluster]' started.
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testLanguageServerEditsThatLandInsideAClusterReplaceTheWholeCluster]' passed (0.060 seconds).
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testProgrammaticSelectionsSnapToClusterBoundaries]' started.
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testProgrammaticSelectionsSnapToClusterBoundaries]' passed (0.048 seconds).
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testSaveRefusesASplitClusterAndKeepsATypedReplacementCharacter]' started.
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testSaveRefusesASplitClusterAndKeepsATypedReplacementCharacter]' passed (0.165 seconds).
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testUndoAndRedoRestoreSelectionsOnClusterBoundaries]' started.
+Test Case '-[PenumbraTests.GraphemeBoundarySelectionTests testUndoAndRedoRestoreSelectionsOnClusterBoundaries]' passed (0.055 seconds).
+Test Suite 'GraphemeBoundarySelectionTests' passed at 2026-11-30 12:54:37.519.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.457 (0.458) seconds
+Test Suite 'LSPLineNumberingTests' started at 2026-11-30 12:54:37.519.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testAFileBackedDocumentFindsTheBreaksInItsBytes]' started.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testAFileBackedDocumentFindsTheBreaksInItsBytes]' passed (0.013 seconds).
+Test Case '-[PenumbraTests.LSPLineNumberingTests testContentChangesCarryLSPPositionsFromBeforeTheEdit]' started.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testContentChangesCarryLSPPositionsFromBeforeTheEdit]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.LSPLineNumberingTests testDocumentsWithoutTheseBreaksKeepTheEditorsNumbers]' started.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testDocumentsWithoutTheseBreaksKeepTheEditorsNumbers]' passed (0.035 seconds).
+Test Case '-[PenumbraTests.LSPLineNumberingTests testEditsFromALanguageServerLandOnItsLine]' started.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testEditsFromALanguageServerLandOnItsLine]' passed (0.072 seconds).
+Test Case '-[PenumbraTests.LSPLineNumberingTests testEditsKeepTheBreaksUpToDate]' started.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testEditsKeepTheBreaksUpToDate]' passed (0.037 seconds).
+Test Case '-[PenumbraTests.LSPLineNumberingTests testLocationsCountOnlyCarriageReturnsAndLineFeeds]' started.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testLocationsCountOnlyCarriageReturnsAndLineFeeds]' passed (0.021 seconds).
+Test Case '-[PenumbraTests.LSPLineNumberingTests testLSPLocationsMapBackToOffsets]' started.
+Test Case '-[PenumbraTests.LSPLineNumberingTests testLSPLocationsMapBackToOffsets]' passed (0.018 seconds).
+Test Suite 'LSPLineNumberingTests' passed at 2026-11-30 12:54:37.724.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.205 (0.206) seconds
+Test Suite 'TextFileEncodingTests' started at 2026-11-30 12:54:37.724.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryDataIsNotGuessed]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryDataIsNotGuessed]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryFileStillFailsToOpen]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testBinaryFileStillFailsToOpen]' passed (0.015 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testByteOrderMarksAreWrittenAndDropped]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testByteOrderMarksAreWrittenAndDropped]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testDetectsByteOrderMarks]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testDetectsByteOrderMarks]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testDocumentOpensLatin1AndSavesItBack]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testDocumentOpensLatin1AndSavesItBack]' passed (0.015 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testEveryOfferedEncodingRoundTripsASCII]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testEveryOfferedEncodingRoundTripsASCII]' passed (0.001 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testExplicitEncodingIsStrict]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testExplicitEncodingIsStrict]' passed (0.002 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testGuessesUTF16WithoutAMark]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testGuessesUTF16WithoutAMark]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testIdentifiersAreUnique]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testIdentifiersAreUnique]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testRegionalEncodingsRoundTrip]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testRegionalEncodingsRoundTrip]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testUnrepresentableCharacterIsNil]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testUnrepresentableCharacterIsNil]' passed (0.000 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testUTF8BOMIsKeptAcrossASave]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testUTF8BOMIsKeptAcrossASave]' passed (0.016 seconds).
+Test Case '-[PenumbraTests.TextFileEncodingTests testWesternTextGuessesWindows1252]' started.
+Test Case '-[PenumbraTests.TextFileEncodingTests testWesternTextGuessesWindows1252]' passed (0.000 seconds).
+Test Suite 'TextFileEncodingTests' passed at 2026-11-30 12:54:37.778.
+	 Executed 13 tests, with 0 failures (0 unexpected) in 0.052 (0.054) seconds
+Test Suite 'TimedUndoManagerTests' started at 2026-11-30 12:54:37.778.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testASelectionSetInCodeKeepsTheEditsOfOneStepTogether]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testASelectionSetInCodeKeepsTheEditsOfOneStepTogether]' passed (0.043 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testByteCapDropsOldestGroup]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testByteCapDropsOldestGroup]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testFourthIsolatedEditDropsTheOldestGroupWhenCappedAtThree]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testFourthIsolatedEditDropsTheOldestGroupWhenCappedAtThree]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testLoweringTheGroupCapAfterEditsEvictsOldestGroups]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testLoweringTheGroupCapAfterEditsEvictsOldestGroups]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testMovingTheCaretWithTheKeyboardEndsTheTypingStep]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testMovingTheCaretWithTheKeyboardEndsTheTypingStep]' passed (0.110 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testRemoveAllActionsClearsTheUndoStack]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testRemoveAllActionsClearsTheUndoStack]' passed (0.009 seconds).
+Test Case '-[PenumbraTests.TimedUndoManagerTests testTheDefaultCapKeepsALongSession]' started.
+Test Case '-[PenumbraTests.TimedUndoManagerTests testTheDefaultCapKeepsALongSession]' passed (0.175 seconds).
+Test Suite 'TimedUndoManagerTests' passed at 2026-11-30 12:54:38.143.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.364 (0.365) seconds
+Test Suite 'PenumbraTests.xctest' passed at 2026-11-30 12:54:38.143.
+	 Executed 61 tests, with 0 failures (0 unexpected) in 2.373 (2.380) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:54:38.143.
+	 Executed 61 tests, with 0 failures (0 unexpected) in 2.373 (2.381) seconds
+UNIT_DONE exit=0

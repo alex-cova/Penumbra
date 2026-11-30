@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
+<!--
+  Umbra is distributed directly. Sparkle, the terminal, git, Gradle and language servers
+  spawn child processes, which the App Sandbox would block. The editor libraries stay on
+  public APIs and do not assume this entitlement file. Release builds turn on the hardened
+  runtime (Umbra.xcodeproj, Scripts/build-app.sh). This app is not an App Store target.
+-->
 <dict/>
 </plist>

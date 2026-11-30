@@ -20,6 +20,12 @@ final class LineController: @unchecked Sendable {
         case toLocation(Int)
     }
 
+    /// Past this many UTF-16 units the line is typeset as a window around the caret or the viewport.
+    /// Copying and walking a million-character line on every keystroke and scroll is what made a
+    /// single JSON line take tens of milliseconds to type and a second to jump.
+    private static let longLineThreshold = 12_000
+    private static let longLineWindowCap = 80_000
+
     weak var delegate: LineControllerDelegate?
     let line: DocumentLineNode
     var lineFragmentHeightMultiplier: CGFloat = 1 {
@@ -80,11 +86,13 @@ final class LineController: @unchecked Sendable {
             _lineHeight = lineHeight
             return lineHeight
         } else {
+            // `yOrigin` is the estimated height above a window that does not start at the first
+            // character. The typeset fragments cover the window, and the guess covers the tail.
             let knownLineFragmentHeight = typesetter.lineFragments.reduce(0) { $0 + $1.scaledSize.height }
             let remainingNumberOfLineFragments = typesetter.bestGuessNumberOfLineFragments - typesetter.lineFragments.count
             let lineFragmentHeight = estimatedLineFragmentHeight * lineFragmentHeightMultiplier
-            let remainingLineFragmentHeight = CGFloat(remainingNumberOfLineFragments) * lineFragmentHeight
-            let lineHeight = topInset + knownLineFragmentHeight + remainingLineFragmentHeight + bottomInset
+            let remainingLineFragmentHeight = CGFloat(max(remainingNumberOfLineFragments, 0)) * lineFragmentHeight
+            let lineHeight = typesetter.yOrigin + knownLineFragmentHeight + remainingLineFragmentHeight + bottomInset
             _lineHeight = lineHeight
             return lineHeight
         }
@@ -154,6 +162,10 @@ final class LineController: @unchecked Sendable {
     private var cachedSyntaxHighlighter: LineSyntaxHighlighter?
     private var lineFragmentControllers: [LineFragmentID: LineFragmentController] = [:]
     private var isLineFragmentCacheInvalid = true
+    /// Line-local range currently held in `attributedString`. The whole line when it is short.
+    private var typesetWindow = NSRange(location: 0, length: 0)
+    private var measuredCharsPerFragment = 0
+    private var measuredFragmentHeight: CGFloat = 0
     private var isStringInvalid = true
     private var isDefaultAttributesInvalid = true
     private var isSyntaxHighlightingInvalid = true
@@ -235,24 +247,39 @@ final class LineController: @unchecked Sendable {
                          predictsATXHeadings: Bool = false) -> Bool {
         guard let attributedString,
               !isStringInvalid,
-              requestedRange.location >= 0,
-              requestedRange.location <= attributedString.length else {
+              requestedRange.location >= 0 else {
             return false
         }
-        var utf16RangeInLine = requestedRange
-        if utf16RangeInLine.length == Self.toEnd {
-            utf16RangeInLine.length = attributedString.length - utf16RangeInLine.location
+        // The range is line-local. A very long line keeps only a window of that line in
+        // `attributedString`; translate into the window, and rebuild when the edit falls outside it.
+        let origin = typesetWindow.location
+        var rangeInString = requestedRange
+        if requestedRange.length == Self.toEnd {
+            // The tail is the rest of the line. A window that does not start at the first
+            // character, or that does not hold the caret, cannot represent it.
+            guard origin == 0, requestedRange.location <= attributedString.length else { return false }
+            rangeInString.length = attributedString.length - requestedRange.location
+        } else if origin > 0 {
+            guard requestedRange.location >= origin else { return false }
+            rangeInString.location = requestedRange.location - origin
         }
-        guard utf16RangeInLine.upperBound <= attributedString.length else {
+        guard rangeInString.location >= 0,
+              rangeInString.length >= 0,
+              rangeInString.upperBound <= attributedString.length else {
             return false
         }
-        // The attributed string spans the line and its delimiter, like `totalLength`.
-        let expectedLength = attributedString.length + (text as NSString).length - utf16RangeInLine.length
-        guard expectedLength == line.data.totalLength else {
-            return false
+        let expectedLength = attributedString.length + (text as NSString).length - rangeInString.length
+        let coversWholeLine = origin == 0 && expectedLength == line.data.totalLength
+        if requestedRange.length == Self.toEnd {
+            guard coversWholeLine else { return false }
+        } else {
+            guard coversWholeLine || typesetWindow.length > 0 else { return false }
         }
         if let adoptedAttributes, adoptedAttributes.string == text {
-            attributedString.replaceCharacters(in: utf16RangeInLine, with: adoptedAttributes)
+            attributedString.replaceCharacters(in: rangeInString, with: adoptedAttributes)
+            if typesetWindow.length > 0 {
+                typesetWindow.length = expectedLength
+            }
             isTypesetterInvalid = true
             colorsStale = true
             return true
@@ -261,8 +288,8 @@ final class LineController: @unchecked Sendable {
         // line shrinks on every keystroke and grows back when the highlight lands, which moves the
         // caret and every line below it.
         var font = theme.font
-        if utf16RangeInLine.location > 0,
-           let neighbour = attributedString.attribute(.font, at: utf16RangeInLine.location - 1, effectiveRange: nil) as? NSFont,
+        if rangeInString.location > 0,
+           let neighbour = attributedString.attribute(.font, at: rangeInString.location - 1, effectiveRange: nil) as? NSFont,
            neighbour.pointSize != font.pointSize {
             font = neighbour
         }
@@ -271,17 +298,21 @@ final class LineController: @unchecked Sendable {
             .font: font,
             .kern: kern as NSNumber
         ]
-        let wasHeading = headingLevel(ofFontAt: 0, in: attributedString) != nil
-        attributedString.replaceCharacters(in: utf16RangeInLine, with: text)
-        let insertedRange = NSRange(location: utf16RangeInLine.location, length: (text as NSString).length)
+        let wasHeading = origin == 0 && headingLevel(ofFontAt: 0, in: attributedString) != nil
+        attributedString.replaceCharacters(in: rangeInString, with: text)
+        let insertedRange = NSRange(location: rangeInString.location, length: (text as NSString).length)
         if insertedRange.length > 0 {
             attributedString.addAttributes(defaultAttributes, range: insertedRange)
         }
+        if typesetWindow.length > 0 {
+            typesetWindow.length = expectedLength
+        }
         if wasHeading {
             applyPredictedHeadingFont(to: attributedString)
-        } else if predictsATXHeadings,
+        } else if origin == 0,
+                  predictsATXHeadings,
                   let level = Self.headingLevel(ofMarkerIn: attributedString.string as NSString),
-                  utf16RangeInLine.location <= level {
+                  requestedRange.location <= level {
             // The edit touched the `#`s or the space after them: this line may have just become a
             // title (a `# ` typed in front of text, or a title copied or moved here). An edit past
             // the marker never gets here, so typing in a `# comment` inside a code fence does not
@@ -460,11 +491,15 @@ final class LineController: @unchecked Sendable {
 
 private extension LineController {
     private func prepareToDisplayString(_ typesetAmount: TypesetAmount, syntaxHighlightAsynchronously: Bool) {
-        prepareString(syntaxHighlightAsynchronously: syntaxHighlightAsynchronously)
+        prepareString(for: typesetAmount, syntaxHighlightAsynchronously: syntaxHighlightAsynchronously)
         typesetLineFragments(typesetAmount)
+        if line.data.totalLength > Self.longLineThreshold, let fragment = typesetter.lineFragments.first {
+            measuredCharsPerFragment = max(fragment.visibleRange.length, 1)
+            measuredFragmentHeight = max(fragment.scaledSize.height, 1)
+        }
     }
 
-    private func prepareString(syntaxHighlightAsynchronously: Bool) {
+    private func prepareString(for typesetAmount: TypesetAmount, syntaxHighlightAsynchronously: Bool) {
         // Cancel only when the line's string or default attributes are about to be rebuilt.
         // Cancelling on every layout pass restarts in-flight work and starves highlighting
         // while the viewport is laid out at display refresh.
@@ -472,7 +507,7 @@ private extension LineController {
             syntaxHighlighter?.cancel()
         }
         clearLineFragmentControllersIfNecessary()
-        updateStringIfNecessary()
+        updateStringIfNecessary(for: typesetAmount)
         updateDefaultAttributesIfNecessary()
         updateSyntaxHighlightingIfNecessary(async: syntaxHighlightAsynchronously)
         updateTypesetterIfNecessary()
@@ -497,20 +532,79 @@ private extension LineController {
         }
     }
 
-    private func updateStringIfNecessary() {
-        if isStringInvalid {
-            let range = NSRange(location: line.location, length: line.data.totalLength)
-            if let string = stringView.substring(in: range) {
-                attributedString = NSMutableAttributedString(string: string)
-            } else {
-                attributedString = nil
-            }
-            hintKernedRanges = []
-            isStringInvalid = false
-            isDefaultAttributesInvalid = true
-            isSyntaxHighlightingInvalid = true
-            isTypesetterInvalid = true
+    private func updateStringIfNecessary(for amount: TypesetAmount) {
+        let lineLength = line.data.totalLength
+        let window = lineLength > Self.longLineThreshold
+            ? windowRange(for: amount, lineLength: lineLength)
+            : NSRange(location: 0, length: lineLength)
+        guard isStringInvalid || window != typesetWindow else { return }
+        let range = NSRange(location: line.location + window.location, length: window.length)
+        if let string = stringView.substring(in: range) {
+            attributedString = NSMutableAttributedString(string: string)
+        } else {
+            attributedString = nil
         }
+        typesetWindow = window
+        hintKernedRanges = []
+        isStringInvalid = false
+        isDefaultAttributesInvalid = true
+        isSyntaxHighlightingInvalid = true
+        isTypesetterInvalid = true
+    }
+
+    /// The line-local slice to copy. An existing window that already covers the request is kept.
+    private func windowRange(for amount: TypesetAmount, lineLength: Int) -> NSRange {
+        let needed = neededRange(for: amount, lineLength: lineLength)
+        if typesetWindow.length > 0,
+           typesetWindow.location <= needed.location,
+           typesetWindow.upperBound >= min(needed.upperBound, lineLength) {
+            return typesetWindow
+        }
+        let cap = min(Self.longLineWindowCap, max(Self.longLineThreshold, needed.length + 2_000))
+        var length = min(cap, lineLength - min(needed.location, lineLength))
+        var start = min(needed.location, max(lineLength - length, 0))
+        if length < cap, start > 0 {
+            let extra = min(start, cap - length)
+            start -= extra
+            length += extra
+        }
+        return NSRange(location: start, length: max(length, 0))
+    }
+
+    private func neededRange(for amount: TypesetAmount, lineLength: Int) -> NSRange {
+        switch amount {
+        case .toLocation(let location):
+            // `typesetLineController` asks for the whole line. On a long line that would copy it.
+            // Keep the window we have, or start at the top until a viewport rect arrives.
+            if location >= lineLength {
+                if typesetWindow.length > 0 { return typesetWindow }
+                return NSRange(location: 0, length: min(Self.longLineThreshold, lineLength))
+            }
+            let loc = min(max(location, 0), max(lineLength - 1, 0))
+            let start = max(0, loc - 2_000)
+            return NSRange(location: start, length: min(Self.longLineThreshold, lineLength - start))
+        case .inRect(let rect):
+            let chars = max(measuredCharsPerFragment, seedCharsPerFragment())
+            let height = max(measuredFragmentHeight, estimatedLineFragmentHeight * lineFragmentHeightMultiplier)
+            let safeHeight = max(height, 1)
+            let first = max(0, Int(rect.minY / safeHeight) * chars)
+            let rows = max(Int(ceil(max(rect.height, safeHeight) / safeHeight)) + 2, 1)
+            let length = min(max(lineLength - min(first, lineLength), 0), max(chars * rows, Self.longLineThreshold))
+            let start = min(first, max(lineLength - length, 0))
+            return NSRange(location: start, length: min(length, max(lineLength - start, 0)))
+        }
+    }
+
+    private func seedCharsPerFragment() -> Int {
+        let charWidth = max(("n" as NSString).size(withAttributes: [.font: theme.font]).width, 1)
+        return max(Int(max(constrainingWidth, 1) / charWidth), 1)
+    }
+
+    private func yOrigin(for index: Int) -> CGFloat {
+        guard index > 0 else { return typesetter.topInset }
+        let chars = max(measuredCharsPerFragment, seedCharsPerFragment())
+        let height = max(measuredFragmentHeight, estimatedLineFragmentHeight * lineFragmentHeightMultiplier)
+        return typesetter.topInset + CGFloat(index / chars) * height
     }
 
     private func updateDefaultAttributesIfNecessary() {
@@ -534,8 +628,11 @@ private extension LineController {
     private func updateTypesetterIfNecessary() {
         if isTypesetterInvalid {
             lineFragmentTree.reset(rootValue: 0, rootData: LineFragmentNodeData(lineFragment: nil))
+            typesetter.indexOrigin = typesetWindow.location
+            typesetter.virtualLength = line.data.totalLength
+            typesetter.yOrigin = yOrigin(for: typesetWindow.location)
             typesetter.reset()
-            if let attributedString = attributedString {
+            if let attributedString {
                 applyInlayHintKern(to: attributedString)
                 typesetter.prepareToTypeset(attributedString)
             }
@@ -554,10 +651,12 @@ private extension LineController {
         }
         hintKernedRanges = []
         var previousOffset: Int?
-        for hint in inlayHints where hint.localOffset >= 1 && hint.localOffset <= attributedString.length {
-            guard hint.localOffset != previousOffset else { continue }
-            previousOffset = hint.localOffset
-            let range = NSRange(location: hint.localOffset - 1, length: 1)
+        for hint in inlayHints {
+            let local = hint.localOffset - typesetWindow.location
+            guard local >= 1, local <= attributedString.length else { continue }
+            guard local != previousOffset else { continue }
+            previousOffset = local
+            let range = NSRange(location: local - 1, length: 1)
             attributedString.addAttribute(.kern, value: kern + hint.width + hint.followingWidth, range: range)
             hintKernedRanges.append(range)
         }
@@ -682,7 +781,13 @@ private extension LineController {
 
     private func createLineSyntaxHighlightInput() -> LineSyntaxHighlighterInput? {
         if let attributedString = attributedString {
-            let byteRange = line.data.totalByteRange
+            let byteRange: ByteRange
+            if typesetWindow.location == 0, typesetWindow.length == line.data.totalLength {
+                byteRange = line.data.totalByteRange
+            } else {
+                let absolute = NSRange(location: line.location + typesetWindow.location, length: attributedString.length)
+                byteRange = ByteRange(utf16Range: absolute)
+            }
             // Only the first pass after the defaults were applied may skip the reset; assume every
             // input handed out gets highlighted.
             let hasOnlyDefaultAttributes = attributesAreDefaults
@@ -900,7 +1005,10 @@ extension LineController {
         let inset = closestLineFragment.leadingInset
         if inset > 0, point.x < inset { return line.location }
         let textPoint = CGPoint(x: point.x - inset, y: point.y)
-        var localLocation = min(CTLineGetStringIndexForPosition(closestLineFragment.line, textPoint), line.data.length)
+        var localLocation = min(
+            CTLineGetStringIndexForPosition(closestLineFragment.line, textPoint) + closestLineFragment.typesetterOrigin,
+            line.data.length
+        )
         if !inlayHints.isEmpty, let adjusted = inlayAdjustedIndex(forX: textPoint.x, in: closestLineFragment) {
             localLocation = adjusted
         }
@@ -922,9 +1030,9 @@ extension LineController {
         guard !inlayHints.isEmpty,
               let hint = inlayHints.first(where: { $0.localOffset == offset }),
               offset > fragment.range.location, offset <= fragment.range.upperBound else {
-            return CTLineGetOffsetForStringIndex(fragment.line, offset, nil) + inset
+            return fragment.offsetForStringIndex(offset) + inset
         }
-        let start = hint.leadingX(in: fragment.line) + inset
+        let start = hint.leadingX(in: fragment.line, typesetterOrigin: fragment.typesetterOrigin) + inset
         // The caret always sits in front of ghost text, after any semantic chip.
         if hint.kind == .inlineCompletion { return start }
         return beforeInlayHint ? start : start + hint.width
@@ -940,7 +1048,7 @@ extension LineController {
                 ? fragment.index == 0
                 : hint.localOffset > fragment.range.location && hint.localOffset <= fragment.range.upperBound
             guard isHere else { continue }
-            let pillStart = hint.leadingX(in: fragment.line) + fragment.leadingInset + hint.leadingPadding
+            let pillStart = hint.leadingX(in: fragment.line, typesetterOrigin: fragment.typesetterOrigin) + fragment.leadingInset + hint.leadingPadding
             let textStart = pillStart + InlayHintAppearance.horizontalPadding
             let textWidth = hint.appearance.textWidth(of: hint.label)
             guard point.x >= pillStart, point.x < textStart + textWidth + InlayHintAppearance.horizontalPadding else { continue }
@@ -956,7 +1064,7 @@ extension LineController {
         if fragment.leadingInset > 0, point.x >= 0, point.x < LineInlayHint.leadingChipWidth(of: inlayHints) { return line.location }
         for hint in inlayHints where hint.kind != .inlineCompletion
             && hint.localOffset > fragment.range.location && hint.localOffset <= fragment.range.upperBound {
-            let start = hint.leadingX(in: fragment.line) + fragment.leadingInset
+            let start = hint.leadingX(in: fragment.line, typesetterOrigin: fragment.typesetterOrigin) + fragment.leadingInset
             if point.x >= start, point.x < start + hint.width {
                 return line.location + hint.localOffset
             }
@@ -972,7 +1080,7 @@ extension LineController {
         for hint in inlayHints where hint.localOffset > fragment.range.location && hint.localOffset <= fragment.range.upperBound {
             guard hint.localOffset != previousOffset else { continue }
             previousOffset = hint.localOffset
-            let chipStart = hint.leadingX(in: fragment.line)
+            let chipStart = hint.leadingX(in: fragment.line, typesetterOrigin: fragment.typesetterOrigin)
             let end = chipStart + hint.width + hint.followingWidth
             if x >= chipStart, x < end {
                 return hint.localOffset
@@ -980,7 +1088,7 @@ extension LineController {
             guard x < chipStart else { continue }
             let previous = stringView.rangeOfComposedCharacterSequence(at: line.location + hint.localOffset - 1)
             let previousOffset = previous.location - line.location
-            let previousStart = CTLineGetOffsetForStringIndex(fragment.line, previousOffset, nil)
+            let previousStart = fragment.offsetForStringIndex(previousOffset)
             if x >= previousStart {
                 return x < (previousStart + chipStart) / 2 ? previousOffset : hint.localOffset
             }

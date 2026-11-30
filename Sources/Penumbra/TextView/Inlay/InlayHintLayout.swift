@@ -19,10 +19,10 @@ struct LineInlayHint: Equatable {
 
     /// X of the hint's room in the coordinates of the text (the first character's leading edge is 0).
     /// A line-start chip sits wholly left of the text, in the fragment's leading inset.
-    func leadingX(in line: CTLine) -> CGFloat {
+    func leadingX(in line: CTLine, typesetterOrigin: Int = 0) -> CGFloat {
         // At the line's first character everything sits left of the text: a chip, then ghost text.
         guard localOffset > 0 else { return -(width + followingWidth) }
-        return InlayChipGeometry.chipEnd(forLocalOffset: localOffset, in: line) - width - followingWidth
+        return InlayChipGeometry.chipEnd(forLocalOffset: localOffset - typesetterOrigin, in: line) - width - followingWidth
     }
     /// How the hint is painted. Part of the hint, so a theme or font change repaints (and re-typesets)
     /// the lines that have hints and nothing else.

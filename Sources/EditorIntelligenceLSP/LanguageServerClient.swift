@@ -4,6 +4,19 @@ import JSONRPC
 import LanguageClient
 import LanguageServerProtocol
 
+/// Indent sent to a language server with a formatting request.
+public struct LSPFormattingStyle: Sendable, Equatable {
+    public var tabSize: Int
+    public var insertSpaces: Bool
+
+    public init(tabSize: Int, insertSpaces: Bool) {
+        self.tabSize = max(tabSize, 1)
+        self.insertSpaces = insertSpaces
+    }
+
+    public static let spacesOf4 = LSPFormattingStyle(tabSize: 4, insertSpaces: true)
+}
+
 /// Concrete LSP client backed by ChimeHQ's `LanguageClient`.
 public actor LanguageServerClient: LSPClient {
     private let server: InitializingServer
@@ -28,6 +41,9 @@ public actor LanguageServerClient: LSPClient {
     /// length. The client owns the version numbers, so the events that sync a document and the requests
     /// that find it stale cannot send the same one twice.
     private var sent: [DocumentID: SentDocument] = [:]
+    /// Tab size and spaces sent with `textDocument/formatting`. The host sets this from the editor's
+    /// indent; the previous client always sent 4 spaces.
+    private var formattingStyle = LSPFormattingStyle.spacesOf4
 
     private struct SentDocument {
         var version: Int
@@ -177,6 +193,9 @@ public actor LanguageServerClient: LSPClient {
                     // Advertised because `consumeServerEvents` answers `window/workDoneProgress/create`;
                     // a server that asked and got no answer would wait for it.
                     window: WindowClientCapabilities(workDoneProgress: true, showMessage: nil, showDocument: nil),
+                    // Positions this client sends are UTF-16 (`lspPosition`). This protocol package's
+                    // `GeneralClientCapabilities` has no `positionEncodings` field, and the spec's default
+                    // when the client omits it is UTF-16, which is the encoding the editor already uses.
                     general: nil, experimental: nil
                 ),
                 trace: nil,
@@ -197,8 +216,25 @@ public actor LanguageServerClient: LSPClient {
         return features
     }
 
+    public func setFormattingStyle(_ style: LSPFormattingStyle) {
+        formattingStyle = style
+    }
+
     public func requestDiagnostics(for document: Document) async throws -> [EditorIntelligence.LSPDiagnostic] {
-        publishedDiagnostics.diagnostics(for: documentURI(document))
+        let uri = documentURI(document)
+        let pushed = publishedDiagnostics.diagnostics(for: uri)
+        guard cachedCapabilities?.diagnosticProvider != nil else { return pushed }
+        let params = DocumentDiagnosticParams(textDocument: TextDocumentIdentifier(uri: uri))
+        let report: DocumentDiagnosticReport
+        do {
+            report = try await cancellableRequest(
+                "textDocument/diagnostic", params, fallback: { try await server.diagnostics(params) }
+            )
+        } catch {
+            return pushed
+        }
+        guard report.kind == .full, let items = report.items else { return pushed }
+        return mergeDiagnostics(pulled: items.map(eipDiagnostic), pushed: pushed)
     }
 
     /// The version the server attached to the last push for this document, when it sent one.
@@ -368,7 +404,9 @@ public actor LanguageServerClient: LSPClient {
             position: lspPosition(from: position),
             newName: newName
         )
-        guard let edit = try await server.rename(params) else {
+        guard let edit = try await cancellableRequest(
+            "textDocument/rename", params, fallback: { try await server.rename(params) }
+        ) else {
             return nil
         }
         return EditorIntelligence.LSPWorkspaceEdit(changes: LSPWorkspaceEditMapping.changes(from: edit))
@@ -377,14 +415,16 @@ public actor LanguageServerClient: LSPClient {
     public func requestFormatting(for document: Document, in range: EditorIntelligence.TextRange?) async throws -> [EditorIntelligence.LSPTextEdit] {
         guard await allows(.formatting) else { return [] }
         await ensureSynced(document)
-        let options = FormattingOptions(tabSize: 4, insertSpaces: true)
+        let options = FormattingOptions(tabSize: formattingStyle.tabSize, insertSpaces: formattingStyle.insertSpaces)
         if let range {
             let params = DocumentRangeFormattingParams(
                 textDocument: textDocument(for: document),
                 range: lspRange(from: range),
                 options: options
             )
-            guard let edits = try await server.rangeFormatting(params) else {
+            guard let edits = try await cancellableRequest(
+                "textDocument/rangeFormatting", params, fallback: { try await server.rangeFormatting(params) }
+            ) else {
                 return []
             }
             return edits.map { EditorIntelligence.LSPTextEdit(range: eipRange(from: $0.range), newText: $0.newText) }
@@ -393,7 +433,9 @@ public actor LanguageServerClient: LSPClient {
             textDocument: textDocument(for: document),
             options: options
         )
-        guard let edits = try await server.formatting(params) else {
+        guard let edits = try await cancellableRequest(
+            "textDocument/formatting", params, fallback: { try await server.formatting(params) }
+        ) else {
             return []
         }
         return edits.map { EditorIntelligence.LSPTextEdit(range: eipRange(from: $0.range), newText: $0.newText) }
@@ -974,6 +1016,17 @@ public enum LSPWorkspaceEditMapping {
 }
 
 // MARK: - Conversions
+
+private func mergeDiagnostics(
+    pulled: [EditorIntelligence.LSPDiagnostic],
+    pushed: [EditorIntelligence.LSPDiagnostic]
+) -> [EditorIntelligence.LSPDiagnostic] {
+    func key(_ diagnostic: EditorIntelligence.LSPDiagnostic) -> String {
+        "\(diagnostic.range.start.line):\(diagnostic.range.start.character):\(diagnostic.message)"
+    }
+    let seen = Set(pulled.map(key))
+    return pulled + pushed.filter { seen.contains(key($0)) == false }
+}
 
 private func lspPosition(from position: TextPosition) -> LanguageServerProtocol.Position {
     LanguageServerProtocol.Position(line: position.line, character: position.column)

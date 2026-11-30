@@ -211,19 +211,10 @@ actor IDELocalHistoryStore {
     }
 
     private func appendToIndex(_ event: IDELocalHistoryEvent) {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        guard var line = try? encoder.encode(event) else { return }
-        line.append(UInt8(ascii: "\n"))
-        try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        if let handle = try? FileHandle(forWritingTo: indexURL) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: line)
-        } else {
-            try? line.write(to: indexURL, options: .atomic)
-            try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: indexURL.path)
-        }
+        // The event is already in `events`. Rewriting the whole index atomically keeps a crash from
+        // tearing the last line. `loadIndex` still skips a torn line left by an older build.
+        _ = event
+        rewriteIndex()
     }
 
     private func rewriteIndex() {

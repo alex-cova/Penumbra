@@ -1308,6 +1308,10 @@ final class TextInputView: EditorView {
     /// A plain click on a line number, held until `mouseUp` so a drag from the gutter still
     /// selects lines as before.
     var pendingGutterClick: (point: CGPoint, click: GutterLineClick)?
+    /// Mouse-down landed inside the selection. A drag starts a text drag; a click places the caret.
+    var pendingTextDragOrigin: CGPoint?
+    var dragSourceRange: NSRange?
+    var didRegisterTextDrag = false
     /// Active keystroke → action bindings. Set from ``TextView/keymap``.
     var keymap: Keymap = .default_ {
         didSet { keymapDispatcher.reset() }
@@ -2340,6 +2344,10 @@ private extension TextInputView {
             return
         }
         minimapKnownContentGeneration = generation
+        if lineChangeSet.structureRebuilt {
+            invalidateAllMinimapRows()
+            return
+        }
         for line in lineChangeSet.editedLines {
             minimapDirtyLineIDs.insert(line.id)
         }
@@ -2369,6 +2377,17 @@ private extension TextInputView {
 
     private func noteRowsNeedingSyntaxColor(_ lineChangeSet: LineChangeSet) {
         onStickyLinesInvalidated?()
+        if lineChangeSet.structureRebuilt {
+            rowsShiftedSinceSyntaxParse = true
+            let rows: ClosedRange<Int>? = lineManager.lineCount > 0 ? 0 ... lineManager.lineCount - 1 : nil
+            methodSeparatorController.noteLinesReplaced(
+                afterRow: 0,
+                removed: lineChangeSet.rebuiltFromLineCount,
+                inserted: lineChangeSet.rebuiltToLineCount,
+                changedRows: rows
+            )
+            return
+        }
         if !lineChangeSet.insertedLines.isEmpty || !lineChangeSet.removedLines.isEmpty {
             // Rows recorded before this edit are now off by the delta.
             rowsShiftedSinceSyntaxParse = true
@@ -3503,8 +3522,15 @@ extension TextInputView {
         // paint ranges that no longer fit the line. Drop those and reparse. Lines the batch did
         // not touch keep their text and colors on screen until the parse recolors them; dropping
         // them too drew every visible line in the default color and size until it landed.
+        if application.structureRebuilt {
+            lineControllerStorage.removeAllLineControllers()
+            contentSizeService.reset()
+            foldingModel.discardAfterLineIndexRebuild()
+        }
         let touchedLineIDs = application.touchedLineIDs
-        let droppedLineIDs = lineControllerStorage.removeLineControllersAfterBatchEdit(touching: touchedLineIDs)
+        let droppedLineIDs = application.structureRebuilt
+            ? []
+            : lineControllerStorage.removeLineControllersAfterBatchEdit(touching: touchedLineIDs)
         for lineID in touchedLineIDs.union(droppedLineIDs) {
             contentSizeService.removeLine(withID: lineID)
         }
@@ -3748,7 +3774,35 @@ extension TextInputView {
         string.utf8.contains { $0 == 0x0A || $0 == 0x0D }
     }
 
+    /// Drops every line controller and relayouts the viewport after ``LineManager/rebuild()``.
+    /// The old line ids are gone, so an incremental layout pass would keep drawing them.
+    private func applyRebuiltLineIndex() {
+        contentSizeService.reset()
+        lineControllerStorage.removeAllLineControllers()
+        foldingModel.discardAfterLineIndexRebuild()
+        gutterWidthService.invalidateLineNumberWidth()
+        layoutManager.relayoutVisibleFragmentsAfterLineStructureChange()
+        selectionOverlayController.updateLayout()
+        if foldingModel.isEnabled {
+            codeFoldingManager.invalidateTreeSitterProviderForEdit(
+                changedRows: nil,
+                lineCount: lineManager.lineCount,
+                previousLineCount: lineManager.lineCount,
+                spliceRow: 0
+            )
+            codeFoldingManager.scheduleUpdate(full: true, afterEdit: true)
+        }
+        layoutManager.setNeedsLayoutLineSelection()
+        layoutManager.setNeedsLayout()
+        setNeedsLayout()
+        scheduleDeferredLayoutIfNeeded()
+    }
+
     private func applyLineChangesToLayoutManager(_ lineChangeSet: LineChangeSet) {
+        if lineChangeSet.structureRebuilt {
+            applyRebuiltLineIndex()
+            return
+        }
         let didAddOrRemoveLines = !lineChangeSet.insertedLines.isEmpty || !lineChangeSet.removedLines.isEmpty
         PenumbraSignposts.event(
             didAddOrRemoveLines

@@ -316,9 +316,20 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         }
         // Encoding options left at their defaults write the file in the encoding it was opened in.
         var options = options
-        if options.hasDefaultEncoding {
+        let callerLeftEncoding = options.hasDefaultEncoding
+        if callerLeftEncoding {
             options.encoding = encoding.encoding
             options.byteOrderMark = encoding.byteOrderMark
+        }
+        if contentKind == .text {
+            let config = EditorConfig.settings(for: dest)
+            if callerLeftEncoding, let charset = config.charset {
+                options.encoding = charset.encoding
+                options.byteOrderMark = charset.byteOrderMark
+            }
+            options.trimTrailingWhitespace = config.trimTrailingWhitespace ?? false
+            options.insertFinalNewline = config.insertFinalNewline ?? false
+            options.lineEndingOverride = config.endOfLine
         }
         var result: DocumentWriteResult
         if let textView {

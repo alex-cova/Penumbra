@@ -1422,6 +1422,7 @@ public final class IDEWorkspace {
         panel.allowsMultipleSelection = false
         panel.begin { [weak self] result in
             guard result == .OK, let url = panel.url, let self else { return }
+            NSDocumentController.shared.noteNewRecentDocumentURL(url)
             Task { await self.openDocument(from: url) }
         }
     }

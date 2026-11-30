@@ -49,7 +49,7 @@ struct InvisibleCharacterLayout {
         }
         let endOfLineX = CGFloat(CTLineGetTypographicBounds(lineFragment.line, nil, nil, nil))
         func characterX(_ lineLocalIndex: Int) -> CGFloat {
-            CTLineGetOffsetForStringIndex(lineFragment.line, lineLocalIndex, nil)
+            lineFragment.offsetForStringIndex(lineLocalIndex)
         }
 
         var symbols: [Mark] = []

@@ -1,0 +1,4 @@
+defaultLightID   text=17.40  comment=5.33  lineNumber=3.26 <AA  keyword=6.77  string=7.85  number=10.77  type=4.59  function=6.10  property=7.71  constant=12.39  variableBuiltin=5.14  punctuation=11.34  markupQuote=5.43  invisibleCharacters=1.68 <3
+hextech-dark     text=13.36  comment=5.00  lineNumber=5.11  keyword=6.05  string=7.87  number=10.28  type=8.18  function=11.80  property=11.18  constant=8.52  variableBuiltin=5.65  punctuation=11.25  markupQuote=5.66  invisibleCharacters=1.83 <3
+defaultDarkID    text=13.45  comment=5.58  lineNumber=3.73 <AA  keyword=10.10  string=7.99  number=11.04  type=9.45  function=11.04  property=7.56  constant=7.56  variableBuiltin=10.10  punctuation=13.45  invisibleCharacters=2.37 <3
+id               (not literal hex; skipped)

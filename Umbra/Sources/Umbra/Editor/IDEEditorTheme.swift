@@ -19,7 +19,10 @@ final class IDEEditorTheme: @unchecked Sendable {
     }
 
     func rebuild(themeID: String, fontSize: Double, fontName: String, ligatures: Bool = false, scaleMarkdownHeadings: Bool = true) {
-        let palette = ThemeCatalog.palette(id: themeID, fallbackDark: true)
+        var palette = ThemeCatalog.palette(id: themeID, fallbackDark: true)
+        if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            palette = palette.withIncreasedContrast()
+        }
         theme = PaletteTheme(
             size: CGFloat(fontSize),
             palette: palette,

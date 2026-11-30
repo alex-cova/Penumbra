@@ -72,7 +72,7 @@ final class LineFragmentRenderer: @unchecked Sendable {
                 let size = (hint.label as NSString).size(withAttributes: attributes)
                 (hint.label as NSString).draw(
                     in: CGRect(
-                        x: hint.leadingX(in: lineFragment.line),
+                        x: hint.leadingX(in: lineFragment.line, typesetterOrigin: lineFragment.typesetterOrigin),
                         y: (height - size.height) / 2,
                         width: hint.width,
                         height: size.height
@@ -89,7 +89,7 @@ final class LineFragmentRenderer: @unchecked Sendable {
             let textWidth = appearance.textWidth(of: hint.label)
             let size = (hint.label as NSString).size(withAttributes: attributes)
             let pillRect = CGRect(
-                x: hint.leadingX(in: lineFragment.line) + hint.leadingPadding,
+                x: hint.leadingX(in: lineFragment.line, typesetterOrigin: lineFragment.typesetterOrigin) + hint.leadingPadding,
                 y: (height - size.height) / 2 - 1,
                 width: textWidth + InlayHintAppearance.horizontalPadding * 2,
                 height: size.height + 2
@@ -142,8 +142,8 @@ private extension LineFragmentRenderer {
 
     private func drawGlyphs(to context: CGContext, clippedTo lineLocalRange: NSRange, alpha: CGFloat) {
         context.saveGState()
-        let startX = CTLineGetOffsetForStringIndex(lineFragment.line, lineLocalRange.lowerBound, nil)
-        let endX = CTLineGetOffsetForStringIndex(lineFragment.line, lineLocalRange.upperBound, nil)
+        let startX = lineFragment.offsetForStringIndex(lineLocalRange.lowerBound)
+        let endX = lineFragment.offsetForStringIndex(lineLocalRange.upperBound)
         let clipRect = CGRect(x: startX, y: 0, width: max(endX - startX, 0), height: lineFragment.scaledSize.height)
         context.clip(to: clipRect)
         context.setAlpha(alpha)
@@ -207,12 +207,12 @@ private extension LineFragmentRenderer {
     }
 
     private func drawStandardHighlight(_ highlightedRange: HighlightedRangeFragment, in context: CGContext, canvasSize: CGSize) {
-        let startX = CTLineGetOffsetForStringIndex(lineFragment.line, highlightedRange.range.lowerBound, nil)
+        let startX = lineFragment.offsetForStringIndex(highlightedRange.range.lowerBound)
         let endX: CGFloat
         if shouldHighlightLineEnding(for: highlightedRange) {
             endX = canvasSize.width
         } else {
-            endX = CTLineGetOffsetForStringIndex(lineFragment.line, highlightedRange.range.upperBound, nil)
+            endX = lineFragment.offsetForStringIndex(highlightedRange.range.upperBound)
         }
         let rect = CGRect(x: startX, y: 0, width: endX - startX, height: lineFragment.scaledSize.height)
         let roundedCorners = highlightedRange.roundedCorners
@@ -237,8 +237,8 @@ private extension LineFragmentRenderer {
     }
 
     private func drawLineHighlight(_ highlightedRange: HighlightedRangeFragment, in context: CGContext, wavy: Bool) {
-        let startX = CTLineGetOffsetForStringIndex(lineFragment.line, highlightedRange.range.lowerBound, nil)
-        let endX = CTLineGetOffsetForStringIndex(lineFragment.line, highlightedRange.range.upperBound, nil)
+        let startX = lineFragment.offsetForStringIndex(highlightedRange.range.lowerBound)
+        let endX = lineFragment.offsetForStringIndex(highlightedRange.range.upperBound)
         let y = lineFragment.scaledSize.height - 2
         context.setStrokeColor(highlightedRange.color.cgColor)
         context.setLineWidth(1.2)
@@ -264,8 +264,8 @@ private extension LineFragmentRenderer {
     }
 
     private func drawOutlineHighlight(_ highlightedRange: HighlightedRangeFragment, in context: CGContext, fill: Bool) {
-        let startX = CTLineGetOffsetForStringIndex(lineFragment.line, highlightedRange.range.lowerBound, nil)
-        let endX = CTLineGetOffsetForStringIndex(lineFragment.line, highlightedRange.range.upperBound, nil)
+        let startX = lineFragment.offsetForStringIndex(highlightedRange.range.lowerBound)
+        let endX = lineFragment.offsetForStringIndex(highlightedRange.range.upperBound)
         let inset: CGFloat = 1
         let rect = CGRect(x: startX - inset,
                           y: inset,
@@ -289,8 +289,8 @@ private extension LineFragmentRenderer {
     private func drawMarkedRange(to context: CGContext) {
         if let markedRange = markedRange {
             context.saveGState()
-            let startX = CTLineGetOffsetForStringIndex(lineFragment.line, markedRange.lowerBound, nil)
-            let endX = CTLineGetOffsetForStringIndex(lineFragment.line, markedRange.upperBound, nil)
+            let startX = lineFragment.offsetForStringIndex(markedRange.lowerBound)
+            let endX = lineFragment.offsetForStringIndex(markedRange.upperBound)
             let rect = CGRect(x: startX, y: 0, width: endX - startX, height: lineFragment.scaledSize.height)
             context.setFillColor(markedTextBackgroundColor.cgColor)
             if markedTextBackgroundCornerRadius > 0 {

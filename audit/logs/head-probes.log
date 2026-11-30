@@ -1,0 +1,236 @@
+HEAD ebb570e695db0ec0965f06ebb525895616a68422
+DATE Mon 30 Nov 2026 12:54:30 CST
+=== debug correctness ===
+Test Suite 'Selected tests' started at 2026-11-30 12:54:51.178.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:54:51.179.
+Test Suite 'CrashProbes' started at 2026-11-30 12:54:51.179.
+Test Case '-[AuditProbes.CrashProbes testFindPanelReplaceWithHugeGroupNumber]' started.
+Test Case '-[AuditProbes.CrashProbes testFindPanelReplaceWithHugeGroupNumber]' passed (0.001 seconds).
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithHugeGroupNumber]' started.
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithHugeGroupNumber]' passed (0.001 seconds).
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithOrdinaryGroupNumber]' started.
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithOrdinaryGroupNumber]' passed (0.000 seconds).
+Test Suite 'CrashProbes' passed at 2026-11-30 12:54:51.182.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'EditingProbes' started at 2026-11-30 12:54:51.182.
+Test Case '-[AuditProbes.EditingProbes testArrowKeysNeverStopInsideAGraphemeCluster]' started.
+Test Case '-[AuditProbes.EditingProbes testArrowKeysNeverStopInsideAGraphemeCluster]' passed (0.195 seconds).
+Test Case '-[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:270: error: -[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange] : XCTAssertEqual failed: ("nil") is not equal to ("Optional("llo")") - an over-long proposed range should be clamped, not refused
+Test Case '-[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange]' failed (0.570 seconds).
+Test Case '-[AuditProbes.EditingProbes testBackspaceRemovesWholeClusters]' started.
+Test Case '-[AuditProbes.EditingProbes testBackspaceRemovesWholeClusters]' passed (0.054 seconds).
+Test Case '-[AuditProbes.EditingProbes testCaretMoveEndsTheTypingUndoGroup]' started.
+Test Case '-[AuditProbes.EditingProbes testCaretMoveEndsTheTypingUndoGroup]' passed (0.053 seconds).
+Test Case '-[AuditProbes.EditingProbes testCharacterIndexForScreenPoint]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:261: error: -[AuditProbes.EditingProbes testCharacterIndexForScreenPoint] : XCTAssertEqual failed: ("11") is not equal to ("6") - characterIndex(for:) gets screen coordinates; treating them as window coordinates returns the wrong index
+Test Case '-[AuditProbes.EditingProbes testCharacterIndexForScreenPoint]' failed (0.054 seconds).
+Test Case '-[AuditProbes.EditingProbes testCompositionAtSeveralCarets]' started.
+Test Case '-[AuditProbes.EditingProbes testCompositionAtSeveralCarets]' passed (0.052 seconds).
+Test Case '-[AuditProbes.EditingProbes testDeadKeyComposition]' started.
+Test Case '-[AuditProbes.EditingProbes testDeadKeyComposition]' passed (0.057 seconds).
+Test Case '-[AuditProbes.EditingProbes testEmacsBindings]' started.
+Test Case '-[AuditProbes.EditingProbes testEmacsBindings]' passed (0.515 seconds).
+Test Case '-[AuditProbes.EditingProbes testJapaneseCompositionCommitsAndUndoesAsOneStep]' started.
+Test Case '-[AuditProbes.EditingProbes testJapaneseCompositionCommitsAndUndoesAsOneStep]' passed (0.057 seconds).
+Test Case '-[AuditProbes.EditingProbes testKoreanComposition]' started.
+Test Case '-[AuditProbes.EditingProbes testKoreanComposition]' passed (0.058 seconds).
+Test Case '-[AuditProbes.EditingProbes testMouseHitTestingLandsOnClusterBoundaries]' started.
+Test Case '-[AuditProbes.EditingProbes testMouseHitTestingLandsOnClusterBoundaries]' passed (0.055 seconds).
+Test Case '-[AuditProbes.EditingProbes testPressAndHoldAccentReplacesThePreviousCharacter]' started.
+Test Case '-[AuditProbes.EditingProbes testPressAndHoldAccentReplacesThePreviousCharacter]' passed (0.053 seconds).
+Test Case '-[AuditProbes.EditingProbes testRightToLeftAndCJKMovement]' started.
+Test Case '-[AuditProbes.EditingProbes testRightToLeftAndCJKMovement]' passed (0.063 seconds).
+Test Case '-[AuditProbes.EditingProbes testTypingAfterVerticalMoveKeepsTextValid]' started.
+Test Case '-[AuditProbes.EditingProbes testTypingAfterVerticalMoveKeepsTextValid]' passed (0.052 seconds).
+Test Case '-[AuditProbes.EditingProbes testTypingAtAnInteriorCaretCorruptsTheCluster]' started.
+Test Case '-[AuditProbes.EditingProbes testTypingAtAnInteriorCaretCorruptsTheCluster]' passed (0.058 seconds).
+Test Case '-[AuditProbes.EditingProbes testUndoDepth]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoDepth]' passed (0.143 seconds).
+Test Case '-[AuditProbes.EditingProbes testUndoRestoresEveryCaret]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoRestoresEveryCaret]' passed (0.057 seconds).
+Test Case '-[AuditProbes.EditingProbes testUnicodeLineSeparatorsAgreeWithLSPLineNumbers]' started.
+Test Case '-[AuditProbes.EditingProbes testUnicodeLineSeparatorsAgreeWithLSPLineNumbers]' passed (0.053 seconds).
+Test Case '-[AuditProbes.EditingProbes testVerticalMovementLandsOnAClusterBoundary]' started.
+Test Case '-[AuditProbes.EditingProbes testVerticalMovementLandsOnAClusterBoundary]' passed (0.064 seconds).
+Test Suite 'EditingProbes' failed at 2026-11-30 12:54:53.446.
+	 Executed 19 tests, with 2 failures (0 unexpected) in 2.262 (2.264) seconds
+Test Suite 'FileIOProbes' started at 2026-11-30 12:54:53.446.
+Test Case '-[AuditProbes.FileIOProbes testBinaryFileOpen]' started.
+Test Case '-[AuditProbes.FileIOProbes testBinaryFileOpen]' passed (0.006 seconds).
+Test Case '-[AuditProbes.FileIOProbes testCRFileKeepsCRWhenEnterIsTyped]' started.
+Test Case '-[AuditProbes.FileIOProbes testCRFileKeepsCRWhenEnterIsTyped]' passed (0.053 seconds).
+Test Case '-[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped]' started.
+Test Case '-[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped]' passed (0.055 seconds).
+Test Case '-[AuditProbes.FileIOProbes testPasteIntoCRLFFile]' started.
+Test Case '-[AuditProbes.FileIOProbes testPasteIntoCRLFFile]' passed (0.060 seconds).
+Test Case '-[AuditProbes.FileIOProbes testRoundTripUnchangedAndEdited]' started.
+Test Case '-[AuditProbes.FileIOProbes testRoundTripUnchangedAndEdited]' passed (0.549 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:174: error: -[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory] : failed - a writable file in a read-only folder cannot be saved (no in-place fallback): permissionDenied
+Test Case '-[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory]' failed (0.054 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveOnFullDisk]' started.
+Test Case '-[AuditProbes.FileIOProbes testSaveOnFullDisk]' skipped (0.001 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveOverReadOnlyFile]' started.
+Test Case '-[AuditProbes.FileIOProbes testSaveOverReadOnlyFile]' passed (0.054 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink]' started.
+Test Case '-[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink]' passed (0.057 seconds).
+Test Suite 'FileIOProbes' failed at 2026-11-30 12:54:54.336.
+	 Executed 9 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.889 (0.890) seconds
+Test Suite 'AuditProbes.xctest' failed at 2026-11-30 12:54:54.336.
+	 Executed 31 tests, with 1 test skipped and 3 failures (0 unexpected) in 3.154 (3.157) seconds
+Test Suite 'Selected tests' failed at 2026-11-30 12:54:54.336.
+	 Executed 31 tests, with 1 test skipped and 3 failures (0 unexpected) in 3.154 (3.158) seconds
+PROBE crash.findPanelReplace.huge: about to call replacementText with '$99999999999999999999x'
+PROBE crash.findPanelReplace.huge: survived, result='$99999999999999999999x'
+PROBE crash.regexReplace.huge: about to replace with '$99999999999999999999x'
+PROBE crash.regexReplace.huge: replaceAll (NSRegularExpression template) survived, result='a9999999999999999999xc'
+PROBE crash.regexReplace.ordinary: result='a[b]xc'
+PROBE unicode.arrows: forward=[1, 9, 10, 14, 15, 16, 18, 19, 20, 24, 25, 29, 30, 31, 32, 33, 34, 40, 41] backward=[40, 34, 33, 32, 31, 30, 29, 25, 24, 20, 19, 18, 16, 15, 14, 10, 9, 1, 0] inside-cluster stops=[]
+PROBE ime.attributedSubstring: result=nil actual={0, 0}
+PROBE unicode.backspace: lengths after each ⌫=[40, 34, 33, 32, 31, 30, 29, 25, 24, 20, 19, 18, 16, 15, 14, 10, 9, 1, 0] non-boundary=[] loneSurrogate=false
+PROBE undo.caretMove: typed='helXlo' after one ⌘Z='hello' (VS Code/Sublime/Xcode: 'hello')
+PROBE ime.characterIndex: firstRect(6)=(350.572265625, 942.0734375, 2.0, 16.296875) characterIndex(screen point)=11 (expected 6); far outside=0 (expected NSNotFound)
+PROBE ime.multicaret: text="aか\nbか" carets=[{2, 0}, {5, 0}]
+PROBE ime.deadKey: text='café'
+PROBE emacs.⌃A: text="hello world\nsecond line" caret=0
+PROBE emacs.⌃B: text="hello world\nsecond line" caret=4
+PROBE emacs.⌃D: text="ello world\nsecond line" caret=0
+PROBE emacs.⌃E: text="hello world\nsecond line" caret=11
+PROBE emacs.⌃F: text="hello world\nsecond line" caret=6
+PROBE emacs.⌃H: text="ello world\nsecond line" caret=0
+PROBE emacs.⌃K: text="hello\nsecond line" caret=5
+PROBE emacs.⌃N: text="hello world\nsecond line" caret=14
+PROBE emacs.⌃P: text="hello world\nsecond line" caret=2
+PROBE emacs.⌃T: text="ba" caret=2
+PROBE emacs.failures: []
+PROBE ime.japanese: marked={0, 2} committed='漢' hasMarkedAfter=false undo steps=[""]
+PROBE ime.korean: text='한글' caret={2, 0}
+PROBE unicode.mouseHit: sampled 141 x positions; inside-cluster hits=[]
+PROBE ime.pressAndHold: text='café' caret={4, 0}
+PROBE unicode.rtl: right-arrow stops=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] logicalOrder=true (Xcode/NSTextView move visually through RTL runs)
+PROBE unicode.verticalThenType: ↑ landed at 0; text after typing x = U+0078 U+1F468 U+200D U+1F469 U+200D U+1F467 U+1F468 U+200D U+1F469 U+200D U+1F467 U+000A U+0061 U+0062; lone surrogate=false; saved bytes=78f09f91a8e2808df09f91a9e2808df09f91a7f09f91a8e2808df09f91a9e2808df09f91a70a6162
+PROBE unicode.interiorCaret: assigned offset 1, caret stayed at 0; after typing x = U+0078 U+1F468 U+200D U+1F469 U+200D U+1F467; loneSurrogate=false
+PROBE undo.depth: 300 separate edits, undo steps available=300, text left='…' (0 chars)
+PROBE undo.multicaret: after typing carets=[{4, 0}, {9, 0}, {16, 0}] after undo text="one\ntwo\nthree" carets=[{3, 0}, {7, 0}, {13, 0}]
+PROBE lsp.lineSeparators: editor line=Optional(4) column=Optional(4); lspTextLocation line=Optional(1) column=Optional(4); LSP line=1 (0-based)
+PROBE unicode.vertical: inside-cluster stops=[] of 54
+PROBE binary.open: refused: invalidEncoding
+PROBE cr.detected: state.detectedLineEndings=Optional(Penumbra.LineEnding.cr) textView.lineEndings=cr
+PROBE cr.enter: LF bytes after Enter + save = 0
+PROBE crlf.detected: state.detectedLineEndings=Optional(Penumbra.LineEnding.crlf) textView.lineEndings=crlf
+PROBE crlf.enter: bare LF bytes after Enter + save = 0; saved=6c696e65206f6e6520636166c3a90d0a0d0a6c696e652074776f20c3bc6265720d0a6c696e652074
+PROBE crlf.paste: bare LF bytes after inserting LF text + save = 0
+PROBE roundtrip.encodings/lf.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/crlf.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/cr.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf8_bom.txt: detected=TextFileEncoding(id: "utf8bom", displayName: "UTF-8 with BOM", shortName: "UTF-8 BOM", encoding: Unicode (UTF-8), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf16le_bom.txt: detected=TextFileEncoding(id: "utf16le", displayName: "UTF-16 LE", shortName: "UTF-16 LE", encoding: Unicode (UTF-16LE), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf16be_bom.txt: detected=TextFileEncoding(id: "utf16be", displayName: "UTF-16 BE", shortName: "UTF-16 BE", encoding: Unicode (UTF-16BE), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/latin1.txt: detected=TextFileEncoding(id: "cp1252", displayName: "Western (Windows 1252)", shortName: "Windows-1252", encoding: Western (Windows Latin 1), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/no_trailing_newline.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE readonly.dir.save: save failed: permissionDenied — 'You don't have permission to write the file there.'; original intact=true
+PROBE readonly.file.save: save refused: readOnlyFile — The file is read-only.
+PROBE symlink.save: link still a symlink=true; target updated=true
+Note: Some test targets reported failures:
+DEBUG_EXIT=1
+=== release undo ===
+Test Suite 'Selected tests' started at 2026-11-30 12:57:19.403.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:57:19.403.
+Test Suite 'EditingProbes' started at 2026-11-30 12:57:19.403.
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' passed (13.813 seconds).
+Test Suite 'EditingProbes' passed at 2026-11-30 12:57:33.217.
+	 Executed 1 test, with 0 failures (0 unexpected) in 13.813 (13.813) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 12:57:33.217.
+	 Executed 1 test, with 0 failures (0 unexpected) in 13.813 (13.813) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:57:33.217.
+	 Executed 1 test, with 0 failures (0 unexpected) in 13.813 (13.814) seconds
+PROBE undo.large: replace-all 1900.8ms, undo 11624.6ms, restored identical=true
+UNDO_EXIT=0
+=== release one_line_1mb.json ===
+Test Suite 'Selected tests' started at 2026-11-30 12:57:39.412.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:57:39.413.
+Test Suite 'PerformanceProbes' started at 2026-11-30 12:57:39.413.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (18.349 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 12:57:57.763.
+	 Executed 1 test, with 0 failures (0 unexpected) in 18.349 (18.350) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 12:57:57.763.
+	 Executed 1 test, with 0 failures (0 unexpected) in 18.349 (18.350) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:57:57.763.
+	 Executed 1 test, with 0 failures (0 unexpected) in 18.349 (18.351) seconds
+PROBE perf.one_line_1mb.json.scroll.horizontalJump: n=40 p50=26.27ms p95=26.77ms max=34.84ms mean=26.49ms
+PROBE perf.one_line_1mb.json.config: wrap=false contentSize=(9988.0, 17584.0)
+PROBE perf.one_line_1mb.json.open: size=1.0MB load=10.9ms firstFrame=217.0ms fullParse=12.1ms treeReady=true
+PROBE perf.one_line_1mb.json.memory: before=6.3MB afterOpen=102.3MB afterParse=102.3MB afterTyping=167.0MB delta=95.9MB
+PROBE perf.one_line_1mb.json.typing.sync: n=120 p50=42.44ms p95=42.93ms max=43.37ms mean=42.41ms
+PROBE perf.one_line_1mb.json.typing.withRunLoopTurn: n=120 p50=42.50ms p95=43.00ms max=43.42ms mean=42.47ms
+PROBE perf.one_line_1mb.json.enter: n=30 p50=12.10ms p95=12.89ms max=39.75ms mean=13.04ms
+PROBE perf.one_line_1mb.json.scroll.smooth: n=240 p50=9.14ms p95=16.88ms max=325.58ms mean=11.36ms
+PROBE perf.one_line_1mb.json.scroll.jump: n=40 p50=12.29ms p95=47.92ms max=1069.87ms mean=48.44ms
+PERF_EXIT one_line_1mb.json=0
+=== release large_10mb.java ===
+Test Suite 'Selected tests' started at 2026-11-30 12:58:03.719.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:58:03.720.
+Test Suite 'PerformanceProbes' started at 2026-11-30 12:58:03.720.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (10.244 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 12:58:13.964.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.244 (10.245) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 12:58:13.964.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.244 (10.245) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:58:13.964.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.244 (10.246) seconds
+PROBE perf.large_10mb.java.config: wrap=false contentSize=(900.0, 7109110.0)
+PROBE perf.large_10mb.java.open: size=10.0MB load=56.9ms firstFrame=238.9ms fullParse=0.0ms treeReady=true
+PROBE perf.large_10mb.java.memory: before=7.2MB afterOpen=65.2MB afterParse=65.0MB afterTyping=101.8MB delta=57.9MB
+PROBE perf.large_10mb.java.typing.sync: n=120 p50=5.02ms p95=6.02ms max=9.76ms mean=5.11ms
+PROBE perf.large_10mb.java.typing.withRunLoopTurn: n=120 p50=5.23ms p95=6.39ms max=11.28ms mean=5.39ms
+PROBE perf.large_10mb.java.enter: n=30 p50=7.58ms p95=9.85ms max=11.02ms mean=7.72ms
+PROBE perf.large_10mb.java.scroll.smooth: n=240 p50=8.24ms p95=9.78ms max=10.45ms mean=8.26ms
+PROBE perf.large_10mb.java.scroll.jump: n=40 p50=16.06ms p95=17.20ms max=17.62ms mean=15.49ms
+PERF_EXIT large_10mb.java=0
+=== release lines_100k.java ===
+Test Suite 'Selected tests' started at 2026-11-30 12:58:19.966.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:58:19.967.
+Test Suite 'PerformanceProbes' started at 2026-11-30 12:58:19.967.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (10.262 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 12:58:30.229.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.262 (10.262) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 12:58:30.229.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.262 (10.262) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:58:30.229.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.262 (10.263) seconds
+PROBE perf.lines_100k.java.config: wrap=false contentSize=(900.0, 1955745.0)
+PROBE perf.lines_100k.java.open: size=2.7MB load=20.0ms firstFrame=203.3ms fullParse=0.0ms treeReady=true
+PROBE perf.lines_100k.java.memory: before=7.2MB afterOpen=58.9MB afterParse=58.8MB afterTyping=98.5MB delta=51.6MB
+PROBE perf.lines_100k.java.typing.sync: n=120 p50=5.46ms p95=7.23ms max=8.98ms mean=5.63ms
+PROBE perf.lines_100k.java.typing.withRunLoopTurn: n=120 p50=5.79ms p95=7.87ms max=9.31ms mean=5.94ms
+PROBE perf.lines_100k.java.enter: n=30 p50=7.16ms p95=8.35ms max=8.97ms mean=7.28ms
+PROBE perf.lines_100k.java.scroll.smooth: n=240 p50=8.23ms p95=9.82ms max=10.47ms mean=8.28ms
+PROBE perf.lines_100k.java.scroll.jump: n=40 p50=15.66ms p95=17.20ms max=17.61ms mean=15.40ms
+PERF_EXIT lines_100k.java=0
+=== release emoji_combining.txt ===
+Test Suite 'Selected tests' started at 2026-11-30 12:58:36.119.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:58:36.120.
+Test Suite 'PerformanceProbes' started at 2026-11-30 12:58:36.120.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (10.766 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 12:58:46.887.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.766 (10.767) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 12:58:46.887.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.766 (10.767) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:58:46.887.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.766 (10.767) seconds
+PROBE perf.emoji_combining.txt.scroll.horizontalJump: n=40 p50=8.25ms p95=8.76ms max=9.32ms mean=8.06ms
+PROBE perf.emoji_combining.txt.config: wrap=false contentSize=(1379.0, 172043.0)
+PROBE perf.emoji_combining.txt.open: size=2.0MB load=16.0ms firstFrame=227.9ms fullParse=0.0ms treeReady=true
+PROBE perf.emoji_combining.txt.memory: before=6.0MB afterOpen=63.8MB afterParse=63.7MB afterTyping=103.3MB delta=57.7MB
+PROBE perf.emoji_combining.txt.typing.sync: n=120 p50=5.34ms p95=6.07ms max=6.32ms mean=5.32ms
+PROBE perf.emoji_combining.txt.typing.withRunLoopTurn: n=120 p50=5.46ms p95=6.23ms max=6.55ms mean=5.46ms
+PROBE perf.emoji_combining.txt.enter: n=30 p50=5.25ms p95=7.41ms max=9.21ms mean=5.43ms
+PROBE perf.emoji_combining.txt.scroll.smooth: n=240 p50=8.27ms p95=9.37ms max=10.09ms mean=8.27ms
+PROBE perf.emoji_combining.txt.scroll.jump: n=40 p50=17.49ms p95=19.30ms max=29.49ms mean=17.89ms
+PERF_EXIT emoji_combining.txt=0

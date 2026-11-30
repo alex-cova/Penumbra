@@ -64,6 +64,19 @@ final class FoldingModel {
         }
     }
 
+    /// Drops fold regions after the line index was rebuilt. The old line ids no longer exist, and
+    /// the rebuilt lines already carry their estimated heights, so there is nothing to reveal.
+    func discardAfterLineIndexRebuild() {
+        regions = []
+        hiddenLineIDs = []
+        collapsedRegionByHiddenLineID = [:]
+        collapsedRegionByHeaderLineID = [:]
+        lastScannedLineCount = 0
+        needsReconcile = isEnabled
+        contentSizeService.invalidateContentSize()
+        didChangeFolds.send()
+    }
+
     func applyLineDelta(at row: Int, delta: Int) {
         guard isEnabled, delta != 0 else {
             return

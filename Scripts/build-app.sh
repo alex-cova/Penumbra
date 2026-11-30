@@ -136,9 +136,13 @@ fi
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 if [[ -n "$SIGN_IDENTITY" ]]; then
   echo "==> Signing with identity: $SIGN_IDENTITY"
-  # The helper is signed on its own first (no entitlements: it reads one file and talks on stdio).
+  # Inside out: nested frameworks, XPC services and resource bundles, then the helper, then the
+  # app. `--deep` resigns children with the parent's signature and drops their entitlements.
+  while IFS= read -r -d '' item; do
+    codesign --force --options runtime --sign "$SIGN_IDENTITY" "$item"
+  done < <(find "$APP_DIR/Contents" -depth \( -name '*.framework' -o -name '*.xpc' -o -name '*.app' -o -name '*.bundle' -o -name '*.dylib' \) -print0)
   codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP_DIR/Contents/MacOS/$HELPER_NAME"
-  codesign --force --deep --options runtime \
+  codesign --force --options runtime \
     --entitlements "$ENTITLEMENTS" \
     --sign "$SIGN_IDENTITY" \
     "$APP_DIR"

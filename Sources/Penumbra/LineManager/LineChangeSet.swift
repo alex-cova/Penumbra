@@ -6,6 +6,11 @@ final class LineChangeSet {
     private(set) var editedLines: Set<DocumentLineNode> = []
     private(set) var textEditedLines: Set<DocumentLineNode> = []
     private(set) var syntaxChangedLines: Set<DocumentLineNode> = []
+    /// The line index was rebuilt instead of updated node by node. The node sets are empty: every
+    /// previous line id is gone, and walking them would miss the document.
+    private(set) var structureRebuilt = false
+    private(set) var rebuiltFromLineCount = 0
+    private(set) var rebuiltToLineCount = 0
 
     func markLineInserted(_ line: DocumentLineNode) {
         removedLines.remove(line)
@@ -32,7 +37,31 @@ final class LineChangeSet {
         }
     }
 
+    func markStructureRebuilt(fromLineCount: Int, toLineCount: Int) {
+        structureRebuilt = true
+        rebuiltFromLineCount = fromLineCount
+        rebuiltToLineCount = toLineCount
+        insertedLines = []
+        removedLines = []
+        editedLines = []
+        textEditedLines = []
+        syntaxChangedLines = []
+    }
+
     func union(with otherChangeSet: LineChangeSet) {
+        if structureRebuilt || otherChangeSet.structureRebuilt {
+            structureRebuilt = true
+            if otherChangeSet.structureRebuilt {
+                rebuiltFromLineCount = otherChangeSet.rebuiltFromLineCount
+                rebuiltToLineCount = otherChangeSet.rebuiltToLineCount
+            }
+            insertedLines = []
+            removedLines = []
+            editedLines = []
+            textEditedLines = []
+            syntaxChangedLines = []
+            return
+        }
         insertedLines.formUnion(otherChangeSet.insertedLines)
         removedLines.formUnion(otherChangeSet.removedLines)
         editedLines.formUnion(otherChangeSet.editedLines)
@@ -45,6 +74,9 @@ final class LineChangeSet {
     func affectedRowRange(lineCount: Int) -> ClosedRange<Int>? {
         guard lineCount > 0 else {
             return nil
+        }
+        if structureRebuilt {
+            return 0 ... lineCount - 1
         }
         var minimum = Int.max
         var maximum = Int.min
@@ -72,6 +104,9 @@ final class LineChangeSet {
 
     /// First inserted or edited row, used to shift fold ranges after a line insertion/deletion.
     var spliceRow: Int? {
+        if structureRebuilt {
+            return 0
+        }
         let rows = insertedLines.map(\.row) + editedLines.map(\.row)
         return rows.min()
     }

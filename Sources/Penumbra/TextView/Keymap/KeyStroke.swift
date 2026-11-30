@@ -14,6 +14,20 @@ public struct KeyStroke: Hashable, Sendable {
         self.chords = [chord]
     }
 
+    /// `"cmd+k cmd+d"` is a two-chord stroke. A single chord is `"cmd+shift+p"`.
+    public init?(binding: String) {
+        let chords = binding.split(separator: " ").map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard chords.count == 1 || chords.count == 2 else { return nil }
+        guard let first = KeyChord(binding: chords[0]) else { return nil }
+        if chords.count == 1 {
+            self.init(first)
+        } else if let second = KeyChord(binding: chords[1]) {
+            self.init(first, second)
+        } else {
+            return nil
+        }
+    }
+
     public init(_ first: KeyChord, _ second: KeyChord) {
         self.chords = [first, second]
     }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Line ending character to use when inserting a line break in the text view.
-public enum LineEnding: String, CaseIterable {
+public enum LineEnding: String, CaseIterable, Sendable {
     /// Unix (LF) line endings.
     ///
     /// Uses the `\n` character.

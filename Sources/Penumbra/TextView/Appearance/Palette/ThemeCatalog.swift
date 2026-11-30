@@ -35,7 +35,7 @@ public enum ThemeCatalog {
     fileprivate static let hextechLight = ThemePalette(
         id: defaultLightID, name: "Hextech", isDark: false,
         background: 0xFFFFFF, text: 0x1A1A1A,
-        gutterBackground: 0xFFFFFF, gutterHairline: 0xE0E0E0, lineNumber: 0x8E8E93,
+        gutterBackground: 0xFFFFFF, gutterHairline: 0xE0E0E0, lineNumber: 0x6E6E6E,
         selectedLineBackground: 0xF2F2F7, selectedLinesLineNumber: 0x3A3A3C,
         selectedLinesGutterBackground: 0xFFFFFF, invisibleCharacters: 0xC7C7CC,
         pageGuideHairline: 0xD1D1D6, pageGuideBackground: 0xFAFAFA,
@@ -70,7 +70,7 @@ public enum ThemeCatalog {
     fileprivate static let armadaDark = ThemePalette(
         id: defaultDarkID, name: "Armada Dark", isDark: true,
         background: 0x18191B, text: 0xE0E1E4,
-        gutterBackground: 0x18191B, gutterHairline: 0x353535, lineNumber: 0x6E747B,
+        gutterBackground: 0x18191B, gutterHairline: 0x353535, lineNumber: 0x888888,
         selectedLineBackground: 0x152538, selectedLinesLineNumber: 0xE0E1E4,
         selectedLinesGutterBackground: 0x18191B, invisibleCharacters: 0x555558,
         pageGuideHairline: 0x353535, pageGuideBackground: 0x1C1D1F,

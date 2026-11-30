@@ -9,6 +9,10 @@ extension TextInputView {
             return
         }
         let point = convert(event.locationInWindow, from: nil)
+        if !didRegisterTextDrag {
+            registerForDraggedTypes([.string])
+            didRegisterTextDrag = true
+        }
         // `becomeFirstResponder()` alone does not install first-responder status in
         // AppKit — only `NSWindow.makeFirstResponder(_:)` does. Call it unconditionally
         // (for both editable and read-only) rather than only when already first responder.
@@ -65,6 +69,14 @@ extension TextInputView {
         } else if event.clickCount == 2 {
             selectWord(at: point)
             selectionAnchor = selection?.location
+        } else if event.clickCount == 1,
+                  event.modifierFlags.intersection([.shift, .option, .command, .control]).isEmpty,
+                  let selection, selection.length > 0,
+                  let index = characterIndex(at: point),
+                  NSLocationInRange(index, selection) {
+            pendingTextDragOrigin = point
+            isMouseSelecting = false
+            return
         } else if let index = characterIndex(at: point) {
             selectionAnchor = index
             selection = NSRange(location: index, length: 0)
@@ -72,11 +84,22 @@ extension TextInputView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let origin = pendingTextDragOrigin {
+            let distance = hypot(point.x - origin.x, point.y - origin.y)
+            guard distance >= 4, let range = selection, range.length > 0,
+                  let text = stringView.substring(in: range) else {
+                return
+            }
+            pendingTextDragOrigin = nil
+            isMouseSelecting = false
+            beginTextDrag(of: text, range: range, with: event, at: point)
+            return
+        }
         guard isMouseSelecting, delegate?.textInputViewIsSelectable(self) ?? true else {
             super.mouseDragged(with: event)
             return
         }
-        let point = convert(event.locationInWindow, from: nil)
         if let pending = pendingGutterClick {
             pendingGutterClick = nil
             if let index = characterIndex(at: pending.point) {
@@ -103,6 +126,14 @@ extension TextInputView {
 
     override func mouseUp(with event: NSEvent) {
         isMouseSelecting = false
+        if pendingTextDragOrigin != nil {
+            let point = convert(event.locationInWindow, from: nil)
+            pendingTextDragOrigin = nil
+            if let index = characterIndex(at: point) {
+                selectionAnchor = index
+                selection = NSRange(location: index, length: 0)
+            }
+        }
         if let pending = pendingGutterClick {
             pendingGutterClick = nil
             if gutterLineClickHandler?(pending.click) != true, let index = characterIndex(at: pending.point) {
@@ -841,6 +872,62 @@ extension TextInputView {
             return true
         }
         return characters.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) }
+    }
+}
+
+extension TextInputView: NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .outsideApplication ? .copy : .move
+    }
+
+    fileprivate func beginTextDrag(of text: String, range: NSRange, with event: NSEvent, at point: CGPoint) {
+        dragSourceRange = range
+        let writer = NSPasteboardItem()
+        writer.setString(text, forType: .string)
+        let item = NSDraggingItem(pasteboardWriter: writer)
+        let width = min(CGFloat(text.count) * 8, 240)
+        item.setDraggingFrame(NSRect(x: point.x, y: point.y - 8, width: width, height: 16), contents: nil)
+        beginDraggingSession(with: [item], event: event, source: self)
+    }
+}
+
+extension TextInputView {
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard sender.draggingPasteboard.canReadItem(withDataConformingToTypes: [NSPasteboard.PasteboardType.string.rawValue]) else {
+            return []
+        }
+        return (sender.draggingSource as AnyObject?) === self ? .move : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard delegate?.textInputViewIsEditable(self) ?? true,
+              let text = sender.draggingPasteboard.string(forType: .string) else {
+            return false
+        }
+        let point = convert(sender.draggingLocation, from: nil)
+        guard let index = characterIndex(at: point) else { return false }
+        let inserted = text as NSString
+        if (sender.draggingSource as AnyObject?) === self, let range = dragSourceRange {
+            dragSourceRange = nil
+            if index >= range.location && index <= range.upperBound {
+                return true
+            }
+            if index > range.upperBound {
+                replaceText(in: range, with: "")
+                let destination = index - range.length
+                replaceText(in: NSRange(location: destination, length: 0), with: text)
+                selection = NSRange(location: destination, length: inserted.length)
+            } else {
+                replaceText(in: NSRange(location: index, length: 0), with: text)
+                let shifted = NSRange(location: range.location + inserted.length, length: range.length)
+                replaceText(in: shifted, with: "")
+                selection = NSRange(location: index, length: inserted.length)
+            }
+            return true
+        }
+        replaceText(in: NSRange(location: index, length: 0), with: text)
+        selection = NSRange(location: index, length: inserted.length)
+        return true
     }
 }
 

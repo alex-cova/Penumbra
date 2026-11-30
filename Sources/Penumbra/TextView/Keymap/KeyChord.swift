@@ -51,6 +51,62 @@ public struct KeyChord: Hashable, Sendable {
         self.modifiers = modifiers
     }
 
+    /// `"cmd+shift+k"`, `"ctrl+space"`, `"opt+up"`. Unknown names fail.
+    public init?(binding: String) {
+        let parts = binding.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        guard let keyName = parts.last, !keyName.isEmpty else { return nil }
+        var modifiers: Modifiers = []
+        for part in parts.dropLast() {
+            switch part {
+            case "cmd", "command", "⌘":
+                modifiers.insert(.command)
+            case "opt", "option", "alt", "⌥":
+                modifiers.insert(.option)
+            case "ctrl", "control", "⌃":
+                modifiers.insert(.control)
+            case "shift", "⇧":
+                modifiers.insert(.shift)
+            default:
+                return nil
+            }
+        }
+        if let code = Self.keyCode(named: keyName) {
+            self.init(code: code, modifiers)
+        } else if keyName.count == 1 {
+            self.init(keyName, modifiers)
+        } else {
+            return nil
+        }
+    }
+
+    /// Hardware codes for keys that `KeyChord(event:)` matches by code rather than by character.
+    private static func keyCode(named name: String) -> UInt16? {
+        switch name {
+        case "space": return 0x31
+        case "return", "enter": return 0x24
+        case "tab": return 0x30
+        case "escape", "esc": return 0x35
+        case "delete", "backspace": return 0x33
+        case "forwarddelete": return 0x75
+        case "up": return 0x7E
+        case "down": return 0x7D
+        case "left": return 0x7B
+        case "right": return 0x7C
+        case "home": return 0x73
+        case "end": return 0x77
+        case "pageup": return 0x74
+        case "pagedown": return 0x79
+        default:
+            if name.hasPrefix("f"), let number = Int(name.dropFirst()), (1 ... 12).contains(number) {
+                // F1 is 0x7A, then F2 0x78, F3 0x63, F4 0x76, F5 0x60, F6 0x61, F7 0x62,
+                // F8 0x64, F9 0x65, F10 0x6D, F11 0x67, F12 0x6F.
+                let codes: [UInt16] = [0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F]
+                return codes[number - 1]
+            }
+            return nil
+        }
+    }
+
     /// Character-keyed chord, e.g. `KeyChord("a", [.command, .shift])` for ⌘⇧A.
     public init(_ character: String, _ modifiers: Modifiers = []) {
         self.key = .character(character.lowercased())

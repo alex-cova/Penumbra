@@ -255,6 +255,7 @@ final class IDEWindowRegistry {
         // Cold launch: hold the open until the first window (the restored one) exists.
         guard hasHadWindow else { return false }
         let router = makeRouter()
+        NSDocumentController.shared.noteNewRecentDocumentURL(item.url)
         if isDirectory.boolValue {
             switch router.routeFolder(item.url, origin: item.origin) {
             case .focus(let id):

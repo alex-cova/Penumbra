@@ -33,10 +33,12 @@ extension TextInputView: @preconcurrency NSTextInputClient {
     }
 
     func attributedSubstring(forProposedRange range: NSRange, actualRange actualRangePtr: NSRangePointer?) -> NSAttributedString? {
-        guard let substring = stringView.substring(in: range) else {
-            return nil
+        let clamped = clampedTextRange(range)
+        guard clamped.length > 0, let substring = stringView.substring(in: clamped) else {
+            actualRangePtr?.pointee = NSRange(location: min(max(range.location, 0), stringView.length), length: 0)
+            return NSAttributedString(string: "")
         }
-        actualRangePtr?.pointee = range
+        actualRangePtr?.pointee = clamped
         return NSAttributedString(string: substring)
     }
 
@@ -58,8 +60,15 @@ extension TextInputView: @preconcurrency NSTextInputClient {
     }
 
     func characterIndex(for point: NSPoint) -> Int {
-        let localPoint = convert(point, from: nil)
-        return characterIndex(at: localPoint) ?? 0
+        // `point` is in screen coordinates. `convert(_:from: nil)` treats it as a window point,
+        // so an index inside `firstRect` landed past the character and a point far outside the
+        // window landed at 0.
+        let windowPoint = window?.convertPoint(fromScreen: point) ?? point
+        let localPoint = convert(windowPoint, from: nil)
+        guard bounds.contains(localPoint) else {
+            return NSNotFound
+        }
+        return characterIndex(at: localPoint) ?? NSNotFound
     }
 
     override func validRequestor(forSendType sendType: NSPasteboard.PasteboardType?,
@@ -72,6 +81,18 @@ extension TextInputView: @preconcurrency NSTextInputClient {
 }
 
 private extension TextInputView {
+    /// The part of `range` that falls inside the buffer. An over-long proposed range is clamped
+    /// instead of rejected, which is what `NSTextInputClient` asks for.
+    func clampedTextRange(_ range: NSRange) -> NSRange {
+        let length = stringView.length
+        guard range.location < length else {
+            return NSRange(location: length, length: 0)
+        }
+        let location = max(range.location, 0)
+        let end = min(location + max(range.length, 0), length)
+        return NSRange(location: location, length: max(end - location, 0))
+    }
+
     private static func text(from value: Any) -> String {
         if let string = value as? String {
             return string

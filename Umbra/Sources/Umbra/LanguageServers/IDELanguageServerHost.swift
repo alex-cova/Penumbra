@@ -179,6 +179,8 @@ final class IDELanguageServerHost {
 
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         let bridge = OutputBridge(continuation: continuation)
+        let tabWidth = UserDefaults.standard.object(forKey: "com.umbra.editor.tabWidth") as? Int ?? 4
+        let insertSpaces = UserDefaults.standard.object(forKey: "com.umbra.editor.useSpacesForTab") as? Bool ?? true
         let client = LanguageServerClient.make(
             write: { bridge.write($0) },
             read: stream,
@@ -201,6 +203,9 @@ final class IDELanguageServerHost {
                 }
             }
         )
+        Task {
+            await client.setFormattingStyle(LSPFormattingStyle(tabSize: tabWidth, insertSpaces: insertSpaces))
+        }
         var request = SubprocessRequest(executable: executable.url.path, arguments: definition.arguments(root))
         request.standardInput = .interactive
         request.stdoutCapture = .discard

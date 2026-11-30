@@ -63,6 +63,10 @@ final class LineFragment {
     ///
     /// This is relative to the beginning of the line.
     let yPosition: CGFloat
+    /// Line-local index of typesetter-string index 0. Zero when the fragment's line was typeset
+    /// from its first character. A very long line typesets a window, and Core Text indexes are
+    /// into that window.
+    let typesetterOrigin: Int
     /// Room before the text for a line-start inlay chip. Only the line's first fragment has any. It
     /// is part of the fragment's width, and the text is drawn this far from the fragment's left edge.
     let leadingInset: CGFloat
@@ -82,7 +86,8 @@ final class LineFragment {
         baseSize: CGSize,
         scaledSize: CGSize,
         yPosition: CGFloat,
-        leadingInset: CGFloat = 0
+        leadingInset: CGFloat = 0,
+        typesetterOrigin: Int = 0
     ) {
         self.init(
             id: id,
@@ -95,7 +100,8 @@ final class LineFragment {
             baseSize: baseSize,
             scaledSize: scaledSize,
             yPosition: yPosition,
-            leadingInset: leadingInset
+            leadingInset: leadingInset,
+            typesetterOrigin: typesetterOrigin
         )
     }
 
@@ -110,9 +116,11 @@ final class LineFragment {
         baseSize: CGSize,
         scaledSize: CGSize,
         yPosition: CGFloat,
-        leadingInset: CGFloat
+        leadingInset: CGFloat,
+        typesetterOrigin: Int
     ) {
         self.leadingInset = leadingInset
+        self.typesetterOrigin = typesetterOrigin
         self.id = id
         self.index = index
         self.visibleRange = visibleRange
@@ -137,8 +145,19 @@ final class LineFragment {
             baseSize: baseSize,
             scaledSize: scaledSize,
             yPosition: yPosition,
-            leadingInset: leadingInset
+            leadingInset: leadingInset,
+            typesetterOrigin: typesetterOrigin
         )
+    }
+
+    /// Index in the typesetter string for a line-local offset. Equal to `lineLocal` when the line
+    /// was typeset from its start.
+    func typesetterStringIndex(_ lineLocal: Int) -> Int {
+        lineLocal - typesetterOrigin
+    }
+
+    func offsetForStringIndex(_ lineLocal: Int) -> CGFloat {
+        CTLineGetOffsetForStringIndex(line, typesetterStringIndex(lineLocal), nil)
     }
 
     func caretLocation(forLineLocalLocation lineLocalLocation: Int) -> Int? {

@@ -228,15 +228,26 @@ final class DocumentWriterTests: XCTestCase {
         XCTAssertEqual(status.st_mode & 0o777, 0o444)
     }
 
-    func testReadOnlyFolderReportsPermissionDenied() throws {
+    func testWritableFileInReadOnlyFolderIsSavedInPlace() throws {
         let dest = try uniqueDest(named: "file.txt")
         try "old".write(to: dest, atomically: true, encoding: .utf8)
         let directory = dest.deletingLastPathComponent()
         XCTAssertEqual(chmod(directory.path, 0o555), 0)
         defer { chmod(directory.path, 0o755) }
+        _ = try DocumentWriter.write(.contiguous("new"), to: dest)
+        XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), "new")
+        assertNoWriterTemps(in: directory)
+    }
+
+    func testReadOnlyFileInReadOnlyFolderIsRefused() throws {
+        let dest = try uniqueDest(named: "locked.txt")
+        try "old".write(to: dest, atomically: true, encoding: .utf8)
+        XCTAssertEqual(chmod(dest.path, 0o444), 0)
+        let directory = dest.deletingLastPathComponent()
+        XCTAssertEqual(chmod(directory.path, 0o555), 0)
+        defer { chmod(directory.path, 0o755) }
         XCTAssertThrowsError(try DocumentWriter.write(.contiguous("new"), to: dest)) { error in
-            XCTAssertEqual(error as? DocumentWriteError, .permissionDenied)
-            XCTAssertEqual((error as? LocalizedError)?.errorDescription, "You don't have permission to write the file there.")
+            XCTAssertEqual(error as? DocumentWriteError, .readOnlyFile)
         }
         XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), "old")
     }

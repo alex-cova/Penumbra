@@ -644,6 +644,7 @@ public final class IDEPreferences {
     var keymap: Keymap {
         var map = keymapPreset.keymap
         goToFileShortcut.apply(to: &map)
+        IDEKeybindingFile.apply(to: &map)
         return map
     }
 
@@ -1439,13 +1440,53 @@ public final class IDEPreferences {
         IDEUIFonts.setCurrentFontSize(uiFontSize)
         IDEAppearance.applyUIColorScheme(uiColorScheme)
         applyTheme()
+        NotificationCenter.default.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: NSWorkspace.shared,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                IDEPreferences.shared.applyTheme()
+            }
+        }
+    }
+
+    /// EditorConfig wins, then the indent the buffer itself uses, then the global preference.
+    private static func indentStrategy(for textView: TextView, preference: IndentStrategy, tabWidth: Int) -> IndentStrategy {
+        if let url = textView.documentURL {
+            let config = EditorConfig.settings(for: url)
+            if config.indentStyle != nil || config.indentSize != nil {
+                let size = config.indentSize ?? tabWidth
+                switch config.indentStyle {
+                case .space:
+                    return .space(length: size)
+                case .tab:
+                    return .tab(length: size)
+                case nil:
+                    if case .tab = preference { return .tab(length: size) }
+                    return .space(length: size)
+                }
+            }
+        }
+        switch textView.detectIndentStrategy() {
+        case .tab:
+            return .tab(length: tabWidth)
+        case .space(let length):
+            return .space(length: max(length, 1))
+        case .unknown:
+            return preference
+        }
     }
 
     /// `repaint` re-typesets the visible lines and gutter, for a Settings change (the theme may be
     /// rebuilt in place, which `TextView.theme` cannot see). Loading a document or switching tabs
     /// passes `false`: that repaint was ~50 ms of every tab switch.
     func apply(to textView: TextView, repaint: Bool = false) {
-        textView.indentStrategy = useSpacesForTab ? .space(length: tabWidth) : .tab(length: tabWidth)
+        let preference: IndentStrategy = useSpacesForTab ? .space(length: tabWidth) : .tab(length: tabWidth)
+        textView.indentStrategy = Self.indentStrategy(for: textView, preference: preference, tabWidth: tabWidth)
+        if let ending = textView.documentURL.flatMap({ EditorConfig.settings(for: $0).endOfLine }) {
+            textView.lineEndings = ending
+        }
         textView.showLineNumbers = showLineNumbers
         // 4 pt more than Penumbra's default, so the numbers (and a breakpoint in place of one)
         // clear the gutter's left edge.

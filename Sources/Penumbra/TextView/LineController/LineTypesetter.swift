@@ -42,12 +42,22 @@ final class LineTypesetter {
     /// `CTTypesetterCreateLine` calls made by this typesetter; tests and benchmarks compare it with
     /// the number of fragments to see how many lines were built and thrown away.
     private(set) var createdLineCount = 0
+    /// Line-local index of the first character in the typesetter string. The string is a window of
+    /// a very long line; it stays 0 for every other line.
+    var indexOrigin = 0
+    /// Y, in line coordinates, where that window starts.
+    var yOrigin: CGFloat = 0
+    /// UTF-16 length of the whole line, used to estimate height past the window.
+    var virtualLength = 0
     var bestGuessNumberOfLineFragments: Int {
-        if startOffset >= stringLength {
+        let total = max(stringLength + indexOrigin, virtualLength)
+        let covered = indexOrigin + startOffset
+        if covered >= total || lineFragments.isEmpty {
             return lineFragments.count
         } else {
             let charactersPerLineFragment = Double(startOffset) / Double(lineFragments.count)
-            let charactersRemaining = stringLength - startOffset
+            guard charactersPerLineFragment > 0 else { return lineFragments.count }
+            let charactersRemaining = total - covered
             let remainingNumberOfLineFragments = Int(ceil(Double(charactersRemaining) / charactersPerLineFragment))
             return lineFragments.count + remainingNumberOfLineFragments
         }
@@ -80,7 +90,7 @@ final class LineTypesetter {
         typesetter = nil
         lineFragmentsMap = [:]
         startOffset = 0
-        nextYPosition = topInset
+        nextYPosition = yOrigin
         lineFragmentIndex = 0
     }
 
@@ -155,7 +165,9 @@ private extension LineTypesetter {
         var lineFragments: [LineFragment] = []
         var lineFragmentsMap: [LineFragmentID: Int] = [:]
         var remainingAdditionalLineFragmentCount = additionalLineFragmentCount
-        let conditionAllowsKeepTypesetting = condition.shouldKeepTypesetting(currentYPosition: nextYPosition, currentCharacterIndex: startOffset)
+        let conditionAllowsKeepTypesetting = condition.shouldKeepTypesetting(
+            currentYPosition: nextYPosition, currentCharacterIndex: startOffset + indexOrigin
+        )
         var shouldKeepTypesetting = conditionAllowsKeepTypesetting || remainingAdditionalLineFragmentCount > 0
         while startOffset < stringLength && shouldKeepTypesetting, let lineFragment = makeNextLineFragment(using: typesetter) {
             lineFragments.append(lineFragment)
@@ -166,7 +178,7 @@ private extension LineTypesetter {
             }
             lineFragmentsMap[lineFragment.id] = lineFragmentIndex
             lineFragmentIndex += 1
-            if condition.shouldKeepTypesetting(currentYPosition: nextYPosition, currentCharacterIndex: startOffset) {
+            if condition.shouldKeepTypesetting(currentYPosition: nextYPosition, currentCharacterIndex: startOffset + indexOrigin) {
                 shouldKeepTypesetting = true
             } else if remainingAdditionalLineFragmentCount > 0 {
                 shouldKeepTypesetting = true
@@ -292,7 +304,7 @@ private extension LineTypesetter {
         let baseSize = CGSize(width: width + leadingInset, height: height)
         let scaledSize = CGSize(width: width + leadingInset, height: height * lineFragmentHeightMultiplier)
         let id = LineFragmentID(lineId: lineID, lineFragmentIndex: lineFragmentIndex)
-        let visibleRange = NSRange(location: visibleRange.location, length: visibleRange.length)
+        let visibleRange = NSRange(location: visibleRange.location + indexOrigin, length: visibleRange.length)
         return LineFragment(
             id: id,
             index: lineFragmentIndex,
@@ -302,7 +314,8 @@ private extension LineTypesetter {
             baseSize: baseSize,
             scaledSize: scaledSize,
             yPosition: yPosition,
-            leadingInset: leadingInset
+            leadingInset: leadingInset,
+            typesetterOrigin: indexOrigin
         )
     }
 }

@@ -84,6 +84,7 @@ private extension MetalDecorationBuilder {
         let appearance: NSAppearance?
         let colorSpace: NSColorSpace
         let fragmentRangeUpperBound: Int
+        let typesetterOrigin: Int
         let endsWithLineBreak: Bool
 
         init(spec: LineFragmentPaintSpec, scale: CGFloat) {
@@ -96,11 +97,12 @@ private extension MetalDecorationBuilder {
             appearance = spec.appearance
             colorSpace = spec.colorSpace
             fragmentRangeUpperBound = spec.decorations.fragmentRangeUpperBound
+            typesetterOrigin = spec.decorations.typesetterOrigin
             endsWithLineBreak = spec.decorations.endsWithLineBreak
         }
 
         func x(at lineLocalIndex: Int) -> CGFloat {
-            originX + CTLineGetOffsetForStringIndex(line, lineLocalIndex, nil)
+            originX + CTLineGetOffsetForStringIndex(line, lineLocalIndex - typesetterOrigin, nil)
         }
 
         var endOfLineX: CGFloat {
@@ -346,7 +348,7 @@ private extension MetalDecorationBuilder {
                     hint.label,
                     font: appearance.editorFont,
                     color: appearance.inlineTextColor,
-                    atX: context.originX + hint.leadingX(in: context.line),
+                    atX: context.originX + hint.leadingX(in: context.line, typesetterOrigin: context.typesetterOrigin),
                     context: context,
                     atlas: atlas,
                     budget: &budget
@@ -357,7 +359,7 @@ private extension MetalDecorationBuilder {
             let attributes: [NSAttributedString.Key: Any] = [.font: font]
             let size = (hint.label as NSString).size(withAttributes: attributes)
             let textWidth = appearance.textWidth(of: hint.label)
-            let pillX = context.originX + hint.leadingX(in: context.line) + hint.leadingPadding
+            let pillX = context.originX + hint.leadingX(in: context.line, typesetterOrigin: context.typesetterOrigin) + hint.leadingPadding
             let pillWidth = textWidth + InlayHintAppearance.horizontalPadding * 2
             let pillHeight = size.height + 2
             geometry.overlaySolids.append(SolidInstance(

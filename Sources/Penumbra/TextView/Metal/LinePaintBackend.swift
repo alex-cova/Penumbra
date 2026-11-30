@@ -86,6 +86,8 @@ struct LineFragmentDecorations {
     /// Fragment-local end of the fragment's character range (`LineFragment.range.upperBound`); with
     /// `endsWithLineBreak` it decides whether a `.standard` highlight extends to the canvas edge.
     var fragmentRangeUpperBound: Int = 0
+    /// Line-local index of the typesetter string's first character. Zero unless the line was windowed.
+    var typesetterOrigin: Int = 0
     var endsWithLineBreak: Bool = false
     /// Resolved invisible-character markers for this fragment (empty when the feature is off). The
     /// Metal backend does not read `InvisibleCharacterConfiguration`; `LayoutManager` resolves it.
@@ -123,6 +125,7 @@ extension LineFragmentDecorations: Equatable {
             && lhs.foldPlaceholderBackgroundColor.isEqual(rhs.foldPlaceholderBackgroundColor)
             && lhs.inlayHints == rhs.inlayHints
             && lhs.fragmentRangeUpperBound == rhs.fragmentRangeUpperBound
+            && lhs.typesetterOrigin == rhs.typesetterOrigin
             && lhs.endsWithLineBreak == rhs.endsWithLineBreak
             && lhs.invisibles == rhs.invisibles
             && lhs.invisibleFont == rhs.invisibleFont

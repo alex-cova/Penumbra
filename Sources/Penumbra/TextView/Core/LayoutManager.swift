@@ -772,6 +772,14 @@ final class LayoutManager {
     private var paddedInsetViewport: CGRect {
         insetViewport.insetBy(dx: 0, dy: -verticalLayoutPadding)
     }
+    /// `rect` is in content coordinates. The returned rect is the same band in line-local coordinates,
+    /// so a line that starts above the viewport typesets the visible slice instead of everything
+    /// from its first character down to the viewport bottom.
+    private func lineLocalViewport(of lineYPosition: CGFloat, in rect: CGRect) -> CGRect {
+        let localY = max(0, rect.minY - lineYPosition)
+        let localMaxY = max(localY, rect.maxY - lineYPosition)
+        return CGRect(x: 0, y: localY, width: max(rect.width, 0), height: localMaxY - localY)
+    }
     /// UTF-16 range of the rows ``layoutLinesInViewport()`` lays out (``verticalLayoutPadding``
     /// included), or nil before there is a viewport. Selection chrome skips ranges outside it;
     /// it is recomputed on every layout pass, so scrolling brings them in.
@@ -895,7 +903,7 @@ final class LayoutManager {
                 // Only display the line if it's currently visible on the screen. Otherwise it's enough to invalidate it and redisplay it later.
                 if visibleLineIDs.contains(lineID) {
                     let lineYPosition = lineController.line.yPosition
-                    let lineLocalViewport = CGRect(x: 0, y: lineYPosition, width: insetViewport.width, height: insetViewport.maxY - lineYPosition)
+                    let lineLocalViewport = lineLocalViewport(of: lineYPosition, in: paddedInsetViewport)
                     lineController.prepareToDisplayString(in: lineLocalViewport, syntaxHighlightAsynchronously: false)
                     let lineSize = CGSize(width: lineController.lineWidth, height: lineController.lineHeight)
                     contentSizeService.setSize(of: lineController.line, to: lineSize)
@@ -1595,7 +1603,7 @@ extension LayoutManager {
                 continue
             }
             // Prepare to line controller to display text.
-            let lineLocalViewport = CGRect(x: 0, y: maxY, width: layoutBounds.width, height: layoutBounds.maxY - maxY)
+            let lineLocalViewport = lineLocalViewport(of: lineYPosition, in: CGRect(x: 0, y: maxY, width: layoutBounds.width, height: layoutBounds.maxY - maxY))
             let oldLineHeight = lineController.lineHeight
             lineController.constrainingWidth = constrainingLineWidth
             // Set before the line is prepared: a change re-typesets it with the hints' room.
@@ -1901,6 +1909,7 @@ extension LayoutManager {
                 foldPlaceholderBackgroundColor: lineFragmentController.foldPlaceholderBackgroundColor,
                 inlayHints: lineFragmentController.inlayHints,
                 fragmentRangeUpperBound: lineFragment.range.upperBound,
+                typesetterOrigin: lineFragment.typesetterOrigin,
                 endsWithLineBreak: isLastLineFragment && lineEndsWithLineBreak,
                 invisibles: invisibles,
                 invisibleFont: invisibleCharacterConfiguration.font,
