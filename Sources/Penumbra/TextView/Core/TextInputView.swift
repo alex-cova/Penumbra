@@ -3892,11 +3892,18 @@ extension TextInputView {
                 seededLineIDs.insert(movedLine.id)
             }
         }
+        let preservedEdit: (lineID: DocumentLineNodeID, location: Int)? = {
+            guard lineChangeSet.insertedLines.isEmpty, lineChangeSet.removedLines.isEmpty,
+                  lineChangeSet.editedLines.count == 1, let line = lineChangeSet.editedLines.first,
+                  lastReplaceEditRange.location >= line.location else { return nil }
+            return (line.id, lastReplaceEditRange.location - line.location)
+        }()
         let contentSizeBeforeEdit = contentSize
         let heightChanged = layoutManager.redisplayLines(withIDs: editedLineIDs, colorShift: colorShift,
                                                          colorShiftLineID: shiftedLine?.id,
                                                          colorShiftAttributes: colorShiftAttributes,
-                                                         seededLineIDs: seededLineIDs)
+                                                         seededLineIDs: seededLineIDs,
+                                                         preservedEdit: preservedEdit)
         if contentSize != contentSizeBeforeEdit {
             delegate?.textInputViewDidInvalidateContentSize(self)
         }

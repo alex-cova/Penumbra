@@ -415,7 +415,10 @@ public actor LanguageServerClient: LSPClient {
     public func requestFormatting(for document: Document, in range: EditorIntelligence.TextRange?) async throws -> [EditorIntelligence.LSPTextEdit] {
         guard await allows(.formatting) else { return [] }
         await ensureSynced(document)
-        let options = FormattingOptions(tabSize: formattingStyle.tabSize, insertSpaces: formattingStyle.insertSpaces)
+        let style = document.formattingStyle.map {
+            LSPFormattingStyle(tabSize: $0.tabSize, insertSpaces: $0.insertSpaces)
+        } ?? formattingStyle
+        let options = FormattingOptions(tabSize: style.tabSize, insertSpaces: style.insertSpaces)
         if let range {
             let params = DocumentRangeFormattingParams(
                 textDocument: textDocument(for: document),

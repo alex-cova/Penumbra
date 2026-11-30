@@ -106,6 +106,57 @@ final class TextFileEncodingTests: XCTestCase {
         }
     }
 
+    func testEditorConfigCharsetIsUsedWhenTheFileHasNoBOM() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        root = true
+        [*]
+        charset = utf-16le
+        """.write(to: root.appendingPathComponent(".editorconfig"), atomically: true, encoding: .utf8)
+        let url = root.appendingPathComponent("note.txt")
+        // Valid UTF-8. Without the charset, opening would keep these two bytes as "hi".
+        try Data([0x68, 0x69]).write(to: url)
+        let document = try await WorkbenchDocument.load(contentsOf: url)
+        XCTAssertEqual(document.encoding, .utf16LE)
+        XCTAssertEqual(document.pendingState?.stringView.string as String?, "\u{6968}")
+    }
+
+    func testEditorConfigCharsetFallsBackWhenTheBytesDoNotDecode() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        root = true
+        [*]
+        charset = utf-8
+        """.write(to: root.appendingPathComponent(".editorconfig"), atomically: true, encoding: .utf8)
+        let url = root.appendingPathComponent("note.txt")
+        // Not valid UTF-8. The named charset fails and opening falls through to detection.
+        let original = try XCTUnwrap("caf\u{E9}\n".data(using: .windowsCP1252))
+        try original.write(to: url)
+        let document = try await WorkbenchDocument.load(contentsOf: url)
+        XCTAssertEqual(document.encoding, .windows1252)
+        XCTAssertEqual(document.pendingState?.stringView.string as String?, "caf\u{E9}\n")
+    }
+
+    func testByteOrderMarkWinsOverEditorConfigCharset() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        root = true
+        [*]
+        charset = latin1
+        """.write(to: root.appendingPathComponent(".editorconfig"), atomically: true, encoding: .utf8)
+        let url = root.appendingPathComponent("note.txt")
+        try Data([0xEF, 0xBB, 0xBF] + Array("hi".utf8)).write(to: url)
+        let document = try await WorkbenchDocument.load(contentsOf: url)
+        XCTAssertEqual(document.encoding, .utf8WithBOM)
+        XCTAssertEqual(document.pendingState?.stringView.string as String?, "hi")
+    }
+
     @MainActor
     func testUTF8BOMIsKeptAcrossASave() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("enc-\(UUID().uuidString).txt")

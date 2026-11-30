@@ -43,23 +43,30 @@ final class LineController: @unchecked Sendable {
     }
     var estimatedLineFragmentHeight: CGFloat = 15
     var tabWidth: CGFloat = 10
+    /// The width LayoutManager assigned (the wrap width, or 10,000 pt when wrapping is off).
+    /// A very long line is typeset narrower than this, at the viewport, so the getter stays at the
+    /// assigned width: layout compares it to decide whether a frame can skip the line.
     var constrainingWidth: CGFloat {
         get {
-            typesetter.constrainingWidth
+            requestedConstrainingWidth
         }
         set {
-            typesetter.constrainingWidth = newValue
+            requestedConstrainingWidth = newValue
         }
     }
+    private var requestedConstrainingWidth: CGFloat = 0
+    /// Width the current fragments were typeset at. Nil until the first prepare.
+    private var lastDisplayWidth: CGFloat?
     var lineWidth: CGFloat {
         ceil(typesetter.maximumLineWidth)
     }
     /// Text, colours, and the typeset line are still the ones on screen. A viewport layout can
     /// leave this line's Metal glyphs where they are.
+    /// A pending highlight does not make the glyphs stale: the highlight callback re-typesets when
+    /// it lands. Layout can skip the line until then.
     var isPaintStable: Bool {
         !isStringInvalid
             && !isDefaultAttributesInvalid
-            && !isSyntaxHighlightingInvalid
             && !isTypesetterInvalid
             && !isLineFragmentCacheInvalid
             && _lineHeight != nil
@@ -166,6 +173,8 @@ final class LineController: @unchecked Sendable {
     private var typesetWindow = NSRange(location: 0, length: 0)
     private var measuredCharsPerFragment = 0
     private var measuredFragmentHeight: CGFloat = 0
+    /// `typesetter.constrainingWidth` the measurement belongs to. A resize invalidates it.
+    private var measuredAtWidth: CGFloat = 0
     private var isStringInvalid = true
     private var isDefaultAttributesInvalid = true
     private var isSyntaxHighlightingInvalid = true
@@ -225,6 +234,44 @@ final class LineController: @unchecked Sendable {
         isSyntaxHighlightingInvalid = true
         colorsStale = false
         _lineHeight = nil
+    }
+
+    /// An edit strictly after the typeset window does not change the characters on screen.
+    /// Returns true when the visible fragments can stay; the tail's estimated height still updates.
+    /// An edit at the window's edge, or one that grew a fully typeset line, returns false.
+    func noteEditAfterTypesetWindow(atLineLocalLocation location: Int) -> Bool {
+        guard !isStringInvalid,
+              typesetWindow.length > 0,
+              location > typesetWindow.upperBound,
+              line.data.totalLength > Self.longLineThreshold else {
+            return false
+        }
+        typesetter.virtualLength = line.data.totalLength
+        _lineHeight = nil
+        return true
+    }
+
+    /// False when a long line's typeset window does not cover `rect` (line-local). Short lines are
+    /// typeset in full, so scrolling them never needs another window.
+    func typesetWindowCovers(_ rect: CGRect) -> Bool {
+        guard line.data.totalLength > Self.longLineThreshold else { return true }
+        guard typesetWindow.length > 0, !isStringInvalid else { return false }
+        let needed = neededRange(for: .inRect(rect), lineLength: line.data.totalLength)
+        return typesetWindow.location <= needed.location
+            && typesetWindow.upperBound >= min(needed.upperBound, line.data.totalLength)
+    }
+
+    /// Starts a highlight that is still pending, without typesetting. A no-op while one is in flight
+    /// or the tree is not ready yet.
+    func retryPendingSyntaxHighlight() {
+        updateSyntaxHighlightingIfNecessary(async: true)
+    }
+
+    /// False when a long line's fragments were typeset for a different viewport width.
+    func isDisplayWidthCurrent(viewportWidth: CGFloat) -> Bool {
+        guard line.data.totalLength > Self.longLineThreshold else { return true }
+        guard let lastDisplayWidth else { return false }
+        return abs(lastDisplayWidth - displayWidth(viewportWidth: viewportWidth)) < 0.5
     }
 
     /// `applyColorShift` range length meaning "to the end of the line".
@@ -491,12 +538,48 @@ final class LineController: @unchecked Sendable {
 
 private extension LineController {
     private func prepareToDisplayString(_ typesetAmount: TypesetAmount, syntaxHighlightAsynchronously: Bool) {
+        applyDisplayWidth(for: typesetAmount)
         prepareString(for: typesetAmount, syntaxHighlightAsynchronously: syntaxHighlightAsynchronously)
         typesetLineFragments(typesetAmount)
         if line.data.totalLength > Self.longLineThreshold, let fragment = typesetter.lineFragments.first {
             measuredCharsPerFragment = max(fragment.visibleRange.length, 1)
             measuredFragmentHeight = max(fragment.scaledSize.height, 1)
+            measuredAtWidth = typesetter.constrainingWidth
         }
+    }
+
+    /// Long lines break at the viewport width. Shorter lines keep the width LayoutManager assigned,
+    /// including the 10,000 pt cap used when wrapping is off.
+    private func applyDisplayWidth(for amount: TypesetAmount) {
+        let lineIsLong = line.data.totalLength > Self.longLineThreshold
+        let width: CGFloat
+        if lineIsLong {
+            switch amount {
+            case .inRect(let rect):
+                width = displayWidth(viewportWidth: rect.width)
+            case .toLocation:
+                width = lastDisplayWidth ?? min(max(requestedConstrainingWidth, 1), 1_200)
+            }
+        } else {
+            width = requestedConstrainingWidth
+        }
+        if lineIsLong {
+            lastDisplayWidth = width
+        }
+        guard abs(typesetter.constrainingWidth - width) > 0.5 else { return }
+        typesetter.constrainingWidth = width
+        isTypesetterInvalid = true
+        _lineHeight = nil
+        guard lineIsLong else { return }
+        measuredCharsPerFragment = 0
+        measuredFragmentHeight = 0
+        measuredAtWidth = 0
+        isStringInvalid = true
+        isLineFragmentCacheInvalid = true
+    }
+
+    private func displayWidth(viewportWidth: CGFloat) -> CGFloat {
+        min(max(requestedConstrainingWidth, 1), max(viewportWidth, 1))
     }
 
     private func prepareString(for typesetAmount: TypesetAmount, syntaxHighlightAsynchronously: Bool) {
@@ -556,53 +639,61 @@ private extension LineController {
     private func windowRange(for amount: TypesetAmount, lineLength: Int) -> NSRange {
         let needed = neededRange(for: amount, lineLength: lineLength)
         if typesetWindow.length > 0,
+           measuredCharsPerFragment > 0,
+           abs(measuredAtWidth - typesetter.constrainingWidth) < 0.5,
            typesetWindow.location <= needed.location,
            typesetWindow.upperBound >= min(needed.upperBound, lineLength) {
             return typesetWindow
         }
-        let cap = min(Self.longLineWindowCap, max(Self.longLineThreshold, needed.length + 2_000))
-        var length = min(cap, lineLength - min(needed.location, lineLength))
-        var start = min(needed.location, max(lineLength - length, 0))
-        if length < cap, start > 0 {
-            let extra = min(start, cap - length)
-            start -= extra
-            length += extra
-        }
-        return NSRange(location: start, length: max(length, 0))
+        let chars = max(charsPerFragment(), 1)
+        let start = min((needed.location / chars) * chars, max(lineLength - 1, 0))
+        let end = min(lineLength, max(needed.upperBound + chars, start + chars))
+        let cappedEnd = min(end, start + Self.longLineWindowCap)
+        return NSRange(location: start, length: max(cappedEnd - start, 0))
     }
 
     private func neededRange(for amount: TypesetAmount, lineLength: Int) -> NSRange {
         switch amount {
         case .toLocation(let location):
             // `typesetLineController` asks for the whole line. On a long line that would copy it.
-            // Keep the window we have, or start at the top until a viewport rect arrives.
+            // A few rows around the location are enough for the caret; the viewport pass replaces
+            // this when it has a rect.
+            let chars = max(charsPerFragment(), 1)
             if location >= lineLength {
-                if typesetWindow.length > 0 { return typesetWindow }
-                return NSRange(location: 0, length: min(Self.longLineThreshold, lineLength))
+                if typesetWindow.length > 0, measuredCharsPerFragment > 0 { return typesetWindow }
+                return NSRange(location: 0, length: min(chars * 8, lineLength))
             }
             let loc = min(max(location, 0), max(lineLength - 1, 0))
-            let start = max(0, loc - 2_000)
-            return NSRange(location: start, length: min(Self.longLineThreshold, lineLength - start))
+            let span = chars * 8
+            let start = max(0, loc - span / 2)
+            return NSRange(location: start, length: min(span, lineLength - start))
         case .inRect(let rect):
-            let chars = max(measuredCharsPerFragment, seedCharsPerFragment())
+            let chars = charsPerFragment()
             let height = max(measuredFragmentHeight, estimatedLineFragmentHeight * lineFragmentHeightMultiplier)
             let safeHeight = max(height, 1)
             let first = max(0, Int(rect.minY / safeHeight) * chars)
             let rows = max(Int(ceil(max(rect.height, safeHeight) / safeHeight)) + 2, 1)
-            let length = min(max(lineLength - min(first, lineLength), 0), max(chars * rows, Self.longLineThreshold))
+            let length = min(max(lineLength - min(first, lineLength), 0), chars * rows)
             let start = min(first, max(lineLength - length, 0))
             return NSRange(location: start, length: min(length, max(lineLength - start, 0)))
         }
     }
 
+    private func charsPerFragment() -> Int {
+        if measuredCharsPerFragment > 0, abs(measuredAtWidth - typesetter.constrainingWidth) < 0.5 {
+            return measuredCharsPerFragment
+        }
+        return seedCharsPerFragment()
+    }
+
     private func seedCharsPerFragment() -> Int {
         let charWidth = max(("n" as NSString).size(withAttributes: [.font: theme.font]).width, 1)
-        return max(Int(max(constrainingWidth, 1) / charWidth), 1)
+        return max(Int(max(typesetter.constrainingWidth, 1) / charWidth), 1)
     }
 
     private func yOrigin(for index: Int) -> CGFloat {
         guard index > 0 else { return typesetter.topInset }
-        let chars = max(measuredCharsPerFragment, seedCharsPerFragment())
+        let chars = max(charsPerFragment(), 1)
         let height = max(measuredFragmentHeight, estimatedLineFragmentHeight * lineFragmentHeightMultiplier)
         return typesetter.topInset + CGFloat(index / chars) * height
     }

@@ -176,12 +176,20 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
             prepared = try await prepare(requested)
         } else {
             let head = Self.readHead(of: url, byteCount: 4)
-            let first = TextFileEncoding.detect(byteOrderMarkIn: head) ?? .utf8
-            do {
-                prepared = try await prepare(first)
-                resolved = first
-            } catch DocumentLoadError.invalidEncoding where first == .utf8 {
-                (resolved, prepared) = try await prepareGuessing(url: url, prepare: prepare)
+            if let mark = TextFileEncoding.detect(byteOrderMarkIn: head) {
+                resolved = mark
+                prepared = try await prepare(mark)
+            } else if let charset = EditorConfig.settings(for: url).charset {
+                // The project names an encoding and the file has no BOM. A charset that cannot
+                // hold the bytes falls through to detection, which is what opening used to do.
+                do {
+                    prepared = try await prepare(charset)
+                    resolved = charset
+                } catch DocumentLoadError.invalidEncoding {
+                    (resolved, prepared) = try await Self.detectEncoding(of: url, prepare: prepare)
+                }
+            } else {
+                (resolved, prepared) = try await Self.detectEncoding(of: url, prepare: prepare)
             }
         }
         let document = WorkbenchDocument(
@@ -201,6 +209,18 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
             }
         }
         return document
+    }
+
+    /// BOM-less detection: UTF-8, then a guess from the first megabyte.
+    private static func detectEncoding(
+        of url: URL,
+        prepare: (TextFileEncoding) async throws -> PenumbraStateBuilder.PreparedState
+    ) async throws -> (TextFileEncoding, PenumbraStateBuilder.PreparedState) {
+        do {
+            return (.utf8, try await prepare(.utf8))
+        } catch DocumentLoadError.invalidEncoding {
+            return try await prepareGuessing(url: url, prepare: prepare)
+        }
     }
 
     /// A file that is not valid UTF-8 and has no byte-order mark: guess its encoding from its first

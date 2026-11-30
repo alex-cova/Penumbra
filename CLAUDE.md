@@ -33,7 +33,7 @@ Penumbra combines two layers:
 
 ## App Store safety
 
-**`Penumbra` must stay App Store–safe.** Umbra and other apps built on this framework are intended for Mac App Store distribution (Runestone ships the same engine on the App Store). Treat this as a hard constraint on every change to `Sources/Penumbra`, `Sources/EditorIntelligence`, and shared dependencies:
+**`Penumbra` must stay App Store–safe.** The libraries (`Sources/Penumbra`, `Sources/EditorIntelligence`, and their shared dependencies) are what an App Store app can link. The Umbra application itself is distributed directly: it ships Sparkle and starts the terminal, Git, Gradle and language servers, which the App Sandbox would block (`Umbra/Resources/Umbra.entitlements`). Treat the library constraint as hard on every change to those targets:
 
 - **Public APIs only** — no private Apple SPI, no undocumented runtime hooks, no entitlement bypasses.
 - **Sandbox-compatible** — do not assume disabled App Sandbox, arbitrary filesystem access, or elevated privileges. Use standard security-scoped bookmarks, open/save panels, and user-granted folder access patterns.

@@ -1,0 +1,185 @@
+===== BUILD =====
+Building for production...
+[Computing dependencies]
+[Provisioning 6 / 77]
+[Pre-planning 1 / 2177]
+[Planning 1606 / 2177]
+[Planning deferred tasks]
+[Constructing 3498 / 4487]
+[59 / 197]
+[80 / 213] TreeSitterDiffQueries
+[91 / 224] TreeSitterGoQueries
+[93 / 226] TreeSitterDiffQueries
+[106 / 232] TreeSitterSwiftQueries
+[114 / 237] TreeSitterCppQueries
+[124 / 241] TreeSitterHTTP
+[130 / 243] TreeSitterTOML
+[138 / 246] TreeSitterTOML
+[142 / 248] TreeSitterMarkdownInline
+[146 / 254] TreeSitterBash
+[154 / 254] TreeSitterKotlin
+[158 / 258] TreeSitterRust
+[163 / 260] TreeSitterRust
+[168 / 260] TreeSitterMarkdown
+[173 / 260] TreeSitterCSS
+[182 / 261] Penumbra_TreeSitterSQLQueries
+[187 / 278] TreeSitterCpp
+[192 / 280] TreeSitterCpp
+[198 / 280] TestTreeSitterLanguages
+[200 / 280] TestTreeSitterLanguages
+[212 / 286] TreeSitterSwiftQueries
+[217 / 281]
+[223 / 275]
+[226 / 277] TreeSitterSwift
+[228 / 277] TestTreeSitterLanguages
+[229 / 277] TreeSitterKotlin
+[231 / 279] TreeSitterKotlin
+[232 / 279] TreeSitterSQL
+[233 / 280] TreeSitterSQL
+[234 / 280] EditorIntelligence
+[240 / 284] PenumbraLuna
+[246 / 288] Penumbra
+[249 / 290] Penumbra
+[306 / 348] TreeSitterRustPenumbra
+[306 / 348] PenumbraGraphQLLanguage
+[309 / 352] TreeSitterHTTPPenumbra
+[328 / 373] TreeSitterDiffPenumbra
+[335 / 375] TreeSitterRustPenumbra
+[348 / 381] TreeSitterSwiftQueries
+[353 / 385] TreeSitterMermaidPenumbra
+[380 / 395] Penumbra_PenumbraMarkdownLanguage
+[412 / 425] TreeSitterCPenumbra
+[444 / 452] PenumbraLanguages
+[449 / 456] PenumbraLanguages
+[456 / 460] AuditProbes-product
+[478 / 483]
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:86:29: warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 84 |             commitFrame(window, textView)
+ 85 |             sync.append(milliseconds(since: start))
+ 86 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 87 |             commitFrame(window, textView)
+ 88 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:37:48: note: 'current' declared here
+ 35 | ///
+ 36 | /// If a run loop does not yet exist for the thread, one is created and returned.
+ 37 | @property (class, readonly, strong) NSRunLoop *currentRunLoop NS_SWIFT_UNAVAILABLE_FROM_ASYNC("currentRunLoop cannot be used from async contexts.");
+    |                                                `- note: 'current' declared here
+ 38 | /// Returns the run loop of the main thread.
+ 39 | @property (class, readonly, strong) NSRunLoop *mainRunLoop API_AVAILABLE(macos(10.5), ios(2.0), watchos(2.0), tvos(9.0));
+
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:86:29: warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 84 |             commitFrame(window, textView)
+ 85 |             sync.append(milliseconds(since: start))
+ 86 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 87 |             commitFrame(window, textView)
+ 88 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:138:1: note: 'run(mode:before:)' declared here
+136 | /// > Note:
+137 | /// > A t[479 / 483] AuditProbes-product
+imer is not considered an input source and may fire multiple times when waiting for this method to return. Manually removing all known input sources and timers from the run loop does not guarantee that the run loop will exit immediately.
+138 | - (BOOL)runMode:(NSRunLoopMode)mode beforeDate:(NSDate *)limitDate NS_SWIFT_UNAVAILABLE_FROM_ASYNC("run(_:before:) cannot be used from async contexts.");
+    | `- note: 'run(mode:before:)' declared here
+139 | 
+140 | #if TARGET_OS_OSX
+[484 / 489] AuditProbes-product
+[486 / 489] AuditProbes-product
+Build complete! (148.51 sec)
+===== CASE large_10mb.java =====
+Test Suite 'Selected tests' started at 2026-11-30 15:56:07.361.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 15:56:07.361.
+Test Suite 'PerformanceProbes' started at 2026-11-30 15:56:07.361.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (10.120 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 15:56:17.481.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.120 (10.120) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 15:56:17.481.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.120 (10.120) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 15:56:17.481.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.120 (10.121) seconds
+PROBE perf.large_10mb.java.config: wrap=false contentSize=(900.0, 7109110.0)
+PROBE perf.large_10mb.java.open: size=10.0MB load=55.1ms firstFrame=233.1ms fullParse=0.0ms treeReady=true
+PROBE perf.large_10mb.java.memory: before=7.2MB afterOpen=64.7MB afterParse=64.7MB afterTyping=101.7MB delta=57.5MB
+PROBE perf.large_10mb.java.typing.sync: n=120 p50=4.34ms p95=5.24ms max=7.28ms mean=4.37ms
+PROBE perf.large_10mb.java.typing.withRunLoopTurn: n=120 p50=4.58ms p95=5.63ms max=8.81ms mean=4.64ms
+PROBE perf.large_10mb.java.enter: n=30 p50=6.54ms p95=8.12ms max=9.83ms mean=6.72ms
+PROBE perf.large_10mb.java.scroll.smooth: n=240 p50=8.30ms p95=9.68ms max=10.47ms mean=8.28ms
+PROBE perf.large_10mb.java.scroll.jump: n=40 p50=15.76ms p95=17.72ms max=22.18ms mean=15.77ms
+===== CASE lines_100k.java =====
+Test Suite 'Selected tests' started at 2026-11-30 15:56:21.346.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 15:56:21.347.
+Test Suite 'PerformanceProbes' started at 2026-11-30 15:56:21.347.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (10.148 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 15:56:31.495.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.148 (10.149) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 15:56:31.495.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.148 (10.149) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 15:56:31.495.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.148 (10.150) seconds
+PROBE perf.lines_100k.java.config: wrap=false contentSize=(900.0, 1955745.0)
+PROBE perf.lines_100k.java.open: size=2.7MB load=19.7ms firstFrame=193.9ms fullParse=0.0ms treeReady=true
+PROBE perf.lines_100k.java.memory: before=7.2MB afterOpen=58.6MB afterParse=58.5MB afterTyping=96.9MB delta=51.4MB
+PROBE perf.lines_100k.java.typing.sync: n=120 p50=4.57ms p95=6.59ms max=9.22ms mean=4.74ms
+PROBE perf.lines_100k.java.typing.withRunLoopTurn: n=120 p50=4.80ms p95=7.38ms max=12.81ms mean=5.13ms
+PROBE perf.lines_100k.java.enter: n=30 p50=6.93ms p95=8.32ms max=9.34ms mean=7.08ms
+PROBE perf.lines_100k.java.scroll.smooth: n=240 p50=8.25ms p95=9.77ms max=10.69ms mean=8.27ms
+PROBE perf.lines_100k.java.scroll.jump: n=40 p50=16.22ms p95=17.27ms max=17.98ms mean=15.74ms
+===== CASE one_line_1mb.json =====
+Test Suite 'Selected tests' started at 2026-11-30 15:56:35.335.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 15:56:35.336.
+Test Suite 'PerformanceProbes' started at 2026-11-30 15:56:35.336.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (20.670 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 15:56:56.006.
+	 Executed 1 test, with 0 failures (0 unexpected) in 20.670 (20.670) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 15:56:56.006.
+	 Executed 1 test, with 0 failures (0 unexpected) in 20.670 (20.670) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 15:56:56.006.
+	 Executed 1 test, with 0 failures (0 unexpected) in 20.670 (20.671) seconds
+PROBE perf.one_line_1mb.json.scroll.horizontalJump: n=40 p50=26.56ms p95=27.42ms max=110.89ms mean=24.84ms
+PROBE perf.one_line_1mb.json.config: wrap=false contentSize=(9988.0, 17584.0)
+PROBE perf.one_line_1mb.json.open: size=1.0MB load=9.8ms firstFrame=207.0ms fullParse=18.3ms treeReady=true
+PROBE perf.one_line_1mb.json.memory: before=6.3MB afterOpen=79.0MB afterParse=78.9MB afterTyping=91.4MB delta=72.6MB
+PROBE perf.one_line_1mb.json.typing.sync: n=120 p50=36.75ms p95=37.24ms max=38.10ms mean=36.74ms
+PROBE perf.one_line_1mb.json.typing.withRunLoopTurn: n=120 p50=36.81ms p95=37.30ms max=38.16ms mean=36.80ms
+PROBE perf.one_line_1mb.json.enter: n=30 p50=12.08ms p95=15.85ms max=36.58ms mean=13.01ms
+PROBE perf.one_line_1mb.json.scroll.smooth: n=240 p50=26.47ms p95=33.26ms max=38.38ms mean=27.18ms
+PROBE perf.one_line_1mb.json.scroll.jump: n=40 p50=26.94ms p95=35.03ms max=35.77ms mean=28.08ms
+===== CASE emoji_combining.txt =====
+Test Suite 'Selected tests' started at 2026-11-30 15:56:59.820.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 15:56:59.821.
+Test Suite 'PerformanceProbes' started at 2026-11-30 15:56:59.821.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (10.552 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 15:57:10.373.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.552 (10.553) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 15:57:10.373.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.552 (10.553) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 15:57:10.373.
+	 Executed 1 test, with 0 failures (0 unexpected) in 10.552 (10.553) seconds
+PROBE perf.emoji_combining.txt.scroll.horizontalJump: n=40 p50=8.28ms p95=8.95ms max=9.64ms mean=8.19ms
+PROBE perf.emoji_combining.txt.config: wrap=false contentSize=(1379.0, 172043.0)
+PROBE perf.emoji_combining.txt.open: size=2.0MB load=15.1ms firstFrame=241.0ms fullParse=0.0ms treeReady=true
+PROBE perf.emoji_combining.txt.memory: before=6.0MB afterOpen=63.8MB afterParse=63.8MB afterTyping=103.4MB delta=57.8MB
+PROBE perf.emoji_combining.txt.typing.sync: n=120 p50=4.06ms p95=5.10ms max=5.53ms mean=3.90ms
+PROBE perf.emoji_combining.txt.typing.withRunLoopTurn: n=120 p50=4.18ms p95=5.16ms max=5.61ms mean=3.98ms
+PROBE perf.emoji_combining.txt.enter: n=30 p50=4.78ms p95=6.22ms max=8.96ms mean=4.87ms
+PROBE perf.emoji_combining.txt.scroll.smooth: n=240 p50=8.30ms p95=9.24ms max=9.70ms mean=8.27ms
+PROBE perf.emoji_combining.txt.scroll.jump: n=40 p50=17.27ms p95=18.83ms max=26.61ms mean=17.14ms
+===== UNDO =====
+Test Suite 'Selected tests' started at 2026-11-30 15:57:11.789.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 15:57:11.790.
+Test Suite 'EditingProbes' started at 2026-11-30 15:57:11.790.
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' passed (0.384 seconds).
+Test Suite 'EditingProbes' passed at 2026-11-30 15:57:12.174.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.384 (0.384) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 15:57:12.174.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.384 (0.384) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 15:57:12.174.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.384 (0.385) seconds
+PROBE undo.large: replace-all 41.2ms, undo 57.0ms, restored identical=true

@@ -879,10 +879,12 @@ final class LayoutManager {
                         colorShift: (utf16RangeInLine: NSRange, text: String)? = nil,
                         colorShiftLineID: DocumentLineNodeID? = nil,
                         colorShiftAttributes: NSAttributedString? = nil,
-                        seededLineIDs: Set<DocumentLineNodeID> = []) -> Bool {
+                        seededLineIDs: Set<DocumentLineNodeID> = [],
+                        preservedEdit: (lineID: DocumentLineNodeID, location: Int)? = nil) -> Bool {
         recentlyEditedLineIDs.formUnion(lineIDs)
         let predictsATXHeadings = (languageMode as? TreeSitterInternalLanguageMode)?.predictsATXHeadings ?? false
         var heightChanged = false
+        var preservedLineIDs: Set<DocumentLineNodeID> = []
         for lineID in lineIDs {
             if let lineController = lineControllerStorage[lineID] {
                 let oldHeight = lineController.lineHeight
@@ -897,14 +899,25 @@ final class LayoutManager {
                 } else {
                     usedColorShift = false
                 }
+                var preserved = false
                 if !usedColorShift && !seededLineIDs.contains(lineID) {
-                    lineController.invalidateEverything()
+                    preserved = preservedEdit?.lineID == lineID
+                        && lineController.noteEditAfterTypesetWindow(atLineLocalLocation: preservedEdit?.location ?? 0)
+                    if !preserved {
+                        lineController.invalidateEverything()
+                    }
+                }
+                if preserved {
+                    preservedLineIDs.insert(lineID)
                 }
                 // Only display the line if it's currently visible on the screen. Otherwise it's enough to invalidate it and redisplay it later.
+                // A preserved edit is past the typeset window: the fragments on screen did not change.
                 if visibleLineIDs.contains(lineID) {
-                    let lineYPosition = lineController.line.yPosition
-                    let lineLocalViewport = lineLocalViewport(of: lineYPosition, in: paddedInsetViewport)
-                    lineController.prepareToDisplayString(in: lineLocalViewport, syntaxHighlightAsynchronously: false)
+                    if !preserved {
+                        let lineYPosition = lineController.line.yPosition
+                        let lineLocalViewport = lineLocalViewport(of: lineYPosition, in: paddedInsetViewport)
+                        lineController.prepareToDisplayString(in: lineLocalViewport, syntaxHighlightAsynchronously: false)
+                    }
                     let lineSize = CGSize(width: lineController.lineWidth, height: lineController.lineHeight)
                     contentSizeService.setSize(of: lineController.line, to: lineSize)
                     if abs(lineController.lineHeight - oldHeight) > .ulpOfOne {
@@ -913,11 +926,14 @@ final class LayoutManager {
                 }
             }
         }
-        paintBackend.invalidateGlyphs(forLineIDs: lineIDs)
-        if isMetalRenderingActive, let metalCanvasView {
-            metalCanvasView.withCoalescedPresent {
-                for lineID in lineIDs where visibleLineIDs.contains(lineID) {
-                    upsertLineFragmentsForDisplay(lineID: lineID)
+        let glyphLineIDs = lineIDs.subtracting(preservedLineIDs)
+        if !glyphLineIDs.isEmpty {
+            paintBackend.invalidateGlyphs(forLineIDs: glyphLineIDs)
+            if isMetalRenderingActive, let metalCanvasView {
+                metalCanvasView.withCoalescedPresent {
+                    for lineID in glyphLineIDs where visibleLineIDs.contains(lineID) {
+                        upsertLineFragmentsForDisplay(lineID: lineID)
+                    }
                 }
             }
         }
@@ -1579,6 +1595,10 @@ extension LayoutManager {
             let fragmentIDs = lineController.lineFragmentIDs
             let fragmentsAlreadyPainted = !fragmentIDs.isEmpty
                 && fragmentIDs.allSatisfy { oldVisibleLineFragmentIDs.contains($0) }
+            let lineLocalViewport = lineLocalViewport(of: lineYPosition, in: CGRect(x: 0, y: maxY, width: layoutBounds.width, height: layoutBounds.maxY - maxY))
+            if lineController.isSyntaxHighlightPending {
+                lineController.retryPendingSyntaxHighlight()
+            }
             if !focusDimmed,
                !hasHighlightedRanges,
                markedRange == nil,
@@ -1590,6 +1610,8 @@ extension LayoutManager {
                fragmentsAlreadyPainted,
                lineController.inlayHints == nextInlayHints,
                lineController.topInset == nextTopInset,
+               lineController.isDisplayWidthCurrent(viewportWidth: layoutBounds.width),
+               lineController.typesetWindowCovers(lineLocalViewport),
                paintBackend.isPaintCurrent(for: fragmentIDs) {
                 appearedLineFragmentIDs.formUnion(fragmentIDs)
                 // The label is cheap and its number changes when a line above is inserted.
@@ -1603,7 +1625,6 @@ extension LayoutManager {
                 continue
             }
             // Prepare to line controller to display text.
-            let lineLocalViewport = lineLocalViewport(of: lineYPosition, in: CGRect(x: 0, y: maxY, width: layoutBounds.width, height: layoutBounds.maxY - maxY))
             let oldLineHeight = lineController.lineHeight
             lineController.constrainingWidth = constrainingLineWidth
             // Set before the line is prepared: a change re-typesets it with the hints' room.

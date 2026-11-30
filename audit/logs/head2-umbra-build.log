@@ -1,0 +1,29 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 103 / 293]
+[Using on-disk description]
+[1 / 2] swift-crypto_CCryptoBoringSSL
+[1 / 2] Penumbra_PenumbraMarkdownLanguage
+[1 / 3] EditorIntelligenceLSP
+[1 / 65] TreeSitterTOMLPenumbra
+[1 / 391] LanguageSyntax
+[1 / 524] ConcurrencyHelpers
+[1 / 307] CCryptoBoringSSL
+[1 / 147] MLXOptimizers
+[2 / 41] Penumbra
+[8 / 47] Penumbra
+[18 / 57] Penumbra
+[32 / 80] TreeSitterGitIgnorePenumbra
+[33 / 80] TreeSitterDiffPenumbra
+[35 / 80] TreeSitterCPenumbra
+[37 / 80] PenumbraMarkdownLanguage
+[59 / 90] TreeSitterDiffPenumbra
+[67 / 94] TreeSitterBashPenumbra
+[72 / 95] Penumbra
+[74 / 97] PenumbraLanguages
+[77 / 81] Umbra-product
+[79 / 81] Umbra-product
+[80 / 83] Umbra-product
+[81 / 83] Umbra-product
+warning: missing creator for mutated node: ('/Users/alex/Developer/Penumbra/Umbra/.build/out/Products/Debug/mlx-swift_Cmlx.bundle/Contents/MacOS')
+Build complete! (22.10 sec)

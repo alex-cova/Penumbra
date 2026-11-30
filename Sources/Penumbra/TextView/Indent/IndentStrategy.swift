@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 
 /// Strategy to use when indenting text.
@@ -9,6 +10,16 @@ public enum IndentStrategy: Equatable {
 }
 
 extension IndentStrategy {
+    /// What a language server's formatting request should be told.
+    var formattingStyle: DocumentFormattingStyle {
+        switch self {
+        case .tab(let length):
+            return DocumentFormattingStyle(tabSize: length, insertSpaces: false)
+        case .space(let length):
+            return DocumentFormattingStyle(tabSize: length, insertSpaces: true)
+        }
+    }
+
     var tabLength: Int {
         switch self {
         case .tab(let length):

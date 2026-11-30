@@ -8,6 +8,13 @@ public struct EditorConfigSettings: Equatable, Sendable {
     public var charset: TextFileEncoding?
     public var insertFinalNewline: Bool?
     public var trimTrailingWhitespace: Bool?
+    /// `max_line_length`. Nil when no matching section mentioned it. `off` clears a value set by a broader section.
+    public var maxLineLength: MaxLineLength?
+
+    public enum MaxLineLength: Equatable, Sendable {
+        case characters(Int)
+        case off
+    }
 
     public init(
         indentStyle: IndentStyle? = nil,
@@ -15,7 +22,8 @@ public struct EditorConfigSettings: Equatable, Sendable {
         endOfLine: LineEnding? = nil,
         charset: TextFileEncoding? = nil,
         insertFinalNewline: Bool? = nil,
-        trimTrailingWhitespace: Bool? = nil
+        trimTrailingWhitespace: Bool? = nil,
+        maxLineLength: MaxLineLength? = nil
     ) {
         self.indentStyle = indentStyle
         self.indentSize = indentSize
@@ -23,6 +31,7 @@ public struct EditorConfigSettings: Equatable, Sendable {
         self.charset = charset
         self.insertFinalNewline = insertFinalNewline
         self.trimTrailingWhitespace = trimTrailingWhitespace
+        self.maxLineLength = maxLineLength
     }
 
     public enum IndentStyle: Equatable, Sendable {
@@ -32,7 +41,7 @@ public struct EditorConfigSettings: Equatable, Sendable {
 
     public var isEmpty: Bool {
         indentStyle == nil && indentSize == nil && endOfLine == nil && charset == nil
-            && insertFinalNewline == nil && trimTrailingWhitespace == nil
+            && insertFinalNewline == nil && trimTrailingWhitespace == nil && maxLineLength == nil
     }
 }
 
@@ -195,6 +204,12 @@ private func parse(_ text: String) -> ParsedEditorConfig {
             if value == "true" || value == "false" { current.insertFinalNewline = value == "true" }
         case "trim_trailing_whitespace":
             if value == "true" || value == "false" { current.trimTrailingWhitespace = value == "true" }
+        case "max_line_length":
+            if value == "off" {
+                current.maxLineLength = .off
+            } else if let length = Int(value), length > 0 {
+                current.maxLineLength = .characters(length)
+            }
         default:
             break
         }
@@ -273,7 +288,8 @@ private extension EditorConfigSettings {
             endOfLine: other.endOfLine ?? endOfLine,
             charset: other.charset ?? charset,
             insertFinalNewline: other.insertFinalNewline ?? insertFinalNewline,
-            trimTrailingWhitespace: other.trimTrailingWhitespace ?? trimTrailingWhitespace
+            trimTrailingWhitespace: other.trimTrailingWhitespace ?? trimTrailingWhitespace,
+            maxLineLength: other.maxLineLength ?? maxLineLength
         )
     }
 
@@ -285,7 +301,8 @@ private extension EditorConfigSettings {
             endOfLine: endOfLine ?? other.endOfLine,
             charset: charset ?? other.charset,
             insertFinalNewline: insertFinalNewline ?? other.insertFinalNewline,
-            trimTrailingWhitespace: trimTrailingWhitespace ?? other.trimTrailingWhitespace
+            trimTrailingWhitespace: trimTrailingWhitespace ?? other.trimTrailingWhitespace,
+            maxLineLength: maxLineLength ?? other.maxLineLength
         )
     }
 }

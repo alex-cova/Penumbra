@@ -74,7 +74,7 @@ jobs:
         run: swift build --build-tests
 
       - name: Editor save regression tests
-        run: swift test --skip-build --filter 'WorkbenchSaveTests|TextFileEncodingTests|CompletionAcceptSaveReparseTests|GraphemeBoundarySelectionTests|DocumentWriterTests|EmacsKeyBindingTests|TimedUndoManagerTests|LSPLineNumberingTests'
+        run: swift test --skip-build --filter 'WorkbenchSaveTests|TextFileEncodingTests|CompletionAcceptSaveReparseTests|GraphemeBoundarySelectionTests|DocumentWriterTests|EmacsKeyBindingTests|TimedUndoManagerTests|LSPLineNumberingTests|EditorConfigTests|BulkLineEditTests'
 
       # Java completion goldens plus the engine path the editor takes. Fails when no JDK is present
       # (a skipped corpus would pass while testing nothing).

@@ -1,3 +1,4 @@
+import EditorIntelligence
 import XCTest
 @testable import Penumbra
 
@@ -30,5 +31,28 @@ final class EditorConfigTests: XCTestCase {
         let saved = EditorConfig.transformForSave("a  \nb\t", trimTrailingWhitespace: true, insertFinalNewline: true, lineEnding: .lf)
         XCTAssertEqual(saved, "a\nb\n")
         try? FileManager.default.removeItem(at: root)
+    }
+
+    func testMaxLineLengthClosestSectionWinsAndOffClearsIt() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        root = true
+        [*]
+        max_line_length = 100
+        [*.swift]
+        max_line_length = 72
+        [*.txt]
+        max_line_length = off
+        """.write(to: root.appendingPathComponent(".editorconfig"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(EditorConfig.settings(for: root.appendingPathComponent("App.swift")).maxLineLength, .characters(72))
+        XCTAssertEqual(EditorConfig.settings(for: root.appendingPathComponent("notes.txt")).maxLineLength, .off)
+        XCTAssertEqual(EditorConfig.settings(for: root.appendingPathComponent("Makefile")).maxLineLength, .characters(100))
+    }
+
+    func testFormattingStyleFollowsTheIndentStrategy() {
+        XCTAssertEqual(IndentStrategy.tab(length: 8).formattingStyle, DocumentFormattingStyle(tabSize: 8, insertSpaces: false))
+        XCTAssertEqual(IndentStrategy.space(length: 2).formattingStyle, DocumentFormattingStyle(tabSize: 2, insertSpaces: true))
     }
 }

@@ -1642,7 +1642,11 @@ public final class EditorIntelligenceController {
         )
     }
 
-    private func composeLiveDocument(_ parts: LiveDocumentParts, text: String) -> Document {
+    private func composeLiveDocument(
+        _ parts: LiveDocumentParts,
+        text: String,
+        formattingStyle: DocumentFormattingStyle? = nil
+    ) -> Document {
         Document(
             id: parts.base.id,
             url: parts.url,
@@ -1651,7 +1655,8 @@ public final class EditorIntelligenceController {
             selection: parts.selection,
             cursor: parts.cursor,
             viewport: parts.base.viewport,
-            languageIdentifier: parts.base.languageIdentifier
+            languageIdentifier: parts.base.languageIdentifier,
+            formattingStyle: formattingStyle ?? parts.base.formattingStyle
         )
     }
 
@@ -1662,7 +1667,7 @@ public final class EditorIntelligenceController {
         guard let textView, let parts = liveDocumentParts(caretAt: overrideOffset) else {
             return nil
         }
-        return composeLiveDocument(parts, text: textView.text)
+        return composeLiveDocument(parts, text: textView.text, formattingStyle: textView.indentStrategy.formattingStyle)
     }
 
     /// The document for `parts` with its text built off the main actor from a snapshot taken now;
@@ -1672,7 +1677,7 @@ public final class EditorIntelligenceController {
         guard let textView, let snapshot = await textView.materializedText(priority: .userInitiated),
               snapshot.generation == parts.generation, textView.contentGeneration == parts.generation,
               textView.stringViewObjectIdentifier == parts.bufferIdentity else { return nil }
-        return composeLiveDocument(parts, text: snapshot.text)
+        return composeLiveDocument(parts, text: snapshot.text, formattingStyle: textView.indentStrategy.formattingStyle)
     }
 
     /// Apply a code action's edits to the current document.
@@ -2045,7 +2050,8 @@ public final class EditorIntelligenceController {
             selection: Selection(range: EditorIntelligence.TextRange(start: position, end: endPosition)),
             cursor: Cursor(position: position),
             viewport: base.viewport,
-            languageIdentifier: base.languageIdentifier ?? textView.languageIdentifier
+            languageIdentifier: base.languageIdentifier ?? textView.languageIdentifier,
+            formattingStyle: textView.indentStrategy.formattingStyle
         )
     }
 

@@ -159,7 +159,8 @@ public final class PenumbraEditorAdapter: EditorAdapter, @unchecked Sendable {
             selection: selection,
             cursor: cursor,
             viewport: viewport,
-            languageIdentifier: textView.languageIdentifier
+            languageIdentifier: textView.languageIdentifier,
+            formattingStyle: textView.indentStrategy.formattingStyle
         )
     }
 

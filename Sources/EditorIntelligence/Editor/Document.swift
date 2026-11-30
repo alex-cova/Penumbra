@@ -1,5 +1,16 @@
 import Foundation
 
+/// Tab size and spaces-versus-tabs a formatter should use for this buffer.
+public struct DocumentFormattingStyle: Hashable, Sendable {
+    public var tabSize: Int
+    public var insertSpaces: Bool
+
+    public init(tabSize: Int, insertSpaces: Bool) {
+        self.tabSize = max(tabSize, 1)
+        self.insertSpaces = insertSpaces
+    }
+}
+
 /// Immutable snapshot of a document exposed to the Editor Intelligence Platform.
 public struct Document: Hashable, Sendable, Identifiable {
     public let id: DocumentID
@@ -10,6 +21,9 @@ public struct Document: Hashable, Sendable, Identifiable {
     public let cursor: Cursor
     public let viewport: Viewport
     public let languageIdentifier: String?
+    /// Indent the editor is using for this buffer (EditorConfig, then the file, then preferences).
+    /// A formatter sends it with the request. Nil keeps the client's stored default.
+    public let formattingStyle: DocumentFormattingStyle?
 
     public init(
         id: DocumentID = DocumentID(),
@@ -19,7 +33,8 @@ public struct Document: Hashable, Sendable, Identifiable {
         selection: Selection,
         cursor: Cursor,
         viewport: Viewport,
-        languageIdentifier: String? = nil
+        languageIdentifier: String? = nil,
+        formattingStyle: DocumentFormattingStyle? = nil
     ) {
         self.id = id
         self.url = url
@@ -29,6 +44,7 @@ public struct Document: Hashable, Sendable, Identifiable {
         self.cursor = cursor
         self.viewport = viewport
         self.languageIdentifier = languageIdentifier
+        self.formattingStyle = formattingStyle
     }
 
     public var text: String {

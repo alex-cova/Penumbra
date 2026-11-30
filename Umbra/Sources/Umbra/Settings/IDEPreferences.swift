@@ -1484,8 +1484,19 @@ public final class IDEPreferences {
     func apply(to textView: TextView, repaint: Bool = false) {
         let preference: IndentStrategy = useSpacesForTab ? .space(length: tabWidth) : .tab(length: tabWidth)
         textView.indentStrategy = Self.indentStrategy(for: textView, preference: preference, tabWidth: tabWidth)
-        if let ending = textView.documentURL.flatMap({ EditorConfig.settings(for: $0).endOfLine }) {
+        let config = textView.documentURL.map { EditorConfig.settings(for: $0) }
+        if let ending = config?.endOfLine {
             textView.lineEndings = ending
+        }
+        switch config?.maxLineLength {
+        case .characters(let margin):
+            textView.showPageGuide = true
+            textView.pageGuideColumn = margin
+        case .off:
+            textView.showPageGuide = false
+        case nil:
+            textView.showPageGuide = showPageGuide
+            textView.pageGuideColumn = pageGuideColumn
         }
         textView.showLineNumbers = showLineNumbers
         // 4 pt more than Penumbra's default, so the numbers (and a breakpoint in place of one)
@@ -1512,8 +1523,6 @@ public final class IDEPreferences {
         applyStickyLines(to: textView)
         textView.showTabs = showInvisibleCharacters
         textView.showSpaces = showInvisibleCharacters
-        textView.showPageGuide = showPageGuide
-        textView.pageGuideColumn = pageGuideColumn
         textView.showReformattingGuideShading = false
         textView.lineHeightMultiplier = CGFloat(lineHeightMultiplier)
         textView.isTypewriterScrollingEnabled = isTypewriterScrollingEnabled
