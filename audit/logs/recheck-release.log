@@ -1,0 +1,120 @@
+Building for production...
+[Computing dependencies]
+[Provisioning 1 / 77]
+[Pre-planning 1 / 2177]
+[Planning 1992 / 2177]
+[Planning deferred tasks]
+[Constructing 3578 / 4487]
+[62 / 205]
+[77 / 221] TreeSitterHTTPQueries
+[79 / 221] TreeSitterGitIgnoreQueries
+[82 / 224] TreeSitterSwiftQueries
+[89 / 232] TreeSitterDiffQueries
+[91 / 233] TreeSitterDiffQueries
+[109 / 242] TreeSitterSQL
+[111 / 244] TreeSitterGitIgnore
+[114 / 246] TreeSitterBashQueries
+[123 / 250] TreeSitterRust
+[123 / 250] TreeSitterTOML
+[133 / 253] TreeSitterMarkdown
+[133 / 253] TreeSitterMermaid
+[139 / 259] TreeSitterTypeScript
+[149 / 265] TreeSitterMarkdown
+[154 / 265] TreeSitterGraphQL
+[156 / 265] TreeSitterMarkdown
+[159 / 265] TreeSitterGo
+[167 / 265] TreeSitterC
+[168 / 265] TreeSitterDiff
+[176 / 269] TreeSitterCSS
+[187 / 284] TreeSitterGo
+[192 / 284] TestTreeSitterLanguages
+[196 / 285] TestTreeSitterLanguages
+[201 / 285] TestTreeSitterLanguages
+[209 / 289] Penumbra_TreeSitterJavaQueries
+[223 / 296]
+[233 / 287] TreeSitterDiffQueries
+[233 / 287] TestTreeSitterLanguages
+[234 / 287] TreeSitterSQL
+[235 / 288] TreeSitterSQL
+[236 / 288] TreeSitter
+[237 / 288] EditorIntelligence
+[243 / 292] PenumbraLuna
+[249 / 291] Penumbra
+[252 / 293] Penumbra
+[309 / 354] TreeSitterGoPenumbra
+[310 / 354] TreeSitterGitIgnorePenumbra
+[311 / 356] TreeSitterDiffPenumbra
+[313 / 360] TreeSitterCPenumbra
+[325 / 376]
+[327 / 380]
+[335 / 380] TreeSitterGoPenumbra
+[344 / 380]
+[364 / 395] PenumbraGraphQLLanguage
+[393 / 406] Penumbra_PenumbraMarkdownLanguage
+[399 / 408] PenumbraMarkdownLanguage
+[447 / 455] PenumbraLanguages
+[452 / 459] PenumbraLanguages
+[458 / 460] AuditProbes-product
+[479 / 482]
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:86:29: warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 84 |             commitFrame(window, textView)
+ 85 |             sync.append(milliseconds(since: start))
+ 86 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 87 |             commitFrame(window, textView)
+ 88 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:37:48: note: 'current' declared here
+ 35 | ///
+ 36 | /// If a run loop does not yet exist for the thread, one is created and returned.
+ 37 | @property (class, readonly, strong) NSRunLoop *currentRunLoop NS_SWIFT_UNAVAILABLE_FROM_ASYNC("currentRunLoop cannot be used from async contexts.");
+    |                                                `- note: 'current' declared here
+ 38 | /// Returns the run loop of the main thread.
+ 39 | @property (class, readonly, strong) NSRunLoop *mainRunLoop API_AVAILABLE(macos(10.5), ios(2.0), watchos(2.0), tvos(9.0));
+
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:86:29: warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 84 |             commitFrame(window, textView)
+ 85 |             sync.append(milliseconds(since: start))
+ 86 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 87 |             commitFrame(window, textView)
+ 88 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:138:1: note: 'run(mode:before:)' declared here
+136 | /// > Note:
+137 | /// > A timer is not considered an input source and may fire multiple times when waiting for this method to return. Manually removing all known input sources and timers from the run loop does not guarantee that the run loop will exit immediately.
+138 | - (BOOL)runMode:(NSRunLoopMode)mode beforeDate:(NSDate *)limitDate NS_SWIFT_UNAVAILABLE_FROM_ASYNC("run(_:before:) cannot be used from async contexts.");
+    | `- note: 'run(mode:before:)' declared here
+139 | 
+140 | #if TARGET_OS_OSX
+[480 / 482] AuditProbes-product
+[487 / 492] AuditProbes-product
+[489 / 492] AuditProbes-product
+Build complete! (151.32 sec)
+Test Suite 'Selected tests' started at 2026-11-30 12:07:09.945.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:07:09.945.
+Test Suite 'EditingProbes' started at 2026-11-30 12:07:09.945.
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoOfWholeDocumentReplaceOn10MB]' passed (13.998 seconds).
+Test Suite 'EditingProbes' passed at 2026-11-30 12:07:23.944.
+	 Executed 1 test, with 0 failures (0 unexpected) in 13.998 (13.998) seconds
+Test Suite 'PerformanceProbes' started at 2026-11-30 12:07:23.944.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' started.
+Test Case '-[AuditProbes.PerformanceProbes testOpenTypeScroll]' passed (18.384 seconds).
+Test Suite 'PerformanceProbes' passed at 2026-11-30 12:07:42.328.
+	 Executed 1 test, with 0 failures (0 unexpected) in 18.384 (18.384) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 12:07:42.328.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 32.382 (32.382) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:07:42.328.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 32.382 (32.383) seconds
+PROBE undo.large: replace-all 1974.3ms, undo 11737.7ms, restored identical=true
+PROBE perf.one_line_1mb.json.scroll.horizontalJump: n=40 p50=27.30ms p95=28.61ms max=35.63ms mean=27.56ms
+PROBE perf.one_line_1mb.json.config: wrap=false contentSize=(9988.0, 17584.0)
+PROBE perf.one_line_1mb.json.open: size=1.0MB load=5.5ms firstFrame=92.0ms fullParse=27.8ms treeReady=true
+PROBE perf.one_line_1mb.json.memory: before=185.1MB afterOpen=253.1MB afterParse=252.0MB afterTyping=348.4MB delta=66.9MB
+PROBE perf.one_line_1mb.json.typing.sync: n=120 p50=42.35ms p95=43.19ms max=43.84ms mean=42.14ms
+PROBE perf.one_line_1mb.json.typing.withRunLoopTurn: n=120 p50=42.42ms p95=43.26ms max=43.91ms mean=42.20ms
+PROBE perf.one_line_1mb.json.enter: n=30 p50=12.05ms p95=12.70ms max=40.40ms mean=13.07ms
+PROBE perf.one_line_1mb.json.scroll.smooth: n=240 p50=9.44ms p95=17.08ms max=312.97ms mean=11.77ms
+PROBE perf.one_line_1mb.json.scroll.jump: n=40 p50=15.97ms p95=47.53ms max=1216.40ms mean=48.89ms
+EXIT 0

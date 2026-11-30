@@ -34,6 +34,10 @@ final class StringView {
     /// Bumped on storage mutation so a save can detect concurrent edits.
     private(set) var contentGeneration: UInt64 = 0
 
+    /// UTF-16 offsets of U+FFFD created by a mutation, not typed and not loaded from the file.
+    /// A repair that turns a split surrogate into U+FFFD lands here; deleting those units drops them.
+    private var editorIntroducedReplacementOffsets: [Int] = []
+
     /// The text as a string for ``TextView/materializedText(priority:)``, built for `generation`.
     /// Read and written on the main actor only; it lives and dies with this text.
     var sharedMaterialization: (generation: UInt64, task: Task<String, Never>)?
@@ -94,6 +98,7 @@ final class StringView {
         set {
             withLock {
                 storage = Self.makeStorage(for: newValue)
+                editorIntroducedReplacementOffsets.removeAll()
                 contentGeneration &+= 1
             }
         }
@@ -168,14 +173,52 @@ final class StringView {
     func replaceText(in range: NSRange, with string: String) {
         PenumbraSignposts.interval("StringView.replaceText") {
             withLock {
+                let documentLength = lengthLocked()
+                let tracksBoundary = documentLength >= 0
+                    && range.location >= 0
+                    && range.length >= 0
+                    && range.location <= documentLength
+                    && range.length <= documentLength - range.location
+                let boundaryBefore = tracksBoundary
+                    ? boundaryUnitsLocked(location: range.location, end: range.location + range.length, length: documentLength)
+                    : nil
                 switch storage {
                 case .contiguous(let mutable):
                     mutable.replaceCharacters(in: range, with: string)
                 case .pieceTree(let tree):
                     tree.replaceText(in: range, with: string)
                 }
+                // Contiguous storage is the one that keeps a split surrogate in the buffer.
+                // The piece tree moves a split to the end of the scalar, so it does not record one.
+                if tracksBoundary, let boundaryBefore, case .contiguous = storage {
+                    noteEditorIntroducedReplacementCharacters(
+                        location: range.location,
+                        deletedLength: range.length,
+                        inserted: string as NSString,
+                        previousLength: documentLength,
+                        boundaryBefore: boundaryBefore
+                    )
+                }
                 contentGeneration &+= 1
             }
+        }
+    }
+
+    /// Lone surrogates in a contiguous buffer, plus U+FFFD this editor created.
+    /// A file-backed piece tree is scalar-aligned and is not scanned.
+    func documentTextIntegrity() -> DocumentTextIntegrity {
+        withLock {
+            let unpaired: Bool
+            switch storage {
+            case .contiguous(let string):
+                unpaired = Self.containsUnpairedSurrogate(in: string)
+            case .pieceTree:
+                unpaired = false
+            }
+            return DocumentTextIntegrity(
+                containsUnpairedSurrogate: unpaired,
+                editorIntroducedReplacementCharacters: editorIntroducedReplacementOffsets.count
+            )
         }
     }
 
@@ -410,6 +453,115 @@ final class StringView {
             }
             return 0
         }
+    }
+
+    private func lengthLocked() -> Int {
+        switch storage {
+        case .contiguous(let string):
+            return string.length
+        case .pieceTree(let tree):
+            return tree.utf16Length
+        }
+    }
+
+    private func unitLocked(_ location: Int) -> unichar? {
+        guard case .contiguous(let string) = storage, location >= 0, location < string.length else {
+            return nil
+        }
+        return string.character(at: location)
+    }
+
+    private struct BoundaryUnits {
+        var left: unichar?
+        var right: unichar?
+    }
+
+    private func boundaryUnitsLocked(location: Int, end: Int, length: Int) -> BoundaryUnits {
+        BoundaryUnits(
+            left: location > 0 ? unitLocked(location - 1) : nil,
+            right: end < length ? unitLocked(end) : nil
+        )
+    }
+
+    /// Records U+FFFD that the storage created at the edges of `range`. The replacement's own
+    /// U+FFFD, and any that were already in the buffer, are left out so a typed or loaded
+    /// replacement character can still be saved.
+    private func noteEditorIntroducedReplacementCharacters(
+        location: Int,
+        deletedLength: Int,
+        inserted: NSString,
+        previousLength: Int,
+        boundaryBefore: BoundaryUnits
+    ) {
+        let end = location + deletedLength
+        let insertedLength = inserted.length
+        let delta = insertedLength - deletedLength
+        let newLength = previousLength + delta
+        editorIntroducedReplacementOffsets = editorIntroducedReplacementOffsets.compactMap { offset in
+            let mapped: Int
+            if offset >= location && offset < end {
+                return nil
+            } else if offset >= end {
+                mapped = offset + delta
+            } else {
+                mapped = offset
+            }
+            guard mapped >= 0, mapped < newLength, unitLocked(mapped) == 0xFFFD else {
+                return nil
+            }
+            return mapped
+        }
+        func record(_ index: Int) {
+            guard index >= 0, index < newLength, unitLocked(index) == 0xFFFD else {
+                return
+            }
+            guard !editorIntroducedReplacementOffsets.contains(index) else {
+                return
+            }
+            editorIntroducedReplacementOffsets.append(index)
+        }
+        if unitLocked(location - 1) == 0xFFFD && boundaryBefore.left != 0xFFFD {
+            record(location - 1)
+        }
+        let rightIndex = location + insertedLength
+        if unitLocked(rightIndex) == 0xFFFD && boundaryBefore.right != 0xFFFD {
+            record(rightIndex)
+        }
+        if insertedLength > 0 {
+            if unitLocked(location) == 0xFFFD && inserted.character(at: 0) != 0xFFFD {
+                record(location)
+            }
+            let last = location + insertedLength - 1
+            if unitLocked(last) == 0xFFFD && inserted.character(at: insertedLength - 1) != 0xFFFD {
+                record(last)
+            }
+        }
+    }
+
+    /// True when `string` holds a UTF-16 unit that is not part of a surrogate pair.
+    /// Bridging that string to `String` would replace the unit with U+FFFD.
+    private static func containsUnpairedSurrogate(in string: NSString) -> Bool {
+        let count = string.length
+        var index = 0
+        while index < count {
+            let unit = string.character(at: index)
+            if unit >= 0xD800 && unit <= 0xDBFF {
+                let next = index + 1
+                if next >= count {
+                    return true
+                }
+                let low = string.character(at: next)
+                if low < 0xDC00 || low > 0xDFFF {
+                    return true
+                }
+                index += 2
+            } else if unit >= 0xDC00 && unit <= 0xDFFF {
+                return true
+            } else {
+                index += 1
+            }
+        }
+        return false
     }
 
     func unichar(at location: Int) -> unichar? {

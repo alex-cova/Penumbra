@@ -3812,11 +3812,15 @@ extension TextView {
         if Task.isCancelled {
             throw DocumentWriteError.cancelled
         }
+        let integrity = textInputView.stringView.documentTextIntegrity()
+        if integrity.blocksSave {
+            throw DocumentWriteError.corruptText
+        }
         let (source, generation, identity) = captureWriteSource()
         let footer: DocumentWriteFooter
         do {
             let writer = Task.detached(priority: .userInitiated) {
-                try DocumentWriter.write(source, to: url, options: options, progress: progress)
+                try DocumentWriter.write(source, to: url, options: options, integrity: integrity, progress: progress)
             }
             footer = try await withTaskCancellationHandler {
                 try await writer.value

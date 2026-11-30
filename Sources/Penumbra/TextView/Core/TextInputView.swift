@@ -2510,10 +2510,19 @@ private extension TextInputView {
     }
 
     private func sanitizedSelection(_ range: NSRange?) -> NSRange? {
-        guard let range, foldingModel.isEnabled else {
-            return range
+        guard let range else {
+            return nil
         }
-        return foldingModel.adjustedSelection(range)
+        let folded = foldingModel.isEnabled ? foldingModel.adjustedSelection(range) : range
+        return snappingToGraphemeBoundaries(folded)
+    }
+
+    /// Two composed-character lookups. A caret or an edit that is already on a boundary
+    /// comes back unchanged, so arrow keys and ordinary typing do not pay a document walk.
+    private func snappingToGraphemeBoundaries(_ range: NSRange) -> NSRange {
+        GraphemeBoundary.snap(range, utf16Length: stringView.length) {
+            stringView.rangeOfComposedCharacterSequence(at: $0)
+        }
     }
 
     private func adjustSelectionForFoldingIfNeeded() {
@@ -3462,12 +3471,17 @@ extension TextInputView {
 
     func replace(_ range: EditorTextRange, withText text: String) {
         let preparedText = prepareTextForInsertion(text)
-        if let indexedRange = range as? IndexedRange, shouldChangeText(in: indexedRange.range.nonNegativeLength, replacementText: preparedText) {
-            replaceText(in: indexedRange.range.nonNegativeLength, with: preparedText)
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.delegate?.textInputViewDidChangeSelection(self)
-            }
+        guard let indexedRange = range as? IndexedRange else {
+            return
+        }
+        let snapped = snappingToGraphemeBoundaries(indexedRange.range.nonNegativeLength)
+        guard shouldChangeText(in: snapped, replacementText: preparedText) else {
+            return
+        }
+        replaceText(in: snapped, with: preparedText)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.delegate?.textInputViewDidChangeSelection(self)
         }
     }
 
@@ -3584,6 +3598,7 @@ extension TextInputView {
                              primaryIndexAfterUndo: Int = 0,
                              undoActionName: String = L10n.Undo.ActionName.typing,
                              updateSelection: Bool = true) {
+        let range = snappingToGraphemeBoundaries(range)
         let nsNewString = newString as NSString
         lastReplaceEditRange = range
         lastReplaceNewString = newString
@@ -3597,14 +3612,6 @@ extension TextInputView {
                              selectedRangesAfterUndo: selectedRangesAfterUndo,
                              primaryIndexAfterUndo: primaryIndexAfterUndo,
                              actionName: undoActionName)
-        }
-        EditorPerformanceTrace.shared.measure(.caret) {
-            if updateSelection {
-                _selectedRange = NSRange(location: newRange.upperBound, length: 0)
-                if !isApplyingMultipleSelectionUpdate {
-                    multiSelectionController.setSelections(_selectedRange.map { [$0] } ?? [])
-                }
-            }
         }
         // Markers, decorations and line backgrounds only move when a line break is added or
         // removed. The change stripe also marks a line whose text changed, so it describes every
@@ -3635,6 +3642,16 @@ extension TextInputView {
         let textEditHelper = TextEditHelper(stringView: stringView, lineManager: lineManager, lineEndings: lineEndings)
         let textEditResult = EditorPerformanceTrace.shared.measure(.textMutation) {
             textEditHelper.replaceText(in: range, with: newString)
+        }
+        // The caret sits at the end of the inserted text, which is past the length the buffer
+        // had a moment ago. Snap it after the mutation so that offset is measured in the new text.
+        EditorPerformanceTrace.shared.measure(.caret) {
+            if updateSelection {
+                _selectedRange = sanitizedSelection(NSRange(location: newRange.upperBound, length: 0))
+                if !isApplyingMultipleSelectionUpdate {
+                    multiSelectionController.setSelections(_selectedRange.map { [$0] } ?? [])
+                }
+            }
         }
         if !inlayHints.isEmpty || !supplementaryInlayHints.isEmpty {
             rebasingInlayOffsets = true
@@ -5228,7 +5245,7 @@ extension TextInputView {
         replaceText(in: range, with: markedText)
         // The selected range passed to setMarkedText(_:selectedRange:) is local to the marked range.
         let preferredSelectedRange = NSRange(location: range.location + markedSelectedRange.location, length: markedSelectedRange.length)
-        _selectedRange = safeSelectionRange(from: preferredSelectedRange)
+        _selectedRange = sanitizedSelection(safeSelectionRange(from: preferredSelectedRange))
         delegate?.textInputViewDidUpdateMarkedRange(self)
     }
 

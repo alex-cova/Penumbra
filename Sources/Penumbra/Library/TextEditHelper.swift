@@ -22,9 +22,10 @@ final class TextEditHelper {
     }
 
     func replaceText(in range: NSRange, with newString: String) -> TextEditResult {
+        let snapped = snappingToGraphemeBoundaries(range)
         let documentLength = stringView.length
-        let location = min(max(range.location, 0), documentLength)
-        let clampedLength = min(max(range.length, 0), documentLength - location)
+        let location = min(max(snapped.location, 0), documentLength)
+        let clampedLength = min(max(snapped.length, 0), documentLength - location)
         let range = NSRange(location: location, length: clampedLength)
         let nsNewString = newString as NSString
         let byteRange = ByteRange(utf16Range: range)
@@ -100,7 +101,9 @@ final class TextEditHelper {
         var touchedLineIDs: Set<DocumentLineNodeID> = []
         for replacement in sortedReplacements where !replacedRanges.contains(where: { $0.overlaps(replacement.range) }) {
             let range = replacement.range
-            let adjustedRange = NSRange(location: range.location + totalChangeInLength, length: range.length)
+            let adjustedRange = snappingToGraphemeBoundaries(
+                NSRange(location: range.location + totalChangeInLength, length: range.length)
+            )
             let oldText = stringView.substring(in: adjustedRange) ?? ""
             let oldEnd = lineManager.linePosition(at: adjustedRange.location + adjustedRange.length)
                 ?? lineManager.linePosition(at: stringView.length)
@@ -123,5 +126,11 @@ final class TextEditHelper {
         return BatchApplication(inverseReplacements: inverseReplacements,
                                 appliedEdits: appliedEdits,
                                 touchedLineIDs: touchedLineIDs)
+    }
+
+    private func snappingToGraphemeBoundaries(_ range: NSRange) -> NSRange {
+        GraphemeBoundary.snap(range, utf16Length: stringView.length) {
+            stringView.rangeOfComposedCharacterSequence(at: $0)
+        }
     }
 }

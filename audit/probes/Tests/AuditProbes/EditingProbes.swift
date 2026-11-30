@@ -93,15 +93,46 @@ final class EditingProbes: XCTestCase {
         XCTAssertFalse(lone, "typing after ↑ split a surrogate pair")
     }
 
+    /// Arrow keys snap; a caret placed inside a cluster (mouse hit-testing, or any caller of
+    /// `selectedRange`) still splits the character on the next insert.
+    func testTypingAtAnInteriorCaretCorruptsTheCluster() async throws {
+        let text = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        let textView = editor(text)
+        textView.selectedRange = NSRange(location: 1, length: 0)
+        let stayed = textView.selectedRange.location
+        send(Keys.x, "x", to: textView)
+        let after = textView.text
+        probe("unicode.interiorCaret", "assigned offset 1, caret stayed at \(stayed); after typing x = \(after.unicodeScalars.map { String(format: "U+%04X", $0.value) }.joined(separator: " ")); loneSurrogate=\(hasLoneSurrogate(after))")
+        XCTAssertFalse(hasLoneSurrogate(after), "a caret inside a surrogate pair split the character")
+        XCTAssertNotEqual(stayed, 1, "the selection setter accepted an offset between surrogate halves")
+    }
+
+    func testMouseHitTestingLandsOnClusterBoundaries() {
+        let text = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}X"
+        let textView = editor(text)
+        let boundaries = graphemeBoundaries(of: text)
+        var hits: [Int] = []
+        var inside: [Int] = []
+        for x in stride(from: 0, through: 280, by: 2) {
+            let point = CGPoint(x: CGFloat(x), y: 8)
+            guard let index = textView.characterIndex(at: point) else { continue }
+            hits.append(index)
+            if !boundaries.contains(index) { inside.append(index) }
+        }
+        probe("unicode.mouseHit", "sampled \(hits.count) x positions; inside-cluster hits=\(Array(Set(inside)).sorted())")
+        XCTAssertEqual(Array(Set(inside)).sorted(), [], "clicking the glyph landed between UTF-16 units")
+    }
+
     /// LSP (3.17 §Text Documents) counts only \n, \r\n and \r as line ends.
     func testUnicodeLineSeparatorsAgreeWithLSPLineNumbers() {
         let text = "let s = \"a\u{2028}b\u{2029}c\u{0085}d\"\nlet target = 1\n"
         let textView = editor(text)
         let offset = (text as NSString).range(of: "target").location
-        let location = textView.textLocation(at: offset)
+        let editor = textView.textLocation(at: offset)
+        let lsp = textView.lspTextLocation(at: offset)
         let lspLine = text.prefix(upTo: text.range(of: "target")!.lowerBound).filter { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }.count
-        probe("lsp.lineSeparators", "Penumbra line=\(String(describing: location?.lineNumber)) column=\(String(describing: location?.column)); LSP line=\(lspLine) (0-based)")
-        XCTAssertEqual(location?.lineNumber, lspLine, "U+2028/U+2029/U+0085 shift Penumbra's line numbers away from the server's")
+        probe("lsp.lineSeparators", "editor line=\(String(describing: editor?.lineNumber)) column=\(String(describing: editor?.column)); lspTextLocation line=\(String(describing: lsp?.lineNumber)) column=\(String(describing: lsp?.column)); LSP line=\(lspLine) (0-based)")
+        XCTAssertEqual(lsp?.lineNumber, lspLine, "outgoing LSP positions still count U+2028/U+2029/U+0085 as line breaks")
     }
 
     func testBackspaceRemovesWholeClusters() {

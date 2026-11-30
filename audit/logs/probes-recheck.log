@@ -1,0 +1,239 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 1 / 77]
+[Pre-planning 1 / 2177]
+[Planning 1769 / 2177]
+[Planning deferred tasks]
+[Constructing 2598 / 4596]
+[1 / 224] PenumbraLuna
+[81 / 260] Penumbra_PenumbraLanguages
+[81 / 259]
+[92 / 275] TreeSitterTOMLQueries
+[102 / 275] TreeSitterDiffQueries
+[109 / 275] TreeSitterTOML
+[112 / 277] TreeSitterDiffQueries
+[114 / 277] TreeSitterHTTP
+[118 / 277] TreeSitterGraphQL
+[129 / 280] TreeSitterSwiftQueries
+[152 / 290] TreeSitterTypeScript
+[153 / 290] TreeSitterJava
+[165 / 291] TreeSitterMermaid
+[178 / 293] TreeSitterDiff
+[190 / 298] TestTreeSitterLanguages
+[196 / 313] TestTreeSitterLanguages
+[199 / 314] TreeSitterC
+[207 / 314] TreeSitterRust
+[212 / 314] TestTreeSitterLanguages
+[218 / 300] TestTreeSitterLanguages
+[219 / 299] TestTreeSitterLanguages
+[219 / 299] TreeSitterSwift
+[222 / 301] TreeSitterKotlin
+[225 / 303] TreeSitterCpp
+[228 / 305] Penumbra
+[239 / 324] Penumbra
+[240 / 325] TreeSitterSQL
+[242 / 325] Penumbra
+[244 / 325] TreeSitterSQL
+[245 / 325] TreeSitterSQL
+[246 / 325] TreeSitterSQL
+[248 / 325] Penumbra
+[249 / 325] Penumbra
+[250 / 325] Penumbra
+[254 / 325] TreeSitterGoQueries
+[255 / 326] PenumbraMarkdownLanguage
+[259 / 346] TreeSitterRustPenumbra
+[260 / 351] TreeSitterMermaidPenumbra
+[262 / 351] TreeSitterJavaPenumbra
+[267 / 361] TreeSitterCppPenumbra
+[268 / 364] TreeSitterCPenumbra
+[269 / 367] TreeSitterBashPenumbra
+[270 / 371] PenumbraMarkdownLanguage
+[270 / 371] TreeSitterJavaPenumbra
+[281 / 386] TreeSitterHTTPPenumbra
+[286 / 386]
+[293 / 386] TreeSitterDiffPenumbra
+[298 / 386] TreeSitterSQLPenumbra
+[307 / 386]
+[316 / 391] TreeSitterCppPenumbra
+[329 / 395] TreeSitterCPenumbra
+[346 / 416] TreeSitterBashPenumbra
+[355 / 418] PenumbraGraphQLLanguage
+[358 / 419] PenumbraMarkdownLanguage
+[378 / 436] Penumbra
+[378 / 420] PenumbraLanguages
+[389 / 431] PenumbraLanguages
+[394 / 406] AuditProbes-product
+[415 / 435]
+[423 / 435] AuditProbes-product
+[428 / 435] AuditProbes-product
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:86:29: warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 84 |             commitFrame(window, textView)
+ 85 |             sync.append(milliseconds(since: start))
+ 86 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: class property 'current' is unavailable from asynchronous contexts; currentRunLoop cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 87 |             commitFrame(window, textView)
+ 88 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:37:48: note: 'current' declared here
+ 35 | ///
+ 36 | /// If a run loop does not yet exist for the thread, one is created and returned.
+ 37 | @property (class, readonly, strong) NSRunLoop *currentRunLoop NS_SWIFT_UNAVAILABLE_FROM_ASYNC("currentRunLoop cannot be used from async contexts.");
+    |                                                `- note: 'current' declared here
+ 38 | /// Returns the run loop of the main thread.
+ 39 | @property (class, readonly, strong) NSRunLoop *mainRunLoop API_AVAILABLE(macos(10.5), ios(2.0), watchos(2.0), tvos(9.0));
+
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/PerformanceProbes.swift:86:29: warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 84 |             commitFrame(window, textView)
+ 85 |             sync.append(milliseconds(since: start))
+ 86 |             RunLoop.current.run(mode: .default, before: Date())
+    |                             `- warning: instance method 'run' is unavailable from asynchronous contexts; run(_:before:) cannot be used from async contexts.; this is an error in the Swift 6 language mode
+ 87 |             commitFrame(window, textView)
+ 88 |             withTurn.append(milliseconds(since: start))
+
+/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk/System/Library/Frameworks/Foundation.framework/Headers/NSRunLoop.h:138:1: note: 'run(mode:before:)' declared here
+136 | /// > Note:
+137 | /// > A timer is not considered an input source and may fire multiple times when waiting for this method to return. Manually removing all known input sources and timers from the run loop does not guarantee that the run loop will exit immediately.
+138 | - (BOOL)runMode:(NSRunLoopMode)mode beforeDate:(NSDate *)limitDate NS_SWIFT_UNAVAILABLE_FROM_ASYNC("run(_:before:) cannot be used from async contexts.");
+    | `- note: 'run(mode:before:)' declared here
+139 | 
+140 | #if TARGET_OS_OSX
+[430 / 435] AuditProbes-product
+[432 / 435] AuditProbes-product
+Build complete! (18.67 sec)
+Test Suite 'Selected tests' started at 2026-11-30 12:01:49.113.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:01:49.114.
+Test Suite 'CrashProbes' started at 2026-11-30 12:01:49.114.
+Test Case '-[AuditProbes.CrashProbes testFindPanelReplaceWithHugeGroupNumber]' started.
+Test Case '-[AuditProbes.CrashProbes testFindPanelReplaceWithHugeGroupNumber]' passed (0.001 seconds).
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithHugeGroupNumber]' started.
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithHugeGroupNumber]' passed (0.001 seconds).
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithOrdinaryGroupNumber]' started.
+Test Case '-[AuditProbes.CrashProbes testRegexReplacementWithOrdinaryGroupNumber]' passed (0.000 seconds).
+Test Suite 'CrashProbes' passed at 2026-11-30 12:01:49.117.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.002 (0.003) seconds
+Test Suite 'EditingProbes' started at 2026-11-30 12:01:49.117.
+Test Case '-[AuditProbes.EditingProbes testArrowKeysNeverStopInsideAGraphemeCluster]' started.
+Test Case '-[AuditProbes.EditingProbes testArrowKeysNeverStopInsideAGraphemeCluster]' passed (0.207 seconds).
+Test Case '-[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:269: error: -[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange] : XCTAssertEqual failed: ("nil") is not equal to ("Optional("llo")") - an over-long proposed range should be clamped, not refused
+Test Case '-[AuditProbes.EditingProbes testAttributedSubstringClampsProposedRange]' failed (0.743 seconds).
+Test Case '-[AuditProbes.EditingProbes testBackspaceRemovesWholeClusters]' started.
+Test Case '-[AuditProbes.EditingProbes testBackspaceRemovesWholeClusters]' passed (0.067 seconds).
+Test Case '-[AuditProbes.EditingProbes testCaretMoveEndsTheTypingUndoGroup]' started.
+Test Case '-[AuditProbes.EditingProbes testCaretMoveEndsTheTypingUndoGroup]' passed (0.046 seconds).
+Test Case '-[AuditProbes.EditingProbes testCharacterIndexForScreenPoint]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:260: error: -[AuditProbes.EditingProbes testCharacterIndexForScreenPoint] : XCTAssertEqual failed: ("11") is not equal to ("6") - characterIndex(for:) gets screen coordinates; treating them as window coordinates returns the wrong index
+Test Case '-[AuditProbes.EditingProbes testCharacterIndexForScreenPoint]' failed (0.048 seconds).
+Test Case '-[AuditProbes.EditingProbes testCompositionAtSeveralCarets]' started.
+Test Case '-[AuditProbes.EditingProbes testCompositionAtSeveralCarets]' passed (0.056 seconds).
+Test Case '-[AuditProbes.EditingProbes testDeadKeyComposition]' started.
+Test Case '-[AuditProbes.EditingProbes testDeadKeyComposition]' passed (0.052 seconds).
+Test Case '-[AuditProbes.EditingProbes testEmacsBindings]' started.
+Test Case '-[AuditProbes.EditingProbes testEmacsBindings]' passed (0.517 seconds).
+Test Case '-[AuditProbes.EditingProbes testJapaneseCompositionCommitsAndUndoesAsOneStep]' started.
+Test Case '-[AuditProbes.EditingProbes testJapaneseCompositionCommitsAndUndoesAsOneStep]' passed (0.051 seconds).
+Test Case '-[AuditProbes.EditingProbes testKoreanComposition]' started.
+Test Case '-[AuditProbes.EditingProbes testKoreanComposition]' passed (0.053 seconds).
+Test Case '-[AuditProbes.EditingProbes testMouseHitTestingLandsOnClusterBoundaries]' started.
+Test Case '-[AuditProbes.EditingProbes testMouseHitTestingLandsOnClusterBoundaries]' passed (0.052 seconds).
+Test Case '-[AuditProbes.EditingProbes testPressAndHoldAccentReplacesThePreviousCharacter]' started.
+Test Case '-[AuditProbes.EditingProbes testPressAndHoldAccentReplacesThePreviousCharacter]' passed (0.057 seconds).
+Test Case '-[AuditProbes.EditingProbes testRightToLeftAndCJKMovement]' started.
+Test Case '-[AuditProbes.EditingProbes testRightToLeftAndCJKMovement]' passed (0.066 seconds).
+Test Case '-[AuditProbes.EditingProbes testTypingAfterVerticalMoveKeepsTextValid]' started.
+Test Case '-[AuditProbes.EditingProbes testTypingAfterVerticalMoveKeepsTextValid]' passed (0.053 seconds).
+Test Case '-[AuditProbes.EditingProbes testTypingAtAnInteriorCaretCorruptsTheCluster]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:107: error: -[AuditProbes.EditingProbes testTypingAtAnInteriorCaretCorruptsTheCluster] : XCTAssertNotEqual failed: ("1") is equal to ("1") - the selection setter accepted an offset between surrogate halves
+Test Case '-[AuditProbes.EditingProbes testTypingAtAnInteriorCaretCorruptsTheCluster]' failed (0.064 seconds).
+Test Case '-[AuditProbes.EditingProbes testUndoDepth]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoDepth]' passed (0.143 seconds).
+Test Case '-[AuditProbes.EditingProbes testUndoRestoresEveryCaret]' started.
+Test Case '-[AuditProbes.EditingProbes testUndoRestoresEveryCaret]' passed (0.047 seconds).
+Test Case '-[AuditProbes.EditingProbes testUnicodeLineSeparatorsAgreeWithLSPLineNumbers]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/EditingProbes.swift:134: error: -[AuditProbes.EditingProbes testUnicodeLineSeparatorsAgreeWithLSPLineNumbers] : XCTAssertEqual failed: ("Optional(4)") is not equal to ("Optional(1)") - U+2028/U+2029/U+0085 shift Penumbra's line numbers away from the server's
+Test Case '-[AuditProbes.EditingProbes testUnicodeLineSeparatorsAgreeWithLSPLineNumbers]' failed (0.054 seconds).
+Test Case '-[AuditProbes.EditingProbes testVerticalMovementLandsOnAClusterBoundary]' started.
+Test Case '-[AuditProbes.EditingProbes testVerticalMovementLandsOnAClusterBoundary]' passed (0.053 seconds).
+Test Suite 'EditingProbes' failed at 2026-11-30 12:01:51.546.
+	 Executed 19 tests, with 4 failures (0 unexpected) in 2.428 (2.430) seconds
+Test Suite 'FileIOProbes' started at 2026-11-30 12:01:51.547.
+Test Case '-[AuditProbes.FileIOProbes testBinaryFileOpen]' started.
+Test Case '-[AuditProbes.FileIOProbes testBinaryFileOpen]' passed (0.011 seconds).
+Test Case '-[AuditProbes.FileIOProbes testCRFileKeepsCRWhenEnterIsTyped]' started.
+Test Case '-[AuditProbes.FileIOProbes testCRFileKeepsCRWhenEnterIsTyped]' passed (0.061 seconds).
+Test Case '-[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped]' started.
+Test Case '-[AuditProbes.FileIOProbes testCRLFFileKeepsCRLFWhenEnterIsTyped]' passed (0.059 seconds).
+Test Case '-[AuditProbes.FileIOProbes testPasteIntoCRLFFile]' started.
+Test Case '-[AuditProbes.FileIOProbes testPasteIntoCRLFFile]' passed (0.056 seconds).
+Test Case '-[AuditProbes.FileIOProbes testRoundTripUnchangedAndEdited]' started.
+Test Case '-[AuditProbes.FileIOProbes testRoundTripUnchangedAndEdited]' passed (0.549 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:174: error: -[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory] : failed - a writable file in a read-only folder cannot be saved (no in-place fallback): permissionDenied
+Test Case '-[AuditProbes.FileIOProbes testSaveIntoReadOnlyDirectory]' failed (0.052 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveOnFullDisk]' started.
+/Users/alex/Developer/Penumbra/audit/probes/Tests/AuditProbes/FileIOProbes.swift:181: -[AuditProbes.FileIOProbes testSaveOnFullDisk] : Test skipped - set AUDIT_FULL_VOLUME to a small mounted volume
+Test Case '-[AuditProbes.FileIOProbes testSaveOnFullDisk]' skipped (0.001 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveOverReadOnlyFile]' started.
+Test Case '-[AuditProbes.FileIOProbes testSaveOverReadOnlyFile]' passed (0.051 seconds).
+Test Case '-[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink]' started.
+Test Case '-[AuditProbes.FileIOProbes testSaveThroughSymlinkKeepsTheLink]' passed (0.054 seconds).
+Test Suite 'FileIOProbes' failed at 2026-11-30 12:01:52.442.
+	 Executed 9 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.894 (0.895) seconds
+Test Suite 'AuditProbes.xctest' failed at 2026-11-30 12:01:52.442.
+	 Executed 31 tests, with 1 test skipped and 5 failures (0 unexpected) in 3.325 (3.328) seconds
+Test Suite 'Selected tests' failed at 2026-11-30 12:01:52.442.
+	 Executed 31 tests, with 1 test skipped and 5 failures (0 unexpected) in 3.325 (3.329) seconds
+PROBE crash.findPanelReplace.huge: about to call replacementText with '$99999999999999999999x'
+PROBE crash.findPanelReplace.huge: survived, result='$99999999999999999999x'
+PROBE crash.regexReplace.huge: about to replace with '$99999999999999999999x'
+PROBE crash.regexReplace.huge: replaceAll (NSRegularExpression template) survived, result='a9999999999999999999xc'
+PROBE crash.regexReplace.ordinary: result='a[b]xc'
+PROBE unicode.arrows: forward=[1, 9, 10, 14, 15, 16, 18, 19, 20, 24, 25, 29, 30, 31, 32, 33, 34, 40, 41] backward=[40, 34, 33, 32, 31, 30, 29, 25, 24, 20, 19, 18, 16, 15, 14, 10, 9, 1, 0] inside-cluster stops=[]
+PROBE ime.attributedSubstring: result=nil actual={0, 0}
+PROBE unicode.backspace: lengths after each ⌫=[40, 34, 33, 32, 31, 30, 29, 25, 24, 20, 19, 18, 16, 15, 14, 10, 9, 1, 0] non-boundary=[] loneSurrogate=false
+PROBE undo.caretMove: typed='helXlo' after one ⌘Z='hello' (VS Code/Sublime/Xcode: 'hello')
+PROBE ime.characterIndex: firstRect(6)=(350.572265625, 942.0734375, 2.0, 16.296875) characterIndex(screen point)=11 (expected 6); far outside=0 (expected NSNotFound)
+PROBE ime.multicaret: text="aか\nbか" carets=[{2, 0}, {5, 0}]
+PROBE ime.deadKey: text='café'
+PROBE emacs.⌃A: text="hello world\nsecond line" caret=0
+PROBE emacs.⌃B: text="hello world\nsecond line" caret=4
+PROBE emacs.⌃D: text="ello world\nsecond line" caret=0
+PROBE emacs.⌃E: text="hello world\nsecond line" caret=11
+PROBE emacs.⌃F: text="hello world\nsecond line" caret=6
+PROBE emacs.⌃H: text="ello world\nsecond line" caret=0
+PROBE emacs.⌃K: text="hello\nsecond line" caret=5
+PROBE emacs.⌃N: text="hello world\nsecond line" caret=14
+PROBE emacs.⌃P: text="hello world\nsecond line" caret=2
+PROBE emacs.⌃T: text="ba" caret=2
+PROBE emacs.failures: []
+PROBE ime.japanese: marked={0, 2} committed='漢' hasMarkedAfter=false undo steps=[""]
+PROBE ime.korean: text='한글' caret={2, 0}
+PROBE unicode.mouseHit: sampled 141 x positions; inside-cluster hits=[]
+PROBE ime.pressAndHold: text='café' caret={4, 0}
+PROBE unicode.rtl: right-arrow stops=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] logicalOrder=true (Xcode/NSTextView move visually through RTL runs)
+PROBE unicode.verticalThenType: ↑ landed at 0; text after typing x = U+0078 U+1F468 U+200D U+1F469 U+200D U+1F467 U+1F468 U+200D U+1F469 U+200D U+1F467 U+000A U+0061 U+0062; lone surrogate=false; saved bytes=78f09f91a8e2808df09f91a9e2808df09f91a7f09f91a8e2808df09f91a9e2808df09f91a70a6162
+PROBE unicode.interiorCaret: assigned offset 1, caret stayed at 1; after typing x = U+FFFD U+0078 U+FFFD U+200D U+1F469 U+200D U+1F467; loneSurrogate=false
+PROBE undo.depth: 300 separate edits, undo steps available=300, text left='…' (0 chars)
+PROBE undo.multicaret: after typing carets=[{4, 0}, {9, 0}, {16, 0}] after undo text="one\ntwo\nthree" carets=[{3, 0}, {7, 0}, {13, 0}]
+PROBE lsp.lineSeparators: Penumbra line=Optional(4) column=Optional(4); LSP line=1 (0-based)
+PROBE unicode.vertical: inside-cluster stops=[] of 54
+PROBE binary.open: refused: invalidEncoding
+PROBE cr.detected: state.detectedLineEndings=Optional(Penumbra.LineEnding.cr) textView.lineEndings=cr
+PROBE cr.enter: LF bytes after Enter + save = 0
+PROBE crlf.detected: state.detectedLineEndings=Optional(Penumbra.LineEnding.crlf) textView.lineEndings=crlf
+PROBE crlf.enter: bare LF bytes after Enter + save = 0; saved=6c696e65206f6e6520636166c3a90d0a0d0a6c696e652074776f20c3bc6265720d0a6c696e652074
+PROBE crlf.paste: bare LF bytes after inserting LF text + save = 0
+PROBE roundtrip.encodings/lf.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/crlf.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/cr.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf8_bom.txt: detected=TextFileEncoding(id: "utf8bom", displayName: "UTF-8 with BOM", shortName: "UTF-8 BOM", encoding: Unicode (UTF-8), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf16le_bom.txt: detected=TextFileEncoding(id: "utf16le", displayName: "UTF-16 LE", shortName: "UTF-16 LE", encoding: Unicode (UTF-16LE), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/utf16be_bom.txt: detected=TextFileEncoding(id: "utf16be", displayName: "UTF-16 BE", shortName: "UTF-16 BE", encoding: Unicode (UTF-16BE), byteOrderMark: true) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/latin1.txt: detected=TextFileEncoding(id: "cp1252", displayName: "Western (Windows 1252)", shortName: "Windows-1252", encoding: Western (Windows Latin 1), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE roundtrip.encodings/no_trailing_newline.txt: detected=TextFileEncoding(id: "utf8", displayName: "UTF-8", shortName: "UTF-8", encoding: Unicode (UTF-8), byteOrderMark: false) unchangedByteIdentical=true editedPreservesEncodingBOMAndEnding=true
+PROBE readonly.dir.save: save failed: permissionDenied — 'You don't have permission to write the file there.'; original intact=true
+PROBE readonly.file.save: save refused: readOnlyFile — The file is read-only.
+PROBE symlink.save: link still a symlink=true; target updated=true
+Note: Some test targets reported failures:
+  - AuditProbes (XCTest)
+EXIT 1

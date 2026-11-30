@@ -1,336 +1,279 @@
 # Umbra / Penumbra — editor audit against VS Code, Xcode, Sublime Text, Nova, Zed and BBEdit
 
-Audit date: 2026-11-30. Revision: `main` at the start of the audit, working tree clean (no source file was modified; everything this audit produced is under `audit/`).
-Machine: Apple M1 Pro, 32 GB, macOS 27.2.1, Xcode toolchain from `/Applications/Xcode.app`.
+Audit date: 2026-11-30. Revision under test: `1dda2a6d` ("WIP: core-editor audit fixes, LSP transport, save paths, audit harness"), which is `main`, one commit ahead of `origin/main`.
 
-Conventions used throughout:
+This pass re-checked the tree after that commit. An earlier draft of this file described the parent (`ea9cdfde`) and listed bugs that `1dda2a6d` then fixed. Those are in [section 3.0](#30-fixed-on-this-revision). Everything below is the current tree.
 
-- **Observed** — I ran it, measured it, or read it at the cited line. Logs are under `audit/logs/`.
-- **Inferred** — a conclusion drawn from observed facts but not itself exercised (for example "this also happens in the app", when only the engine was driven).
-- **Unverified** — not checked; listed in section 6 with the reason.
-- Probe tests live in `audit/probes` (a separate Swift package that depends on the root package by path) and drive a real `TextView` in a real `NSWindow`, with key events sent through `NSWindow.sendEvent`. Fixtures are generated deterministically by `audit/fixtures/generate.py`.
+Machine: Apple M1 Pro, 32 GB, macOS 27.2.1 (`26B131`). No product source file was edited. Probes and this report live under `audit/`.
+
+Conventions:
+
+- **Observed** — run, measured, or read at the cited line on this revision. New logs: `audit/logs/probes-recheck.log`, `probes-lsp-recheck.log`, `unit-recheck.log`, `recheck-release.log`, `contrast-recheck.log`.
+- **Inferred** — drawn from observed facts, not itself exercised in the app UI.
+- **Unverified** — not checked; listed in section 6.
+
+Probe tests live in `audit/probes` (its own package, depending on the root package by path). They drive a real `TextView` in a real `NSWindow`, with key events sent through `NSWindow.sendEvent`. Fixtures come from `audit/fixtures/generate.py`.
 
 ---
 
 ## 1. Executive summary
 
-**Verdict.** On ordinary source files the engine is fast and well engineered: typing latency is a few milliseconds at 10 MB and 100k lines, saves are atomic and fsynced, encodings round-trip byte for byte, external changes are handled carefully, and the libraries compile cleanly in Swift 6 language mode. The app around it (Git, debugger, terminal, test runner, agent) is far broader than Sublime, Nova or BBEdit. The weak spots are **correctness at the text edges**: one cursor movement that silently corrupts emoji, a regex replace string that crashes the process, CRLF/CR files that become mixed-ending on the first Enter, and saves that break symlinks or ignore read-only files. With Save on Focus Loss on by default, the last three happen without the user pressing ⌘S. None of these is architectural; most are under a day each.
+**Verdict.** On ordinary source files this is a fast, carefully built editor, and the data-loss bugs found on the parent — arrow keys splitting emoji, CRLF files gaining bare LFs, saves replacing symlinks, a regex replace string that trapped the process — are fixed and covered by tests. What is left is narrower: the selection setter still accepts a caret between the halves of a surrogate pair, and typing there writes `U+FFFD`; a 1 MB line and the undo of a 10 MB replace still block the main thread for far longer than a frame; and the app is not sandboxed. The product around the engine (Git, debugger, terminal, test runner, agent) is broader than Sublime, Nova or BBEdit.
 
 | Area | Score (0–10) | One-line reason |
 | --- | --- | --- |
-| A. Core editing | 5 | Rich feature set, but ↑/↓ corrupts surrogate pairs, detected line endings are ignored, Emacs bindings and EditorConfig are missing, undo grouping ignores caret moves. |
-| B. Code intelligence | 7 | Incremental tree-sitter, versioned and incremental LSP sync, correct UTF-16 positions; no request cancellation and a line-numbering mismatch with LSP on U+2028/2029/0085. |
-| C. Performance | 7 | Excellent on normal files (p95 typing ≤ 11 ms at 10 MB). A 1 MB single line types at 25–42 ms; undo of a 10 MB replace freezes for 8.7 s. |
-| D. Reliability | 5 | Atomic writes, recovery journal, careful external-change sync; but a reachable `fatalError`, symlink-breaking and read-only-ignoring saves, and generic save errors. |
-| E. Platform | 6 | Native AppKit, window tabs, Dark Mode, hardened runtime and notarization; not sandboxed, not NSDocument-based, no text drag and drop, no system recents or Quick Look. |
-| F. Accessibility | 6 | AX text area, Reduce Motion and zoom are honored; default syntax colors pass WCAG AA; line numbers do not; Increase Contrast ignored; VoiceOver unverified. |
-| G. Developer workflow | 8 | Terminal, deep Git, DAP debugger, run/test, AI agent; only preset keymaps (no per-command rebinding) and no extension system. |
-| H. Code quality | 7 | Clean layer split, ~9,400 test functions, strict concurrency in libraries; CI runs only a small slice of the engine suite and never runs SwiftLint or the perf gate. |
+| A. Core editing | 7 | Everyday editing, Unicode arrows, IME, Emacs bindings, line endings and undo grouping now hold; the selection setter can still split a surrogate, and there is no EditorConfig. |
+| B. Code intelligence | 8 | Incremental tree-sitter, versioned LSP sync, UTF-16 positions, and LSP line numbers that ignore U+2028/2029/0085. Completion, hover and navigation cancel; rename and format do not. |
+| C. Performance | 7 | Prior isolated runs: typing p95 ≤ 11 ms at 10 MB and 100k lines. Remeasured here: a 1 MB line types at 42 ms and scroll jumps stall 1.2 s; undoing a 10 MB replace takes 11.7 s. |
+| D. Reliability | 7 | Atomic, fsynced saves; symlinks are followed; read-only files are refused unless the user confirms; errors name disk-full and permission failures. No in-place fallback when the folder is read-only. |
+| E. Platform | 6 | Native AppKit, window tabs, Dark Mode, hardened runtime and notarization. Not `NSDocument`, not sandboxed, no text drag-and-drop, no system recents or Quick Look. |
+| F. Accessibility | 6 | AX text area, Reduce Motion and zoom are honored; default syntax colors pass WCAG AA; line numbers do not (3.26:1 and 3.73:1). Increase Contrast is ignored. VoiceOver was not exercised. |
+| G. Developer workflow | 8 | Terminal, Git, DAP debugger, run/test, and an AI agent. Keymaps are presets plus one rebindable action. No extension API. |
+| H. Code quality | 7 | Clean split between buffer, intelligence and app. Swift 6 language mode. The new regression tests pass (99/99). CI still runs three engine suites, not the ~5,800, and does not run SwiftLint. |
 
 **Top 5 risks**
 
-1. **Data corruption from ↑/↓ on emoji (Critical, observed).** Vertical moves land between UTF-16 surrogate halves; typing there turns 👨 into `U+FFFD x U+FFFD`, and that is what gets saved.
-2. **Crash from a replace string (High, observed).** `$99999999999999999999x` as a regex replacement in the Find panel traps the process at `ReplacementStringParser.swift:62`. Unsaved work in every tab of the process is at the mercy of the recovery journal.
-3. **CRLF and CR files become mixed-ending (High, observed).** The detected line ending is computed and then never applied; Enter inserts LF and pasted LF text is not normalized, and the status bar claims LF.
-4. **Saving through a symlink replaces the link (High, observed in the engine; reachable in the app by inference).** The target is left stale and the link becomes a regular file; with Save on Focus Loss this happens on every app switch.
-5. **Large-edit undo and long lines block the main thread (Medium, observed).** Undo of a whole-document replace on 10 MB takes 8.7 s; random scroll jumps inside a 1 MB wrapped line stall up to 8.9 s.
+1. **A caret between surrogate halves still corrupts the character (High, observed).** Assigning the selection to offset 1 in `👨‍👩‍👧` and typing `x` saves `U+FFFD x U+FFFD …`. Arrow keys and a click sample across that glyph no longer land there. The setter does not snap.
+2. **Undo of a whole-document replace on 10 MB freezes the main thread for 11.7 s (High, observed).** Replace itself takes 2.0 s. The line index is still updated one line at a time (`LineManager.insert`).
+3. **A 1 MB line misses the typing target and stalls on scroll jumps (Medium, observed).** Wrap off (Umbra's default): typing p50 42 ms, vertical jump max 1.2 s, smooth-scroll spike 313 ms. The unwrapped line is capped at 10,000 pt and still typeset from the start.
+4. **The app is not sandboxed (Medium, for the stated App Store goal).** `Umbra.entitlements` is an empty dictionary, and the app uses Sparkle plus child processes (terminal, Gradle, git, LSP).
+5. **CI does not run the engine suite (Medium, observed).** `.github/workflows/editor-ci.yml` runs three root filters. The bugs fixed in `1dda2a6d` are exactly the kind that suite is for, and they were not caught on `main` until this audit.
 
 ---
 
 ## 2. Scorecard
 
-Status: **Present** (works, with evidence), **Partial** (works with a documented gap), **Missing**, **Broken** (exists but produces wrong results or crashes). Severity applies to the gap, not to the feature.
+Status: **Present**, **Partial**, **Missing**, **Broken**. Severity applies to the gap.
 
 ### A. Core editing
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| ←/→ and ⌫ over grapheme clusters | Present | — | Probe `unicode.arrows`/`unicode.backspace`: 0 stops inside a cluster, no lone surrogates (`logs/probes-correctness.log:86,88`). |
-| ↑/↓ over grapheme clusters | **Broken** | Critical | F-01. |
-| Standard Mac bindings (⌘←, ⌥←, ⌃N/P/D/H) | Present | — | Probe `emacs.⌃N/⌃P/⌃D/⌃H` (`probes-correctness.log:95-101`). |
-| Emacs ⌃A ⌃E ⌃K ⌃F ⌃B ⌃T | **Missing** | Medium | F-08. |
-| Undo/redo, IME commit as one step, multi-caret undo | Present | — | Probes `ime.japanese`, `undo.multicaret` (`probes-correctness.log:104,110`). |
-| Undo grouping on caret move | **Broken** | Medium | F-09. |
-| Undo depth | Partial | Medium | F-10: capped at 100 groups. |
-| Unicode text, RTL, CJK display | Present | — | `unicode.rtl` logical-order movement (`probes-correctness.log:107`). Visual-order movement (as NSTextView does) is not implemented; informational. |
-| IME (Japanese, Korean, press-and-hold, dead keys) | Present | — | `probes-correctness.log:92,104-106`. |
-| IME at several carets | **Broken** | Medium | F-11. |
-| IME geometry (`characterIndex(for:)`, `attributedSubstring`) | Partial | Low | F-17. |
-| Line-ending detection and preservation on edit | **Broken** | High | F-03. |
-| Encodings (UTF-8, BOM, UTF-16 LE/BE, Windows-1252), no trailing newline | Present | — | Round-trips byte-identical when unchanged and preserve BOM/encoding/ending when edited (`probes-correctness.log:118-125`). |
-| Tabs/spaces, indent width | Present | — | `IDEPreferences.swift:1448` (prior audit CE-07). |
-| EditorConfig | **Missing** | Medium | F-12. |
-| Multi-cursor, column selection | Present | — | Prior audit CE-03/CE-15 with tests; `MultiSelectionController.swift`. |
-| Find/replace, regex | Partial | High | Works (`crash.regexReplace.ordinary` = `a[b]xc`), but F-02 crashes. |
-| Project search and replace | Present | — | Prior audit CE-11; `IDEWorkspace+FindInFiles.swift:42`. |
-| Bracket matching, auto-pairing, line/block comments, move lines, folding | Present | — | Prior audit CE-05/06/08/13/14 with tests. |
-| Indentation guides | Missing | Low | No implementation found (`rg -i 'indentGuide|indentationGuide|indent_guide' Sources Umbra/Sources` → no hits), matches prior audit CE-18. |
+| ←/→ and ⌫ over grapheme clusters | Present | — | `unicode.arrows` / `unicode.backspace`: no inside-cluster stops, no lone surrogates (`probes-recheck.log`). |
+| ↑/↓ over grapheme clusters | Present | — | `unicode.vertical: inside-cluster stops=[] of 54`; typing after ↑ keeps the emoji and saves valid UTF-8 (`probes-recheck.log`). Snap: `LineMovementController.swift:39-47`. |
+| Caret placed on a raw UTF-16 offset inside a cluster | **Broken** | High | F-01. |
+| Mouse hit-testing on a ZWJ family | Present (this sample) | — | `unicode.mouseHit: sampled 141 x positions; inside-cluster hits=[]`. The hit-test itself does not snap (`LineController.swift:903`); see F-01. |
+| Standard Mac bindings (⌘←, ⌥←, ⌃N/P/D/H) and Emacs ⌃A/E/K/F/B/T | Present | — | `emacs.failures: []` (`probes-recheck.log`). Selectors: `TextInputView+MouseKeyboard.swift:391-411`. |
+| Undo/redo, IME commit as one step, multi-caret undo, caret-move ends the group | Present | — | `ime.japanese`, `undo.caretMove` (text left `hello`), `undo.multicaret` (`probes-recheck.log`). Group cap is 10,000 (`TimedUndoManager.swift:5`); 300 edits all undo. |
+| Unicode text, RTL, CJK display | Present | — | `unicode.rtl` moves in logical order. Visual-order movement, as `NSTextView` does through RTL runs, is not implemented. Informational. |
+| IME (Japanese, Korean, press-and-hold, dead keys, several carets) | Present | — | `probes-recheck.log`: `ime.japanese`, `ime.korean`, `ime.pressAndHold`, `ime.deadKey`, `ime.multicaret` text `aか\nbか`. |
+| IME geometry (`characterIndex(for:)`, `attributedSubstring`) | **Broken** | Low | F-02. |
+| Line endings (LF, CRLF, CR) detected and kept on Enter and paste | Present | — | `crlf.enter` bare LFs = 0; `cr.enter` LFs = 0; `crlf.paste` bare LFs = 0. Applied in `TextInputView.swift:1681`. |
+| Encodings (UTF-8, BOM, UTF-16 LE/BE, Windows-1252), no trailing newline | Present | — | Eight round-trips byte-identical when unchanged, and they keep BOM, encoding and ending when edited (`probes-recheck.log`). |
+| Tabs/spaces, indent width, auto-indent | Present | — | `Sources/Penumbra/CLAUDE.md` (indent on Enter, `detectIndentStrategy`). Not re-exercised as a probe this pass. |
+| EditorConfig | **Missing** | Medium | F-03. |
+| Multi-cursor, column selection, find/replace (regex), project search | Present | — | Regex replace of `(b)` → `[$1]x` yields `a[b]xc`, including the string that used to trap (`CrashProbes`, 3/3 passed). Project search: `IDEWorkspace+FindInFiles.swift`. |
+| Bracket matching, auto-pairs, comments, move/duplicate line, folding | Present | — | Documented and tested in the engine (`Sources/Penumbra/CLAUDE.md`). Not re-probed this pass. |
+| Indentation guides | Missing | Low | `rg -i 'indentGuide\|indentationGuide' Sources Umbra/Sources` → no hits. |
 
 ### B. Code intelligence
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| Syntax highlighting | Present | — | Incremental tree-sitter with injections; 14 grammar packs in the root package plus CSS, HTML, JavaScript, JSON, Python, TypeScript, YAML, GraphQL, Markdown. Eager, deferred and viewport parse policies. |
-| LSP: document versioning, incremental sync | Present | — | `LanguageServerClient.swift:27-35,555-641` (client-owned versions, falls back to full sync when the base length disagrees). |
-| LSP: position encoding | Present | — | Positions are line + UTF-16 column (`LanguageServerClient.swift:955-957`, `PenumbraEditorAdapter.swift:191-197`); `general: nil` at line 180 means no negotiation, so UTF-16, the protocol's mandatory default, applies. |
-| LSP: line numbering | **Broken** (edge case) | Medium | F-13. |
-| LSP: request cancellation | **Missing** | Medium | F-14. |
-| Outline, go to symbol, fuzzy go to file | Present | — | `IDEMenuShortcuts.swift:17,120,225`; `QuickOpenFileRanker.swift`. |
-| Native Java/Swift/TypeScript intelligence | Present | — | `Sources/JavaIntelligence`, `SwiftIntelligence`, `TypeScriptIntelligence`; PerfHarness completion budgets pass (`logs/perfharness-release.log:100-106`). |
+| Syntax highlighting | Present | — | Incremental tree-sitter. Grammar packs in `Package.swift:25-48` plus CSS, HTML, JavaScript, JSON, Python, TypeScript, YAML, GraphQL, Markdown. |
+| LSP document versioning and incremental sync | Present | — | `LanguageServerClient.swift` client-owned versions; full sync when the base length disagrees. Not re-read line by line this pass; the file's sync path was not the part `1dda2a6d` rewrote. |
+| LSP position encoding | Present | — | Outgoing positions use `textView.lspTextLocation(at:)` (`PenumbraEditorAdapter.swift:191-197`). UTF-16 columns. |
+| LSP line numbering vs U+2028/2029/0085 | Present | — | Editor row 4, `lspTextLocation` line 1, which matches LSP's count (`probes-lsp-recheck.log`). `LSPLineNumberingTests` 7/7 passed. |
+| LSP request cancellation | Partial | Low | F-04. Completion, hover, definition, references, code actions and semantic tokens cancel. Rename and formatting do not. |
+| Outline, go to symbol, fuzzy go to file | Present | — | `IDEMenuShortcuts.swift`; `QuickOpenFileRanker.swift`. Not re-exercised in the UI this pass. |
+| Native Java / Swift / TypeScript intelligence | Present | — | `Sources/JavaIntelligence`, `SwiftIntelligence`, `TypeScriptIntelligence`. |
 
-### C. Performance — see section 4 for numbers
+### C. Performance
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| Open + first frame, 10 MB / 100k lines / 2 MB emoji | Present | — | 200–300 ms including window creation. |
-| Typing latency on normal files | Present | — | p95 5–11 ms. |
-| Typing on a 1 MB single line | Partial | Medium | p50 25 ms (wrap on) / 42 ms (wrap off, Umbra default). F-06. |
-| Scrolling on normal files | Present | — | Smooth steps at the display frame (8.3 ms at 120 Hz); jumps ≤ 21 ms. |
-| Scrolling inside a 1 MB line | **Broken** | Medium | Jumps up to 8.9 s (wrap on) / 1.2 s (wrap off). F-06. |
-| Undo of a large edit | **Broken** | Medium | 8.7 s main-thread freeze. F-07. |
-| Memory | Present | — | +57 MB for 10 MB with viewport parsing; but +634 MB with eager whole-file highlighting (library option, not Umbra's path). |
-| Keystroke work bounded by viewport | Present | — | PerfHarness `enter-session`: 1 shift visit per Enter, handles bounded (`perfharness-release.log:252-273`). |
+| Open + first frame, ordinary files | Present | — | Prior isolated release runs: 10 MB 51/219 ms, 100k lines 17/198 ms, emoji 13/217 ms (`perf-release-isolated*.log`). Not remeasured this pass; open path unchanged in `1dda2a6d`. |
+| Typing on ordinary files | Present | — | Prior isolated runs: p95 5–11 ms. Under the 16 ms target. |
+| Typing on a 1 MB line | Partial | Medium | F-05. Remeasured: p50 42.4 ms, p95 43.2 ms. |
+| Scrolling ordinary files | Present | — | Prior runs: smooth p95 ≈ 10 ms, jumps ≤ 21 ms. |
+| Scrolling inside a 1 MB line | **Broken** | Medium | F-05. Jump max 1,216 ms; smooth-scroll max 313 ms. |
+| Undo of a large edit | **Broken** | High | F-06. 11.7 s. |
+| Memory vs file size | Present | — | Prior isolated 10 MB open: +58 MB with viewport parsing. This pass's memory sample is not comparable (the 10 MB undo ran in the same process first). |
+| Keystroke work bounded by the viewport | Present | — | Prior `PerfHarness enter-session` (`perfharness-release.log`). Enter path not in this commit's diff. |
 
 ### D. Reliability
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| Atomic save (temp + fsync + rename + dir fsync, metadata copy) | Present | — | `DocumentWriter.swift:145-155,296,320-347`. |
-| Symlinks | **Broken** | High | F-04. |
-| Read-only files | **Broken** | Medium | F-05. |
-| Read-only folder, disk full: error reporting | Partial | Low | F-16. Disk-full not exercised (section 6). |
-| Autosave | Present | — | Save on Focus Loss default `true` (`IDEPreferences.swift:1323`). |
-| Crash recovery | Present | — | `Umbra/Sources/Umbra/Recovery/`; prior audit CE-23 (component-tested, full-app unverified). |
-| External change detection | Present | — | Content-based, never replaces a dirty buffer without asking (`IDEOpenDocumentDiskSync.swift:4-12`); files outside the project are covered via their parent directory (`IDEProjectWatcher.swift:113-122`). |
-| Large files | Present | — | 50 MB degrade / 500 MB read-only (`LargeFilePolicy.swift`); mmap of a private APFS clone so truncation by another process cannot SIGBUS (`FileMapping.swift`). |
-| Binary files | Present | — | Engine refuses with `invalidEncoding` (`probes-correctness.log:112`); Umbra classifies and routes to the hex editor (`IDEWorkspace.swift:4196-4206`). |
-| Reachable `fatalError` | **Broken** | High | F-02. |
-| `try!` | Present (safe) | — | All 11 in Penumbra/Umbra are static regex literals (e.g. `IDEHTMLText.swift:29`). |
-| Swift 6 strict concurrency | Present | — | Library and app targets use `.swiftLanguageMode(.v6)` (`Package.swift:10`, `Umbra/Package.swift:13`); 1 library warning (deprecation). 66 + 75 `@unchecked Sendable`, 38 `nonisolated(unsafe)` (counts from `rg`) are escape hatches worth a periodic review. |
+| Atomic save (temp, fsync, rename, directory fsync) | Present | — | `DocumentWriter.swift:145-206`. |
+| Symlinks | Present | — | `symlink.save: link still a symlink=true; target updated=true`. `resolvingSymbolicLink` at `DocumentWriter.swift:109-128`. |
+| Read-only files | Present | — | Engine throws `readOnlyFile` (`probes-recheck.log`). The app asks before overwrite (`IDEWorkspace+Saving.swift:154-157`, `askToOverwriteReadOnlyFile` at 235-240). Autosave is not interactive, so it does not overwrite. |
+| Read-only folder | Partial | Low | F-07. `permissionDenied`, original intact, no in-place fallback. |
+| Disk full | Partial | — | `failure` maps `ENOSPC`/`EDQUOT` to `diskFull` (`DocumentWriter.swift:369-375`). Not exercised (section 6). |
+| Autosave and crash recovery | Present | — | Save on focus loss; `Umbra/Sources/Umbra/Recovery/`. Full-app crash was not reproduced this pass. |
+| External changes | Present | — | Content-based sync (`IDEOpenDocumentDiskSync.swift`). Not re-probed this pass; that file is not in `1dda2a6d`. |
+| Large files and binary files | Present | — | 50 MB degraded / 500 MB read-only (`LargeFilePolicy.swift`). Binary open refused: `invalidEncoding` (`probes-recheck.log`). Umbra routes binaries to the hex editor. |
+| `fatalError` on user input | Present (gone from the replace parser) | — | `ReplacementStringParser` has no `fatalError`. The `$999…x` replace survives (`CrashProbes`). Remaining `fatalError`s are `init(coder:)` and internal tree invariants. |
+| Swift 6 strict concurrency | Present | — | `.swiftLanguageMode(.v6)` on library and app targets (`Package.swift:10`, `Umbra/Package.swift`). |
 
 ### E. Platform
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| NSDocument | Missing (by design) | Low | No `NSDocument`/`NSDocumentController` in `Umbra/Sources`; custom workspace, save and recovery stack instead. |
-| Recents | Partial | Low | App-level Open Recent (`IDEAppCommands.swift:197-214`); `noteNewRecentDocumentURL` never called, so no Dock/Finder/Apple-menu recents. |
-| Window restoration | Present (custom) | — | `IDESessionStore.swift`; no `NSWindowRestoration`. |
-| Window tabs, full screen | Present | — | `IDERootView.swift:700-715` (`tabbingIdentifier`, `.automatic`). |
-| Dark Mode | Present | — | Light/dark default palettes (`ThemeCatalog.swift:8-9`). |
+| Document model | Missing (`NSDocument`), custom equivalent Present | Low | No `NSDocument` in `Umbra/Sources`. Workspace, save and recovery are custom. |
+| Recents | Partial | Low | App Open Recent exists. `noteNewRecentDocumentURL` is not called (`rg` over the repo: no hits), so Dock/Finder recents are not updated. |
+| Window restoration, tabs, full screen, Dark Mode | Present | — | `IDESessionStore.swift`; `IDERootView.swift` tabbing; `ThemeCatalog.swift` light/dark palettes. |
 | Services | Present | — | `validRequestor` (`TextInputView+NSTextInputClient.swift:65-70`). |
-| Drag and drop of files onto the window | Present | — | `IDERootView.swift:137`. |
-| Drag and drop of text in the editor | **Missing** | Low | F-18. |
-| Quick Look | Missing | Low | No `QLPreview`/`QuickLook` in `Umbra/Sources`. |
-| `open -a Umbra file` | Present | — | `IDEAppDelegate.swift:67` (`application(_:open:)`), document types in `Info.plist` (`public.text`, `public.source-code`, `public.data`, folders). |
-| Command-line launcher | Missing | Low | No `umbra` CLI install found (`rg -i 'install.*cli|/usr/local/bin'` → only PATH constants). |
-| Sandbox | **Missing** | Medium (for the stated App Store goal) | F-19. |
-| Hardened runtime, notarization | Present | — | `Scripts/build-app.sh:140-169` (`--options runtime`, `notarytool`, `stapler`). Uses `codesign --deep`, which Apple discourages. |
+| Drag and drop of files | Present | — | `IDERootView.swift` (file drop on the window). |
+| Drag and drop of text in the editor | **Missing** | Low | F-08. |
+| Quick Look, command-line launcher | Missing | Low | No `QLPreview` in `Umbra/Sources`. No `umbra` CLI installer. |
+| `open -a` | Present | — | `IDEAppDelegate.swift` `application(_:open:)`. Not launched this pass. |
+| Sandbox | **Missing** | Medium | F-09. |
+| Hardened runtime, notarization | Present | — | `Scripts/build-app.sh` uses `--options runtime`, `notarytool`, `stapler`. Notarization was not run (no credentials). |
 
 ### F. Accessibility
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| Font scaling | Present | — | Zoom In/Out/Reset (`IDEAppCommands.swift:684`, ⌘= at `IDEMenuShortcuts.swift:205`). |
-| Contrast (WCAG AA 4.5:1) | Partial | Low | F-20. |
-| Increase Contrast | Missing | Low | No `accessibilityDisplayShouldIncreaseContrast` anywhere. |
-| Reduce Motion | Present | — | `MotionPreference.swift:7`, `IDEMotion.swift:22`. |
-| Keyboard navigation, VoiceOver | Partial | — | AX text area exists (prior audit CE-27); VoiceOver not exercised (section 6). |
+| Font scaling | Present | — | Zoom commands in `IDEAppCommands.swift` / `IDEMenuShortcuts.swift`. |
+| Contrast (WCAG AA 4.5:1) | Partial | Low | F-10. |
+| Increase Contrast | Missing | Low | No `accessibilityDisplayShouldIncreaseContrast` (`rg`: no hits). |
+| Reduce Motion | Present | — | `MotionPreference.swift`. |
+| VoiceOver | Partial | — | `NSTextInputClient` and `TextInputView+Accessibility.swift` exist. VoiceOver itself was not run (section 6). |
 
 ### G. Developer workflow
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| Terminal | Present | — | `Umbra/Sources/Umbra/Terminal` (GhosttyVt). |
-| Git | Present | — | 40+ files in `Umbra/Sources/Umbra/Git` (status, blame, stash, conflicts, history), `GitIntelligence` package. |
-| Build/run, test runner | Present | — | `Umbra/Sources/Umbra/Run`, Gradle/Maven/SwiftPM project systems. |
-| Debugger | Present | — | DAP (`Debug/DAPDebugSession.swift`), Java and LLDB sessions. |
-| Extensibility | Missing | Low | No plugin or extension API; LSP servers are configurable (`LanguageServers/`), which covers part of the need. |
-| Settings, keybindings | Partial | Medium | Four keymap presets (`IDEPreferences.swift:2048-2051`) and one rebindable action (Go to File, `IDEPreferences.swift:2034`); no per-command keybinding editor or file. |
-| AI | Present | — | AgentKit, MLX on-device, Apple foundation model, ACP. |
+| Terminal, Git, build/run, debugger, AI | Present | — | `Umbra/Sources/Umbra/Terminal`, `Git`, `Run`, `Debug` (DAP), `Agent`. Not launched end to end this pass. |
+| Extensibility | Missing | Low | No plugin API. LSP servers are configurable (`LanguageServers/`). |
+| Settings and keybindings | Partial | Medium | Four keymap presets (`IDEPreferences.swift` keymap section). One rebindable action (Go to File). No per-command keybinding file. |
 
 ### H. Code quality
 
 | Item | Status | Severity | Evidence |
 | --- | --- | --- | --- |
-| Layer separation | Present | — | `EditorIntelligence` has no dependency on `Penumbra` (only `PenumbraEditorAdapter.swift` connects them); libraries build without the app. |
-| Tests | Present | — | Root: 5,819 run, 0 failures. Umbra: 3,637 run, 1 failure (F-23). Section 4.4. |
-| CI coverage of the engine suite | Partial | Medium | F-21. |
-| Linting | Partial | Low | `.swiftlint.yml` exists, but SwiftLint is not run in any workflow and is not installed locally (`which swiftlint` → not found). |
-| Docs | Present | — | `CLAUDE.md` per area, `docs/PERFORMANCE_RULES.md`, `docs/ADDING_A_LANGUAGE.md`, prior audits. |
-| Dependency health | Present | — | All pins are tagged versions (10 for the libraries, 45 for Umbra); ChimeHQ LSP stack is pre-1.0 (`languageclient 0.8.2`, `jsonrpc 0.9.2`) and lacks cancellation (F-14). |
+| Layer separation | Present | — | `EditorIntelligence` does not depend on `Penumbra`. The adapter is `PenumbraEditorAdapter.swift`. |
+| Tests for the fixes | Present | — | `unit-recheck.log`: 99 tests, 0 failures (line endings, writer, Emacs, LSP lines, multi-caret IME, replacement parser, undo, vertical caret). |
+| Full suite on this commit | Partial | — | Not re-run. The committed logs (`test-root-full.log`, `test-umbra-full.log`) are from the parent, before these fixes. See section 6. |
+| CI | Partial | Medium | F-11. |
+| Linting | Partial | Low | `.swiftlint.yml` exists. `which swiftlint` → not found. No workflow runs it. |
+| Documentation | Present | — | `CLAUDE.md` per area, `docs/PERFORMANCE_RULES.md`, `docs/ADDING_A_LANGUAGE.md`. |
+| Dependencies | Present | — | Pinned: LanguageClient 0.8.2, LanguageServerProtocol 0.14.2, JSONRPC 0.9.2, swift-syntax 603.0.2 (`Package.resolved`). |
 
 ---
 
-## 3. Detailed findings (by severity)
+## 3. Detailed findings
 
-Each finding: what is wrong, why it matters, evidence (observed vs inferred), reproduction, recommended fix.
+### 3.0 Fixed on this revision
 
-### Critical
+Confirmed by re-running the probes and the new unit tests. These were broken on `ea9cdfde` and are not current bugs.
 
-#### F-01 — ↑/↓ moves the caret into the middle of grapheme clusters and between surrogate halves; typing there corrupts text
-
-- **What.** Vertical caret movement computes the target offset from an x position without snapping to a grapheme boundary. It lands inside ZWJ sequences, flags, skin-tone modifiers and combining sequences, and even between the two UTF-16 halves of an astral code point.
-- **Why it matters.** It's silent data loss: the user presses ↑, types a character, and an emoji turns into two replacement characters, which is what gets saved. VS Code, Xcode, Sublime, Nova, Zed and BBEdit all keep the caret on grapheme boundaries.
-- **Evidence (observed).**
-  - `unicode.vertical: inside-cluster stops=[1, 2, 3, 4, 56, 5, 57, 6, 58, 7, 9, …] of 54` (`logs/probes-correctness.log:111`).
-  - `unicode.verticalThenType: ↑ landed at 1; text after typing x = U+FFFD U+0078 U+FFFD U+200D U+1F469 …; saved bytes=efbfbd78efbfbd…` (`logs/probe-vertical-typing.log`). Offset 1 is between the high and low surrogate of U+1F468.
-  - Horizontal movement and Backspace are correct on the same text, so the grapheme logic exists; the vertical path does not use it.
-- **Reproduce.** Text `"👨‍👩‍👧👨‍👩‍👧\nab"`, caret at the end of line 2, press ↑, type `x`, save. Probe: `audit/probes … EditingProbes/testTypingAfterVerticalMoveKeepsTextValid`, `testVerticalMovementLandsOnAClusterBoundary`.
-- **Fix.** After computing the vertical target (from `CTLineGetStringIndexForPosition` or equivalent), snap it to the nearest grapheme boundary using the same tokenizer as ←/→ (`rangeOfComposedCharacterSequence(at:)` at minimum). Add a defensive snap in the selection setter so no path can place a caret inside a surrogate pair. Add the probe as a regression test.
+| What was wrong | Evidence it is fixed |
+| --- | --- |
+| ↑/↓ landed inside a grapheme, and typing wrote `U+FFFD` | `unicode.vertical` has no inside-cluster stops. After ↑, typing `x` saves `78f09f91a8…` (ASCII `x` plus intact UTF-8). `VerticalCaretGraphemeTests` passed. |
+| Regex replacement `$999…x` hit `fatalError` | `CrashProbes` 3/3 passed, including `replacementText`. Parser returns the digits as literal text (`ReplacementStringParser.swift:175-178`). |
+| CRLF/CR files gained bare LFs on Enter and paste | `textView.lineEndings` is `.crlf` / `.cr` after open. Saved files have 0 bare LFs. `DetectedLineEndingsTests` 5/5 passed. |
+| Saving through a symlink replaced the link | Link stays a symlink; the target gains the edit. `DocumentWriterTests` symlink cases passed. |
+| Read-only files were overwritten silently | Save throws `readOnlyFile` ("The file is read-only."). The app prompts (`askToOverwriteReadOnlyFile`). |
+| ⌃A ⌃E ⌃K ⌃F ⌃B ⌃T did nothing | `emacs.failures: []`. `EmacsKeyBindingTests` 9/9 passed, including a kill ring and grapheme-safe transpose. |
+| Moving the caret did not end the typing undo group | After `hello`, two ←, and `X`, one ⌘Z leaves `hello`. |
+| Undo history capped at 100 groups | Default is 10,000. 300 separate edits all undo. |
+| IME with several carets dropped the others | Composition of `か` at two carets yields `aか\nbか`. `MultiCaretMarkedTextTests` 4/4 passed. |
+| LSP positions counted U+2028/2029/0085 as line breaks | `lspTextLocation` line = 1, matching the protocol. The editor's own row is still 4, which is what it draws. `LSPLineNumberingTests` 7/7 passed. |
+| LSP requests were never cancelled | `LSPRequestTransport` sends `$/cancelRequest` when the calling task is cancelled. Completion, hover, definition, references, implementation, type definition, code action, signature help, semantic tokens, document symbols and code lens go through `cancellableRequest` (`LanguageServerClient.swift:216-517, 712-724, 816`). |
+| Every save error was `ioFailure` | `DocumentWriteError` now has `permissionDenied`, `readOnlyFile`, `readOnlyVolume`, `diskFull` (`DocumentWriter.swift:5-27`). |
 
 ### High
 
-#### F-02 — A regex replace string crashes the process (`fatalError`)
+#### F-01 — The selection setter accepts a caret between surrogate halves, and the next insert corrupts the character
 
-- **What.** `ReplacementStringParser` traps when a `$` placeholder's digits overflow `Int`.
-- **Why it matters.** It's a user-typed input that terminates the app; every tab's unsaved edits depend on the recovery journal. Users type stray `$` and digits into replace fields often (prices, shell snippets).
-- **Evidence (observed).** `CrashProbes/testFindPanelReplaceWithHugeGroupNumber` exited with signal 5; stderr: `ReplacementStringParser.swift:62: Fatal error: We thought we were collecting a placeholder…` (`logs/probes-crash.log:1,6`). The Find panel's Replace calls `FindSearchEngine.replacementText` (`FindPanelController.swift:271`), which reaches the parser (`FindSearchEngine.swift:301,845,1030,1055`). Umbra uses this panel (`IDEWorkspace.swift:2019`, `.toggleFindPanel`). `replaceAll` through the NSRegularExpression template path did not crash (`crash.regexReplace.ordinary`).
-- **Reproduce.** Find panel → regex on → find `b` in `abc` → replace with `$99999999999999999999x` → Replace.
-- **Fix.** Make the parser total: when the collected digits do not form a valid group number (overflow, or greater than the number of capture groups), treat the text literally (VS Code's behavior) or surface an inline validation error; replace the `fatalError` with that fallback. Fuzz the parser with random strings in a unit test.
+- **What.** `TextInputView.selection` stores the range it is given (`sanitizedSelection` only adjusts for folds, `TextInputView.swift:2512-2516`). `LineMovementController` snaps arrow-key targets to a grapheme boundary (`LineMovementController.swift:41-46`). Nothing else does. Inserting at offset 1 of `👨‍👩‍👧` replaces the high surrogate and the low surrogate with `U+FFFD`.
+- **Why it matters.** The bytes that get saved are replacement characters, not the emoji. Arrow keys no longer do this. Anything that places the caret by a raw UTF-16 offset still can: a go-to-column, a language-server selection, or a future edit command. `closestIndex` asks Core Text for a UTF-16 index and does not snap (`LineController.swift:903`). A click sample across one ZWJ family at y = 8 did not land inside it (141 positions, all on boundaries), so this was not reproduced with the mouse on that glyph.
+- **Evidence (observed).** `unicode.interiorCaret: assigned offset 1, caret stayed at 1; after typing x = U+FFFD U+0078 U+FFFD U+200D U+1F469 U+200D U+1F467` (`probes-recheck.log`). Test `testTypingAtAnInteriorCaretCorruptsTheCluster` failed on the assertion that the setter would reject offset 1.
+- **Reproduce.** Probe `EditingProbes/testTypingAtAnInteriorCaretCorruptsTheCluster`, or set the caret to UTF-16 offset 1 in `👨‍👩‍👧` and type.
+- **Fix.** Snap both ends of every selection to a grapheme boundary in the setter (the same `rangeOfComposedCharacterSequence` the arrow keys use), and snap again at the start of `replaceText` so a stale range cannot split a surrogate. Add the probe as a regression test.
 
-#### F-03 — Detected line endings are never applied: CRLF and CR files gain bare LFs
+#### F-06 — Undo of a whole-document replace on 10 MB blocks the main thread for 11.7 s
 
-- **What.** `TextViewState` computes `detectedLineEndings` (`TextViewState.swift:260`), but `TextView.setState` never assigns it to `lineEndings`, which stays at its default `.lf` (`TextInputView.swift:1076`). Enter inserts `lineEndings` (`TextInputView.swift` `insertText` → `indentController.insertLineBreak(using: lineEndings)`), and paste normalization uses it too. Umbra's status bar reads `textView.lineEndings` (`IDEWorkspace.swift:6249`).
-- **Why it matters.** Every Windows-origin or classic-Mac file becomes mixed-ending on the first Enter or paste, which shows up as noise in diffs and breaks tools that require consistent endings. With Save on Focus Loss on, it reaches disk without an explicit save. All six reference editors preserve the detected ending.
-- **Evidence (observed).**
-  - `crlf.detected: state.detectedLineEndings=Optional(crlf) textView.lineEndings=lf`, and the same for CR (`probes-correctness.log:113,115`).
-  - `crlf.enter: bare LF bytes after Enter + save = 1`; `cr.enter: LF bytes … = 1`; `crlf.paste: bare LF bytes after inserting LF text + save = 2` (`probes-correctness.log:114,116,117`).
-  - Only tests read `detectedLineEndings`, plus `TextInputView.swift:1697`, which writes the current value back into an exported state (`rg detectedLineEndings Sources Umbra/Sources`).
-- **Inferred.** Umbra shows "LF" in the status bar for CRLF files, because it displays `textView.lineEndings`.
-- **Reproduce.** Open `audit/fixtures/encodings/crlf.txt`, press Enter, save, `xxd` the file.
-- **Fix.** In `setState`, apply `state.detectedLineEndings` (falling back to the user's default for new files) to `lineEndings`, and make the status bar's line-ending menu convert explicitly. Normalize inserted text (paste, drop, completion, snippets) to `lineEndings`.
-
-#### F-04 — Saving through a symlink replaces the link with a regular file and leaves the target stale
-
-- **What.** `DocumentWriter` writes a temp file next to the *path it was given* and `rename`s it over that path (`DocumentWriter.swift:145-155`); metadata is read with `lstat` (`:326`). Nothing resolves the link first. `WorkbenchDocument.load`/`save` and Umbra's `loadDocument` (`IDEWorkspace.swift:4186`) keep the URL as given.
-- **Why it matters.** Dotfiles managed by stow/chezmoi, `node_modules` links and monorepo links are common. The user's edit lands in a new file that shadows the link while the real file is unchanged; the link is gone. Combined with Save on Focus Loss (default on) this happens on every app switch.
-- **Evidence.** Observed in the engine: `symlink.save: link still a symlink=false; target updated=false` (`probes-correctness.log:128`). Inferred for the app: Umbra's save path (`IDEWorkspace+Saving.swift:133-163`) calls the same writer with the opened URL and no resolution was found.
-- **Reproduce.** `ln -s real.txt link.txt`, open `link.txt`, edit, save; `ls -l` shows a regular file and `real.txt` is unchanged.
-- **Fix.** Resolve symlinks once at save time (`URL.resolvingSymlinksInPath()` or `realpath`) and write atomically next to the target, keeping the open document's displayed URL as the link. Add a regression test.
+- **What.** Select-all, replace with `x`, undo. The line index is rebuilt by inserting each of the 363,515 lines separately (`LineManager.insert`, `LineManager.swift:379-400`, one `insertLine` per newline).
+- **Why it matters.** Select-all-then-type is a common accident, and ⌘Z is the recovery. An 12-second beachball with no progress looks like a hang. The text does come back identical.
+- **Evidence (observed).** Release, this commit: `undo.large: replace-all 1974.3ms, undo 11737.7ms, restored identical=true` (`recheck-release.log`). On the parent the same probe was 1,477 ms / 8,660 ms (`undo10mb-release.log`). Both are far over a second. A sample of the parent run (`undo10mb-sample.txt`) showed the main thread inside `LineManager.insert` → red-black rebalance, dominated by retain/release. That loop is unchanged. The higher number this pass was not isolated from other load, so it is not claimed as a regression; it is the measurement on this revision.
+- **Reproduce.** `cd audit/probes && swift test -c release --filter EditingProbes/testUndoOfWholeDocumentReplaceOn10MB`.
+- **Fix.** When an edit inserts more than a few thousand lines, rebuild that span of the line index in one pass (the same construction `setState` uses) instead of one node per line. A snapshot swap of the piece tree and the line index for very large undo records is the other approach.
 
 ### Medium
 
-#### F-05 — Read-only files are overwritten silently
+#### F-03 — No EditorConfig support
 
-- **What.** Rename-based atomic save succeeds on a `0444` file whenever the directory is writable. Umbra has no writability check before saving.
-- **Why it matters.** Read-only is usually intentional (generated files, files locked by another tool). Xcode, BBEdit and Nova warn or ask to unlock; VS Code reports an error and offers "Retry as Sudo/Overwrite".
-- **Evidence (observed).** `readonly.file.save: save SUCCEEDED over a 0444 file; content changed=true; mode now=444` (`probes-correctness.log:127`). No `isWritableFile`/access check in `IDEWorkspace+Saving.swift:96-163` (read in full).
-- **Fix.** Before writing, check `access(W_OK)` on the target (and the `uchg` flag); prompt "File is locked — Overwrite / Save As / Cancel". Autosave should skip such files and mark the tab.
+- **Evidence (observed).** `rg -il editorconfig Sources Umbra/Sources` → no implementation. `.editorconfig` is only mentioned as an unrecognized file name in `LanguageIdentifierTests.swift`.
+- **Why it matters.** Xcode 16, Zed, Nova and BBEdit read `.editorconfig` themselves. VS Code and Sublime do it through a plugin that almost every project expects. Indent style, indent size, end of line, charset, final newline and trailing whitespace from the repo are ignored.
+- **Fix.** On open, walk parent directories to `root = true`, parse the file, and apply those keys above the user's defaults. `end_of_line` should set `lineEndings`, which open now honors.
 
-#### F-06 — Long single lines: typing above 16 ms and multi-second scroll stalls
+#### F-04 — Rename and formatting are not cancelled
 
-- **What.** In a 1 MB single-line JSON file, each keystroke costs 25 ms with wrap on and 42 ms with wrap off (the library force-wraps unwrapped lines at 10,000 pt, `LayoutManager.swift:163-170`). Random vertical jumps within the wrapped line stall up to 8.9 s (wrap on) and 1.2 s (wrap off). Smooth scrolling has 244–322 ms spikes.
-- **Why it matters.** Minified JS/JSON, lockfiles and logs are routine. Sublime and Zed stay responsive on them; VS Code caps tokenization and rendering for long lines.
-- **Evidence (observed).** `logs/perf-release-isolated.log`, `logs/perf-release-json-nowrap.log` (see section 4). PerfHarness `keystroke … one_line_1mb.json` measures 9 ms for the edit alone (`perfharness-release.log:163`), so most of the cost is layout and drawing of the visible portion of the line.
-- **Fix.** Typeset long lines in bounded chunks around the viewport (the fragment cache already exists) instead of from the line start; cap per-frame typesetting work and fill in asynchronously; consider a "long line" mode that disables highlighting beyond N columns, as VS Code does.
+- **What.** The typing-path requests go through `cancellableRequest`, which sends `$/cancelRequest` and stops waiting (`LanguageServerClient.swift:708-719`, `LSPRequestTransport.swift:105-136`). `requestRename` (`:371`) and `requestFormatting` (`:387`, `:396`) still call `server.rename` / `server.formatting` / `server.rangeFormatting`. Those use JSONRPC's continuation, which ignores task cancellation.
+- **Why it matters.** A superseded completion no longer piles up, which was the expensive case. A format or rename that the user dismisses still runs to completion on the server. Lower severity than the old "nothing cancels."
+- **Evidence (observed, static).** The call sites above. No live language server was started.
+- **Fix.** Send rename and both formatting methods through `cancellableRequest` as well.
 
-#### F-07 — Undo of a whole-document replace on 10 MB freezes the main thread for ~8.7 s
+#### F-05 — A 1 MB line types at 42 ms and scroll jumps stall for over a second
 
-- **What.** Select All + type + ⌘Z on a 10 MB file: the replace takes 1.48 s and the undo 8.66 s (Release, `logs/undo10mb-release.log`). A sample taken during the undo shows the main thread reinserting 363,515 lines one at a time into the line tree (`LineManager.insert` → `RedBlackTree.updateAfterChangingChildren`, dominated by retain/release; `logs/undo10mb-sample.txt`).
-- **Why it matters.** Select-All-then-type is a common accident and ⌘Z is the natural recovery; a 9 s beachball with no feedback looks like a hang.
-- **Fix.** When an edit inserts more than N lines, rebuild the affected line-index range in bulk (the same O(n) path `setState` uses) instead of per-line inserts; alternatively store a snapshot of the piece tree and line index for very large undo records and swap it back.
+- **What.** With wrapping off (Umbra's default, `IDEPreferences`), the engine still typesets an unwrapped line out to 10,000 pt (`LayoutManager.swift:163-170`). A 1,048,632-byte one-line JSON file uses that cap (`contentSize=(9988.0, 17584.0)`).
+- **Why it matters.** Minified JSON, lockfiles and logs are normal. The target is under 16 ms per keystroke; over 50 ms is a problem. 42 ms is between those, and it is steady, not a spike. A jump inside the line is a 1.2 s stall.
+- **Evidence (observed, release, this commit, wrap off).** `recheck-release.log`:
 
-#### F-08 — Emacs/Cocoa text bindings ⌃A ⌃E ⌃K ⌃F ⌃B ⌃T do nothing
+  | | p50 | p95 | max |
+  | --- | --- | --- | --- |
+  | Typing | 42.35 ms | 43.19 ms | 43.84 ms |
+  | Enter | 12.05 ms | 12.70 ms | 40.40 ms |
+  | Smooth scroll | 9.44 ms | 17.08 ms | 312.97 ms |
+  | Vertical jump | 15.97 ms | 47.53 ms | 1,216.40 ms |
+  | Horizontal jump | 27.30 ms | 28.61 ms | 35.63 ms |
 
-- **What.** `keyDown` routes arrows/Delete/Esc by key code and then hands the rest to the input context, but `doCommand(by:)` (`TextInputView+MouseKeyboard.swift:352`) handles only 28 selectors; `moveToBeginningOfParagraph:`, `moveToEndOfParagraph:`, `deleteToEndOfParagraph:`, `moveForward:`, `moveBackward:`, `transpose:` and `yank:` are absent.
-- **Why it matters.** These work in every Cocoa text field on macOS, in Xcode, BBEdit, Nova and Sublime; many Mac developers use them constantly.
-- **Evidence (observed).** `emacs.failures: ["⌃A", "⌃E", "⌃K", "⌃F", "⌃B", "⌃T"]`; ⌃N/⌃P/⌃D/⌃H work (`probes-correctness.log:93-103`).
-- **Fix.** Map the missing selectors to existing caret/deletion operations (⌃K should fill a kill buffer used by ⌃Y), respecting multi-caret.
+  Open: load 5.5 ms, first frame 92 ms. The parent run was typing p50 42.02 ms and jump max 1,201 ms (`perf-release-json-nowrap.log`), so this did not move. Wrap-on, measured on the parent only: typing p50 25 ms, jump max 8.9 s (`perf-release-isolated.log`).
+- **Reproduce.** `AUDIT_CASE=one_line_1mb.json AUDIT_WRAP=0 swift test -c release --filter PerformanceProbes` in `audit/probes`.
+- **Fix.** Typeset a long line in bounded chunks around the viewport instead of from column 0. Cap the work per frame and fill the rest asynchronously. A long-line mode that stops highlighting past N columns is what VS Code does, and it would remove the 10,000 pt typeset.
 
-#### F-09 — Moving the caret does not end the typing undo group
+#### F-09 — The app is not sandboxed
 
-- **What.** Only mouse clicks (`hitTest`, `TextInputView.swift:2112`) and batch operations end a group; otherwise grouping relies on a 1 s timer.
-- **Why it matters.** Typing "hel", moving, typing "X", moving back and typing "lo" within a second undoes all of it in one ⌘Z. VS Code, Sublime and Xcode undo only the last run.
-- **Evidence (observed).** `undo.caretMove: typed='helXlo' after one ⌘Z=''` (`probes-correctness.log:89`).
-- **Fix.** End the undo group on any selection change that wasn't caused by the edit itself.
+- **Evidence (observed).** `Umbra/Resources/Umbra.entitlements` is an empty `dict`. `Info.plist` has Sparkle keys. The root `CLAUDE.md` says Umbra is intended for the Mac App Store, and that `Penumbra` itself must stay sandbox-safe.
+- **Why it matters.** Direct distribution (the way Sublime, Nova and BBEdit ship) does not need the sandbox. An App Store build would: the sandbox, no Sparkle, and security-scoped access for the terminal, Gradle, git and language servers.
+- **Fix.** Pick the channel. For the App Store, a separate sandboxed target with Sparkle excluded, and a pass of every child-process feature under the sandbox. The engine already avoids `Process` (that lives in `SubprocessKit`, which the app links).
 
-#### F-10 — Undo history capped at 100 groups
+#### F-11 — CI runs three engine suites
 
-- **What.** `TimedUndoManager.defaultMaxUndoGroups = 100` (`TimedUndoManager.swift:4`), plus a 64 MB byte cap.
-- **Why it matters.** 100 is low for a session of coding; VS Code and Sublime keep far more by default. The byte cap already bounds memory.
-- **Evidence (observed).** `undo.depth: 300 separate edits, undo steps available=100` (`probes-correctness.log:108`).
-- **Fix.** Raise the group cap substantially (or remove it and rely on the byte cap).
-
-#### F-11 — IME composition with several carets drops the other carets
-
-- **What.** `setMarkedText`/`applyMarkedText` (`TextInputView.swift:5169-5192`) handle only the primary selection.
-- **Why it matters.** CJK users with multi-cursor lose their other carets; VS Code, Sublime and Zed mirror the composition.
-- **Evidence (observed).** `ime.multicaret: text="aか\nb" carets=[{2, 0}]` (`probes-correctness.log:91`).
-- **Fix.** Mirror the marked text at each caret (or, minimally, keep the carets and apply the committed text at each).
-
-#### F-12 — No EditorConfig support
-
-- **Evidence (observed).** `rg -il editorconfig Sources Umbra/Sources` → no files.
-- **Why it matters.** Xcode 16, Zed, Nova and BBEdit honor `.editorconfig` natively (VS Code and Sublime via a near-universal plugin). Without it, indent, charset, final-newline and trailing-whitespace settings from the project are ignored.
-- **Fix.** Parse `.editorconfig` on open (walk up to `root = true`) and apply `indent_style`, `indent_size`, `tab_width`, `end_of_line` (ties into F-03), `charset`, `insert_final_newline` and `trim_trailing_whitespace`, above the user's defaults.
-
-#### F-13 — LSP line numbers diverge on U+2028, U+2029 and U+0085
-
-- **What.** Penumbra counts U+2028, U+2029 and U+0085 as line breaks; LSP counts only `\n`, `\r\n` and `\r`. Incoming LSP positions are mapped with LSP rules (`SourceTextMap.swift:19-29` breaks only on CR/LF), but outgoing requests and incremental `didChange` ranges use Penumbra's line numbers (`PenumbraEditorAdapter.swift:191-197,320-330` → `lspPosition`, `LanguageServerClient.swift:955-957`).
-- **Why it matters.** In any file containing one of these characters (common in JS/JSON string data and pasted text), hover, completion and definition requests point at the wrong line, and incremental edits are applied at the wrong place in the server's copy. The resync check compares lengths (`LanguageServerClient.swift:612,664`), which still match, so the corruption persists until a full sync. VS Code flags "unusual line terminators" for this reason.
-- **Evidence.** Observed: `lsp.lineSeparators: Penumbra line=Optional(4) column=Optional(4); LSP line=1` (probe `EditingProbes/testUnicodeLineSeparatorsAgreeWithLSPLineNumbers`). The server-side desynchronization is inferred from the code path; no live server was run.
-- **Fix.** Compute LSP positions from UTF-16 offsets with LSP's line rules (`SourceTextMap` already does this) instead of from `TextLocation`, or stop treating these characters as line breaks in the editor.
-
-#### F-14 — LSP requests are never cancelled
-
-- **What.** `LanguageServerClient.cancelRequest(id:)` (`:701`) has no callers. The underlying `JSONRPCSession.sendDataRequest` (`.build/checkouts/JSONRPC/Sources/JSONRPC/JSONRPCSession.swift:186-203`) uses a bare checked continuation with no task-cancellation handler, so cancelling the Swift task neither sends `$/cancelRequest` nor stops waiting. Only inlay hints implement cancellation (`LSPInlayTransport.swift:88-122`).
-- **Why it matters.** Superseded completion and hover requests keep running on the server (sourcekit-lsp and tsserver completion can take hundreds of ms), queuing behind each other while typing. VS Code cancels every superseded request.
-- **Evidence (observed, static).** Grep and source reading cited above. Effect on latency with a live server is unverified.
-- **Fix.** Generalize the inlay transport's `withTaskCancellationHandler` + `$/cancelRequest` pattern to all request kinds.
-
-#### F-19 — The app is not sandboxed, although the docs target the Mac App Store
-
-- **Evidence (observed).** `Umbra/Resources/Umbra.entitlements` is an empty dictionary; `Info.plist` carries Sparkle keys (`SUFeedURL`, `SUPublicEDKey`). `CLAUDE.md` states Umbra is "intended for Mac App Store distribution".
-- **Why it matters.** Fine for direct distribution (Sublime, BBEdit and Nova ship this way), but App Store submission would require the sandbox, removing Sparkle, and reworking process spawning (terminal, Gradle, git, LSP servers) under security-scoped access.
-- **Fix.** Decide the channel. For the App Store, add a separate sandboxed target with Sparkle excluded and test every child-process feature under the sandbox.
-
-#### F-21 — CI runs a small slice of the engine's test suite and none of the quality gates
-
-- **Evidence (observed).** `.github/workflows/editor-ci.yml:77` runs `swift test --filter 'WorkbenchSaveTests|TextFileEncodingTests|CompletionAcceptSaveReparseTests'` plus 15 Java suites (`Scripts/ci-java-tests.sh:21-37`). The full Umbra suite runs (`Scripts/ci-umbra-tests.sh:20-22`). SwiftLint and `Scripts/perf-gate.py` appear in no workflow.
-- **Why it matters.** The ~5,800-test engine suite is the main safety net for the typing, layout and Unicode paths, and it isn't run on PRs. Several findings above (F-01, F-03, F-09) are the kind of regression it would catch once tests exist.
-- **Fix.** Run the full root suite on a GUI runner (as the Umbra suite already does), shard it if needed, and add `perf-gate.py` against `perf-budgets.json` plus SwiftLint.
+- **Evidence (observed).** `.github/workflows/editor-ci.yml:77` runs `swift test --filter 'WorkbenchSaveTests|TextFileEncodingTests|CompletionAcceptSaveReparseTests'`. Java suites and the Umbra suite run separately (`Scripts/ci-java-tests.sh`, `Scripts/ci-umbra-tests.sh`). SwiftLint and `Scripts/perf-gate.py` are not in any workflow.
+- **Why it matters.** The library suite is the net under typing, layout and Unicode. The bugs fixed in `1dda2a6d` lived there, and CI did not run those tests.
+- **Fix.** Run the root suite on the same GUI runner the Umbra suite already uses. Shard it if the 15 minutes is too long for one job. Add `perf-gate.py` and SwiftLint.
 
 ### Low
 
-#### F-16 — Save errors are generic; no fallback in a read-only folder
+#### F-02 — `NSTextInputClient` geometry is wrong
 
-- **Evidence (observed).** Every failure maps to `DocumentWriteError.ioFailure` ("The file could not be written.", `DocumentWriter.swift:689`); `readonly.dir.save: save failed: ioFailure … original intact=true` (`probes-correctness.log:126`). errno (ENOSPC vs EACCES vs EROFS) is discarded.
-- **Fix.** Carry errno and the failing step into the error and present specific messages; when the directory is not writable but the file is, offer an in-place (non-atomic) write after confirmation, as BBEdit does.
+- **Evidence (observed).** `characterIndex(for:)` of a screen point on the character at offset 6 returned 11 (`probes-recheck.log`). The method converts the point from the window (`convert(_:from: nil)`), and the protocol passes screen coordinates (`TextInputView+NSTextInputClient.swift:60-62`). A point far outside the window returned 0, not `NSNotFound`. `attributedSubstring(forProposedRange:)` of `{2, 100}` on `"hello"` returned nil instead of `"llo"` (`:35-40`).
+- **Why it matters.** Dictation, the input-method candidate window, the dictionary popover and some accessibility clients use these.
+- **Fix.** Convert with `window.convertPoint(fromScreen:)` and then into the view. Return `NSNotFound` on a miss. Clamp the proposed range and write the clamped range through `actualRange`.
 
-#### F-17 — `NSTextInputClient` geometry bugs
+#### F-07 — A file in a read-only folder cannot be saved
 
-- **Evidence (observed).** `characterIndex(for:)` treats screen coordinates as window coordinates (returned 11 instead of 6) and returns 0 instead of `NSNotFound` outside the text; `attributedSubstring(forProposedRange:)` returns nil for an over-long range instead of clamping (`probes-correctness.log:87,90`).
-- **Why it matters.** Affects dictation, the input-method candidate window placement, the dictionary lookup popover and accessibility tools.
-- **Fix.** Convert with `window.convertPoint(fromScreen:)` then to view coordinates; return `NSNotFound` on miss; clamp the proposed range and report it through `actualRange`.
+- **Evidence (observed).** `readonly.dir.save: save failed: permissionDenied — 'You don't have permission to write the file there.'; original intact=true` (`probes-recheck.log`). `testSaveIntoReadOnlyDirectory` failed. The file mode would have allowed a write; the folder does not, so the temp file next to the destination cannot be created.
+- **Why it matters.** The destination is safe, and the message is now specific. BBEdit offers a confirmed in-place write when the folder is not writable and the file is. There is no such fallback here.
+- **Fix.** On `EACCES` from creating the temp file, if `access(W_OK)` succeeds on the file, offer an in-place write after confirmation. Autosave should keep refusing.
 
-#### F-18 — No text drag and drop inside the editor
+#### F-08 — No text drag and drop inside the editor
 
-- **Evidence (observed, static).** No `NSDraggingSource`, `beginDraggingSession`, `draggingEntered` or `registerForDraggedTypes` under `Sources/Penumbra/TextView`.
-- **Fix.** Implement drag of the selection (move within, copy with ⌥) and drop of text/file paths, as NSTextView and the reference editors do.
+- **Evidence (observed, static).** No `NSDraggingSource`, `beginDraggingSession` or `registerForDraggedTypes` under `Sources/Penumbra/TextView`.
+- **Fix.** Drag the selection (move, copy with Option) and accept drops of text and file paths, as `NSTextView` does.
 
-#### F-20 — Line-number contrast below WCAG AA; Increase Contrast ignored
+#### F-10 — Line-number contrast is below WCAG AA
 
-- **Evidence (observed).** `audit/scripts/contrast.py` over `ThemeCatalog.swift`: every syntax color in both default themes passes AA (lowest: type 4.59:1 in Hextech Light), but line numbers are 3.26:1 (Hextech Light) and 3.73:1 (Armada Dark) (`logs/contrast.log`). No `accessibilityDisplayShouldIncreaseContrast` usage.
-- **Fix.** Darken/lighten `lineNumber` to ≥ 4.5:1 and provide higher-contrast variants when Increase Contrast is on.
+- **Evidence (observed).** `audit/scripts/contrast.py` on `ThemeCatalog.swift`, this pass (`contrast-recheck.log`):
 
-#### F-22 — The next open after closing a large document is delayed (0.25–3.5 s)
+  | Palette | Line numbers | Lowest syntax color that is text |
+  | --- | --- | --- |
+  | `defaultLightID` | 3.26:1 | type 4.59:1 |
+  | `defaultDarkID` | 3.73:1 | comment 5.58:1 |
+  | `hextech-dark` | 5.11:1 | comment 5.00:1 |
 
-- **Evidence (observed).** In the combined perf run:
-  - `lines_100k.java` took `load=245.8ms` right after the 10 MB window closed (`logs/perf-release.log:19`); alone it takes 16.8 ms (`logs/perf-release-isolated-java-nowrap.log`).
-  - `emoji_combining.txt` took `load=3505.7ms` right after the 1 MB-line window closed (`logs/perf-release.log:33`); alone it takes 12.7 ms (`logs/perf-release-isolated.log`).
-  - Every script loads in 12 ms or less in isolation (`logs/load-breakdown.log`).
-- **Inferred.** Main-thread work from tearing down the previous document (releasing line controllers and typeset fragments) delays the next main-actor resumption. In Umbra this would show as a pause when closing a big tab and opening another.
-- **Fix.** Profile window and tab teardown with large documents; release caches incrementally or off the main thread.
+  Invisible-character marks are under 3:1 in every palette, which is acceptable for a decoration. Increase Contrast is not consulted.
+- **Fix.** Move `lineNumber` to at least 4.5:1 in the light and default-dark palettes, and add a higher-contrast variant when `accessibilityDisplayShouldIncreaseContrast` is on.
 
-#### F-23 — `main` has a red Umbra test caused by committed audit fixtures
+#### Other low items
 
-- **Evidence (observed).** `SwiftModelTests.testRepositorySwiftFilesStayWithinTheSyntaxProblemCeiling` fails (`Umbra/Tests/UmbraTests/Swift/SwiftModelTests.swift:405`). It flags `docs/audit/core-editor/evidence/block-comment-string-fixture.swift` and `bracket-navigation-fixture.swift` (`logs/test-umbra-full.log:9570-9572`), both tracked and last changed in `d609d2cd` ("WIP: core-editor audit fixes…"). Nothing under `audit/` was flagged.
-- **Why it matters.** The CI Umbra job runs this suite (`Scripts/ci-umbra-tests.sh:20`), so it is red on `main` until fixed, which hides new failures.
-- **Fix.** Exclude `docs/` from the repository scan (or rename the fixtures to a non-`.swift` extension).
+No system recents (`noteNewRecentDocumentURL` never called), no Quick Look, no command-line launcher, no plugin API, no per-command keybinding editor, no indentation guides. `Scripts/build-app.sh` uses `codesign --deep`, which Apple discourages.
 
-#### Other low items (observed, details in the scorecard)
-
-No system recents or Quick Look preview, no command-line launcher, no plugin API, no per-command keybinding editor (Medium for keyboard-centric users), no indentation guides, `codesign --deep`, unenforced SwiftLint, and a deprecated `prepareTypeHeirarchy` call (`LanguageServerClient.swift:294`).
+The Umbra suite log committed with this revision (`test-umbra-full.log`) shows `SwiftModelTests.testRepositorySwiftFilesStayWithinTheSyntaxProblemCeiling` failing on `docs/audit/core-editor/evidence/block-comment-string-fixture.swift` and `bracket-navigation-fixture.swift`. Those two files are still in the tree (18 and 21 lines). The test was not re-run after `1dda2a6d` (section 6). The allowlist in the test is empty (`SwiftModelTests.swift:362`).
 
 ---
 
@@ -338,80 +281,54 @@ No system recents or Quick Look preview, no command-line launcher, no plugin API
 
 ### 4.1 Methodology
 
-- **Build.** `swift build -c release --build-tests` of `audit/probes` (2 min 35 s, `logs/probes-build-release.log`) and the root release build (4 min 10 s, `logs/build-root-release.log`). No Debug numbers are used below.
-- **Probe harness** (`audit/probes/Tests/AuditProbes/PerformanceProbes.swift`). A real 900 × 700 `NSWindow` with Umbra's editor defaults: line numbers, folding, minimap, method separators, sticky lines, Metal rendering. Steps:
-  1. **Open.** `WorkbenchDocument.load` (Umbra's open path; viewport parse policy), then `setState` and one committed frame. "First frame" includes creating the window and the Metal layer.
-  2. **Typing.** 120 keystrokes in the middle of the document, each sent through `NSWindow.sendEvent`. Each sample is the time from the event until `layoutSubtreeIfNeeded` + `displayIfNeeded` + `CATransaction.flush` return, measured with and without one extra run-loop turn. Not included: compositor latency to photons.
-  3. **Enter.** 30 presses.
-  4. **Scroll.** 240 steps of 30 pt from the top, each committed, then 40 random vertical jumps. Horizontal jumps were added for the wrap-off run. A committed frame is paced by the display: 8.33 ms on this 120 Hz panel is "one frame".
-  5. **Memory.** `task_vm_info.phys_footprint`.
-- **Wrapping.** The library defaults to wrapping on (`LayoutManager.swift:151`); Umbra defaults to off (`IDEPreferences.swift:1277`). Both were measured for the long-line file.
-- **PerfHarness**, the repo's own tool (`.build/release/PerfHarness`), was run on the same fixtures (`logs/perfharness-release.log`).
-- **Conditions.** Display awake (`caffeinate -u -d -i -s`), no other build running. Every row comes from a run with only that fixture (`AUDIT_CASE`), because in the first combined run each open was delayed by the previous window's teardown (F-22). The wrap-on 10 MB and 100k numbers from that combined run (`logs/perf-release.log`) are within 1–2 ms of the isolated ones for typing and scrolling.
-- **Logs.** `logs/perf-release-isolated-java-nowrap.log`, `logs/perf-release-isolated.log` (emoji and JSON with wrap on), `logs/perf-release-json-nowrap.log`.
+- **This pass, release.** `swift test -c release` of `audit/probes` (build 151 s, `recheck-release.log`). Two tests: the 10 MB undo, then `PerformanceProbes` with `AUDIT_CASE=one_line_1mb.json` and `AUDIT_WRAP=0`.
+- **Probe harness** (`PerformanceProbes.swift`). A 900×700 `NSWindow` with line numbers, folding, minimap, method separators, sticky lines and Metal. Open is `WorkbenchDocument.load` plus `setState` and one committed frame. Typing is 120 keystrokes through `NSWindow.sendEvent`, timed until `layoutSubtreeIfNeeded` + `displayIfNeeded` + `CATransaction.flush` return. Scrolling is 240 steps of 30 pt, then 40 random jumps. The display was kept awake (`caffeinate -u -d -i -s`).
+- **Earlier release runs** on the parent, before `1dda2a6d`, are cited only for paths that commit did not change (ordinary-file open, typing and scrolling). Logs: `perf-release-isolated.log`, `perf-release-isolated-java-nowrap.log`, `perf-release-json-nowrap.log`, `perfharness-release.log`.
+- Measurements stop at the committed Core Animation transaction. Compositor and display latency are not included.
 
-Fixtures (`audit/fixtures/generate.py`, deterministic seed):
+Fixtures (`audit/fixtures/generate.py`):
 
 | File | Size | Lines | Notes |
 | --- | --- | --- | --- |
-| `large_10mb.java` | 10,486,510 B | 363,515 | Synthetic Java classes |
+| `large_10mb.java` | 10,486,510 B | 363,515 | Synthetic Java |
 | `lines_100k.java` | 2,875,787 B | 100,000 | |
 | `one_line_1mb.json` | 1,048,632 B | 1 | Minified JSON |
-| `emoji_combining.txt` | 2,097,379 B | 8,765 | ZWJ families, flags, skin tones, combining marks, Arabic, Hebrew, CJK, Hangul, zero-width, Devanagari |
+| `emoji_combining.txt` | 2,097,379 B | 8,765 | ZWJ, flags, skin tones, combining marks, Arabic, Hebrew, CJK |
 
-### 4.2 Results versus targets (Release, Umbra defaults)
+### 4.2 Results
 
-Target: typing under 16 ms; over 50 ms counts as a problem. Smooth scrolling should take one display frame.
+Target: typing under 16 ms; consistently over 50 ms is a problem. One display frame on this 120 Hz panel is 8.3 ms.
 
-| Fixture | Open (load / first frame) | Typing p50 / p95 / max | Enter p50 / p95 | Smooth scroll p95 / max | Jump p95 / max | Footprint after open | Verdict |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 10 MB Java (isolated, wrap off) | 51 ms / 219 ms | 5.85 / 8.37 / 11.53 ms | 8.2 / 9.7 ms | 9.6 / 10.5 ms | 18.0 / 18.2 ms | +58 MB | ✅ Meets target |
-| 100k lines (isolated, wrap off) | 17 ms / 198 ms | 6.63 / 10.55 / 14.33 ms | 8.8 / 14.1 ms | 9.8 / 13.7 ms | 17.4 / 18.2 ms | +51 MB | ✅ Meets target |
-| 2 MB emoji (isolated) | 13 ms / 217 ms | 4.22 / 5.31 / 5.86 ms | 4.9 / 7.4 ms | 9.2 / 11.4 ms | 15.2 / 24.9 ms | +56.8 MB | ✅ Meets target |
-| 1 MB one line, wrap **on** | 10 ms / 200 ms | 25.15 / 25.42 / 25.77 ms | 11.9 / 12.3 ms | 8.6 / **244 ms** | **982 ms / 8,897 ms** | +94 MB | ⚠️ Typing over target; ❌ jump stalls |
-| 1 MB one line, wrap **off** (Umbra default) | 8 ms / 210 ms | **42.02 / 42.37 / 42.62 ms** | 11.9 / 12.7 ms | 16.6 / **322 ms** | 46 / **1,201 ms**; horizontal 26.8 / 34.4 ms | +96 MB | ⚠️ Typing at 2.6× target; ❌ jump stalls |
+**Remeasured on this revision (release, wrap off):**
 
-PerfHarness cross-checks (`logs/perfharness-release.log`):
+| Fixture | Open (load / first frame) | Typing p50 / p95 / max | Jump max | Verdict |
+| --- | --- | --- | --- | --- |
+| 1 MB one line | 5.5 ms / 92 ms | 42.4 / 43.2 / 43.8 ms | 1,216 ms | Typing over the 16 ms target. Jump stall. |
+| 10 MB, replace all then undo | — | replace 1,974 ms, undo 11,738 ms, text identical | — | Main-thread freeze. |
 
-| Measurement | Result | Note |
-| --- | --- | --- |
-| `keystroke --at middle --metal`, 10 MB | p50 0.46 ms, p95 0.57 ms | Edit + visible update only, no window flush |
-| `keystroke-budget --lang java`, 10 MB | until-observer p95 0.56 ms, 0 waits, 0 synchronous highlight lines | |
-| `keystroke`, 1 MB one line | p50 9.1 ms, p95 9.5 ms | The edit is cheap; the probe's extra 16–33 ms is layout and draw |
-| `open --highlighted --mmap`, 10 MB (eager whole-file parse) | 3.04 s, RSS +634 MB | Library option; Umbra uses viewport parsing |
-| `search 'return'`, 10 MB | 200 ms, 25,070 matches | Legacy `SearchController` path |
-| `save` after one edit, 10 MB | 70 ms | Atomic, fsynced |
-| `goto --percent 90`, 10 MB | 21 ms | |
-| `enter-session synthetic --lines 20000` | Enter median 1.7–2.7 ms; scroll page 6.2 ms; paste 5,000 lines 104 ms; Select All Occurrences (6,336) 51 ms | 1 shift visit per Enter, bounded handles |
-| Interactive budgets (typing with popup, completion, diagnostics) | All `result=pass`; typing with the completion popup on a large file p95 16.9–18.2 ms | Popup typing is at the edge of the target |
+The first-frame number is faster than the parent's 210 ms. The parent's run created the window cold; this one followed the undo test in the same process, so it is not a clean open measurement. Memory in this run (`before=185 MB`) is the same contamination. Use the parent's isolated figures for open and memory.
 
-Large edit (Release, `logs/undo10mb-release.log`):
+**Parent, isolated, wrap off (layout path unchanged by `1dda2a6d`):**
 
-| Operation | Result | Target | Verdict |
-| --- | --- | --- | --- |
-| Replace whole 10 MB document with "x" | 1,477 ms | — | ⚠️ |
-| Undo it | 8,660 ms (9,847 ms in a second run) | Under 1 s | ❌ F-07 |
+| Fixture | Open (load / first frame) | Typing p50 / p95 / max | Smooth scroll p95 / max | Jump p95 / max | Footprint |
+| --- | --- | --- | --- | --- | --- |
+| 10 MB Java | 51 / 219 ms | 5.85 / 8.37 / 11.53 ms | 9.6 / 10.5 ms | 18.0 / 18.2 ms | +58 MB |
+| 100k lines | 17 / 198 ms | 6.63 / 10.55 / 14.33 ms | 9.8 / 13.7 ms | 17.4 / 18.2 ms | +51 MB |
+| 2 MB emoji | 13 / 217 ms | 4.22 / 5.31 / 5.86 ms | 9.2 / 11.4 ms | 15.2 / 24.9 ms | +57 MB |
+| 1 MB line, wrap on (parent) | 10 / 200 ms | 25.2 / 25.4 / 25.8 ms | 8.6 / 244 ms | 982 / 8,897 ms | +94 MB |
 
-### 4.3 Builds
+`PerfHarness` on the parent (`perfharness-release.log`): a middle keystroke in the 10 MB file was p50 0.46 ms for the edit alone (no window flush). `enter-session synthetic --lines 20000` was Enter median 1.7–2.7 ms with one line-index shift visit per Enter. Eager whole-file highlighting of the 10 MB file was 3.04 s and +634 MB; Umbra uses viewport parsing, not that path.
 
-| Build | Result | Warnings |
-| --- | --- | --- |
-| Root, release (`swift build -c release`) | ✅ 4 min 10 s | 49: 1 library deprecation (`LanguageServerClient.swift:294`); 48 in `Tools/PerfHarness` (MainActor isolation) |
-| Root, debug with tests (`swift build --build-tests`) | ✅ 1 min 05 s (incremental) | 196 lines; all MainActor-isolation warnings in `Tests/PenumbraTests` (Swift 5 mode) and `PerfHarness` |
-| Umbra, debug (`swift build --package-path Umbra`) | ✅ 1 min 40 s (incremental) | 3 distinct: `prepareTypeHeirarchy` deprecation, `accessibilityAttributeValue` deprecation (`IDERecoveryHarness.swift:268`), one SwiftPM "missing creator" note for the MLX bundle |
-| `xcodebuild` | Not run | Section 6 |
+### 4.3 Builds and tests this pass
 
-### 4.4 Tests
+| Run | Result |
+| --- | --- |
+| Root unit tests for the fixes (`DetectedLineEndingsTests`, `DocumentWriterTests`, `EmacsKeyBindingTests`, `LSPLineNumberingTests`, `MultiCaretMarkedTextTests`, `ReplacementStringParserTests`, `TimedUndoManagerTests`, `VerticalCaretGraphemeTests`) | 99 executed, 0 failures, 1.9 s (`unit-recheck.log`). Build was incremental, 4.7 s. |
+| Audit probes, debug, correctness (`EditingProbes`, `FileIOProbes`, `CrashProbes`, skipping the 10 MB undo) | 31 executed, 5 failures, 1 skipped. Four are current findings (F-01 setter, F-02 twice, F-07). The fifth was the LSP probe asserting the editor's row instead of `lspTextLocation`; re-run against the corrected probe, it passed (`probes-lsp-recheck.log`). |
+| Audit probes, release, undo + 1 MB line | Both tests passed. The undo test "passes" because the text is restored; the time is the finding. |
+| Full root suite, full Umbra suite, `xcodebuild` | Not run this pass. |
 
-| Suite | Command | Result | Time |
-| --- | --- | --- | --- |
-| Root (libraries) | `caffeinate -u -d -i -s swift test --skip-build` | ✅ 5,819 XCTest executed, **0 failures**, 25 skipped (mostly SourceKit/toolchain-gated: `SwiftSourceKitCeilingTests` 6, `SwiftPreviewPipelineIntegrationTests` 4); 8 swift-testing passed | 15 min 34 s |
-| Umbra (CI filter) | `caffeinate -u -d -i -s swift test --package-path Umbra --skip-build --skip 'ExternalACPLiveTests\|IDEConcurrentEditStressTests'` | ❌ 3,637 XCTest executed, **1 failure**, 99 skipped; 42 swift-testing passed | 11 min 50 s |
-| Audit probes (correctness, Debug) | `swift test --filter 'EditingProbes\|FileIOProbes'` in `audit/probes` | 26 probes: 14 fail by design (each failure is a finding above), 1 skipped (disk full) | 81 s |
-
-The Umbra failure is pre-existing and unrelated to the audit's files (F-23). Logs: `logs/test-root-full.log`, `logs/test-umbra-full.log`, `logs/probes-correctness.log`, `logs/probes-crash.log`.
-
-Coverage was not measured (section 6).
+Disk-full probe skipped: `AUDIT_FULL_VOLUME` was not set.
 
 ---
 
@@ -419,115 +336,65 @@ Coverage was not measured (section 6).
 
 ### Quick wins (under a day each)
 
-1. **F-02** Make `ReplacementStringParser` total (literal fallback on overflow or unknown group) and add a fuzz test.
-2. **F-01** Snap vertical-move targets (and every programmatic selection) to grapheme boundaries; add the probe as a test.
-3. **F-03** Apply `detectedLineEndings` in `setState`; normalize inserted text to it; status bar follows.
-4. **F-04** Resolve symlinks before the atomic write.
-5. **F-05** Writability and lock check before saving; autosave skips locked files.
-6. **F-08** Add the missing Cocoa text selectors to `doCommand(by:)` with a kill buffer.
-7. **F-09/F-10** End undo groups on selection changes; raise the group cap.
-8. **F-17/F-20** Fix `characterIndex(for:)`/`attributedSubstring`; raise line-number contrast.
-9. **F-21/F-23** Fix the red `SwiftModelTests` case; add the full root suite, SwiftLint and `perf-gate.py` to CI.
+1. **F-01** Snap every selection, and every replace, to a grapheme boundary. The arrow-key helper already exists.
+2. **F-02** Convert `characterIndex(for:)` from screen coordinates; clamp `attributedSubstring`.
+3. **F-10** Raise the line-number colors to 4.5:1.
+4. **F-04** Route rename and formatting through `cancellableRequest`.
+5. **F-11** Exclude `docs/` from `SwiftModelTests`'s repository scan (or stop using `.swift` for fixtures), and add the root suite to CI.
+6. **F-07** Confirmed in-place save when the file is writable and the folder is not.
 
 ### Medium (days to a couple of weeks)
 
-1. **F-13** Compute outgoing LSP positions from UTF-16 offsets with LSP line rules.
-2. **F-14** Cancellation for every LSP request (`withTaskCancellationHandler` + `$/cancelRequest`).
-3. **F-12** EditorConfig.
-4. **F-11** IME composition at every caret.
-5. **F-16** Specific save errors with errno; confirmed in-place fallback.
-6. **F-18** Text drag and drop in the editor.
-7. Per-command keybinding customization (a keybindings file, then a UI).
-8. System recents (`noteNewRecentDocumentURL`), Quick Look for unsupported previews, an `umbra` command-line launcher.
+1. **F-03** EditorConfig (`indent_style`, `indent_size`, `end_of_line`, `charset`, `insert_final_newline`, `trim_trailing_whitespace`).
+2. **F-08** Text drag and drop.
+3. A keybindings file, then a UI, for per-command rebinding.
+4. System recents (`noteNewRecentDocumentURL`), Quick Look, an `umbra` command-line launcher.
+5. Increase Contrast variants of the default themes.
 
 ### Architectural
 
-1. **F-06** Viewport-bounded typesetting for very long lines (chunked fragments around the visible range, asynchronous fill, a long-line mode).
-2. **F-07** Bulk line-index rebuild (or snapshot swap) for large undo/redo and large pastes.
-3. **F-19** Decide the distribution channel; if App Store, a sandboxed target without Sparkle and with security-scoped process spawning.
-4. An extension model (even a scripting or command-plugin layer), if competing with VS Code, Nova or Zed matters.
+1. **F-06** Bulk line-index rebuild, or a snapshot swap, for large undo and large paste.
+2. **F-05** Viewport-bounded typesetting of very long lines, and a long-line mode that stops highlighting past N columns.
+3. **F-09** Decide the distribution channel. For the App Store, a sandboxed target without Sparkle.
+4. An extension point, if competing with VS Code, Nova or Zed on language support matters. Configurable LSP servers already cover part of it.
 
 ---
 
-## 6. Unverified items
+## 6. Unverified
 
-| Item | Why it's unverified |
+| Item | Why |
 | --- | --- |
-| Disk-full save behavior | The probe needs a RAM disk volume (`AUDIT_FULL_VOLUME`); not mounted in this session. The code maps every error to `ioFailure` (F-16), so the message is at least generic, not wrong. |
-| Umbra GUI journeys (status bar showing LF for CRLF files, symlink save from the app, Find panel crash in the app) | No interactive app session was driven; these are inferred from the shared code paths cited in F-02 to F-04. |
-| VoiceOver end to end | No AX client could run in this session; the prior audit (CE-27) found the `AXTextArea` but could not exercise VoiceOver either. |
-| LSP behavior with a live server (latency effect of F-14, the desync of F-13) | No language server was launched; both findings rest on source reading plus the line-number probe. |
-| Code coverage percentage | Running with `--enable-code-coverage` needs a full instrumented rebuild; not done. |
-| `xcodebuild` of the Xcode project | Not run; the SwiftPM builds are the CI path (`editor-ci.yml:74,85,157`). |
+| Disk-full save | `testSaveOnFullDisk` needs `AUDIT_FULL_VOLUME`. The code maps `ENOSPC` to `diskFull` and unlinks the temp on failure, which was not exercised. |
+| Full root suite and full Umbra suite on `1dda2a6d` | The committed logs are from the parent (5,819 root tests, 0 failures; Umbra 3,637 tests, 1 failure). Re-running them is about 15 and 12 minutes. The 99 tests that cover this commit's edits passed. |
+| `SwiftModelTests` still red | Not re-run. The two fixture files it failed on are unchanged. |
+| Umbra GUI (status bar, the read-only prompt, Find panel) | No interactive app session. The status bar reads `textView.lineEndings`, which now matches the file. The prompt is `askToOverwriteReadOnlyFile`. Both are inferred for the window. |
+| VoiceOver | No AX client was driven. The text input client and `TextInputView+Accessibility.swift` are present. |
+| LSP with a live server | Cancellation and line numbers were checked in code and in unit tests. No sourcekit-lsp or tsserver process was started, so latency was not measured. |
+| Click-to-corrupt on glyphs other than one ZWJ family | The 141-point sample at y = 8 stayed on boundaries. `closestIndex` still does not snap, so other fonts or scripts might differ. |
+| Ordinary-file typing, scrolling and memory on this commit | Cited from parent runs. `1dda2a6d` did not change `LayoutManager`, `LineTypesetter` or the viewport parse. It did add Unicode-line-break bookkeeping inside `LineManager.insert`, which is a no-op until `lspLinePosition` has been called. |
+| Code coverage | `--enable-code-coverage` was not run. |
+| `xcodebuild` of `Umbra.xcodeproj` | Not run. CI uses SwiftPM (`editor-ci.yml`). |
 | Notarization | `build-app.sh` notarizes only with Apple credentials, which were not available. |
-| Typing latency to photons | Measurements stop at the committed Core Animation transaction; compositor and display latency are not included. |
-| Whether the 3.5 s delay in F-22 can happen in the app | Observed only in the probe sequence; the cause is inferred. |
+| Typing latency to photons | Measurements stop at the Core Animation flush. |
+| Whether the 0.25–3.5 s delay between closing one large window and opening the next (parent log `perf-release.log`, finding F-22 in the previous draft) still happens | Not remeasured. |
 
 ---
 
-## Appendix A — Project map (Step 1)
+## Appendix — Project map
 
-**Platforms and UI stack (observed).** Two SwiftPM packages.
+**Platforms and UI (observed).** Two SwiftPM packages. The root package (`Package.swift`, tools 6.0) targets macOS 14 and builds in Swift 6 language mode (`Package.swift:10`; vendored `PenumbraLuna` is Swift 5). `Umbra/Package.swift` targets macOS 26, also Swift 6, and depends on the root package by path. The editor is AppKit: `TextView` is a clip-view-backed scroll view and `TextInputView` implements `NSTextInputClient`. The app chrome is SwiftUI.
 
-- The root package (`Package.swift`, tools 6.0) holds the libraries. It targets macOS 14 and builds in Swift 6 language mode (`Package.swift:10`; the vendored `PenumbraLuna` is Swift 5 mode).
-- `Umbra/Package.swift` (tools 6.2) holds the app. It targets macOS 26, also builds in Swift 6 language mode, and depends on the root package by path.
-- The editor is AppKit: `TextView` is a clip-view-backed scroll container and `TextInputView` implements `NSTextInputClient`. The app chrome is SwiftUI.
+**Text engine (observed).** Penumbra is a fork of Runestone, ported from UIKit to AppKit.
 
-**Text engine (observed).** Penumbra is a fork of Runestone, ported from UIKit to AppKit through a UIKit-compatible shim.
+- **Buffer.** `StringView` is a piece tree (`PieceTree.swift`) over a `MAP_PRIVATE` mmap of a private APFS clone, plus an add buffer, for file-backed documents. Small and untitled buffers use `NSMutableString` until 256 KB. The buffer is UTF-8. Public offsets are UTF-16. Tree-sitter is fed UTF-16.
+- **Lines.** `LineManager` is a red-black tree (`PackedLineIndex`).
+- **Layout.** Core Text (`LineTypesetter`), fragment cache, visible rows only.
+- **Rendering.** Core Graphics, or a Metal glyph atlas. Umbra turns Metal on.
 
-- **Buffer.** `StringView` has two storage modes:
-  - Files use a piece tree (`PieceTree.swift`, a red-black tree) over a `MAP_PRIVATE` mmap of a private APFS clone of the file, plus an append-only add buffer. It is guarded by an `NSRecursiveLock`, and background parses read immutable snapshots.
-  - Small and untitled buffers use contiguous `NSMutableString` storage, switching to the piece tree at 256 KB.
-- **Encoding.** The buffer is UTF-8; other encodings are transcoded at load and save. Public offsets are UTF-16, and tree-sitter is fed UTF-16.
-- **Lines.** `LineManager` is a red-black tree (`PackedLineIndex`) with bounded line handles.
-- **Layout.** CoreText typesetting (`LineTypesetter`) with a fragment cache.
-- **Rendering.** CoreGraphics, or a Metal glyph-atlas renderer, which Umbra enables by default.
+**Data flow.** Disk → `DocumentLoader` (BOM, then UTF-8, then `TextFileEncoding.guess`) → `TextViewState` (line index, detected line endings, tree-sitter per policy) → `TextView.setState`, which now copies `detectedLineEndings` onto `lineEndings` → layout of visible rows → draw. Edits go through `TextInputView.replaceText`. `PenumbraEditorAdapter` publishes a `Document` snapshot to `EditorIntelligence`. Save: `DocumentWriter` resolves a symlink, refuses a read-only file unless asked, writes a temp, fsyncs, renames, fsyncs the directory.
 
-**Data flow.**
+**Threading (observed).** `TextView` and `TextInputView` are main-actor. Parses run on background queues. LSP and indexing run in actors. `LSPRequestTransport` is the cancellation path for the requests listed in section 3.0.
 
-1. Disk → `DocumentLoader` (mapped, streamed or transcoded; BOM handling; encoding detection with UTF-8, then Windows-1252, then Latin-1) → `TextViewState` (string storage, line index, line-ending detection, tree-sitter parse per policy: eager, deferred or viewport).
-2. `TextView.setState` → `LayoutManager`, which lays out visible rows only → `LineController`/`LineTypesetter` → draw (Metal or CG).
-3. Each edit goes through `TextInputView.replaceText`, which updates the storage, the line index, the incremental tree-sitter edit, undo and the visible rows. `EditorIntelligence` is notified through `PenumbraEditorAdapter`, and completion and diagnostics are scheduled, not awaited.
-4. Save: `TextView.write` → `DocumentWriter` (temp file, fsync, rename, directory fsync) → the buffer re-bases onto a clone of the new file.
+**Languages (observed).** Tree-sitter packs in the root package: Bash, C, C++, Diff, GitIgnore, Go, HTTP, Java, Kotlin, Mermaid, Rust, SQL, Swift, TOML, plus GraphQL and Markdown. `PenumbraLanguages` adds CSS, HTML, JavaScript, JSON, Python, TypeScript, YAML. Semantic engines: Java (`JavaIntelligence`), Swift (swift-syntax), TypeScript, Spring. LSP for the servers in `Umbra/Sources/Umbra/LanguageServers`.
 
-**Threading (observed).** `TextView` and `TextInputView` are main-actor. Parses run on background queues over snapshots, with stale results dropped. LSP and indexing run in actors and tasks. Risky primitives counted with `rg` in Penumbra:
-
-| Primitive | Count |
-| --- | --- |
-| `semaphore.wait` | 11 |
-| `.waitUntilCompleted` (Metal) | 5 |
-| `nonisolated(unsafe)` | 38 |
-| `@unchecked Sendable` | 66 |
-
-**Dependencies (observed).**
-
-- **Libraries:** ChimeHQ LanguageClient 0.8.2, LanguageServerProtocol 0.14.2 and JSONRPC 0.9.2; swift-syntax 603.0.2; FSEventsWrapper, sunflower, swift-glob, Queue, Semaphore and ProcessEnv. Tree-sitter grammars are vendored as targets.
-- **App:** those, plus Sparkle 2.10.1, MLX (mlx-swift 0.33, mlx-swift-lm 3.33), SwiftNIO-based Postgres/MySQL/Mongo drivers, DiagramKit, xcode-project-format and a GhosttyVt binary target.
-
-**Languages (observed).**
-
-- **Tree-sitter grammars in the root package:** Bash, C, C++, Diff, GitIgnore, Go, HTTP, Java, Kotlin, Mermaid, Rust, SQL, Swift and TOML.
-- **Bundled queries in `PenumbraLanguages`:** CSS, HTML, JavaScript, JSON, Python, TypeScript and YAML. GraphQL and Markdown have their own packs.
-- **Semantic intelligence:**
-  - Native Java (`JavaIntelligence`, 75k LOC), Swift (`SwiftIntelligence`, using swift-syntax), TypeScript and Spring.
-  - LSP for SourceKit, TypeScript and Python, plus user-defined servers (`Umbra/Sources/Umbra/LanguageServers`).
-
-**Size (observed, `rg --files -g '*.swift' | xargs cat | wc -l`).**
-
-| Area | Lines of Swift |
-| --- | --- |
-| `Sources/Penumbra` | 79,991 |
-| `Sources/EditorIntelligence` + LSP | 13,830 |
-| `Sources/JavaIntelligence` | 75,017 |
-| `Umbra/Sources` | 182,439 |
-| `Packages/` | 100,770 |
-| `Tests` | 115,702 |
-| `Umbra/Tests` | 79,222 |
-| Repository total (excluding `.build`, `audit`) | ~710,000 |
-
-**Build, tests and coverage (observed).**
-
-- **Build:** SwiftPM. There is also an Xcode project, and `Scripts/build-app.sh` packages, signs and notarizes the app.
-- **Tests:** about 5,820 XCTest functions at the root and about 3,640 in Umbra, plus 61 swift-testing `@Test` functions. Root results are in section 4.4.
-- **CI:** GitHub Actions on an `xcode-27` runner (`editor-ci.yml`). It runs the Umbra suite, the AgentKit suite, 15 Java suites and 3 root suites.
-- **Coverage:** not measured (section 6).
+**Build and tests.** SwiftPM for the libraries and the app. `Scripts/build-app.sh` signs and notarizes. Tests: `Tests/PenumbraTests` and `Umbra/Tests/UmbraTests`. CI: `.github/workflows/editor-ci.yml` on an `xcode-27` runner.

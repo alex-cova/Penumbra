@@ -1,0 +1,23 @@
+Building for debugging...
+[Computing dependencies]
+[Provisioning 35 / 77]
+[2 / 4] TreeSitterBashPenumbra
+[3 / 5] AuditProbes-product
+[24 / 28]
+[26 / 28] AuditProbes-product
+[31 / 36] AuditProbes-product
+[33 / 36] AuditProbes-product
+Build complete! (2.83 sec)
+Test Suite 'Selected tests' started at 2026-11-30 12:03:40.181.
+Test Suite 'AuditProbes.xctest' started at 2026-11-30 12:03:40.182.
+Test Suite 'EditingProbes' started at 2026-11-30 12:03:40.182.
+Test Case '-[AuditProbes.EditingProbes testUnicodeLineSeparatorsAgreeWithLSPLineNumbers]' started.
+Test Case '-[AuditProbes.EditingProbes testUnicodeLineSeparatorsAgreeWithLSPLineNumbers]' passed (0.182 seconds).
+Test Suite 'EditingProbes' passed at 2026-11-30 12:03:40.365.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.182 (0.183) seconds
+Test Suite 'AuditProbes.xctest' passed at 2026-11-30 12:03:40.365.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.182 (0.183) seconds
+Test Suite 'Selected tests' passed at 2026-11-30 12:03:40.365.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.182 (0.184) seconds
+PROBE lsp.lineSeparators: editor line=Optional(4) column=Optional(4); lspTextLocation line=Optional(1) column=Optional(4); LSP line=1 (0-based)
+EXIT 0

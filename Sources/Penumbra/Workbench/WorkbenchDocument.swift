@@ -384,25 +384,31 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         options: DocumentWriteOptions,
         progress: (@Sendable (Int64, Int64) -> Void)?
     ) async throws -> DocumentWriteResult {
+        let integrity = stringView.documentTextIntegrity()
+        if integrity.blocksSave {
+            throw DocumentWriteError.corruptText
+        }
         let source: DocumentWriteSource
         if let snapshot = stringView.contentSnapshot() {
             source = .pieceTree(snapshot)
         } else {
             source = .contiguous(stringView.string as String)
         }
-        return try await writeSource(source, to: dest, options: options, progress: progress)
+        return try await writeSource(source, to: dest, options: options, integrity: integrity, progress: progress)
     }
 
     private func writeSource(
         _ source: DocumentWriteSource,
         to dest: URL,
         options: DocumentWriteOptions,
+        integrity: DocumentTextIntegrity = .clean,
         progress: (@Sendable (Int64, Int64) -> Void)?
     ) async throws -> DocumentWriteResult {
         let footer = try await DocumentWriter.writeCooperatively(
             source,
             to: dest,
             options: options,
+            integrity: integrity,
             progress: progress
         )
         return DocumentWriteResult(

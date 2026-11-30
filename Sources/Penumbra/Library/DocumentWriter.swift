@@ -25,6 +25,29 @@ public enum DocumentWriteError: Error, Equatable {
     case readOnlyVolume
     /// The volume or the user's quota is full (`ENOSPC`, `EDQUOT`). The destination is unchanged.
     case diskFull
+    /// The buffer holds a lone surrogate, or a U+FFFD the editor introduced by splitting a
+    /// character. Nothing was written. A U+FFFD that was already in the file, or that the user
+    /// typed, is not this case.
+    case corruptText
+}
+
+/// What ``DocumentWriter`` needs to know about the buffer beyond the bytes it would encode.
+///
+/// A lone surrogate is visible in the live `NSString` and becomes U+FFFD only once that string
+/// is bridged for writing, so the check has to happen before the bridge. `editorIntroducedReplacementCharacters`
+/// counts U+FFFD the editor itself created; a U+FFFD the file or the user supplied stays at zero.
+struct DocumentTextIntegrity: Sendable, Equatable {
+    var containsUnpairedSurrogate: Bool
+    var editorIntroducedReplacementCharacters: Int
+
+    var blocksSave: Bool {
+        containsUnpairedSurrogate || editorIntroducedReplacementCharacters > 0
+    }
+
+    static let clean = DocumentTextIntegrity(
+        containsUnpairedSurrogate: false,
+        editorIntroducedReplacementCharacters: 0
+    )
 }
 
 public struct DocumentWriteOptions: Sendable, Equatable {
@@ -97,9 +120,15 @@ enum DocumentWriter {
         _ source: DocumentWriteSource,
         to url: URL,
         options: DocumentWriteOptions = .init(),
+        integrity: DocumentTextIntegrity = .clean,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) throws -> DocumentWriteFooter {
-        try PenumbraSignposts.interval("DocumentWriter.write") {
+        // Before the temp file exists. A refused save must not leave a partial file behind,
+        // and must not turn a lone surrogate into U+FFFD on disk.
+        if integrity.blocksSave {
+            throw DocumentWriteError.corruptText
+        }
+        return try PenumbraSignposts.interval("DocumentWriter.write") {
             try writeUTF8(source, to: resolvingSymbolicLink(url), options: options, progress: progress)
         }
     }
@@ -745,10 +774,11 @@ extension DocumentWriter {
         _ source: DocumentWriteSource,
         to url: URL,
         options: DocumentWriteOptions = .init(),
+        integrity: DocumentTextIntegrity = .clean,
         progress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) async throws -> DocumentWriteFooter {
         let writer = Task.detached(priority: .userInitiated) {
-            try DocumentWriter.write(source, to: url, options: options, progress: progress)
+            try DocumentWriter.write(source, to: url, options: options, integrity: integrity, progress: progress)
         }
         do {
             return try await withTaskCancellationHandler {
@@ -775,6 +805,7 @@ extension DocumentWriteError: LocalizedError {
         case .permissionDenied: "You don't have permission to write the file there."
         case .readOnlyVolume: "The disk is read-only."
         case .diskFull: "There isn't enough free space on the disk to save the file."
+        case .corruptText: "The text contains a broken character introduced by the editor. Nothing was written."
         }
     }
 }
