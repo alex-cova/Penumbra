@@ -9,7 +9,7 @@ extension IDEWorkspace {
 
     /// Opens `request` in a diff tab, or selects the tab already showing it. `siblings` are the
     /// files Previous/Next File step through.
-    func openDiff(_ request: IDEDiffRequest, siblings: [IDEDiffRequest] = []) {
+    func openDiff(_ request: IDEDiffRequest, siblings: [IDEDiffRequest] = [], revealingRightLine line: Int? = nil) {
         for pane in workbench.panes {
             for document in pane.documents where document.contentKind == .diff {
                 if diffSessionStore.session(for: document.id)?.request.id == request.id {
@@ -20,7 +20,9 @@ extension IDEWorkspace {
         }
         let document = WorkbenchDocument(displayName: request.title)
         document.contentKind = .diff
-        diffSessionStore.register(makeDiffSession(request, siblings: siblings, documentID: document.id), for: document.id)
+        let session = makeDiffSession(request, siblings: siblings, documentID: document.id)
+        session.revealRightLine = line
+        diffSessionStore.register(session, for: document.id)
         presentDiffDocument(document)
     }
 

@@ -1,6 +1,22 @@
 @preconcurrency import AppKit
 import Foundation
 
+/// A click on a mark of the change stripe, for the host to answer (Umbra opens a popover on the hunk).
+public struct GutterChangeClick {
+    /// The span clicked: its kind, first line and size.
+    public let change: GutterChange
+    /// The mark in ``anchorView``'s coordinates, cut to what is visible: a bar's run of lines, or a deletion's
+    /// triangle. A popover points at this.
+    public let rect: CGRect
+    public let anchorView: NSView
+
+    public init(change: GutterChange, rect: CGRect, anchorView: NSView) {
+        self.change = change
+        self.rect = rect
+        self.anchorView = anchorView
+    }
+}
+
 /// Colors of the change stripe, chosen from how light the gutter is.
 struct GutterChangeColors: Equatable {
     var added: NSColor
@@ -51,6 +67,8 @@ final class GutterChangeView: EditorView, NSViewToolTipOwner {
     weak var lineManager: LineManager?
     var textContainerInsetTop: CGFloat = 0
     let store = GutterChangeStore()
+    /// Called with the mark under a click, and its rect in this view's coordinates.
+    var onChangeClicked: ((GutterChange, CGRect) -> Void)?
     private var colors = GutterChangeColors.forBackground(.black)
     private var toolTipTag: NSView.ToolTipTag?
 
@@ -64,11 +82,21 @@ final class GutterChangeView: EditorView, NSViewToolTipOwner {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// The stripe sits in the gutter's interactive area so it can show a tooltip. The click stays
+    /// The stripe sits in the gutter's interactive area so it can show a tooltip and take a click. The click stays
     /// here: forwarding it would make `TextInputView` treat the column as a line number.
     override func mouseDown(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {}
     override func rightMouseDown(with event: NSEvent) {}
+
+    /// A click on a mark (not on the gap between two) goes to the host, which decides what a hunk offers.
+    override func mouseUp(with event: NSEvent) {
+        guard let onChangeClicked, let lineManager else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(point), let change = change(atLocalY: point.y) else { return }
+        let mark = change.kind == .deleted ? deletionRect(change, lineManager: lineManager) : barRect(change, lineManager: lineManager)
+        var rect = (mark ?? CGRect(x: 0, y: point.y, width: bounds.width, height: 1)).intersection(bounds)
+        if rect.isNull || rect.isEmpty { rect = CGRect(x: 0, y: point.y, width: bounds.width, height: 1) }
+        onChangeClicked(change, rect)
+    }
 
     override var frame: NSRect {
         didSet {

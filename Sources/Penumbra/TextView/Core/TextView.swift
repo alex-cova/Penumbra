@@ -874,6 +874,14 @@ public struct DocumentTextExport: Sendable {
         set { textInputView.lineMarkerHandler = newValue }
     }
 
+    /// Called when the user clicks a mark of the change stripe (``showsGutterChangeStripe``). Penumbra does not know
+    /// what a hunk offers: the host answers with its own popover, menu or navigation. A click on the gap between
+    /// marks does nothing, and the stripe never takes part in line selection.
+    public var gutterChangeClickHandler: ((GutterChangeClick) -> Void)? {
+        get { textInputView.gutterChangeClickHandler }
+        set { textInputView.gutterChangeClickHandler = newValue }
+    }
+
     /// Slots (icons per line, at most two) the line-marker column keeps while there are fewer
     /// markers, so the text does not move sideways when markers that are computed later arrive.
     public static var maximumLineMarkerSlots: Int { GutterLineMarkerView.maximumSlots }

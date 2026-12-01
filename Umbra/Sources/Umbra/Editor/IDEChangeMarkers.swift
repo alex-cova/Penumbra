@@ -4,6 +4,29 @@ import GitIntelligence
 import Observation
 import Penumbra
 
+/// One block of lines that differs from `HEAD`: what the commit has there, what the buffer has, and the edit that puts
+/// the commit's lines back.
+struct IDEChangeHunk: Equatable {
+    var kind: GutterChangeKind
+    /// The lines `HEAD` has (empty for an added block).
+    var oldText: String
+    /// The lines the buffer has (empty for a deletion).
+    var currentText: String
+    var oldLineCount: Int
+    var newLineCount: Int
+    /// Replacing `rollbackRange` (UTF-16, in the buffer the hunk was computed from) with `rollbackText` undoes it.
+    var rollbackRange: NSRange
+    var rollbackText: String
+
+    /// `oldText` cut to `maximumLines` lines for a popover, with a note on what was left out.
+    func oldTextPreview(maximumLines: Int = 60) -> String {
+        let lines = oldText.split(separator: "\n", omittingEmptySubsequences: false)
+        let trimmed = lines.last == "" ? lines.dropLast() : lines[...]
+        guard trimmed.count > maximumLines else { return trimmed.joined(separator: "\n") }
+        return trimmed.prefix(maximumLines).joined(separator: "\n") + "\n… \(trimmed.count - maximumLines) more lines"
+    }
+}
+
 /// Which lines of a buffer differ from `HEAD`, as gutter change marks.
 ///
 /// Pure. A missing `HEAD` blob (a new file) is one added span. A NUL in the first 8 KB of either
@@ -34,6 +57,17 @@ enum IDEChangeMarkerPresentation {
     static func rollback(
         head: Data?, buffer: String, caretLine: Int, maximumMiddle: Int = maximumMiddleLineCount
     ) -> (range: NSRange, replacement: String, currentText: String)? {
+        hunk(head: head, buffer: buffer, line: caretLine, maximumMiddle: maximumMiddle).map {
+            ($0.rollbackRange, $0.rollbackText, $0.currentText)
+        }
+    }
+
+    /// The block of lines at `line` (0-based; a deletion is on the boundary before its line) against `head`: what
+    /// each side has there and the edit that rolls it back. Nil when the line is not in a change, the file is new
+    /// (nothing to go back to) or binary.
+    static func hunk(
+        head: Data?, buffer: String, line: Int, maximumMiddle: Int = maximumMiddleLineCount
+    ) -> IDEChangeHunk? {
         guard let head, !containsNUL(head.prefix(binaryPrefix)), !containsNUL(buffer.utf8.prefix(binaryPrefix)) else {
             return nil
         }
@@ -41,16 +75,26 @@ enum IDEChangeMarkerPresentation {
         let bufferText = IDEDiffText(buffer)
         let chunks = IDEDiffComputer.lineChunks(left: headText, right: bufferText, maximumMiddle: maximumMiddle)
         guard let chunk = chunks.first(where: {
-            $0.right.contains(caretLine) || ($0.right.isEmpty && $0.right.lowerBound == caretLine)
+            $0.right.contains(line) || ($0.right.isEmpty && $0.right.lowerBound == line)
         }) else { return nil }
         let range = bufferText.range(ofLines: chunk.right)
-        var replacement = (headText.string as NSString).substring(with: headText.range(ofLines: chunk.left))
+        let oldText = (headText.string as NSString).substring(with: headText.range(ofLines: chunk.left))
+        var replacement = oldText
         let endsWithBreak = buffer.utf16.last.map { $0 == 10 || $0 == 13 } ?? true
         // Lines going back after a last line that has no line break need one in front of them.
         if range.length == 0, range.location == (buffer as NSString).length, !endsWithBreak, !replacement.isEmpty {
             replacement = "\n" + replacement
         }
-        return (range, replacement, (buffer as NSString).substring(with: range))
+        let kind: GutterChangeKind
+        switch chunk.kind {
+        case .inserted: kind = .added
+        case .deleted: kind = .deleted
+        case .modified: kind = .modified
+        }
+        return IDEChangeHunk(
+            kind: kind, oldText: oldText, currentText: (buffer as NSString).substring(with: range),
+            oldLineCount: chunk.left.count, newLineCount: chunk.right.count, rollbackRange: range, rollbackText: replacement
+        )
     }
 
     private static func change(from chunk: IDEDiffChunk) -> GutterChange {
@@ -97,6 +141,8 @@ final class IDEChangeMarkerController {
     static let typingDelay: Duration = .milliseconds(400)
 
     private(set) var isEnabled: Bool
+    /// A click on a mark of the stripe: the editor and the mark. The workspace opens its popover.
+    @ObservationIgnored var onChangeClicked: ((TextView, GutterChangeClick) -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var tasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     @ObservationIgnored private var stamps: [ObjectIdentifier: Stamp] = [:]
@@ -168,6 +214,7 @@ final class IDEChangeMarkerController {
         tasks[key] = nil
         stamps[key] = nil
         textView.showsGutterChangeStripe = false
+        textView.gutterChangeClickHandler = nil
         textView.clearGutterChanges()
     }
 
@@ -195,6 +242,10 @@ final class IDEChangeMarkerController {
         }
         tasks[key]?.cancel()
         textView.showsGutterChangeStripe = true
+        textView.gutterChangeClickHandler = { [weak self, weak textView] click in
+            guard let self, let textView else { return }
+            self.onChangeClicked?(textView, click)
+        }
         tasks[key] = Task { [weak self, weak textView] in
             if delay > .zero {
                 try? await Task.sleep(for: delay)

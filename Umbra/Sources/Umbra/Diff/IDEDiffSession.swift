@@ -124,6 +124,9 @@ final class IDEDiffSession {
     @ObservationIgnored var indexBlobID: (@MainActor (String) async -> String?)?
     /// `:path` as of the load that produced `chunks`. Nil when the index has no blob for the file.
     @ObservationIgnored private(set) var hunkBaseBlobID: String?
+    /// The line of the right side (0-based) the viewer should open on, when the tab was opened from a change in the
+    /// editor's gutter. Used once: the first reveal takes it.
+    @ObservationIgnored var revealRightLine: Int?
     /// Called after the right side was written to disk.
     @ObservationIgnored var onSaved: (@MainActor (String) -> Void)?
     /// Asked before a save writes over a file that changed on disk since it was loaded here; true
@@ -360,6 +363,13 @@ final class IDEDiffSession {
     }
 
     // MARK: Navigation
+
+    /// The chunk ``revealRightLine`` asks for (the one covering it, else the next one), and forgets the request.
+    func takeRevealChunk() -> Int? {
+        defer { revealRightLine = nil }
+        guard let line = revealRightLine else { return nil }
+        return chunkIndex(containing: line, onRight: true) ?? chunks.firstIndex { $0.right.lowerBound >= line }
+    }
 
     /// The chunk to go to from `line` (0-based, on `rightSide` or the left), or nil past the end.
     func chunkIndex(after line: Int, onRight rightSide: Bool) -> Int? {

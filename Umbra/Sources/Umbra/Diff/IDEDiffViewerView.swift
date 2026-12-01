@@ -299,10 +299,16 @@ final class IDEDiffViewerView: NSView {
         toolbarModel.refresh()
         if revealsFirstChange, !chunks.isEmpty {
             revealsFirstChange = false
+            let target = session.takeRevealChunk()
             if session.settings.layout == .unified {
-                goToUnifiedChange(forward: true)
+                if let target {
+                    session.currentChunkIndex = target
+                    revealCurrentChange()
+                } else {
+                    goToUnifiedChange(forward: true)
+                }
             } else {
-                select(chunk: 0)
+                select(chunk: target ?? 0)
             }
             revealsAgainWhenFoldsLand = session.settings.collapsesUnchanged
         }

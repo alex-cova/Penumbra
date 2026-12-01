@@ -706,6 +706,19 @@ final class LayoutManager {
         lineMarkerView.isHidden = !showsLineMarkerColumn
         setNeedsLayout()
     }
+    var gutterChangeClickHandler: ((GutterChangeClick) -> Void)? {
+        didSet {
+            guard let gutterChangeClickHandler else {
+                changeStripeView.onChangeClicked = nil
+                return
+            }
+            changeStripeView.onChangeClicked = { [weak changeStripeView] change, rect in
+                guard let anchorView = changeStripeView else { return }
+                gutterChangeClickHandler(GutterChangeClick(change: change, rect: rect, anchorView: anchorView))
+            }
+        }
+    }
+
     var lineMarkerHandler: ((GutterLineMarker, CGRect) -> Void)? {
         didSet {
             guard let lineMarkerHandler else {

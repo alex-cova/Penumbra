@@ -269,4 +269,84 @@ final class GutterChangeTests: XCTestCase {
         hit.mouseUp(with: up)
         XCTAssertTrue(clicks.isEmpty)
     }
+
+    // MARK: - Clicks go to the host
+
+    private func laidOutStripe(_ textView: TextView) throws -> GutterChangeView {
+        let deadline = Date().addingTimeInterval(1)
+        var laidOut: GutterChangeView?
+        while Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            textView.layoutSubtreeIfNeeded()
+            laidOut = firstSubview(of: GutterChangeView.self, in: textView)
+            if laidOut?.frame.width == 4 { break }
+        }
+        return try XCTUnwrap(laidOut)
+    }
+
+    private func click(_ stripe: GutterChangeView, atLocalY y: CGFloat, in textView: TextView) throws {
+        let point = stripe.convert(CGPoint(x: stripe.bounds.midX, y: y), to: nil)
+        let number = textView.window?.windowNumber ?? 0
+        let down = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: number, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        let up = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: number, context: nil,
+            eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+        stripe.mouseDown(with: down)
+        stripe.mouseUp(with: up)
+    }
+
+    func testAClickOnAMarkReachesTheHostWithTheChangeAndItsRect() throws {
+        let textView = makeTextView((1...20).map { "line \($0)" }.joined(separator: "\n"))
+        textView.showsGutterChangeStripe = true
+        textView.setGutterChanges([
+            GutterChange(line: 3, lineCount: 2, kind: .modified),
+            GutterChange(line: 10, lineCount: 1, kind: .added),
+            GutterChange(line: 15, lineCount: 0, kind: .deleted, deletedLineCount: 2)
+        ])
+        var clicks: [GutterChangeClick] = []
+        textView.gutterChangeClickHandler = { clicks.append($0) }
+        var lineClicks = 0
+        textView.gutterLineClickHandler = { _ in lineClicks += 1; return true }
+        let stripe = try laidOutStripe(textView)
+        let lineManager = try XCTUnwrap(stripe.lineManager)
+        func midY(ofRow row: Int) -> CGFloat {
+            lineManager.yPosition(ofRow: row) + lineManager.lineInfo(atRow: row).lineHeight / 2 - stripe.frame.minY
+        }
+
+        try click(stripe, atLocalY: midY(ofRow: 3), in: textView)
+        XCTAssertEqual(clicks.last?.change, GutterChange(line: 3, lineCount: 2, kind: .modified), "the second line of a two-line hunk")
+        let rect = try XCTUnwrap(clicks.last?.rect)
+        XCTAssertGreaterThan(rect.height, lineManager.lineInfo(atRow: 3).lineHeight, "the rect is the whole bar")
+        XCTAssertTrue(clicks.last?.anchorView === stripe)
+
+        try click(stripe, atLocalY: midY(ofRow: 9), in: textView)
+        XCTAssertEqual(clicks.last?.change.kind, .added)
+        XCTAssertEqual(clicks.count, 2)
+
+        // Between marks: nothing.
+        try click(stripe, atLocalY: midY(ofRow: 6), in: textView)
+        XCTAssertEqual(clicks.count, 2)
+        XCTAssertEqual(lineClicks, 0, "the stripe never makes a line-number click")
+
+        // A deletion's triangle sits on the boundary before its line.
+        try click(stripe, atLocalY: lineManager.yPosition(ofRow: 14) - stripe.frame.minY, in: textView)
+        XCTAssertEqual(clicks.last?.change.kind, .deleted)
+        XCTAssertEqual(clicks.last?.change.deletedLineCount, 2)
+    }
+
+    func testWithNoHandlerAClickDoesNothing() throws {
+        let textView = makeTextView("one\ntwo\nthree")
+        textView.showsGutterChangeStripe = true
+        textView.setGutterChanges([GutterChange(line: 2, lineCount: 1, kind: .added)])
+        let stripe = try laidOutStripe(textView)
+        let lineManager = try XCTUnwrap(stripe.lineManager)
+        try click(stripe, atLocalY: lineManager.yPosition(ofRow: 1) + 3 - stripe.frame.minY, in: textView)
+        textView.gutterChangeClickHandler = { _ in XCTFail("removed handler still called") }
+        textView.gutterChangeClickHandler = nil
+        try click(stripe, atLocalY: lineManager.yPosition(ofRow: 1) + 3 - stripe.frame.minY, in: textView)
+    }
 }

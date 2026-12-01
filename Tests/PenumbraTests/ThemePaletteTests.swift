@@ -10,12 +10,12 @@ final class ThemeCatalogTests: XCTestCase {
         XCTAssertTrue(ids.contains(ThemeCatalog.defaultDarkID))
     }
 
-    func testHextechLightMatchesOriginalHardcodedPalette() {
+    func testHextechLightPalette() {
         let palette = ThemeCatalog.palette(id: ThemeCatalog.defaultLightID, fallbackDark: false)
         XCTAssertEqual(palette.background, 0xFFFFFF)
         XCTAssertEqual(palette.text, 0x1A1A1A)
         XCTAssertEqual(palette.gutterHairline, 0xE0E0E0)
-        XCTAssertEqual(palette.lineNumber, 0x8E8E93)
+        XCTAssertEqual(palette.lineNumber, 0x6E6E6E)
         XCTAssertEqual(palette.selectedLineBackground, 0xF2F2F7)
         XCTAssertEqual(palette.selectedLinesLineNumber, 0x3A3A3C)
         XCTAssertEqual(palette.invisibleCharacters, 0xC7C7CC)

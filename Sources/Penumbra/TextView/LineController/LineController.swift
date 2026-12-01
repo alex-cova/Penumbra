@@ -398,6 +398,7 @@ final class LineController: @unchecked Sendable {
             return false
         }
         attributedString = NSMutableAttributedString(attributedString: source)
+        typesetWindow = NSRange(location: 0, length: source.length)
         hintKernedRanges = []
         isStringInvalid = false
         isDefaultAttributesInvalid = false

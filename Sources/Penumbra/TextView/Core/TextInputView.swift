@@ -2058,6 +2058,11 @@ final class TextInputView: EditorView {
         set { layoutManager.lineMarkerHandler = newValue }
     }
 
+    var gutterChangeClickHandler: ((GutterChangeClick) -> Void)? {
+        get { layoutManager.gutterChangeClickHandler }
+        set { layoutManager.gutterChangeClickHandler = newValue }
+    }
+
     var hasGutterAnnotations: Bool {
         layoutManager.hasGutterAnnotations
     }

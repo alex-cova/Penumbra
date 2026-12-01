@@ -98,6 +98,8 @@ public final class IDEWorkspace {
     let blame = IDEBlameController()
     /// Lines that differ from `HEAD`, in the gutter next to the line numbers.
     let changeMarkers = IDEChangeMarkerController()
+    /// The popover a click on the change stripe opens (`Git/IDEWorkspace+ChangeActions.swift`).
+    @ObservationIgnored let changePopover = IDEChangePopoverPresenter()
     let problems = IDEProblemsStore()
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
@@ -877,6 +879,7 @@ public final class IDEWorkspace {
         // hints is theirs until the user turns them off.
         blame.yieldsAnnotations = { [weak self] url in self?.profileHintsOwnAnnotations(of: url) ?? false }
         configureBlame()
+        changeMarkers.onChangeClicked = { [weak self] textView, click in self?.showChangePopover(click, in: textView) }
         inspections.onChange = { [weak self] in self?.javaInspectionPreferencesChanged() }
         gitStatus.codeAnalysisProvider = { [weak self] files in await self?.analyzeForCommit(files) }
         applyLaunchConfiguration()
