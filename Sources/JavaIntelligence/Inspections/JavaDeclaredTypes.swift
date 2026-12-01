@@ -49,6 +49,7 @@ final class JavaDeclarationCache: @unchecked Sendable {
     private var positions: JavaPositionIndex?
     private var typeParameters: Set<String>?
     private var symbolTable: JavaFileSymbolTable?
+    private var flowFactsStore: JavaFlowFileFacts?
     private var assignedNameSet: Set<String>?
     private var volatilityTables: [Int: [String: Bool]] = [:]
     private var genericTypes: Set<String>?
@@ -62,6 +63,16 @@ final class JavaDeclarationCache: @unchecked Sendable {
     /// once per pass. `nil` means the prepass did not run: callers fall back to a
     /// synchronous external-supertype check instead of trusting an empty table.
     private var externalFieldTables: [Int: JavaExternalFields]?
+
+    /// Fields and same-file return facts for the data-flow analysis, one per tree.
+    var flowFacts: JavaFlowFileFacts {
+        lock.lock()
+        defer { lock.unlock() }
+        if let flowFactsStore { return flowFactsStore }
+        let facts = JavaFlowFileFacts()
+        flowFactsStore = facts
+        return facts
+    }
 
     /// Locals with their uses and every identifier by name, built once per tree on first use.
     func fileSymbols(context: JavaInspectionContext) -> JavaFileSymbolTable {

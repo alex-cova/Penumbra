@@ -1,0 +1,201 @@
+import Foundation
+
+/// What the flow analysis may know about a file beyond one method's locals: which identifiers name a field of
+/// an enclosing class, and what a method of the same file returns. Both come from the file's own declarations
+/// and nothing else, so each answer is `nil` the moment an inherited member, an overload or an override could
+/// change it.
+final class JavaFlowFileFacts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var returnCache: [Int: JavaNullness?] = [:]
+    private var allFieldKeys: Set<Int>?
+
+    private static let bodyTypes: Set<String> = ["class_body", "enum_body", "interface_body"]
+    private static let comments: Set<String> = ["line_comment", "block_comment"]
+
+    // MARK: Fields
+
+    /// Every field declarator's name start in the file (static or not): the state keys that a call may change.
+    func fieldKeys(root: SyntaxNode) -> Set<Int> {
+        lock.lock()
+        if let allFieldKeys { lock.unlock(); return allFieldKeys }
+        lock.unlock()
+        var keys = Set<Int>()
+        var stack = [root]
+        while let node = stack.popLast() {
+            if node.type == "field_declaration" {
+                for declarator in node.namedChildren(ofType: "variable_declarator") {
+                    if let name = declarator.child(byFieldName: "name") { keys.insert(name.startByte) }
+                }
+            }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        lock.lock()
+        allFieldKeys = keys
+        lock.unlock()
+        return keys
+    }
+
+    /// The key of the field `identifier` names when it is read or written as a bare name (not a local, not a
+    /// method name, not the part after a dot): the declarator's name start, or nil when the name could also come
+    /// from a supertype, a static import or an outer scope this file does not show.
+    static func fieldKey(of identifier: SyntaxNode) -> Int? {
+        if let parent = identifier.parent {
+            switch parent.type {
+            case "method_invocation" where parent.child(byFieldName: "name")?.byteRange == identifier.byteRange: return nil
+            case "field_access" where parent.child(byFieldName: "field")?.byteRange == identifier.byteRange: return nil
+            case "method_reference", "labeled_statement", "break_statement", "continue_statement", "scoped_identifier",
+                 "formal_parameter", "spread_parameter", "catch_formal_parameter", "variable_declarator", "annotation",
+                 "marker_annotation", "element_value_pair", "lambda_expression", "inferred_parameters":
+                return nil
+            default: break
+            }
+        }
+        return declaredField(named: identifier.text, from: identifier)
+    }
+
+    /// `this.name`: the field of the innermost enclosing class that declares it.
+    static func fieldKey(ofThisAccess access: SyntaxNode) -> Int? {
+        guard access.type == "field_access", access.child(byFieldName: "object")?.type == "this",
+              let name = access.child(byFieldName: "field")?.text else { return nil }
+        return declaredField(named: name, from: access, onlyInnermost: true)
+    }
+
+    private static func declaredField(named name: String, from node: SyntaxNode, onlyInnermost: Bool = false) -> Int? {
+        var current = node.parent
+        while let body = current {
+            defer { current = body.parent }
+            guard bodyTypes.contains(body.type) else { continue }
+            if let key = field(named: name, in: body) { return key }
+            if onlyInnermost { return nil }
+            // A name this class does not declare may come from its supertype, which shadows outer scopes.
+            guard let owner = body.parent, hasNoSupertype(owner) else { return nil }
+        }
+        return nil
+    }
+
+    private static func field(named name: String, in body: SyntaxNode) -> Int? {
+        var containers = [body]
+        containers.append(contentsOf: body.namedChildren(ofType: "enum_body_declarations"))
+        for container in containers {
+            for member in container.namedChildren where member.type == "field_declaration" || member.type == "constant_declaration" {
+                for declarator in member.namedChildren(ofType: "variable_declarator") {
+                    guard let declared = declarator.child(byFieldName: "name"), declared.text == name else { continue }
+                    // Another thread may write a volatile field between any two reads.
+                    let isVolatile = (member.firstNamedChild(ofType: "modifiers")?.children ?? []).contains { $0.type == "volatile" }
+                    return isVolatile ? nil : declared.startByte
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func hasNoSupertype(_ owner: SyntaxNode) -> Bool {
+        switch owner.type {
+        case "class_declaration":
+            return owner.child(byFieldName: "superclass") == nil && owner.child(byFieldName: "interfaces") == nil
+        case "enum_declaration", "interface_declaration":
+            return owner.child(byFieldName: "interfaces") == nil && owner.firstNamedChild(ofType: "extends_interfaces") == nil
+        default:
+            // A record's components, an anonymous class's supertype, anything else: not shown here.
+            return false
+        }
+    }
+
+    // MARK: Returns
+
+    /// What a call to a method of this file returns, judged from the method's own `return` statements: `.null` when
+    /// every one is `null`, `.nullable` when some are and others are not provably non-null, `.nonNull` when every
+    /// one is a literal, a `new` or `this`. Only a call that can reach exactly one method qualifies: unqualified
+    /// or `this.`, that name and arity once in the innermost class that declares it, and the method cannot be
+    /// overridden (`private`, `static`, `final`, or in a `final` class).
+    func nullness(ofCall call: SyntaxNode) -> JavaNullness? {
+        guard call.type == "method_invocation", let name = call.child(byFieldName: "name")?.text else { return nil }
+        if let object = call.child(byFieldName: "object"), object.type != "this" { return nil }
+        let arity = JavaSyntaxLists.count(call.child(byFieldName: "arguments"))
+        guard let method = Self.declaredMethod(named: name, arity: arity, from: call) else { return nil }
+        lock.lock()
+        if let cached = returnCache[method.startByte] { lock.unlock(); return cached }
+        lock.unlock()
+        let result = Self.summary(of: method)
+        lock.lock()
+        returnCache[method.startByte] = .some(result)
+        lock.unlock()
+        return result
+    }
+
+    private static func declaredMethod(named name: String, arity: Int, from call: SyntaxNode) -> SyntaxNode? {
+        var current = call.parent
+        while let body = current {
+            defer { current = body.parent }
+            guard bodyTypes.contains(body.type) else { continue }
+            let owner = body.parent
+            let candidates = ([body] + body.namedChildren(ofType: "enum_body_declarations")).flatMap { container in
+                container.namedChildren(ofType: "method_declaration").filter {
+                    $0.child(byFieldName: "name")?.text == name && JavaSyntaxLists.parameterCount(of: $0) == arity
+                }
+            }
+            if candidates.count > 1 { return nil }
+            if let method = candidates.first {
+                guard method.child(byFieldName: "body") != nil, cannotBeOverridden(method, in: owner) else { return nil }
+                return method
+            }
+            // Not declared here: a supertype could declare it, which would shadow the outer class's.
+            guard let owner, hasNoSupertype(owner) else { return nil }
+        }
+        return nil
+    }
+
+    private static func cannotBeOverridden(_ method: SyntaxNode, in owner: SyntaxNode?) -> Bool {
+        let own = Set((method.firstNamedChild(ofType: "modifiers")?.children ?? []).map(\.type))
+        if own.contains("private") || own.contains("static") || own.contains("final") { return true }
+        guard let owner, owner.type == "class_declaration" || owner.type == "record_declaration" else { return false }
+        if owner.type == "record_declaration" { return true }
+        return (owner.firstNamedChild(ofType: "modifiers")?.children ?? []).contains { $0.type == "final" }
+    }
+
+    private static func summary(of method: SyntaxNode) -> JavaNullness? {
+        // A primitive or void result is never null.
+        guard let type = method.child(byFieldName: "type"),
+              !["void_type", "integral_type", "floating_point_type", "boolean_type"].contains(type.type),
+              let body = method.child(byFieldName: "body") else { return nil }
+        var results: [JavaNullness] = []
+        var stack = [body]
+        while let node = stack.popLast() {
+            switch node.type {
+            case "lambda_expression", "class_body", "class_declaration", "record_declaration", "interface_declaration", "enum_declaration":
+                continue
+            case "return_statement":
+                if let value = node.namedChildren.first(where: { !comments.contains($0.type) }) { results.append(nullness(of: value)) }
+                continue
+            default:
+                stack.append(contentsOf: node.namedChildren)
+            }
+        }
+        guard !results.isEmpty else { return nil }
+        if results.allSatisfy({ $0 == .null }) { return JavaNullness.null }
+        if results.contains(where: { $0 == .null || $0 == .nullable }) { return JavaNullness.nullable }
+        if results.allSatisfy({ $0 == .nonNull }) { return JavaNullness.nonNull }
+        return nil
+    }
+
+    private static func nullness(of expression: SyntaxNode) -> JavaNullness {
+        let node = expression.unparenthesized
+        switch node.type {
+        case "null_literal":
+            return .null
+        case "string_literal", "text_block", "character_literal", "decimal_integer_literal", "decimal_floating_point_literal",
+             "object_creation_expression", "array_creation_expression", "this", "lambda_expression", "method_reference",
+             "true", "false":
+            return .nonNull
+        case "ternary_expression":
+            guard let yes = node.child(byFieldName: "consequence"), let no = node.child(byFieldName: "alternative") else { return .unknown }
+            let a = nullness(of: yes)
+            let b = nullness(of: no)
+            if a == .null && b == .null { return .null }
+            if a == .null || a == .nullable || b == .null || b == .nullable { return .nullable }
+            return a == .nonNull && b == .nonNull ? .nonNull : .unknown
+        default:
+            return .unknown
+        }
+    }
+}

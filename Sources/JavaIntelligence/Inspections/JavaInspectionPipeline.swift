@@ -40,6 +40,7 @@ enum JavaInspectionPipeline {
             }
             await JavaInheritedFields.prepare(context: tolerant)
             isolated.append(contentsOf: JavaInspectionRunner.run(context: tolerant, enabled: allowed))
+            isolated.append(contentsOf: JavaInspectionRunner.runFlowSkippingBrokenBodies(context: tolerant, enabled: enabled))
             return isolated.filter { !tolerant.touchesError($0) }
         }
         var found: [JavaInspection] = []

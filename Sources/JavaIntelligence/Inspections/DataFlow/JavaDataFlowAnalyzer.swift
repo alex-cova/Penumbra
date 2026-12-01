@@ -7,6 +7,12 @@ extension JavaInspectionRunner {
     static func runFlow(context: JavaInspectionContext, enabled: Set<JavaInspectionRule>) -> [JavaInspection] {
         JavaDataFlowAnalyzer.run(context: context, enabled: enabled.intersection(flowRules))
     }
+
+    /// The flow rules on a file with a syntax error: a body is interpreted on its own, so every body the error
+    /// does not touch is as trustworthy as in a clean file, and a body it touches is skipped whole.
+    static func runFlowSkippingBrokenBodies(context: JavaInspectionContext, enabled: Set<JavaInspectionRule>) -> [JavaInspection] {
+        JavaDataFlowAnalyzer.run(context: context, enabled: enabled.intersection(flowRules), avoiding: context.errorRanges)
+    }
 }
 
 /// An abstract interpreter over one method body. It follows the structured control flow of Java
@@ -74,13 +80,13 @@ final class JavaDataFlowAnalyzer {
 
     // MARK: Entry
 
-    static func run(context: JavaInspectionContext, enabled: Set<JavaInspectionRule>) -> [JavaInspection] {
+    static func run(context: JavaInspectionContext, enabled: Set<JavaInspectionRule>, avoiding errorRanges: [Range<Int>] = []) -> [JavaInspection] {
         guard !enabled.isEmpty else { return [] }
         let table = context.tree.declarationCache.fileSymbols(context: context)
         var results: [JavaInspection] = []
         var stack = [context.tree.rootNode]
         while let node = stack.popLast() {
-            if let body = rootBody(of: node) {
+            if let body = rootBody(of: node), !errorRanges.contains(where: { $0.overlaps(body.byteRange) || body.byteRange.contains($0.lowerBound) }) {
                 let analyzer = JavaDataFlowAnalyzer(context: context, table: table, enabled: enabled)
                 analyzer.analyze(body: body)
                 if !analyzer.aborted { results.append(contentsOf: analyzer.findings) }
@@ -139,6 +145,31 @@ final class JavaDataFlowAnalyzer {
         return inner.type == "identifier" ? key(of: inner) : nil
     }
 
+    private var facts: JavaFlowFileFacts { context.tree.declarationCache.flowFacts }
+
+    private lazy var fieldKeys: Set<Int> = facts.fieldKeys(root: context.tree.rootNode)
+
+    /// The field a bare name or `this.name` stands for. Fields are tracked like locals inside one body, but only
+    /// from what this body itself assigns, and every call forgets them (a call can write any field).
+    private func fieldKey(of node: SyntaxNode) -> Int? {
+        let inner = node.unparenthesized
+        switch inner.type {
+        case "identifier":
+            return key(of: inner) == nil && !table.localIdentifiers.contains(inner.byteRange) ? JavaFlowFileFacts.fieldKey(of: inner) : nil
+        case "field_access":
+            return JavaFlowFileFacts.fieldKey(ofThisAccess: inner)
+        default:
+            return nil
+        }
+    }
+
+    /// A call may run code that assigns any field of this object.
+    private func forgettingFields(_ state: JavaFlowState) -> JavaFlowState {
+        var copy = state
+        for key in state.values.keys where fieldKeys.contains(key) { copy.values.removeValue(forKey: key) }
+        return copy
+    }
+
     // MARK: Subtree summaries
 
     /// The locals assigned anywhere under `node`, and every local mentioned there.
@@ -151,9 +182,11 @@ final class JavaDataFlowAnalyzer {
             case "identifier":
                 if let key = key(of: current) { used.insert(key) }
             case "assignment_expression":
-                if let left = current.child(byFieldName: "left"), let key = isLocalIdentifier(left) { assigned.insert(key) }
+                if let left = current.child(byFieldName: "left"), let key = isLocalIdentifier(left) ?? fieldKey(of: left) { assigned.insert(key) }
             case "update_expression":
-                if let operand = current.namedChild(at: 0), let key = isLocalIdentifier(operand) { assigned.insert(key) }
+                if let operand = current.namedChild(at: 0), let key = isLocalIdentifier(operand) ?? fieldKey(of: operand) { assigned.insert(key) }
+            case "method_invocation", "object_creation_expression", "explicit_constructor_invocation":
+                assigned.formUnion(fieldKeys)
             default:
                 break
             }
@@ -261,8 +294,11 @@ final class JavaDataFlowAnalyzer {
         case "synchronized_statement":
             var next = state
             if let lock = node.firstNamedChild(ofType: "parenthesized_expression") { receiver(lock, &next) }
+            // Another thread may have run before the monitor was taken, and after it is released: what was known
+            // about a field outside is not known inside (double-checked locking), nor after.
+            next = forgettingFields(next)
             guard let body = node.child(byFieldName: "body") else { return next }
-            return exec(body, next)
+            return exec(body, next).map(forgettingFields)
         case "labeled_statement":
             let label = node.firstNamedChild(ofType: "identifier")?.text
             guard let inner = node.namedChildren.last(where: { $0.type != "identifier" && !Self.comments.contains($0.type) }) else { return state }
@@ -601,7 +637,7 @@ final class JavaDataFlowAnalyzer {
         case "instanceof_expression":
             var scratch = state
             guard let left = node.child(byFieldName: "left") else { break }
-            if let key = isLocalIdentifier(left) {
+            if let key = isLocalIdentifier(left) ?? fieldKey(of: left) {
                 markRead(key, &scratch)
                 var narrowed = scratch
                 narrowed.values[key, default: JavaFlowValue()].nullness = .nonNull
@@ -651,11 +687,12 @@ final class JavaDataFlowAnalyzer {
         var scratch = state
         var target = subject.unparenthesized
         // `(line = reader.readLine()) != null`: run the assignment, then judge the variable.
-        if target.type == "assignment_expression", target.operatorText == "=", let left = target.child(byFieldName: "left"), left.type == "identifier" {
+        if target.type == "assignment_expression", target.operatorText == "=", let left = target.child(byFieldName: "left"),
+           left.type == "identifier" || left.type == "field_access" {
             _ = eval(target, &scratch)
             target = left
         }
-        guard target.type == "identifier", let key = key(of: target) else {
+        guard target.type == "identifier" || target.type == "field_access", let key = isLocalIdentifier(target) ?? fieldKey(of: target) else {
             _ = eval(target, &scratch)
             return Condition(whenTrue: scratch, whenFalse: scratch)
         }
@@ -717,6 +754,27 @@ final class JavaDataFlowAnalyzer {
     /// Evaluates a receiver (`x.f`, `x.m()`, `x[i]`, a `for` source): a null local there is a bug.
     private func receiver(_ raw: SyntaxNode, _ state: inout JavaFlowState) {
         let node = raw.unparenthesized
+        if node.type == "method_invocation" {
+            let value = eval(node, &state)
+            let name = node.child(byFieldName: "name")?.text ?? "method"
+            switch value.nullness {
+            case .null: report(.nullDereference, "Method '\(name)' always returns null here: this throws a NullPointerException", at: node)
+            case .nullable: report(.nullableDereference, "Method '\(name)' may return null here", at: node)
+            default: break
+            }
+            return
+        }
+        if let field = fieldKey(of: node), key(of: node) == nil {
+            let known = state.values[field]?.nullness ?? .unknown
+            let label = node.type == "identifier" ? node.text : "this.\(node.child(byFieldName: "field")?.text ?? "")"
+            switch known {
+            case .null: report(.nullDereference, "Field '\(label)' is always null here: this throws a NullPointerException", at: node)
+            case .nullable: report(.nullableDereference, "Field '\(label)' may be null here", at: node)
+            default: break
+            }
+            if known != .unknown { state.values[field]?.nullness = .nonNull }
+            return
+        }
         guard node.type == "identifier", let key = key(of: node) else {
             _ = eval(node, &state)
             return
@@ -760,6 +818,9 @@ final class JavaDataFlowAnalyzer {
             guard let inner = node.namedChild(at: 0) else { return JavaFlowValue() }
             return eval(inner, &state)
         case "identifier":
+            if key(of: node) == nil, let field = fieldKey(of: node) {
+                return state.values[field].map { JavaFlowValue(nullness: $0.nullness, constant: $0.constant) } ?? JavaFlowValue()
+            }
             if let key = key(of: node) { markRead(key, &state) }
             guard let key = key(of: node), var value = state.values[key] else { return JavaFlowValue() }
             // Used as a value: it may be stored or passed on, so nobody can say it is still ours to close.
@@ -773,12 +834,16 @@ final class JavaDataFlowAnalyzer {
                 markRead(key, &state)
                 state.values.removeValue(forKey: key)
             } else if let operand = node.namedChild(at: 0) {
+                if let field = fieldKey(of: operand) { state.values.removeValue(forKey: field) }
                 _ = eval(operand, &state)
             }
             return JavaFlowValue()
         case "method_invocation":
             return evalInvocation(node, &state)
         case "field_access":
+            if let field = fieldKey(of: node) {
+                return state.values[field].map { JavaFlowValue(nullness: $0.nullness, constant: $0.constant) } ?? JavaFlowValue()
+            }
             if let object = node.child(byFieldName: "object") { receiver(object, &state) }
             return JavaFlowValue()
         case "array_access":
@@ -793,6 +858,7 @@ final class JavaDataFlowAnalyzer {
                     _ = eval(child, &state)
                 }
             }
+            state = forgettingFields(state)
             return JavaFlowValue(nullness: .nonNull)
         case "argument_list", "array_initializer", "dimensions_expr", "array_creation_expression", "element_value_array_initializer":
             for child in node.namedChildren { _ = eval(child, &state) }
@@ -861,6 +927,16 @@ final class JavaDataFlowAnalyzer {
             value.resource = JavaResourceState.none
             return value
         }
+        if let field = fieldKey(of: target) {
+            let value = eval(right, &state)
+            if op == "=" {
+                state.values[field] = JavaFlowValue(nullness: value.nullness, constant: value.constant)
+                // Evaluating the right side may have called out; the store itself is the last word.
+            } else {
+                state.values.removeValue(forKey: field)
+            }
+            return JavaFlowValue()
+        }
         switch target.type {
         case "field_access":
             if let object = target.child(byFieldName: "object") { receiver(object, &state) }
@@ -891,7 +967,9 @@ final class JavaDataFlowAnalyzer {
         if let arguments = node.child(byFieldName: "arguments") {
             for argument in arguments.namedChildren { _ = eval(argument, &state) }
         }
-        return JavaFlowValue()
+        let returned = facts.nullness(ofCall: node)
+        state = forgettingFields(state)
+        return returned.map { JavaFlowValue(nullness: $0) } ?? JavaFlowValue()
     }
 
     private func evalBinary(_ node: SyntaxNode, _ state: inout JavaFlowState) -> JavaFlowValue {
