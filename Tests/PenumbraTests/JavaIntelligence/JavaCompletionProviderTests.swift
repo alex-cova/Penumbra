@@ -394,6 +394,31 @@ final class JavaCompletionProviderTests: XCTestCase {
         XCTAssertTrue(names(items).contains("person.getName"), "labels \(names(items))")
     }
 
+    func testSecondInvocationAddsChainsWhenAnExpectedTypeLocalAlreadyFits() async throws {
+        let person = classStub("com.acme.Person", methods: [
+            JavaMethodStub(name: "getName", parameters: [], returnType: classType("java.lang.String"), modifiers: [.publicFlag])
+        ])
+        let index = try await makeIndex(withStubs: [person, stringStub()])
+        let source = "package com.acme;\nclass Foo { void m(Person person) { String known = null; String title = € } }"
+        let first = await complete(source, index: index, invocationCount: 1)
+        let second = await complete(source, index: index, invocationCount: 2)
+        XCTAssertTrue(names(first).contains("known"), "the String local fits at once")
+        XCTAssertFalse(names(first).contains("person.getName"), "a chain is held back while a plain value fits")
+        XCTAssertTrue(names(second).contains("person.getName"), "the second invocation offers it: \(names(second))")
+        XCTAssertTrue(names(second).contains("known"), "and keeps what the first offered")
+    }
+
+    func testSecondInvocationAfterAMemberDotAddsNothingBecauseThereIsNoExpectedType() async throws {
+        let widget = classStub("com.acme.Widget", methods: [
+            JavaMethodStub(name: "size", parameters: [], returnType: .primitive(.int), modifiers: [.publicFlag])
+        ])
+        let index = try await makeIndex(withStubs: [widget])
+        let source = "package com.acme;\nclass Foo { void m(Widget widget) { widget.€ } }"
+        let first = await complete(source, index: index, invocationCount: 1)
+        let second = await complete(source, index: index, invocationCount: 2)
+        XCTAssertEqual(names(first), names(second), "after a dot the members are the whole answer: nothing chains onto nothing")
+    }
+
     func testSmartCompletionKeepsOnlyTheExpectedType() async throws {
         let index = try await makeIndex(withStubs: [stringStub()])
         let source = "class Foo { void m() { String name = null; Object other = null; String s = € } }"
