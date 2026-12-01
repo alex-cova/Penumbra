@@ -20,6 +20,7 @@ public struct RefactoringID: Hashable, Sendable, RawRepresentable, CustomStringC
     public static let generateAccessors = RefactoringID("generateAccessors")
     public static let moveClass = RefactoringID("moveClass")
     public static let safeDelete = RefactoringID("safeDelete")
+    public static let extractInterface = RefactoringID("extractInterface")
 }
 
 /// A refactoring the provider can offer at the current selection.

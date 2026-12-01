@@ -28,7 +28,7 @@ public extension CommandRegistry {
         .extractVariable, .extractField, .extractConstant, .extractMethod,
         .inlineVariable, .inlineMethod,
         .changeSignature, .encapsulateField, .generateAccessors, .generate,
-        .moveClass, .safeDelete,
+        .moveClass, .extractInterface, .safeDelete,
         .typeHierarchy, .methodHierarchy, .callHierarchy, .showSiblings, .copyReference,
         .applyInlayHint, .followInlayHintLink, .toggleInlayHints
     ]

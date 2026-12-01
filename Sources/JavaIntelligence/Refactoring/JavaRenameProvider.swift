@@ -54,9 +54,12 @@ public actor JavaRenameProvider: RenameProviding {
             description = await Self.fieldDescription(declaringClass: declaringClass, name: name, index: index)
         default: return nil
         }
+        var offersText = true
+        if case .local = id { offersText = false }
         return RenameTarget(
             range: JavaNavigationText.textRange(for: token, in: source),
-            currentName: Self.text(of: token, in: source), kindDescription: description, validate: Self.validate
+            currentName: Self.text(of: token, in: source), kindDescription: description, validate: Self.validate,
+            offersTextOccurrences: offersText
         )
     }
 
@@ -102,7 +105,7 @@ public actor JavaRenameProvider: RenameProviding {
 
     /// The identifier under the caret (UTF-8 byte range) and the renamable symbol it denotes.
     /// A constructor stands for its type.
-    private func symbolTarget(for context: NavigationContext, source: String) async -> (Range<Int>, JavaSymbolID)? {
+    func symbolTarget(for context: NavigationContext, source: String) async -> (Range<Int>, JavaSymbolID)? {
         let offset = context.cursor.position.utf16Offset
         guard let tokenRange = Self.identifierRange(at: offset, in: source) else { return nil }
         let environment = makeEnvironment(for: context)

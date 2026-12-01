@@ -163,6 +163,7 @@ public final class IDEPreferences {
         static let nextErrorScope = "com.umbra.editor.nextErrorScope"
         static let inPlaceRefactoring = "com.umbra.editor.inPlaceRefactoring"
         static let preselectsRenamedName = "com.umbra.editor.preselectsRenamedName"
+        static let renameSearchesTextOccurrences = "com.umbra.editor.renameSearchesTextOccurrences"
         static let confirmsInlineVariable = "com.umbra.editor.confirmsInlineVariable"
         static let javaSuppressWithComment = "com.umbra.editor.javaSuppressWithComment"
         /// The same keys `IDELocalHistoryRecorder` already reads. Not the `com.umbra.editor` prefix.
@@ -596,6 +597,11 @@ public final class IDEPreferences {
     /// The rename field opens with the old name selected, so typing replaces it.
     var preselectsRenamedName: Bool {
         didSet { UserDefaults.standard.set(preselectsRenamedName, forKey: Keys.preselectsRenamedName) }
+    }
+
+    /// The rename prompt's "Search in comments and strings" box: remembered between renames.
+    var renameSearchesTextOccurrences: Bool {
+        didSet { UserDefaults.standard.set(renameSearchesTextOccurrences, forKey: Keys.renameSearchesTextOccurrences) }
     }
 
     /// Inline Variable previews its changes before applying them.
@@ -1356,6 +1362,7 @@ public final class IDEPreferences {
         nextErrorScope = defaults.string(forKey: Keys.nextErrorScope).flatMap(ProblemNavigationScope.init(rawValue:)) ?? .all
         inPlaceRefactoring = defaults.object(forKey: Keys.inPlaceRefactoring) as? Bool ?? true
         preselectsRenamedName = defaults.object(forKey: Keys.preselectsRenamedName) as? Bool ?? true
+        renameSearchesTextOccurrences = defaults.bool(forKey: Keys.renameSearchesTextOccurrences)
         confirmsInlineVariable = defaults.object(forKey: Keys.confirmsInlineVariable) as? Bool ?? false
         javaSuppressWithComment = defaults.bool(forKey: Keys.javaSuppressWithComment)
         showPageGuide = defaults.object(forKey: Keys.showPageGuide) as? Bool ?? false

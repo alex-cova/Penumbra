@@ -4,7 +4,10 @@ import Foundation
 /// Find Usages for Java: resolves the symbol at the caret to a ``JavaSymbolID`` and lists every
 /// place the project binds to it. Runs as a primary provider for `.references`; locals are
 /// answered in-file, everything else through ``JavaUsageSearch`` (one search per member of a
-/// method's override family, results merged). Declarations are not listed.
+/// method's override family, results merged). The symbol's own declaration is not listed, but for a method the
+/// methods that override or implement it are, labelled `implementation`, so one list answers both "who calls this"
+/// and "who implements this" (``findUsages(source:url:utf16Offset:)``, which inspections and Code Vision count,
+/// stays calls and references only).
 public actor JavaFindUsagesProvider: NavigationProvider {
     public let name = "JavaFindUsages"
     private let index: JavaIndex
@@ -48,8 +51,21 @@ public actor JavaFindUsagesProvider: NavigationProvider {
         guard context.kind == .references, context.document.languageIdentifier == "java" else { return nil }
         let source = JavaNavigationText.fullText(of: context.document)
         guard !source.isEmpty else { return nil }
-        let usages = await findUsages(source: source, url: context.document.url, utf16Offset: context.cursor.position.utf16Offset)
-        return Self.result(for: usages, document: context.document)
+        let offset = context.cursor.position.utf16Offset
+        let found = await declarationUsages(source: source, url: context.document.url, utf16Offset: offset)
+        var implementations: [JavaDefinitionHit] = []
+        if case .method? = found?.id, (found?.familyCount ?? 1) > 1, !Task.isCancelled {
+            implementations = await JavaGoToImplementation.resolve(
+                source: source, fileURL: context.document.url, utf16Offset: offset, index: index,
+                jdkHome: jdkHome, cacheRoot: indexPaths.root, openBuffer: openBuffer
+            )
+        }
+        var texts: [URL: String] = [:]
+        for hit in implementations {
+            guard let url = hit.url?.standardizedFileURL, texts[url] == nil, let text = await text(of: url) else { continue }
+            texts[url] = text
+        }
+        return Self.result(for: found?.usages ?? [], implementations: implementations, texts: texts, document: context.document)
     }
 
     /// Usages (declarations excluded) of the symbol at `utf16Offset`, sorted by file then position.
@@ -174,6 +190,14 @@ public actor JavaFindUsagesProvider: NavigationProvider {
         await JavaMethodFamily.symbolIDs(of: id, index: index)
     }
 
+    /// The line holding `utf16Offset`, without its terminator (empty when the text is unknown).
+    private static func lineText(in text: String?, at utf16Offset: Int) -> String {
+        guard let text else { return "" }
+        let ns = text as NSString
+        let range = ns.lineRange(for: NSRange(location: min(max(0, utf16Offset), ns.length), length: 0))
+        return ns.substring(with: range).trimmingCharacters(in: .newlines)
+    }
+
     static func kindLabel(_ kind: JavaUsage.Kind) -> String {
         switch kind {
         case .declaration: return "declaration"
@@ -187,8 +211,10 @@ public actor JavaFindUsagesProvider: NavigationProvider {
         }
     }
 
-    static func result(for usages: [JavaUsage], document: Document) -> NavigationResult? {
-        let locations = usages.map { usage -> Location in
+    static func result(
+        for usages: [JavaUsage], implementations: [JavaDefinitionHit] = [], texts: [URL: String] = [:], document: Document
+    ) -> NavigationResult? {
+        var locations = usages.map { usage -> Location in
             let same = JavaNavigationText.sameFile(usage.url, document.url)
             let end = usage.utf16Range.location + usage.utf16Range.length
             let range = TextRange(
@@ -206,6 +232,33 @@ public actor JavaFindUsagesProvider: NavigationProvider {
                     line: usage.line
                 )
             )
+        }
+        var seen = Set(locations.map { "\($0.url?.standardizedFileURL.path ?? ""):\($0.range.start.line):\($0.range.start.column)" })
+        for hit in implementations where hit.target == .source {
+            guard let url = hit.url?.standardizedFileURL,
+                  seen.insert("\(url.path):\(hit.range.start.line):\(hit.range.start.column)").inserted else { continue }
+            let start = hit.range.start
+            let length = max(1, hit.range.end.column - start.column)
+            let same = JavaNavigationText.sameFile(url, document.url)
+            locations.append(Location(
+                documentID: same ? document.id : DocumentID(),
+                url: url,
+                range: hit.range,
+                displayName: "\(url.lastPathComponent):\(start.line + 1)",
+                usage: Location.UsageInfo(
+                    kindLabel: "implementation", isAmbiguous: false,
+                    lineText: lineText(in: texts[url], at: start.utf16Offset),
+                    matchRange: NSRange(location: start.column, length: length), line: start.line
+                )
+            ))
+        }
+        if !implementations.isEmpty {
+            // One list in reading order: the implementations sit among the calls of their own file.
+            locations.sort {
+                let a = ($0.url?.path ?? "", $0.range.start.line, $0.range.start.column)
+                let b = ($1.url?.path ?? "", $1.range.start.line, $1.range.start.column)
+                return a < b
+            }
         }
         switch locations.count {
         case 0: return nil

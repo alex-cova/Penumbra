@@ -403,7 +403,7 @@ struct IDERenameSymbolTool: AgentTool {
             throw ToolError(error.localizedDescription)
         }
         if let blocking = plan.blockingError { throw ToolError(blocking) }
-        if !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty {
+        if !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty || !plan.fileCreations.isEmpty {
             throw ToolError(
                 "Renaming “\(symbol)” would move or delete files, which rename_symbol does not apply. Rename it in the editor instead.")
         }

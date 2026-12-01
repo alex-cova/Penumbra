@@ -281,6 +281,7 @@ private struct IDEJavaCommands: View {
         Button("Generate…", action: { workspace?.generate() })
         Button("Generate Getter and Setter", action: { workspace?.generateAccessors() })
         Button("Move Class…", action: { workspace?.moveClass() })
+        Button("Extract Interface…", action: { workspace?.extractInterface() })
         Button("Safe Delete", action: { workspace?.safeDelete() })
         Button("Reformat Code", action: { workspace?.reformatCode() })
         Button("Inspect Code…", action: { workspace?.presentInspectCode(language: .java) })

@@ -10,6 +10,123 @@ final class JavaRenameProviderTests: XCTestCase {
         fixture = try JavaReferenceFixture()
     }
 
+    // MARK: - Comments and strings
+
+    private func textEntries(_ plan: RenamePlan) -> [RenamePlanEntry] { plan.entries.filter(\.isTextOccurrence) }
+
+    func testTextOccurrencesInCommentsAndStringsAreOptIn() async throws {
+        try add("p/Proc.java", """
+        package p;
+        public class Proc {
+            /** Calls apply once; reapply and applyTwice are other names. */
+            public int €apply(int x) { return x; }
+            // apply is called by go()
+            int go() { String msg = "apply failed"; return apply(1) + applyTwice(2); }
+            int applyTwice(int x) { return x; }
+        }
+        """)
+        let (provider, context) = try await makeProvider(caretIn: "p/Proc.java")
+
+        let plain = try await provider.rename(context, to: "transform")
+        XCTAssertTrue(textEntries(plain).isEmpty, "off by default")
+
+        let plan = try await provider.rename(context, to: "transform", options: RenameOptions(includesTextOccurrences: true))
+        XCTAssertNil(plan.blockingError)
+        let found = textEntries(plan)
+        XCTAssertEqual(found.compactMap(\.description).sorted(), ["text in comment", "text in comment", "text in string"])
+        XCTAssertTrue(plan.warnings.contains { $0.contains("3 text occurrences") }, "\(plan.warnings)")
+        XCTAssertTrue(found.allSatisfy { $0.isSelectedByDefault && !$0.isAmbiguous })
+
+        let text = try XCTUnwrap(apply(plan)["p/Proc.java"])
+        XCTAssertTrue(text.contains("/** Calls transform once; reapply and applyTwice are other names. */"), text)
+        XCTAssertTrue(text.contains("// transform is called by go()"), text)
+        XCTAssertTrue(text.contains("\"transform failed\""), text)
+        XCTAssertTrue(text.contains("return transform(1) + applyTwice(2);"), text)
+        XCTAssertTrue(text.contains("int transform(int x) { return x; }"), text)
+    }
+
+    func testATypeIsFoundInOtherFilesProseButOnlyAsAWholeWord() async throws {
+        try add("p/Old.java", "package p;\npublic class €Old {}")
+        try add("q/Notes.java", """
+        package q;
+        class Notes {
+            // Old is deprecated; Older and OldFashioned are fine.
+            String s = "see Old and p.Old";
+        }
+        """)
+        let (provider, context) = try await makeProvider(caretIn: "p/Old.java")
+        let plan = try await provider.rename(context, to: "Fresh", options: RenameOptions(includesTextOccurrences: true))
+        XCTAssertNil(plan.blockingError)
+        XCTAssertEqual(textEntries(plan).count, 3, "one in the comment, two in the string")
+        let notes = try XCTUnwrap(apply(plan)["q/Notes.java"])
+        XCTAssertTrue(notes.contains("// Fresh is deprecated; Older and OldFashioned are fine."), notes)
+        XCTAssertTrue(notes.contains("\"see Fresh and p.Fresh\""), notes)
+    }
+
+    func testAnEditThePlanAlreadyMakesIsNotRepeatedAsText() async throws {
+        try add("p/Old.java", """
+        package p;
+        /** A {@link Old} thing. Old is also mentioned in prose. */
+        public class €Old {}
+        """)
+        let (provider, context) = try await makeProvider(caretIn: "p/Old.java")
+        let plan = try await provider.rename(context, to: "Fresh", options: RenameOptions(includesTextOccurrences: true))
+        XCTAssertEqual(textEntries(plan).count, 1, "the {@link} is a reference edit already; only the prose is text")
+        let text = try XCTUnwrap(apply(plan)["p/Old.java"])
+        XCTAssertTrue(text.contains("/** A {@link Fresh} thing. Fresh is also mentioned in prose. */"), text)
+    }
+
+    func testATextBlockIsSearchedToo() async throws {
+        try add("p/Cfg.java", """
+        package p;
+        public class Cfg {
+            int €limit = 3;
+            String doc = \"\"\"
+                the limit is checked
+                \"\"\";
+        }
+        """)
+        let (provider, context) = try await makeProvider(caretIn: "p/Cfg.java")
+        let plan = try await provider.rename(context, to: "cap", options: RenameOptions(includesTextOccurrences: true))
+        XCTAssertEqual(textEntries(plan).count, 1)
+        let text = try XCTUnwrap(apply(plan)["p/Cfg.java"])
+        XCTAssertTrue(text.contains("the cap is checked"), text)
+    }
+
+    func testALocalDoesNotOfferOrSearchText() async throws {
+        try add("p/L.java", """
+        package p;
+        class L {
+            int f() {
+                int €count = 1; // count it
+                return count;
+            }
+        }
+        """)
+        let (provider, context) = try await makeProvider(caretIn: "p/L.java")
+        let target = await provider.prepareRename(context)
+        XCTAssertEqual(target?.offersTextOccurrences, false)
+        let plan = try await provider.rename(context, to: "n", options: RenameOptions(includesTextOccurrences: true))
+        XCTAssertTrue(textEntries(plan).isEmpty)
+    }
+
+    func testTypesMethodsAndFieldsOfferTheOption() async throws {
+        try add("p/A.java", "package p; public class €A { int f; void m() {} }")
+        var (provider, context) = try await makeProvider(caretIn: "p/A.java")
+        var target = await provider.prepareRename(context)
+        XCTAssertEqual(target?.offersTextOccurrences, true, "type")
+
+        try add("p/B.java", "package p; public class B { int f; void €m() {} }")
+        (provider, context) = try await makeProvider(caretIn: "p/B.java")
+        target = await provider.prepareRename(context)
+        XCTAssertEqual(target?.offersTextOccurrences, true, "method")
+
+        try add("p/C.java", "package p; public class C { int €f; void m() {} }")
+        (provider, context) = try await makeProvider(caretIn: "p/C.java")
+        target = await provider.prepareRename(context)
+        XCTAssertEqual(target?.offersTextOccurrences, true, "field")
+    }
+
     // MARK: - Classes
 
     func testClassRenameEditsEverythingAndRenamesFile() async throws {

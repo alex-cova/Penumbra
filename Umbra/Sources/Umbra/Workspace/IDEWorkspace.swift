@@ -567,6 +567,8 @@ public final class IDEWorkspace {
     @ObservationIgnored private let renamePrompt = IDERenamePrompt()
     @ObservationIgnored private let refactoringNamePrompt = IDERefactoringNamePrompt()
     @ObservationIgnored private let javaSignaturePrompt = IDEJavaSignaturePrompt()
+    @ObservationIgnored private let moveClassPrompt = IDEMoveClassPrompt()
+    @ObservationIgnored private let extractInterfacePrompt = IDEExtractInterfacePrompt()
     @ObservationIgnored private let swiftSignaturePrompt = IDESwiftSignaturePrompt()
     @ObservationIgnored private let generatePrompt = IDEGeneratePrompt()
     /// The app's shared stores (see `IDESharedServices`): every window reads and writes the same
@@ -1816,6 +1818,11 @@ public final class IDEWorkspace {
     /// Moves the top-level class at the caret to another package.
     func moveClass() {
         _ = host(for: workbench.activePane.id).textView.perform(.moveClass)
+    }
+
+    /// Extracts an interface from the class at the caret.
+    func extractInterface() {
+        _ = host(for: workbench.activePane.id).textView.perform(.extractInterface)
     }
 
     /// Deletes the symbol at the caret when it has no usages.
@@ -4103,7 +4110,11 @@ public final class IDEWorkspace {
         }
         host.intelligenceController?.onRequestRename = { [weak self, weak host] target, completion in
             guard let self, let textView = host?.textView else { return completion(nil) }
-            self.renamePrompt.present(target: target, in: textView, completion: completion)
+            self.renamePrompt.present(target: target, in: textView) { [weak host] name, includesText in
+                // The controller reads the choice when it plans, which happens inside `completion`.
+                host?.intelligenceController?.renameIncludesTextOccurrences = includesText
+                completion(name)
+            }
         }
         host.intelligenceController?.onPresentRenamePlan = { [weak self] plan, apply in
             self?.presentRenamePreview(plan, apply: apply)
@@ -4119,9 +4130,14 @@ public final class IDEWorkspace {
         }
         host.intelligenceController?.onRequestRefactoringParameters = { [weak self, weak host] descriptor, completion in
             guard let self, let textView = host?.textView else { return completion(nil) }
-            // Both edit a whole parameter list; Swift's carries labels and defaults, Java's a call-site value.
+            // Both signature forms edit a whole parameter list; Swift's carries labels and defaults, Java's a
+            // call-site value. Move Class asks for a root only when the project has more than one.
             if descriptor.parameterKeys == ["parameters"] {
                 self.swiftSignaturePrompt.present(descriptor: descriptor, in: textView, completion: completion)
+            } else if descriptor.id == .moveClass {
+                self.moveClassPrompt.present(descriptor: descriptor, in: textView, completion: completion)
+            } else if descriptor.id == .extractInterface {
+                self.extractInterfacePrompt.present(descriptor: descriptor, in: textView, completion: completion)
             } else {
                 self.javaSignaturePrompt.present(descriptor: descriptor, in: textView, completion: completion)
             }

@@ -83,6 +83,99 @@ final class JavaFindUsagesProviderTests: XCTestCase {
         XCTAssertEqual(usages.filter { $0.url.lastPathComponent == "U.java" }.count, 2)
     }
 
+    // MARK: - Implementations in the same list
+
+    private func locations(_ provider: JavaFindUsagesProvider, _ fixture: JavaReferenceFixture) async throws -> [Location] {
+        let caret = try XCTUnwrap(fixture.caretLocation)
+        let text = try XCTUnwrap(fixture.sources[caret.file])
+        let position = JavaNavigationText.position(utf16Offset: caret.utf16Offset, in: text)
+        let document = Document(
+            url: fixture.url(caret.file), displayName: caret.file, contentSnapshot: TextSnapshot(version: 0, text: text),
+            selection: Selection(range: TextRange(start: position, end: position)), cursor: Cursor(position: position),
+            viewport: Viewport(x: 0, y: 0, width: 10, height: 10), languageIdentifier: "java"
+        )
+        let context = NavigationContext(document: document, cursor: document.cursor, selection: document.selection, kind: .references)
+        switch await provider.provide(context: context) {
+        case .single(let location)?: return [location]
+        case .multiple(let all)?: return all
+        default: return []
+        }
+    }
+
+    private func addProcessorProject(_ fixture: JavaReferenceFixture, caretOnInterface: Bool = true) throws {
+        try fixture.add("Processor.java", caretOnInterface ? "interface Processor { int €apply(int x); }" : "interface Processor { int apply(int x); }")
+        try fixture.add("A.java", "class A implements Processor {\n    public int apply(int x) { return x; }\n}")
+        try fixture.add("B.java", "class B implements Processor {\n    public int apply(int x) { return x + 1; }\n}")
+        try fixture.add("Shadow.java", "class Shadow { int apply(int x) { return x; } }")
+        try fixture.add("U.java", caretOnInterface
+            ? "class U { int go(Processor p) { return p.apply(1) + p.apply(2); } }"
+            : "class U { int go(Processor p) { return p.€apply(1) + p.apply(2); } }")
+    }
+
+    private func summary(_ locations: [Location]) -> [String] {
+        locations.map { "\($0.url?.lastPathComponent ?? "?"):\($0.usage?.kindLabel ?? "?")" }
+    }
+
+    func testAnInterfaceMethodListsItsImplementationsBesideItsCalls() async throws {
+        let fixture = try JavaReferenceFixture()
+        try addProcessorProject(fixture)
+        let provider = try await makeProvider(fixture)
+        let found = try await locations(provider, fixture)
+        XCTAssertEqual(summary(found), ["A.java:implementation", "B.java:implementation", "U.java:call", "U.java:call"])
+        let implementation = try XCTUnwrap(found.first { $0.url?.lastPathComponent == "A.java" }?.usage)
+        XCTAssertEqual(implementation.line, 1)
+        XCTAssertEqual((implementation.lineText as NSString).substring(with: implementation.matchRange), "apply")
+        XCTAssertTrue(implementation.lineText.contains("public int apply"), implementation.lineText)
+        XCTAssertFalse(found.contains { $0.url?.lastPathComponent == "Shadow.java" }, "an unrelated method of the same name")
+        XCTAssertFalse(found.contains { $0.url?.lastPathComponent == "Processor.java" }, "the searched declaration itself")
+    }
+
+    func testTheSameListFromACall() async throws {
+        let fixture = try JavaReferenceFixture()
+        try addProcessorProject(fixture, caretOnInterface: false)
+        let provider = try await makeProvider(fixture)
+        let found = try await locations(provider, fixture)
+        XCTAssertEqual(summary(found), ["A.java:implementation", "B.java:implementation", "U.java:call", "U.java:call"])
+    }
+
+    func testAnOverrideListsOnlyTheMethodsBelowIt() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("P.java", "interface P { void run(); }")
+        try fixture.add("A.java", "class A implements P { public void €run() {} }")
+        try fixture.add("A2.java", "class A2 extends A { public void run() {} }")
+        let provider = try await makeProvider(fixture)
+        let found = try await locations(provider, fixture)
+        XCTAssertEqual(summary(found), ["A2.java:implementation"], "not the interface above, not the method itself")
+    }
+
+    func testAMethodNobodyOverridesHasNoImplementationRows() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("A.java", "class A { void €run() {} }")
+        try fixture.add("U.java", "class U { void go(A a) { a.run(); } }")
+        let provider = try await makeProvider(fixture)
+        let found = try await locations(provider, fixture)
+        XCTAssertEqual(summary(found), ["U.java:call"])
+    }
+
+    func testAFieldOrTypeListsNoImplementationRows() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("Shape.java", "interface €Shape {}")
+        try fixture.add("Circle.java", "class Circle implements Shape {}")
+        try fixture.add("U.java", "class U { Shape s; }")
+        let provider = try await makeProvider(fixture)
+        let found = try await locations(provider, fixture)
+        XCTAssertFalse(summary(found).contains { $0.hasSuffix(":implementation") }, "\(summary(found))")
+    }
+
+    func testThePlainUsageListStaysCallsOnlyForInspectionsAndCounts() async throws {
+        let fixture = try JavaReferenceFixture()
+        try addProcessorProject(fixture)
+        let provider = try await makeProvider(fixture)
+        let lines = try await usageLines(provider, fixture)
+        XCTAssertEqual(lines.count, 2, "\(lines)")
+        XCTAssertTrue(lines.allSatisfy { $0.hasPrefix("U.java") }, "\(lines)")
+    }
+
     func testNoSymbolYieldsNoResult() async throws {
         let fixture = try JavaReferenceFixture()
         try fixture.add("A.java", "class A { €}")

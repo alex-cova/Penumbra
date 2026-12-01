@@ -39,7 +39,7 @@ final class IDEWorkspaceEditPreviewModel: Identifiable {
     }
 
     var canApply: Bool {
-        !isApplying && (!selection.isEmpty || !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty)
+        !isApplying && (!selection.isEmpty || !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty || !plan.fileCreations.isEmpty)
     }
 
     func toggle(_ entry: WorkspaceEditPlanEntry) {
@@ -86,6 +86,19 @@ struct IDEWorkspaceEditPreviewSheet: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.plan.fileCreations.indices, id: \.self) { index in
+                        let creation = model.plan.fileCreations[index]
+                        Label("Create file \(creation.url.lastPathComponent) in \(creation.url.deletingLastPathComponent().path)", systemImage: "doc.badge.plus")
+                            .font(IDEAppearance.Typography.body)
+                            .padding(.horizontal, IDEAppearance.Spacing.md)
+                            .padding(.vertical, IDEAppearance.Spacing.xs)
+                        Text(creation.contents)
+                            .font(IDEAppearance.Typography.monoSmall)
+                            .foregroundStyle(IDEAppearance.ColorToken.muted)
+                            .textSelection(.enabled)
+                            .padding(.horizontal, IDEAppearance.Spacing.lg)
+                            .padding(.bottom, IDEAppearance.Spacing.xs)
+                    }
                     ForEach(model.plan.fileRenames.indices, id: \.self) { index in
                         let rename = model.plan.fileRenames[index]
                         Label("Move file \(rename.from.lastPathComponent) to \(rename.to.path)", systemImage: "doc.badge.gearshape")

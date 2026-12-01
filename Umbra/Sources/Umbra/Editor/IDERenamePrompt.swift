@@ -8,13 +8,14 @@ import SwiftUI
 @MainActor
 final class IDERenamePrompt: NSObject, NSPopoverDelegate {
     private var popover: NSPopover?
-    private var completion: ((String?) -> Void)?
+    /// Called once with the entered name (nil when cancelled) and whether to search comments and strings too.
+    private var completion: ((String?, Bool) -> Void)?
 
-    func present(target: RenameTarget, in textView: TextView, completion: @escaping (String?) -> Void) {
-        dismiss(result: nil)
+    func present(target: RenameTarget, in textView: TextView, completion: @escaping (String?, Bool) -> Void) {
+        dismiss(result: nil, includesText: false)
         self.completion = completion
-        let view = IDERenamePromptView(target: target) { [weak self] name in
-            self?.dismiss(result: name)
+        let view = IDERenamePromptView(target: target) { [weak self] name, includesText in
+            self?.dismiss(result: name, includesText: includesText)
         }
         let popover = NSPopover()
         popover.behavior = .transient
@@ -26,32 +27,34 @@ final class IDERenamePrompt: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
     }
 
-    private func dismiss(result: String?) {
+    private func dismiss(result: String?, includesText: Bool) {
         let pending = completion
         completion = nil
         let current = popover
         popover = nil
         current?.close()
-        pending?(result)
+        pending?(result, includesText)
     }
 
     func popoverDidClose(_ notification: Notification) {
         // Escape or a click outside: treat as cancel unless a result already went out.
-        dismiss(result: nil)
+        dismiss(result: nil, includesText: false)
     }
 }
 
 private struct IDERenamePromptView: View {
     let target: RenameTarget
-    let onFinish: (String?) -> Void
+    let onFinish: (String?, Bool) -> Void
 
     @State private var name: String
+    @State private var includesText: Bool
     @FocusState private var isFocused: Bool
 
-    init(target: RenameTarget, onFinish: @escaping (String?) -> Void) {
+    init(target: RenameTarget, onFinish: @escaping (String?, Bool) -> Void) {
         self.target = target
         self.onFinish = onFinish
         _name = State(initialValue: target.currentName)
+        _includesText = State(initialValue: target.offersTextOccurrences && IDEPreferences.shared.renameSearchesTextOccurrences)
     }
 
     private var problem: String? {
@@ -74,6 +77,12 @@ private struct IDERenamePromptView: View {
                 .onSubmit(commit)
                 .frame(width: 240)
                 .accessibilityLabel("New name")
+            if target.offersTextOccurrences {
+                Toggle("Search in comments and strings", isOn: $includesText)
+                    .toggleStyle(.checkbox)
+                    .font(IDEAppearance.Typography.caption)
+                    .accessibilityLabel("Search in comments and strings")
+            }
             Text(problem ?? " ")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.error)
@@ -90,11 +99,13 @@ private struct IDERenamePromptView: View {
                 NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
             }
         }
-        .onExitCommand { onFinish(nil) }
+        .onExitCommand { onFinish(nil, false) }
     }
 
     private func commit() {
         guard problem == nil else { return }
-        onFinish(name == target.currentName ? nil : name)
+        let searches = target.offersTextOccurrences && includesText
+        if target.offersTextOccurrences { IDEPreferences.shared.renameSearchesTextOccurrences = includesText }
+        onFinish(name == target.currentName ? nil : name, searches)
     }
 }

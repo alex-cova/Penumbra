@@ -1,8 +1,10 @@
 import EditorIntelligence
 import Foundation
 
-/// Moves a top-level type to another package: updates the `package` declaration, qualified
-/// references across the project, and renames/moves the `.java` file.
+/// Moves a top-level type to another package, and optionally to another source root (another Gradle module):
+/// updates the `package` declaration, qualified references across the project, and renames/moves the `.java` file.
+/// A move to another module warns about every user, and every import of the moved file, that can no longer see
+/// the other side.
 enum JavaMoveClass {
     static let title = "Move Class"
 
@@ -16,10 +18,35 @@ enum JavaMoveClass {
         ) != nil
     }
 
+    /// The source roots the type could move to, the one it is in marked; empty when the project is not a Gradle
+    /// build with at least two of them (there is nothing to choose then).
+    static func targetRoots(
+        source: String, caretOffset: Int, url: URL, environment: JavaReferenceEnvironment, index: JavaIndex
+    ) async -> [JavaMoveTargetRoot] {
+        guard let model = environment.gradleModel,
+              let resolved = await resolveTopLevelType(
+                source: source, caretOffset: caretOffset, url: url, environment: environment, index: index
+              ) else { return [] }
+        let current = sourceRoot(of: resolved.declaringURL, packageName: resolved.stub.packageName).standardizedFileURL.path
+        var roots: [JavaMoveTargetRoot] = []
+        var seen = Set<String>()
+        for subproject in model.subprojects {
+            for sourceSet in subproject.sourceSets {
+                for directory in sourceSet.sourceDirs {
+                    let path = directory.standardizedFileURL.path
+                    guard seen.insert(path).inserted else { continue }
+                    let module = subproject.path == ":" ? "root" : subproject.path
+                    roots.append(JavaMoveTargetRoot(label: "\(module) \(sourceSet.name)", path: path, isCurrent: path == current))
+                }
+            }
+        }
+        return roots.count >= 2 ? roots.sorted { $0.label < $1.label } : []
+    }
+
     // MARK: - Plan
 
     static func plan(
-        source: String, caretOffset: Int, url: URL, targetPackage: String,
+        source: String, caretOffset: Int, url: URL, targetPackage: String, targetRoot: URL? = nil,
         index: JavaIndex, candidates: any JavaUsageCandidateSource, roots: [URL],
         environment: JavaReferenceEnvironment, isReadOnly: @Sendable (URL) -> Bool
     ) async -> WorkspaceEditPlan {
@@ -35,25 +62,30 @@ enum JavaMoveClass {
         let stub = resolved.stub
         let oldPackage = stub.packageName
         let normalizedTarget = normalizePackage(targetPackage)
-        if normalizedTarget == oldPackage {
+        let declaringURL = resolved.declaringURL
+        let currentRoot = sourceRoot(of: declaringURL, packageName: oldPackage).standardizedFileURL
+        let newRoot = targetRoot?.standardizedFileURL ?? currentRoot
+        let changesRoot = newRoot.path != currentRoot.path
+        if changesRoot, let model = environment.gradleModel,
+           !model.subprojects.contains(where: { $0.sourceSets.contains { $0.sourceDirs.contains { $0.standardizedFileURL.path == newRoot.path } } }) {
+            return blocked("\(newRoot.lastPathComponent) is not a source root of the project.")
+        }
+        if normalizedTarget == oldPackage && !changesRoot {
             return blocked("\(stub.simpleName) is already in \(packageDescription(normalizedTarget)).")
         }
 
         let oldQualified = stub.qualifiedName
         let newQualified = normalizedTarget.isEmpty ? stub.simpleName : "\(normalizedTarget).\(stub.simpleName)"
-        let declaringURL = resolved.declaringURL
 
         if isReadOnly(declaringURL) {
             return blocked("\(stub.simpleName) is declared in generated code and cannot be moved.")
         }
 
-        let newURL = targetFileURL(
-            declaringURL: declaringURL, oldPackage: oldPackage, targetPackage: normalizedTarget, simpleName: stub.simpleName
-        )
+        let newURL = targetFileURL(root: newRoot, targetPackage: normalizedTarget, simpleName: stub.simpleName)
         if FileManager.default.fileExists(atPath: newURL.path) {
             return blocked("\(newURL.lastPathComponent) already exists at the destination.")
         }
-        if await index.classStub(qualifiedName: newQualified) != nil {
+        if newQualified != oldQualified, await index.classStub(qualifiedName: newQualified) != nil {
             return blocked("A type named \(stub.simpleName) already exists in \(packageDescription(normalizedTarget)).")
         }
 
@@ -61,7 +93,10 @@ enum JavaMoveClass {
         let id = JavaSymbolID.type(qualifiedName: oldQualified)
         let searchRoots = roots.isEmpty ? [declaringURL.deletingLastPathComponent()] : roots
 
-        if let packageEntry = packageDeclarationEntry(
+        let rewritesReferences = newQualified != oldQualified
+        if !rewritesReferences {
+            // Same package under another root: the file moves, nothing it says or that says it changes.
+        } else if let packageEntry = packageDeclarationEntry(
             in: source, url: declaringURL, oldPackage: oldPackage, newPackage: normalizedTarget
         ) {
             plan.entries.append(packageEntry)
@@ -87,7 +122,7 @@ enum JavaMoveClass {
             plan.entries.append(entry)
         }
 
-        for usage in usages {
+        for usage in usages where rewritesReferences {
             guard usage.kind != .declaration || usage.url.standardizedFileURL == declaringURL else { continue }
             guard let text = await readText(of: usage.url, environment: environment) else { continue }
             if let entry = referenceEntry(
@@ -106,7 +141,7 @@ enum JavaMoveClass {
 
         var fileSet = Set(await candidates.candidateFiles(containing: stub.simpleName, in: searchRoots).map(\.standardizedFileURL))
         fileSet.insert(declaringURL)
-        for file in fileSet.sorted(by: { $0.path < $1.path }) {
+        for file in fileSet.sorted(by: { $0.path < $1.path }) where rewritesReferences {
             guard let text = await readText(of: file, environment: environment), text.contains(stub.simpleName) else { continue }
             for usage in JavaRenameProvider.importUsages(qualifiedName: oldQualified, in: text, url: file) {
                 if let entry = importEntry(
@@ -130,6 +165,13 @@ enum JavaMoveClass {
             }
         }
 
+        if changesRoot, let model = environment.gradleModel {
+            plan.warnings += await visibilityWarnings(
+                model: model, simpleName: stub.simpleName, source: source, newURL: newURL, declaringURL: declaringURL,
+                usageFiles: Set(usages.map { $0.url.standardizedFileURL }), index: index
+            )
+        }
+
         plan.entries.sort {
             $0.url.path != $1.url.path ? $0.url.path < $1.url.path : $0.range.start.utf16Offset < $1.range.start.utf16Offset
         }
@@ -140,14 +182,72 @@ enum JavaMoveClass {
         return plan
     }
 
+    // MARK: - Visibility across modules
+
+    private typealias SourceSetMatch = (subproject: JavaGradleProjectModel.Subproject, sourceSet: JavaGradleProjectModel.SourceSet)
+
+    /// Whether code in `from` can name a type declared in `to`: the same source set, a test set looking at its own
+    /// project's `main`, or a declared project dependency.
+    private static func sees(_ from: SourceSetMatch, _ to: SourceSetMatch) -> Bool {
+        if from.subproject.path == to.subproject.path {
+            if from.sourceSet.name == to.sourceSet.name || to.sourceSet.name == "main" { return true }
+        }
+        return from.sourceSet.projectDependencies.contains {
+            $0.projectPath == to.subproject.path && ($0.sourceSetName == to.sourceSet.name || to.sourceSet.name == "main")
+        }
+    }
+
+    private static func describe(_ match: SourceSetMatch) -> String {
+        "\(match.subproject.path == ":" ? "root" : match.subproject.path) \(match.sourceSet.name)"
+    }
+
+    /// Warnings for a move into another source root: users that cannot see the new place, and imports of the moved
+    /// file that the new place cannot see. A warning, not a block: the build decides, and the user may be fixing
+    /// the dependencies in the same change.
+    private static func visibilityWarnings(
+        model: JavaGradleProjectModel, simpleName: String, source: String, newURL: URL, declaringURL: URL,
+        usageFiles: Set<URL>, index: JavaIndex
+    ) async -> [String] {
+        guard let target = model.sourceSet(containing: newURL) else { return [] }
+        var warnings: [String] = []
+        var blind: [String] = []
+        for file in usageFiles.sorted(by: { $0.path < $1.path }) where file != declaringURL {
+            guard let user = model.sourceSet(containing: file), !sees(user, target) else { continue }
+            blind.append("\(file.lastPathComponent) (\(describe(user)))")
+        }
+        if !blind.isEmpty {
+            let shown = blind.prefix(3).joined(separator: ", ") + (blind.count > 3 ? " and \(blind.count - 3) more" : "")
+            warnings.append("\(describe(target)) is not visible from \(shown): \(simpleName) will not resolve there.")
+        }
+        var missing: [String] = []
+        for imported in importedTypes(in: source) {
+            guard let stub = await index.classStub(qualifiedName: imported),
+                  case .source(let file, _) = stub.origin,
+                  let home = model.sourceSet(containing: file), !sees(target, home) else { continue }
+            missing.append("\(imported) (\(describe(home)))")
+        }
+        if !missing.isEmpty {
+            let shown = missing.prefix(3).joined(separator: ", ") + (missing.count > 3 ? " and \(missing.count - 3) more" : "")
+            warnings.append("\(simpleName) imports \(shown), which \(describe(target)) cannot see.")
+        }
+        return warnings
+    }
+
+    /// The qualified names of the plain (non-static, non-star) imports of a file.
+    private static func importedTypes(in source: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: #"(?m)^[ \t]*import[ \t]+([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)[ \t]*;"#) else { return [] }
+        let ns = source as NSString
+        return regex.matches(in: source, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+    }
+
     // MARK: - Resolution
 
-    private struct ResolvedType {
+    struct ResolvedType {
         let stub: JavaClassStub
         let declaringURL: URL
     }
 
-    private static func resolveTopLevelType(
+    static func resolveTopLevelType(
         source: String, caretOffset: Int, url: URL, environment: JavaReferenceEnvironment, index: JavaIndex
     ) async -> ResolvedType? {
         guard var id = await JavaSymbolIdentity.symbolID(
@@ -173,7 +273,7 @@ enum JavaMoveClass {
         package.isEmpty ? "the default package" : "package \(package)"
     }
 
-    private static func sourceRoot(of declaringURL: URL, packageName: String) -> URL {
+    static func sourceRoot(of declaringURL: URL, packageName: String) -> URL {
         if packageName.isEmpty { return declaringURL.deletingLastPathComponent() }
         let packagePath = packageName.replacingOccurrences(of: ".", with: "/")
         let directory = declaringURL.deletingLastPathComponent()
@@ -186,10 +286,7 @@ enum JavaMoveClass {
         return directory.deletingLastPathComponent()
     }
 
-    private static func targetFileURL(
-        declaringURL: URL, oldPackage: String, targetPackage: String, simpleName: String
-    ) -> URL {
-        let root = sourceRoot(of: declaringURL, packageName: oldPackage)
+    static func targetFileURL(root: URL, targetPackage: String, simpleName: String) -> URL {
         let directory = targetPackage.isEmpty
             ? root
             : root.appendingPathComponent(targetPackage.replacingOccurrences(of: ".", with: "/"), isDirectory: true)
@@ -370,7 +467,7 @@ enum JavaMoveClass {
             || (byte >= 48 && byte <= 57)
     }
 
-    private static func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {
+    static func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {
         if let reader = environment.openBuffer, let text = await reader(file) { return text }
         return try? String(contentsOf: file, encoding: .utf8)
     }

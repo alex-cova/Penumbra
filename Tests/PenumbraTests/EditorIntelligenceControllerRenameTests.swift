@@ -7,6 +7,7 @@ private final class MockRenameProvider: RenameProviding, @unchecked Sendable {
     var target: RenameTarget?
     var plan: RenamePlan
     private(set) var renameCalls: [String] = []
+    private(set) var optionsSeen: [RenameOptions] = []
 
     init(target: RenameTarget?, plan: RenamePlan = RenamePlan()) {
         self.target = target
@@ -18,6 +19,11 @@ private final class MockRenameProvider: RenameProviding, @unchecked Sendable {
     func rename(_ context: NavigationContext, to newName: String) async throws -> RenamePlan {
         renameCalls.append(newName)
         return plan
+    }
+
+    func rename(_ context: NavigationContext, to newName: String, options: RenameOptions) async throws -> RenamePlan {
+        optionsSeen.append(options)
+        return try await rename(context, to: newName)
     }
 }
 
@@ -91,6 +97,48 @@ final class EditorIntelligenceControllerRenameTests: XCTestCase {
         try await Task.sleep(nanoseconds: 150_000_000)
         XCTAssertTrue(provider.renameCalls.isEmpty)
         XCTAssertFalse(presented)
+    }
+
+    func testTheHostsTextOccurrencesChoiceReachesTheProvider() async throws {
+        let provider = MockRenameProvider(
+            target: RenameTarget(range: makeRange(6, 9), currentName: "Foo", offersTextOccurrences: true),
+            plan: RenamePlan(entries: [entry()])
+        )
+        let (controller, textView) = try await makeController(provider: provider)
+        // Only this test holds them: the controller keeps its text view weakly and would be released after its last use.
+        defer { withExtendedLifetime((controller, textView)) {} }
+        controller.onPresentRenamePlan = { _, _ in }
+
+        controller.onRequestRename = { _, completion in completion("Bar") }
+        controller.rename()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(provider.optionsSeen, [RenameOptions(includesTextOccurrences: false)], "off unless the host asks")
+
+        controller.onRequestRename = { [unowned controller] _, completion in
+            controller.renameIncludesTextOccurrences = true
+            completion("Bar")
+        }
+        controller.rename()
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(provider.optionsSeen.last, RenameOptions(includesTextOccurrences: true))
+    }
+
+    func testAProviderWithoutOptionsStillRenames() async throws {
+        // The protocol's default forwards to the two-argument rename.
+        struct Plain: RenameProviding {
+            func prepareRename(_ context: NavigationContext) async -> RenameTarget? { nil }
+            func rename(_ context: NavigationContext, to newName: String) async throws -> RenamePlan {
+                RenamePlan(warnings: ["plain \(newName)"])
+            }
+        }
+        let document = Document(
+            url: url, displayName: "Foo.java", contentSnapshot: TextSnapshot(version: 0, text: "class Foo {}"),
+            selection: Selection(range: makeRange(7, 7)), cursor: Cursor(position: makeRange(7, 7).start),
+            viewport: Viewport(x: 0, y: 0, width: 10, height: 10), languageIdentifier: "java"
+        )
+        let context = NavigationContext(document: document, cursor: document.cursor, selection: document.selection, kind: .definition)
+        let plan = try await Plain().rename(context, to: "Bar", options: RenameOptions(includesTextOccurrences: true))
+        XCTAssertEqual(plan.warnings, ["plain Bar"])
     }
 
     func testBlockingErrorIsReportedAndPlanNotPresented() async throws {

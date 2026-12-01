@@ -531,6 +531,9 @@ public final class EditorIntelligenceController {
     /// `completion` once with the entered name, or `nil` when cancelled. `target.validate` checks
     /// a candidate name as the user types. Left `nil`, rename shows a hint and does nothing.
     public var onRequestRename: ((_ target: RenameTarget, _ completion: @escaping (String?) -> Void) -> Void)?
+    /// Whether the rename being planned also renames the old name inside comments and strings. The host sets it
+    /// from its prompt before calling the completion of ``onRequestRename``; providers that cannot do it ignore it.
+    public var renameIncludesTextOccurrences = false
     /// Shows the preview of `plan` (changes grouped by file, ambiguous entries unchecked…). The
     /// host calls `apply` with the ``WorkspaceEdit`` the user confirmed (usually
     /// ``WorkspaceEditPlan/workspaceEdit(including:)``) and gets the outcome back. `apply` runs
@@ -719,7 +722,7 @@ public final class EditorIntelligenceController {
                 self.reportRenameFailure(blocking)
                 return
             }
-            guard !plan.entries.isEmpty || !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty else {
+            guard !plan.entries.isEmpty || !plan.fileRenames.isEmpty || !plan.fileDeletions.isEmpty || !plan.fileCreations.isEmpty else {
                 self.reportRenameFailure("Nothing to change")
                 return
             }
@@ -769,8 +772,8 @@ public final class EditorIntelligenceController {
     /// A plan with nothing ambiguous, read-only, deleted or warned about has nothing for the user
     /// to decide in a preview.
     static func needsNoJudgment(_ plan: WorkspaceEditPlan) -> Bool {
-        plan.warnings.isEmpty && plan.fileDeletions.isEmpty
-            && plan.entries.allSatisfy { !$0.isAmbiguous && !$0.isReadOnly }
+        plan.warnings.isEmpty && plan.fileDeletions.isEmpty && plan.fileCreations.isEmpty
+            && plan.entries.allSatisfy { !$0.isAmbiguous && !$0.isReadOnly && !$0.isTextOccurrence }
     }
 
     /// Marks `ranges` as the code a refactoring in progress will change.
@@ -882,7 +885,9 @@ public final class EditorIntelligenceController {
         Task { [weak self] in
             let plan: RenamePlan
             do {
-                plan = try await provider.rename(context, to: newName)
+                plan = try await provider.rename(
+                    context, to: newName, options: RenameOptions(includesTextOccurrences: self?.renameIncludesTextOccurrences ?? false)
+                )
             } catch {
                 self?.reportRenameFailure(error.localizedDescription)
                 return
@@ -1030,6 +1035,8 @@ public final class EditorIntelligenceController {
             return generate()
         case .moveClass:
             return performRefactoring(.moveClass)
+        case .extractInterface:
+            return performRefactoring(.extractInterface)
         case .safeDelete:
             return performRefactoring(.safeDelete)
         case .findInFiles:

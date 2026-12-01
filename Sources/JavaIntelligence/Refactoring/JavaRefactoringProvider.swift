@@ -108,12 +108,48 @@ public actor JavaRefactoringProvider: RefactoringProviding {
         if await JavaMoveClass.isAvailable(
             source: source, caretOffset: context.cursor.position.utf16Offset, url: url, environment: environment, index: index
         ) {
+            let targets = await JavaMoveClass.targetRoots(
+                source: source, caretOffset: context.cursor.position.utf16Offset, url: url,
+                environment: makeEnvironment(for: context), index: index
+            )
+            if targets.isEmpty {
+                descriptors.append(RefactoringDescriptor(
+                    id: .moveClass,
+                    title: "Move Class…",
+                    requiresSelection: false,
+                    parameterKeys: ["targetPackage"],
+                    suggestedParameters: ["targetPackage": ""]
+                ))
+            } else {
+                descriptors.append(RefactoringDescriptor(
+                    id: .moveClass,
+                    title: "Move Class…",
+                    requiresSelection: false,
+                    parameterKeys: ["targetPackage", "targetRoot", "roots"],
+                    suggestedParameters: [
+                        "targetPackage": "",
+                        "targetRoot": targets.first(where: \.isCurrent)?.path ?? "",
+                        "roots": JavaMoveTargetRoot.json(targets)
+                    ]
+                ))
+            }
+        }
+        if let extract = await JavaExtractInterface.options(
+            source: source, caretOffset: context.cursor.position.utf16Offset, url: url,
+            environment: makeEnvironment(for: context), index: index
+        ) {
             descriptors.append(RefactoringDescriptor(
-                id: .moveClass,
-                title: "Move Class…",
+                id: .extractInterface,
+                title: "Extract Interface…",
                 requiresSelection: false,
-                parameterKeys: ["targetPackage"],
-                suggestedParameters: ["targetPackage": ""]
+                parameterKeys: ["interfaceName", "targetPackage", "members", "useInterface", "copyJavadoc"],
+                suggestedParameters: [
+                    "interfaceName": "I\(extract.className)",
+                    "targetPackage": extract.packageName,
+                    "members": JavaExtractInterfaceMember.json(extract.members),
+                    "useInterface": "true",
+                    "copyJavadoc": "true"
+                ]
             ))
         }
         if await JavaSafeDelete.isAvailable(
@@ -194,8 +230,19 @@ public actor JavaRefactoringProvider: RefactoringProviding {
             return await JavaEncapsulateField.generateAccessorsPlan(field: field)
         case .moveClass:
             let targetPackage = parameters["targetPackage"] ?? ""
+            let targetRoot = (parameters["targetRoot"]).flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
             return await JavaMoveClass.plan(
                 source: source, caretOffset: context.cursor.position.utf16Offset, url: url, targetPackage: targetPackage,
+                targetRoot: targetRoot,
+                index: index, candidates: candidates, roots: roots,
+                environment: makeEnvironment(for: context), isReadOnly: readOnlyChecker
+            )
+        case .extractInterface:
+            guard let request = parseExtractInterfaceRequest(parameters) else {
+                return WorkspaceEditPlan(blockingError: "Enter a name and choose the methods for the interface.", title: JavaExtractInterface.title)
+            }
+            return await JavaExtractInterface.plan(
+                source: source, caretOffset: context.cursor.position.utf16Offset, url: url, request: request,
                 index: index, candidates: candidates, roots: roots,
                 environment: makeEnvironment(for: context), isReadOnly: readOnlyChecker
             )
@@ -231,6 +278,16 @@ public actor JavaRefactoringProvider: RefactoringProviding {
             add = nil
         }
         return JavaChangeSignature.Request(newName: newName, addParameter: add, removeLastParameter: removeLast)
+    }
+
+    private func parseExtractInterfaceRequest(_ parameters: [String: String]) -> JavaExtractInterface.Request? {
+        guard let name = parameters["interfaceName"]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty,
+              let members = JavaExtractInterfaceMember.members(fromJSON: parameters["members"]) else { return nil }
+        return JavaExtractInterface.Request(
+            interfaceName: name, targetPackage: parameters["targetPackage"] ?? "",
+            members: Set(members.filter(\.isSelected).map(\.id)),
+            useInterface: parameters["useInterface"] == "true", copyJavadoc: parameters["copyJavadoc"] != "false"
+        )
     }
 
     private func makeEnvironment(for context: RefactoringContext) -> JavaReferenceEnvironment {

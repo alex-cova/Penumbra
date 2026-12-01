@@ -230,6 +230,8 @@ public extension EditorActionID {
     static let generate = EditorActionID("generate")
     /// Moves the top-level class at the caret to another package (F6 in the IntelliJ keymap).
     static let moveClass = EditorActionID("moveClass")
+    /// Extracts an interface from the class at the caret, and can use it in place of the class where that compiles.
+    static let extractInterface = EditorActionID("extractInterface")
     /// Deletes the symbol at the caret when it has no usages.
     static let safeDelete = EditorActionID("safeDelete")
     /// Completions of the expected type. Bound to Control-Shift-Space.
@@ -334,6 +336,7 @@ public extension EditorActionID {
         .generateAccessors: "Generate Getter and Setter",
         .generate: "Generate…",
         .moveClass: "Move Class…",
+        .extractInterface: "Extract Interface…",
         .safeDelete: "Safe Delete",
         .typeHierarchy: "Type Hierarchy",
         .methodHierarchy: "Method Hierarchy",

@@ -95,6 +95,31 @@ final class EditorIntelligenceControllerInPlaceTests: XCTestCase {
         XCTAssertFalse(applied)
     }
 
+    func testATextOccurrenceAlwaysGoesThroughThePreview() async throws {
+        let text = RenamePlanEntry(
+            url: url, range: EditorIntelligence.TextRange(
+                start: TextPosition(line: 0, column: 0, utf16Offset: 0), end: TextPosition(line: 0, column: 3, utf16Offset: 3)
+            ),
+            oldText: "Foo", newText: "Bar", lineText: "// Foo", description: "text in comment", isTextOccurrence: true
+        )
+        let (controller, textView, provider) = try await makeController(plan: RenamePlan(entries: [entry(), text]))
+        // Only this test holds them: the controller keeps its text view weakly and would be released after its last use.
+        defer { withExtendedLifetime((controller, textView, provider)) {} }
+        controller.appliesRefactoringsInPlace = true
+        controller.onRequestRename = { _, completion in completion("Bar") }
+        var previewed = false
+        controller.onPresentRenamePlan = { _, _ in previewed = true }
+        var applied = false
+        controller.onApplyWorkspaceEdit = { _ in applied = true; return WorkspaceEditApplyResult() }
+
+        controller.rename()
+        try await Task.sleep(nanoseconds: 250_000_000)
+
+        XCTAssertTrue(previewed, "a guess about prose is for the user to look at")
+        XCTAssertFalse(applied)
+        XCTAssertTrue(text.isSelectedByDefault, "but it starts ticked: the user asked for it")
+    }
+
     func testWithInPlaceModeOffTheRenameIsAlwaysPreviewed() async throws {
         let (controller, textView, provider) = try await makeController(plan: RenamePlan(entries: [entry()]))
         // Only this test holds them: the controller keeps its text view weakly and would be released after its last use.

@@ -15,6 +15,9 @@ public struct WorkspaceEditPlanEntry: Identifiable, Sendable {
     public let isAmbiguous: Bool
     /// In a file that must not be edited; shown disabled.
     public let isReadOnly: Bool
+    /// A plain text match of the old name in a comment or a string, not a resolved reference. Applied unless the
+    /// user unticks it, but always worth a look: a preview is shown even where a rename would apply directly.
+    public let isTextOccurrence: Bool
 
     public init(
         id: UUID = UUID(),
@@ -25,7 +28,8 @@ public struct WorkspaceEditPlanEntry: Identifiable, Sendable {
         lineText: String,
         description: String? = nil,
         isAmbiguous: Bool = false,
-        isReadOnly: Bool = false
+        isReadOnly: Bool = false,
+        isTextOccurrence: Bool = false
     ) {
         self.id = id
         self.url = url
@@ -36,6 +40,7 @@ public struct WorkspaceEditPlanEntry: Identifiable, Sendable {
         self.description = description
         self.isAmbiguous = isAmbiguous
         self.isReadOnly = isReadOnly
+        self.isTextOccurrence = isTextOccurrence
     }
 
     /// Whether the entry is applied unless the user changes it.
@@ -47,6 +52,8 @@ public struct WorkspaceEditPlan: Sendable {
     public var entries: [WorkspaceEditPlanEntry]
     public var fileRenames: [(from: URL, to: URL)]
     public var fileDeletions: [URL]
+    /// Files the edit creates, with their contents (Extract Interface's new file). A host refuses one that exists.
+    public var fileCreations: [(url: URL, contents: String)]
     public var warnings: [String]
     /// Set when the edit must not proceed.
     public var blockingError: String?
@@ -59,11 +66,13 @@ public struct WorkspaceEditPlan: Sendable {
         fileDeletions: [URL] = [],
         warnings: [String] = [],
         blockingError: String? = nil,
-        title: String? = nil
+        title: String? = nil,
+        fileCreations: [(url: URL, contents: String)] = []
     ) {
         self.entries = entries
         self.fileRenames = fileRenames
         self.fileDeletions = fileDeletions
+        self.fileCreations = fileCreations
         self.warnings = warnings
         self.blockingError = blockingError
         self.title = title
@@ -80,7 +89,9 @@ public struct WorkspaceEditPlan: Sendable {
             guard included else { continue }
             changes[entry.url, default: []].append(TextEdit(range: entry.range, replacement: entry.newText))
         }
-        return WorkspaceEdit(changes: changes, fileRenames: fileRenames, fileDeletions: fileDeletions, warnings: warnings)
+        return WorkspaceEdit(
+            changes: changes, fileRenames: fileRenames, fileDeletions: fileDeletions, warnings: warnings, fileCreations: fileCreations
+        )
     }
 }
 
