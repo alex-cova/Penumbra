@@ -134,6 +134,8 @@ final class JavaDebugAdapterTests: XCTestCase {
     private var workers: URL!
     private var smart: URL!
     private var streams: URL!
+    private var fielder: URL!
+    private var faults: URL!
     private var java: URL!
     private var adapterJar: URL!
 
@@ -312,6 +314,41 @@ final class JavaDebugAdapterTests: XCTestCase {
         }
         """.write(to: streams, atomically: true, encoding: .utf8)
 
+        fielder = sources.appendingPathComponent("Fielder.java")
+        try """
+        public class Fielder {
+            static int counter;
+            int hidden;
+
+            public static void main(String[] args) throws Exception {
+                Fielder f = new Fielder();
+                int seen = f.hidden; // READ
+                counter = 5; // STATIC-WRITE
+                f.hidden = 9; // HIDDEN-WRITE
+                Thread.sleep(30000);
+            }
+        }
+        """.write(to: fielder, atomically: true, encoding: .utf8)
+
+        faults = sources.appendingPathComponent("Faults.java")
+        try """
+        public class Faults {
+            public static void main(String[] args) throws Exception {
+                try {
+                    throw new IllegalArgumentException("handled"); // CAUGHT
+                } catch (IllegalArgumentException e) {
+                    System.out.println(e.getMessage());
+                }
+                Thread worker = new Thread(() -> {
+                    throw new IllegalArgumentException("escaped"); // UNCAUGHT
+                });
+                worker.start();
+                worker.join();
+                Thread.sleep(30000);
+            }
+        }
+        """.write(to: faults, atomically: true, encoding: .utf8)
+
         noise = sources.appendingPathComponent("Noise.java")
         try """
         public class Noise {
@@ -331,7 +368,7 @@ final class JavaDebugAdapterTests: XCTestCase {
         compile.executableURL = javac
         // Java 17 bytecode, so it runs on whichever JDK the test machine has.
         compile.arguments = ["--release", "17", "-g", "-d", directory.appendingPathComponent("classes").path,
-                             hello.path, util.path, probe.path, noise.path, loop.path, thrower.path, workers.path, smart.path, streams.path]
+                             hello.path, util.path, probe.path, noise.path, loop.path, thrower.path, workers.path, smart.path, streams.path, fielder.path, faults.path]
         compile.standardError = Pipe()
         try compile.run()
         compile.waitUntilExit()
@@ -781,6 +818,111 @@ final class JavaDebugAdapterTests: XCTestCase {
         XCTAssertEqual(exception["line"] as? Int, try line(of: "// THROW", in: thrower))
         XCTAssertEqual(exception["message"] as? String, "java.lang.IllegalStateException: boom 6")
         _ = adapter.send("disconnect")
+    }
+
+    func testFieldBreakpointsStopOnAccessAndOnModification() throws {
+        let adapter = try launch(mainClass: "Fielder")
+        breakpoint(adapter, ["breakpointId": "read", "kind": "field", "className": "Fielder", "fieldName": "hidden",
+                             "access": true, "modification": false])
+        XCTAssertEqual(adapter.send("resume")["ok"] as? Bool, true)
+        let read = try nextStop(adapter, "the read of hidden")
+        XCTAssertEqual(read["line"] as? Int, try line(of: "// READ", in: fielder))
+        XCTAssertEqual(read["breakpointId"] as? String, "read")
+        // The write that follows is not an access: no second stop.
+        XCTAssertEqual(adapter.send("resume")["ok"] as? Bool, true)
+        XCTAssertNil(adapter.nextEvent(timeout: 1.5), "a modification-less breakpoint must not stop on the write")
+        _ = adapter.send("disconnect")
+
+        let writer = try launch(mainClass: "Fielder")
+        breakpoint(writer, ["breakpointId": "write", "kind": "field", "className": "Fielder", "fieldName": "hidden",
+                            "access": false, "modification": true])
+        breakpoint(writer, ["breakpointId": "static", "kind": "field", "className": "Fielder", "fieldName": "counter",
+                            "access": false, "modification": true])
+        XCTAssertEqual(writer.send("resume")["ok"] as? Bool, true)
+        let staticWrite = try nextStop(writer, "the write of counter")
+        XCTAssertEqual(staticWrite["line"] as? Int, try line(of: "// STATIC-WRITE", in: fielder))
+        XCTAssertEqual(staticWrite["breakpointId"] as? String, "static")
+        XCTAssertEqual(writer.send("resume")["ok"] as? Bool, true)
+        let write = try nextStop(writer, "the write of hidden")
+        XCTAssertEqual(write["line"] as? Int, try line(of: "// HIDDEN-WRITE", in: fielder))
+        XCTAssertEqual(write["breakpointId"] as? String, "write")
+        _ = writer.send("disconnect")
+    }
+
+    func testAFieldThatDoesNotExistIsNeverVerified() throws {
+        let adapter = try launch(mainClass: "Fielder")
+        breakpoint(adapter, ["breakpointId": "none", "kind": "field", "className": "Fielder", "fieldName": "nope"])
+        XCTAssertEqual(adapter.send("resume")["ok"] as? Bool, true)
+        XCTAssertNil(adapter.nextEvent(timeout: 1.5), "nothing to stop on")
+        _ = adapter.send("disconnect")
+    }
+
+    func testExceptionBreakpointsSeparateCaughtFromUncaught() throws {
+        let uncaughtOnly = try launch(mainClass: "Faults")
+        breakpoint(uncaughtOnly, ["breakpointId": "u", "kind": "exception", "className": "java.lang.IllegalArgumentException",
+                                  "caught": false, "uncaught": true])
+        XCTAssertEqual(uncaughtOnly.send("resume")["ok"] as? Bool, true)
+        let escaped = try nextStop(uncaughtOnly, "the uncaught throw")
+        XCTAssertEqual(escaped["reason"] as? String, "exception")
+        XCTAssertEqual(escaped["line"] as? Int, try line(of: "// UNCAUGHT", in: faults), "the handled one is skipped")
+        XCTAssertEqual(escaped["message"] as? String, "java.lang.IllegalArgumentException: escaped")
+        _ = uncaughtOnly.send("disconnect")
+
+        let caughtOnly = try launch(mainClass: "Faults")
+        breakpoint(caughtOnly, ["breakpointId": "c", "kind": "exception", "className": "java.lang.IllegalArgumentException",
+                                "caught": true, "uncaught": false])
+        XCTAssertEqual(caughtOnly.send("resume")["ok"] as? Bool, true)
+        let handled = try nextStop(caughtOnly, "the caught throw")
+        XCTAssertEqual(handled["line"] as? Int, try line(of: "// CAUGHT", in: faults))
+        XCTAssertEqual(handled["message"] as? String, "java.lang.IllegalArgumentException: handled")
+        XCTAssertEqual(caughtOnly.send("resume")["ok"] as? Bool, true)
+        XCTAssertNil(caughtOnly.nextEvent(timeout: 2), "the escaped one is not caught, so this breakpoint ignores it")
+        _ = caughtOnly.send("disconnect")
+    }
+
+    func testAnyExceptionBreakpointWithNoClassStopsOnTheFirstThrow() throws {
+        let adapter = try launch(mainClass: "Faults")
+        breakpoint(adapter, ["breakpointId": "any", "kind": "exception", "className": "", "caught": true, "uncaught": true])
+        XCTAssertEqual(adapter.send("resume")["ok"] as? Bool, true)
+        let first = try nextStop(adapter, "the first throw")
+        XCTAssertEqual(first["line"] as? Int, try line(of: "// CAUGHT", in: faults))
+        _ = adapter.send("disconnect")
+    }
+
+    func testAttachingToARunningJVMStopsAtABreakpoint() throws {
+        let port = JavaDebugPortPicker.pickPort(preferred: nil)
+        let target = Process()
+        target.executableURL = java
+        target.arguments = [
+            "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:\(port)",
+            "-cp", directory.appendingPathComponent("classes").path, "Thrower"
+        ]
+        target.standardOutput = Pipe()
+        target.standardError = Pipe()
+        try target.run()
+        defer { if target.isRunning { target.terminate() } }
+
+        let adapter = try Adapter(java: java, jar: adapterJar)
+        adapters.append(adapter)
+        // The target opens its port a moment after it starts.
+        var reply: [String: Any] = [:]
+        for _ in 0..<40 {
+            reply = adapter.send("attach", [
+                "port": port, "sourceRoots": [directory.appendingPathComponent("src").path],
+                "classpath": directory.appendingPathComponent("classes").path
+            ])
+            if reply["ok"] as? Bool == true { break }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertEqual(reply["ok"] as? Bool, true, "attach: \(reply)")
+        breakpoint(adapter, ["breakpointId": "t", "kind": "line", "file": thrower.path, "line": try line(of: "// THROW", in: thrower)])
+        XCTAssertEqual(adapter.send("resume")["ok"] as? Bool, true)
+        let stop = try nextStop(adapter, "the attached program's breakpoint")
+        XCTAssertEqual(stop["line"] as? Int, try line(of: "// THROW", in: thrower))
+        let total = adapter.send("evaluate", ["expression": "total"])
+        XCTAssertEqual((total["result"] as? [String: Any])?["value"] as? String ?? total["value"] as? String, "6", "evaluate \(total)")
+        _ = adapter.send("disconnect")
+        XCTAssertTrue(waitFor({ !target.isRunning }, timeout: 5) || { target.terminate(); return true }())
     }
 
     func testThreadPolicyLeavesOtherThreadsRunning() throws {
