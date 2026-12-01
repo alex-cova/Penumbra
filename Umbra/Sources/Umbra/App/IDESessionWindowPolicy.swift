@@ -26,11 +26,12 @@ enum IDESessionWindowPolicy {
         return sessionWindow(in: windows.filter { $0.id != closing })
     }
 
-    /// True while no other window is open and no new window was requested for a folder or file
-    /// (`pendingNewWindowJobs` counts only requests that carry URLs; a plain New Window does not
-    /// block restoring): the window opening now restores the last window.
-    static func shouldRestoreLastWindow(openWindowCount: Int, pendingNewWindowJobs: Int) -> Bool {
-        openWindowCount == 0 && pendingNewWindowJobs == 0
+    /// True while no other window is open and no folder or file is waiting to be opened
+    /// (`pendingOpenRequests` counts new-window requests that carry URLs and external opens
+    /// held for the first window; a plain New Window does not block restoring): the window
+    /// opening now restores the last window.
+    static func shouldRestoreLastWindow(openWindowCount: Int, pendingOpenRequests: Int) -> Bool {
+        openWindowCount == 0 && pendingOpenRequests == 0
     }
 
     /// `order` after `id` became the key window. An id that is not registered is ignored: adding it

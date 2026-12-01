@@ -61,9 +61,9 @@ final class IDESessionWindowPolicyTests: XCTestCase {
     // MARK: - Restore
 
     func testRestoresOnlyWithNoWindowAndNoPendingOpen() {
-        XCTAssertTrue(Policy.shouldRestoreLastWindow(openWindowCount: 0, pendingNewWindowJobs: 0))
-        XCTAssertFalse(Policy.shouldRestoreLastWindow(openWindowCount: 1, pendingNewWindowJobs: 0))
-        XCTAssertFalse(Policy.shouldRestoreLastWindow(openWindowCount: 0, pendingNewWindowJobs: 1))
+        XCTAssertTrue(Policy.shouldRestoreLastWindow(openWindowCount: 0, pendingOpenRequests: 0))
+        XCTAssertFalse(Policy.shouldRestoreLastWindow(openWindowCount: 1, pendingOpenRequests: 0))
+        XCTAssertFalse(Policy.shouldRestoreLastWindow(openWindowCount: 0, pendingOpenRequests: 1))
     }
 
     // MARK: - Ordering
