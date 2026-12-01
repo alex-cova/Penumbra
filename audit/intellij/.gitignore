@@ -1,0 +1,5 @@
+fixture-project/**/build/
+fixture-project/.gradle/
+harness/.build/
+work/
+logs/

@@ -1,0 +1,12 @@
+java_files 182
+all_files 187
+green_modules api core app
+excluded_from_gradle problems probes debug-sample
+rename_target WidgetProcessor.apply marker processor-apply
+unrelated_method ApplyShadow.apply marker shadow-apply
+string_and_comment ApplyText label() and widgetWord()
+change_signature Pipeline.stage callers Caller01..Caller30
+extract LongReport.report between EXTRACT:report and EXTRACT:end
+camel_humps WiCo -> WidgetController
+failing_test WidgetCounterTest.countsWidgets expects 2, count() returns 1
+passing_test WidgetCounterTest.labelsStayStable
