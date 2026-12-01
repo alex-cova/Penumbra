@@ -74,60 +74,85 @@ public enum EditorConfig {
         return resolved
     }
 
+    /// `text` with EditorConfig's on-save rules applied. The same edits as
+    /// ``saveEdits(_:trimTrailingWhitespace:insertFinalNewline:lineEnding:)``, applied to a copy.
     public static func transformForSave(
         _ text: String,
         trimTrailingWhitespace: Bool,
         insertFinalNewline: Bool,
         lineEnding: LineEnding?
     ) -> String {
-        guard trimTrailingWhitespace || insertFinalNewline || lineEnding != nil else { return text }
-        let ending = lineEnding?.symbol
-        var lines: [String] = []
-        var index = text.startIndex
-        while index < text.endIndex {
-            let rest = text[index...]
-            if let range = rest.rangeOfCharacter(from: CharacterSet(charactersIn: "\r\n")) {
-                var line = String(rest[..<range.lowerBound])
-                if trimTrailingWhitespace {
-                    line = trimTrailing(line)
-                }
-                let breakEnd: String.Index
-                if text[range.lowerBound] == "\r",
-                   text.index(after: range.lowerBound) < text.endIndex,
-                   text[text.index(after: range.lowerBound)] == "\n" {
-                    breakEnd = text.index(range.lowerBound, offsetBy: 2)
-                } else {
-                    breakEnd = text.index(after: range.lowerBound)
-                }
-                lines.append(line + (ending ?? String(text[range.lowerBound..<breakEnd])))
-                index = breakEnd
-            } else {
-                var line = String(rest)
-                if trimTrailingWhitespace {
-                    line = trimTrailing(line)
-                }
-                lines.append(line)
-                break
-            }
+        let edits = saveEdits(
+            text,
+            trimTrailingWhitespace: trimTrailingWhitespace,
+            insertFinalNewline: insertFinalNewline,
+            lineEnding: lineEnding
+        )
+        guard !edits.isEmpty else { return text }
+        let result = NSMutableString(string: text)
+        for edit in edits.reversed() {
+            result.replaceCharacters(in: edit.range, with: edit.text)
         }
-        var result = lines.joined()
-        if insertFinalNewline, !result.isEmpty, let last = result.last, last != "\n", last != "\r" {
-            result += ending ?? "\n"
-        }
-        return result
+        return result as String
     }
 
-    private static func trimTrailing(_ line: String) -> String {
-        var end = line.endIndex
-        while end > line.startIndex {
-            let previous = line.index(before: end)
-            if line[previous] == " " || line[previous] == "\t" {
-                end = previous
-            } else {
+    /// EditorConfig's on-save rules as replacements of `text`: UTF-16 ranges of `text` as it is,
+    /// ascending and not overlapping. Trailing spaces and tabs are dropped from each line, line
+    /// breaks that differ from `lineEnding` are rewritten, and a missing final line break is added
+    /// when the text would not otherwise be empty. Empty when nothing changes.
+    ///
+    /// A save applies these to the editor's buffer before writing, so the file and the buffer stay
+    /// the same text (and the user can undo them).
+    public static func saveEdits(
+        _ text: String,
+        trimTrailingWhitespace: Bool,
+        insertFinalNewline: Bool,
+        lineEnding: LineEnding?
+    ) -> [(range: NSRange, text: String)] {
+        guard trimTrailingWhitespace || insertFinalNewline || lineEnding != nil else { return [] }
+        let units = Array(text.utf16)
+        let count = units.count
+        let ending = lineEnding?.symbol
+        let endingUnits = ending.map { Array($0.utf16) }
+        var edits: [(range: NSRange, text: String)] = []
+        var lineStart = 0
+        var lastLineHasContent = false
+        while true {
+            var breakStart = lineStart
+            while breakStart < count, units[breakStart] != 0x0A, units[breakStart] != 0x0D {
+                breakStart += 1
+            }
+            var trimStart = breakStart
+            if trimTrailingWhitespace {
+                while trimStart > lineStart, units[trimStart - 1] == 0x20 || units[trimStart - 1] == 0x09 {
+                    trimStart -= 1
+                }
+            }
+            guard breakStart < count else {
+                if trimStart < breakStart {
+                    edits.append((NSRange(location: trimStart, length: breakStart - trimStart), ""))
+                }
+                lastLineHasContent = trimStart > lineStart
                 break
             }
+            let breakLength = units[breakStart] == 0x0D && breakStart + 1 < count && units[breakStart + 1] == 0x0A ? 2 : 1
+            let breakEnd = breakStart + breakLength
+            if let ending, let endingUnits, !units[breakStart ..< breakEnd].elementsEqual(endingUnits) {
+                edits.append((NSRange(location: trimStart, length: breakEnd - trimStart), ending))
+            } else if trimStart < breakStart {
+                edits.append((NSRange(location: trimStart, length: breakStart - trimStart), ""))
+            }
+            lineStart = breakEnd
         }
-        return String(line[..<end])
+        if insertFinalNewline, lastLineHasContent {
+            let newline = ending ?? "\n"
+            if let last = edits.last, last.range.upperBound == count {
+                edits[edits.count - 1].text += newline
+            } else {
+                edits.append((NSRange(location: count, length: 0), newline))
+            }
+        }
+        return edits
     }
 
     private static func relativePath(of fileURL: URL, from directory: URL) -> String {

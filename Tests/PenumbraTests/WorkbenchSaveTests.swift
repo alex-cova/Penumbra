@@ -285,6 +285,82 @@ final class WorkbenchSaveTests: XCTestCase {
         assertNoWriterTemps(in: dest2.deletingLastPathComponent())
     }
 
+    private func writeEditorConfig(_ body: String, beside file: URL) throws {
+        try ("root = true\n[*]\n" + body).write(
+            to: file.deletingLastPathComponent().appendingPathComponent(".editorconfig"),
+            atomically: true,
+            encoding: .utf8
+        )
+    }
+
+    func testOnSaveRulesEditTheBufferSoItMatchesTheFile() async throws {
+        let url = try uniqueDest(named: "notes.txt")
+        try "keep\r\nnext".write(to: url, atomically: true, encoding: .utf8)
+        try writeEditorConfig(
+            "trim_trailing_whitespace = true\ninsert_final_newline = true\nend_of_line = lf\n",
+            beside: url
+        )
+        let document = try await WorkbenchDocument.load(contentsOf: url)
+        let prepared = try makePreparedView(from: document)
+        prepared.textView.replace(NSRange(location: 4, length: 0), withText: "   ")
+        document.isDirty = true
+
+        let result = try await document.save(from: prepared.textView)
+
+        let expected = "keep\nnext\n"
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), expected)
+        XCTAssertEqual(prepared.textView.text, expected, "the buffer is the file's text")
+        XCTAssertFalse(result.savedTextDiffersFromBuffer)
+        XCTAssertTrue(result.generationMatched)
+        XCTAssertFalse(document.isDirty)
+        // Typing after the save edits the text the line index describes.
+        prepared.textView.replace(NSRange(location: (expected as NSString).length, length: 0), withText: "end")
+        XCTAssertEqual(prepared.textView.text, expected + "end")
+        XCTAssertEqual(prepared.textView.lineCount, 3)
+
+        let undoManager = try XCTUnwrap(prepared.textView.undoManager)
+        undoManager.undo()
+        undoManager.undo()
+        XCTAssertEqual(prepared.textView.text, "keep   \r\nnext", "the on-save rules are one undo step of their own")
+    }
+
+    func testOnSaveRulesRewriteAContiguousDocumentsText() async throws {
+        let url = try uniqueDest(named: "draft.txt")
+        try writeEditorConfig("trim_trailing_whitespace = true\n", beside: url)
+        let document = WorkbenchDocument(text: "a  \nb\t")
+        document.isDirty = true
+        _ = try await document.save(to: url)
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "a\nb")
+        XCTAssertEqual(document.text, "a\nb")
+        XCTAssertFalse(document.isDirty)
+    }
+
+    func testEditorConfigCharsetDoesNotConvertAFileWithAByteOrderMark() async throws {
+        let url = try uniqueDest(named: "utf16.txt")
+        var bytes = Data([0xFF, 0xFE])
+        bytes.append("hi\n".data(using: .utf16LittleEndian)!)
+        try bytes.write(to: url)
+        try writeEditorConfig("charset = utf-8\n", beside: url)
+        let document = try await WorkbenchDocument.load(contentsOf: url)
+        XCTAssertEqual(document.encoding, .utf16LE)
+        let prepared = try makePreparedView(from: document)
+        prepared.textView.replace(NSRange(location: 0, length: 0), withText: "o")
+        _ = try await document.save(from: prepared.textView)
+        var expected = Data([0xFF, 0xFE])
+        expected.append("ohi\n".data(using: .utf16LittleEndian)!)
+        XCTAssertEqual(try Data(contentsOf: url), expected)
+        XCTAssertEqual(document.encoding, .utf16LE)
+    }
+
+    func testANewFileTakesTheEditorConfigCharsetAndRecordsIt() async throws {
+        let url = try uniqueDest(named: "new.txt")
+        try writeEditorConfig("charset = utf-8-bom\n", beside: url)
+        let document = WorkbenchDocument(text: "hi")
+        _ = try await document.save(to: url)
+        XCTAssertEqual(try Data(contentsOf: url), Data([0xEF, 0xBB, 0xBF]) + Data("hi".utf8))
+        XCTAssertEqual(document.encoding, .utf8WithBOM)
+    }
+
     private func makePreparedView(from document: WorkbenchDocument) throws -> (textView: TextView, stringView: StringView) {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         if let state = document.pendingState {

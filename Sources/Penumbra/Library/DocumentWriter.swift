@@ -96,6 +96,20 @@ public struct DocumentWriteOptions: Sendable, Equatable {
     /// True when the file's bytes are exactly the buffer's UTF-8, so offsets in the file equal
     /// offsets in the buffer and the buffer can be re-based on the written file.
     var isPlainUTF8: Bool { encoding == .utf8 && !byteOrderMark }
+
+    /// True when an EditorConfig on-save rule is set, so the written text may differ from the buffer.
+    public var hasSaveTransforms: Bool {
+        trimTrailingWhitespace || insertFinalNewline || lineEndingOverride != nil
+    }
+
+    /// These options without the on-save rules, for a save that already applied them to the buffer.
+    public func withoutSaveTransforms() -> DocumentWriteOptions {
+        var options = self
+        options.trimTrailingWhitespace = false
+        options.insertFinalNewline = false
+        options.lineEndingOverride = nil
+        return options
+    }
 }
 
 public struct DocumentWriteResult: Sendable, Equatable {
@@ -105,11 +119,17 @@ public struct DocumentWriteResult: Sendable, Equatable {
     /// — a throwing-void success does not mean the buffer is on disk.
     public var generationMatched: Bool
     public var compacted: Bool
+    /// `true` when an on-save rule (``DocumentWriteOptions/hasSaveTransforms``) changed the text on
+    /// the way out, so the file is not the buffer's text even when ``generationMatched`` is true.
+    /// The buffer was not re-based on the file. ``WorkbenchDocument/save(from:to:options:progress:)``
+    /// applies the rules to a live ``TextView`` first, so this stays false there.
+    public var savedTextDiffersFromBuffer: Bool
 
-    public init(wroteBytes: Int64, generationMatched: Bool, compacted: Bool) {
+    public init(wroteBytes: Int64, generationMatched: Bool, compacted: Bool, savedTextDiffersFromBuffer: Bool = false) {
         self.wroteBytes = wroteBytes
         self.generationMatched = generationMatched
         self.compacted = compacted
+        self.savedTextDiffersFromBuffer = savedTextDiffersFromBuffer
     }
 }
 
@@ -119,6 +139,8 @@ struct DocumentWriteFooter: Sendable {
     /// Concatenated-byte count; CRLF = 1. Not the sum of per-piece `lineFeedCount`.
     var lineFeedCount: Int
     var checkpoints: [UTF8DocumentScanner.Checkpoint]
+    /// An on-save rule changed the text, so these counts describe the file, not the buffer.
+    var transformedText = false
 }
 
 enum DocumentWriteSource: Sendable {
@@ -145,17 +167,22 @@ enum DocumentWriter {
         if integrity.blocksSave {
             throw DocumentWriteError.corruptText
         }
-        let source = applyingSaveTransforms(source, options: options)
-        return try PenumbraSignposts.interval("DocumentWriter.write") {
+        let (source, transformed) = applyingSaveTransforms(source, options: options)
+        var footer = try PenumbraSignposts.interval("DocumentWriter.write") {
             try writeUTF8(source, to: resolvingSymbolicLink(url), options: options, progress: progress)
         }
+        footer.transformedText = transformed
+        return footer
     }
 
     /// Applies EditorConfig's on-save rules. Skipped when none are set, so a normal save still
     /// streams a piece tree without copying it.
-    private static func applyingSaveTransforms(_ source: DocumentWriteSource, options: DocumentWriteOptions) -> DocumentWriteSource {
-        guard options.trimTrailingWhitespace || options.insertFinalNewline || options.lineEndingOverride != nil else {
-            return source
+    private static func applyingSaveTransforms(
+        _ source: DocumentWriteSource,
+        options: DocumentWriteOptions
+    ) -> (source: DocumentWriteSource, transformed: Bool) {
+        guard options.hasSaveTransforms else {
+            return (source, false)
         }
         let text: String
         switch source {
@@ -170,7 +197,7 @@ enum DocumentWriter {
             insertFinalNewline: options.insertFinalNewline,
             lineEnding: options.lineEndingOverride
         )
-        return .contiguous(transformed)
+        return (.contiguous(transformed), transformed != text)
     }
 
     /// The file a save through `url` must replace. `rename` over a symbolic link replaces the
@@ -490,17 +517,70 @@ enum DocumentWriter {
         return footer.finish()
     }
 
+    /// Test-only. When non-nil, copying the new bytes over the destination in
+    /// ``replaceFileContents(of:withFileAt:)`` fails with `.diskFull` after this many bytes.
+    nonisolated(unsafe) static var debugFailInPlaceCopyAfterBytes: Int?
+
     /// Copies `tempPath` over an existing writable file and truncates it to the new length.
+    ///
+    /// This path cannot rename, so it is not atomic on its own. To keep the promise that a failed
+    /// save leaves the destination unchanged, the original bytes are first copied to a backup in
+    /// the temporary directory and the volume's free space is checked; nothing touches the
+    /// destination until both succeed. If the copy then fails, the original is copied back. If
+    /// even that fails, the backup is left in the temporary directory instead of being deleted.
     private static func replaceFileContents(of destination: URL, withFileAt tempPath: String) throws {
         let destFD = destination.withUnsafeFileSystemRepresentation { path -> Int32 in
             guard let path else { return -1 }
-            return open(path, O_WRONLY | O_CLOEXEC)
+            return open(path, O_RDWR | O_CLOEXEC)
         }
         guard destFD >= 0 else { throw failure(errno) }
         defer { close(destFD) }
         let sourceFD = tempPath.withCString { open($0, O_RDONLY | O_CLOEXEC) }
         guard sourceFD >= 0 else { throw failure(errno) }
         defer { close(sourceFD) }
+
+        var destStatus = stat()
+        var sourceStatus = stat()
+        guard fstat(destFD, &destStatus) == 0, fstat(sourceFD, &sourceStatus) == 0 else { throw failure(errno) }
+        let growth = Int64(sourceStatus.st_size) - Int64(destStatus.st_size)
+        if growth > 0 {
+            var volume = statfs()
+            if fstatfs(destFD, &volume) == 0,
+               Int64(volume.f_bavail) * Int64(volume.f_bsize) < growth {
+                throw DocumentWriteError.diskFull
+            }
+        }
+
+        let backup = try createTemp(
+            inDirectory: FileManager.default.temporaryDirectory,
+            destName: destination.lastPathComponent + ".backup"
+        )
+        var keepBackup = false
+        defer {
+            close(backup.fd)
+            if !keepBackup { unlink(backup.path) }
+        }
+        let backupReadFD = backup.path.withCString { open($0, O_RDONLY | O_CLOEXEC) }
+        guard backupReadFD >= 0 else { throw failure(errno) }
+        defer { close(backupReadFD) }
+        try copyContents(from: destFD, to: backup.fd, failAfter: nil)
+
+        do {
+            try copyContents(from: sourceFD, to: destFD, failAfter: debugFailInPlaceCopyAfterBytes)
+        } catch {
+            do {
+                try copyContents(from: backupReadFD, to: destFD, failAfter: nil)
+            } catch {
+                keepBackup = true
+            }
+            throw error
+        }
+    }
+
+    /// Replaces everything in `destFD` with everything in `sourceFD`: both are read and written
+    /// from offset 0, then `destFD` is truncated to the copied length and synced.
+    private static func copyContents(from sourceFD: Int32, to destFD: Int32, failAfter limit: Int?) throws {
+        guard lseek(sourceFD, 0, SEEK_SET) == 0, lseek(destFD, 0, SEEK_SET) == 0 else { throw failure(errno) }
         var buffer = [UInt8](repeating: 0, count: writeChunkSize)
         var written: Int64 = 0
         while true {
@@ -512,9 +592,15 @@ enum DocumentWriter {
             }
             var sent = 0
             while sent < count {
+                var chunk = count - sent
+                if let limit {
+                    let allowed = Int64(limit) - written - Int64(sent)
+                    if allowed <= 0 { throw DocumentWriteError.diskFull }
+                    chunk = min(chunk, Int(allowed))
+                }
                 let wrote = buffer.withUnsafeBytes { raw -> Int in
                     guard let base = raw.baseAddress else { return -1 }
-                    return Darwin.write(destFD, base.advanced(by: sent), count - sent)
+                    return Darwin.write(destFD, base.advanced(by: sent), chunk)
                 }
                 if wrote < 0 {
                     if errno == EINTR { continue }

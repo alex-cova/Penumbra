@@ -24,7 +24,13 @@ public enum TextEditApplicator {
         }
         let originalSelections = textView.selectedRanges
         let sorted = replacements.sorted { $0.range.location > $1.range.location }
-        textView.undoManager?.beginUndoGrouping()
+        // Isolated: a plain group would join a typing group still open on the timed undo manager,
+        // so undoing these edits would also undo what was typed just before them.
+        if let timed = textView.undoManager as? TimedUndoManager {
+            timed.beginIsolatedUndoGrouping()
+        } else {
+            textView.undoManager?.beginUndoGrouping()
+        }
         var adjustedSelections = originalSelections
         for replacement in sorted {
             let range = replacement.range

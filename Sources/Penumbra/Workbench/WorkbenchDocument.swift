@@ -343,7 +343,10 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         }
         if contentKind == .text {
             let config = EditorConfig.settings(for: dest)
-            if callerLeftEncoding, let charset = config.charset {
+            // Only a document that has never been on disk takes the project's charset. A file that
+            // was opened already resolved its encoding (a BOM wins, then the charset, then detection
+            // in `load`), and saving it in another one would silently convert it.
+            if callerLeftEncoding, self.url == nil, let charset = config.charset {
                 options.encoding = charset.encoding
                 options.byteOrderMark = charset.byteOrderMark
             }
@@ -353,10 +356,16 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         }
         var result: DocumentWriteResult
         if let textView {
+            // The on-save rules become an edit of the buffer (one undo step) before the write, so
+            // the file and the buffer are the same text and the buffer can be re-based on the file.
+            if options.hasSaveTransforms {
+                await applySaveTransforms(options, to: textView)
+                options = options.withoutSaveTransforms()
+            }
             let identity = textView.stringViewObjectIdentifier
             result = try await textView.write(to: dest, options: options, progress: progress)
             if textView.stringViewObjectIdentifier == identity {
-                isDirty = !result.generationMatched
+                isDirty = !result.generationMatched || result.savedTextDiffersFromBuffer
                 refreshRangeReader(from: textView.pieceTreeContentSnapshot() ?? pendingState?.stringView.contentSnapshot())
             } else {
                 isDirty = true
@@ -375,28 +384,107 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
             result.generationMatched = contentGeneration == documentGeneration
                 && buffer.contentGenerationSnapshot == bufferGeneration
                 && (currentBuffer == nil || currentBuffer === buffer)
-            isDirty = !result.generationMatched
+            // With no editor to edit, an on-save rule that changed the text leaves the buffer
+            // different from the file, so the document stays modified.
+            isDirty = !result.generationMatched || result.savedTextDiffersFromBuffer
             if currentBuffer === buffer {
                 refreshRangeReader(from: buffer.contentSnapshot())
             }
         } else if !isFileBacked {
             let savedText = text
             let documentGeneration = contentGeneration
-            result = try await writeSource(.contiguous(savedText), to: dest, options: options, progress: progress)
+            // A contiguous document has no undo of its own: the on-save rules rewrite `text`.
+            let writtenText = options.hasSaveTransforms
+                ? EditorConfig.transformForSave(
+                    savedText,
+                    trimTrailingWhitespace: options.trimTrailingWhitespace,
+                    insertFinalNewline: options.insertFinalNewline,
+                    lineEnding: options.lineEndingOverride
+                )
+                : savedText
+            options = options.withoutSaveTransforms()
+            result = try await writeSource(.contiguous(writtenText), to: dest, options: options, progress: progress)
             result.generationMatched = contentGeneration == documentGeneration
                 && pendingState == nil
                 && text.utf8.elementsEqual(savedText.utf8)
+            if result.generationMatched, writtenText != savedText {
+                text = writtenText
+                contentGeneration &+= 1
+            }
             isDirty = !result.generationMatched
             if result.generationMatched { rangeReader = nil }
         } else {
             throw DocumentWriteError.bufferUnavailable
         }
         self.url = dest
+        // The file is now in the encoding it was written in (a new file that took the project's
+        // charset, or an explicit Save with Encoding).
+        if contentKind == .text,
+           let written = TextFileEncoding.all.first(where: { $0.encoding == options.encoding && $0.byteOrderMark == options.byteOrderMark }) {
+            encoding = written
+        }
         displayName = dest.lastPathComponent
         if contentKind == .text {
             languageIdentifier = LanguageIdentifier.identifier(for: dest)
         }
         return result
+    }
+
+    /// Applies EditorConfig's on-save rules to the editor as one undo step. The edits are computed
+    /// off the main actor from the materialized text and applied only if the buffer has not moved
+    /// since; after three tries with the user still typing, the save goes ahead without them.
+    @MainActor
+    private func applySaveTransforms(_ options: DocumentWriteOptions, to textView: TextView) async {
+        for _ in 0 ..< 3 {
+            let identity = textView.stringViewObjectIdentifier
+            guard let (text, generation) = await textView.materializedText(priority: .userInitiated) else {
+                return
+            }
+            let trim = options.trimTrailingWhitespace
+            let finalNewline = options.insertFinalNewline
+            let ending = options.lineEndingOverride
+            let edits = await Task.detached(priority: .userInitiated) {
+                Self.collapsedIfMany(
+                    EditorConfig.saveEdits(text, trimTrailingWhitespace: trim, insertFinalNewline: finalNewline, lineEnding: ending),
+                    in: text
+                )
+            }.value
+            guard textView.stringViewObjectIdentifier == identity, textView.contentGeneration == generation else {
+                continue
+            }
+            // The editor converts inserted line breaks to its own ending, which would put back the
+            // ones `end_of_line` rewrote. The project names the file's ending, so later typing uses it too.
+            if let ending {
+                textView.lineEndings = ending
+            }
+            if !edits.isEmpty {
+                TextEditApplicator.apply(replacements: edits, in: textView)
+            }
+            return
+        }
+    }
+
+    /// Past this many edits one replacement of the span they cover is applied instead: each edit
+    /// is a separate replace with its own layout invalidation, and rewriting the line breaks of a
+    /// large file would otherwise be hundreds of thousands of them.
+    static let maximumSeparateSaveEdits = 512
+
+    nonisolated static func collapsedIfMany(
+        _ edits: [(range: NSRange, text: String)],
+        in text: String
+    ) -> [(range: NSRange, text: String)] {
+        guard edits.count > maximumSeparateSaveEdits, let first = edits.first, let last = edits.last else {
+            return edits
+        }
+        let span = NSRange(location: first.range.location, length: last.range.upperBound - first.range.location)
+        let replacement = NSMutableString(string: (text as NSString).substring(with: span))
+        for edit in edits.reversed() {
+            replacement.replaceCharacters(
+                in: NSRange(location: edit.range.location - span.location, length: edit.range.length),
+                with: edit.text
+            )
+        }
+        return [(span, replacement as String)]
     }
 
     private func refreshRangeReader(from snapshot: PieceTreeContentSnapshot?) {

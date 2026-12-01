@@ -30,7 +30,7 @@ final class TextEditHelper {
     }
 
     func replaceText(in range: NSRange, with newString: String) -> TextEditResult {
-        let snapped = snappingToGraphemeBoundaries(range)
+        let snapped = snappingToScalarBoundaries(range)
         let documentLength = stringView.length
         let location = min(max(snapped.location, 0), documentLength)
         let clampedLength = min(max(snapped.length, 0), documentLength - location)
@@ -124,7 +124,7 @@ final class TextEditHelper {
         var structureRebuilt = false
         for replacement in sortedReplacements where !replacedRanges.contains(where: { $0.overlaps(replacement.range) }) {
             let range = replacement.range
-            let adjustedRange = snappingToGraphemeBoundaries(
+            let adjustedRange = snappingToScalarBoundaries(
                 NSRange(location: range.location + totalChangeInLength, length: range.length)
             )
             let oldText = stringView.substring(in: adjustedRange) ?? ""
@@ -213,9 +213,9 @@ final class TextEditHelper {
         return TextEditResult(textChange: textChange, lineChangeSet: lineChangeSet)
     }
 
-    private func snappingToGraphemeBoundaries(_ range: NSRange) -> NSRange {
-        GraphemeBoundary.snap(range, utf16Length: stringView.length) {
-            stringView.rangeOfComposedCharacterSequence(at: $0)
+    private func snappingToScalarBoundaries(_ range: NSRange) -> NSRange {
+        GraphemeBoundary.snapToScalars(range, utf16Length: stringView.length) {
+            stringView.substring(in: $0)
         }
     }
 }

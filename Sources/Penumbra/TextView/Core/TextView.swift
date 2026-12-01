@@ -3858,8 +3858,9 @@ extension TextView {
         let generationMatched = ObjectIdentifier(live) == identity && live.contentGeneration == generation
         var compacted = false
         // The buffer is re-based on the written file, which only works when the file is the buffer's
-        // own UTF-8: another encoding or a byte-order mark moves every offset.
-        if generationMatched, canCompact, case .pieceTree = source {
+        // own UTF-8: another encoding or a byte-order mark moves every offset, and an on-save rule
+        // (trimmed whitespace, rewritten line breaks) wrote different text.
+        if generationMatched, canCompact, !footer.transformedText, case .pieceTree = source {
             if let mapping = FileMapping.openPrivateClone(of: url) {
                 live.compactPieceTree(mapping: mapping, footer: footer)
                 compacted = true
@@ -3868,7 +3869,8 @@ extension TextView {
         return DocumentWriteResult(
             wroteBytes: Int64(footer.utf8Length),
             generationMatched: generationMatched,
-            compacted: compacted
+            compacted: compacted,
+            savedTextDiffersFromBuffer: footer.transformedText
         )
     }
 }

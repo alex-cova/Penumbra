@@ -239,6 +239,23 @@ final class DocumentWriterTests: XCTestCase {
         assertNoWriterTemps(in: directory)
     }
 
+    func testAFailedInPlaceSaveRestoresTheOriginal() throws {
+        let dest = try uniqueDest(named: "file.txt")
+        let original = String(repeating: "original line\n", count: 20_000)
+        try original.write(to: dest, atomically: true, encoding: .utf8)
+        let directory = dest.deletingLastPathComponent()
+        XCTAssertEqual(chmod(directory.path, 0o555), 0)
+        defer { chmod(directory.path, 0o755) }
+        DocumentWriter.debugFailInPlaceCopyAfterBytes = 100_000
+        defer { DocumentWriter.debugFailInPlaceCopyAfterBytes = nil }
+        XCTAssertThrowsError(try DocumentWriter.write(.contiguous(String(repeating: "new\n", count: 100_000)), to: dest)) { error in
+            XCTAssertEqual(error as? DocumentWriteError, .diskFull)
+        }
+        XCTAssertEqual(try String(contentsOf: dest, encoding: .utf8), original)
+        let backups = (try? FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path)) ?? []
+        XCTAssertFalse(backups.contains { $0.hasPrefix(".file.txt.backup.penumbra-") }, "the backup is removed once restored")
+    }
+
     func testReadOnlyFileInReadOnlyFolderIsRefused() throws {
         let dest = try uniqueDest(named: "locked.txt")
         try "old".write(to: dest, atomically: true, encoding: .utf8)

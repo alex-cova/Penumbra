@@ -2544,6 +2544,14 @@ private extension TextInputView {
         }
     }
 
+    /// Edits keep the units they name and only step off a split surrogate pair
+    /// (``GraphemeBoundary/snapToScalars(_:utf16Length:unitsAround:)``).
+    private func snappingToScalarBoundaries(_ range: NSRange) -> NSRange {
+        GraphemeBoundary.snapToScalars(range, utf16Length: stringView.length) {
+            stringView.substring(in: $0)
+        }
+    }
+
     private func adjustSelectionForFoldingIfNeeded() {
         if multiSelectionController.hasMultipleSelections {
             let adjustedSelections = multiSelectionController.selections.map { foldingModel.adjustedSelection($0) }
@@ -3493,7 +3501,7 @@ extension TextInputView {
         guard let indexedRange = range as? IndexedRange else {
             return
         }
-        let snapped = snappingToGraphemeBoundaries(indexedRange.range.nonNegativeLength)
+        let snapped = snappingToScalarBoundaries(indexedRange.range.nonNegativeLength)
         guard shouldChangeText(in: snapped, replacementText: preparedText) else {
             return
         }
@@ -3624,7 +3632,7 @@ extension TextInputView {
                              primaryIndexAfterUndo: Int = 0,
                              undoActionName: String = L10n.Undo.ActionName.typing,
                              updateSelection: Bool = true) {
-        let range = snappingToGraphemeBoundaries(range)
+        let range = snappingToScalarBoundaries(range)
         let nsNewString = newString as NSString
         lastReplaceEditRange = range
         lastReplaceNewString = newString

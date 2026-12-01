@@ -3,8 +3,9 @@ import EditorIntelligence
 @testable import Penumbra
 import XCTest
 
-/// Every selection write snaps to a grapheme-cluster boundary, and a save refuses a buffer
-/// the editor has split into a lone surrogate or a U+FFFD it introduced.
+/// Every selection write snaps to a grapheme-cluster boundary, an edit never splits a surrogate
+/// pair but otherwise replaces exactly the units it names, and a save refuses a buffer the editor
+/// has split into a lone surrogate or a U+FFFD it introduced.
 @MainActor
 final class GraphemeBoundarySelectionTests: XCTestCase {
     private struct Cluster {
@@ -87,23 +88,56 @@ final class GraphemeBoundarySelectionTests: XCTestCase {
         XCTAssertEqual(crlf.selectedRange, NSRange(location: 2, length: 0), "caret between CR and LF")
     }
 
-    func testFindAndReplaceInsideAClusterReplacesTheWholeCluster() {
+    /// The range an edit at `offset` inside `span` really replaces: the units it names, moved
+    /// back one when it starts inside a surrogate pair (and then covering the whole pair).
+    private func editRange(_ span: NSRange, offset: Int, length: Int, in text: NSString) -> NSRange {
+        let location = span.location + offset
+        if UTF16.isTrailSurrogate(text.character(at: location)) {
+            return NSRange(location: location - 1, length: length == 0 ? 0 : length + 1)
+        }
+        return NSRange(location: location, length: length)
+    }
+
+    func testFindAndReplaceInsideAClusterKeepsTheUnitsItNamesWithoutSplittingAPair() {
         let text = document
+        let ns = text as NSString
         for span in spans(in: text) {
             let textView = makeTextView(text)
             textView.replace(NSRange(location: span.range.location + 1, length: 1), withText: "Q")
-            let expected = (text as NSString).replacingCharacters(in: span.range, with: "Q")
+            let expected = ns.replacingCharacters(in: editRange(span.range, offset: 1, length: 1, in: ns), with: "Q")
             XCTAssertEqual(textView.text, expected, span.name)
             XCTAssertFalse(textView.text.contains("\u{FFFD}"), span.name)
             XCTAssertTrue(isGraphemeBoundary(textView.selectedRange.location, in: textView.text as NSString), span.name)
 
             let inserting = makeTextView(text)
             inserting.replace(NSRange(location: span.range.location + 1, length: 0), withText: "Q")
-            let inserted = (text as NSString).replacingCharacters(in: NSRange(location: span.range.location, length: 0), with: "Q")
+            let inserted = ns.replacingCharacters(in: editRange(span.range, offset: 1, length: 0, in: ns), with: "Q")
             XCTAssertEqual(inserting.text, inserted, "\(span.name) insert")
             XCTAssertFalse(inserting.text.contains("\u{FFFD}"), span.name)
             XCTAssertTrue(isGraphemeBoundary(inserting.selectedRange.location, in: inserting.text as NSString), span.name)
         }
+    }
+
+    func testRemovingACombiningMarkKeepsItsBaseLetter() {
+        let textView = makeTextView("cafe\u{0301}")
+        textView.replace(NSRange(location: 4, length: 1), withText: "")
+        XCTAssertEqual(textView.text, "cafe")
+
+        let batch = makeTextView("cafe\u{0301} cafe\u{0301}")
+        batch.replaceText(in: BatchReplaceSet(replacements: [
+            BatchReplaceSet.Replacement(range: NSRange(location: 4, length: 1), text: ""),
+            BatchReplaceSet.Replacement(range: NSRange(location: 10, length: 1), text: ""),
+        ]))
+        XCTAssertEqual(batch.text, "cafe cafe")
+    }
+
+    func testRemovingTheCarriageReturnOfCRLFKeepsTheLineFeed() {
+        let textView = makeTextView("a\r\nb\r\nc")
+        textView.replaceText(in: BatchReplaceSet(replacements: [
+            BatchReplaceSet.Replacement(range: NSRange(location: 1, length: 1), text: ""),
+            BatchReplaceSet.Replacement(range: NSRange(location: 4, length: 1), text: ""),
+        ]))
+        XCTAssertEqual(textView.text, "a\nb\nc")
     }
 
     func testUndoAndRedoRestoreSelectionsOnClusterBoundaries() throws {
@@ -153,8 +187,9 @@ final class GraphemeBoundarySelectionTests: XCTestCase {
         }
     }
 
-    func testLanguageServerEditsThatLandInsideAClusterReplaceTheWholeCluster() {
+    func testLanguageServerEditsInsideAClusterKeepTheUnitsTheyNameWithoutSplittingAPair() {
         let text = document
+        let ns = text as NSString
         for (line, span) in spans(in: text).enumerated() {
             let textView = makeTextView(text)
             let edit = TextEdit(
@@ -165,7 +200,7 @@ final class GraphemeBoundarySelectionTests: XCTestCase {
                 replacement: "Q"
             )
             TextEditApplicator.apply([edit], in: textView)
-            let expected = (text as NSString).replacingCharacters(in: span.range, with: "Q")
+            let expected = ns.replacingCharacters(in: editRange(span.range, offset: 1, length: 1, in: ns), with: "Q")
             XCTAssertEqual(textView.text, expected, span.name)
             XCTAssertFalse(textView.text.contains("\u{FFFD}"), span.name)
             XCTAssertTrue(isGraphemeBoundary(textView.selectedRange.location, in: textView.text as NSString), span.name)
