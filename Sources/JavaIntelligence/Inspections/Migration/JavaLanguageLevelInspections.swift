@@ -325,7 +325,7 @@ enum JavaCollectionsEmptyFactoryInspection: JavaNodeInspection {
     private static func replacement(for node: SyntaxNode) -> String? {
         guard node.child(byFieldName: "object")?.text == "Collections", let name = node.child(byFieldName: "name")?.text,
               let owner = replacements[name], node.firstNamedChild(ofType: "type_arguments") == nil,
-              node.child(byFieldName: "arguments")?.namedChildCount == 0 else { return nil }
+              JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0 else { return nil }
         return "\(owner).of()"
     }
 
@@ -351,10 +351,10 @@ enum JavaStringIsBlankInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_invocation"]
 
     private static func receiver(of node: SyntaxNode) -> SyntaxNode? {
-        guard node.child(byFieldName: "name")?.text == "isEmpty", node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard node.child(byFieldName: "name")?.text == "isEmpty", JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let trimmed = node.child(byFieldName: "object"), trimmed.type == "method_invocation",
               ["trim", "strip"].contains(trimmed.child(byFieldName: "name")?.text ?? ""),
-              trimmed.child(byFieldName: "arguments")?.namedChildCount == 0,
+              JavaSyntaxLists.count(trimmed.child(byFieldName: "arguments")) == 0,
               let object = trimmed.child(byFieldName: "object"), ["identifier", "field_access"].contains(object.type),
               JavaDeclaredTypes.type(of: object) == .string else { return nil }
         return object
@@ -385,7 +385,7 @@ enum JavaOptionalIsEmptyInspection: JavaNodeInspection {
     private static func receiver(of node: SyntaxNode) -> SyntaxNode? {
         guard node.child(byFieldName: "operator")?.text == "!",
               let call = node.child(byFieldName: "operand")?.unparenthesized, call.type == "method_invocation",
-              call.child(byFieldName: "name")?.text == "isPresent", call.child(byFieldName: "arguments")?.namedChildCount == 0,
+              call.child(byFieldName: "name")?.text == "isPresent", JavaSyntaxLists.count(call.child(byFieldName: "arguments")) == 0,
               let object = call.child(byFieldName: "object"), object.type == "identifier",
               let type = JavaDeclaredTypes.type(of: object), type.name == "Optional", !type.isArray else { return nil }
         return object
@@ -453,7 +453,7 @@ enum JavaSequencedCollectionAccessInspection: JavaNodeInspection {
         if argument.type == "binary_expression", argument.operatorText == "-",
            let left = argument.child(byFieldName: "left"), let right = argument.child(byFieldName: "right"),
            right.text == "1", left.type == "method_invocation", left.child(byFieldName: "name")?.text == "size",
-           left.child(byFieldName: "arguments")?.namedChildCount == 0, left.child(byFieldName: "object")?.text == object.text {
+           JavaSyntaxLists.count(left.child(byFieldName: "arguments")) == 0, left.child(byFieldName: "object")?.text == object.text {
             return ("\(object.text).getLast()", "getLast()")
         }
         return nil

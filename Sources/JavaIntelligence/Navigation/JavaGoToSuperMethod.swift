@@ -106,7 +106,7 @@ extension JavaNavigationSession {
         guard let owner = context.enclosingTypeQualifiedNames.first,
               let name = declaration.child(byFieldName: "name")?.text,
               let stub = await liveStub(owner) else { return [] }
-        let arity = declaration.child(byFieldName: "parameters")?.namedChildCount ?? 0
+        let arity = JavaSyntaxLists.parameterCount(of: declaration)
         let sameArity = stub.methods.filter { $0.name == name && !$0.isConstructor && $0.parameters.count == arity }
         let written = Self.parameterKeys(of: declaration)
         let exact = sameArity.filter { JavaTypeKeys.keys(of: $0) == written }

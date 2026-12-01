@@ -101,7 +101,7 @@ public actor JavaRefactoringProvider: RefactoringProviding {
                 id: .changeSignature,
                 title: "Change Method Signature…",
                 requiresSelection: false,
-                parameterKeys: ["newName", "addParameterType", "addParameterName", "addParameterDefault", "removeLastParameter"],
+                parameterKeys: ["newName", "parameters"],
                 suggestedParameters: suggested
             ))
         }
@@ -215,6 +215,10 @@ public actor JavaRefactoringProvider: RefactoringProviding {
 
     private func parseChangeSignatureRequest(_ parameters: [String: String]) -> JavaChangeSignature.Request? {
         guard let newName = parameters["newName"], !newName.isEmpty else { return nil }
+        if let json = parameters["parameters"] {
+            guard let list = JavaSignatureChange.parameters(fromJSON: json) else { return nil }
+            return JavaChangeSignature.Request(newName: newName, parameters: list)
+        }
         let removeLast = parameters["removeLastParameter"] == "true"
         let type = parameters["addParameterType"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let name = parameters["addParameterName"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

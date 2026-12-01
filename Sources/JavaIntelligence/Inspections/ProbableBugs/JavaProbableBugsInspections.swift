@@ -133,11 +133,11 @@ enum JavaIteratorHasNextInspection: JavaNodeInspection {
     }
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard JavaTypeMembers.name(of: node) == "hasNext", node.child(byFieldName: "parameters")?.namedChildCount == 0,
+        guard JavaTypeMembers.name(of: node) == "hasNext", JavaSyntaxLists.count(node.child(byFieldName: "parameters")) == 0,
               let classBody = node.parent, isIteratorBody(classBody), let body = node.child(byFieldName: "body") else { return }
         body.forEachDescendant { call in
             guard call.type == "method_invocation", call.child(byFieldName: "name")?.text == "next",
-                  call.child(byFieldName: "arguments")?.namedChildCount == 0 else { return }
+                  JavaSyntaxLists.count(call.child(byFieldName: "arguments")) == 0 else { return }
             let object = call.child(byFieldName: "object")
             guard object == nil || object?.type == "this" else { return }
             report(JavaInspectionSupport.inspection(rule, message: "'hasNext()' calls 'next()', so asking advances the iterator", node: call))
@@ -195,7 +195,7 @@ enum JavaClassNewInstanceInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_invocation"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard node.child(byFieldName: "name")?.text == "newInstance", node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard node.child(byFieldName: "name")?.text == "newInstance", JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let object = node.child(byFieldName: "object")?.unparenthesized else { return }
         let isClass: Bool
         switch object.type {

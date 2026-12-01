@@ -1,16 +1,42 @@
 import EditorIntelligence
 import Foundation
 
-/// Change Method Signature: rename a method and/or add a trailing parameter (with a default at
-/// call sites) or remove the last parameter. Uses the override family and project-wide usage search
-/// like rename.
+/// Change Method Signature: rename a method, and insert, reorder, retype, rename or remove its parameters (a
+/// constructor keeps its name). The declaration of every member of the override family and every call are rewritten
+/// together; uses of a renamed parameter follow it through the body, and `@param` tags follow the list.
 enum JavaChangeSignature {
     static let title = "Change Method Signature"
 
     struct Request: Sendable {
         let newName: String
+        /// The list the method should have. When nil, the two legacy fields below describe the change.
+        let parameters: [JavaSignatureParameter]?
         let addParameter: (type: String, name: String, defaultValue: String)?
         let removeLastParameter: Bool
+
+        init(newName: String, parameters: [JavaSignatureParameter]) {
+            self.newName = newName
+            self.parameters = parameters
+            addParameter = nil
+            removeLastParameter = false
+        }
+
+        init(newName: String, addParameter: (type: String, name: String, defaultValue: String)?, removeLastParameter: Bool) {
+            self.newName = newName
+            parameters = nil
+            self.addParameter = addParameter
+            self.removeLastParameter = removeLastParameter
+        }
+    }
+
+    /// A declaration found in its file: the node, and the list of its parameters.
+    private struct Declaration {
+        let url: URL
+        let bytes: [UInt8]
+        let tree: JavaSyntaxTree
+        let node: SyntaxNode
+        let list: SyntaxNode
+        let text: String
     }
 
     // MARK: - Availability
@@ -21,12 +47,18 @@ enum JavaChangeSignature {
         guard let resolved = await resolveMethod(source: source, caretOffset: caretOffset, url: url, environment: environment) else {
             return nil
         }
+        var current: [JavaSignatureParameter] = []
+        if let (members, _, _) = await familyMembers(of: resolved.id, index: environment.index),
+           let first = members.first, case .source(let file, _)? = first.origin,
+           let text = await readText(of: file, environment: environment),
+           let declaration = locate(first, in: file, text: text) {
+            current = parameterList(of: declaration).enumerated().map { position, parameter in
+                JavaSignatureParameter(oldIndex: position, type: parameter.type, name: parameter.name)
+            }
+        }
         return [
             "newName": resolved.oldName,
-            "addParameterType": "int",
-            "addParameterName": "value",
-            "addParameterDefault": "0",
-            "removeLastParameter": ""
+            "parameters": JavaSignatureChange.json(current)
         ]
     }
 
@@ -52,18 +84,22 @@ enum JavaChangeSignature {
         if request.addParameter != nil && request.removeLastParameter {
             return blocked("Add a parameter or remove the last one, not both.")
         }
-        if request.newName == resolved.oldName && request.addParameter == nil && !request.removeLastParameter {
-            return blocked("Change the method name, add a parameter, or remove the last parameter.")
-        }
 
         let id = resolved.id
-        guard case .method(let declaringClass, let oldName, let keys) = id else {
-            return blocked("Constructors cannot be changed with this refactoring.")
+        guard let (members, declaringClass, keys) = await familyMembers(of: id, index: index) else {
+            return blocked("Only methods and constructors can be changed with this refactoring.")
         }
-
-        let members = await JavaMethodFamily.members(of: id, index: index)
+        let oldName = resolved.oldName
+        let isConstructor: Bool
+        if case .constructor = id { isConstructor = true } else { isConstructor = false }
+        if isConstructor, request.newName != oldName {
+            return blocked("A constructor keeps the name of its class.")
+        }
         if members.isEmpty {
             return blocked("\(oldName) could not be found in the project index.")
+        }
+        if isConstructor, let stub = await index.classStub(qualifiedName: declaringClass), stub.kind == .recordKind {
+            return blocked("Change the record components to change its constructor.")
         }
 
         var declaringFiles: [URL] = []
@@ -82,51 +118,88 @@ enum JavaChangeSignature {
             }
             declaringFiles.append(file.standardizedFileURL)
         }
-
-        if members.contains(where: { $0.method.modifiers.contains(.varargs) }) {
-            return blocked("Varargs methods are not supported yet.")
-        }
         for member in members {
             if let stub = await index.classStub(qualifiedName: member.declaringClass), stub.kind == .annotationKind {
                 return blocked("Annotation methods are not supported yet.")
             }
         }
 
-        if request.removeLastParameter {
-            let arity = members.map { $0.method.parameters.count }.min() ?? 0
-            if arity == 0 {
-                return blocked("\(oldName) has no parameters to remove.")
+        // Every declaration, in the family's order: the method itself first.
+        var declarations: [Declaration] = []
+        for (member, file) in zip(members, declaringFiles) {
+            guard let text = await readText(of: file, environment: environment),
+                  let declaration = locate(member, in: file, text: text) else {
+                return blocked("The declaration of \(oldName) in \(file.lastPathComponent) could not be read.")
+            }
+            declarations.append(declaration)
+        }
+        let primaryParameters = parameterList(of: declarations[0])
+
+        // The list the method should have afterwards.
+        var newParameters: [JavaSignatureParameter]
+        if let list = request.parameters {
+            newParameters = list
+        } else {
+            newParameters = primaryParameters.enumerated().map {
+                JavaSignatureParameter(oldIndex: $0.offset, type: $0.element.type, name: $0.element.name)
+            }
+            if request.removeLastParameter {
+                if newParameters.isEmpty { return blocked("\(oldName) has no parameters to remove.") }
+                newParameters.removeLast()
+            }
+            if let add = request.addParameter {
+                if let problem = JavaRefactoringText.validateIdentifier(add.name) { return blocked(problem) }
+                if add.type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return blocked("Enter a parameter type.") }
+                if add.defaultValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return blocked("Enter a default value for existing call sites.")
+                }
+                newParameters.append(JavaSignatureParameter(
+                    oldIndex: nil, type: add.type.trimmingCharacters(in: .whitespaces), name: add.name,
+                    callSiteValue: add.defaultValue.trimmingCharacters(in: .whitespaces)
+                ))
             }
         }
-
-        if let add = request.addParameter {
-            if let problem = JavaRefactoringText.validateIdentifier(add.name) { return blocked(problem) }
-            if add.type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return blocked("Enter a parameter type.")
-            }
-            if add.defaultValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return blocked("Enter a default value for existing call sites.")
-            }
+        if let problem = JavaSignatureChange.problem(in: newParameters, oldCount: primaryParameters.count) {
+            return blocked(problem)
+        }
+        let listUnchanged = newParameters.count == primaryParameters.count && newParameters.enumerated().allSatisfy { position, parameter in
+            parameter.oldIndex == position && parameter.name == primaryParameters[position].name
+                && sameType(parameter.type, primaryParameters[position].type)
+        }
+        let rename = request.newName != oldName
+        if listUnchanged && !rename {
+            return blocked("Change the method name or its parameters.")
         }
 
         var plan = WorkspaceEditPlan(title: title)
-        if request.newName != oldName {
+        let newKeys = newParameters.map { parameter -> String in
+            if let old = parameter.oldIndex, old < keys.count, sameType(parameter.type, primaryParameters[old].type) { return keys[old] }
+            return JavaTypeKeys.key(ofTypeText: parameter.type)
+        }
+        if rename || newKeys != keys {
             var conflictClasses = Set<String>()
             for member in members {
-                conflictClasses.formUnion(await JavaMemberLookup.supertypeClosure(of: member.declaringClass, index: index))
-                conflictClasses.insert(member.declaringClass)
+                if isConstructor {
+                    conflictClasses.insert(member.declaringClass)
+                } else {
+                    conflictClasses.formUnion(await JavaMemberLookup.supertypeClosure(of: member.declaringClass, index: index))
+                    conflictClasses.insert(member.declaringClass)
+                }
             }
             for cls in conflictClasses.sorted() {
                 guard let stub = await index.classStub(qualifiedName: cls) else { continue }
-                if stub.methods.contains(where: { !$0.isConstructor && $0.name == request.newName && JavaTypeKeys.keys(of: $0) == keys }) {
-                    plan.warnings.append("\(cls) already declares \(request.newName)(\(keys.joined(separator: ", "))).")
+                if stub.methods.contains(where: {
+                    $0.isConstructor == isConstructor && (isConstructor || $0.name == request.newName)
+                        && JavaTypeKeys.keys(of: $0) == newKeys
+                }) {
+                    plan.warnings.append("\(cls) already declares \(request.newName)(\(newKeys.joined(separator: ", "))).")
                     break
                 }
             }
         }
 
         var targets = [id]
-        for member in members {
+        for member in members where !isConstructor {
             let memberID = JavaSymbolID.method(
                 declaringClass: member.declaringClass, name: oldName, parameterKeys: JavaTypeKeys.keys(of: member.method)
             )
@@ -141,50 +214,179 @@ enum JavaChangeSignature {
         var entries: [WorkspaceEditPlanEntry] = []
         var seen = Set<String>()
         func append(_ entry: WorkspaceEditPlanEntry) {
-            let key = "\(entry.url.path):\(entry.range.start.utf16Offset)"
+            let key = "\(entry.url.path):\(entry.range.start.utf16Offset):\(entry.range.end.utf16Offset)"
             guard seen.insert(key).inserted else { return }
             entries.append(entry)
         }
 
-        let rename = request.newName != oldName
-        let add = request.addParameter
-        let removeLast = request.removeLastParameter
+        // Declarations: one per family member.
+        var stillUsed: [String] = []
+        for declaration in declarations {
+            let own = JavaSyntaxLists.parameters(declaration.list)
+            guard own.count == primaryParameters.count else {
+                plan.warnings.append("\(declaration.url.lastPathComponent): \(oldName) has a different number of parameters, left unchanged.")
+                continue
+            }
+            let layout = JavaListLayout(list: declaration.list, items: own, bytes: declaration.bytes)
+            var pieces: [JavaListLayout.Piece] = []
+            var javadoc: [JavaSignatureJavadoc.Entry] = []
+            for parameter in newParameters {
+                guard let old = parameter.oldIndex else {
+                    pieces.append(.init("\(parameter.type) \(parameter.name)"))
+                    javadoc.append(.init(oldName: nil, newName: parameter.name))
+                    continue
+                }
+                let ownName = nameNode(of: own[old])?.text ?? ""
+                let renamed = ownName == primaryParameters[old].name && parameter.name != ownName
+                let retyped = !sameType(parameter.type, primaryParameters[old].type)
+                let core = renamed || retyped
+                    ? modifiedParameter(
+                        own[old], bytes: declaration.bytes, newName: renamed ? parameter.name : nil,
+                        newType: retyped ? parameter.type : nil
+                    )
+                    : nil
+                pieces.append(layout.piece(old, core: core, bytes: declaration.bytes))
+                javadoc.append(.init(oldName: ownName, newName: renamed ? parameter.name : ownName))
+                if renamed, let nameNode = nameNode(of: own[old]) {
+                    for use in JavaLocalUsages.usages(
+                        ofDeclaration: nameNode.byteRange, file: declaration.url, source: declaration.text, tree: declaration.tree
+                    ) where use.kind != .declaration {
+                        append(entry(
+                            url: declaration.url, byteRange: use.byteRange, oldText: ownName, newText: parameter.name,
+                            source: declaration.text, description: "rename parameter", ambiguous: false, readOnly: false
+                        ))
+                    }
+                }
+            }
+            for (position, parameter) in own.enumerated() where !newParameters.contains(where: { $0.oldIndex == position }) {
+                guard let nameNode = nameNode(of: parameter) else { continue }
+                let uses = JavaLocalUsages.usages(
+                    ofDeclaration: nameNode.byteRange, file: declaration.url, source: declaration.text, tree: declaration.tree
+                ).filter { $0.kind != .declaration }
+                if !uses.isEmpty { stillUsed.append("\(nameNode.text) in \(declaration.url.lastPathComponent)") }
+            }
+            let listText = layout.render(pieces)
+            if listText != declaration.list.text {
+                append(entry(
+                    url: declaration.url, byteRange: declaration.list.byteRange, oldText: declaration.list.text, newText: listText,
+                    source: declaration.text, description: "update declaration", ambiguous: false, readOnly: false
+                ))
+            }
+            if let comment = declaration.node.previousSibling, comment.type == "block_comment", comment.text.hasPrefix("/**"),
+               let rewritten = JavaSignatureJavadoc.rewrite(comment.text, entries: javadoc), rewritten != comment.text {
+                append(entry(
+                    url: declaration.url, byteRange: comment.byteRange, oldText: comment.text, newText: rewritten,
+                    source: declaration.text, description: "update @param tags", ambiguous: false, readOnly: false
+                ))
+            }
+        }
+        if !stillUsed.isEmpty {
+            plan.warnings.append("Removed parameters are still used: \(stillUsed.joined(separator: ", ")).")
+        }
+
+        // Usages: the name, and the arguments of every call.
+        var files: [String: (text: String, bytes: [UInt8], tree: JavaSyntaxTree)] = [:]
+        var skippedCalls = 0
+        var methodReferences = 0
+        let oldArity = primaryParameters.count
+        let oldVarargs = primaryParameters.last?.type.hasSuffix("...") == true
+        /// Rewrites the arguments of one call: `call.list` is its argument list, or nil for an enum constant
+        /// written without parentheses (`insertAt` is where they would go).
+        func rewriteCall(
+            _ call: (list: SyntaxNode?, insertAt: Int?), url: URL,
+            file: (text: String, bytes: [UInt8], tree: JavaSyntaxTree), ambiguous: Bool, readOnly: Bool
+        ) {
+        let arguments = JavaSyntaxLists.arguments(call.list)
+        let matches = oldVarargs ? arguments.count >= oldArity - 1 : arguments.count == oldArity
+        guard matches else {
+            skippedCalls += 1
+            return
+        }
+        let layout = call.list.map { JavaListLayout(list: $0, items: arguments, bytes: file.bytes) }
+        func argument(_ position: Int) -> JavaListLayout.Piece {
+            layout?.piece(position, bytes: file.bytes) ?? .init("")
+        }
+        var pieces: [JavaListLayout.Piece] = []
+        for parameter in newParameters {
+            guard let old = parameter.oldIndex else {
+                let value = parameter.callSiteValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty { pieces.append(.init(value)) }
+                continue
+            }
+            if oldVarargs, old == oldArity - 1 {
+                pieces += arguments.indices.dropFirst(old).map { argument($0) }
+            } else {
+                pieces.append(argument(old))
+            }
+        }
+        if let list = call.list, let layout {
+            let newText = layout.render(pieces)
+            if newText != list.text {
+                append(entry(
+                    url: url, byteRange: list.byteRange, oldText: list.text, newText: newText,
+                    source: file.text, description: "update call site", ambiguous: ambiguous, readOnly: readOnly
+                ))
+            }
+        } else if let insertAt = call.insertAt, oldArity == 0 {
+            let values = pieces.map { String(decoding: $0.bytes, as: UTF8.self) }.joined(separator: ", ")
+            append(entry(
+                url: url, byteRange: insertAt..<insertAt, oldText: "", newText: "(\(values))",
+                source: file.text, description: "update call site", ambiguous: ambiguous, readOnly: readOnly
+            ))
+        }
+        }
 
         for usage in usages {
             let readOnly = isReadOnly(usage.url)
             let ambiguous = usage.confidence == .ambiguous
-            guard let text = await readText(of: usage.url, environment: environment),
-                  let tree = JavaSyntaxParser().parse(text) else { continue }
-            let node = tree.node(atByteOffset: usage.byteRange.lowerBound)
+            let path = usage.url.standardizedFileURL.path
+            if files[path] == nil {
+                guard let text = await readText(of: usage.url, environment: environment),
+                      let tree = JavaSyntaxParser().parse(text) else { continue }
+                files[path] = (text, Array(text.utf8), tree)
+            }
+            guard let file = files[path] else { continue }
+            let node = file.tree.node(atByteOffset: usage.byteRange.lowerBound)
             guard node.byteRange == usage.byteRange else { continue }
 
             if rename {
                 append(entry(
                     url: usage.url, byteRange: usage.byteRange, oldText: oldName, newText: request.newName,
-                    source: text, description: "rename", ambiguous: ambiguous, readOnly: readOnly
+                    source: file.text, description: "rename", ambiguous: ambiguous, readOnly: readOnly
                 ))
             }
-
-            if usage.kind == .declaration, let method = enclosingMethodDeclaration(of: node) {
-                if hasVarargs(method) { continue }
-                if let parameters = method.child(byFieldName: "parameters"),
-                   let newText = rebuildFormalParameters(parameters, add: add.map { ($0.type, $0.name) }, removeLast: removeLast) {
-                    append(entry(
-                        url: usage.url, byteRange: parameters.byteRange, oldText: parameters.text, newText: newText,
-                        source: text, description: "update declaration", ambiguous: false, readOnly: readOnly
-                    ))
-                }
-            } else if usage.kind == .call, let invocation = enclosingMethodInvocation(of: node) {
-                if let arguments = invocation.child(byFieldName: "arguments"),
-                   let newText = rebuildArgumentList(
-                    arguments, addDefault: add?.defaultValue, removeLast: removeLast, oldArity: keys.count
-                   ) {
-                    append(entry(
-                        url: usage.url, byteRange: arguments.byteRange, oldText: arguments.text, newText: newText,
-                        source: text, description: "update call site", ambiguous: ambiguous, readOnly: readOnly
-                    ))
-                }
+            if usage.kind == .declaration { continue }
+            if listUnchanged { continue }
+            if usage.kind == .methodReference {
+                methodReferences += 1
+                continue
             }
+            if let call = callArguments(of: node) {
+                rewriteCall(call, url: usage.url, file: file, ambiguous: ambiguous, readOnly: readOnly)
+            }
+        }
+        // An enum constant is not a usage of its constructor to the search (its name is a field), but it can only be
+        // written in its own enum, so the arguments are found there.
+        if isConstructor, !listUnchanged, let enumNode = enclosingEnumDeclaration(of: declarations[0].node),
+           let body = enumNode.child(byFieldName: "body") {
+            let declaration = declarations[0]
+            let others = body.namedChildren(ofType: "constructor_declaration").filter {
+                $0.startByte != declaration.node.startByte && JavaSyntaxLists.parameterCount(of: $0) == oldArity
+            }
+            for constant in body.namedChildren(ofType: "enum_constant") {
+                guard let name = constant.child(byFieldName: "name") else { continue }
+                let list = constant.child(byFieldName: "arguments")
+                rewriteCall(
+                    (list, list == nil ? name.endByte : nil), url: declaration.url,
+                    file: (declaration.text, declaration.bytes, declaration.tree), ambiguous: !others.isEmpty, readOnly: false
+                )
+            }
+        }
+        if skippedCalls > 0 {
+            plan.warnings.append("\(skippedCalls) call\(skippedCalls == 1 ? "" : "s") could not be matched to the parameters and \(skippedCalls == 1 ? "was" : "were") left unchanged.")
+        }
+        if methodReferences > 0, !listUnchanged {
+            plan.warnings.append("\(methodReferences) method reference\(methodReferences == 1 ? "" : "s") may no longer compile.")
         }
 
         if rename {
@@ -237,15 +439,15 @@ enum JavaChangeSignature {
         guard let id = await JavaSymbolIdentity.symbolID(
             at: caretOffset, in: source, url: url, environment: environment
         ) else { return nil }
-        if case .constructor = id { return nil }
-        guard case .method = id else { return nil }
+        switch id {
+        case .method, .constructor: break
+        default: return nil
+        }
         let name = text(of: tokenRange, in: source)
         guard id.simpleName == name else { return nil }
         if let tree = JavaSyntaxParser().parse(source) {
             let byte = JavaNavigationText.utf8ByteOffset(forUTF16Offset: caretOffset, in: source)
-            let node = tree.node(atByteOffset: byte)
-            if let method = enclosingMethodDeclaration(of: node), hasVarargs(method) { return nil }
-            if isAnnotationElement(node, in: tree) { return nil }
+            if isAnnotationElement(tree.node(atByteOffset: byte), in: tree) { return nil }
         }
         return ResolvedMethod(id: id, oldName: name)
     }
@@ -316,54 +518,139 @@ enum JavaChangeSignature {
         return result
     }
 
-    // MARK: - AST edits
+    // MARK: - Declarations and calls
 
-    private static func enclosingMethodDeclaration(of node: SyntaxNode) -> SyntaxNode? {
-        var current: SyntaxNode? = node
+    /// The method or constructor family `id` denotes, with its declaring class and parameter keys. The method itself
+    /// comes first. A constructor is its own family.
+    private static func familyMembers(
+        of id: JavaSymbolID, index: JavaIndex
+    ) async -> (members: [JavaMethodFamilyMember], declaringClass: String, keys: [String])? {
+        switch id {
+        case .method(let declaringClass, _, let keys):
+            return (await JavaMethodFamily.members(of: id, index: index), declaringClass, keys)
+        case .constructor(let declaringClass, let keys):
+            guard let stub = await index.classStub(qualifiedName: declaringClass),
+                  let constructor = stub.methods.first(where: { $0.isConstructor && JavaTypeKeys.keys(of: $0) == keys }) else {
+                return ([], declaringClass, keys)
+            }
+            return ([JavaMethodFamilyMember(declaringClass: declaringClass, method: constructor, origin: stub.origin)], declaringClass, keys)
+        default:
+            return nil
+        }
+    }
+
+    /// The declaration of `member` in `text`: the method or constructor of that name and arity in the member's class
+    /// (keys decide between overloads; a type variable's key is `Object` in a stub and its own name in source).
+    private static func locate(_ member: JavaMethodFamilyMember, in file: URL, text: String) -> Declaration? {
+        guard let tree = JavaSyntaxParser().parse(text) else { return nil }
+        let className = member.declaringClass.split(separator: ".").last.map(String.init) ?? member.declaringClass
+        let wantedKeys = JavaTypeKeys.keys(of: member.method)
+        var matches: [SyntaxNode] = []
+        var stack = [tree.rootNode]
+        while let node = stack.popLast() {
+            if node.type == "method_declaration" || node.type == "constructor_declaration" {
+                let isConstructor = node.type == "constructor_declaration"
+                if isConstructor == member.method.isConstructor,
+                   node.child(byFieldName: "name")?.text == (isConstructor ? className : member.method.name),
+                   JavaSyntaxLists.parameterCount(of: node) == wantedKeys.count,
+                   enclosingTypeName(of: node) == className {
+                    matches.append(node)
+                }
+            }
+            stack.append(contentsOf: node.children)
+        }
+        let node = matches.first { JavaTypeKeys.keys(of: $0) == wantedKeys } ?? matches.first
+        guard let node, let list = node.child(byFieldName: "parameters") else { return nil }
+        return Declaration(url: file.standardizedFileURL, bytes: Array(text.utf8), tree: tree, node: node, list: list, text: text)
+    }
+
+    private static func enclosingTypeName(of node: SyntaxNode) -> String? {
+        var current = node.parent
         while let next = current {
-            if next.type == "method_declaration" { return next }
+            if ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration"].contains(next.type) {
+                return next.child(byFieldName: "name")?.text
+            }
             current = next.parent
         }
         return nil
     }
 
-    private static func enclosingMethodInvocation(of node: SyntaxNode) -> SyntaxNode? {
-        guard node.parent?.type == "method_invocation",
-              node.parent?.child(byFieldName: "name")?.byteRange == node.byteRange else { return nil }
-        return node.parent
-    }
-
-    private static func hasVarargs(_ method: SyntaxNode) -> Bool {
-        guard let parameters = method.child(byFieldName: "parameters") else { return false }
-        return parameters.namedChildren.contains { $0.type == "spread_parameter" }
-    }
-
-    static func rebuildFormalParameters(
-        _ parameters: SyntaxNode, add: (type: String, name: String)?, removeLast: Bool
-    ) -> String? {
-        let formal = parameters.namedChildren.filter { $0.type == "formal_parameter" || $0.type == "spread_parameter" }
-        if formal.contains(where: { $0.type == "spread_parameter" }) { return nil }
-        var parts = formal.map(\.text)
-        if removeLast { parts = Array(parts.dropLast()) }
-        if let add { parts.append("\(add.type.trimmingCharacters(in: .whitespaces)) \(add.name)") }
-        if parts.isEmpty { return "()" }
-        return "(\(parts.joined(separator: ", ")))"
-    }
-
-    static func rebuildArgumentList(
-        _ arguments: SyntaxNode, addDefault: String?, removeLast: Bool, oldArity: Int
-    ) -> String? {
-        let args = arguments.namedChildren
-        var parts = args.map(\.text)
-        if removeLast {
-            guard !parts.isEmpty else { return nil }
-            parts = Array(parts.dropLast())
+    private static func enclosingEnumDeclaration(of node: SyntaxNode) -> SyntaxNode? {
+        var current = node.parent
+        while let next = current {
+            if next.type == "enum_declaration" { return next }
+            current = next.parent
         }
-        if let addDefault {
-            parts.append(addDefault.trimmingCharacters(in: .whitespaces))
+        return nil
+    }
+
+    private static func parameterList(of declaration: Declaration) -> [(name: String, type: String)] {
+        JavaSyntaxLists.parameters(declaration.list).map { (nameNode(of: $0)?.text ?? "", typeText(of: $0)) }
+    }
+
+    private static func nameNode(of parameter: SyntaxNode) -> SyntaxNode? {
+        parameter.child(byFieldName: "name")
+            ?? parameter.firstNamedChild(ofType: "variable_declarator")?.child(byFieldName: "name")
+    }
+
+    private static func typeNode(of parameter: SyntaxNode) -> SyntaxNode? {
+        parameter.child(byFieldName: "type")
+            ?? parameter.namedChildren.first { !["modifiers", "variable_declarator", "line_comment", "block_comment"].contains($0.type) }
+    }
+
+    /// The type as written, `...` included for a varargs parameter.
+    private static func typeText(of parameter: SyntaxNode) -> String {
+        var text = typeNode(of: parameter)?.text ?? ""
+        if let dimensions = parameter.child(byFieldName: "dimensions") { text += dimensions.text }
+        if parameter.type == "spread_parameter", !text.hasSuffix("...") { text += "..." }
+        return text
+    }
+
+    private static func sameType(_ a: String, _ b: String) -> Bool {
+        func squeezed(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+        return squeezed(a) == squeezed(b)
+    }
+
+    /// `parameter` with its name and/or type replaced, keeping modifiers, annotations and anything else around them.
+    private static func modifiedParameter(
+        _ parameter: SyntaxNode, bytes: [UInt8], newName: String?, newType: String?
+    ) -> [UInt8] {
+        var core = Array(bytes[parameter.byteRange])
+        let base = parameter.startByte
+        var edits: [(range: Range<Int>, text: [UInt8])] = []
+        if let newName, let name = nameNode(of: parameter) {
+            edits.append(((name.startByte - base)..<(name.endByte - base), Array(newName.utf8)))
         }
-        if parts.isEmpty { return "()" }
-        return "(\(parts.joined(separator: ", ")))"
+        if let newType, let type = typeNode(of: parameter), let name = nameNode(of: parameter) {
+            edits.append(((type.startByte - base)..<(name.startByte - base), Array("\(newType.trimmingCharacters(in: .whitespaces)) ".utf8)))
+        }
+        for edit in edits.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
+            core.replaceSubrange(edit.range, with: edit.text)
+        }
+        return core
+    }
+
+    /// The argument list a name at `node` is called with: a method call, `new T(...)`, `this(...)`/`super(...)` or an
+    /// enum constant. `insertAt` is where an enum constant without parentheses would get them.
+    private static func callArguments(of node: SyntaxNode) -> (list: SyntaxNode?, insertAt: Int?)? {
+        guard let parent = node.parent else { return nil }
+        switch parent.type {
+        case "method_invocation":
+            guard parent.child(byFieldName: "name")?.byteRange == node.byteRange else { return nil }
+            return (parent.child(byFieldName: "arguments"), nil)
+        case "explicit_constructor_invocation":
+            return (parent.child(byFieldName: "arguments"), nil)
+        case "enum_constant":
+            guard parent.child(byFieldName: "name")?.byteRange == node.byteRange else { return nil }
+            let list = parent.child(byFieldName: "arguments")
+            return (list, list == nil ? node.endByte : nil)
+        default:
+            var type = node
+            while let up = type.parent, ["generic_type", "scoped_type_identifier", "annotated_type"].contains(up.type) { type = up }
+            guard let creation = type.parent, creation.type == "object_creation_expression",
+                  creation.child(byFieldName: "type")?.byteRange == type.byteRange else { return nil }
+            return (creation.child(byFieldName: "arguments"), nil)
+        }
     }
 
     // MARK: - Helpers

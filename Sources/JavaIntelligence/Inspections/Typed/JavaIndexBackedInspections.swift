@@ -28,7 +28,7 @@ enum JavaDeprecatedConstructorUsageInspection: JavaTypedInspection {
             let named = type.type == "generic_type" ? (type.namedChild(at: 0) ?? type) : type
             guard ["type_identifier", "scoped_type_identifier"].contains(named.type) else { continue }
             let components = named.text.split(separator: ".").map(String.init)
-            let arity = node.child(byFieldName: "arguments")?.namedChildCount ?? 0
+            let arity = JavaSyntaxLists.count(node.child(byFieldName: "arguments"))
             let key = "\(components.joined(separator: "."))/\(arity)"
             let deprecated: Bool
             if let known = verdicts[key] {

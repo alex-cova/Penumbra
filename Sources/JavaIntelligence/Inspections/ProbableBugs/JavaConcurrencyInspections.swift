@@ -31,7 +31,7 @@ enum JavaWaitNotInLoopInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name"), name.text == "wait",
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount <= 2 else { return }
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) <= 2 else { return }
         // `Object.wait` only: a receiver declared as another type has its own `wait`.
         if let object = node.child(byFieldName: "object"), object.type != "this" {
             guard let type = JavaDeclaredTypes.type(of: object), type.name == "Object", !type.isArray else { return }

@@ -32,6 +32,26 @@ final class JavaSymbolIdentityTests: XCTestCase {
         XCTAssertEqual(id, .method(declaringClass: "A", name: "run", parameterKeys: ["int", "Foo"]))
     }
 
+    func testCommentsInTheParameterListDoNotChangeADeclarationsArity() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("A.java", "class A { void run(int a) {} void €run/*m*/(int a /* ms */, int b /* count */) {} }")
+        let id = try await fixture.symbolID()
+        XCTAssertEqual(id, .method(declaringClass: "A", name: "run", parameterKeys: ["int", "int"]))
+    }
+
+    func testCommentsInTheArgumentListDoNotChangeWhichOverloadACallIs() async throws {
+        let fixture = try JavaReferenceFixture()
+        try fixture.add("A.java", """
+        class A {
+            void run(int a) {}
+            void run(int a, int b) {}
+            void go() { €run(1 /* one */, 2 /* two */); }
+        }
+        """)
+        let id = try await fixture.symbolID()
+        XCTAssertEqual(id, .method(declaringClass: "A", name: "run", parameterKeys: ["int", "int"]))
+    }
+
     func testOverloadDeclarationsWithTheSameArityAreTold() async throws {
         let fixture = try JavaReferenceFixture()
         try fixture.add("A.java", "class A { void run(Foo f) {} void €run(Bar b) {} } class Foo {} class Bar {}")

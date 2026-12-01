@@ -880,7 +880,7 @@ final class JavaDataFlowAnalyzer {
             let arguments = node.child(byFieldName: "arguments")
             if target.type == "identifier", let key = key(of: target) {
                 receiver(target, &state)
-                if node.child(byFieldName: "name")?.text == "close", arguments?.namedChildCount == 0,
+                if node.child(byFieldName: "name")?.text == "close", JavaSyntaxLists.count(arguments) == 0,
                    let resource = state.values[key]?.resource, resource == .open || resource == .mixed {
                     state.values[key]?.resource = .closed
                 }

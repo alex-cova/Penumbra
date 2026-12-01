@@ -30,7 +30,7 @@ enum JavaNotifyInsteadOfNotifyAllInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name"), name.text == "notify",
-              node.child(byFieldName: "arguments")?.namedChildCount == 0 else { return }
+              JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0 else { return }
         if let object = node.child(byFieldName: "object"), !["this", "identifier", "field_access"].contains(object.type) { return }
         report(JavaInspectionSupport.inspection(rule, message: "'notify()' wakes only one waiter; consider 'notifyAll()'", node: name))
     }
@@ -45,7 +45,7 @@ enum JavaUnsafeThreadMethodInspection: JavaNodeInspection {
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name"), unsafe.contains(name.text),
               let object = node.child(byFieldName: "object"), let arguments = node.child(byFieldName: "arguments"),
-              arguments.namedChildCount <= (name.text == "stop" ? 1 : 0) else { return }
+              JavaSyntaxLists.count(arguments) <= (name.text == "stop" ? 1 : 0) else { return }
         let isThread: Bool
         switch object.type {
         case "identifier", "field_access":
@@ -88,7 +88,7 @@ enum JavaCloneWithoutSuperCallInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name"), name.text == "clone",
-              node.child(byFieldName: "parameters")?.namedChildCount == 0,
+              JavaSyntaxLists.count(node.child(byFieldName: "parameters")) == 0,
               let body = node.child(byFieldName: "body"), !node.hasModifier("static"), !node.hasModifier("final") else { return }
         // A final class has no subclass whose clone() could come back as the wrong type.
         var owner = node.parent
@@ -113,7 +113,7 @@ enum JavaEqualsWithoutTypeCheckInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name"), name.text == "equals",
-              let parameters = node.child(byFieldName: "parameters"), parameters.namedChildCount == 1,
+              let parameters = node.child(byFieldName: "parameters"), JavaSyntaxLists.count(parameters) == 1,
               let parameter = parameters.namedChild(at: 0), parameter.child(byFieldName: "type")?.text == "Object",
               let argument = parameter.child(byFieldName: "name")?.text,
               let body = node.child(byFieldName: "body") else { return }
@@ -147,7 +147,7 @@ enum JavaToStringReturnsNullInspection: JavaNodeInspection {
             if scope.type == "lambda_expression" || scope.type == "class_body" { return }
             if scope.type == "method_declaration" {
                 guard scope.child(byFieldName: "name")?.text == "toString",
-                      scope.child(byFieldName: "parameters")?.namedChildCount == 0 else { return }
+                      JavaSyntaxLists.count(scope.child(byFieldName: "parameters")) == 0 else { return }
                 report(JavaInspectionSupport.inspection(rule, message: "'toString()' returns null", node: node))
                 return
             }

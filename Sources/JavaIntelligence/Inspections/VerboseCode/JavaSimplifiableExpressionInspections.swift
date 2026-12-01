@@ -129,8 +129,8 @@ enum JavaReplacementHasNoEffectInspection: JavaNodeInspection {
     private static func analyze(_ node: SyntaxNode) -> SyntaxNode? {
         guard let name = node.child(byFieldName: "name")?.text, ["replace", "replaceAll", "replaceFirst"].contains(name),
               let receiver = node.child(byFieldName: "object"), JavaDeclaredTypes.type(of: receiver) == .string,
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 2,
-              let target = arguments.namedChild(at: 0), let replacement = arguments.namedChild(at: 1) else { return nil }
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 2,
+              let target = JavaSyntaxLists.item(arguments, at: 0), let replacement = JavaSyntaxLists.item(arguments, at: 1) else { return nil }
         guard let targetText = literalBody(target), targetText == literalBody(replacement) else { return nil }
         if name != "replace", targetText.contains(where: { regexSpecials.contains($0) }) { return nil }
         // An empty target "matches" between every character, so the result is not the receiver.
@@ -224,10 +224,10 @@ enum JavaRedundantFileCreationInspection: JavaNodeInspection {
     /// The inner `new File(path)` and its path argument.
     private static func redundantFile(in node: SyntaxNode) -> (file: SyntaxNode, path: SyntaxNode)? {
         guard let type = node.child(byFieldName: "type"), acceptsPath.contains(JavaDeclaredTypes.simpleName(of: type)),
-              let arguments = node.child(byFieldName: "arguments"), let first = arguments.namedChild(at: 0),
+              let arguments = node.child(byFieldName: "arguments"), let first = JavaSyntaxLists.item(arguments, at: 0),
               first.type == "object_creation_expression", let fileType = first.child(byFieldName: "type"),
               JavaDeclaredTypes.simpleName(of: fileType) == "File", first.namedChildren(ofType: "class_body").isEmpty,
-              let fileArguments = first.child(byFieldName: "arguments"), fileArguments.namedChildCount == 1,
+              let fileArguments = first.child(byFieldName: "arguments"), JavaSyntaxLists.count(fileArguments) == 1,
               let path = fileArguments.namedChild(at: 0), JavaDeclaredTypes.type(of: path) == .string else { return nil }
         return (first, path)
     }

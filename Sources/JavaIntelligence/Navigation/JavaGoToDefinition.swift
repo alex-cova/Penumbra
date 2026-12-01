@@ -298,7 +298,7 @@ struct JavaNavigationSession {
     /// empty `targets` means "unknown" rather than "no such method".
     func methodCallResolution(_ invocation: SyntaxNode) async -> (targets: [MethodTarget], receiverKnown: Bool) {
         guard let nameNode = invocation.child(byFieldName: "name") else { return ([], true) }
-        let argumentCount = invocation.child(byFieldName: "arguments")?.namedChildCount ?? 0
+        let argumentCount = JavaSyntaxLists.argumentCount(of: invocation)
         guard let receiver = await receiverInfo(of: invocation, nameNode: nameNode) else {
             let imported = await staticImportMethods(named: nameNode.text)
             return (choose(primary: [], secondary: imported, argumentCount: argumentCount), false)

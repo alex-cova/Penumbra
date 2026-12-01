@@ -16,7 +16,7 @@ enum JavaAccessStaticViaInstanceInspection: JavaTypedInspection {
                   let nameNode = node.child(byFieldName: "name"),
                   let declared = JavaDeclaredTypes.type(of: object), !declared.isArray, !declared.isPrimitiveNumber,
                   !["boolean", "char", "void"].contains(declared.name) else { continue }
-            let arity = node.child(byFieldName: "arguments")?.namedChildCount ?? 0
+            let arity = JavaSyntaxLists.count(node.child(byFieldName: "arguments"))
             let key = "\(declared.name).\(nameNode.text)/\(arity)"
             let isStatic: Bool
             if let known = verdicts[key] {
@@ -77,7 +77,7 @@ enum JavaRedundantArrayCreationInspection: JavaTypedInspection {
         guard !elements.isEmpty else { return nil }
         // `new Object[]{ arr }` passes `arr`'s elements once unwrapped, not `arr`.
         if elements.count == 1, elements[0].unparenthesized.type == "null_literal" { return nil }
-        return (last, elements, JavaDeclaredTypes.simpleName(of: type), arguments.namedChildCount)
+        return (last, elements, JavaDeclaredTypes.simpleName(of: type), JavaSyntaxLists.count(arguments))
     }
 
     static func check(nodes: [SyntaxNode], context: JavaInspectionContext, report: (JavaInspection) -> Void) async {

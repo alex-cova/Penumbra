@@ -11,7 +11,7 @@ enum JavaSizeComparisonWithZeroInspection: JavaTypedInspection {
     private static func analyze(_ node: SyntaxNode) -> (call: SyntaxNode, empty: Bool)? {
         guard let op = node.operatorText, let left = node.child(byFieldName: "left"), let right = node.child(byFieldName: "right"),
               left.type == "method_invocation", let name = left.child(byFieldName: "name")?.text, name == "size" || name == "length",
-              left.child(byFieldName: "arguments")?.namedChildCount == 0, left.child(byFieldName: "object") != nil,
+              JavaSyntaxLists.count(left.child(byFieldName: "arguments")) == 0, left.child(byFieldName: "object") != nil,
               right.type == "decimal_integer_literal", let value = Int(right.text), value == 0 || value == 1 else { return nil }
         switch (op, value) {
         case ("==", 0), ("<=", 0), ("<", 1): return (left, true)
@@ -90,7 +90,7 @@ enum JavaDeprecatedApiInspection: JavaTypedInspection {
     static func check(nodes: [SyntaxNode], context: JavaInspectionContext, report: (JavaInspection) -> Void) async {
         var verdicts: [String: Bool] = [:]
         for node in nodes {
-            let arity = node.child(byFieldName: "arguments")?.namedChildCount ?? 0
+            let arity = JavaSyntaxLists.count(node.child(byFieldName: "arguments"))
             guard let key = key(for: node, arity: arity), let nameNode = node.child(byFieldName: "name") else { continue }
             let deprecated: Bool
             if let known = verdicts[key] {
@@ -154,8 +154,8 @@ enum JavaDeprecatedBoxedConstructorInspection: JavaNodeInspection {
     private static func wrapper(of node: SyntaxNode) -> (name: String, argument: SyntaxNode)? {
         guard let type = node.child(byFieldName: "type"), node.namedChildren(ofType: "class_body").isEmpty else { return nil }
         let name = JavaDeclaredTypes.simpleName(of: type)
-        guard wrappers.contains(name), let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 1,
-              let argument = arguments.namedChild(at: 0) else { return nil }
+        guard wrappers.contains(name), let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 1,
+              let argument = JavaSyntaxLists.item(arguments, at: 0) else { return nil }
         return (name, argument)
     }
 
@@ -184,8 +184,8 @@ enum JavaEqualsEmptyStringInspection: JavaNodeInspection {
     private static func receiver(of node: SyntaxNode) -> SyntaxNode? {
         guard node.child(byFieldName: "name")?.text == "equals", let object = node.child(byFieldName: "object"),
               JavaDeclaredTypes.type(of: object) == .string, object.type != "string_literal",
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 1,
-              let argument = arguments.namedChild(at: 0), argument.type == "string_literal", argument.text == "\"\"" else { return nil }
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 1,
+              let argument = JavaSyntaxLists.item(arguments, at: 0), argument.type == "string_literal", argument.text == "\"\"" else { return nil }
         return object
     }
 

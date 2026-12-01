@@ -73,7 +73,7 @@ enum JavaForCanBeForeachInspection: JavaNodeInspection {
             collection = object
             isArray = true
         case "method_invocation":
-            guard bound.child(byFieldName: "name")?.text == "size", bound.child(byFieldName: "arguments")?.namedChildCount == 0,
+            guard bound.child(byFieldName: "name")?.text == "size", JavaSyntaxLists.count(bound.child(byFieldName: "arguments")) == 0,
                   let object = bound.child(byFieldName: "object"), object.type == "identifier" else { return nil }
             collection = object
             isArray = false
@@ -181,7 +181,7 @@ enum JavaForCanBeForeachInspection: JavaNodeInspection {
         initializer: SyntaxNode, table: JavaFileSymbolTable
     ) -> Conversion? {
         guard value.type == "method_invocation", value.child(byFieldName: "name")?.text == "iterator",
-              value.child(byFieldName: "arguments")?.namedChildCount == 0, let source = value.child(byFieldName: "object"),
+              JavaSyntaxLists.count(value.child(byFieldName: "arguments")) == 0, let source = value.child(byFieldName: "object"),
               condition.type == "method_invocation", condition.child(byFieldName: "name")?.text == "hasNext",
               condition.child(byFieldName: "object")?.text == variable.text,
               body.type == "block", let first = body.namedChildren.first(where: { !commentTypes.contains($0.type) }),
@@ -255,7 +255,7 @@ enum JavaTryFinallyCanBeTryWithResourcesInspection: JavaNodeInspection {
         func isClose(_ node: SyntaxNode) -> Bool {
             guard node.type == "expression_statement", let call = node.namedChild(at: 0), call.type == "method_invocation" else { return false }
             return call.child(byFieldName: "name")?.text == "close" && call.child(byFieldName: "object")?.text == name
-                && call.child(byFieldName: "arguments")?.namedChildCount == 0
+                && JavaSyntaxLists.count(call.child(byFieldName: "arguments")) == 0
         }
         if isClose(statement) { return true }
         guard statement.type == "if_statement", statement.child(byFieldName: "alternative") == nil,

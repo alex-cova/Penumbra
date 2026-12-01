@@ -137,7 +137,7 @@ enum JavaReferenceClassifier {
     private static func keywordReference(_ token: SyntaxNode) -> JavaReference {
         let isSuper = token.type == "super"
         if let parent = token.parent, parent.type == "explicit_constructor_invocation" {
-            let count = parent.child(byFieldName: "arguments")?.namedChildCount ?? 0
+            let count = JavaSyntaxLists.argumentCount(of: parent)
             return .explicitConstructor(isSuper: isSuper, argumentCount: count)
         }
         return isSuper ? .keywordSuper : .keywordThis
@@ -200,7 +200,7 @@ enum JavaReferenceClassifier {
                 if let arguments = node.child(byFieldName: "arguments"), token.startByte >= arguments.startByte {
                     return nil
                 }
-                return node.child(byFieldName: "arguments")?.namedChildCount ?? 0
+                return JavaSyntaxLists.argumentCount(of: node)
             }
             current = node.parent
         }

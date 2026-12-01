@@ -197,6 +197,19 @@ enum JavaTypeKeys {
         }
     }
 
+    /// The key of a type written in source (`java.util.List<String>[]`, `String...`).
+    static func key(ofTypeText written: String) -> String {
+        var text = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        var suffix = ""
+        if text.hasSuffix("...") {
+            text = String(text.dropLast(3))
+            suffix = "[]"
+        }
+        let dimensions = text.components(separatedBy: "[]").count - 1
+        suffix += String(repeating: "[]", count: dimensions)
+        return simpleTypeKey(from: text.replacingOccurrences(of: "[]", with: "")) + suffix
+    }
+
     private static func simpleTypeKey(from text: String) -> String {
         var depth = 0
         var plain = ""
@@ -210,5 +223,43 @@ enum JavaTypeKeys {
 
     private static func simple(_ dotted: String) -> String {
         String(dotted.split(separator: ".").last ?? Substring(dotted))
+    }
+}
+
+/// Parameter and argument lists without the comments tree-sitter keeps among their named children
+/// (`stage(String item /* why */)` has two named children but one parameter).
+enum JavaSyntaxLists {
+    private static func isComment(_ node: SyntaxNode) -> Bool {
+        node.type == "line_comment" || node.type == "block_comment"
+    }
+
+    /// The `formal_parameter` and `spread_parameter` nodes of a `formal_parameters` node, in order.
+    static func parameters(_ list: SyntaxNode?) -> [SyntaxNode] {
+        (list?.namedChildren ?? []).filter { $0.type == "formal_parameter" || $0.type == "spread_parameter" }
+    }
+
+    /// The argument expressions of an `argument_list` node, in order.
+    static func arguments(_ list: SyntaxNode?) -> [SyntaxNode] {
+        (list?.namedChildren ?? []).filter { !isComment($0) }
+    }
+
+    /// How many named children `list` has, comments not counted. For a parameter or argument list of any kind
+    /// (a lambda's `inferred_parameters` included); nil counts as empty.
+    static func count(_ list: SyntaxNode?) -> Int {
+        (list?.namedChildren ?? []).filter { !isComment($0) }.count
+    }
+
+    /// The `index`-th named child of `list`, comments not counted.
+    static func item(_ list: SyntaxNode, at index: Int) -> SyntaxNode? {
+        let items = list.namedChildren.filter { !isComment($0) }
+        return items.indices.contains(index) ? items[index] : nil
+    }
+
+    static func parameterCount(of declaration: SyntaxNode) -> Int {
+        parameters(declaration.child(byFieldName: "parameters")).count
+    }
+
+    static func argumentCount(of call: SyntaxNode) -> Int {
+        arguments(call.child(byFieldName: "arguments")).count
     }
 }

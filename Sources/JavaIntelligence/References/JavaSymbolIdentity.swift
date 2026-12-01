@@ -220,7 +220,7 @@ extension JavaNavigationSession {
     /// declaration's position among its same-named siblings (stubs keep source order).
     private func declaredStub(for declaration: SyntaxNode, in stub: JavaClassStub, name: String) -> JavaMethodStub? {
         let isConstructor = declaration.type == "constructor_declaration"
-        let arity = declaration.child(byFieldName: "parameters")?.namedChildCount ?? 0
+        let arity = JavaSyntaxLists.parameterCount(of: declaration)
         let siblings = (declaration.parent?.namedChildren ?? []).filter {
             $0.type == declaration.type && $0.child(byFieldName: "name")?.text == name
         }
@@ -328,7 +328,7 @@ extension JavaNavigationSession {
         if let owner = await stub(named: qualifiedName) {
             declared = await JavaMemberLookup.resolvingParameters(of: declared, declaredOn: owner, index: index)
         }
-        let count = arguments?.namedChildCount ?? 0
+        let count = JavaSyntaxLists.arguments(arguments).count
         let targets = choose(
             primary: declared.map { MethodTarget(declaringClass: qualifiedName, method: $0) }, secondary: [], argumentCount: count
         )

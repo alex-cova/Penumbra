@@ -62,7 +62,7 @@ enum JavaUnnecessaryToStringInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_invocation"]
 
     private static func receiver(of node: SyntaxNode) -> SyntaxNode? {
-        guard node.child(byFieldName: "name")?.text == "toString", node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard node.child(byFieldName: "name")?.text == "toString", JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let object = node.child(byFieldName: "object"), object.type != "super",
               let parent = node.parent, parent.type == "binary_expression", parent.operatorText == "+",
               let left = parent.child(byFieldName: "left"), let right = parent.child(byFieldName: "right") else { return nil }

@@ -13,7 +13,7 @@ private func lambdaParameterNames(_ lambda: SyntaxNode) -> [String]? {
         return parameters.namedChildren.filter { $0.type == "identifier" }.map(\.text)
     case "formal_parameters":
         let formals = parameters.namedChildren.filter { $0.type == "formal_parameter" }
-        guard formals.count == parameters.namedChildCount else { return nil }
+        guard formals.count == JavaSyntaxLists.count(parameters) else { return nil }
         return formals.compactMap { $0.child(byFieldName: "name")?.text }
     default:
         return nil
@@ -150,8 +150,8 @@ enum JavaLiteralEqualsReversedInspection: JavaNodeInspection {
     private static func parts(of node: SyntaxNode) -> (object: SyntaxNode, literal: SyntaxNode, method: String)? {
         guard let name = node.child(byFieldName: "name"), methods.contains(name.text),
               let object = node.child(byFieldName: "object"), ["identifier", "field_access"].contains(object.type),
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 1,
-              let literal = arguments.namedChild(at: 0), literal.type == "string_literal", literal.text != "\"\"",
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 1,
+              let literal = JavaSyntaxLists.item(arguments, at: 0), literal.type == "string_literal", literal.text != "\"\"",
               let type = JavaDeclaredTypes.type(of: object), type == .string else { return nil }
         return (object, literal, name.text)
     }
@@ -235,7 +235,7 @@ enum JavaUnnecessarySuperCallInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard node.children.contains(where: { $0.type == "super" }), node.child(byFieldName: "object") == nil,
-              node.child(byFieldName: "arguments")?.namedChildCount == 0,
+              JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let body = node.parent, body.type == "constructor_body", body.namedChildren.first?.byteRange == node.byteRange
         else { return }
         report(JavaInspectionSupport.inspection(rule, message: "Unnecessary call to 'super()'", node: node, fixTitle: "Remove 'super()'"))
@@ -318,7 +318,7 @@ enum JavaStringLengthZeroCheckInspection: JavaNodeInspection {
             }
         }
         guard call.type == "method_invocation", literal.type == "decimal_integer_literal",
-              call.child(byFieldName: "name")?.text == "length", call.child(byFieldName: "arguments")?.namedChildCount == 0,
+              call.child(byFieldName: "name")?.text == "length", JavaSyntaxLists.count(call.child(byFieldName: "arguments")) == 0,
               let receiver = call.child(byFieldName: "object"), ["identifier", "field_access"].contains(receiver.type),
               let type = JavaDeclaredTypes.type(of: receiver), type == .string, let number = Int(literal.text) else { return nil }
         switch (op, number) {

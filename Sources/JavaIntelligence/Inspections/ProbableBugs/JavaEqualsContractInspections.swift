@@ -24,7 +24,7 @@ enum JavaTypeMembers {
     }
 
     static func isHashCode(_ method: SyntaxNode) -> Bool {
-        name(of: method) == "hashCode" && method.child(byFieldName: "parameters")?.namedChildCount == 0
+        name(of: method) == "hashCode" && JavaSyntaxLists.count(method.child(byFieldName: "parameters")) == 0
     }
 }
 

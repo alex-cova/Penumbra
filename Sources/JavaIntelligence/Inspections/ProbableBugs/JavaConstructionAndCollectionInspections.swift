@@ -67,9 +67,10 @@ enum JavaOverridableMethodInConstructorInspection: JavaNodeInspection {
             stack.append(contentsOf: current.namedChildren.reversed())
             guard current.type == "method_invocation", let name = current.child(byFieldName: "name"),
                   current.child(byFieldName: "object").map({ $0.type == "this" }) ?? true,
-                  let arity = current.child(byFieldName: "arguments")?.namedChildCount else { continue }
+                  let argumentList = current.child(byFieldName: "arguments") else { continue }
+            let arity = JavaSyntaxLists.count(argumentList)
             let candidates = methods.filter {
-                $0.child(byFieldName: "name")?.text == name.text && $0.child(byFieldName: "parameters")?.namedChildCount == arity
+                $0.child(byFieldName: "name")?.text == name.text && JavaSyntaxLists.count($0.child(byFieldName: "parameters")) == arity
                     && $0.child(byFieldName: "parameters")?.namedChildren(ofType: "spread_parameter").isEmpty == true
             }
             guard !candidates.isEmpty, candidates.allSatisfy(isOverridable) else { continue }
@@ -111,7 +112,7 @@ enum JavaSortedCollectionNonComparableInspection: JavaNodeInspection {
     }
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard node.namedChildren(ofType: "class_body").isEmpty, node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard node.namedChildren(ofType: "class_body").isEmpty, JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let created = node.child(byFieldName: "type") else { return }
         let collection = JavaDeclaredTypes.simpleName(of: created)
         guard sorted.contains(collection), let element = elementType(of: node, created: created),
@@ -135,7 +136,7 @@ enum JavaSuspiciousToArrayInspection: JavaNodeInspection {
         guard node.child(byFieldName: "name")?.text == "toArray", let object = node.child(byFieldName: "object"),
               let receiver = JavaDeclaredTypes.type(of: object), !receiver.isArray, collections.contains(receiver.name),
               let arguments = node.child(byFieldName: "arguments") else { return }
-        if arguments.namedChildCount == 0 {
+        if JavaSyntaxLists.count(arguments) == 0 {
             // `(String[]) list.toArray()` fails: the array is an `Object[]`.
             guard let cast = node.parent, cast.type == "cast_expression", cast.child(byFieldName: "value")?.byteRange == node.byteRange,
                   let type = cast.child(byFieldName: "type"), type.type == "array_type", type.text.replacingOccurrences(of: " ", with: "") != "Object[]",
@@ -145,7 +146,7 @@ enum JavaSuspiciousToArrayInspection: JavaNodeInspection {
             report(JavaInspectionSupport.inspection(rule, message: "'toArray()' returns an 'Object[]'; the cast to '\(type.text)' always fails, pass an array to 'toArray(T[])'", node: node))
             return
         }
-        guard arguments.namedChildCount == 1, let array = arguments.namedChild(at: 0), array.type == "array_creation_expression",
+        guard JavaSyntaxLists.count(arguments) == 1, let array = JavaSyntaxLists.item(arguments, at: 0), array.type == "array_creation_expression",
               let elementNode = array.child(byFieldName: "type"), object.type == "identifier",
               let declared = JavaDeclaredTypeArguments.arguments(ofVariable: object.text, at: object)?.first else { return }
         let target = JavaDeclaredTypes.simpleName(of: elementNode)

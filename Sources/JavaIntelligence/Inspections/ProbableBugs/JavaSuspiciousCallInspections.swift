@@ -9,7 +9,7 @@ enum JavaMathRandomCastInspection: JavaNodeInspection {
         guard node.child(byFieldName: "type")?.text == "int", let value = node.child(byFieldName: "value"),
               value.type == "method_invocation", value.child(byFieldName: "name")?.text == "random",
               let object = value.child(byFieldName: "object"), object.text == "Math" || object.text == "java.lang.Math",
-              value.child(byFieldName: "arguments")?.namedChildCount == 0 else { return }
+              JavaSyntaxLists.count(value.child(byFieldName: "arguments")) == 0 else { return }
         report(JavaInspectionSupport.inspection(rule, message: "'Math.random()' cast to 'int' is always 0", node: node))
     }
 }
@@ -77,8 +77,8 @@ enum JavaStringBuilderCharArgumentInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let type = node.child(byFieldName: "type"), ["StringBuilder", "StringBuffer"].contains(JavaDeclaredTypes.simpleName(of: type)),
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 1,
-              let argument = arguments.namedChild(at: 0), JavaDeclaredTypes.type(of: argument)?.name == "char",
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 1,
+              let argument = JavaSyntaxLists.item(arguments, at: 0), JavaDeclaredTypes.type(of: argument)?.name == "char",
               JavaDeclaredTypes.type(of: argument)?.isArray == false else { return }
         let literal = argument.type == "character_literal"
         report(JavaInspectionSupport.inspection(
@@ -105,7 +105,7 @@ enum JavaArrayObjectMethodInspection: JavaNodeInspection {
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name")?.text, let arity = arities[name],
               let object = node.child(byFieldName: "object"), JavaDeclaredTypes.type(of: object)?.isArray == true,
-              node.child(byFieldName: "arguments")?.namedChildCount == arity else { return }
+              JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == arity else { return }
         report(JavaInspectionSupport.inspection(
             rule, message: "'\(name)()' called on an array does not look at its elements", node: node, fixTitle: "Replace with 'Arrays.\(name)()'"
         ))

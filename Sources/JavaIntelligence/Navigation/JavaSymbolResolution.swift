@@ -155,7 +155,7 @@ extension JavaNavigationSession {
             return [.type(stub)]
         case "method_declaration", "constructor_declaration":
             guard declaration.child(byFieldName: "name")?.byteRange == leaf.byteRange else { return [] }
-            let arity = declaration.child(byFieldName: "parameters")?.namedChildCount ?? 0
+            let arity = JavaSyntaxLists.parameterCount(of: declaration)
             let isConstructor = declaration.type == "constructor_declaration"
             return stub.methods
                 .filter { $0.isConstructor == isConstructor && $0.parameters.count == arity && (isConstructor || $0.name == leaf.text) }

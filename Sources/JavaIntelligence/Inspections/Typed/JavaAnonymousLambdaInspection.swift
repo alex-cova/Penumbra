@@ -19,7 +19,7 @@ enum JavaAnonymousCanBeLambdaInspection: JavaTypedInspection {
 
     /// The anonymous class's only method, when the class is nothing but that method.
     private static func shape(of node: SyntaxNode) -> Shape? {
-        guard node.child(byFieldName: "object") == nil, node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard node.child(byFieldName: "object") == nil, JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let type = node.child(byFieldName: "type"), let classBody = node.firstNamedChild(ofType: "class_body") else { return nil }
         let members = classBody.namedChildren.filter { !JavaClassShape.comments.contains($0.type) }
         guard members.count == 1, let method = members.first, method.type == "method_declaration",

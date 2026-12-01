@@ -23,7 +23,7 @@ enum JavaOptionalGetWithoutCheckInspection: JavaNodeInspection {
     private static let guards: Set<String> = ["isPresent", "isEmpty", "ifPresent", "ifPresentOrElse"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard node.child(byFieldName: "name")?.text == "get", node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard node.child(byFieldName: "name")?.text == "get", JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let object = node.child(byFieldName: "object"), object.type == "identifier",
               let type = JavaDeclaredTypes.variableType(named: object.text, at: object), type.name == "Optional", !type.isArray
         else { return }
@@ -130,7 +130,7 @@ enum JavaThreadRunCallInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_invocation"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard let name = node.child(byFieldName: "name"), name.text == "run", node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard let name = node.child(byFieldName: "name"), name.text == "run", JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let object = node.child(byFieldName: "object") else { return }
         let isThread: Bool
         switch object.type {
@@ -219,7 +219,7 @@ enum JavaBigDecimalEqualsInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_invocation"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard let name = node.child(byFieldName: "name"), name.text == "equals", node.child(byFieldName: "arguments")?.namedChildCount == 1,
+        guard let name = node.child(byFieldName: "name"), name.text == "equals", JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 1,
               let object = node.child(byFieldName: "object"), ["identifier", "field_access"].contains(object.type),
               let type = JavaDeclaredTypes.type(of: object), type.name == "BigDecimal", !type.isArray else { return }
         report(JavaInspectionSupport.inspection(

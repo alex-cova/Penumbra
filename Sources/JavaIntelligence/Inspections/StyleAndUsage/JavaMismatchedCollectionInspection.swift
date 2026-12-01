@@ -61,7 +61,7 @@ enum JavaMismatchedCollectionQueryUpdateInspection: JavaNodeInspection {
         let hasUpdate = uses.contains(.update)
         let isBuilder = builderTypes.contains(typeName)
         let noun = isBuilder ? "StringBuilder" : "collection"
-        if hasQuery, !hasUpdate, value.child(byFieldName: "arguments")?.namedChildCount == 0 {
+        if hasQuery, !hasUpdate, JavaSyntaxLists.count(value.child(byFieldName: "arguments")) == 0 {
             report(JavaInspectionSupport.inspection(rule, message: "Contents of \(noun) '\(name.text)' are queried, but never updated", node: name))
         } else if hasUpdate, !hasQuery {
             report(JavaInspectionSupport.inspection(rule, message: "Contents of \(noun) '\(name.text)' are updated, but never queried", node: name))

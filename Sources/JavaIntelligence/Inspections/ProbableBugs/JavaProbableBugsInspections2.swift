@@ -9,8 +9,8 @@ enum JavaRoundingOfIntegersInspection: JavaNodeInspection {
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name")?.text, rounding.contains(name),
               let object = node.child(byFieldName: "object"), object.text == "Math" || object.text == "java.lang.Math",
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 1,
-              let argument = arguments.namedChild(at: 0)?.unparenthesized else { return }
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 1,
+              let argument = JavaSyntaxLists.item(arguments, at: 0)?.unparenthesized else { return }
         if let type = JavaDeclaredTypes.type(of: argument), type.isIntegral {
             report(JavaInspectionSupport.inspection(rule, message: "'Math.\(name)()' of an integer does nothing", node: node))
         } else if JavaIntegerDivision.isIntegerDivision(argument) {
@@ -129,8 +129,8 @@ enum JavaCollectionAddedToItselfInspection: JavaNodeInspection {
         guard let name = node.child(byFieldName: "name")?.text, name == "add" || name == "addAll",
               let object = node.child(byFieldName: "object"), JavaSelfComparison.isSimpleReference(object),
               let type = JavaDeclaredTypes.type(of: object), !type.isArray, collections.contains(type.name),
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 1,
-              arguments.namedChild(at: 0)?.text == object.text else { return }
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 1,
+              JavaSyntaxLists.item(arguments, at: 0)?.text == object.text else { return }
         report(JavaInspectionSupport.inspection(rule, message: "'\(object.text)' is added to itself", node: node))
     }
 }
@@ -182,8 +182,8 @@ enum JavaOverwrittenElementInspection: JavaNodeInspection {
         }
         if expression.type == "method_invocation", expression.child(byFieldName: "name")?.text == "put",
            let object = expression.child(byFieldName: "object"), JavaSelfComparison.isSimpleReference(object),
-           let arguments = expression.child(byFieldName: "arguments"), arguments.namedChildCount == 2,
-           let key = arguments.namedChild(at: 0), isStable(key), let value = arguments.namedChild(at: 1) {
+           let arguments = expression.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 2,
+           let key = JavaSyntaxLists.item(arguments, at: 0), isStable(key), let value = JavaSyntaxLists.item(arguments, at: 1) {
             return ("\(object.text).put(\(key.text))", value)
         }
         return nil
@@ -224,7 +224,7 @@ enum JavaInfiniteRecursionInspection: JavaNodeInspection {
         guard let name = JavaTypeMembers.name(of: node), let body = node.child(byFieldName: "body"),
               let parameterList = node.child(byFieldName: "parameters") else { return }
         let parameters = parameterList.namedChildren.compactMap { $0.child(byFieldName: "name")?.text }
-        guard parameters.count == parameterList.namedChildCount,
+        guard parameters.count == JavaSyntaxLists.count(parameterList),
               body.namedChildren.allSatisfy({ simpleStatements.contains($0.type) }) else { return }
         for statement in body.namedChildren {
             let call: SyntaxNode?

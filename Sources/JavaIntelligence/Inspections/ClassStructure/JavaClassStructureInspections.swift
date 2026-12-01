@@ -186,7 +186,7 @@ enum JavaCloneWithoutCloneableInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_declaration"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard let name = node.child(byFieldName: "name"), name.text == "clone", node.child(byFieldName: "parameters")?.namedChildCount == 0,
+        guard let name = node.child(byFieldName: "name"), name.text == "clone", JavaSyntaxLists.count(node.child(byFieldName: "parameters")) == 0,
               let owner = node.parent?.parent, owner.type == "class_declaration",
               // A superclass may already be `Cloneable`.
               owner.child(byFieldName: "superclass") == nil, !JavaNameShape.modifierWords(of: owner).contains("abstract"),

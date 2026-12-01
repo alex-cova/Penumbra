@@ -120,7 +120,7 @@ enum JavaWaitNotifyOutsideSynchronizedInspection: JavaNodeInspection {
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
         guard let name = node.child(byFieldName: "name")?.text, ["wait", "notify", "notifyAll"].contains(name),
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount <= (name == "wait" ? 2 : 0) else { return }
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) <= (name == "wait" ? 2 : 0) else { return }
         let object = node.child(byFieldName: "object")
         let lockText: String
         if let object {

@@ -27,7 +27,7 @@ enum JavaUnusedPrivateMemberInspection: JavaNodeInspection {
             }
         case "constructor_declaration":
             guard let name = node.child(byFieldName: "name"), let owner = node.parent?.parent, owner.type == "class_declaration",
-                  let parameters = node.child(byFieldName: "parameters"), parameters.namedChildCount > 0 else { return }
+                  let parameters = node.child(byFieldName: "parameters"), JavaSyntaxLists.count(parameters) > 0 else { return }
             if !isConstructorUsed(of: name.text, in: context.tree) { flag(name, kind: "constructor", report: report) }
         default:
             guard let name = node.child(byFieldName: "name"), !serializationHooks.contains(name.text) else { return }

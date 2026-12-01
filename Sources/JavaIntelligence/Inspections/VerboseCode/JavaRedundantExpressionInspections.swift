@@ -58,15 +58,15 @@ enum JavaRedundantStringOperationInspection: JavaNodeInspection {
         if node.type == "object_creation_expression" {
             guard node.namedChildren(ofType: "class_body").isEmpty, node.child(byFieldName: "object") == nil,
                   node.child(byFieldName: "type")?.text == "String", let arguments = node.child(byFieldName: "arguments"),
-                  arguments.namedChildCount == 1, let argument = arguments.namedChild(at: 0),
+                  JavaSyntaxLists.count(arguments) == 1, let argument = JavaSyntaxLists.item(arguments, at: 0),
                   argument.type == "string_literal" || JavaDeclaredTypes.type(of: argument) == .string else { return nil }
             return (argument, "new String(String)")
         }
         guard let name = node.child(byFieldName: "name")?.text, let object = node.child(byFieldName: "object"),
               object.type == "string_literal" || JavaDeclaredTypes.type(of: object) == .string,
               let arguments = node.child(byFieldName: "arguments") else { return nil }
-        if name == "toString", arguments.namedChildCount == 0 { return (object, "toString()") }
-        if name == "substring", arguments.namedChildCount == 1, arguments.namedChild(at: 0)?.text == "0" { return (object, "substring(0)") }
+        if name == "toString", JavaSyntaxLists.count(arguments) == 0 { return (object, "toString()") }
+        if name == "substring", JavaSyntaxLists.count(arguments) == 1, JavaSyntaxLists.item(arguments, at: 0)?.text == "0" { return (object, "substring(0)") }
         return nil
     }
 

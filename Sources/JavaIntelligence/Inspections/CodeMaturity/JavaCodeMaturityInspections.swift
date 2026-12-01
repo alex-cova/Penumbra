@@ -6,7 +6,7 @@ enum JavaPrintStackTraceInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_invocation"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard let name = node.child(byFieldName: "name")?.text, node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard let name = node.child(byFieldName: "name")?.text, JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let object = node.child(byFieldName: "object") else { return }
         if name == "printStackTrace", object.type == "identifier" || object.type == "field_access" {
             report(JavaInspectionSupport.inspection(rule, message: "Call to 'printStackTrace()'; log the exception instead", node: node))
@@ -32,7 +32,7 @@ enum JavaSystemGcInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_invocation"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard node.child(byFieldName: "name")?.text == "gc", node.child(byFieldName: "arguments")?.namedChildCount == 0,
+        guard node.child(byFieldName: "name")?.text == "gc", JavaSyntaxLists.count(node.child(byFieldName: "arguments")) == 0,
               let object = node.child(byFieldName: "object") else { return }
         let isSystem = object.text == "System"
         let isRuntime = object.type == "method_invocation" && object.text.replacingOccurrences(of: " ", with: "").hasSuffix("Runtime.getRuntime()")
@@ -61,7 +61,7 @@ enum JavaFinalizeDeclaredInspection: JavaNodeInspection {
     static let nodeTypes: Set<String> = ["method_declaration"]
 
     static func check(node: SyntaxNode, context: JavaInspectionContext, report: (JavaInspection) -> Void) {
-        guard node.child(byFieldName: "name")?.text == "finalize", node.child(byFieldName: "parameters")?.namedChildCount == 0,
+        guard node.child(byFieldName: "name")?.text == "finalize", JavaSyntaxLists.count(node.child(byFieldName: "parameters")) == 0,
               let name = node.child(byFieldName: "name") else { return }
         report(JavaInspectionSupport.inspection(rule, message: "'finalize()' is deprecated for removal; use try-with-resources or a Cleaner", node: name))
     }

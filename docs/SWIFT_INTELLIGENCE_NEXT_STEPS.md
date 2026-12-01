@@ -85,7 +85,7 @@ Problem Counts in Java Editors) is Java-only. Show it for Swift files from the S
 ## Part A: Refactorings
 
 **A1. Full change signature.**
-The existing editor flow sends a descriptor's `parameterKeys` to the Java form (`Editor/IDEChangeSignaturePrompt.swift`,
+The existing editor flow sends a descriptor's `parameterKeys` to the Java form (`Editor/IDEJavaSignaturePrompt.swift`,
 wired in `IDEWorkspace.swift` at `onRequestRefactoringParameters`). Add a Swift form,
 `Editor/IDESwiftSignaturePrompt.swift`: a list of parameters (label, name, type, default, call-site value for a new
 one; reorder, remove). The descriptor uses `parameterKeys == ["parameters"]` with a JSON-encoded list; the host

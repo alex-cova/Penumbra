@@ -330,7 +330,7 @@ extension JavaNavigationSession {
             let declared = currentClasses.first(where: { $0.qualifiedName == owner })
             let indexed = await index.classStub(qualifiedName: owner)
             guard let stub = declared ?? indexed else { return [] }
-            let arity = declaration.child(byFieldName: "parameters")?.namedChildCount ?? 0
+            let arity = JavaSyntaxLists.parameterCount(of: declaration)
             return stub.methods
                 .filter { $0.name == leaf.text && !$0.isConstructor && $0.parameters.count == arity }
                 .map { .method(MethodTarget(declaringClass: owner, method: $0)) }

@@ -41,8 +41,8 @@ enum JavaSelfComparisonInspection: JavaNodeInspection {
         }
         guard let name = node.child(byFieldName: "name")?.text, selfComparingMethods.contains(name),
               let object = node.child(byFieldName: "object"), JavaSelfComparison.isSimpleReference(object),
-              let arguments = node.child(byFieldName: "arguments"), arguments.namedChildCount == 1,
-              let argument = arguments.namedChild(at: 0), argument.text == object.text else { return }
+              let arguments = node.child(byFieldName: "arguments"), JavaSyntaxLists.count(arguments) == 1,
+              let argument = JavaSyntaxLists.item(arguments, at: 0), argument.text == object.text else { return }
         report(JavaInspectionSupport.inspection(rule, message: "'\(object.text)' is compared to itself by '\(name)()'", node: node))
     }
 }

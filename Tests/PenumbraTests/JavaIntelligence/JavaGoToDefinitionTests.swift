@@ -34,6 +34,23 @@ final class JavaGoToDefinitionTests: XCTestCase {
         XCTAssertEqual(location.url?.lastPathComponent, "Outer.java")
     }
 
+    func testCommentsInTheArgumentListDoNotChangeWhichOverloadIsChosen() async throws {
+        let source = """
+        class T {
+            void run(int a) {}
+            void run(int a, int b) {}
+            void m() { run(1 /* one */, 2 /* two */); }
+        }
+        """
+        let file = try await write("T.java", source)
+        let result = try await navigate(
+            source.replacingOccurrences(of: "{ run(1", with: "{ €run(1"), indexing: [file], url: file.url
+        )
+        let location = try single(result)
+        XCTAssertEqual(selected(location, in: file.source), "run")
+        XCTAssertEqual(location.range.start.line, 2, "the two-parameter overload, not the one-parameter one")
+    }
+
     func testNavigatesToMethodOnALocalWhoseTypeIsAnotherFile() async throws {
         let bar = try await write("Bar.java", """
         class Bar {
