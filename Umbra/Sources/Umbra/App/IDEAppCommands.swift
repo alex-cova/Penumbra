@@ -254,6 +254,8 @@ private struct IDEFindCommands: View {
             .menuShortcut(.findInFiles, in: preset)
         Button("Replace in Files…", systemImage: "arrow.left.arrow.right.square", action: { workspace?.showReplaceInFiles() })
             .menuShortcut(.replaceInFiles, in: preset)
+        Button("Search Structurally…", systemImage: "curlybraces.square", action: { workspace?.showStructuralSearch() })
+        Button("Replace Structurally…", systemImage: "arrow.left.arrow.right.square", action: { workspace?.showStructuralSearch(replace: true) })
         Divider()
         Button("Copy Path/Reference…", systemImage: "doc.on.doc", action: { workspace?.showCopyPathReferenceForActiveEditor() })
             .menuShortcut(.copyPathReference, in: preset)

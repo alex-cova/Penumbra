@@ -643,6 +643,8 @@ public final class IDEWorkspace {
     @ObservationIgnored private var lastAutoRevealedDocumentID: UUID?
     /// The Find and Replace in Files drawer (query, scope, hits); the search itself is in `IDEWorkspace+FindInFiles.swift`.
     let findInFiles = IDEFindInFilesModel()
+    /// The Search Structurally dialog (pattern, constraints, scope); the search itself is in `IDEWorkspace+StructuralSearch.swift`.
+    let structuralSearch = IDEStructuralSearchModel()
     /// The bottom panel: visibility, size, selected tab and the shell tabs (`IDEBottomPanelModel`). The
     /// properties below read through to it, so views and the session code keep their names.
     let bottomPanel = IDEBottomPanelModel()
@@ -5352,6 +5354,10 @@ public final class IDEWorkspace {
                           action: { [weak self] in self?.toggleAIInspector(tab: .browser) }),
             EditorCommand(id: "app.aiBrowserSelect", title: "AI Mode: Select an Element in the Browser", group: "View",
                           action: { [weak self] in self?.startAIBrowserSelecting() }),
+            EditorCommand(id: "structural.search", title: "Search Structurally…", group: "Find",
+                          action: { [weak self] in self?.showStructuralSearch() }),
+            EditorCommand(id: "structural.replace", title: "Replace Structurally…", group: "Find",
+                          action: { [weak self] in self?.showStructuralSearch(replace: true) }),
             EditorCommand(id: "history.show", title: "Show Local History", group: "Local History",
                           action: { [weak self] in self?.showLocalHistory() }),
             EditorCommand(id: "history.recent", title: "Recent Changes", group: "Local History",

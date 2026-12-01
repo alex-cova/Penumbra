@@ -338,6 +338,14 @@ public struct IDERootView: View {
                 .environment(workspace)
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }
+        .sheet(isPresented: Binding(
+            get: { workspace.structuralSearch.isPresented },
+            set: { if !$0 { workspace.dismissStructuralSearch() } }
+        )) {
+            IDEStructuralSearchSheet()
+                .environment(workspace)
+                .preferredColorScheme(IDEAppearance.preferredColorScheme)
+        }
         .sheet(item: Binding(
             get: { workspace.workspaceEditPreview },
             set: { if $0 == nil { workspace.dismissWorkspaceEditPreview() } }
