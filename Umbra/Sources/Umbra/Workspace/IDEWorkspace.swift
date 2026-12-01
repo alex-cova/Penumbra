@@ -1097,7 +1097,8 @@ public final class IDEWorkspace {
         _ = IDEAppState.shared
         // Launch (or Dock reopen after closing the last window) restores every stored window: this
         // one takes the first and queues a window for each of the others. A window opened for one of
-        // those takes its stored session; one opened next to another window starts empty.
+        // those takes its stored session; one opened next to another window starts empty, and so
+        // does the first window when a folder or file was dropped on a closed app's Dock icon.
         let registry = IDEWindowRegistry.shared
         configureRecoveryJournal()
         if Self.isSessionPersistenceEnabled, let session = registry.takeRestoreSession() {

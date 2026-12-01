@@ -52,6 +52,31 @@ final class IDERestoreWindowsTests: XCTestCase {
         XCTAssertNil(registry.takeRestoreSession())
     }
 
+    /// A file dropped on the Dock icon of a closed app arrives before any window exists and is
+    /// held in `pendingOpens`: the first window must not restore the last project for it.
+    func testAFileOpenedBeforeTheFirstWindowStopsItRestoring() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("IDERestoreWindowsTests-\(UUID().uuidString).txt")
+        try "hello\n".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        registry.open(urls: [file])
+
+        XCTAssertFalse(registry.shouldRestoreLastWindow)
+    }
+
+    /// Same for a folder: it alone becomes the first window's project.
+    func testAFolderOpenedBeforeTheFirstWindowStopsItRestoring() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("IDERestoreWindowsTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        registry.open(urls: [folder])
+
+        XCTAssertFalse(registry.shouldRestoreLastWindow)
+    }
+
     func testARestoreJobIsNotTakenByAFolderOrFileRequest() {
         registry.setOpenWindowAction { [self] in opened += 1 }
         registry.queueRestoredWindows([session(7)])

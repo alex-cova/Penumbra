@@ -19,7 +19,9 @@ final class IDEWindowRegistry {
     private var entries: [WeakWorkspace] = []
     private var hasHandledLaunchArguments = false
     /// Set once the first window has registered. Before that (cold launch) an open waits for the
-    /// restored window instead of asking for a new one, which would also stop it restoring.
+    /// first window instead of asking for a new one; that window starts empty (see
+    /// `shouldRestoreLastWindow`), so a file dropped on the Dock icon of a closed app opens on
+    /// its own and does not bring back the project that was open at the last quit.
     private var hasHadWindow = false
 
     private struct PendingOpen {
@@ -171,7 +173,10 @@ final class IDEWindowRegistry {
     var shouldRestoreLastWindow: Bool {
         IDESessionWindowPolicy.shouldRestoreLastWindow(
             openWindowCount: workspaces.count,
-            pendingNewWindowJobs: newWindowJobs.filter { !$0.urls.isEmpty }.count
+            // Held external opens count too: on a cold launch they arrive before any window, so
+            // they sit in `pendingOpens`, never in `newWindowJobs`. Missing this brought the last
+            // project back and opened the dropped file inside it.
+            pendingOpenRequests: newWindowJobs.filter { !$0.urls.isEmpty }.count + pendingOpens.count
         )
     }
 
@@ -297,6 +302,7 @@ final class IDEWindowRegistry {
         openWindowAction = nil
         pendingRestoredSessions = []
         newWindowJobs = []
+        pendingOpens = []
     }
 
     /// Called by `IDEWindowReopenBridge` once SwiftUI's `openWindow` is available.
