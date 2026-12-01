@@ -136,16 +136,24 @@ fi
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 if [[ -n "$SIGN_IDENTITY" ]]; then
   echo "==> Signing with identity: $SIGN_IDENTITY"
-  # Inside out: nested frameworks, XPC services and resource bundles, then the helper, then the
-  # app. `--deep` resigns children with the parent's signature and drops their entitlements.
+  # Inside out: loose Mach-O files (Sparkle's `Versions/B/Autoupdate` ships ad-hoc signed and is not
+  # a bundle, so the bundle pass below never reaches it), then nested frameworks, XPC services and
+  # resource bundles, then the helper, then the app. `--deep` resigns children with the parent's
+  # signature and drops their entitlements.
   while IFS= read -r -d '' item; do
-    codesign --force --options runtime --sign "$SIGN_IDENTITY" "$item"
+    if file -b "$item" | grep -q 'Mach-O'; then
+      codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$item"
+    fi
+  done < <(find "$APP_DIR/Contents/Frameworks" "$APP_DIR/Contents/Resources" -type f -perm +111 -print0)
+  while IFS= read -r -d '' item; do
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$item"
   done < <(find "$APP_DIR/Contents" -depth \( -name '*.framework' -o -name '*.xpc' -o -name '*.app' -o -name '*.bundle' -o -name '*.dylib' \) -print0)
-  codesign --force --options runtime --sign "$SIGN_IDENTITY" "$APP_DIR/Contents/MacOS/$HELPER_NAME"
-  codesign --force --options runtime \
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_DIR/Contents/MacOS/$HELPER_NAME"
+  codesign --force --options runtime --timestamp \
     --entitlements "$ENTITLEMENTS" \
     --sign "$SIGN_IDENTITY" \
     "$APP_DIR"
+  codesign --verify --deep --strict --verbose=2 "$APP_DIR"
 else
   echo "==> Skipping codesign (set CODESIGN_IDENTITY to sign)"
 fi
@@ -164,11 +172,18 @@ echo "==> Created $ZIP_PATH"
 
 if [[ -n "${APPLE_ID:-}" && -n "${APPLE_NOTARIZATION_PASSWORD:-}" && -n "${APPLE_TEAM_ID:-}" && -n "$SIGN_IDENTITY" ]]; then
   echo "==> Submitting for notarization…"
-  xcrun notarytool submit "$ZIP_PATH" \
-    --apple-id "$APPLE_ID" \
-    --password "$APPLE_NOTARIZATION_PASSWORD" \
-    --team-id "$APPLE_TEAM_ID" \
-    --wait
+  NOTARY_AUTH=(--apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID")
+  NOTARY_OUT="$(xcrun notarytool submit "$ZIP_PATH" "${NOTARY_AUTH[@]}" --wait 2>&1 | tee /dev/stderr)"
+  SUBMISSION_ID="$(awk '/^  id: /{print $2; exit}' <<<"$NOTARY_OUT")"
+  # `notarytool --wait` exits 0 on an Invalid submission; stapling would then fail with an unrelated
+  # "Record not found". Print Apple's log, which names each rejected file, and stop here.
+  if ! grep -q '^  status: Accepted' <<<"$NOTARY_OUT"; then
+    echo "error: notarization was not accepted" >&2
+    if [[ -n "$SUBMISSION_ID" ]]; then
+      xcrun notarytool log "$SUBMISSION_ID" "${NOTARY_AUTH[@]}" >&2 || true
+    fi
+    exit 1
+  fi
   echo "==> Stapling ticket…"
   xcrun stapler staple "$APP_DIR"
   rm -f "$ZIP_PATH"
