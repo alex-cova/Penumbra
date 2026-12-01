@@ -1440,14 +1440,28 @@ public final class IDEPreferences {
         IDEUIFonts.setCurrentFontSize(uiFontSize)
         IDEAppearance.applyUIColorScheme(uiColorScheme)
         applyTheme()
-        NotificationCenter.default.addObserver(
+        // NSWorkspace posts this on its own notification center, not `NotificationCenter.default`.
+        NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
-            object: NSWorkspace.shared,
+            object: nil,
             queue: .main
         ) { _ in
             Task { @MainActor in
-                IDEPreferences.shared.applyTheme()
+                IDEPreferences.shared.accessibilityDisplayOptionsDidChange()
             }
+        }
+    }
+
+    /// Times the theme was rebuilt because Increase Contrast (or another display option) changed.
+    @ObservationIgnored private(set) var accessibilityRethemeCount = 0
+
+    /// Increase Contrast was turned on or off: the theme picks up the higher-contrast palette
+    /// (`IDEEditorTheme.rebuild`) and every open editor is repainted with it.
+    func accessibilityDisplayOptionsDidChange() {
+        accessibilityRethemeCount += 1
+        applyTheme()
+        for workspace in IDEWindowRegistry.shared.workspaces {
+            workspace.applyPreferencesToOwnHosts()
         }
     }
 

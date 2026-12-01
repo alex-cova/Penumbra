@@ -193,7 +193,7 @@ final class TextEditHelper {
     ) -> TextEditResult {
         let oldLineCount = lineManager.lineCount
         stringView.replaceText(in: range, with: newString)
-        lineManager.rebuild()
+        lineManager.rebuild(afterReplacing: range, with: nsNewString)
         let lineChangeSet = LineChangeSet()
         lineChangeSet.markStructureRebuilt(fromLineCount: oldLineCount, toLineCount: lineManager.lineCount)
         let startLinePosition = lineManager.linePosition(at: range.location) ?? LinePosition(row: 0, column: 0)

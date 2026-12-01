@@ -906,27 +906,55 @@ extension TextInputView {
         }
         let point = convert(sender.draggingLocation, from: nil)
         guard let index = characterIndex(at: point) else { return false }
-        let inserted = text as NSString
         if (sender.draggingSource as AnyObject?) === self, let range = dragSourceRange {
             dragSourceRange = nil
-            if index >= range.location && index <= range.upperBound {
-                return true
-            }
-            if index > range.upperBound {
-                replaceText(in: range, with: "")
-                let destination = index - range.length
-                replaceText(in: NSRange(location: destination, length: 0), with: text)
-                selection = NSRange(location: destination, length: inserted.length)
-            } else {
-                replaceText(in: NSRange(location: index, length: 0), with: text)
-                let shifted = NSRange(location: range.location + inserted.length, length: range.length)
-                replaceText(in: shifted, with: "")
-                selection = NSRange(location: index, length: inserted.length)
-            }
+            return moveDraggedText(from: range, to: index)
+        }
+        return insertDroppedText(text, at: index)
+    }
+
+    /// Moves the text at `range` to `index` (an offset in the text before the move) as one undo
+    /// step. The host may refuse either half through `shouldChangeText`, and then nothing moves.
+    @discardableResult
+    func moveDraggedText(from range: NSRange, to index: Int) -> Bool {
+        if index >= range.location && index <= range.upperBound {
             return true
         }
-        replaceText(in: NSRange(location: index, length: 0), with: text)
-        selection = NSRange(location: index, length: inserted.length)
+        guard let text = stringView.substring(in: range) else { return false }
+        let length = (text as NSString).length
+        guard shouldChangeText(in: range, replacementText: ""),
+              shouldChangeText(in: NSRange(location: index, length: 0), replacementText: text) else {
+            return false
+        }
+        let originalSelections = multiSelectionController.selections
+        timedUndoManager.beginIsolatedUndoGrouping()
+        let destination: Int
+        if index > range.upperBound {
+            replaceText(in: range, with: "", selectedRangesAfterUndo: originalSelections)
+            destination = index - range.length
+            replaceText(in: NSRange(location: destination, length: 0), with: text, selectedRangesAfterUndo: originalSelections)
+        } else {
+            replaceText(in: NSRange(location: index, length: 0), with: text, selectedRangesAfterUndo: originalSelections)
+            replaceText(in: NSRange(location: range.location + length, length: range.length), with: "",
+                        selectedRangesAfterUndo: originalSelections)
+            destination = index
+        }
+        timedUndoManager.endUndoGrouping()
+        selection = NSRange(location: destination, length: length)
+        return true
+    }
+
+    /// Inserts text dropped from elsewhere at `index` as its own undo step, with the editor's line
+    /// endings, unless the host refuses it.
+    @discardableResult
+    func insertDroppedText(_ text: String, at index: Int) -> Bool {
+        let prepared = prepareTextForInsertion(text)
+        let target = NSRange(location: index, length: 0)
+        guard shouldChangeText(in: target, replacementText: prepared) else { return false }
+        timedUndoManager.beginIsolatedUndoGrouping()
+        replaceText(in: target, with: prepared)
+        timedUndoManager.endUndoGrouping()
+        selection = NSRange(location: index, length: (prepared as NSString).length)
         return true
     }
 }

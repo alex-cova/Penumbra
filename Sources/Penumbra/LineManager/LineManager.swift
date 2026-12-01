@@ -222,13 +222,28 @@ final class LineManager {
         guard breaksBefore > 0 else {
             return position
         }
-        var row = position.row
-        var lineStart = location - position.column
-        while row > 0, Self.contains(lineStart - 1, in: breaks) {
-            row -= 1
-            lineStart = packed.location(ofRow: row)
-        }
-        return LinePosition(row: position.row - breaksBefore, column: location - lineStart)
+        // The LSP line starts at the first editor row that has the same LSP line number: a binary
+        // search, so a run of rows ended by U+2028 costs O(log n) instead of one step per row.
+        let lspLine = position.row - breaksBefore
+        let startRow = firstRow(withLSPLineAtLeast: lspLine, breaks: breaks)
+        return LinePosition(row: lspLine, column: location - packed.location(ofRow: startRow))
+    }
+
+    /// True once the Unicode line-break offsets have been read (tests).
+    var areUnicodeLineBreaksPrepared: Bool { unicodeLineBreaks != nil }
+
+    /// Moves the Unicode line-break offsets over a replacement of `range` with `string` that the
+    /// string view has already applied: breaks inside `range` go, later ones shift, and the
+    /// inserted text's own breaks are added. Reads only `string`, never the document.
+    private func adjustUnicodeLineBreaks(replacing range: NSRange, with string: NSString) {
+        guard let breaks = unicodeLineBreaks else { return }
+        let inserted = StringView.unicodeLineBreakOffsets(in: string)
+        let delta = string.length - range.length
+        let before = Self.countOfOffsets(below: range.location, in: breaks)
+        let after = Self.countOfOffsets(below: range.upperBound, in: breaks)
+        unicodeLineBreaks = Array(breaks[..<before])
+            + inserted.map { $0 + range.location }
+            + breaks[after...].map { $0 + delta }
     }
 
     /// The offset of `column` on the zero-based Language Server Protocol `line`, the inverse of
@@ -264,7 +279,29 @@ final class LineManager {
         }
     }
 
+    /// Rebuilds the line index from the whole document after a bulk replacement of `range` with
+    /// `string`, keeping the Unicode line-break offsets by moving them over the edit instead of
+    /// scanning the document again.
+    func rebuild(afterReplacing range: NSRange, with string: NSString) {
+        adjustUnicodeLineBreaks(replacing: range, with: string)
+        let kept = unicodeLineBreaks
+        rebuildLineIndex()
+        if let kept {
+            unicodeLineBreaks = kept
+        } else {
+            prepareUnicodeLineBreaks()
+        }
+    }
+
+    /// Rebuilds the line index from the whole document. The Unicode line-break offsets are read in
+    /// the same pass: this already walks every line, and leaving them for later put a full
+    /// document scan on the next keystroke (``lspLinePosition(at:)`` runs on every edit).
     func rebuild() {
+        rebuildLineIndex()
+        prepareUnicodeLineBreaks()
+    }
+
+    private func rebuildLineIndex() {
         PenumbraSignposts.interval("LineManager.rebuild") {
             // Piece-tree storage can report line metrics straight from its UTF-8 bytes. The
             // `rangeOfNextNewLine` walk below reads one UTF-16 unit at a time, which on a piece
@@ -663,11 +700,6 @@ private extension LineManager {
             if offsets[mid] < location { low = mid + 1 } else { high = mid }
         }
         return low
-    }
-
-    private static func contains(_ offset: Int, in offsets: [Int]) -> Bool {
-        let index = countOfOffsets(below: offset, in: offsets)
-        return index < offsets.count && offsets[index] == offset
     }
 
     private func getCharacter(at location: Int) -> Character? {
