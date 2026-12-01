@@ -60,6 +60,9 @@ public struct LanguageEnvironment: Sendable {
     /// One level of indentation (`"    "` or `"\t"`), asked for each time code is generated or
     /// formatted so a change to the editor's tab settings applies to the next one.
     public var indentUnit: @Sendable () async -> String
+    /// How code of one file is laid out when it is formatted: its indentation (EditorConfig first, then the
+    /// editor's settings) and whether long lines are wrapped. Asked for each time a file is formatted.
+    public var formattingStyle: @Sendable (URL?) async -> FormattingStyle
     /// Whether the user has already agreed to `topic`. Never prompts.
     public var hasConsent: @Sendable (ConsentTopic) async -> Bool
     /// Asks the user to agree to `topic` (showing whatever UI the host has), remembers a yes, and
@@ -72,14 +75,41 @@ public struct LanguageEnvironment: Sendable {
     public init(
         openBufferText: @escaping @Sendable (URL) async -> String? = { _ in nil },
         indentUnit: @escaping @Sendable () async -> String = { "    " },
+        formattingStyle: (@Sendable (URL?) async -> FormattingStyle)? = nil,
         hasConsent: @escaping @Sendable (ConsentTopic) async -> Bool = { _ in false },
         requestConsent: @escaping @Sendable (ConsentTopic) async -> Bool = { _ in false },
         publishDiagnostics: @escaping @Sendable (DiagnosticPublication) -> Void = { _ in }
     ) {
         self.openBufferText = openBufferText
         self.indentUnit = indentUnit
+        self.formattingStyle = formattingStyle ?? { _ in FormattingStyle(indentUnit: await indentUnit()) }
         self.hasConsent = hasConsent
         self.requestConsent = requestConsent
         self.publishDiagnostics = publishDiagnostics
+    }
+}
+
+/// How a file is laid out when it is formatted. The host reads it from EditorConfig and its own settings.
+public struct FormattingStyle: Sendable, Equatable {
+    /// One level of indentation: `"    "`, `"  "`, `"\t"`.
+    public var indentUnit: String
+    /// How wide a tab counts when the width of a line is measured.
+    public var tabWidth: Int
+    /// The column past which a formatter may wrap a line. `nil` leaves every line break as written.
+    public var wrapColumn: Int?
+    /// Wrap a call's arguments or a method's parameters one per line when they do not fit, rather than filling
+    /// each line.
+    public var chopsDownLists: Bool
+    /// Formatting also sorts and prunes the imports.
+    public var optimizesImports: Bool
+
+    public init(
+        indentUnit: String = "    ", tabWidth: Int = 4, wrapColumn: Int? = nil, chopsDownLists: Bool = false, optimizesImports: Bool = false
+    ) {
+        self.indentUnit = indentUnit
+        self.tabWidth = tabWidth
+        self.wrapColumn = wrapColumn
+        self.chopsDownLists = chopsDownLists
+        self.optimizesImports = optimizesImports
     }
 }

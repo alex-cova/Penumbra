@@ -9,17 +9,23 @@ public struct JavaFormattingOptions: Sendable, Equatable {
     /// The most blank lines kept in a row; longer runs are cut to this. `nil` keeps every line
     /// break as written, which range formatting needs so line numbers stay put.
     public var maxBlankLines: Int?
+    /// Break lines that run past a right margin. `nil` (the default) never changes a line break.
+    public var wrapping: JavaWrapOptions?
 
-    public init(indentUnit: String = "    ", continuationLevels: Int = 2, maxBlankLines: Int? = 2) {
+    public init(
+        indentUnit: String = "    ", continuationLevels: Int = 2, maxBlankLines: Int? = 2, wrapping: JavaWrapOptions? = nil
+    ) {
         self.indentUnit = indentUnit
         self.continuationLevels = continuationLevels
         self.maxBlankLines = maxBlankLines
+        self.wrapping = wrapping
     }
 }
 
 /// A built-in Java formatter that only ever changes whitespace: indentation, the spaces between
-/// tokens, trailing spaces, and runs of blank lines. It never joins or splits lines, moves a
-/// brace, or reorders anything, so the author's line breaks survive.
+/// tokens, trailing spaces, and runs of blank lines. It never joins lines, moves a brace, or
+/// reorders anything, so the author's line breaks survive. With ``JavaFormattingOptions/wrapping``
+/// set it also breaks the lines that run past the right margin (``JavaLineWrapper``), and nothing else.
 ///
 /// The layout is the usual Java one (four-space blocks, `case` labels indented in a `switch`,
 /// continuation lines indented two levels, `K&R`-neutral braces, spaces around binary operators
@@ -31,9 +37,41 @@ public struct JavaFormattingOptions: Sendable, Equatable {
 public enum JavaFormatter {
     public static func format(_ source: String, options: JavaFormattingOptions = JavaFormattingOptions()) -> String? {
         guard let tree = JavaSyntaxParser().parse(source), !tree.rootNode.hasError else { return nil }
-        guard let formatted = Layout(source: source, tree: tree, options: options)?.run() else { return nil }
+        guard var formatted = Layout(source: source, tree: tree, options: options)?.run() else { return nil }
+        if let wrapping = options.wrapping {
+            // Break the long lines, then lay the result out again: a line that moved takes the code nested under it
+            // (a lambda's body, an anonymous class) with it, and that code may now be long enough to break. Repeat
+            // until nothing changes, so formatting the result again finds nothing to do.
+            var layoutOptions = options
+            layoutOptions.wrapping = nil
+            for _ in 0..<4 {
+                guard let wrapped = JavaLineWrapper.wrap(formatted, options: options, wrapping: wrapping), wrapped.text != formatted,
+                      let wrappedTree = JavaSyntaxParser().parse(wrapped.text), !wrappedTree.rootNode.hasError,
+                      let relaid = Layout(source: wrapped.text, tree: wrappedTree, options: layoutOptions)?.run() else { break }
+                formatted = relaid
+            }
+        }
         guard formatted.filter({ !$0.isWhitespace }) == source.filter({ !$0.isWhitespace }) else { return nil }
         return formatted
+    }
+
+    /// The lines `lines` of `source` formatted, each wrapped if it is too long. The layout keeps every line break (so
+    /// `lines` means the same lines before and after it), then only the selected lines are wrapped; the result says
+    /// where they ended up. `nil` when the file does not parse.
+    static func formatLines(
+        _ source: String, lines: ClosedRange<Int>, options: JavaFormattingOptions
+    ) -> (text: String, outputLines: Range<Int>)? {
+        var layoutOptions = options
+        layoutOptions.maxBlankLines = nil
+        layoutOptions.wrapping = nil
+        guard let formatted = format(source, options: layoutOptions) else { return nil }
+        guard let wrapping = options.wrapping else { return (formatted, lines.lowerBound..<(lines.upperBound + 1)) }
+        guard let wrapped = JavaLineWrapper.wrap(formatted, options: options, wrapping: wrapping, lines: lines),
+              let range = wrapped.outputLines,
+              wrapped.text.filter({ !$0.isWhitespace }) == source.filter({ !$0.isWhitespace }) else {
+            return (formatted, lines.lowerBound..<(lines.upperBound + 1))
+        }
+        return (wrapped.text, range)
     }
 }
 

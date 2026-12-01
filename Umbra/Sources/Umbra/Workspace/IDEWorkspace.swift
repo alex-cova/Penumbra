@@ -6709,6 +6709,7 @@ public final class IDEWorkspace {
                 await MainActor.run { navigationBuffers.workspace?.openBufferText(for: url) }
             },
             indentUnit: { await IDEPreferences.currentIndentUnit() },
+            formattingStyle: { url in await IDEPreferences.currentFormattingStyle(for: url) },
             hasConsent: { [navigationBuffers] topic in
                 await MainActor.run { navigationBuffers.workspace?.hasConsent(to: topic) ?? false }
             },

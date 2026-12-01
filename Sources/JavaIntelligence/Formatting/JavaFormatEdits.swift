@@ -3,6 +3,49 @@ import Foundation
 
 /// Turns a formatted copy of a text into the smallest edits that produce it.
 enum JavaFormatEdits {
+    /// The edits that make lines `lines` (0-based, inclusive) of `old` read as `newLines`, leaving every other line as
+    /// it is. As many lines as before are edited one by one, trimmed to what differs; a different number (a long line
+    /// was wrapped) is one edit over the whole range.
+    static func edits(replacingLines lines: ClosedRange<Int>, of old: String, with newLines: [String]) -> [TextEdit] {
+        let oldLines = old.components(separatedBy: "\n")
+        guard lines.lowerBound >= 0, lines.upperBound < oldLines.count else { return [] }
+        var starts: [Int] = []
+        var offset = 0
+        for line in oldLines {
+            starts.append(offset)
+            offset += line.utf16.count + 1
+        }
+        if newLines.count == lines.count {
+            var edits: [TextEdit] = []
+            for (position, index) in lines.enumerated() where oldLines[index] != newLines[position] {
+                let a = Array(oldLines[index].utf16), b = Array(newLines[position].utf16)
+                var prefix = 0
+                while prefix < a.count, prefix < b.count, a[prefix] == b[prefix] { prefix += 1 }
+                var suffix = 0
+                while suffix < a.count - prefix, suffix < b.count - prefix, a[a.count - 1 - suffix] == b[b.count - 1 - suffix] { suffix += 1 }
+                edits.append(TextEdit(
+                    range: EditorIntelligence.TextRange(
+                        start: TextPosition(line: index, column: prefix, utf16Offset: starts[index] + prefix),
+                        end: TextPosition(line: index, column: a.count - suffix, utf16Offset: starts[index] + a.count - suffix)
+                    ),
+                    replacement: String(decoding: b[prefix..<(b.count - suffix)], as: UTF16.self)
+                ))
+            }
+            return edits
+        }
+        let first = lines.lowerBound
+        let last = lines.upperBound
+        let replacement = newLines.joined(separator: "\n")
+        guard replacement != oldLines[first...last].joined(separator: "\n") else { return [] }
+        return [TextEdit(
+            range: EditorIntelligence.TextRange(
+                start: TextPosition(line: first, column: 0, utf16Offset: starts[first]),
+                end: TextPosition(line: last, column: oldLines[last].utf16.count, utf16Offset: starts[last] + oldLines[last].utf16.count)
+            ),
+            replacement: replacement
+        )]
+    }
+
     /// - Parameter lines: when set, only these (0-based, inclusive) original lines may change. This
     ///   needs `new` to have as many lines as `old`; otherwise nothing is returned.
     ///

@@ -20,6 +20,7 @@ struct IDEPreferencesJavaPane: View {
         IDEJavaAnalysisSection(preferences: preferences)
         IDEJavaPostfixSection(preferences: preferences)
         IDEJavaImportsSection(preferences: preferences)
+        IDEJavaReformatSection(preferences: preferences)
         IDEJavaGutterIconsSection(preferences: preferences)
         IDEFrameworkGutterIconsSection(preferences: preferences)
         IDEPreferencesIntentionsPane(preferences: preferences)
@@ -528,6 +529,34 @@ private struct IDEPostfixCustomTemplateRow: View {
         var configuration = preferences.javaPostfix
         change(&configuration)
         preferences.javaPostfix = configuration
+    }
+}
+
+private struct IDEJavaReformatSection: View {
+    @Bindable var preferences: IDEPreferences
+
+    var body: some View {
+        IDESettingsSection(
+            "Reformat",
+            footer: "Reformat Code and Reformat on Save always use the project's EditorConfig indentation. Wrapping only breaks lines longer than the right margin: the EditorConfig max_line_length, else the page guide column (Settings ▸ Editor). It breaks before a chained call, an operator, ? and :, extends, implements and throws, and between arguments or parameters, and never inside a string or a comment."
+        ) {
+            IDESettingsToggle(
+                "Wrap Long Lines",
+                isOn: $preferences.javaWrapLongLines,
+                detail: "Off keeps every line break as you wrote it."
+            )
+            IDESettingsToggle(
+                "Chop Down Arguments and Parameters",
+                isOn: $preferences.javaChopDownLists,
+                detail: "One to a line, instead of filling each line."
+            )
+            .disabled(!preferences.javaWrapLongLines)
+            IDESettingsToggle(
+                "Optimize Imports",
+                isOn: $preferences.javaReformatOptimizesImports,
+                detail: "Reformat Code also removes unused imports and sorts the rest."
+            )
+        }
     }
 }
 

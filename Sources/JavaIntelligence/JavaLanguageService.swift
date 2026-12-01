@@ -108,6 +108,7 @@ public struct JavaLanguageService: LanguageService {
         let openBuffer: @Sendable (URL) async -> String? = environment.openBufferText
         for reader in openBufferReaders { await reader.setOpenBufferLookup(openBuffer) }
         await formatting.setIndentUnitProvider(environment.indentUnit)
+        await formatting.setStyleProvider(environment.formattingStyle)
         // Decompiling class files needs the user's agreement; only a manual navigation may ask.
         await navigation.setDecompilerConsent(
             accepted: await environment.hasConsent(.javaDecompiler),
@@ -118,6 +119,7 @@ public struct JavaLanguageService: LanguageService {
     public func stop() async {
         for reader in openBufferReaders { await reader.setOpenBufferLookup(nil) }
         await formatting.setIndentUnitProvider(nil)
+        await formatting.setStyleProvider(nil)
         await navigation.setDecompilerConsent(accepted: false, request: nil)
     }
 }

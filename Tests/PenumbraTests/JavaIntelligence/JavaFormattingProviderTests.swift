@@ -3,10 +3,10 @@ import EditorIntelligence
 @testable import JavaIntelligence
 
 final class JavaFormattingProviderTests: XCTestCase {
-    private func document(_ text: String, language: String = "java") -> Document {
+    private func document(_ text: String, language: String = "java", url: URL? = nil) -> Document {
         let position = TextPosition(line: 0, column: 0, utf16Offset: 0)
         return Document(
-            displayName: "A.java", contentSnapshot: TextSnapshot(version: 0, text: text),
+            url: url, displayName: "A.java", contentSnapshot: TextSnapshot(version: 0, text: text),
             selection: Selection(range: EditorIntelligence.TextRange(start: position, end: position)),
             cursor: Cursor(position: position),
             viewport: Viewport(x: 0, y: 0, width: 10, height: 10),
@@ -58,6 +58,98 @@ final class JavaFormattingProviderTests: XCTestCase {
         await provider.setIndentUnitProvider { "  " }
         let two = await provider.formatDocument(document(text))
         XCTAssertEqual(apply(two, to: text), "class A {\n  int x;\n}\n")
+    }
+
+    // MARK: - The style of a file
+
+    private let longCall = "class A {\n    void f() {\n        doSomething(alpha, beta, gamma, delta, epsilon);\n    }\n}\n"
+
+    func testTheStyleOfTheFileDecidesItsIndentation() async {
+        let provider = JavaFormattingProvider()
+        let text = "class A {\nint x;\n}\n"
+        await provider.setStyleProvider { url in
+            // What the host does with EditorConfig: the file's folder says how it is indented.
+            if url?.path.contains("/two/") == true { return FormattingStyle(indentUnit: "  ") }
+            if url?.path.contains("/tabs/") == true { return FormattingStyle(indentUnit: "\t") }
+            return FormattingStyle()
+        }
+        let two = await provider.formatDocument(document(text, url: URL(fileURLWithPath: "/proj/two/A.java")))
+        XCTAssertEqual(apply(two, to: text), "class A {\n  int x;\n}\n")
+        let tabs = await provider.formatDocument(document(text, url: URL(fileURLWithPath: "/proj/tabs/A.java")))
+        XCTAssertEqual(apply(tabs, to: text), "class A {\n\tint x;\n}\n")
+        let other = await provider.formatDocument(document(text, url: URL(fileURLWithPath: "/proj/other/A.java")))
+        XCTAssertEqual(apply(other, to: text), "class A {\n    int x;\n}\n")
+        let untitled = await provider.formatDocument(document(text))
+        XCTAssertEqual(apply(untitled, to: text), "class A {\n    int x;\n}\n")
+    }
+
+    func testTheStyleTakesThePlaceOfTheIndentUnitProviderAndClearingItBringsItBack() async {
+        let provider = JavaFormattingProvider()
+        let text = "class A {\nint x;\n}\n"
+        await provider.setIndentUnitProvider { "\t" }
+        await provider.setStyleProvider { _ in FormattingStyle(indentUnit: "  ") }
+        let styled = await provider.formatDocument(document(text))
+        XCTAssertEqual(apply(styled, to: text), "class A {\n  int x;\n}\n")
+        await provider.setStyleProvider(nil)
+        let plain = await provider.formatDocument(document(text))
+        XCTAssertEqual(apply(plain, to: text), "class A {\n\tint x;\n}\n")
+    }
+
+    func testLongLinesWrapOnlyWhenTheStyleHasAColumn() async {
+        let provider = JavaFormattingProvider()
+        await provider.setStyleProvider { _ in FormattingStyle() }
+        let kept = await provider.formatDocument(document(longCall))
+        XCTAssertTrue(kept.isEmpty, "no wrap column: every line break stays as written")
+
+        await provider.setStyleProvider { _ in FormattingStyle(wrapColumn: 40) }
+        let wrapped = await provider.formatDocument(document(longCall))
+        XCTAssertEqual(
+            apply(wrapped, to: longCall),
+            "class A {\n    void f() {\n        doSomething(alpha, beta, gamma,\n                delta, epsilon);\n    }\n}\n"
+        )
+        // A second run finds nothing more to do.
+        let again = apply(wrapped, to: longCall)
+        let second = await provider.formatDocument(document(again))
+        XCTAssertTrue(second.isEmpty)
+
+        await provider.setStyleProvider { _ in FormattingStyle(wrapColumn: 40, chopsDownLists: true) }
+        let chopped = await provider.formatDocument(document(longCall))
+        XCTAssertTrue(apply(chopped, to: longCall).contains("doSomething(\n                alpha,\n                beta,\n"), apply(chopped, to: longCall))
+    }
+
+    func testTabWidthDecidesHowWideAnIndentedLineIs() async {
+        let provider = JavaFormattingProvider()
+        let text = "class A {\n\tvoid f() {\n\t\tdoSomething(alpha, beta, gamma, delta);\n\t}\n}\n"
+        // Two tabs are 8 columns wide at 4, 16 at 8: the same 39-character call fits at 50 columns in one and not the other.
+        await provider.setStyleProvider { _ in FormattingStyle(indentUnit: "\t", tabWidth: 4, wrapColumn: 50) }
+        let narrow = await provider.formatDocument(document(text))
+        XCTAssertTrue(narrow.isEmpty, "8 + 39 columns")
+        await provider.setStyleProvider { _ in FormattingStyle(indentUnit: "\t", tabWidth: 8, wrapColumn: 50) }
+        let wide = await provider.formatDocument(document(text))
+        XCTAssertFalse(wide.isEmpty, "16 + 39 columns")
+    }
+
+    func testImportsAreOptimizedOnlyWhenTheStyleAsksForIt() async {
+        let provider = JavaFormattingProvider()
+        let text = "package p;\n\nimport java.util.Map;\nimport java.util.List;\n\nclass A {\n    List<String> names;\n}\n"
+        await provider.setStyleProvider { _ in FormattingStyle() }
+        let plain = await provider.formatDocument(document(text))
+        XCTAssertTrue(plain.isEmpty)
+        await provider.setStyleProvider { _ in FormattingStyle(optimizesImports: true) }
+        let optimized = await provider.formatDocument(document(text))
+        XCTAssertEqual(apply(optimized, to: text), "package p;\n\nimport java.util.List;\n\nclass A {\n    List<String> names;\n}\n")
+    }
+
+    func testASelectionIsWrappedAndNothingAroundIt() async {
+        let provider = JavaFormattingProvider()
+        await provider.setStyleProvider { _ in FormattingStyle(wrapColumn: 40) }
+        let text = "class A {\n    void f() {\n        doSomething(alpha, beta, gamma, delta, epsilon);\n        doOther(alpha, beta, gamma, delta, epsilon);\n    }\n}\n"
+        let selection = range(of: "doSomething", in: text, through: "epsilon);")
+        let edits = await provider.formatSelection(in: document(text), range: selection)
+        XCTAssertEqual(
+            apply(edits, to: text),
+            "class A {\n    void f() {\n        doSomething(alpha, beta, gamma,\n                delta, epsilon);\n        doOther(alpha, beta, gamma, delta, epsilon);\n    }\n}\n"
+        )
     }
 
     func testSelectionFormatsOnlyTheSelectedLinesAndKeepsBlankLines() async {

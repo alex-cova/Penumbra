@@ -166,6 +166,9 @@ public final class IDEPreferences {
         static let renameSearchesTextOccurrences = "com.umbra.editor.renameSearchesTextOccurrences"
         static let confirmsInlineVariable = "com.umbra.editor.confirmsInlineVariable"
         static let javaSuppressWithComment = "com.umbra.editor.javaSuppressWithComment"
+        static let javaWrapLongLines = "com.umbra.editor.javaWrapLongLines"
+        static let javaChopDownLists = "com.umbra.editor.javaChopDownLists"
+        static let javaReformatOptimizesImports = "com.umbra.editor.javaReformatOptimizesImports"
         /// The same keys `IDELocalHistoryRecorder` already reads. Not the `com.umbra.editor` prefix.
         static let localHistoryDays = "umbra.localHistory.days"
         static let localHistoryMegabytes = "umbra.localHistory.megabytes"
@@ -614,6 +617,22 @@ public final class IDEPreferences {
         didSet { UserDefaults.standard.set(javaSuppressWithComment, forKey: Keys.javaSuppressWithComment) }
     }
 
+    /// Reformatting Java breaks the lines that run past the right margin: the EditorConfig `max_line_length`, else the
+    /// page guide column. Off, every line break stays where it is. Kept on this Mac, out of the snapshot.
+    var javaWrapLongLines: Bool {
+        didSet { UserDefaults.standard.set(javaWrapLongLines, forKey: Keys.javaWrapLongLines) }
+    }
+
+    /// A wrapped call's arguments and a method's parameters go one to a line instead of filling each line.
+    var javaChopDownLists: Bool {
+        didSet { UserDefaults.standard.set(javaChopDownLists, forKey: Keys.javaChopDownLists) }
+    }
+
+    /// Reformatting Java also removes unused imports and sorts the rest.
+    var javaReformatOptimizesImports: Bool {
+        didSet { UserDefaults.standard.set(javaReformatOptimizesImports, forKey: Keys.javaReformatOptimizesImports) }
+    }
+
     var showInvisibleCharacters: Bool {
         didSet { UserDefaults.standard.set(showInvisibleCharacters, forKey: Keys.showInvisibleCharacters) }
     }
@@ -910,6 +929,43 @@ public final class IDEPreferences {
         await MainActor.run {
             let preferences = IDEPreferences.shared
             return preferences.useSpacesForTab ? String(repeating: " ", count: max(1, preferences.tabWidth)) : "\t"
+        }
+    }
+
+    /// How a file is laid out when it is formatted: its indentation as the editor itself resolves it (EditorConfig
+    /// `indent_style` and `indent_size` first, then the editor's tab settings), the column to wrap at when wrapping is
+    /// on (`max_line_length`, `off` meaning none, else the page guide) and whether imports are optimized too.
+    nonisolated static func currentFormattingStyle(for url: URL?) async -> FormattingStyle {
+        await MainActor.run {
+            let preferences = IDEPreferences.shared
+            let config = url.map { EditorConfig.settings(for: $0) }
+            var tabWidth = max(1, preferences.tabWidth)
+            var unit = preferences.useSpacesForTab ? String(repeating: " ", count: tabWidth) : "\t"
+            if let config, config.indentStyle != nil || config.indentSize != nil {
+                let size = max(1, config.indentSize ?? preferences.tabWidth)
+                switch config.indentStyle {
+                case .space:
+                    unit = String(repeating: " ", count: size)
+                case .tab:
+                    unit = "\t"
+                    tabWidth = size
+                case nil:
+                    unit = preferences.useSpacesForTab ? String(repeating: " ", count: size) : "\t"
+                    if !preferences.useSpacesForTab { tabWidth = size }
+                }
+            }
+            var column: Int?
+            if preferences.javaWrapLongLines {
+                switch config?.maxLineLength {
+                case .characters(let limit): column = max(20, limit)
+                case .off: column = nil
+                case nil: column = max(20, preferences.pageGuideColumn)
+                }
+            }
+            return FormattingStyle(
+                indentUnit: unit, tabWidth: tabWidth, wrapColumn: column, chopsDownLists: preferences.javaChopDownLists,
+                optimizesImports: preferences.javaReformatOptimizesImports
+            )
         }
     }
 
@@ -1365,6 +1421,9 @@ public final class IDEPreferences {
         renameSearchesTextOccurrences = defaults.bool(forKey: Keys.renameSearchesTextOccurrences)
         confirmsInlineVariable = defaults.object(forKey: Keys.confirmsInlineVariable) as? Bool ?? false
         javaSuppressWithComment = defaults.bool(forKey: Keys.javaSuppressWithComment)
+        javaWrapLongLines = defaults.bool(forKey: Keys.javaWrapLongLines)
+        javaChopDownLists = defaults.bool(forKey: Keys.javaChopDownLists)
+        javaReformatOptimizesImports = defaults.bool(forKey: Keys.javaReformatOptimizesImports)
         showPageGuide = defaults.object(forKey: Keys.showPageGuide) as? Bool ?? false
         pageGuideColumn = defaults.object(forKey: Keys.pageGuideColumn) as? Int ?? 120
         lineHeightMultiplier = defaults.object(forKey: Keys.lineHeightMultiplier) as? Double ?? 1.2
