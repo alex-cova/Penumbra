@@ -29,6 +29,14 @@ public struct LSPPublishedDiagnostics: Sendable, Equatable {
     public func version(for uri: String) -> Int? {
         files[uri]?.version
     }
+
+    /// The pushed diagnostics for `uri` that describe the text the server held at `version` or later.
+    /// A push for an older version, or one without a version to tell, may carry positions from
+    /// before the latest edit, so next to diagnostics pulled for the current text it is left out.
+    public func diagnostics(for uri: String, atLeastVersion version: Int) -> [EditorIntelligence.LSPDiagnostic] {
+        guard let file = files[uri], let pushed = file.version, pushed >= version else { return [] }
+        return file.diagnostics
+    }
 }
 
 /// Why a watched file changed, for `workspace/didChangeWatchedFiles`.

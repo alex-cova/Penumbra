@@ -703,6 +703,74 @@ final class LSPFakeServerTests: XCTestCase {
         XCTAssertEqual(peer.methods.filter { $0 == "textDocument/didChange" }.count, 1)
     }
 
+    /// A pull sends the editor's text first, so the report is for the text on screen, and a push for
+    /// an older version (its positions from before the edit) does not appear beside it.
+    func testPulledDiagnosticsAreForTheCurrentTextAndReplaceAnOlderPush() async throws {
+        let toServer = Pipe()
+        let fromServer = Pipe()
+        let peer = ScriptedLSPPeer()
+        peer.supportsPullDiagnostics = true
+        let server = Task.detached {
+            peer.serve(reading: toServer.fileHandleForReading, writing: fromServer.fileHandleForWriting)
+        }
+        let clientWrite = HandleWriter(toServer.fileHandleForWriting)
+        let (stream, continuation) = AsyncStream<Data>.makeStream()
+        let reader = Task.detached {
+            let handle = fromServer.fileHandleForReading
+            while true {
+                let data = handle.availableData
+                if data.isEmpty {
+                    continuation.finish()
+                    return
+                }
+                continuation.yield(data)
+            }
+        }
+        defer {
+            clientWrite.close()
+            try? fromServer.fileHandleForWriting.close()
+            server.cancel()
+            reader.cancel()
+        }
+
+        let client = LanguageServerClient.make(
+            write: { try clientWrite.write($0) },
+            read: stream,
+            documentURI: { $0.url?.absoluteString ?? "untitled:\($0.id)" },
+            workspaceRoot: URL(fileURLWithPath: "/tmp")
+        )
+        let origin = TextPosition(line: 0, column: 0, utf16Offset: 0)
+        func document(_ id: DocumentID, _ text: String) -> Document {
+            Document(
+                id: id, url: URL(fileURLWithPath: "/tmp/A.swift"), displayName: "A.swift",
+                contentSnapshot: TextSnapshot(version: 0, text: text),
+                selection: Selection(range: EditorIntelligence.TextRange(start: origin, end: origin)),
+                cursor: Cursor(position: origin), viewport: Viewport(x: 0, y: 0, width: 100, height: 100),
+                languageIdentifier: "swift"
+            )
+        }
+        _ = await client.advertisedFeatures()
+        let id = DocumentID()
+        await client.notifyOpened(document(id, "let bad = 1"), languageID: "swift", version: 1)
+        // The push for version 1 (line 0) has arrived when the server answers the next request.
+        let deadline = Date().addingTimeInterval(5)
+        while await client.publishedDiagnosticsVersion(for: document(id, "")) == nil, Date() < deadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let pushedVersion = await client.publishedDiagnosticsVersion(for: document(id, ""))
+        XCTAssertEqual(pushedVersion, 1)
+
+        // A line is inserted above the problem; the editor's debounce has not sent it yet.
+        let edited = document(id, "\nlet bad = 1")
+        let diagnostics = try await client.requestDiagnostics(for: edited)
+
+        let methods = peer.methods
+        let change = try XCTUnwrap(methods.firstIndex(of: "textDocument/didChange"), "no didChange in \(methods)")
+        let pull = try XCTUnwrap(methods.firstIndex(of: "textDocument/diagnostic"))
+        XCTAssertLessThan(change, pull, "the text goes before the pull that depends on it")
+        XCTAssertEqual(diagnostics.map(\.range.start.line), [1], "one diagnostic, on the line it is on now")
+    }
+
     /// Semantic tokens are asked about the document the sync opened, under its file URI (the old
     /// provider sent `untitled:…`, which SourceKit-LSP refuses with -32001, so the colours froze;
     /// `Umbra/Sources/Umbra/LanguageServers/IDESourceKitServer.swift`). The text the editor has is
@@ -1617,6 +1685,10 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
     var scriptsProgress = false
     /// After `initialized`, push one diagnostic (source `SourceKit`, 0:4-0:7) for `file:///tmp/A.swift`.
     var publishesDiagnostic = false
+    /// Advertise `diagnosticProvider` and answer `textDocument/diagnostic` with one `bad` diagnostic
+    /// on the line of the mirrored text that contains `bad`. After each `didOpen`, push the same
+    /// diagnostic for the opened text, tagged with the opened version.
+    var supportsPullDiagnostics = false
     /// While running `workspace/executeCommand`, send the client a `workspace/applyEdit` (id 9001) first, as
     /// SourceKit-LSP does for a refactoring.
     var appliesEditOnCommand = false
@@ -1729,6 +1801,14 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         lock.unlock()
         if method == "initialized", scriptsProgress { Self.sendProgress(on: output) }
         if method == "initialized", publishesDiagnostic { Self.sendDiagnostic(on: output) }
+        if method == "textDocument/didOpen", supportsPullDiagnostics,
+           let document = (object["params"] as? [String: Any])?["textDocument"] as? [String: Any],
+           let uri = document["uri"] as? String, let text = document["text"] as? String {
+            Self.send([
+                "jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+                "params": ["uri": uri, "version": document["version"] as? Int ?? 0, "diagnostics": Self.badDiagnostics(in: text)],
+            ], on: output)
+        }
         if method == "initialized", inlayMode == .enabled {
             let body = #"{"jsonrpc":"2.0","id":9002,"method":"workspace/inlayHint/refresh"}"#
             try? output.write(contentsOf: Data("Content-Length: \(body.utf8.count)\r\n\r\n\(body)".utf8))
@@ -1740,6 +1820,14 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         if method == "textDocument/inlayHint", inlayMode == .withholdResponse { return }
         if withheldMethods.contains(method) { return }
         guard let id = object["id"], !(id is NSNull) else { return }
+        if method == "textDocument/diagnostic" {
+            let uri = ((object["params"] as? [String: Any])?["textDocument"] as? [String: Any])?["uri"] as? String ?? ""
+            lock.lock()
+            let text = mirrored[uri] ?? ""
+            lock.unlock()
+            Self.send(["jsonrpc": "2.0", "id": id, "result": ["kind": "full", "items": Self.badDiagnostics(in: text)]], on: output)
+            return
+        }
         if method == "textDocument/semanticTokens/full" {
             let uri = ((object["params"] as? [String: Any])?["textDocument"] as? [String: Any])?["uri"] as? String ?? ""
             lock.lock()
@@ -1770,7 +1858,7 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         let body = Self.response(
             id: id, method: method, incompleteCompletion: incompleteCompletion, syncKind: syncKind,
             supportsInlay: inlayMode == .enabled || inlayMode == .withholdResponse, supportsCodeLens: supportsCodeLens,
-            supportsSemanticTokens: supportsSemanticTokens
+            supportsSemanticTokens: supportsSemanticTokens, supportsPullDiagnostics: supportsPullDiagnostics
         )
         var framed = Data("Content-Length: \(body.count)\r\n\r\n".utf8)
         framed.append(body)
@@ -1835,7 +1923,7 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
 
     private static func response(
         id: Any, method: String, incompleteCompletion: Bool = false, syncKind: Int? = nil, supportsInlay: Bool = false,
-        supportsCodeLens: Bool = false, supportsSemanticTokens: Bool = false
+        supportsCodeLens: Bool = false, supportsSemanticTokens: Bool = false, supportsPullDiagnostics: Bool = false
     ) -> Data {
         let result: Any
         switch method {
@@ -1856,6 +1944,9 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
                 capabilities["semanticTokensProvider"] = [
                     "legend": ["tokenTypes": ["variable"], "tokenModifiers": [String]()], "full": true,
                 ] as [String: Any]
+            }
+            if supportsPullDiagnostics {
+                capabilities["diagnosticProvider"] = ["interFileDependencies": false, "workspaceDiagnostics": false]
             }
             if supportsCodeLens {
                 capabilities["codeLensProvider"] = ["resolveProvider": true]
@@ -1962,6 +2053,25 @@ private final class ScriptedLSPPeer: @unchecked Sendable {
         var framed = Data("Content-Length: \(body.count)\r\n\r\n".utf8)
         framed.append(body)
         try? output.write(contentsOf: framed)
+    }
+
+    private static func send(_ object: [String: Any], on output: FileHandle) {
+        guard let body = try? JSONSerialization.data(withJSONObject: object) else { return }
+        var framed = Data("Content-Length: \(body.count)\r\n\r\n".utf8)
+        framed.append(body)
+        try? output.write(contentsOf: framed)
+    }
+
+    /// One error on each line of `text` that contains `bad`, covering the word.
+    private static func badDiagnostics(in text: String) -> [[String: Any]] {
+        text.components(separatedBy: "\n").enumerated().compactMap { line, content in
+            guard let range = content.range(of: "bad") else { return nil }
+            let start = content.utf16.distance(from: content.startIndex, to: range.lowerBound)
+            return [
+                "range": ["start": ["line": line, "character": start], "end": ["line": line, "character": start + 3]],
+                "severity": 1, "source": "fake", "message": "bad",
+            ]
+        }
     }
 
     private static func sendDiagnostic(on output: FileHandle) {

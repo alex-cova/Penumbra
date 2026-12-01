@@ -15,6 +15,11 @@ actor LSPRequestTransport {
     private let write: DataChannel.WriteHandler
     private let onRefresh: (@Sendable () -> Void)?
     private var pending: [String: CheckedContinuation<Data, any Error>] = [:]
+    /// Ids of the pending requests that count against ``maximumLimitedRequests``.
+    private var limitedIDs: Set<String> = []
+    /// How many automatic requests (completion, hover, tokens, lenses…) may wait at once. A busy
+    /// server piles these up; past the limit a new one fails at once instead of queueing.
+    static let maximumLimitedRequests = 64
     private var initializationID: JSONValue?
     private var isClosed = false
     private(set) var resolvesHints = false
@@ -84,23 +89,30 @@ actor LSPRequestTransport {
     }
 
     /// The JSON of the response's `result`. A request still unanswered after `timeout` is
-    /// cancelled on the server and throws.
+    /// cancelled on the server and throws; a nil `timeout` waits until the server answers or the
+    /// calling task is cancelled. A `limited` request counts against ``maximumLimitedRequests``
+    /// and throws when that many are waiting; one the user asked for (rename, formatting) is not
+    /// limited, so a backlog of automatic requests cannot refuse it.
     func request<Params: Encodable & Sendable>(
-        _ method: String, params: Params, timeout: Duration = .seconds(5)
+        _ method: String, params: Params, timeout: Duration? = .seconds(5), limited: Bool = true
     ) async throws -> Data {
         try Task.checkCancellation()
         guard !isClosed else { throw Failure.closed }
-        guard pending.count < 64 else { throw Failure.tooManyRequests }
+        guard !limited || limitedIDs.count < Self.maximumLimitedRequests else { throw Failure.tooManyRequests }
         let id = Self.requestPrefix + UUID().uuidString
         let message = JSONRPCRequest(id: .stringId(id), method: method, params: params)
         let data = try JSONEncoder().encode(message)
-        let timeout = Task {
-            do {
-                try await Task.sleep(for: timeout)
-                await cancel(id, reason: Failure.timedOut)
-            } catch {}
+        if limited { limitedIDs.insert(id) }
+        defer { limitedIDs.remove(id) }
+        let timeout = timeout.map { timeout in
+            Task {
+                do {
+                    try await Task.sleep(for: timeout)
+                    await cancel(id, reason: Failure.timedOut)
+                } catch {}
+            }
         }
-        defer { timeout.cancel() }
+        defer { timeout?.cancel() }
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

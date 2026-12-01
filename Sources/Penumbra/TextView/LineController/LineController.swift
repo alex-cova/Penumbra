@@ -317,10 +317,17 @@ final class LineController: @unchecked Sendable {
         }
         let expectedLength = attributedString.length + (text as NSString).length - rangeInString.length
         let coversWholeLine = origin == 0 && expectedLength == line.data.totalLength
+        // A string that holds the whole line must come out exactly as long as the line: anything
+        // else means the cache is stale, and the line is rebuilt. Only a long line typeset as a
+        // window of itself cannot be checked that way; it must still end inside the line.
+        let isPartialWindow = line.data.totalLength > Self.longLineThreshold
+            && typesetWindow.length > 0
+            && !coversWholeLine
+            && origin + expectedLength <= line.data.totalLength
         if requestedRange.length == Self.toEnd {
             guard coversWholeLine else { return false }
         } else {
-            guard coversWholeLine || typesetWindow.length > 0 else { return false }
+            guard coversWholeLine || isPartialWindow else { return false }
         }
         if let adoptedAttributes, adoptedAttributes.string == text {
             attributedString.replaceCharacters(in: rangeInString, with: adoptedAttributes)

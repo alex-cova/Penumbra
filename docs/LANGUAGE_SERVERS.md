@@ -57,5 +57,7 @@ See the final report in the session that produced this file; the honest summary 
 * Position encoding: the client does not negotiate `positionEncoding`, so UTF-16 (the LSP default) is used; UTF-8/UTF-32 are not requested.
 * Extensionless scripts with a shebang are not detected as shell files.
 * Server-specific settings (`workspace/didChangeConfiguration`) and a per-server initialization-options editor are not exposed; only the spec's static `initializationOptions` are sent.
-* Not implemented: workspace diagnostics/pull diagnostics, linked editing, document links, selection ranges, on-type formatting, code lens from servers, file-operation notifications.
+* Diagnostics: document pull (`textDocument/diagnostic`) is used when the server advertises it; the document is synced first, and a pushed diagnostic is shown beside the pulled ones only when it is for the synced version or later (`LanguageServerClient.requestDiagnostics`).
+* Request limits: automatic requests (completion, hover, tokens, lenses, symbols, diagnostics) share a cap of 64 waiting and a 30 s timeout; the ones the user waits on (rename, formatting, references, code actions, go to definition/implementation/type definition) are outside the cap and have no timeout (`LanguageServerClient.userInitiatedMethods`).
+* Not implemented: workspace diagnostics, linked editing, document links, selection ranges, on-type formatting, code lens from servers, file-operation notifications.
 * Performance benchmarks beyond the clangd timing line (`LSPTIMING`) were not produced.

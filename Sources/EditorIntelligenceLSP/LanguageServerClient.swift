@@ -220,10 +220,16 @@ public actor LanguageServerClient: LSPClient {
         formattingStyle = style
     }
 
+    /// What the server reports for `document`. A push-only server answers with its last push. A
+    /// server that also answers `textDocument/diagnostic` is first sent the editor's text, so the
+    /// pulled report describes the text on screen; pushes are kept beside it only when they are
+    /// for that version or later, since an older push still carries positions from before the edit
+    /// and would show the same problem twice, once on the wrong line.
     public func requestDiagnostics(for document: Document) async throws -> [EditorIntelligence.LSPDiagnostic] {
         let uri = documentURI(document)
-        let pushed = publishedDiagnostics.diagnostics(for: uri)
-        guard cachedCapabilities?.diagnosticProvider != nil else { return pushed }
+        guard await allows(.diagnostics) else { return publishedDiagnostics.diagnostics(for: uri) }
+        await ensureSynced(document)
+        let syncedVersion = sent[document.id]?.version
         let params = DocumentDiagnosticParams(textDocument: TextDocumentIdentifier(uri: uri))
         let report: DocumentDiagnosticReport
         do {
@@ -231,9 +237,12 @@ public actor LanguageServerClient: LSPClient {
                 "textDocument/diagnostic", params, fallback: { try await server.diagnostics(params) }
             )
         } catch {
-            return pushed
+            return publishedDiagnostics.diagnostics(for: uri)
         }
-        guard report.kind == .full, let items = report.items else { return pushed }
+        guard report.kind == .full, let items = report.items else { return publishedDiagnostics.diagnostics(for: uri) }
+        // Read after the pull, so a push that arrived while it ran is seen.
+        let pushed = syncedVersion.map { publishedDiagnostics.diagnostics(for: uri, atLeastVersion: $0) }
+            ?? publishedDiagnostics.diagnostics(for: uri)
         return mergeDiagnostics(pulled: items.map(eipDiagnostic), pushed: pushed)
     }
 
@@ -747,8 +756,17 @@ public actor LanguageServerClient: LSPClient {
         try? await server.sendNotification(.protocolCancelRequest(CancelParams(id: id)))
     }
 
-    /// How long a cancellable request waits for its answer before it is cancelled on the server.
+    /// How long an automatic request waits for its answer before it is cancelled on the server.
     static let requestTimeout: Duration = .seconds(30)
+
+    /// Requests the user asked for and waits on. They are not capped with the automatic ones and
+    /// have no timeout (a rename across a large project can take longer than any fixed limit);
+    /// they still stop when the calling task is cancelled.
+    static let userInitiatedMethods: Set<String> = [
+        "textDocument/rename", "textDocument/formatting", "textDocument/rangeFormatting",
+        "textDocument/codeAction", "textDocument/references", "textDocument/definition",
+        "textDocument/implementation", "textDocument/typeDefinition",
+    ]
 
     /// Sends a request the caller may abandon (completion, hover and the others asked again as
     /// the user types) through the transport that can cancel it: cancelling the calling task sends
@@ -760,7 +778,12 @@ public actor LanguageServerClient: LSPClient {
         guard let transport else {
             return try await fallback()
         }
-        let data = try await transport.request(method, params: params, timeout: Self.requestTimeout)
+        let isUserInitiated = Self.userInitiatedMethods.contains(method)
+        let data = try await transport.request(
+            method, params: params,
+            timeout: isUserInitiated ? nil : Self.requestTimeout,
+            limited: !isUserInitiated
+        )
         return try JSONDecoder().decode(Response.self, from: data)
     }
 
