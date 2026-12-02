@@ -336,7 +336,7 @@ public actor LanguageServerClient: LSPClient {
         guard await allows(.typeHierarchy) else { return [] }
         await ensureSynced(document)
         let params = TypeHierarchyPrepareParams(textDocument: textDocument(for: document), position: lspPosition(from: position))
-        let items = try await server.prepareTypeHeirarchy(params: params) ?? []
+        let items = try await server.prepareTypeHierarchy(params) ?? []
         return items.compactMap(LSPHierarchySymbol.init(type:))
     }
 
