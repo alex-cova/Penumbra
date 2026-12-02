@@ -15,31 +15,106 @@ final class IDEJavaSignatureModel {
     private let original: [JavaSignatureParameter]
     var parameters: [JavaSignatureParameter]
 
-    init(methodName: String, parameters: [JavaSignatureParameter]) {
+    /// The method's header as it is now. `knowsHeader` is false for a model built without it (the form then shows
+    /// the name and parameters only).
+    let knowsHeader: Bool
+    let isConstructor: Bool
+    /// An interface method is always public, and every override follows it.
+    let hasInterfaceMember: Bool
+    /// More than one method in the override family: it cannot be made private.
+    let isInFamily: Bool
+    private let originalReturnType: String
+    private let originalVisibility: JavaSignatureVisibility
+    private let originalThrown: [String]
+    var returnType: String
+    var visibility: JavaSignatureVisibility
+    /// The `throws` list as typed, comma separated.
+    var thrownText: String
+    var keepsDelegate = false
+
+    init(
+        methodName: String, parameters: [JavaSignatureParameter], returnType: String? = nil,
+        visibility: JavaSignatureVisibility = .packagePrivate, thrownTypes: [String] = [],
+        isConstructor: Bool = false, hasInterfaceMember: Bool = false, isInFamily: Bool = false
+    ) {
         self.methodName = methodName
         newName = methodName
         original = parameters
         self.parameters = parameters
+        knowsHeader = returnType != nil || isConstructor
+        self.isConstructor = isConstructor
+        self.hasInterfaceMember = hasInterfaceMember
+        self.isInFamily = isInFamily
+        originalReturnType = returnType ?? ""
+        originalVisibility = visibility
+        originalThrown = thrownTypes
+        self.returnType = returnType ?? ""
+        self.visibility = visibility
+        thrownText = thrownTypes.joined(separator: ", ")
     }
 
-    /// Built from the descriptor's suggestion: the method's name and its current parameters.
+    /// Built from the descriptor's suggestion: the method's name, its current parameters and its header.
     convenience init?(descriptor: RefactoringDescriptor) {
-        guard let list = JavaSignatureChange.parameters(fromJSON: descriptor.suggestedParameters["parameters"]) else { return nil }
-        self.init(methodName: descriptor.suggestedParameters["newName"] ?? "method", parameters: list)
+        let suggested = descriptor.suggestedParameters
+        guard let list = JavaSignatureChange.parameters(fromJSON: suggested["parameters"]) else { return nil }
+        self.init(
+            methodName: suggested["newName"] ?? "method", parameters: list, returnType: suggested["returnType"],
+            visibility: suggested["visibility"].flatMap(JavaSignatureVisibility.init(rawValue:)) ?? .packagePrivate,
+            thrownTypes: JavaSignatureChange.strings(fromJSON: suggested["thrownTypes"]) ?? [],
+            isConstructor: suggested["isConstructor"] == "true", hasInterfaceMember: suggested["interfaceMember"] == "true",
+            isInFamily: (Int(suggested["familySize"] ?? "") ?? 1) > 1)
     }
 
-    var isChanged: Bool { newName != methodName || parameters != original }
+    var thrownTypes: [String] {
+        thrownText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private var returnTypeChanged: Bool {
+        knowsHeader && !isConstructor && returnType.filter { !$0.isWhitespace } != originalReturnType.filter { !$0.isWhitespace }
+    }
+    private var visibilityChanged: Bool { knowsHeader && visibility != originalVisibility }
+    private var thrownChanged: Bool { knowsHeader && thrownTypes != originalThrown }
+    private var signatureChanged: Bool { newName != methodName || parameters != original }
+
+    var isChanged: Bool { signatureChanged || returnTypeChanged || visibilityChanged || thrownChanged }
+
+    /// The access levels the form offers: an interface method stays public, and a method with overrides is never private.
+    var availableVisibilities: [JavaSignatureVisibility] {
+        if hasInterfaceMember { return [.public] }
+        return JavaSignatureVisibility.allCases.filter { !($0 == .private && isInFamily) }
+    }
 
     /// Why the change cannot be applied, nil when it can.
     var problem: String? {
-        RenameTarget.validateIdentifier(newName) ?? JavaSignatureChange.problem(in: parameters, oldCount: original.count)
+        if let problem = RenameTarget.validateIdentifier(newName) ?? JavaSignatureChange.problem(in: parameters, oldCount: original.count) {
+            return problem
+        }
+        if knowsHeader {
+            if !isConstructor, returnType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Enter a return type." }
+            if let bad = thrownTypes.first(where: { !isTypeName($0) }) { return "\u{201C}\(bad)\u{201D} is not a type name." }
+            if keepsDelegate, !signatureChanged { return "A delegate needs a different name or parameter list." }
+        }
+        return nil
     }
 
     var canCommit: Bool { isChanged && problem == nil }
 
     /// What the declaration will read like.
     var preview: String {
-        "\(newName)(\(parameters.map { "\($0.type) \($0.name)" }.joined(separator: ", ")))"
+        let list = "\(newName)(\(parameters.map { "\($0.type) \($0.name)" }.joined(separator: ", ")))"
+        guard knowsHeader else { return list }
+        var text = (visibility.keyword.map { $0 + " " } ?? "") + (isConstructor ? "" : returnType + " ") + list
+        if !thrownTypes.isEmpty { text += " throws " + thrownTypes.joined(separator: ", ") }
+        if keepsDelegate { text += "   (old \(methodName) kept as a delegate)" }
+        return text
+    }
+
+    private func isTypeName(_ name: String) -> Bool {
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false)
+        return !parts.isEmpty && parts.allSatisfy { part in
+            guard let first = part.first, first.isLetter || first == "_" || first == "$" else { return false }
+            return part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "$" }
+        }
     }
 
     func canMove(_ index: Int, by offset: Int) -> Bool { parameters.indices.contains(index + offset) }
@@ -67,7 +142,13 @@ final class IDEJavaSignatureModel {
 
     /// What the form hands back to the provider.
     var result: [String: String] {
-        ["newName": newName, "parameters": JavaSignatureChange.json(parameters)]
+        var result = ["newName": newName, "parameters": JavaSignatureChange.json(parameters)]
+        // Only what changed: a missing key leaves that part of the header as it is.
+        if returnTypeChanged { result["returnType"] = returnType.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if visibilityChanged { result["visibility"] = visibility.rawValue }
+        if thrownChanged { result["thrownTypes"] = JavaSignatureChange.jsonStrings(thrownTypes) }
+        if keepsDelegate { result["delegate"] = "true" }
+        return result
     }
 }
 
@@ -140,6 +221,7 @@ struct IDEJavaSignaturePromptView: View {
                     .font(IDEAppearance.Typography.monoSmall)
                     .frame(width: 200)
             }
+            if model.knowsHeader { headerRows }
             HStack(spacing: IDEAppearance.Spacing.xs) {
                 Color.clear.frame(width: 44)
                 header("Type", width: 150)
@@ -151,6 +233,12 @@ struct IDEJavaSignaturePromptView: View {
             }
             Button { model.addParameter() } label: { Label("Add Parameter", systemImage: "plus") }
                 .buttonStyle(.link)
+            if model.knowsHeader && !model.isConstructor {
+                Toggle("Keep the old method as a delegate", isOn: $model.keepsDelegate)
+                    .toggleStyle(.checkbox)
+                    .font(IDEAppearance.Typography.caption)
+                    .help("Old callers keep calling it; it forwards to the new method.")
+            }
             Divider()
             Text(model.preview)
                 .font(IDEAppearance.Typography.monoSmall)
@@ -171,6 +259,46 @@ struct IDEJavaSignaturePromptView: View {
         .padding(IDEAppearance.Spacing.md)
         .frame(width: 460)
         .onExitCommand { onFinish(nil) }
+    }
+
+    /// Return type, access level and `throws`: the method's header, applied to every method in its override family.
+    private var headerRows: some View {
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
+            HStack(spacing: IDEAppearance.Spacing.xs) {
+                Text("Access")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .frame(width: 44, alignment: .leading)
+                Picker("Access", selection: $model.visibility) {
+                    ForEach(model.availableVisibilities, id: \.self) { Text(Self.title(of: $0)).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 130)
+                .disabled(model.availableVisibilities.count < 2)
+                if !model.isConstructor {
+                    Text("Returns")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    field("type", text: $model.returnType, width: 130)
+                }
+            }
+            HStack(spacing: IDEAppearance.Spacing.xs) {
+                Text("Throws")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .frame(width: 44, alignment: .leading)
+                field("IOException, SQLException", text: $model.thrownText, width: 280)
+            }
+        }
+    }
+
+    private static func title(of visibility: JavaSignatureVisibility) -> String {
+        switch visibility {
+        case .public: return "public"
+        case .protected: return "protected"
+        case .packagePrivate: return "package-private"
+        case .private: return "private"
+        }
     }
 
     private func header(_ title: String, width: CGFloat) -> some View {

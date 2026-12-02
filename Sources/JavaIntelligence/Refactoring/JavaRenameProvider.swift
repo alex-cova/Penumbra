@@ -19,6 +19,7 @@ public actor JavaRenameProvider: RenameProviding {
     private var gradleModel: JavaGradleProjectModel?
     private var indexPaths: JavaIndexPaths?
     private var jdkHome: URL?
+    private var referenceGraph: JavaReferenceGraph?
     var openBuffer: (@Sendable (URL) async -> String?)?
 
     public init(index: JavaIndex, indexPaths: JavaIndexPaths, candidates: any JavaUsageCandidateSource) {
@@ -34,6 +35,7 @@ public actor JavaRenameProvider: RenameProviding {
     public func setReadOnlyRoots(_ roots: [URL]) { readOnlyRoots = roots.map(\.standardizedFileURL) }
     public func setGradleModel(_ model: JavaGradleProjectModel?) { gradleModel = model }
     public func setJDKHome(_ home: URL?) { jdkHome = home }
+    public func setReferenceGraph(_ graph: JavaReferenceGraph?) { referenceGraph = graph }
     public func setOpenBufferLookup(_ lookup: (@Sendable (URL) async -> String?)?) { openBuffer = lookup }
 
     // MARK: - RenameProviding
@@ -99,7 +101,7 @@ public actor JavaRenameProvider: RenameProviding {
         }
         return JavaReferenceEnvironment(
             index: index, jdkHome: jdkHome, cacheRoot: cacheRoot, openBuffer: lookup,
-            gradleModel: gradleModel, indexPaths: indexPaths
+            gradleModel: gradleModel, indexPaths: indexPaths, referenceGraph: referenceGraph
         )
     }
 

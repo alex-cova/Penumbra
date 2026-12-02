@@ -78,4 +78,92 @@ final class IDEJavaSignatureModelTests: XCTestCase {
         let model = try XCTUnwrap(IDEJavaSignatureModel(descriptor: descriptor))
         XCTAssertEqual(model.preview, "run(int a)")
     }
+
+    // MARK: Header
+
+    private func headerModel(
+        visibility: JavaSignatureVisibility = .packagePrivate, interface: Bool = false, family: Bool = false, constructor: Bool = false
+    ) -> IDEJavaSignatureModel {
+        IDEJavaSignatureModel(
+            methodName: "stage", parameters: [JavaSignatureParameter(oldIndex: 0, type: "int", name: "n")],
+            returnType: constructor ? nil : "void", visibility: visibility, thrownTypes: ["IOException"],
+            isConstructor: constructor, hasInterfaceMember: interface, isInFamily: family)
+    }
+
+    func testAHeaderModelStartsUnchangedAndPreviewsTheWholeDeclaration() {
+        let model = headerModel(visibility: .public)
+        XCTAssertFalse(model.canCommit)
+        XCTAssertEqual(model.preview, "public void stage(int n) throws IOException")
+        XCTAssertEqual(model.thrownText, "IOException")
+    }
+
+    func testChangingOnlyTheHeaderIsAChangeAndOnlyChangedKeysAreSent() {
+        let model = headerModel()
+        model.returnType = "long"
+        XCTAssertTrue(model.canCommit)
+        XCTAssertEqual(model.result["returnType"], "long")
+        XCTAssertNil(model.result["visibility"])
+        XCTAssertNil(model.result["thrownTypes"])
+        XCTAssertNil(model.result["delegate"])
+
+        model.visibility = .protected
+        model.thrownText = "IOException, java.sql.SQLException"
+        XCTAssertEqual(model.result["visibility"], "protected")
+        XCTAssertEqual(JavaSignatureChange.strings(fromJSON: model.result["thrownTypes"]), ["IOException", "java.sql.SQLException"])
+
+        model.thrownText = ""
+        XCTAssertEqual(JavaSignatureChange.strings(fromJSON: model.result["thrownTypes"]), [], "clearing throws is a change")
+    }
+
+    func testTheFormOffersOnlyWhatTheFamilyAllows() {
+        XCTAssertEqual(headerModel(interface: true).availableVisibilities, [.public])
+        XCTAssertFalse(headerModel(family: true).availableVisibilities.contains(.private))
+        XCTAssertTrue(headerModel().availableVisibilities.contains(.private))
+    }
+
+    func testHeaderProblemsBlockCommit() {
+        let model = headerModel()
+        model.returnType = "  "
+        XCTAssertEqual(model.problem, "Enter a return type.")
+        model.returnType = "void"
+        model.thrownText = "not a type"
+        XCTAssertNotNil(model.problem)
+        XCTAssertFalse(model.canCommit)
+        model.thrownText = "IOException"
+        XCTAssertNil(model.problem)
+    }
+
+    func testADelegateNeedsTheNameOrTheParametersToChange() {
+        let model = headerModel()
+        model.keepsDelegate = true
+        model.returnType = "int"
+        XCTAssertEqual(model.problem, "A delegate needs a different name or parameter list.")
+        model.addParameter()
+        XCTAssertNil(model.problem)
+        XCTAssertEqual(model.result["delegate"], "true")
+        XCTAssertTrue(model.preview.contains("kept as a delegate"))
+    }
+
+    func testAConstructorHasNoReturnTypeToEdit() {
+        let model = headerModel(constructor: true)
+        XCTAssertNil(model.problem)
+        model.visibility = .public
+        XCTAssertTrue(model.canCommit)
+        XCTAssertNil(model.result["returnType"])
+        XCTAssertEqual(model.preview, "public stage(int n) throws IOException")
+    }
+
+    func testTheDescriptorCarriesTheHeader() throws {
+        let descriptor = RefactoringDescriptor(
+            id: .changeSignature, title: "Change Method Signature…", requiresSelection: false, parameterKeys: [],
+            suggestedParameters: [
+                "newName": "run", "parameters": JavaSignatureChange.json([JavaSignatureParameter(oldIndex: 0, type: "int", name: "a")]),
+                "returnType": "String", "visibility": "protected", "thrownTypes": JavaSignatureChange.jsonStrings(["Exception"]),
+                "isConstructor": "false", "interfaceMember": "true", "familySize": "2",
+            ])
+        let model = try XCTUnwrap(IDEJavaSignatureModel(descriptor: descriptor))
+        XCTAssertEqual(model.preview, "protected String run(int a) throws Exception")
+        XCTAssertEqual(model.availableVisibilities, [.public])
+        XCTAssertTrue(model.isInFamily)
+    }
 }

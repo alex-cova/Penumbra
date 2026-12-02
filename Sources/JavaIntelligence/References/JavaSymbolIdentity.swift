@@ -10,6 +10,9 @@ public struct JavaReferenceEnvironment: Sendable {
     public var openBuffer: (@Sendable (URL) async -> String?)?
     public var gradleModel: JavaGradleProjectModel?
     public var indexPaths: JavaIndexPaths?
+    /// Resolved references stored per file. A search reads a file's stored answer when it is trusted and resolves the
+    /// file on demand otherwise, so leaving it nil changes speed, not results.
+    public var referenceGraph: JavaReferenceGraph?
 
     public init(
         index: JavaIndex,
@@ -17,7 +20,8 @@ public struct JavaReferenceEnvironment: Sendable {
         cacheRoot: URL,
         openBuffer: (@Sendable (URL) async -> String?)? = nil,
         gradleModel: JavaGradleProjectModel? = nil,
-        indexPaths: JavaIndexPaths? = nil
+        indexPaths: JavaIndexPaths? = nil,
+        referenceGraph: JavaReferenceGraph? = nil
     ) {
         self.index = index
         self.jdkHome = jdkHome
@@ -25,6 +29,7 @@ public struct JavaReferenceEnvironment: Sendable {
         self.openBuffer = openBuffer
         self.gradleModel = gradleModel
         self.indexPaths = indexPaths
+        self.referenceGraph = referenceGraph
     }
 
     /// The shards a file's resolution may see, when a model is available.

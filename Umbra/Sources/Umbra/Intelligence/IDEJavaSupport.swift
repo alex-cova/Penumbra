@@ -147,6 +147,16 @@ final class IDEJavaSupport {
     /// Role overlay for the same roots: which identifiers each file uses in which syntactic
     /// role, so Find Usages only parses files that can bind the target.
     let roleIndex = JavaRoleIndex()
+    /// What each project file's identifiers resolve to, stored per source root so a search reads answers instead of
+    /// resolving files again (`Sources/JavaIntelligence/References/JavaReferenceGraph.swift`). Searches fall back to
+    /// resolving a file whenever its stored answer is not trusted, so this changes speed and never results;
+    /// `UMBRA_JAVA_REFERENCE_GRAPH=0` turns it off.
+    let referenceGraph = JavaReferenceGraph()
+    @ObservationIgnored private var referenceGraphTask: Task<Void, Never>?
+    /// What the index's non-project inputs were when the graph last synced: the JDK, the platforms, the dependency
+    /// jars and whether the classpath is complete. A change means every stored answer may differ.
+    @ObservationIgnored private var classpathFingerprint: Int?
+    private static let referenceGraphEnabled = ProcessInfo.processInfo.environment["UMBRA_JAVA_REFERENCE_GRAPH"] != "0"
     @ObservationIgnored private var jdkReader: JavaIndexShardReader?
     /// The installation `jdkReader` was read from; its feature version is the default platform's
     /// release (`JavaPlatformScope`).
@@ -277,6 +287,14 @@ final class IDEJavaSupport {
         let renameCandidates = JavaIndexedOrScanningCandidates(nameIndex: nameIndex, roleIndex: roleIndex, scan: JavaTextScanCandidateSource())
         renameProvider = JavaRenameProvider(index: javaIndex, indexPaths: paths, candidates: renameCandidates)
         refactoringProvider = JavaRefactoringProvider(index: javaIndex, indexPaths: paths, candidates: renameCandidates)
+        if Self.referenceGraphEnabled {
+            Task { [referenceGraph, findUsagesProvider, callHierarchyProvider, renameProvider, refactoringProvider] in
+                await findUsagesProvider.setReferenceGraph(referenceGraph)
+                await callHierarchyProvider.setReferenceGraph(referenceGraph)
+                await renameProvider.setReferenceGraph(referenceGraph)
+                await refactoringProvider.setReferenceGraph(referenceGraph)
+            }
+        }
         gradle.consumer = self
         maven.consumer = self
         maven.onNeedsWholeTreeIndex = { [weak self] in
@@ -722,6 +740,8 @@ final class IDEJavaSupport {
         projectIndexingTask = nil
         nameIndexTask?.cancel()
         nameIndexTask = nil
+        referenceGraphTask?.cancel()
+        referenceGraphTask = nil
         stubRefreshTask?.cancel()
         stubRefreshTask = nil
         generatedRefreshTask?.cancel()
@@ -761,6 +781,7 @@ final class IDEJavaSupport {
             for await _ in await roleIndex.build(roots: roots) {
                 guard isCurrent(generation) else { return }
             }
+            scheduleReferenceGraphSync()
         }
     }
 
@@ -789,6 +810,7 @@ final class IDEJavaSupport {
             for await _ in await roleIndex.updateRoots(adding: adding, removing: removing) {
                 guard isCurrent(generation) else { return }
             }
+            scheduleReferenceGraphSync()
         }
     }
 
@@ -827,12 +849,22 @@ final class IDEJavaSupport {
         let urls = changed.filter { $0.pathExtension == "java" || $0.pathExtension.isEmpty }
         guard !urls.isEmpty else { return }
         let generation = projectGeneration
-        Task { [nameIndex, roleIndex] in
+        Task { [nameIndex, roleIndex, referenceGraph] in
             let affected = await nameIndex.filesChanged(urls)
             let roleAffected = await roleIndex.filesChanged(urls)
+            // Before anything is re-resolved: the changed files and the files that mention what they changed are no
+            // longer trusted, so a search in the gap resolves them instead of reading answers that are out of date.
+            if Self.referenceGraphEnabled {
+                await referenceGraph.filesChanged(urls) { names, roots in
+                    var files = Set<URL>()
+                    for name in names { files.formUnion(await nameIndex.candidateFiles(containing: name, in: roots)) }
+                    return Array(files)
+                }
+            }
             guard isCurrent(generation), !(affected.isEmpty && roleAffected.isEmpty) else { return }
             pendingStubRefresh.formUnion(affected)
             refreshStubs(generation: generation)
+            scheduleReferenceGraphSync()
         }
     }
 
@@ -900,6 +932,7 @@ final class IDEJavaSupport {
         generation: Int,
         logToConsole: Bool
     ) async {
+        noteModelChanged()
         // Sources and dependencies count as building until this model's readers are published.
         let sourcesToken = activity.begin(.javaSources)
         var dependenciesToken: IDEIndexActivity.Token?
@@ -1321,6 +1354,7 @@ final class IDEJavaSupport {
         sources.append(contentsOf: projectSources)
         sources.append(contentsOf: jarSources)
         await javaIndex.setSources(sources, classpathComplete: isClasspathComplete)
+        noteClasspathInputs()
         if let indexedJDKHomePath {
             await navigationProvider.setJDKHome(URL(fileURLWithPath: indexedJDKHomePath))
             await findUsagesProvider.setJDKHome(URL(fileURLWithPath: indexedJDKHomePath))
@@ -1396,5 +1430,83 @@ private extension JavaIndexScheduler.Progress {
             return true
         }
         return false
+    }
+}
+
+/// Keeps the reference graph (`referenceGraph`) in step with the project: syncs it when the project's sources have
+/// settled, and throws its answers away when what they were resolved against changes.
+extension IDEJavaSupport {
+    /// The classpath inputs of the index changed (the JDK, a platform, the dependency jars, whether the classpath is
+    /// complete): every stored answer was resolved against the old ones.
+    func noteClasspathInputs() {
+        guard Self.referenceGraphEnabled else { return }
+        let fingerprint = classpathFingerprintValue()
+        if let previous = classpathFingerprint, previous != fingerprint {
+            Task { [referenceGraph] in await referenceGraph.invalidateAll() }
+        }
+        classpathFingerprint = fingerprint
+        scheduleReferenceGraphSync()
+    }
+
+    private func classpathFingerprintValue() -> Int {
+        var hasher = Hasher()
+        hasher.combine(isClasspathComplete)
+        if let jdkReader { hasher.combine(ObjectIdentifier(jdkReader)) }
+        for (release, reader) in platformReaders.sorted(by: { $0.key < $1.key }) {
+            hasher.combine(release)
+            hasher.combine(ObjectIdentifier(reader))
+        }
+        for source in jarSources {
+            hasher.combine(source.shardPath)
+            hasher.combine(ObjectIdentifier(source.reader))
+        }
+        return hasher.finalize()
+    }
+
+    /// The Gradle model changed what each module sees.
+    func noteModelChanged() {
+        guard Self.referenceGraphEnabled else { return }
+        Task { [referenceGraph] in await referenceGraph.invalidateAll() }
+        scheduleReferenceGraphSync()
+    }
+
+    /// Syncs the graph after a pause. It resolves against the index, so it waits for the stub shards to catch up with
+    /// the files that changed, and only runs when the index can tell a missing class from an unloaded one: a sync
+    /// against an incomplete classpath would store answers that lack resolutions and then trust them.
+    func scheduleReferenceGraphSync() {
+        guard Self.referenceGraphEnabled, projectRootURL != nil else { return }
+        referenceGraphTask?.cancel()
+        let generation = projectGeneration
+        referenceGraphTask = Task(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self else { return }
+            await self.syncReferenceGraph(generation: generation)
+        }
+    }
+
+    private func syncReferenceGraph(generation: Int) async {
+        if let refresh = stubRefreshTask { await refresh.value }
+        guard isCurrent(generation), !Task.isCancelled, await javaIndex.canProveAbsence else { return }
+        let roots = nameIndexRoots
+        guard !roots.isEmpty else { return }
+        await referenceGraph.attach(roots: roots)
+        // No open-buffer reader: the graph stores what is on disk, and resolving against unsaved text would store
+        // answers for text that is not the file.
+        let environment = JavaReferenceEnvironment(
+            index: javaIndex, jdkHome: indexedJDKHomePath.map { URL(fileURLWithPath: $0) }, cacheRoot: paths.root,
+            gradleModel: projectModel, indexPaths: projectModel == nil ? nil : paths)
+        let names = nameIndex
+        var leftDirty = 0
+        for root in roots {
+            guard isCurrent(generation), !Task.isCancelled else { return }
+            let report = await referenceGraph.sync(root: root, environment: environment) { identifiers, searchRoots in
+                var files = Set<URL>()
+                for identifier in identifiers { files.formUnion(await names.candidateFiles(containing: identifier, in: searchRoots)) }
+                return Array(files)
+            }
+            leftDirty += report.leftDirty
+        }
+        // Dependents past the eager limit were left dirty (answered on demand meanwhile): finish them later.
+        if leftDirty > 0, isCurrent(generation), !Task.isCancelled { scheduleReferenceGraphSync() }
     }
 }

@@ -349,6 +349,98 @@ final class JavaCodeActionProviderTests: XCTestCase {
         )
     }
 
+    /// The native `missing-return-statement` finding sits on the closing brace; with no compiler configured it
+    /// drives the same fix.
+    private func nativeMissingReturn(in source: String) -> Diagnostic {
+        let offset = (source as NSString).range(of: "}\n}").location
+        let start = JavaNavigationText.position(utf16Offset: offset, in: source)
+        let end = JavaNavigationText.position(utf16Offset: offset + 1, in: source)
+        return Diagnostic(
+            severity: .error, message: "Missing return statement", range: TextRange(start: start, end: end),
+            source: "java-inspection", code: JavaInspectionRule.missingReturnStatement.code)
+    }
+
+    func testAddReturnOfferedForTheNativeMissingReturnFinding() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    int get() {\n        int x = 1;\n    }\n}\n"
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "}\n}"), at: position(of: "}\n}", in: source),
+            diagnostics: [nativeMissingReturn(in: source)]
+        )
+        let fix = try XCTUnwrap(actions.first { $0.title == "Add return statement" })
+        XCTAssertEqual(apply(fix, to: source), "class T {\n    int get() {\n        int x = 1;\n        return 0;\n    }\n}\n")
+    }
+
+    func testTheNativeFindingAndAStaleJavacErrorOfferTheFixOnce() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    int get() {\n        int x = 1;\n    }\n}\n"
+        let javac = keyedDiagnostic(
+            "missing return statement", code: "javac:compiler.err.missing.ret.stmt",
+            covering: "int get() {", through: "    }", in: source)
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "}\n}"), at: position(of: "}\n}", in: source),
+            diagnostics: [javac, nativeMissingReturn(in: source)]
+        )
+        XCTAssertEqual(actions.filter { $0.title == "Add return statement" }.count, 1)
+    }
+
+    /// The native `unimplemented-abstract-method` finding is on the class name; its fix implements every missing
+    /// method in one edit (javac's message names only the first).
+    func testTheNativeUnimplementedFindingImplementsEveryMissingMethodAtOnce() async throws {
+        let provider = try await makeProvider(sources: [
+            ("java/lang/Object.java", "package java.lang;\npublic class Object { public String toString() { return null; } }"),
+            ("Widget.java", "public class Widget {}"),
+            ("Processor.java", "public interface Processor { void apply(Widget w); int count(); default String label() { return \"p\"; } }"),
+        ])
+        let source = "class T implements Processor {\n}\n"
+        let name = (source as NSString).range(of: "T implements")
+        let start = JavaNavigationText.position(utf16Offset: name.location, in: source)
+        let end = JavaNavigationText.position(utf16Offset: name.location + 1, in: source)
+        let finding = Diagnostic(
+            severity: .error, message: "T is not abstract and does not override 2 abstract methods",
+            range: TextRange(start: start, end: end), source: "java-inspection",
+            code: JavaInspectionRule.unimplementedAbstractMethod.code)
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "T implements"), at: start, diagnostics: [finding])
+        let fix = try XCTUnwrap(actions.first { $0.title == "Implement 2 methods" }, "\(actions.map(\.title))")
+        XCTAssertEqual(fix.edits.count, 1)
+        let result = apply(fix, to: source)
+        XCTAssertTrue(result.contains("@Override\n    public void apply(Widget w) {\n    }"), result)
+        XCTAssertTrue(result.contains("@Override\n    public int count() {\n        return 0;\n    }"), result)
+        XCTAssertFalse(result.contains("label"), "a default method is not an obligation")
+        XCTAssertTrue(result.hasSuffix("    }\n}\n"), result)
+        // The result is a complete class: nothing is left to implement.
+        let fixed = try XCTUnwrap(JavaSyntaxParser().parse(result))
+        XCTAssertFalse(fixed.rootNode.hasError, result)
+    }
+
+    /// A stub whose signature names a class from another package needs that class imported, or the result does not
+    /// compile (the audit's `Incomplete implements WidgetProcessor` wrote `Widget` with no import).
+    func testImplementingMethodsImportsTheTypesTheirSignaturesName() async throws {
+        let provider = try await makeProvider(sources: [
+            ("java/lang/Object.java", "package java.lang;\npublic class Object {}"),
+            ("api/Widget.java", "package api;\npublic class Widget {}"),
+            ("api/Result.java", "package api;\npublic class Result<T> {}"),
+            ("api/Processor.java", "package api;\nimport java.util.List;\npublic interface Processor { Result<Widget> apply(Widget w); }"),
+            ("java/util/List.java", "package java.util;\npublic interface List<E> {}"),
+        ])
+        let source = "package app;\n\nimport api.Processor;\n\nclass T implements Processor {\n}\n"
+        let name = (source as NSString).range(of: "T implements")
+        let start = JavaNavigationText.position(utf16Offset: name.location, in: source)
+        let end = JavaNavigationText.position(utf16Offset: name.location + 1, in: source)
+        let finding = Diagnostic(
+            severity: .error, message: "T is not abstract", range: TextRange(start: start, end: end),
+            source: "java-inspection", code: JavaInspectionRule.unimplementedAbstractMethod.code)
+        let actions = await provider.codeActions(for: document(source, caretAt: "T implements"), at: start, diagnostics: [finding])
+        let fix = try XCTUnwrap(actions.first { $0.title == "Implement methods" }, "\(actions.map(\.title))")
+        let result = apply(fix, to: source)
+        XCTAssertTrue(result.contains("import api.Processor;"), result)
+        XCTAssertTrue(result.contains("import api.Result;"), result)
+        XCTAssertTrue(result.contains("import api.Widget;"), result)
+        XCTAssertEqual(result.components(separatedBy: "import api.Widget;").count, 2, "imported once: \(result)")
+        XCTAssertTrue(result.contains("public Result<Widget> apply(Widget w) {"), result)
+    }
+
     private func apply(_ action: CodeAction, to source: String) -> String {
         var result = source as NSString
         for edit in action.edits.sorted(by: { $0.range.start.utf16Offset > $1.range.start.utf16Offset }) {

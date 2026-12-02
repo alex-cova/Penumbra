@@ -43,3 +43,19 @@ public enum JavaSymbolID: Hashable, Sendable {
         String(dotted.split(separator: ".").last ?? Substring(dotted))
     }
 }
+
+extension JavaSymbolID {
+    /// The symbols a class declares: the type itself, its methods and constructors (identified by their erased
+    /// parameter keys) and its fields.
+    public static func declared(in stub: JavaClassStub) -> [JavaSymbolID] {
+        var ids: [JavaSymbolID] = [.type(qualifiedName: stub.qualifiedName)]
+        for method in stub.methods {
+            let keys = JavaTypeKeys.keys(of: method)
+            ids.append(method.isConstructor
+                ? .constructor(declaringClass: stub.qualifiedName, parameterKeys: keys)
+                : .method(declaringClass: stub.qualifiedName, name: method.name, parameterKeys: keys))
+        }
+        for field in stub.fields { ids.append(.field(declaringClass: stub.qualifiedName, name: field.name)) }
+        return ids
+    }
+}

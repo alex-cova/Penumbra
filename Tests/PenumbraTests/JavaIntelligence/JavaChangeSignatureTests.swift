@@ -285,7 +285,7 @@ final class JavaChangeSignatureTests: XCTestCase {
         XCTAssertNotNil(JavaSignatureChange.problem(in: list([(1, "Object...", "rest", ""), (0, "String", "fmt", "")]), oldCount: 2))
     }
 
-    func testMethodReferencesAreCountedNotEdited() async throws {
+    func testAMethodReferenceBecomesALambdaOfTheOldShape() async throws {
         try add("p/T.java", """
         package p;
         import java.util.function.Function;
@@ -299,7 +299,7 @@ final class JavaChangeSignatureTests: XCTestCase {
         ])))
         XCTAssertNil(plan.blockingError)
         XCTAssertTrue(plan.warnings.contains { $0.contains("method reference") }, "\(plan.warnings)")
-        XCTAssertTrue(try XCTUnwrap(apply(plan)["p/T.java"]).contains("T::twice"))
+        XCTAssertTrue(try XCTUnwrap(apply(plan)["p/T.java"]).contains("(arg0) -> T.twice(arg0, 0)"))
     }
 
     func testJavadocParamTagsFollowTheList() async throws {
@@ -482,6 +482,64 @@ final class JavaChangeSignatureTests: XCTestCase {
         let plan = try await providerPlan(caretIn: "p/T.java", parameters: ["newName": "run", "parameters": "not json"])
         XCTAssertNotNil(plan.blockingError)
         XCTAssertTrue(plan.entries.isEmpty)
+    }
+
+    func testTheProviderReadsTheHeaderKeys() async throws {
+        try add("p/T.java", """
+        package p;
+        class T {
+            void €run(int a) {}
+        }
+        """)
+        let json = JavaSignatureChange.json(list([(0, "int", "a", "")]))
+        let plan = try await providerPlan(caretIn: "p/T.java", parameters: [
+            "newName": "run", "parameters": json, "returnType": "long", "visibility": "public",
+            "thrownTypes": JavaSignatureChange.jsonStrings(["java.io.IOException"]),
+        ])
+        XCTAssertNil(plan.blockingError)
+        XCTAssertTrue(try XCTUnwrap(apply(plan)["p/T.java"]).contains("public long run(int a) throws java.io.IOException {}"))
+    }
+
+    func testTheProviderReadsTheDelegateKey() async throws {
+        try add("p/T.java", """
+        package p;
+        class T {
+            int €run(int a) { return a; }
+            int use() { return run(1); }
+        }
+        """)
+        let json = JavaSignatureChange.json(list([(0, "int", "a", ""), (nil, "int", "b", "0")]))
+        let plan = try await providerPlan(caretIn: "p/T.java", parameters: ["newName": "run", "parameters": json, "delegate": "true"])
+        XCTAssertNil(plan.blockingError)
+        let text = try XCTUnwrap(apply(plan)["p/T.java"])
+        XCTAssertTrue(text.contains("return run(a, 0);") && text.contains("return run(1);"), text)
+    }
+
+    func testTheProviderRefusesAThrowsListItCannotRead() async throws {
+        try add("p/T.java", "package p; class T { void €run(int a) {} }")
+        let json = JavaSignatureChange.json(list([(0, "int", "a", "")]))
+        let plan = try await providerPlan(caretIn: "p/T.java", parameters: ["newName": "run", "parameters": json, "thrownTypes": "nope"])
+        XCTAssertNotNil(plan.blockingError)
+    }
+
+    func testSuggestedParametersCarryTheCurrentHeader() async throws {
+        try add("p/T.java", """
+        package p;
+        public class T {
+            protected String €name() throws java.io.IOException, InterruptedException { return ""; }
+        }
+        """)
+        let environment = try await fixture.build()
+        let result = await JavaChangeSignature.suggestedParameters(
+            source: try XCTUnwrap(fixture.sources["p/T.java"]), caretOffset: try XCTUnwrap(markerOffsets["p/T.java"]),
+            url: fixture.url("p/T.java"), environment: environment)
+        let suggested = try XCTUnwrap(result)
+        XCTAssertEqual(suggested["returnType"], "String")
+        XCTAssertEqual(suggested["visibility"], "protected")
+        XCTAssertEqual(JavaSignatureChange.strings(fromJSON: suggested["thrownTypes"]), ["java.io.IOException", "InterruptedException"])
+        XCTAssertEqual(suggested["isConstructor"], "false")
+        XCTAssertEqual(suggested["interfaceMember"], "false")
+        XCTAssertEqual(suggested["familySize"], "1")
     }
 
     // MARK: - Helpers

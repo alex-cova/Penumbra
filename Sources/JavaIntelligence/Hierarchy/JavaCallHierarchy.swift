@@ -42,6 +42,7 @@ public actor JavaCallHierarchyProvider {
     private var classpathModel: JavaGradleProjectModel?
     private var roots: [URL] = []
     private var jdkHome: URL?
+    private var referenceGraph: JavaReferenceGraph?
     private var openBuffer: (@Sendable (URL) async -> String?)?
 
     public init(index: JavaIndex, indexPaths: JavaIndexPaths, findUsages: JavaFindUsagesProvider) {
@@ -60,6 +61,10 @@ public actor JavaCallHierarchyProvider {
 
     public func setJDKHome(_ home: URL?) {
         jdkHome = home
+    }
+
+    public func setReferenceGraph(_ graph: JavaReferenceGraph?) {
+        referenceGraph = graph
     }
 
     public func setOpenBufferLookup(_ lookup: (@Sendable (URL) async -> String?)?) {
@@ -200,7 +205,7 @@ public actor JavaCallHierarchyProvider {
     private func makeEnvironment() -> JavaReferenceEnvironment {
         JavaReferenceEnvironment(
             index: index, jdkHome: jdkHome, cacheRoot: indexPaths.root, openBuffer: openBuffer,
-            gradleModel: classpathModel, indexPaths: classpathModel == nil ? nil : indexPaths
+            gradleModel: classpathModel, indexPaths: classpathModel == nil ? nil : indexPaths, referenceGraph: referenceGraph
         )
     }
 

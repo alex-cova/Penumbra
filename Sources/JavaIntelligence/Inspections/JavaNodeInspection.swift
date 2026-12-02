@@ -259,6 +259,7 @@ enum JavaInspectionRegistry {
         JavaSizeComparisonWithZeroInspection.self,
         JavaDeprecatedApiInspection.self,
         JavaAnonymousCanBeLambdaInspection.self,
+        JavaUnimplementedAbstractMethodInspection.self,
     ]
 
     /// Rules `JavaProjectInspector` produces: they need usages across the project, so they run on save, not per keystroke.
@@ -266,7 +267,7 @@ enum JavaInspectionRegistry {
 
     /// Rules the data-flow analyzer produces (`JavaDataFlowAnalyzer`), which has no per-rule type.
     static let flowRules: [JavaInspectionRule] = [
-        .nullDereference, .nullableDereference, .constantConditionFlow, .redundantNullCheck, .unreachableCode, .resourceNotClosed, .unusedAssignment,
+        .nullDereference, .nullableDereference, .constantConditionFlow, .redundantNullCheck, .unreachableCode, .missingReturnStatement, .resourceNotClosed, .unusedAssignment,
     ]
 
     static func inspection(for rule: JavaInspectionRule) -> (any JavaNodeInspection.Type)? {

@@ -16,19 +16,23 @@ public struct WorkspaceEdit: Sendable {
     public var fileDeletions: [URL]
     /// Non-fatal notes for the user (name conflicts, skipped read-only files).
     public var warnings: [String]
+    /// What the edit is called when a host records it (the refactoring's title); nil for an anonymous edit.
+    public var title: String?
 
     public init(
         changes: [URL: [TextEdit]] = [:],
         fileRenames: [(from: URL, to: URL)] = [],
         fileDeletions: [URL] = [],
         warnings: [String] = [],
-        fileCreations: [(url: URL, contents: String)] = []
+        fileCreations: [(url: URL, contents: String)] = [],
+        title: String? = nil
     ) {
         self.changes = changes
         self.fileRenames = fileRenames
         self.fileDeletions = fileDeletions
         self.fileCreations = fileCreations
         self.warnings = warnings
+        self.title = title
     }
 
     public var isEmpty: Bool {

@@ -65,6 +65,8 @@ struct IDEWorkspaceEditApplier {
     /// Told when a file that is not open was rewritten, with its text before and after. For Local History:
     /// a closed file has no editor to undo in, so this is the only record of what it was.
     var onDiskRewrite: ((_ url: URL, _ before: String, _ after: String) -> Void)?
+    /// Names the undo group a refactoring makes in each open buffer, so the window can tell it from typing.
+    var actionName: String?
 
     func apply(_ edit: WorkspaceEdit) async -> WorkspaceEditApplyResult {
         var result = WorkspaceEditApplyResult()
@@ -109,7 +111,7 @@ struct IDEWorkspaceEditApplier {
             do {
                 switch await host.editTarget(for: url) {
                 case .live(let textView):
-                    TextEditApplicator.apply(edits, in: textView)
+                    TextEditApplicator.apply(edits, in: textView, actionName: actionName)
                 case .closed:
                     let rewrite = try applyOnDisk(edits, to: url)
                     onDiskRewrite?(url, rewrite.before, rewrite.after)

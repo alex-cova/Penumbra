@@ -57,6 +57,8 @@ final class JavaDataFlowAnalyzer {
     private var steps = 0
     private var depth = 0
     private var muted = 0
+    /// Set when the body has a loop or switch whose javac completion rule this analysis does not fully model.
+    private var uncertainCompletion = false
     /// Inside a `try` with `finally`: a `return` there may be followed by cleanup the analysis does not see.
     private var protectedExits = 0
     private var resourceNodes: [Int: SyntaxNode] = [:]
@@ -118,8 +120,21 @@ final class JavaDataFlowAnalyzer {
         if let end = execStatements(body.namedChildren, state) {
             checkLeaks(in: end)
             recordExit(end)
+            reportMissingReturn(body)
         }
         reportDeadStores()
+    }
+
+    /// A body that can complete normally falls off its closing brace: for a method with a result type that is javac's
+    /// `missing return statement`, reported where javac reports it. Silent whenever the analysis may disagree with
+    /// javac about what completes (`uncertainCompletion`): a loop condition that could be a constant expression, or a
+    /// pattern switch with no `default`, which javac requires to be exhaustive.
+    private func reportMissingReturn(_ body: SyntaxNode) {
+        guard enabled.contains(.missingReturnStatement), !uncertainCompletion, muted == 0,
+              let method = body.parent, method.type == "method_declaration",
+              let result = method.child(byFieldName: "type"), result.type != "void_type",
+              let brace = body.children.last, brace.type == "}" else { return }
+        report(.missingReturnStatement, "Missing return statement", at: brace, isFact: false)
     }
 
     // MARK: Reporting
@@ -392,7 +407,46 @@ final class JavaDataFlowAnalyzer {
 
     private func isInfinite(_ condition: SyntaxNode?) -> Bool {
         guard let condition else { return true }
-        return condition.unparenthesized.type == "true"
+        let inner = condition.unparenthesized
+        if inner.type == "true" { return true }
+        // javac ends the loop's reachability on any constant expression (JLS 15.29) that is true, not only the
+        // literal. This analysis folds the literal alone, so a condition that could be constant makes
+        // "can complete normally" unreliable for the method.
+        if conditionMayBeConstant(inner) { uncertainCompletion = true }
+        return false
+    }
+
+    /// True unless the condition certainly is not a constant expression: a call, an assignment, `new`, an array
+    /// access, `this`, `instanceof` or a non-`final` local makes it one. A name that might be a constant variable
+    /// (a field, a `final` local) or a literal-only expression keeps the answer open.
+    private func conditionMayBeConstant(_ condition: SyntaxNode) -> Bool {
+        var stack = [condition]
+        while let node = stack.popLast() {
+            switch node.type {
+            case "method_invocation", "assignment_expression", "update_expression", "object_creation_expression",
+                 "array_access", "array_creation_expression", "lambda_expression", "instanceof_expression", "switch_expression", "this":
+                return false
+            case "identifier":
+                if key(of: node) != nil, !isFinalLocal(node) { return false }
+            default:
+                break
+            }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        return true
+    }
+
+    private func isFinalLocal(_ use: SyntaxNode) -> Bool {
+        guard let declaration = table.localOfUse[use.byteRange] else { return false }
+        var node: SyntaxNode? = context.tree.node(atByteOffset: declaration.lowerBound)
+        while let current = node {
+            if current.type == "local_variable_declaration" || current.type == "formal_parameter" {
+                return current.firstNamedChild(ofType: "modifiers")?.text.contains("final") == true
+            }
+            if current.type == "block" || current.type == "method_declaration" { return false }
+            node = current.parent
+        }
+        return false
     }
 
     private func execWhile(_ node: SyntaxNode, _ state: JavaFlowState) -> JavaFlowState? {
@@ -468,6 +522,17 @@ final class JavaDataFlowAnalyzer {
         return merge([(head, true), (frame.breaks, frame.broken)])
     }
 
+    private static let patternLabelTypes: Set<String> = ["pattern", "type_pattern", "record_pattern", "null_literal"]
+
+    private static func hasPatternLabel(_ member: SyntaxNode) -> Bool {
+        var stack = member.namedChildren(ofType: "switch_label")
+        while let node = stack.popLast() {
+            if patternLabelTypes.contains(node.type) { return true }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        return false
+    }
+
     private func execSwitch(_ node: SyntaxNode, _ state: JavaFlowState) -> JavaFlowState? {
         var entry = state
         if let selector = node.child(byFieldName: "condition") { receiver(selector, &entry) }
@@ -496,7 +561,12 @@ final class JavaDataFlowAnalyzer {
             outcomes.append((fallThrough, true))
         }
         frames.removeLast()
-        if !hasDefault { outcomes.append((entry, true)) }
+        if !hasDefault {
+            outcomes.append((entry, true))
+            // A switch over patterns or `case null` must be exhaustive, so with every arm leaving it cannot complete:
+            // the fall-out path above is javac's only for the classic kinds of switch.
+            if members.contains(where: Self.hasPatternLabel) { uncertainCompletion = true }
+        }
         outcomes.append((frame.breaks, frame.broken))
         return merge(outcomes)
     }

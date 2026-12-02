@@ -86,7 +86,7 @@ public actor JavaCodeActionProvider: CodeActionProviding {
         return await JavaIndex.$queryModules.withValue(modules) { await JavaIndex.$queryScope.withValue(scope) { [diagnostics] in
             var actions = await importActions(in: text, at: position, diagnostics: diagnostics)
             actions.append(contentsOf: await JavaCompilerQuickFixes.actions(
-                in: text, at: position, diagnostics: diagnostics, index: index))
+                in: text, at: position, diagnostics: diagnostics, index: index, url: document.url, importPolicy: importPolicy))
             actions.append(contentsOf: inspectionFixes(in: text, at: position, diagnostics: diagnostics))
             actions.append(contentsOf: suppressionActions(in: text, at: position, diagnostics: diagnostics))
             let organized = JavaImportOrganizer.edits(in: text, policy: importPolicy)

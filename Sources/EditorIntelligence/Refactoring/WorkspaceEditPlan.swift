@@ -90,7 +90,8 @@ public struct WorkspaceEditPlan: Sendable {
             changes[entry.url, default: []].append(TextEdit(range: entry.range, replacement: entry.newText))
         }
         return WorkspaceEdit(
-            changes: changes, fileRenames: fileRenames, fileDeletions: fileDeletions, warnings: warnings, fileCreations: fileCreations
+            changes: changes, fileRenames: fileRenames, fileDeletions: fileDeletions, warnings: warnings, fileCreations: fileCreations,
+            title: title ?? "Rename"
         )
     }
 }

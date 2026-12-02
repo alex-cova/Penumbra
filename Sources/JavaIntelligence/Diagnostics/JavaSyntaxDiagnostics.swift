@@ -76,6 +76,10 @@ enum JavaDiagnosticsMerger {
             return ["compiler.err.ref.ambiguous"]
         case "unreachable-code":
             return ["compiler.err.unreachable.stmt"]
+        case "missing-return-statement":
+            return ["compiler.err.missing.ret.stmt"]
+        case "unimplemented-abstract-method":
+            return ["compiler.err.does.not.override.abstract"]
         default:
             return []
         }
@@ -83,15 +87,18 @@ enum JavaDiagnosticsMerger {
 
     static func filter(inspections: [Diagnostic], javac: [Diagnostic], fresh: Bool) -> [Diagnostic] {
         guard fresh else { return inspections }
-        let keyed = javac.compactMap { diagnostic -> (line: Int, key: String)? in
+        // A javac range can span lines (`missing.ret.stmt` covers the whole body, though a native finding sits on
+        // the closing brace), so a finding is a twin when it starts on any line the javac range covers.
+        let keyed = javac.compactMap { diagnostic -> (lines: ClosedRange<Int>, key: String)? in
             guard let code = diagnostic.code, code.hasPrefix("javac:") else { return nil }
-            return (diagnostic.range.start.line, String(code.dropFirst("javac:".count)))
+            let start = diagnostic.range.start.line
+            return (start...max(start, diagnostic.range.end.line), String(code.dropFirst("javac:".count)))
         }
         guard !keyed.isEmpty else { return inspections }
         return inspections.filter { finding in
             let groups = errorGroups(forInspection: finding.code)
             guard !groups.isEmpty else { return true }
-            return !keyed.contains { key in key.line == finding.range.start.line && groups.contains { key.key.hasPrefix($0) } }
+            return !keyed.contains { key in key.lines.contains(finding.range.start.line) && groups.contains { key.key.hasPrefix($0) } }
         }
     }
 }

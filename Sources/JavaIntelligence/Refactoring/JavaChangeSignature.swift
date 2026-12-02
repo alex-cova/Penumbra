@@ -13,6 +13,13 @@ enum JavaChangeSignature {
         let parameters: [JavaSignatureParameter]?
         let addParameter: (type: String, name: String, defaultValue: String)?
         let removeLastParameter: Bool
+        /// The method's own header, changed on every member of the override family. Nil leaves it as it is.
+        var returnType: String?
+        var visibility: JavaSignatureVisibility?
+        /// The complete `throws` list; `[]` removes the clause.
+        var thrownTypes: [String]?
+        /// Keep the old method as a delegate to the new one (callers are left alone).
+        var keepsDelegate = false
 
         init(newName: String, parameters: [JavaSignatureParameter]) {
             self.newName = newName
@@ -30,7 +37,7 @@ enum JavaChangeSignature {
     }
 
     /// A declaration found in its file: the node, and the list of its parameters.
-    private struct Declaration {
+    struct Declaration {
         let url: URL
         let bytes: [UInt8]
         let tree: JavaSyntaxTree
@@ -48,6 +55,7 @@ enum JavaChangeSignature {
             return nil
         }
         var current: [JavaSignatureParameter] = []
+        var header: [String: String] = [:]
         if let (members, _, _) = await familyMembers(of: resolved.id, index: environment.index),
            let first = members.first, case .source(let file, _)? = first.origin,
            let text = await readText(of: file, environment: environment),
@@ -55,11 +63,23 @@ enum JavaChangeSignature {
             current = parameterList(of: declaration).enumerated().map { position, parameter in
                 JavaSignatureParameter(oldIndex: position, type: parameter.type, name: parameter.name)
             }
+            header["returnType"] = declaration.node.child(byFieldName: "type")?.text ?? ""
+            header["visibility"] = currentVisibility(of: declaration.node).rawValue
+            header["thrownTypes"] = JavaSignatureChange.jsonStrings(thrownNames(of: declaration.node))
+            header["isConstructor"] = declaration.node.type == "constructor_declaration" ? "true" : "false"
+            var hasInterfaceMember = false
+            for member in members {
+                if let stub = await environment.index.classStub(qualifiedName: member.declaringClass), stub.kind == .interfaceKind {
+                    hasInterfaceMember = true
+                }
+            }
+            header["interfaceMember"] = hasInterfaceMember ? "true" : "false"
+            header["familySize"] = String(members.count)
         }
         return [
             "newName": resolved.oldName,
             "parameters": JavaSignatureChange.json(current)
-        ]
+        ].merging(header) { current, _ in current }
     }
 
     static func isAvailable(
@@ -124,6 +144,24 @@ enum JavaChangeSignature {
             }
         }
 
+        var interfaceClasses = Set<String>()
+        for member in members {
+            if let stub = await index.classStub(qualifiedName: member.declaringClass), stub.kind == .interfaceKind {
+                interfaceClasses.insert(member.declaringClass)
+            }
+        }
+        if let wanted = request.returnType {
+            if isConstructor { return blocked("A constructor has no return type.") }
+            if wanted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return blocked("Enter a return type.") }
+        }
+        if let visibility = request.visibility {
+            if !interfaceClasses.isEmpty, visibility != .public { return blocked("An interface method is always public.") }
+            if visibility == .private, members.count > 1 { return blocked("A method that overrides or is overridden cannot be private.") }
+        }
+        if let thrown = request.thrownTypes, thrown.contains(where: { !isPlausibleTypeName($0) }) {
+            return blocked("Enter valid exception type names.")
+        }
+
         // Every declaration, in the family's order: the method itself first.
         var declarations: [Declaration] = []
         for (member, file) in zip(members, declaringFiles) {
@@ -167,8 +205,15 @@ enum JavaChangeSignature {
                 && sameType(parameter.type, primaryParameters[position].type)
         }
         let rename = request.newName != oldName
-        if listUnchanged && !rename {
-            return blocked("Change the method name or its parameters.")
+        if request.keepsDelegate {
+            if isConstructor { return blocked("A constructor cannot keep a delegate.") }
+            if listUnchanged && !rename { return blocked("A delegate needs a different name or parameter list.") }
+        }
+        let headerChanges = !headerEdits(
+            for: declarations[0], request: request, isInterfaceMember: interfaceClasses.contains(members[0].declaringClass)
+        ).isEmpty
+        if listUnchanged && !rename && !headerChanges {
+            return blocked("Change the method name, its parameters or its header.")
         }
 
         var plan = WorkspaceEditPlan(title: title)
@@ -220,8 +265,9 @@ enum JavaChangeSignature {
         }
 
         // Declarations: one per family member.
+        let delegateRoots = request.keepsDelegate ? await familyRoots(members, index: index) : []
         var stillUsed: [String] = []
-        for declaration in declarations {
+        for (declaration, member) in zip(declarations, members) {
             let own = JavaSyntaxLists.parameters(declaration.list)
             guard own.count == primaryParameters.count else {
                 plan.warnings.append("\(declaration.url.lastPathComponent): \(oldName) has a different number of parameters, left unchanged.")
@@ -272,6 +318,22 @@ enum JavaChangeSignature {
                     source: declaration.text, description: "update declaration", ambiguous: false, readOnly: false
                 ))
             }
+            if delegateRoots.contains(member.declaringClass) {
+                let text = delegateText(
+                    for: declaration, oldName: oldName, newName: request.newName, newParameters: newParameters,
+                    request: request, isInterfaceMember: interfaceClasses.contains(member.declaringClass))
+                let end = declaration.node.endByte
+                append(entry(
+                    url: declaration.url, byteRange: end..<end, oldText: "", newText: "\n\n" + indentOf(declaration) + text,
+                    source: declaration.text, description: "keep old method as a delegate", ambiguous: false, readOnly: false
+                ))
+            }
+            for edit in headerEdits(for: declaration, request: request, isInterfaceMember: interfaceClasses.contains(member.declaringClass)) {
+                append(entry(
+                    url: declaration.url, byteRange: edit.range, oldText: edit.oldText, newText: edit.newText,
+                    source: declaration.text, description: edit.description, ambiguous: false, readOnly: false
+                ))
+            }
             if let comment = declaration.node.previousSibling, comment.type == "block_comment", comment.text.hasPrefix("/**"),
                let rewritten = JavaSignatureJavadoc.rewrite(comment.text, entries: javadoc), rewritten != comment.text {
                 append(entry(
@@ -288,6 +350,24 @@ enum JavaChangeSignature {
         var files: [String: (text: String, bytes: [UInt8], tree: JavaSyntaxTree)] = [:]
         var skippedCalls = 0
         var methodReferences = 0
+        var convertedReferences = 0
+        // What the header change can break at call sites: results that are used, exceptions nobody handles, calls
+        // that the narrower access hides. Counted, never edited.
+        var usedResults = 0
+        var unhandled: [String: Int] = [:]
+        var outsideScope = 0
+        let oldThrown = thrownNames(of: declarations[0].node)
+        var newlyThrown: [String] = []
+        for name in request.thrownTypes ?? [] where !oldThrown.contains(name) {
+            if await isChecked(name, index: index) { newlyThrown.append(name) }
+        }
+        let returnTypeChanges = request.returnType.map { wanted in
+            declarations[0].node.child(byFieldName: "type").map { !sameType(wanted, $0.text) } ?? false
+        } ?? false
+        let currentAccess = currentVisibility(of: declarations[0].node)
+        let narrowing = request.visibility.map { $0.rank < currentAccess.rank } ?? false
+        let declaringPackage = JavaSourceStubBuilder.build(tree: declarations[0].tree, url: declarations[0].url).packageName
+        var packages: [String: String] = [:]
         let oldArity = primaryParameters.count
         let oldVarargs = primaryParameters.last?.type.hasSuffix("...") == true
         /// Rewrites the arguments of one call: `call.list` is its argument list, or nil for an enum constant
@@ -349,13 +429,43 @@ enum JavaChangeSignature {
             let node = file.tree.node(atByteOffset: usage.byteRange.lowerBound)
             guard node.byteRange == usage.byteRange else { continue }
 
-            if rename {
+            // A method reference keeps the functional interface's old shape, so it becomes a lambda of that shape.
+            if usage.kind == .methodReference, !listUnchanged, !request.keepsDelegate, !oldVarargs,
+               let reference = node.parent, reference.type == "method_reference",
+               let lambda = lambdaForReference(
+                   reference, oldArity: oldArity, isStatic: members[0].method.modifiers.contains(.staticFlag),
+                   newName: request.newName, newParameters: newParameters, source: file.text
+               ) {
+                append(entry(
+                    url: usage.url, byteRange: reference.byteRange, oldText: reference.text, newText: lambda,
+                    source: file.text, description: "method reference to lambda", ambiguous: ambiguous, readOnly: readOnly
+                ))
+                convertedReferences += 1
+                continue
+            }
+            if rename, usage.kind == .declaration || !request.keepsDelegate {
                 append(entry(
                     url: usage.url, byteRange: usage.byteRange, oldText: oldName, newText: request.newName,
                     source: file.text, description: "rename", ambiguous: ambiguous, readOnly: readOnly
                 ))
             }
             if usage.kind == .declaration { continue }
+            // Callers keep calling the old method, which is now the delegate.
+            if request.keepsDelegate { continue }
+            if usage.kind != .methodReference {
+                if returnTypeChanges, let call = node.parent, call.type == "method_invocation", call.parent?.type != "expression_statement" {
+                    usedResults += 1
+                }
+                for name in newlyThrown where !handles(name, at: node) { unhandled[name, default: 0] += 1 }
+                if narrowing, let target = request.visibility {
+                    if target == .private, usage.url.standardizedFileURL != declarations[0].url { outsideScope += 1 }
+                    if target == .packagePrivate {
+                        let package = packages[path] ?? JavaSourceStubBuilder.build(tree: file.tree, url: usage.url).packageName
+                        packages[path] = package
+                        if package != declaringPackage { outsideScope += 1 }
+                    }
+                }
+            }
             if listUnchanged { continue }
             if usage.kind == .methodReference {
                 methodReferences += 1
@@ -385,11 +495,28 @@ enum JavaChangeSignature {
         if skippedCalls > 0 {
             plan.warnings.append("\(skippedCalls) call\(skippedCalls == 1 ? "" : "s") could not be matched to the parameters and \(skippedCalls == 1 ? "was" : "were") left unchanged.")
         }
+        if usedResults > 0 {
+            plan.warnings.append("\(usedResults) call site\(usedResults == 1 ? " uses" : "s use") the result and may no longer compile with the new return type.")
+        }
+        for name in unhandled.keys.sorted() {
+            let count = unhandled[name] ?? 0
+            plan.warnings.append("\(count) call site\(count == 1 ? " does" : "s do") not handle \(name); add a catch or a throws.")
+        }
+        if outsideScope > 0 {
+            plan.warnings.append("\(outsideScope) call site\(outsideScope == 1 ? " is" : "s are") outside the new access scope and will not compile.")
+        }
+        if convertedReferences > 0 {
+            plan.warnings.append("\(convertedReferences) method reference\(convertedReferences == 1 ? " was" : "s were") rewritten as a lambda of the old shape.")
+        }
         if methodReferences > 0, !listUnchanged {
-            plan.warnings.append("\(methodReferences) method reference\(methodReferences == 1 ? "" : "s") may no longer compile.")
+            plan.warnings.append(
+                "\(methodReferences) method reference\(methodReferences == 1 ? "" : "s") may no longer compile. "
+                    + "References on a variable, a field or an expression are left as they are: a lambda would read it again on every call, "
+                    + "where the reference reads it once."
+            )
         }
 
-        if rename {
+        if rename, !request.keepsDelegate {
             let isStatic = members.contains { $0.method.modifiers.contains(.staticFlag) }
             if isStatic {
                 for file in await staticImportFiles(
@@ -584,6 +711,15 @@ enum JavaChangeSignature {
         return nil
     }
 
+    /// The leading whitespace of the line `declaration` starts on.
+    static func indentOf(_ declaration: Declaration) -> String {
+        var lineStart = declaration.node.startByte
+        while lineStart > 0, declaration.bytes[lineStart - 1] != 0x0A { lineStart -= 1 }
+        var end = lineStart
+        while end < declaration.node.startByte, declaration.bytes[end] == 0x20 || declaration.bytes[end] == 0x09 { end += 1 }
+        return String(decoding: declaration.bytes[lineStart..<end], as: UTF8.self)
+    }
+
     private static func parameterList(of declaration: Declaration) -> [(name: String, type: String)] {
         JavaSyntaxLists.parameters(declaration.list).map { (nameNode(of: $0)?.text ?? "", typeText(of: $0)) }
     }
@@ -606,7 +742,7 @@ enum JavaChangeSignature {
         return text
     }
 
-    private static func sameType(_ a: String, _ b: String) -> Bool {
+    static func sameType(_ a: String, _ b: String) -> Bool {
         func squeezed(_ text: String) -> String { text.filter { !$0.isWhitespace } }
         return squeezed(a) == squeezed(b)
     }

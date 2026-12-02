@@ -60,8 +60,7 @@ extension IDEWorkspace {
 
     /// An applier that notes in Local History every closed file it rewrites, as one action named `name`.
     /// Files open in an editor change in their buffer and are recorded when saved.
-    func historyRecordingApplier(named name: String) -> IDEWorkspaceEditApplier {
-        let group = UUID()
+    func historyRecordingApplier(named name: String, group: UUID = UUID()) -> IDEWorkspaceEditApplier {
         var applier = IDEWorkspaceEditApplier(host: self)
         applier.onDiskRewrite = { [weak self] url, before, after in
             guard let self, let path = self.localHistory.relativePath(of: url) else { return }

@@ -21,7 +21,7 @@ final class JavaFlowSweepTests: XCTestCase {
             let rules = JavaInspectionRunner.flowRules
             for finding in JavaInspectionRunner.runFlow(context: context, enabled: rules) {
                 counts[finding.id, default: 0] += 1
-                if show, finding.id.contains("dereference") || finding.id == "redundant-null-check" {
+                if show, finding.id.contains("dereference") || finding.id == "redundant-null-check" || finding.id == "missing-return-statement" {
                     lines.append("\(file.lastPathComponent):\(finding.range.start.line + 1) \(finding.id) \(finding.message)")
                 }
             }

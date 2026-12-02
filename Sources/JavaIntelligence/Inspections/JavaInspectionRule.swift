@@ -158,6 +158,8 @@ public enum JavaInspectionRule: String, CaseIterable, Sendable {
     case constantConditionFlow
     case redundantNullCheck
     case unreachableCode
+    case missingReturnStatement
+    case unimplementedAbstractMethod
     case resourceNotClosed
     case unusedDeclaration
     case declarationAccessCanBeWeaker
@@ -381,6 +383,8 @@ public enum JavaInspectionRule: String, CaseIterable, Sendable {
         .constantConditionFlow: Info(code: "condition-always-constant", title: "Condition is always true or false", group: .controlFlow, severity: .warning, summary: "Reports a condition that the values assigned earlier in the method already decide."),
         .redundantNullCheck: Info(code: "redundant-null-check", title: "Redundant null check", group: .controlFlow, severity: .warning, summary: "Reports a comparison with null whose result is known from earlier assignments or checks."),
         .unreachableCode: Info(code: "unreachable-code", title: "Unreachable statement", group: .controlFlow, severity: .warning, summary: "Reports a statement after 'return', 'throw', 'break', 'continue' or an endless loop."),
+        .missingReturnStatement: Info(code: "missing-return-statement", title: "Missing return statement", group: .compilerIssues, severity: .error, summary: "Reports a method with a return type whose body can reach its closing brace without returning a value or throwing, which javac rejects."),
+        .unimplementedAbstractMethod: Info(code: "unimplemented-abstract-method", title: "Abstract method not implemented", group: .compilerIssues, severity: .error, summary: "Reports a concrete class, record, enum constant body or anonymous class that does not implement every abstract method it inherits, listing all of them."),
         .resourceNotClosed: Info(code: "resource-not-closed", title: "Resource not closed", group: .probableBugs, severity: .warning, summary: "Reports a stream, reader or socket created with 'new' that is not closed on every path."),
         .unusedDeclaration: Info(code: "unused-declaration", title: "Unused declaration", group: .declarationRedundancy, severity: .warning, summary: "Reports a class, method or field that nothing in the project uses. Public and protected members count as used unless 'Treat public API as used' is off."),
         .declarationAccessCanBeWeaker: Info(code: "declaration-access-can-be-weaker", title: "Declaration access can be weaker", group: .declarationRedundancy, severity: .weakWarning, summary: "Reports a member that is only used inside its own top-level class and could be private."),

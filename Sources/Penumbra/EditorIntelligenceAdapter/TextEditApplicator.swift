@@ -9,16 +9,19 @@ public enum TextEditApplicator {
     /// start when it fell inside that edit's range — instead of leaving whatever single caret the
     /// last individual `replace` call happened to land. Without this, a multi-cursor/block
     /// selection would collapse to one caret every time a formatter or code action ran.
-    public static func apply(_ edits: [EditorIntelligence.TextEdit], in textView: TextView) {
+    ///
+    /// `actionName` names the undo group (Edit ▸ Undo <name>), which is also how a host recognises the group as the one
+    /// a refactoring made.
+    public static func apply(_ edits: [EditorIntelligence.TextEdit], in textView: TextView, actionName: String? = nil) {
         guard !edits.isEmpty else {
             return
         }
-        apply(replacements: edits.map { (nsRange(for: $0.range, in: textView), $0.replacement) }, in: textView)
+        apply(replacements: edits.map { (nsRange(for: $0.range, in: textView), $0.replacement) }, in: textView, actionName: actionName)
     }
 
     /// Applies replacements given as UTF-16 ranges of the text as it is now, last to first, as one
     /// undo step, with the selections following as in ``apply(_:in:)``. The ranges must not overlap.
-    public static func apply(replacements: [(range: NSRange, text: String)], in textView: TextView) {
+    public static func apply(replacements: [(range: NSRange, text: String)], in textView: TextView, actionName: String? = nil) {
         guard !replacements.isEmpty else {
             return
         }
@@ -48,6 +51,7 @@ public enum TextEditApplicator {
                 }
             }
         }
+        if let actionName { textView.undoManager?.setActionName(actionName) }
         textView.undoManager?.endUndoGrouping()
         if adjustedSelections != originalSelections || adjustedSelections.count > 1 {
             textView.selectedRanges = adjustedSelections

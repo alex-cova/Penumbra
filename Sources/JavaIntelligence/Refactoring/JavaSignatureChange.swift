@@ -23,12 +23,46 @@ public struct JavaSignatureParameter: Sendable, Equatable, Codable {
     var isVarargs: Bool { type.trimmingCharacters(in: .whitespaces).hasSuffix("...") }
 }
 
+/// The access level Change Method Signature can give a method.
+public enum JavaSignatureVisibility: String, Sendable, Codable, CaseIterable {
+    case `public`, protected, packagePrivate, `private`
+
+    /// The keyword as written; package-private has none.
+    public var keyword: String? {
+        switch self {
+        case .public: return "public"
+        case .protected: return "protected"
+        case .packagePrivate: return nil
+        case .private: return "private"
+        }
+    }
+
+    /// Wider is larger: `public` 3, `protected` 2, package-private 1, `private` 0.
+    public var rank: Int {
+        switch self {
+        case .public: return 3
+        case .protected: return 2
+        case .packagePrivate: return 1
+        case .private: return 0
+        }
+    }
+}
+
 /// The form and the planner share this: the JSON the form hands back and the rules a parameter list must meet.
 public enum JavaSignatureChange {
     public static func json(_ parameters: [JavaSignatureParameter]) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return (try? String(decoding: encoder.encode(parameters), as: UTF8.self)) ?? "[]"
+    }
+
+    public static func jsonStrings(_ values: [String]) -> String {
+        (try? String(decoding: JSONEncoder().encode(values), as: UTF8.self)) ?? "[]"
+    }
+
+    public static func strings(fromJSON json: String?) -> [String]? {
+        guard let json, let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([String].self, from: data)
     }
 
     public static func parameters(fromJSON json: String?) -> [JavaSignatureParameter]? {

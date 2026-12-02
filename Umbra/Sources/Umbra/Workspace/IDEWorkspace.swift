@@ -173,6 +173,8 @@ public final class IDEWorkspace {
     private let fileIndexer = IDEPaletteFileIndexer()
     /// Revisions of the project's files: saves, opens, agent writes.
     let localHistory = IDELocalHistoryRecorder()
+    /// The refactorings applied in this window, for Edit ▸ Undo <refactoring> (`IDEWorkspace+RefactoringUndo.swift`).
+    let refactoringHistory = IDERefactoringHistory()
     /// The project's files as Go to File sees them; the agent's `@` list uses it too.
     var paletteFileIndex: PaletteFileIndex { fileIndexer.index }
 
@@ -858,6 +860,16 @@ public final class IDEWorkspace {
             return
         }
         activeEditingTextView.undoManager?.undo()
+    }
+
+    /// Whether ⌘Z should take back the last refactoring instead of one buffer step: the active buffer's newest undo
+    /// step is the group that refactoring made in it, so nothing was typed after it. (Switching tabs clears a pane's
+    /// undo stack, so Edit ▸ Undo <refactoring> is what reaches it then.)
+    var commandZUndoesRefactoring: Bool {
+        guard let top = refactoringHistory.undoStack.last, let document = workbench.activePane.selectedDocument,
+              document.contentKind == .text, let url = document.url, top.touches(url),
+              let manager = activeEditingTextView.undoManager, manager.canUndo else { return false }
+        return manager.undoActionName == top.name
     }
 
     func redoActiveEditor() {
@@ -4154,7 +4166,7 @@ public final class IDEWorkspace {
         }
         host.intelligenceController?.onApplyWorkspaceEdit = { [weak self] edit in
             guard let self else { return WorkspaceEditApplyResult() }
-            return await self.historyRecordingApplier(named: "Refactoring").apply(edit)
+            return await self.applyRefactoring(edit)
         }
         host.intelligenceController?.onBreadcrumbsUpdated = { [weak self] segments in
             self?.applySymbolBreadcrumbs(segments)

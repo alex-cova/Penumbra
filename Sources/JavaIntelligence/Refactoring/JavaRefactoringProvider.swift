@@ -9,6 +9,7 @@ public actor JavaRefactoringProvider: RefactoringProviding {
     private var gradleModel: JavaGradleProjectModel?
     private var indexPaths: JavaIndexPaths?
     private var jdkHome: URL?
+    private var referenceGraph: JavaReferenceGraph?
     private var roots: [URL] = []
     private var openBuffer: (@Sendable (URL) async -> String?)?
 
@@ -21,6 +22,7 @@ public actor JavaRefactoringProvider: RefactoringProviding {
 
     public func setGradleModel(_ model: JavaGradleProjectModel?) { gradleModel = model }
     public func setJDKHome(_ home: URL?) { jdkHome = home }
+    public func setReferenceGraph(_ graph: JavaReferenceGraph?) { referenceGraph = graph }
     public func setRoots(_ roots: [URL]) { self.roots = roots.map(\.standardizedFileURL) }
     public func setOpenBufferLookup(_ lookup: (@Sendable (URL) async -> String?)?) { openBuffer = lookup }
 
@@ -261,6 +263,23 @@ public actor JavaRefactoringProvider: RefactoringProviding {
     // MARK: - Change signature
 
     private func parseChangeSignatureRequest(_ parameters: [String: String]) -> JavaChangeSignature.Request? {
+        guard var request = parseChangeSignatureParameters(parameters) else { return nil }
+        // The header: absent keys leave the method's own return type, access and `throws` as they are.
+        if let returnType = parameters["returnType"]?.trimmingCharacters(in: .whitespacesAndNewlines), !returnType.isEmpty {
+            request.returnType = returnType
+        }
+        if let raw = parameters["visibility"], let visibility = JavaSignatureVisibility(rawValue: raw) {
+            request.visibility = visibility
+        }
+        if let json = parameters["thrownTypes"] {
+            guard let types = JavaSignatureChange.strings(fromJSON: json) else { return nil }
+            request.thrownTypes = types.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        }
+        request.keepsDelegate = parameters["delegate"] == "true"
+        return request
+    }
+
+    private func parseChangeSignatureParameters(_ parameters: [String: String]) -> JavaChangeSignature.Request? {
         guard let newName = parameters["newName"], !newName.isEmpty else { return nil }
         if let json = parameters["parameters"] {
             guard let list = JavaSignatureChange.parameters(fromJSON: json) else { return nil }
@@ -300,7 +319,7 @@ public actor JavaRefactoringProvider: RefactoringProviding {
         }
         return JavaReferenceEnvironment(
             index: index, jdkHome: jdkHome, cacheRoot: cacheRoot, openBuffer: lookup,
-            gradleModel: gradleModel, indexPaths: indexPaths
+            gradleModel: gradleModel, indexPaths: indexPaths, referenceGraph: referenceGraph
         )
     }
 

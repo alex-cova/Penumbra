@@ -78,4 +78,45 @@ final class JavaDiagnosticsMergerTests: XCTestCase {
         XCTAssertEqual(rows.count, 1, "\(rows)")
         XCTAssertEqual(rows.first?.code, "javac:compiler.err.cant.resolve.location.args")
     }
+
+    // MARK: Native twins of javac errors (no JDK needed)
+
+    private func diagnostic(
+        _ code: String, source: String, lines: ClosedRange<Int>
+    ) -> Diagnostic {
+        Diagnostic(
+            severity: .error, message: code,
+            range: EditorIntelligence.TextRange(
+                start: TextPosition(line: lines.lowerBound, column: 0, utf16Offset: 0),
+                end: TextPosition(line: lines.upperBound, column: 1, utf16Offset: 0)),
+            source: source, code: code)
+    }
+
+    /// `missing.ret.stmt` spans the whole body (it starts at the `{`), while the native finding sits on the closing
+    /// brace several lines later; they are one problem.
+    func testAMissingReturnFindingOnTheClosingBraceIsATwinOfTheSpanningJavacError() {
+        let javac = diagnostic("javac:compiler.err.missing.ret.stmt", source: "javac", lines: 1...3)
+        let native = diagnostic("missing-return-statement", source: "java-inspection", lines: 3...3)
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [javac], fresh: true), [])
+    }
+
+    func testAFindingOutsideTheJavacSpanStays() {
+        let javac = diagnostic("javac:compiler.err.missing.ret.stmt", source: "javac", lines: 1...3)
+        let other = diagnostic("missing-return-statement", source: "java-inspection", lines: 7...7)
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [other], javac: [javac], fresh: true), [other])
+    }
+
+    func testAStaleOrUnkeyedJavacResultSuppressesNothing() {
+        let javac = diagnostic("javac:compiler.err.missing.ret.stmt", source: "javac", lines: 1...3)
+        let native = diagnostic("missing-return-statement", source: "java-inspection", lines: 3...3)
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [javac], fresh: false), [native])
+        let unkeyed = diagnostic("missing return statement", source: "javac", lines: 1...3)
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [unkeyed], fresh: true), [native])
+    }
+
+    func testAnUnrelatedJavacKeyDoesNotHideTheFinding() {
+        let javac = diagnostic("javac:compiler.err.cant.resolve", source: "javac", lines: 1...3)
+        let native = diagnostic("missing-return-statement", source: "java-inspection", lines: 3...3)
+        XCTAssertEqual(JavaDiagnosticsMerger.filter(inspections: [native], javac: [javac], fresh: true), [native])
+    }
 }

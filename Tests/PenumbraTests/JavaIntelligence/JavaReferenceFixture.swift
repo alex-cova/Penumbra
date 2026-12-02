@@ -33,6 +33,12 @@ final class JavaReferenceFixture {
         return url
     }
 
+    /// Deletes a file the fixture added, so a later `build()` no longer indexes it.
+    func remove(_ name: String) throws {
+        try FileManager.default.removeItem(at: url(name))
+        sources[name] = nil
+    }
+
     func url(_ name: String) -> URL { root.appendingPathComponent(name) }
 
     /// The file and UTF-16 offset of the `€` marker.

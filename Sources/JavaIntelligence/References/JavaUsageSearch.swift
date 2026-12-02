@@ -73,6 +73,7 @@ public enum JavaUsageSearch {
             func submitNextFile() {
                 guard let (file, targets) = files.next() else { return }
                 group.addTask {
+                    if let stored = await storedUsages(of: Array(targets), in: file, environment: environment) { return stored }
                     guard !Task.isCancelled, let text = await readText(of: file, environment: environment) else { return [:] }
                     return await JavaFileUsageResolver.usages(of: Array(targets), source: text, url: file, environment: environment)
                 }
@@ -149,6 +150,13 @@ public enum JavaUsageSearch {
                 guard let file = iterator.next() else { return false }
                 group.addTask {
                     if Task.isCancelled { return [] }
+                    if let graph = environment.referenceGraph,
+                       let stored = await graph.storedUsages(
+                           of: id, in: file, openText: { await environment.openBuffer?(file) },
+                           text: { await readText(of: file, environment: environment) }
+                       ) {
+                        return stored
+                    }
                     guard let text = await readText(of: file, environment: environment) else { return [] }
                     return await JavaFileUsageResolver.usages(of: id, source: text, url: file, environment: environment)
                 }
@@ -164,6 +172,21 @@ public enum JavaUsageSearch {
                 if addNext() {} else { running -= 1 }
             }
         }
+    }
+
+    /// Every target's usages in `file` from the graph, or `nil` unless the file is trusted for all of them.
+    private static func storedUsages(
+        of targets: [JavaSymbolID], in file: URL, environment: JavaReferenceEnvironment
+    ) async -> [JavaSymbolID: [JavaUsage]]? {
+        guard let graph = environment.referenceGraph else { return nil }
+        var result: [JavaSymbolID: [JavaUsage]] = [:]
+        for target in targets {
+            guard let usages = await graph.storedUsages(
+                of: target, in: file, openText: { await environment.openBuffer?(file) }, text: { await readText(of: file, environment: environment) }
+            ) else { return nil }
+            result[target] = usages
+        }
+        return result
     }
 
     private static func readText(of file: URL, environment: JavaReferenceEnvironment) async -> String? {

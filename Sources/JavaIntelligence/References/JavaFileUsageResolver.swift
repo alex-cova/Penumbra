@@ -102,13 +102,21 @@ public enum JavaFileUsageResolver {
     private static func methodReferenceUsage(
         _ node: SyntaxNode, reference: SyntaxNode, target: JavaSymbolID, session: JavaNavigationSession, locator: JavaUsageLocator
     ) async -> JavaUsage? {
-        guard let receiverNode = reference.namedChild(at: 0), receiverNode.byteRange != node.byteRange else { return nil }
+        let ids = await methodReferenceIDs(node, reference: reference, session: session)
+        guard ids.contains(target) else { return nil }
+        return locator.usage(byteRange: node.byteRange, kind: .methodReference, confidence: ids.count > 1 ? .ambiguous : .exact)
+    }
+
+    /// The methods `Receiver::name` can mean, in the order found; empty when the receiver cannot be typed. Shared with
+    /// ``JavaFileReferenceExtractor`` so the stored graph and a search resolve a method reference identically.
+    static func methodReferenceIDs(_ node: SyntaxNode, reference: SyntaxNode, session: JavaNavigationSession) async -> [JavaSymbolID] {
+        guard let receiverNode = reference.namedChild(at: 0), receiverNode.byteRange != node.byteRange else { return [] }
         let locals = await JavaExpressionTyper.resolvingVarLocals(
             session.tree.visibleLocals(atByteOffset: reference.startByte),
             context: session.context, index: session.index
         )
         guard let typed = await JavaExpressionTyper.typed(receiverNode, locals: locals, context: session.context, index: session.index),
-              typed.packageName == nil else { return nil }
+              typed.packageName == nil else { return [] }
         let qualifier: JavaMemberQualifier = receiverNode.type == "super" ? .viaSuper : .expression
         let methods = await session.allMethods(named: node.text, on: typed.type, mode: .instance, qualifier: qualifier)
         var ids: [JavaSymbolID] = []
@@ -116,8 +124,7 @@ public enum JavaFileUsageResolver {
             let id = session.methodID(await session.declaredMethod(method), declaringClass: method.declaringClass)
             if !ids.contains(id) { ids.append(id) }
         }
-        guard ids.contains(target) else { return nil }
-        return locator.usage(byteRange: node.byteRange, kind: .methodReference, confidence: ids.count > 1 ? .ambiguous : .exact)
+        return ids
     }
 
     // MARK: - Candidates

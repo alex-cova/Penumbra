@@ -17,6 +17,7 @@ public actor JavaFindUsagesProvider: NavigationProvider {
     private var roots: [URL] = []
     private var classpathModel: JavaGradleProjectModel?
     private var jdkHome: URL?
+    private var referenceGraph: JavaReferenceGraph?
     private var openBuffer: (@Sendable (URL) async -> String?)?
 
     public init(index: JavaIndex, indexPaths: JavaIndexPaths, nameIndex: JavaNameIndex? = nil, roleIndex: JavaRoleIndex? = nil) {
@@ -37,6 +38,11 @@ public actor JavaFindUsagesProvider: NavigationProvider {
 
     public func setJDKHome(_ home: URL?) {
         jdkHome = home
+    }
+
+    /// Stored resolutions to search with; a file whose stored answer is not trusted is resolved on demand.
+    public func setReferenceGraph(_ graph: JavaReferenceGraph?) {
+        referenceGraph = graph
     }
 
     public func setOpenBufferLookup(_ lookup: (@Sendable (URL) async -> String?)?) {
@@ -84,7 +90,7 @@ public actor JavaFindUsagesProvider: NavigationProvider {
     private var referenceEnvironment: JavaReferenceEnvironment {
         JavaReferenceEnvironment(
             index: index, jdkHome: jdkHome, cacheRoot: indexPaths.root, openBuffer: openBuffer,
-            gradleModel: classpathModel, indexPaths: classpathModel == nil ? nil : indexPaths
+            gradleModel: classpathModel, indexPaths: classpathModel == nil ? nil : indexPaths, referenceGraph: referenceGraph
         )
     }
 

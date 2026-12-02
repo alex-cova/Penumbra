@@ -42,6 +42,7 @@ func printUsageAndExit() -> Never {
       java-completion synthetic [--jars N] [--large-methods N] [--large-per-class N] [--unicode]
       java-anonymous synthetic [--samples N] [--edits N]
       java-name-index <java-source-directory|synthetic> [--files N]
+      java-xref <java-source-directory|synthetic> [--files N]
       spring synthetic [--beans N] [--config-lines N] [--jar spring-boot-autoconfigure.jar]
       spring-endpoints synthetic [--endpoints N] [--modules M]
       java-members <java-source-directory>
@@ -124,7 +125,7 @@ let options = Commands.Options(
 
 let allowsSyntheticPath = command == "scroll-frames" || command == "metal-waits" || command == "typeset-long" || command == "index-parse" || command == "snapshot-metal" || command == "java-completion" || command == "java-inspections" || command == "java-reinspection" || command == "java-analysis-server" || command == "java-scope-tree" || command == "java-goto-definition" || command == "swift-syntax-parse"
     || command == "java-inlay" || command == "java-profile-import" || command == "java-coverage-bands" || command == "java-platform-release"
-    || command == "enter-session" || command == "markdown-preview" || command == "java-name-index" || command == "java-inheritors" || command == "java-stub-reuse" || command == "java-parse-edit" || command == "java-allocations" || command == "java-anonymous"
+    || command == "enter-session" || command == "markdown-preview" || command == "java-name-index" || command == "java-xref" || command == "java-inheritors" || command == "java-stub-reuse" || command == "java-parse-edit" || command == "java-allocations" || command == "java-anonymous"
     || command == "spring" || command == "spring-endpoints" || command == "swift-index" || command == "swift-completion" || command == "ts-index" || command == "ts-completion"
 let usesSynthetic = allowsSyntheticPath && (path == "synthetic" || path == "-")
 guard usesSynthetic || command == "java-diagnostics" || FileManager.default.fileExists(atPath: path) else {
@@ -175,6 +176,11 @@ do {
         try SpringEndpointProfile.run(
             endpoints: Int(flagValue("--endpoints", in: rest) ?? "") ?? 1_000,
             modules: Int(flagValue("--modules", in: rest) ?? "") ?? 1)
+    case "java-xref":
+        try JavaReferenceGraphProfile.run(
+            pathOrSynthetic: path,
+            files: Int(flagValue("--files", in: rest) ?? "") ?? 1_000
+        )
     case "java-name-index":
         try JavaNameIndexProfile.run(
             pathOrSynthetic: path,

@@ -10,14 +10,17 @@ import Foundation
 enum JavaCompilerQuickFixes {
     /// Actions for the keyed `javac` diagnostics on the caret's line.
     static func actions(
-        in text: String, at position: TextPosition, diagnostics: [Diagnostic], index: JavaIndex
+        in text: String, at position: TextPosition, diagnostics: [Diagnostic], index: JavaIndex, url: URL? = nil,
+        importPolicy: JavaImportPolicy = .intellij
     ) async -> [CodeAction] {
         guard let tree = JavaSyntaxParser().parse(text) else { return [] }
         let ns = text as NSString
         let caret = min(max(0, position.utf16Offset), ns.length)
         let caretLineNumber = ns.substring(to: caret).components(separatedBy: "\n").count - 1
         var actions: [CodeAction] = []
-        for diagnostic in diagnostics where diagnostic.source == "javac" {
+        // The native checks that restate a javac error (`JavaDiagnosticsMerger.errorGroups`) feed the same fixes, so
+        // they work with no compiler configured, in Inspect Code and next to a stale javac result.
+        for diagnostic in diagnostics where diagnostic.source == "javac" || diagnostic.source == "java-inspection" {
             // The caret may sit anywhere the diagnostic covers (a missing-return span covers
             // the whole body), not just on its first line.
             let span = diagnostic.range.start.line...diagnostic.range.end.line
@@ -26,14 +29,25 @@ enum JavaCompilerQuickFixes {
             case "javac:compiler.err.unreported.exception.need.to.catch.or.throw":
                 actions += unreportedExceptionActions(diagnostic, in: text, tree: tree, at: caret)
             case "javac:compiler.err.does.not.override.abstract":
-                actions += await implementMethodsAction(diagnostic, in: text, tree: tree, index: index)
-            case "javac:compiler.err.missing.ret.stmt":
+                actions += await implementMethodsAction(diagnostic, in: text, tree: tree, index: index, url: url, importPolicy: importPolicy)
+            case JavaInspectionRule.unimplementedAbstractMethod.code:
+                actions += await implementAllMethodsAction(diagnostic, in: text, tree: tree, index: index, url: url, importPolicy: importPolicy)
+            case "javac:compiler.err.missing.ret.stmt", JavaInspectionRule.missingReturnStatement.code:
                 actions += missingReturnAction(diagnostic, in: text, tree: tree)
             default:
                 break
             }
         }
-        return actions
+        return withoutRepeats(actions)
+    }
+
+    /// A stale javac error and the native finding for the same problem each offer the fix; show it once.
+    private static func withoutRepeats(_ actions: [CodeAction]) -> [CodeAction] {
+        var seen = Set<String>()
+        return actions.filter { action in
+            let key = action.title + "\u{0}" + action.edits.map { "\($0.range.start.utf16Offset):\($0.range.end.utf16Offset):\($0.replacement)" }.joined(separator: "\u{1}")
+            return seen.insert(key).inserted
+        }
     }
 
     // MARK: - Unreported exception
@@ -80,7 +94,7 @@ enum JavaCompilerQuickFixes {
         pattern: #"^(\S+) is not abstract and does not override abstract method (\w+)\(([^)]*)\) in (\S+)$"#)
 
     private static func implementMethodsAction(
-        _ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree, index: JavaIndex
+        _ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree, index: JavaIndex, url: URL?, importPolicy: JavaImportPolicy
     ) async -> [CodeAction] {
         let message = diagnostic.message.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
         guard let match = abstractPattern.firstMatch(in: message, range: NSRange(location: 0, length: (message as NSString).length)),
@@ -109,8 +123,48 @@ enum JavaCompilerQuickFixes {
         guard let method = erased.first ?? candidates.first else { return [] }
         guard let host = innermostType(named: className, in: tree),
               let body = host.namedChildren.first(where: { $0.type == "class_body" }) else { return [] }
+        let imports = await importEdits(for: [method], in: text, tree: tree, index: index, url: url, policy: importPolicy)
+        return implementAction(methods: [method], body: body, in: text, tree: tree, importEdits: imports)
+    }
+
+    /// One *Implement methods* edit that appends a stub for each of `methods` to the end of `body`.
+    private static func implementAction(
+        methods: [JavaMethodStub], body: SyntaxNode, in text: String, tree: JavaSyntaxTree, importEdits: [TextEdit] = []
+    ) -> [CodeAction] {
         let bodyIndent = indent(ofLineContaining: body.byteRange.lowerBound, in: tree, text: text)
         let memberIndent = bodyIndent + "    "
+        var stubs: [String] = []
+        for method in methods {
+            // A method whose result has no default value (`T`, an unknown shape) cannot get a compilable body.
+            guard let stub = overrideStub(of: method, memberIndent: memberIndent) else { return [] }
+            stubs.append(stub)
+        }
+        guard !stubs.isEmpty else { return [] }
+        // Exactly one blank line before the new member: none inside an empty body, no double.
+        let bodySlice = String(bytes: tree.sourceBytes[body.byteRange], encoding: .utf8) ?? ""
+        let bodyInnerIsWhitespace = bodySlice.dropFirst().dropLast()
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let caretUTF16 = JavaImportInserter.textPosition(forByteOffset: body.byteRange.upperBound - 1, in: tree.sourceBytes).utf16Offset
+        let beforeInsertion = (text as NSString).substring(to: min(max(0, caretUTF16), (text as NSString).length))
+        let prefix: String
+        if beforeInsertion.hasSuffix("\n\n") {
+            prefix = ""
+        } else if bodyInnerIsWhitespace {
+            prefix = beforeInsertion.hasSuffix("\n") ? "" : "\n"
+        } else {
+            prefix = "\n"
+        }
+        let insertion = "\(prefix)\(memberIndent)" + stubs.joined(separator: "\n\n\(memberIndent)") + "\n\(bodyIndent)"
+        let at = JavaImportInserter.textPosition(forByteOffset: body.byteRange.upperBound - 1, in: tree.sourceBytes)
+        let pos = TextPosition(line: at.line, column: at.column, utf16Offset: at.utf16Offset)
+        return [CodeAction(
+            title: methods.count > 1 ? "Implement \(methods.count) methods" : "Implement methods", kind: "quickfix",
+            edits: importEdits + [TextEdit(range: TextRange(start: pos, end: pos), replacement: insertion)]
+        )]
+    }
+
+    /// `@Override public int count() { return 0; }` at `memberIndent`, minus the first line's indent.
+    private static func overrideStub(of method: JavaMethodStub, memberIndent: String) -> String? {
         var header = "@Override\n" + memberIndent
         header += method.modifiers.contains(.protectedFlag) ? "protected " : "public "
         if !method.typeParameters.isEmpty {
@@ -131,35 +185,90 @@ enum JavaCompilerQuickFixes {
         if !method.thrownTypes.isEmpty {
             header += " throws " + method.thrownTypes.map { JavaSignatureText.text(of: $0) }.joined(separator: ", ")
         }
-        let bodyText: String
-        if returnText == "void" {
-            bodyText = " {\n\(memberIndent)}"
-        } else if let defaultValue = defaultReturnValue(forTypeNamed: returnText) {
-            bodyText = " {\n\(memberIndent)    return \(defaultValue);\n\(memberIndent)}"
-        } else {
-            return []
+        if returnText == "void" { return header + " {\n\(memberIndent)}" }
+        guard let defaultValue = defaultReturnValue(forTypeNamed: returnText) else { return nil }
+        return header + " {\n\(memberIndent)    return \(defaultValue);\n\(memberIndent)}"
+    }
+
+    /// The native `unimplemented-abstract-method` finding: the same methods the rule listed, recomputed from the
+    /// class the finding is on, all in one edit.
+    private static func implementAllMethodsAction(
+        _ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree, index: JavaIndex, url: URL?, importPolicy: JavaImportPolicy
+    ) async -> [CodeAction] {
+        guard let context = JavaInspectionContext(
+            source: text, tree: tree, url: url ?? JavaNavigationSession.placeholderURL, index: index) else { return [] }
+        let range = ProblemLocator.nsRange(for: diagnostic.range, in: text)
+        let byteStart = JavaNavigationText.utf8ByteOffset(forUTF16Offset: range.location, in: text)
+        var stack = [tree.rootNode]
+        while let node = stack.popLast() {
+            if JavaUnimplementedAbstractMethodInspection.nodeTypes.contains(node.type),
+               let target = JavaUnimplementedAbstractMethodInspection.target(of: node, context: context),
+               target.reportNode.startByte == byteStart {
+                guard let missing = await JavaUnimplementedAbstractMethodInspection.missingMethods(for: target, context: context),
+                      !missing.isEmpty else { return [] }
+                let methods = missing.map(\.method)
+                let imports = await importEdits(for: methods, in: text, tree: tree, index: index, url: url, policy: importPolicy)
+                return implementAction(methods: methods, body: target.body, in: text, tree: tree, importEdits: imports)
+            }
+            stack.append(contentsOf: node.namedChildren)
         }
-        // Exactly one blank line before the new member: none inside an empty body, no double.
-        let bodySlice = String(bytes: tree.sourceBytes[body.byteRange], encoding: .utf8) ?? ""
-        let bodyInnerIsWhitespace = bodySlice.dropFirst().dropLast()
-            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let caretUTF16 = JavaImportInserter.textPosition(forByteOffset: body.byteRange.upperBound - 1, in: tree.sourceBytes).utf16Offset
-        let beforeInsertion = (text as NSString).substring(to: min(max(0, caretUTF16), (text as NSString).length))
-        let prefix: String
-        if beforeInsertion.hasSuffix("\n\n") {
-            prefix = ""
-        } else if bodyInnerIsWhitespace {
-            prefix = beforeInsertion.hasSuffix("\n") ? "" : "\n"
-        } else {
-            prefix = "\n"
+        return []
+    }
+
+    // MARK: - Imports for generated signatures
+
+    /// One edit set that imports every class the stubs' signatures name and the file cannot already see by its simple
+    /// name. A clash (another import or a type of this file with that simple name) is left alone: the signature keeps
+    /// the simple name, which is what the user can then fix.
+    private static func importEdits(
+        for methods: [JavaMethodStub], in text: String, tree: JavaSyntaxTree, index: JavaIndex, url: URL?, policy: JavaImportPolicy
+    ) async -> [TextEdit] {
+        var names: [String] = []
+        for method in methods {
+            for ref in [method.returnType] + method.parameters.map(\.type) + method.thrownTypes { collectClassNames(in: ref, into: &names) }
         }
-        let insertion = "\(prefix)\(memberIndent)\(header)\(bodyText)\n\(bodyIndent)"
-        let at = JavaImportInserter.textPosition(forByteOffset: body.byteRange.upperBound - 1, in: tree.sourceBytes)
-        let pos = TextPosition(line: at.line, column: at.column, utf16Offset: at.utf16Offset)
-        return [CodeAction(
-            title: "Implement methods", kind: "quickfix",
-            edits: [TextEdit(range: TextRange(start: pos, end: pos), replacement: insertion)]
-        )]
+        guard !names.isEmpty else { return [] }
+        let fileStubs = JavaSourceStubBuilder.build(tree: tree, url: url ?? JavaNavigationSession.placeholderURL)
+        let inserter = JavaImportInserter(text: text, bytes: tree.sourceBytes, tree: tree, fileStubs: fileStubs, policy: policy)
+        var additions: [(qualifiedName: String, isStatic: Bool)] = []
+        var seen = Set<String>()
+        for name in names where seen.insert(name).inserted {
+            guard let stub = await index.classStub(qualifiedName: name) else { continue }
+            if case .addImport = inserter.decision(for: stub) { additions.append((name, false)) }
+        }
+        guard !additions.isEmpty else { return [] }
+        return JavaImportOrganizer.editsAdding(additions, list: JavaImportList(tree: tree), bytes: tree.sourceBytes, policy: policy)
+    }
+
+    private static func collectClassNames(in ref: JavaTypeRef, into names: inout [String]) {
+        switch ref {
+        case .classType(let name, let arguments, let outer):
+            names.append(name)
+            if let outer { collectClassNames(in: outer, into: &names) }
+            for argument in arguments { collectClassNames(in: argument, into: &names) }
+        case .array(let element):
+            collectClassNames(in: element, into: &names)
+        case .wildcard(let bound):
+            collectClassNames(in: bound, into: &names)
+        case .unresolved(_, let arguments):
+            for argument in arguments { collectClassNames(in: argument, into: &names) }
+        case .primitive, .void, .typeVariable:
+            break
+        }
+    }
+
+    private static func collectClassNames(in argument: JavaTypeArgument, into names: inout [String]) {
+        switch argument {
+        case .type(let ref): collectClassNames(in: ref, into: &names)
+        case .wildcard(let bound): collectClassNames(in: bound, into: &names)
+        }
+    }
+
+    private static func collectClassNames(in bound: JavaWildcardBound?, into names: inout [String]) {
+        switch bound {
+        case .extends(let ref), .superBound(let ref): collectClassNames(in: ref, into: &names)
+        case nil: break
+        }
     }
 
     // MARK: - Missing return

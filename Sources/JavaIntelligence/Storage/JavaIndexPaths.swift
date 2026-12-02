@@ -50,6 +50,11 @@ public struct JavaIndexPaths: Sendable {
         projectDirectory(rootHash: sha256(directory.path)).appendingPathComponent("roles.idx")
     }
 
+    /// The resolved-reference graph (`xrefs.idx`) beside a source root's `sources.idx`.
+    public func projectReferenceGraphShard(for directory: URL) -> URL {
+        projectDirectory(rootHash: sha256(directory.path)).appendingPathComponent("xrefs.idx")
+    }
+
     public func ensureDirectoryExists() {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
