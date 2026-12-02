@@ -35,6 +35,7 @@ struct Runner {
         await completion(project)
         await inspections(project)
         await navigation(project)
+        await referenceGraph(project)
         await refactorings(project)
         await debug()
         await debugSurfaces()
@@ -141,6 +142,35 @@ struct Runner {
             let second = try await complete(project, marker: "second", invocation: 2, filter: .all)
             log.line("COMPLETION second-invocation count \(second.rawCount) vs basic \(last.rawCount) top \(second.ranked.prefix(8).joined(separator: ","))")
 
+            let chainSource = """
+            package com.umbra.audit.core.complete;
+            import com.umbra.audit.api.Widget;
+            public final class ChainSite {
+                public String pick(Widget widget) {
+                    String known = "x";
+                    return ;
+                }
+            }
+            """
+            let chainURL = project.fixture.appendingPathComponent("probes/src/main/java/com/umbra/audit/core/complete/ChainSite.java")
+            guard let chainCaret = chainSource.range(of: "return "),
+                  let chainUTF16 = chainCaret.upperBound.samePosition(in: chainSource.utf16) else {
+                log.line("COMPLETION chain FAIL no caret")
+                throw AuditError("chain caret")
+            }
+            let chainOffset = chainSource.utf16.distance(from: chainSource.utf16.startIndex, to: chainUTF16)
+            let chainFirst = try await complete(
+                project, marker: "members", invocation: 1, filter: .all,
+                sourceText: chainSource, sourceURL: chainURL, sourceOffset: chainOffset
+            )
+            let chainSecond = try await complete(
+                project, marker: "members", invocation: 2, filter: .all,
+                sourceText: chainSource, sourceURL: chainURL, sourceOffset: chainOffset
+            )
+            let chainLabels = chainSecond.ranked.filter { $0.contains("widget.") }
+            log.line("COMPLETION chain invocation1 hasKnown \(chainFirst.ranked.contains("known")) hasChain \(chainFirst.ranked.contains { $0.contains("widget.") }) top \(chainFirst.ranked.prefix(6).joined(separator: ","))")
+            log.line("COMPLETION chain invocation2 chains \(chainLabels.prefix(4).joined(separator: ",")) ms \(chainSecond.milliseconds)")
+
             let smart = try await complete(project, marker: "expected", invocation: 1, filter: .all)
             _ = smart
             let postfix = try await complete(project, marker: "postfix", invocation: 1, filter: .templates)
@@ -201,7 +231,46 @@ struct Runner {
             }
         }
 
+        await jdkBackedInspections(project)
         await quickFixes(project)
+    }
+
+    /// The two compiler-shaped rules need a closed hierarchy, which needs the JDK in the index. The files of the
+    /// green modules compile, so any finding of these rules there is a false positive.
+    private func jdkBackedInspections(_ project: LoadedProject) async {
+        let jdkStarted = ContinuousClock.now
+        guard let jdkProject = try? await loadProject(fixture: project.fixture, indexRoot: project.paths.root, force: false, includeJDK: true) else {
+            log.line("INSPECT jdk-index UNVERIFIED no JDK to index")
+            return
+        }
+        log.line("INSPECT jdk-index load \(milliseconds(ContinuousClock.now - jdkStarted))ms classpathComplete true")
+        let problems = project.fixture.appendingPathComponent("problems/src/main/java/com/umbra/audit/problems")
+        let inspector = JavaBatchInspector(index: jdkProject.index)
+        let wanted: Set<String> = ["missing-return-statement", "unimplemented-abstract-method"]
+        let options = JavaBatchInspector.Options(profile: JavaInspectionProfile.standard(), includeProjectRules: false)
+        for name in ["MissingReturn.java", "Incomplete.java"] {
+            for await event in inspector.run(files: [problems.appendingPathComponent(name)], options: options, text: { try? String(contentsOf: $0, encoding: .utf8) }) {
+                if case .file(_, let findings) = event {
+                    log.line("INSPECT jdk-index file \(name) [\(findings.map(\.id).filter { wanted.contains($0) }.sorted().joined(separator: ","))]")
+                }
+            }
+        }
+        var green: [URL] = []
+        for module in ["api", "core", "app"] {
+            for source in ["main", "test"] {
+                green += javaFiles(under: project.fixture.appendingPathComponent("\(module)/src/\(source)/java"))
+            }
+        }
+        var counts: [String: Int] = [:]
+        for await event in inspector.run(files: green, options: options, text: { try? String(contentsOf: $0, encoding: .utf8) }) {
+            if case .file(let url, let findings) = event {
+                for finding in findings where wanted.contains(finding.id) {
+                    counts[finding.id, default: 0] += 1
+                    log.line("INSPECT jdk-index FALSE-POSITIVE \(url.lastPathComponent) \(finding.id) \(finding.message)")
+                }
+            }
+        }
+        log.line("INSPECT jdk-index sweep files \(green.count) missing-return \(counts["missing-return-statement", default: 0]) unimplemented \(counts["unimplemented-abstract-method", default: 0])")
     }
 
     private func quickFixes(_ project: LoadedProject) async {
@@ -214,35 +283,25 @@ struct Runner {
             await applyQuickFix(project, provider: provider, marker: item.0, titleHint: item.1, accept: item.2)
         }
         await applyQuickFix(project, provider: provider, fileNamed: "UnusedImport.java", titleHint: "Optimize", accept: { !$0.contains("import com.umbra.audit.api.Widget") })
-        await syntheticFix(
-            project, provider: provider, fileNamed: "MissingReturn.java", anchor: "int local",
-            diagnostic: Diagnostic(
-                severity: .error,
-                message: "missing return statement",
-                range: EITextRange(start: position(in: " ", utf16Offset: 0), end: position(in: " ", utf16Offset: 0)),
-                source: "javac",
-                code: "javac:compiler.err.missing.ret.stmt"
-            ),
-            titleHint: "return",
-            accept: { $0.contains("return 0") }
-        )
-        await syntheticFix(
-            project, provider: provider, fileNamed: "Incomplete.java",
-            diagnostic: Diagnostic(
-                severity: .error,
-                message: "Incomplete is not abstract and does not override abstract method apply(Widget) in WidgetProcessor",
-                range: EITextRange(start: position(in: " ", utf16Offset: 0), end: position(in: " ", utf16Offset: 0)),
-                source: "javac",
-                code: "javac:compiler.err.does.not.override.abstract"
-            ),
-            titleHint: "Implement",
-            accept: { $0.contains("apply") && $0.contains("@Override") }
-        )
+        // The compiler-shaped fixes come from the inspector's own findings, taken where the squiggle is, on an index
+        // that has the JDK (a closed hierarchy is what lets the rules answer at all).
+        guard let jdkProject = try? await loadProject(fixture: project.fixture, indexRoot: project.paths.root, force: false, includeJDK: true) else {
+            log.line("QUICKFIX compiler-shaped UNVERIFIED no JDK to index")
+            return
+        }
+        let jdkProvider = JavaCodeActionProvider(index: jdkProject.index)
+        await applyQuickFix(
+            jdkProject, provider: jdkProvider, fileNamed: "MissingReturn.java", titleHint: "return",
+            atFinding: "missing-return-statement", accept: { $0.contains("return 0") })
+        await applyQuickFix(
+            jdkProject, provider: jdkProvider, fileNamed: "Incomplete.java", titleHint: "Implement",
+            atFinding: "unimplemented-abstract-method",
+            accept: { $0.contains("apply") && $0.contains("@Override") && $0.contains("import com.umbra.audit.api.Widget;") })
     }
 
     private func applyQuickFix(
         _ project: LoadedProject, provider: JavaCodeActionProvider, marker: String? = nil,
-        fileNamed: String? = nil, titleHint: String, accept: (String) -> Bool
+        fileNamed: String? = nil, titleHint: String, atFinding findingCode: String? = nil, accept: (String) -> Bool
     ) async {
         do {
             let url: URL
@@ -263,10 +322,18 @@ struct Runner {
             } else {
                 throw AuditError("no target")
             }
-            let document = makeDocument(url: url, text: text, utf16Offset: offset)
+            var document = makeDocument(url: url, text: text, utf16Offset: offset)
             let service = JavaInspectionService(index: project.index, idleDelay: .zero)
             await service.analyzeNow(document, force: true)
             let diagnostics = await service.diagnostics(for: document)
+            if let findingCode {
+                // Alt+Enter on the squiggle: the caret goes where the inspector put the finding.
+                guard let finding = diagnostics.first(where: { $0.code == findingCode }) else {
+                    log.line("QUICKFIX \(url.lastPathComponent) FAIL the inspector reported no \(findingCode); diagnostics [\(diagnostics.map { $0.code ?? "" }.joined(separator: ","))]")
+                    return
+                }
+                document = makeDocument(url: url, text: text, utf16Offset: finding.range.start.utf16Offset)
+            }
             let actions = await provider.codeActions(for: document, at: document.cursor.position, diagnostics: diagnostics)
             let titles = actions.map { $0.title }.joined(separator: " | ")
             guard let action = actions.first(where: { $0.title.localizedCaseInsensitiveContains(titleHint) && !$0.edits.isEmpty }) else {
@@ -281,37 +348,57 @@ struct Runner {
         }
     }
 
-    private func syntheticFix(
-        _ project: LoadedProject, provider: JavaCodeActionProvider, fileNamed: String, anchor: String? = nil,
-        diagnostic template: Diagnostic, titleHint: String, accept: (String) -> Bool
-    ) async {
-        do {
-            guard let url = javaFiles(under: project.fixture).first(where: { $0.lastPathComponent == fileNamed }) else {
-                throw AuditError("missing \(fileNamed)")
+    /// The stored reference graph on the fixture: sync it, then compare the usages of every symbol the fixture declares
+    /// with and without it. A mismatch is a wrong answer from the graph.
+    private func referenceGraph(_ project: LoadedProject) async {
+        let graph = JavaReferenceGraph(paths: JavaIndexPaths(root: project.paths.root.appendingPathComponent("xref-audit")))
+        var withGraph = project.environment()
+        withGraph.referenceGraph = graph
+        let without = project.environment()
+        let names = project.nameIndex
+        var extracted = 0
+        var unstorable = 0
+        let syncStart = ContinuousClock.now
+        for root in project.roots {
+            await graph.attach(roots: project.roots)
+            let report = await graph.sync(root: root, environment: without) { identifiers, searchRoots in
+                var files = Set<URL>()
+                for identifier in identifiers { files.formUnion(await names.candidateFiles(containing: identifier, in: searchRoots)) }
+                return Array(files)
             }
-            let text = try String(contentsOf: url, encoding: .utf8)
-            let ns = text as NSString
-            let anchorOffset: Int
-            if let anchor, let found = text.range(of: anchor), let utf16 = found.lowerBound.samePosition(in: text.utf16) {
-                anchorOffset = text.utf16.distance(from: text.utf16.startIndex, to: utf16)
-            } else {
-                anchorOffset = min(80, ns.length)
-            }
-            let caret = position(in: text, utf16Offset: anchorOffset)
-            let range = EITextRange(start: caret, end: position(in: text, utf16Offset: min(ns.length, anchorOffset + 8)))
-            let diagnostic = Diagnostic(severity: template.severity, message: template.message, range: range, source: template.source, code: template.code)
-            let document = makeDocument(url: url, text: text, utf16Offset: caret.utf16Offset)
-            let actions = await provider.codeActions(for: document, at: caret, diagnostics: [diagnostic])
-            let titles = actions.map { $0.title }.joined(separator: " | ")
-            guard let action = actions.first(where: { $0.title.localizedCaseInsensitiveContains(titleHint) && !$0.edits.isEmpty }) else {
-                log.line("QUICKFIX \(fileNamed) FAIL synthetic \(titleHint); actions [\(titles)]")
-                return
-            }
-            let updated = try WorkspaceEdit.apply(action.edits, to: text)
-            log.line("QUICKFIX \(fileNamed) \(accept(updated) ? "PASS" : "FAIL") \(action.title)")
-        } catch {
-            log.line("QUICKFIX \(fileNamed) FAIL \(error)")
+            extracted += report.extracted
+            unstorable += report.unstorable
         }
+        let syncMilliseconds = milliseconds(ContinuousClock.now - syncStart)
+
+        var ids: [JavaSymbolID] = []
+        for file in javaFiles(under: project.fixture) {
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            for stub in JavaSourceStubBuilder.build(source: text, url: file).classes { ids += JavaSymbolID.declared(in: stub) }
+        }
+        func rows(_ usages: [JavaUsage]) -> [String] {
+            usages.map { "\($0.url.lastPathComponent):\($0.byteRange.lowerBound)-\($0.byteRange.upperBound) \($0.kind) \($0.confidence)" }
+        }
+        var mismatches = 0
+        var usageCount = 0
+        var storedTime = Duration.zero
+        var resolvedTime = Duration.zero
+        for id in ids {
+            var clock = ContinuousClock.now
+            let resolved = await JavaUsageSearch.collect(id, candidates: project.candidates(), roots: project.roots, environment: without)
+            resolvedTime += ContinuousClock.now - clock
+            clock = ContinuousClock.now
+            let stored = await JavaUsageSearch.collect(id, candidates: project.candidates(), roots: project.roots, environment: withGraph)
+            storedTime += ContinuousClock.now - clock
+            usageCount += resolved.count
+            if rows(resolved) != rows(stored) {
+                mismatches += 1
+                log.line("XREF MISMATCH \(id) resolved=\(resolved.count) stored=\(stored.count)")
+            }
+        }
+        let statistics = await graph.statistics()
+        log.line("XREF sync \(syncMilliseconds)ms extracted=\(extracted) unstorable=\(unstorable)")
+        log.line("XREF compare symbols=\(ids.count) usages=\(usageCount) mismatches=\(mismatches) resolved=\(milliseconds(resolvedTime))ms stored=\(milliseconds(storedTime))ms answers=\(statistics.storedAnswers) fallbacks=\(statistics.fallbacks)")
     }
 
     private func navigation(_ project: LoadedProject) async {
@@ -435,14 +522,30 @@ struct Runner {
             return "\(passed ? "PASS" : "FAIL") \(applied) user \(user.replacingOccurrences(of: "\n", with: " "))"
         }
         await scenarioCopy("rename-conflict", compile: false) { copy in
+            let shadowURL = copy.appendingPathComponent("core/src/main/java/com/umbra/audit/core/shadow/ApplyShadow.java")
+            var shadow = try String(contentsOf: shadowURL, encoding: .utf8)
+            shadow = shadow.replacingOccurrences(
+                of: "public String note()",
+                with: "public int other(int value) { return value; }\n    public String note()"
+            )
+            try shadow.write(to: shadowURL, atomically: true, encoding: .utf8)
             let loaded = try await loadProject(fixture: copy, indexRoot: self.work.appendingPathComponent("index-conflict"), force: true)
             let (rename, _, _, _) = await prepareProviders(loaded)
-            let hit = try symbolCaret("shadow-apply", under: copy)
-            let document = makeDocument(url: hit.url, text: hit.text, utf16Offset: hit.offset)
-            let plan = try await rename.rename(navigationContext(document, kind: .definition), to: "Overloads")
-            let blocked = plan.blockingError ?? ""
-            let warnings = plan.warnings.joined(separator: " | ")
-            return "conflict blocking [\(blocked)] warnings [\(warnings)]"
+            let methodHit = try symbolCaret("shadow-apply", under: copy)
+            let methodDocument = makeDocument(url: methodHit.url, text: methodHit.text, utf16Offset: methodHit.offset)
+            let methodPlan = try await rename.rename(navigationContext(methodDocument, kind: .definition), to: "other")
+            let overloadsURL = copy.appendingPathComponent("core/src/main/java/com/umbra/audit/core/shadow/Overloads.java")
+            let overloads = try String(contentsOf: overloadsURL, encoding: .utf8)
+            guard let typeRange = overloads.range(of: "class Overloads"),
+                  let typeUTF16 = typeRange.lowerBound.samePosition(in: overloads.utf16) else {
+                return "FAIL no Overloads type"
+            }
+            let typeOffset = overloads.utf16.distance(from: overloads.utf16.startIndex, to: typeUTF16) + "class ".utf16.count
+            let typeDocument = makeDocument(url: overloadsURL, text: overloads, utf16Offset: typeOffset)
+            let typePlan = try await rename.rename(navigationContext(typeDocument, kind: .definition), to: "ApplyShadow")
+            let methodWarned = methodPlan.warnings.contains { $0.contains("already declares other") }
+            let typeWarned = typePlan.warnings.contains { $0.contains("already exists") } || (typePlan.blockingError?.contains("already exists") ?? false)
+            return "\(methodWarned && typeWarned ? "PASS" : "FAIL") method [\(methodPlan.blockingError ?? "") | \(methodPlan.warnings.joined(separator: " | "))] type [\(typePlan.blockingError ?? "") | \(typePlan.warnings.joined(separator: " | "))]"
         }
         await scenarioCopy("extract-method", compile: true) { copy in
             let loaded = try await loadProject(fixture: copy, indexRoot: self.work.appendingPathComponent("index-extract"), force: true)
@@ -679,8 +782,6 @@ struct Runner {
             let usedBlocked = usedPlan.blockingError != nil
             return "\(usedBlocked ? "PASS" : "FAIL") unused [\(unusedNote)] used [\(usedPlan.blockingError ?? "not blocked")]"
         }
-        log.line("REFACTOR extract-interface MISSING no Extract Interface operation")
-        log.line("REFACTOR rename-strings MISSING no option to rename in strings or comments; the rename above left them unchanged")
     }
 
     private func scenarioCopy(_ name: String, compile: Bool, _ body: (URL) async throws -> String) async {
@@ -1101,9 +1202,16 @@ struct Runner {
 
 func javaHomePath() -> URL? {
     let (status, output) = runProcess("/usr/libexec/java_home", arguments: [])
-    let path = output.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard status == 0, !path.isEmpty else { return nil }
-    return URL(fileURLWithPath: path)
+    let discovered = output.trimmingCharacters(in: .whitespacesAndNewlines)
+    if status == 0, !discovered.isEmpty, FileManager.default.isExecutableFile(atPath: discovered + "/bin/javac") {
+        return URL(fileURLWithPath: discovered)
+    }
+    // SDKMAN JDKs are not registered with java_home on this machine.
+    if let env = ProcessInfo.processInfo.environment["JAVA_HOME"],
+       FileManager.default.isExecutableFile(atPath: env + "/bin/javac") {
+        return URL(fileURLWithPath: env)
+    }
+    return nil
 }
 
 final class DebugClient: @unchecked Sendable {

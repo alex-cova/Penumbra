@@ -34,7 +34,10 @@ func describe(_ event: JavaIndexScheduler.Progress) -> String {
     }
 }
 
-func loadProject(fixture: URL, indexRoot: URL, force: Bool) async throws -> LoadedProject {
+/// With `includeJDK`, the JDK's own classes join the index and it is declared complete, so the rules that need a
+/// closed hierarchy (`unimplemented-abstract-method`, `unresolved-*`) can answer. The scored scenarios leave it off,
+/// which keeps their numbers comparable with earlier runs.
+func loadProject(fixture: URL, indexRoot: URL, force: Bool, includeJDK: Bool = false) async throws -> LoadedProject {
     let paths = JavaIndexPaths(root: indexRoot)
     paths.ensureDirectoryExists()
     let roots = sourceRoots(of: fixture)
@@ -58,8 +61,16 @@ func loadProject(fixture: URL, indexRoot: URL, force: Bool) async throws -> Load
         shardClasses += reader.allQualifiedNames.count
         sources.append(JavaIndex.Source(precedence: 1, reader: reader, shardPath: shard.path))
     }
+    var classpathComplete = false
+    if includeJDK, let home = javaHomePath(), let installation = JDKLocator().installation(atUserSelected: home) {
+        let (root, kind) = JDKIndexRoot.make(for: installation)
+        let shard = paths.jdkShard(installation, kind: kind)
+        for await _ in await scheduler.index([(root, shard)], force: false) {}
+        sources.append(JavaIndex.Source(precedence: 3, reader: try JavaIndexShardReader(url: shard), shardPath: shard.path))
+        classpathComplete = true
+    }
     let swapStart = ContinuousClock.now
-    await index.setSources(sources, classpathComplete: false)
+    await index.setSources(sources, classpathComplete: classpathComplete)
     let swapMilliseconds = milliseconds(ContinuousClock.now - swapStart)
 
     let nameIndex = JavaNameIndex(paths: paths)
