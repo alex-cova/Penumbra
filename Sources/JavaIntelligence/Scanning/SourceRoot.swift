@@ -91,7 +91,7 @@ public struct SourceRoot: JavaIndexableRoot {
         results.reserveCapacity(urls.count)
         for url in urls {
             guard let source = try? String(contentsOf: url, encoding: .utf8) else { continue }
-            results.append(JavaSourceStubBuilder.build(source: source, url: url))
+            results.append(JavaSourceStubBuilder.build(source: source, url: url, inferringReturns: true))
         }
         return results
     }

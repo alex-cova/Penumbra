@@ -18,7 +18,7 @@ final class JavaFlowSweepTests: XCTestCase {
             var stubs: [JavaClassStub] = []
             for file in files {
                 guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
-                stubs += JavaSourceStubBuilder.build(source: text, url: file).classes
+                stubs += JavaSourceStubBuilder.build(source: text, url: file, inferringReturns: ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_NO_INFERENCE"] == nil).classes
             }
             let shard = FileManager.default.temporaryDirectory.appendingPathComponent("flow-sweep-\(UUID().uuidString).idx")
             defer { try? FileManager.default.removeItem(at: shard) }
@@ -29,6 +29,9 @@ final class JavaFlowSweepTests: XCTestCase {
         var counts: [String: Int] = [:]
         var verdictCount = 0
         var callVerdicts = 0
+        var prepassTime = Duration.zero
+        var interpretTime = Duration.zero
+        let clock = ContinuousClock()
         var parsed = 0
         var lines: [String] = []
         for file in files {
@@ -36,12 +39,17 @@ final class JavaFlowSweepTests: XCTestCase {
                   let context = JavaInspectionContext(source: source, tree: tree, url: file, index: index) else { continue }
             parsed += 1
             let rules = JavaInspectionRunner.flowRules
+            let prepassStart = clock.now
             await JavaCallNullness.prepare(context: context)
+            prepassTime += clock.now - prepassStart
             callVerdicts += tree.declarationCache.calleeVerdictCount
             if ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_NO_FIELDS"] == nil { await JavaFieldNullness.prepare(context: context) }
             verdictCount += tree.declarationCache.calleeVerdictCount
             if ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_NO_PARAMS"] == nil { await JavaParameterNullness.prepare(context: context) }
-            for finding in Self.onLargeStack({ JavaInspectionRunner.runFlow(context: context, enabled: rules) }) {
+            let interpretStart = clock.now
+            let found = Self.onLargeStack({ JavaInspectionRunner.runFlow(context: context, enabled: rules) })
+            interpretTime += clock.now - interpretStart
+            for finding in found {
                 counts[finding.id, default: 0] += 1
                 if show, finding.id.contains("dereference") || finding.id.hasSuffix("-argument") || finding.id == "redundant-null-check" || finding.id == "missing-return-statement" {
                     lines.append("\(file.lastPathComponent):\(finding.range.start.line + 1) \(finding.id) \(finding.message)")
@@ -51,6 +59,7 @@ final class JavaFlowSweepTests: XCTestCase {
         let known = await index.nullnessNames()
         print("FLOW-SWEEP-NAMES nullable methods \(known.shards.nullableMethods.count), nullable fields \(known.shards.nullableFields.count), @NonNull-parameter methods \(known.shards.nonNullParameters.count)")
         print("FLOW-SWEEP-CALLS cross-file @Nullable verdicts \(verdictCount) (calls \(callVerdicts), fields \(verdictCount - callVerdicts))")
+        print("FLOW-SWEEP-TIME call prepass \(prepassTime), interpreter \(interpretTime)")
         print("FLOW-SWEEP files \(parsed) \(counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
         let limit = Int(ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_LIMIT"] ?? "") ?? 80
         for line in lines.sorted().prefix(limit) { print("FLOW-HIT \(line)") }

@@ -295,13 +295,126 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         return nil
     }
 
-    private static func cannotBeOverridden(_ method: SyntaxNode, in owner: SyntaxNode?) -> Bool {
+    static func cannotBeOverridden(_ method: SyntaxNode, in owner: SyntaxNode?) -> Bool {
         let own = Set((method.firstNamedChild(ofType: "modifiers")?.children ?? []).map(\.type))
         if own.contains("private") || own.contains("static") || own.contains("final") { return true }
         guard let owner, owner.type == "class_declaration" || owner.type == "record_declaration" else { return false }
         if owner.type == "record_declaration" { return true }
         return (owner.firstNamedChild(ofType: "modifiers")?.children ?? []).contains { $0.type == "final" }
     }
+
+    // MARK: Inference for the index
+
+    /// Whether `method`'s own `return` statements show that it returns null on some path, for a method no subclass can
+    /// replace (static, final, or in a final class or record; not private, since nothing outside the file calls that). The
+    /// index records it as the method's result nullness, so a call from another file can be judged without the body.
+    ///
+    /// The same syntactic reading as `summary(of:)`, with the null-in, null-out idiom left out: `if (p == null) return null;`,
+    /// `p == null ? null : …`, and a trailing `return null;` after `if (p != null) { … return …; }` say "no answer without
+    /// an input", which a caller that passes one never sees. A method that carries a nullness annotation keeps it.
+    static func inferredNullableReturn(of method: SyntaxNode) -> Bool {
+        guard JavaFlowContracts.inferenceEnabled, method.type == "method_declaration", let type = method.child(byFieldName: "type"),
+              !["void_type", "integral_type", "floating_point_type", "boolean_type"].contains(type.type),
+              let body = method.child(byFieldName: "body") else { return false }
+        let modifiers = Set((method.firstNamedChild(ofType: "modifiers")?.children ?? []).map(\.type))
+        guard !modifiers.contains("private"), !modifiers.contains("abstract"), !modifiers.contains("native"),
+              cannotBeOverridden(method, in: owningType(of: method)),
+              JavaNullAnnotations.nullness(of: method) == nil else { return false }
+        let parameters = parameterNames(of: method)
+        var stack = [body]
+        while let node = stack.popLast() {
+            switch node.type {
+            case "lambda_expression", "class_body", "class_declaration", "record_declaration", "interface_declaration", "enum_declaration":
+                continue
+            case "return_statement":
+                guard let value = node.namedChildren.first(where: { !comments.contains($0.type) }) else { continue }
+                let answer = valueNullness(of: value, parameters: parameters)
+                if (answer == .null || answer == .nullable), !isNullInNullOut(node, in: body, parameters: parameters) { return true }
+                continue
+            default:
+                stack.append(contentsOf: node.namedChildren)
+            }
+        }
+        return false
+    }
+
+    private static func owningType(of method: SyntaxNode) -> SyntaxNode? {
+        var current = method.parent
+        while let node = current {
+            if ["class_declaration", "record_declaration", "enum_declaration", "interface_declaration", "annotation_type_declaration"].contains(node.type) {
+                return node
+            }
+            current = node.parent
+        }
+        return nil
+    }
+
+    private static func parameterNames(of method: SyntaxNode) -> Set<String> {
+        var names = Set<String>()
+        for parameter in method.child(byFieldName: "parameters")?.namedChildren ?? [] {
+            if let name = parameter.child(byFieldName: "name")?.text { names.insert(name) }
+            else if let name = parameter.firstNamedChild(ofType: "variable_declarator")?.child(byFieldName: "name")?.text { names.insert(name) }
+        }
+        return names
+    }
+
+    /// The nullness of a returned expression, where `p == null ? null : x` counts as `x` (null in, null out).
+    private static func valueNullness(of expression: SyntaxNode, parameters: Set<String>) -> JavaNullness {
+        let node = expression.unparenthesized
+        guard node.type == "ternary_expression", let condition = node.child(byFieldName: "condition"),
+              let yes = node.child(byFieldName: "consequence"), let no = node.child(byFieldName: "alternative") else {
+            return nullness(of: node)
+        }
+        let text = normalized(condition.text)
+        if parameters.contains(where: { tests($0, in: text, equalsNull: true) }) { return valueNullness(of: no, parameters: parameters) }
+        if parameters.contains(where: { tests($0, in: text, equalsNull: false) }) { return valueNullness(of: yes, parameters: parameters) }
+        let a = valueNullness(of: yes, parameters: parameters)
+        let b = valueNullness(of: no, parameters: parameters)
+        if a == .null && b == .null { return .null }
+        if a == .null || a == .nullable || b == .null || b == .nullable { return .nullable }
+        return a == .nonNull && b == .nonNull ? .nonNull : .unknown
+    }
+
+    /// A `return null;` that only happens when an argument was null: in the consequence of `if (p == null)`, in the
+    /// alternative of `if (p != null)`, or the method's last statement after an earlier `if (p != null) { … }` at its top level.
+    private static func isNullInNullOut(_ statement: SyntaxNode, in body: SyntaxNode, parameters: Set<String>) -> Bool {
+        var child = statement
+        while let parent = child.parent, child.byteRange != body.byteRange {
+            if parent.type == "if_statement", let condition = parent.child(byFieldName: "condition") {
+                let text = normalized(condition.text)
+                let inConsequence = parent.child(byFieldName: "consequence").map { $0.byteRange.contains(statement.startByte) } ?? false
+                let inAlternative = parent.child(byFieldName: "alternative").map { $0.byteRange.contains(statement.startByte) } ?? false
+                if inConsequence, parameters.contains(where: { tests($0, in: text, equalsNull: true) }) { return true }
+                if inAlternative, parameters.contains(where: { tests($0, in: text, equalsNull: false) }) { return true }
+            }
+            child = parent
+        }
+        // `if (p != null) { … return …; }  return null;`
+        guard statement.parent?.byteRange == body.byteRange,
+              let earlier = body.namedChildren.last(where: { $0.type == "if_statement" && $0.startByte < statement.startByte }),
+              let condition = earlier.child(byFieldName: "condition") else { return false }
+        let text = normalized(condition.text)
+        return parameters.contains { tests($0, in: text, equalsNull: false) }
+    }
+
+    /// Whether the condition text (no whitespace) compares `name` with `null` (`==` or `!=`), as a whole identifier.
+    private static func tests(_ name: String, in text: String, equalsNull: Bool) -> Bool {
+        let op = equalsNull ? "==" : "!="
+        for pattern in ["\(name)\(op)null", "null\(op)\(name)"] {
+            var search = text.startIndex..<text.endIndex
+            while let found = text.range(of: pattern, range: search) {
+                let before = found.lowerBound == text.startIndex ? nil : text[text.index(before: found.lowerBound)]
+                let after = found.upperBound == text.endIndex ? nil : text[found.upperBound]
+                let boundaryBefore = pattern.hasPrefix(name) ? !(before.map { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." } ?? false) : true
+                let boundaryAfter = pattern.hasSuffix(name) ? !(after.map { $0.isLetter || $0.isNumber || $0 == "_" } ?? false) : true
+                if boundaryBefore && boundaryAfter { return true }
+                search = found.upperBound..<text.endIndex
+            }
+        }
+        return false
+    }
+
+    private static func normalized(_ text: String) -> String { text.filter { !$0.isWhitespace } }
 
     private static func summary(of method: SyntaxNode) -> JavaNullness? {
         // A primitive or void result is never null.

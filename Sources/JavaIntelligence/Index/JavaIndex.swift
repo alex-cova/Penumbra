@@ -413,6 +413,7 @@ public actor JavaIndex {
             hasher.combine(field.name)
             hasher.combine(String(describing: field.type))
             hasher.combine(field.modifiers.rawValue)
+            hasher.combine(field.nullness?.rawValue)
         }
         for method in stub.methods {
             hasher.combine(method.name)
@@ -420,7 +421,13 @@ public actor JavaIndex {
             hasher.combine(method.modifiers.rawValue)
             hasher.combine(String(describing: method.returnType))
             hasher.combine(String(describing: method.typeParameters))
-            for parameter in method.parameters { hasher.combine(String(describing: parameter.type)) }
+            // What the method promises (or, for one nothing can override, what its body shows) about its result and its
+            // parameters: another file's flow findings depend on it, so a body edit that flips it must move the version.
+            hasher.combine(method.returnNullness?.rawValue)
+            for parameter in method.parameters {
+                hasher.combine(String(describing: parameter.type))
+                hasher.combine(parameter.nullness?.rawValue)
+            }
         }
         return hasher.finalize()
     }

@@ -123,7 +123,7 @@ public actor JavaOverlayService {
             tree = JavaSyntaxParser().parse(document.text)
         }
         guard let tree else { return }
-        let fileStubs = JavaSourceStubBuilder.build(tree: tree, url: url)
+        let fileStubs = JavaSourceStubBuilder.build(tree: tree, url: url, inferringReturns: true)
         let previousNames = Set(fileStubsByDocument[document.id]?.classes.map(\.qualifiedName) ?? [])
         fileStubsByDocument[document.id] = fileStubs
         lastIndexedVersion[document.id] = document.version

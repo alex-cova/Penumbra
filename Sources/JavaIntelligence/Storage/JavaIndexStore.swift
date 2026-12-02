@@ -50,8 +50,9 @@ public struct JavaIndexShardWriter {
     /// generates (`JavaLombokMembers`), so shards built without them are rebuilt. 5: a method stub records the nullness its
     /// annotations promise for its result (`JavaMethodStub.returnNullness`), and the header lists the names of the methods
     /// whose result is `@Nullable`. 6: fields and parameters record theirs too, and the header's list became three (methods,
-    /// fields, `@NonNull`-parameter methods).
-    public static let formatVersion: UInt32 = 6
+    /// fields, `@NonNull`-parameter methods). 7: a source stub's result nullness also records what the body of a method
+    /// nothing can override shows (`JavaFlowFileFacts.inferredNullableReturn`), so every shard of source files is rebuilt.
+    public static let formatVersion: UInt32 = 7
     private static let magic: [UInt8] = Array("PJIX".utf8)
 
     public init() {}

@@ -12,6 +12,10 @@ import Foundation
 /// `UMBRA_JAVA_FLOW_CONTRACTS=0` turns all three off, which is how a sweep compares what they add.
 enum JavaFlowContracts {
     static let enabled = ProcessInfo.processInfo.environment["UMBRA_JAVA_FLOW_CONTRACTS"] != "0"
+    /// Reading the bodies of the methods nothing can override when a source file is indexed, so another file's analysis can
+    /// use the null they return (`JavaFlowFileFacts.inferredNullableReturn`). `UMBRA_JAVA_FLOW_INFERENCE=0` turns it off
+    /// without turning off the annotations; the index must be rebuilt for it to take effect.
+    static let inferenceEnabled = enabled && ProcessInfo.processInfo.environment["UMBRA_JAVA_FLOW_INFERENCE"] != "0"
 }
 
 enum JavaNullAnnotations {

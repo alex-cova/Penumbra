@@ -37,14 +37,19 @@ public struct JavaSourceFileStubs: Sendable {
 /// package completion), and every type reference is left as `.unresolved`/`.classType` rather than
 /// checked against a real classpath -- see ``JavaTypeNodeConverter``.
 public enum JavaSourceStubBuilder {
-    public static func build(source: String, url: URL) -> JavaSourceFileStubs {
+    /// `inferringReturns` also reads the bodies of the methods nothing can override and records, as the method's result
+    /// nullness, that it returns null on some path (``JavaFlowFileFacts/inferredNullableReturn(of:)``), so another file's
+    /// analysis can use it. Left off by default: building a stub never reads a body otherwise, which is what keeps it
+    /// proportional to the declarations and lets ``JavaStubReuse`` move stubs past an edit inside a body. The two paths
+    /// that feed other files (the index pass and the open-buffer overlay) turn it on; a reused stub is not read for it.
+    public static func build(source: String, url: URL, inferringReturns: Bool = false) -> JavaSourceFileStubs {
         guard let tree = JavaSyntaxParser().parse(source) else {
             return JavaSourceFileStubs(packageName: "", imports: [], classes: [])
         }
-        return build(tree: tree, url: url)
+        return build(tree: tree, url: url, inferringReturns: inferringReturns)
     }
 
-    public static func build(tree: JavaSyntaxTree, url: URL) -> JavaSourceFileStubs {
+    public static func build(tree: JavaSyntaxTree, url: URL, inferringReturns: Bool = false) -> JavaSourceFileStubs {
         let root = tree.rootNode
         var packageName = ""
         var imports: [JavaImportDeclaration] = []
@@ -63,7 +68,7 @@ public enum JavaSourceStubBuilder {
                 }
             case declarationTypeNames:
                 let javadoc = javadocText(precedingSiblingOf: index, in: topLevel)
-                buildType(node, packageName: packageName, outerQualifiedName: nil, javadoc: javadoc, url: url, into: &classes)
+                buildType(node, packageName: packageName, outerQualifiedName: nil, javadoc: javadoc, url: url, inferring: inferringReturns, into: &classes)
             default:
                 break
             }
@@ -89,7 +94,7 @@ public enum JavaSourceStubBuilder {
     }
 
     private static func buildType(
-        _ node: SyntaxNode, packageName: String, outerQualifiedName: String?, javadoc: String?, url: URL,
+        _ node: SyntaxNode, packageName: String, outerQualifiedName: String?, javadoc: String?, url: URL, inferring: Bool = false,
         into result: inout [JavaClassStub]
     ) {
         guard let nameNode = node.child(byFieldName: "name") else { return }
@@ -153,7 +158,7 @@ public enum JavaSourceStubBuilder {
         }
 
         if let body = node.child(byFieldName: "body") {
-            collectMembers(body.namedChildren, packageName: packageName, outerQualifiedName: qualifiedName, url: url,
+            collectMembers(body.namedChildren, packageName: packageName, outerQualifiedName: qualifiedName, url: url, inferring: inferring,
                             declaringKind: kind, fields: &fields, methods: &methods, innerTypeNames: &innerTypeNames, nestedTypes: &result)
         }
         if kind == .enumKind, let body = node.child(byFieldName: "body") {
@@ -167,7 +172,7 @@ public enum JavaSourceStubBuilder {
                 ))
             }
             if let declarations = body.firstNamedChild(ofType: "enum_body_declarations") {
-                collectMembers(declarations.namedChildren, packageName: packageName, outerQualifiedName: qualifiedName, url: url,
+                collectMembers(declarations.namedChildren, packageName: packageName, outerQualifiedName: qualifiedName, url: url, inferring: inferring,
                                 declaringKind: kind, fields: &fields, methods: &methods, innerTypeNames: &innerTypeNames, nestedTypes: &result)
             }
         }
@@ -268,7 +273,7 @@ public enum JavaSourceStubBuilder {
     /// declaration list for fields, methods/constructors, and nested types, recursing into
     /// `buildType` for the latter (which appends to `nestedTypes`, the flattened result list).
     private static func collectMembers(
-        _ members: [SyntaxNode], packageName: String, outerQualifiedName: String, url: URL, declaringKind: JavaTypeKind,
+        _ members: [SyntaxNode], packageName: String, outerQualifiedName: String, url: URL, inferring: Bool = false, declaringKind: JavaTypeKind,
         fields: inout [JavaFieldStub], methods: inout [JavaMethodStub], innerTypeNames: inout [String],
         nestedTypes: inout [JavaClassStub]
     ) {
@@ -278,7 +283,7 @@ public enum JavaSourceStubBuilder {
             case "field_declaration", "constant_declaration":
                 fields.append(contentsOf: parseFields(member, declaringKind: declaringKind, javadoc: javadoc))
             case "method_declaration":
-                if let method = parseMethod(member, declaringKind: declaringKind, javadoc: javadoc) {
+                if let method = parseMethod(member, declaringKind: declaringKind, javadoc: javadoc, inferring: inferring) {
                     methods.append(method)
                 }
             case "constructor_declaration":
@@ -287,7 +292,7 @@ public enum JavaSourceStubBuilder {
                 }
             case declarationTypeNames:
                 let before = nestedTypes.count
-                buildType(member, packageName: packageName, outerQualifiedName: outerQualifiedName, javadoc: javadoc, url: url, into: &nestedTypes)
+                buildType(member, packageName: packageName, outerQualifiedName: outerQualifiedName, javadoc: javadoc, url: url, inferring: inferring, into: &nestedTypes)
                 if nestedTypes.count > before {
                     innerTypeNames.append(nestedTypes[before].qualifiedName)
                 }
@@ -314,7 +319,7 @@ public enum JavaSourceStubBuilder {
         }
     }
 
-    private static func parseMethod(_ node: SyntaxNode, declaringKind: JavaTypeKind, javadoc: String?) -> JavaMethodStub? {
+    private static func parseMethod(_ node: SyntaxNode, declaringKind: JavaTypeKind, javadoc: String?, inferring: Bool = false) -> JavaMethodStub? {
         guard let nameNode = node.child(byFieldName: "name") else { return nil }
         var modifiers = parseModifiers(node.namedChildren.first { $0.type == "modifiers" })
         let returnType = node.child(byFieldName: "type").map(JavaTypeNodeConverter.convert) ?? .void
@@ -337,7 +342,9 @@ public enum JavaSourceStubBuilder {
             name: nameNode.text, typeParameters: typeParameters, parameters: parameters, returnType: returnType,
             thrownTypes: parseThrownTypes(node), modifiers: modifiers, isConstructor: false, javadoc: javadoc,
             // A `void` or primitive result is never null, whatever an annotation says.
-            returnNullness: Self.isReference(returnType) ? JavaNullAnnotations.declared(of: node) : nil
+            returnNullness: Self.isReference(returnType)
+                ? JavaNullAnnotations.declared(of: node) ?? (inferring && JavaFlowFileFacts.inferredNullableReturn(of: node) ? .nullable : nil)
+                : nil
         )
     }
 
