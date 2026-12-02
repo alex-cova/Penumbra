@@ -8,6 +8,9 @@ final class JavaFlowFileFacts: @unchecked Sendable {
     private let lock = NSLock()
     private var returnCache: [Int: JavaNullness?] = [:]
     private var allFieldKeys: Set<Int>?
+    private var annotatedFields: [Int: JavaNullness]?
+    private var effectCache: [Int: JavaMethodEffect?] = [:]
+    private var effectsInProgress = Set<Int>()
 
     private static let bodyTypes: Set<String> = ["class_body", "enum_body", "interface_body"]
     private static let comments: Set<String> = ["line_comment", "block_comment"]
@@ -33,6 +36,27 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         allFieldKeys = keys
         lock.unlock()
         return keys
+    }
+
+    /// The nullness each annotated field promises (`@Nullable`, `@NonNull` and their kin), by declarator name start.
+    func annotatedFieldNullness(root: SyntaxNode) -> [Int: JavaNullness] {
+        lock.lock()
+        if let annotatedFields { lock.unlock(); return annotatedFields }
+        lock.unlock()
+        var result: [Int: JavaNullness] = [:]
+        var stack = [root]
+        while let node = stack.popLast() {
+            if node.type == "field_declaration", let promise = JavaNullAnnotations.nullness(of: node) {
+                for declarator in node.namedChildren(ofType: "variable_declarator") {
+                    if let name = declarator.child(byFieldName: "name") { result[name.startByte] = promise }
+                }
+            }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        lock.lock()
+        annotatedFields = result
+        lock.unlock()
+        return result
     }
 
     /// The key of the field `identifier` names when it is read or written as a bare name (not a local, not a
@@ -112,6 +136,11 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         guard call.type == "method_invocation", let name = call.child(byFieldName: "name")?.text else { return nil }
         if let object = call.child(byFieldName: "object"), object.type != "this" { return nil }
         let arity = JavaSyntaxLists.count(call.child(byFieldName: "arguments"))
+        // An annotation is the author's promise and holds for an overriding method too, so it needs no proof that the
+        // method cannot be overridden, only that the call reaches exactly this declaration.
+        if let promised = Self.uniqueMethod(named: name, arity: arity, from: call).flatMap({ JavaNullAnnotations.nullness(of: $0) }) {
+            return promised
+        }
         guard let method = Self.declaredMethod(named: name, arity: arity, from: call) else { return nil }
         lock.lock()
         if let cached = returnCache[method.startByte] { lock.unlock(); return cached }
@@ -121,6 +150,49 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         returnCache[method.startByte] = .some(result)
         lock.unlock()
         return result
+    }
+
+    /// The method of this file an unqualified or `this.` call reaches when it cannot reach any other: that name and arity
+    /// once in the innermost declaring class, with a body, and not overridable.
+    func calleeDeclaration(of call: SyntaxNode) -> SyntaxNode? {
+        guard call.type == "method_invocation", let name = call.child(byFieldName: "name")?.text else { return nil }
+        if let object = call.child(byFieldName: "object"), object.type != "this" { return nil }
+        return Self.declaredMethod(named: name, arity: JavaSyntaxLists.count(call.child(byFieldName: "arguments")), from: call)
+    }
+
+    /// The effect of `method`, computed once. A method that is being computed (it calls itself, directly or not) has
+    /// none: the answer would depend on itself.
+    func effect(ofMethod method: SyntaxNode, compute: () -> JavaMethodEffect?) -> JavaMethodEffect? {
+        let key = method.startByte
+        lock.lock()
+        if let cached = effectCache[key] { lock.unlock(); return cached }
+        if effectsInProgress.contains(key) { lock.unlock(); return nil }
+        effectsInProgress.insert(key)
+        lock.unlock()
+        let result = compute()
+        lock.lock()
+        effectsInProgress.remove(key)
+        effectCache[key] = .some(result)
+        lock.unlock()
+        return result
+    }
+
+    /// The one method `name` with `arity` that the innermost class declaring it has, overridable or not.
+    private static func uniqueMethod(named name: String, arity: Int, from call: SyntaxNode) -> SyntaxNode? {
+        var current = call.parent
+        while let body = current {
+            defer { current = body.parent }
+            guard bodyTypes.contains(body.type) else { continue }
+            let candidates = ([body] + body.namedChildren(ofType: "enum_body_declarations")).flatMap { container in
+                container.namedChildren(ofType: "method_declaration").filter {
+                    $0.child(byFieldName: "name")?.text == name && JavaSyntaxLists.parameterCount(of: $0) == arity
+                }
+            }
+            if candidates.count > 1 { return nil }
+            if let method = candidates.first { return method }
+            guard let owner = body.parent, hasNoSupertype(owner) else { return nil }
+        }
+        return nil
     }
 
     private static func declaredMethod(named name: String, arity: Int, from call: SyntaxNode) -> SyntaxNode? {

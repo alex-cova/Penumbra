@@ -37,6 +37,14 @@ enum JavaResourceState {
     }
 }
 
+/// What calling a method of the same file does to the object's fields, when the method is closed enough to know
+/// (`JavaDataFlowAnalyzer.computeEffect`): which fields it may assign, and what is known of each when it returns.
+struct JavaMethodEffect {
+    let writes: Set<Int>
+    /// For a written field, what holds on every path that returns; a field with no entry is unknown afterwards.
+    let exit: [Int: JavaFlowValue]
+}
+
 struct JavaFlowValue {
     var nullness = JavaNullness.unknown
     var constant: JavaFlowConstant?

@@ -26,6 +26,14 @@ public final class FlowFacts {
         return cached.length();
     }
 
+    public int afterCallChecked() {
+        refresh();
+        if (cached == null) {
+            return 0;
+        }
+        return cached.length();
+    }
+
     private void refresh() {
         cached = "x";
     }

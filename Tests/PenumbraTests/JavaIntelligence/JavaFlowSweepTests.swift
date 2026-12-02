@@ -27,6 +27,7 @@ final class JavaFlowSweepTests: XCTestCase {
             }
         }
         print("FLOW-SWEEP files \(parsed) \(counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
-        for line in lines.sorted().prefix(80) { print("FLOW-HIT \(line)") }
+        let limit = Int(ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_LIMIT"] ?? "") ?? 80
+        for line in lines.sorted().prefix(limit) { print("FLOW-HIT \(line)") }
     }
 }

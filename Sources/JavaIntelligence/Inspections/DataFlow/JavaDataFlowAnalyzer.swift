@@ -115,12 +115,14 @@ final class JavaDataFlowAnalyzer {
     }
 
     private func analyze(body: SyntaxNode) {
-        // Parameters start unknown: an annotation such as @NotNull is a promise, and defensive checks against it are deliberate.
-        let state = JavaFlowState()
+        // Parameters start unknown unless an annotation promises something (`seedAnnotated`).
+        var state = JavaFlowState()
+        seedAnnotated(parametersOf: body, into: &state)
         if let end = execStatements(body.namedChildren, state) {
             checkLeaks(in: end)
             recordExit(end)
             reportMissingReturn(body)
+            if collectsExits, muted == 0 { exitJoin = JavaFlowState.join(exitJoin, end) }
         }
         reportDeadStores()
     }
@@ -178,10 +180,46 @@ final class JavaDataFlowAnalyzer {
         }
     }
 
-    /// A call may run code that assigns any field of this object.
+    /// What annotations promise at the start of a body: a `@Nullable` parameter may be null until it is checked, a
+    /// `@NonNull` one is not, and an annotated field is what its annotation says. The author wrote these, so unlike a
+    /// guess they survive calls (`forgettingFields`).
+    private func seedAnnotated(parametersOf body: SyntaxNode, into state: inout JavaFlowState) {
+        for (key, promise) in annotatedFields {
+            state.values[key] = JavaFlowValue(nullness: promise)
+            if promise == .nullable { annotatedNullableKeys.insert(key) }
+        }
+        guard let method = body.parent, method.type == "method_declaration" || method.type == "constructor_declaration",
+              let list = method.child(byFieldName: "parameters") else { return }
+        for parameter in JavaSyntaxLists.parameters(list) {
+            guard let promise = JavaNullAnnotations.nullness(of: parameter),
+                  let name = parameter.child(byFieldName: "name") ?? parameter.firstNamedChild(ofType: "variable_declarator")?.child(byFieldName: "name")
+            else { continue }
+            state.values[name.startByte] = JavaFlowValue(nullness: promise)
+            if promise == .nullable { annotatedNullableKeys.insert(name.startByte) }
+            // `if (p == null)` against a `@NonNull` parameter is defensive on purpose, not a redundant check.
+            if promise == .nonNull { annotatedNonNullParameters.insert(name.startByte) }
+        }
+    }
+
+    private lazy var annotatedFields: [Int: JavaNullness] = facts.annotatedFieldNullness(root: context.tree.rootNode)
+    private var annotatedNonNullParameters = Set<Int>()
+    /// Keys an annotation made `@Nullable` at the start of the body. Handing one to a call clears it: the callee may be the
+    /// guard (`StringUtils.hasLength(text)`, `Assert.notNull(text)`), and its contract is not visible from here.
+    private var annotatedNullableKeys = Set<Int>()
+    /// Set on the analyzer that summarises a callee: the join of the states at every normal return.
+    private var collectsExits = false
+    private(set) var exitJoin: JavaFlowState?
+    /// A `return` inside a `try` with `finally`: cleanup the analysis does not see runs after it.
+    private(set) var exitTainted = false
+
+    /// A call may run code that assigns any field of this object. A `@NonNull` field stays non-null, since that is the
+    /// promise every assignment is held to; what a check showed about a `@Nullable` one does not outlive the call, and
+    /// it goes back to unknown rather than to "may be null" (which would warn about every use after a call).
     private func forgettingFields(_ state: JavaFlowState) -> JavaFlowState {
         var copy = state
-        for key in state.values.keys where fieldKeys.contains(key) { copy.values.removeValue(forKey: key) }
+        for key in state.values.keys where fieldKeys.contains(key) {
+            if annotatedFields[key] == .nonNull { copy.values[key] = JavaFlowValue(nullness: .nonNull) } else { copy.values.removeValue(forKey: key) }
+        }
         return copy
     }
 
@@ -325,6 +363,9 @@ final class JavaDataFlowAnalyzer {
         case "return_statement":
             var next = state
             for child in node.namedChildren { _ = eval(child, &next) }
+            if collectsExits, muted == 0 {
+                if protectedExits > 0 { exitTainted = true } else { exitJoin = JavaFlowState.join(exitJoin, next) }
+            }
             if protectedExits == 0 {
                 checkLeaks(in: next)
                 recordExit(next)
@@ -682,6 +723,9 @@ final class JavaDataFlowAnalyzer {
     }
 
     private func reportConstant(_ node: SyntaxNode, _ value: Bool, isNullCheck: Bool) {
+        if isNullCheck, node.namedChildren.contains(where: { child in isLocalIdentifier(child).map(annotatedNonNullParameters.contains) ?? false }) {
+            return
+        }
         let rule: JavaInspectionRule = isNullCheck ? .redundantNullCheck : .constantConditionFlow
         report(rule, "Condition '\(describe(node))' is always \(value)", at: node)
     }
@@ -829,7 +873,11 @@ final class JavaDataFlowAnalyzer {
             let name = node.child(byFieldName: "name")?.text ?? "method"
             switch value.nullness {
             case .null: report(.nullDereference, "Method '\(name)' always returns null here: this throws a NullPointerException", at: node)
-            case .nullable: report(.nullableDereference, "Method '\(name)' may return null here", at: node)
+            case .nullable:
+                // `if (getX() != null) { getX().use(); }`: the same call, checked earlier in this body.
+                if !checkedCallTexts.contains(Self.normalized(node.text)) {
+                    report(.nullableDereference, "Method '\(name)' may return null here", at: node)
+                }
             default: break
             }
             return
@@ -1035,11 +1083,170 @@ final class JavaDataFlowAnalyzer {
             }
         }
         if let arguments = node.child(byFieldName: "arguments") {
-            for argument in arguments.namedChildren { _ = eval(argument, &state) }
+            for argument in arguments.namedChildren {
+                _ = eval(argument, &state)
+                if !annotatedNullableKeys.isEmpty {
+                    let passed = argument.unparenthesized
+                    if let key = isLocalIdentifier(passed) ?? fieldKey(of: passed), annotatedNullableKeys.contains(key) {
+                        state.values.removeValue(forKey: key)
+                    }
+                }
+            }
+        }
+        if let assertion = assertedCondition(of: node) {
+            // `Assert.state(x != null, …)` throws when its condition is false, so afterwards the condition holds.
+            if let narrowed = cond(assertion, state).whenTrue { state = narrowed }
+            return JavaFlowValue()
+        }
+        if let contract = nullCheckContract(of: node) {
+            // The call throws unless its argument is non-null, so afterwards it is.
+            if let argument = node.child(byFieldName: "arguments")?.namedChildren.first(where: { !Self.comments.contains($0.type) }),
+               let key = isLocalIdentifier(argument) {
+                state.values[key]?.nullness = .nonNull
+            }
+            state = forgettingFields(state)
+            return JavaFlowValue(nullness: contract == .returnsArgument ? .nonNull : .unknown)
         }
         let returned = facts.nullness(ofCall: node)
-        state = forgettingFields(state)
+        if let effect = effect(ofCall: node) {
+            // A closed method of this file: it assigned exactly these fields, and what it left in them is known; every
+            // other field is what it was.
+            for key in effect.writes {
+                if let after = effect.exit[key] {
+                    state.values[key] = after
+                } else if annotatedFields[key] == .nonNull {
+                    state.values[key] = JavaFlowValue(nullness: .nonNull)
+                } else {
+                    state.values.removeValue(forKey: key)
+                }
+            }
+        } else {
+            state = forgettingFields(state)
+        }
         return returned.map { JavaFlowValue(nullness: $0) } ?? JavaFlowValue()
+    }
+
+    // MARK: Method effects
+
+    private func effect(ofCall call: SyntaxNode) -> JavaMethodEffect? {
+        guard JavaFlowContracts.enabled, let method = facts.calleeDeclaration(of: call) else { return nil }
+        return facts.effect(ofMethod: method) { computeEffect(of: method) }
+    }
+
+    /// What calling `method` does to this object's fields, or nil when that cannot be said: it calls anything the
+    /// file does not define, creates objects, synchronizes, uses a lambda, or assigns through anything that could
+    /// alias the object (`other.x = …`, an array element, a name that may come from a supertype). The method is then
+    /// run through this same interpreter, so what is known when it returns is exactly as reliable as the analysis.
+    private func computeEffect(of method: SyntaxNode) -> JavaMethodEffect? {
+        guard let body = method.child(byFieldName: "body") else { return nil }
+        var writes = Set<Int>()
+        var stack = [body]
+        while let node = stack.popLast() {
+            switch node.type {
+            case "object_creation_expression", "explicit_constructor_invocation", "synchronized_statement", "lambda_expression",
+                 "method_reference", "class_body", "try_with_resources_statement", "switch_expression":
+                return nil
+            case "method_invocation":
+                guard let nested = effect(ofCall: node) else { return nil }
+                writes.formUnion(nested.writes)
+            case "assignment_expression":
+                guard let left = node.child(byFieldName: "left") else { return nil }
+                let target = left.unparenthesized
+                if isLocalIdentifier(target) == nil {
+                    guard let field = fieldKey(of: target) else { return nil }
+                    writes.insert(field)
+                }
+            case "update_expression":
+                if let operand = node.namedChild(at: 0)?.unparenthesized, isLocalIdentifier(operand) == nil {
+                    guard let field = fieldKey(of: operand) else { return nil }
+                    writes.insert(field)
+                }
+            default:
+                break
+            }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        let sub = JavaDataFlowAnalyzer(context: context, table: table, enabled: [])
+        sub.collectsExits = true
+        sub.analyze(body: body)
+        guard !sub.aborted, !sub.exitTainted else { return nil }
+        var exit: [Int: JavaFlowValue] = [:]
+        if let joined = sub.exitJoin {
+            for key in writes {
+                if let value = joined.values[key] { exit[key] = JavaFlowValue(nullness: value.nullness, constant: value.constant) }
+            }
+        }
+        return JavaMethodEffect(writes: writes, exit: exit)
+    }
+
+    /// The text of every call this body compares with `null` (`getX() != null`). A later call of the same text is the same
+    /// question asked again, which the analysis does not track as a value.
+    private lazy var checkedCallTexts: Set<String> = {
+        var texts = Set<String>()
+        var stack = [context.tree.rootNode]
+        while let node = stack.popLast() {
+            if node.type == "binary_expression", let op = node.operatorText, op == "==" || op == "!=",
+               let left = node.child(byFieldName: "left"), let right = node.child(byFieldName: "right") {
+                for (call, other) in [(left, right), (right, left)] where other.type == "null_literal" {
+                    let inner = call.unparenthesized
+                    if inner.type == "method_invocation" { texts.insert(Self.normalized(inner.text)) }
+                }
+            }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        return texts
+    }()
+
+    private static func normalized(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+
+    /// The condition an assertion helper enforces: `Assert.state(cond, …)` / `Assert.isTrue(cond, …)` (Spring),
+    /// `Preconditions.checkArgument` / `checkState` (Guava), `Validate.isTrue` (Commons). Recognised the same way as
+    /// the null checks: by an import that makes the receiver the well-known class.
+    private func assertedCondition(of call: SyntaxNode) -> SyntaxNode? {
+        guard JavaFlowContracts.enabled, let name = call.child(byFieldName: "name")?.text, let receiver = call.child(byFieldName: "object"),
+              receiver.type == "identifier",
+              let first = call.child(byFieldName: "arguments")?.namedChildren.first(where: { !Self.comments.contains($0.type) }) else { return nil }
+        let known: Bool
+        switch (receiver.text, name) {
+        case ("Assert", "state"), ("Assert", "isTrue"): known = isImported("org.springframework.util.Assert")
+        case ("Preconditions", "checkArgument"), ("Preconditions", "checkState"): known = isImported("com.google.common.base.Preconditions")
+        case ("Validate", "isTrue"), ("Validate", "validState"): known = isImported("org.apache.commons.lang3.Validate")
+        default: known = false
+        }
+        return known ? first : nil
+    }
+
+    /// Whether the simple name of `qualified` means that class here: it is imported, or the file is in the class's own
+    /// package and declares no type of that name.
+    private func isImported(_ qualified: String) -> Bool {
+        if let dot = qualified.lastIndex(of: "."), String(qualified[..<dot]) == context.file.packageName,
+           !context.file.classes.contains(where: { $0.simpleName == String(qualified[qualified.index(after: dot)...]) }) {
+            return true
+        }
+        return context.file.imports.contains { ($0.qualifiedName == qualified && !$0.isStatic) || ($0.isOnDemand && !$0.isStatic && qualified.hasPrefix($0.qualifiedName + ".") && !qualified.dropFirst($0.qualifiedName.count + 1).contains(".")) }
+    }
+
+    private enum NullCheckContract { case returnsArgument, checksOnly }
+
+    /// `Objects.requireNonNull(x)` and the same check from Guava, Commons and Spring: it throws for null and gives back
+    /// its argument. Recognised by the receiver's simple name and an import that makes it the well-known class, so a
+    /// class of the file's own with the same name does not count.
+    private func nullCheckContract(of call: SyntaxNode) -> NullCheckContract? {
+        guard JavaFlowContracts.enabled, let name = call.child(byFieldName: "name")?.text, let receiver = call.child(byFieldName: "object"),
+              receiver.type == "identifier" else { return nil }
+        func imported(_ qualified: String) -> Bool { isImported(qualified) }
+        switch (receiver.text, name) {
+        case ("Objects", "requireNonNull"), ("Objects", "requireNonNullElse"), ("Objects", "requireNonNullElseGet"):
+            return imported("java.util.Objects") ? .returnsArgument : nil
+        case ("Preconditions", "checkNotNull"):
+            return imported("com.google.common.base.Preconditions") ? .returnsArgument : nil
+        case ("Assert", "notNull"):
+            return imported("org.springframework.util.Assert") ? .checksOnly : nil
+        case ("Validate", "notNull"):
+            return imported("org.apache.commons.lang3.Validate") ? .returnsArgument : nil
+        default:
+            return nil
+        }
     }
 
     private func evalBinary(_ node: SyntaxNode, _ state: inout JavaFlowState) -> JavaFlowValue {
