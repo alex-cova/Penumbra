@@ -81,18 +81,18 @@ enum JavaCallNullness {
         // is not in the index. Making it visible switches off the shared member cache, so only those calls pay for it.
         let object = call.child(byFieldName: "object")
         if object == nil || object?.type == "this" || object?.type == "super" {
-            return await session.withBufferVisible(context: context) { await judge(call, session: session, memo: memo) }
+            return await session.withBufferVisible(context: context) { await judge(call, session: session, context: context, memo: memo) }
         }
-        return await judge(call, session: session, memo: memo)
+        return await judge(call, session: session, context: context, memo: memo)
     }
 
-    private static func judge(_ call: SyntaxNode, session: JavaNavigationSession, memo: FamilyMemo) async -> JavaNullness? {
+    private static func judge(_ call: SyntaxNode, session: JavaNavigationSession, context: JavaInspectionContext, memo: FamilyMemo) async -> JavaNullness? {
         let resolution = await session.methodCallResolution(call)
         guard !resolution.targets.isEmpty else { return nil }
         let narrowed = await session.refine(resolution.targets, arguments: call.child(byFieldName: "arguments"))
         let targets = narrowed.targets.isEmpty ? resolution.targets : narrowed.targets
         var promises = Set<JavaDeclaredNullness?>()
-        for target in targets { promises.insert(await effectiveResult(of: target, index: session.index, memo: memo)) }
+        for target in targets { promises.insert(await effectiveResult(of: target, index: session.index, context: context, memo: memo)) }
         guard promises.count == 1, let only = promises.first, only == .nullable else { return nil }
         // Only `@Nullable` is kept. A `@NonNull` answer would let `if (x == null)` against it be reported as always false,
         // and a defensive check against somebody else's annotation is deliberate (as it is against a `@NonNull` parameter).
@@ -102,17 +102,24 @@ enum JavaCallNullness {
     /// What the method promises about its result. A `.nullableIfNotOverridden` mark (a package-private instance method whose
     /// body shows a null) becomes `.nullable` only when no class of the method's package below the declaring class declares a
     /// method of that name and arity: nothing outside the package can override it, so that is the whole family. A match counts
-    /// even when generics might make it a different method, so this errs towards silence; an anonymous subclass is not in the
-    /// inheritor table and is not seen.
-    private static func effectiveResult(of target: MethodTarget, index: JavaIndex, memo: FamilyMemo) async -> JavaDeclaredNullness? {
+    /// even when generics might make it a different method, so this errs towards silence. An anonymous or local class is in no
+    /// stub, so the package's files are read for one (`JavaAnonymousOverrides`).
+    private static func effectiveResult(of target: MethodTarget, index: JavaIndex, context: JavaInspectionContext, memo: FamilyMemo) async -> JavaDeclaredNullness? {
         guard target.method.returnNullness == .nullableIfNotOverridden else { return target.method.returnNullness }
         let key = "\(target.declaringClass)#\(target.method.name)/\(target.method.parameters.count)"
         if let known = memo.overridden[key] { return known ? nil : .nullable }
         guard let declaring = await index.classStub(qualifiedName: target.declaringClass) else { return nil }
-        let overridden = await JavaInheritors.subtypes(of: target.declaringClass, index: index).contains { subtype in
+        let subtypes = await JavaInheritors.subtypes(of: target.declaringClass, index: index)
+        var overridden = subtypes.contains { subtype in
             subtype.packageName == declaring.packageName && subtype.methods.contains {
                 !$0.isConstructor && $0.name == target.method.name && $0.parameters.count == target.method.parameters.count
             }
+        }
+        if !overridden {
+            // An anonymous or local class is in no stub: read the package's files for one.
+            overridden = await JavaAnonymousOverrides.exists(
+                overriding: target.method, declaredIn: declaring, typeNames: Set([declaring.simpleName] + subtypes.map(\.simpleName)),
+                index: index, context: context)
         }
         memo.overridden[key] = overridden
         return overridden ? nil : .nullable

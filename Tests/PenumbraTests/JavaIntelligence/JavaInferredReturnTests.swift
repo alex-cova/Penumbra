@@ -233,7 +233,9 @@ final class JavaInferredReturnTests: XCTestCase {
         let objectLib = "package java.lang;\npublic class Object { }\npublic class String { public int length() { return 0; } }"
         var stubs: [JavaClassStub] = []
         for (number, text) in ([objectLib, packageSource] + extra).enumerated() {
-            stubs += JavaSourceStubBuilder.build(source: text, url: scratch.appendingPathComponent("P\(number).java"), inferringReturns: true).classes
+            let file = scratch.appendingPathComponent("P\(number).java")
+            try text.write(to: file, atomically: true, encoding: .utf8)   // the anonymous-class scan reads the package's files
+            stubs += JavaSourceStubBuilder.build(source: text, url: file, inferringReturns: true).classes
         }
         let shard = scratch.appendingPathComponent("\(UUID().uuidString).idx")
         try JavaIndexShardWriter().write(stubs, stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
@@ -242,8 +244,8 @@ final class JavaInferredReturnTests: XCTestCase {
         return index
     }
 
-    private func packageFindings(_ call: String, index: JavaIndex, type: String = "Pkg") async throws -> [String] {
-        let source = "package lib;\nclass Caller {\n    int f(\(type) p, int n) {\n        \(call).length();\n        return 0;\n    }\n}\n"
+    private func packageFindings(_ call: String, index: JavaIndex, type: String = "Pkg", members: String = "") async throws -> [String] {
+        let source = "package lib;\nclass Caller {\n\(members)    int f(\(type) p, int n) {\n        \(call).length();\n        return 0;\n    }\n}\n"
         let tree = try XCTUnwrap(JavaSyntaxParser().parse(source))
         let context = try XCTUnwrap(JavaInspectionContext(source: source, tree: tree, url: URL(fileURLWithPath: "/lib/Caller.java"), index: index))
         await JavaCallNullness.prepare(context: context)
@@ -287,6 +289,64 @@ final class JavaInferredReturnTests: XCTestCase {
         await index.replaceOverlay(removing: ["lib.Live"], adding: [])
         let closed = try await packageFindings("p.pending(n)", index: index)
         XCTAssertEqual(closed, ["nullable-dereference"])
+    }
+
+    // MARK: Anonymous and local classes of the package
+
+    private func holder(_ lines: [String], package: String = "lib") -> String {
+        (["package \(package);", "import lib.Pkg;", "class Holder\(package.count) {"] + lines + ["}"]).joined(separator: "\n")
+    }
+
+    func testAnAnonymousClassOfAnotherFileThatOverridesEndsTheClaim() async throws {
+        let index = try await packageIndex(extra: [holder(["    Pkg make() { return new Pkg() { @Override String pending(int n) { return \"x\"; } }; }"])])
+        let found = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(found, [], "an anonymous Pkg in the same package overrides pending")
+        let other = try await packageFindings("p.otherArity(n)", index: index)
+        XCTAssertEqual(other, ["nullable-dereference"], "it overrides pending only")
+    }
+
+    func testAnAnonymousSubclassOfASubtypeEndsTheClaim() async throws {
+        let index = try await packageIndex(extra: [holder(["    Sub make() { return new Sub() { String pending(int n) { return \"x\"; } }; }"])])
+        let found = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(found, [])
+    }
+
+    func testALocalClassThatOverridesEndsTheClaim() async throws {
+        let index = try await packageIndex(extra: [holder(["    Pkg make() { class Local extends Pkg { @Override String pending(int n) { return \"x\"; } } return new Local(); }"])])
+        let found = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(found, [])
+    }
+
+    func testAnAnonymousClassInTheBufferBeingAnalysedEndsTheClaim() async throws {
+        let index = try await packageIndex()
+        // Not on disk: it is in the text under analysis.
+        let found = try await packageFindings(
+            "p.pending(n)", index: index,
+            members: "    Pkg make() { return new Pkg() { @Override String pending(int n) { return \"x\"; } }; }\n")
+        XCTAssertEqual(found, [])
+    }
+
+    func testAnAnonymousClassThatDoesNotOverrideIsIgnored() async throws {
+        let index = try await packageIndex(extra: [holder([
+            "    Pkg a() { return new Pkg() { String unrelated(int n) { return \"x\"; } }; }",
+            "    Pkg b() { return new Pkg() { String pending(int n, int m) { return \"x\"; } }; }",
+            "    Object c() { return new Object() { String pending(int n) { return \"x\"; } }; }",
+        ])])
+        let found = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(found, ["nullable-dereference"], "another method, another arity, another type")
+    }
+
+    func testAnAnonymousClassOfAnotherPackageCannotOverrideIt() async throws {
+        let index = try await packageIndex(extra: [holder(["    Pkg make() { return new Pkg() { String pending(int n) { return \"x\"; } }; }"], package: "other")])
+        let found = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(found, ["nullable-dereference"], "a package-private method is not inherited outside its package")
+    }
+
+    func testAFileThatCannotBeReadMeansItMayOverride() async throws {
+        let index = try await packageIndex()
+        try FileManager.default.removeItem(at: scratch.appendingPathComponent("P1.java"))
+        let found = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(found, [], "the package's source is not there to be checked, so nothing is claimed")
     }
 
     func testTheOtherAccessLevelsAreNeverClaimedFromTheirBodies() async throws {
