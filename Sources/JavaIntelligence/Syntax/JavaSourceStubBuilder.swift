@@ -333,8 +333,17 @@ public enum JavaSourceStubBuilder {
         let typeParameters = parseTypeParameters(node.child(byFieldName: "type_parameters"))
         return JavaMethodStub(
             name: nameNode.text, typeParameters: typeParameters, parameters: parameters, returnType: returnType,
-            thrownTypes: parseThrownTypes(node), modifiers: modifiers, isConstructor: false, javadoc: javadoc
+            thrownTypes: parseThrownTypes(node), modifiers: modifiers, isConstructor: false, javadoc: javadoc,
+            // A `void` or primitive result is never null, whatever an annotation says.
+            returnNullness: Self.isReference(returnType) ? JavaNullAnnotations.declared(of: node) : nil
         )
+    }
+
+    private static func isReference(_ type: JavaTypeRef) -> Bool {
+        switch type {
+        case .void, .primitive: return false
+        default: return true
+        }
     }
 
     private static func parseThrownTypes(_ node: SyntaxNode) -> [JavaTypeRef] {

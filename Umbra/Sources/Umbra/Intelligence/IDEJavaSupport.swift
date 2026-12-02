@@ -134,6 +134,10 @@ final class IDEJavaSupport {
     /// Which indexes are building, for the agent. The toast above is not an index signal.
     let activity: IDEIndexActivity
     private let paths = JavaIndexPaths.default()
+    /// Once per launch, however many windows: an index format change leaves the previous version's folder behind.
+    private static let removedObsoleteIndexVersions: Void = {
+        Task.detached(priority: .background) { JavaIndexPaths.default().removeObsoleteVersions() }
+    }()
     /// Where extracted sources and library resources are copied so the editor can open them.
     var indexCacheRoot: URL { paths.root }
     private let scheduler = JavaIndexScheduler()
@@ -295,6 +299,7 @@ final class IDEJavaSupport {
                 await refactoringProvider.setReferenceGraph(referenceGraph)
             }
         }
+        _ = Self.removedObsoleteIndexVersions
         gradle.consumer = self
         maven.consumer = self
         maven.onNeedsWholeTreeIndex = { [weak self] in

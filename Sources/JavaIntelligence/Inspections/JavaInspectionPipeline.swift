@@ -66,6 +66,9 @@ enum JavaInspectionPipeline {
             found.append(contentsOf: JavaClassFileNameInspection.inspect(context: context))
         }
         await JavaInheritedFields.prepare(context: context)
+        if !enabled.isDisjoint(with: [.nullDereference, .nullableDereference, .redundantNullCheck]) {
+            await JavaCallNullness.prepare(context: context)
+        }
         found.append(contentsOf: JavaInspectionRunner.run(context: context, enabled: enabled))
         if Task.isCancelled { return found }
         found.append(contentsOf: JavaInspectionRunner.runFlow(context: context, enabled: enabled))

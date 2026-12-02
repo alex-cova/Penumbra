@@ -311,11 +311,15 @@ public struct SyntaxNode {
     }
 }
 
-/// One extra object owned by a ``SyntaxTree``. Java's declaration cache is stored here so the
-/// tree itself stays free of Java types.
+/// Extra objects owned by a ``SyntaxTree``, one per type. Java's declaration cache and its scope-tree cache are stored
+/// here so the tree itself stays free of Java types.
+///
+/// One slot per *type*: this used to be a single slot, so asking for the scope-tree cache replaced the declaration cache
+/// with a fresh, empty one (and the reverse), and whatever a prepass had stored in it, or a memo had built, was silently
+/// lost between two calls on the same tree.
 public final class SyntaxAttachment: @unchecked Sendable {
     private let lock = NSLock()
-    private var storage: AnyObject?
+    private var storage: [ObjectIdentifier: AnyObject] = [:]
 
     public init() {}
 
@@ -323,9 +327,10 @@ public final class SyntaxAttachment: @unchecked Sendable {
     package func object<T: AnyObject>(_ type: T.Type, create: () -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
-        if let existing = storage as? T { return existing }
+        let key = ObjectIdentifier(type)
+        if let existing = storage[key] as? T { return existing }
         let created = create()
-        storage = created
+        storage[key] = created
         return created
     }
 }

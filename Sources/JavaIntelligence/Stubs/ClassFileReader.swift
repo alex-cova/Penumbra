@@ -187,6 +187,89 @@ public enum ClassFileReader {
     }
     private struct MemberResult { let kind: MemberKind }
 
+    // MARK: - Annotations
+
+    private static func isReference(_ type: JavaTypeRef) -> Bool {
+        switch type {
+        case .void, .primitive: return false
+        default: return true
+        }
+    }
+
+    /// An annotation attribute this reader does not understand; the method then simply has no nullness.
+    private struct AnnotationFormatError: Error {}
+
+    /// The nullness promised by the annotations in a `Runtime(In)VisibleAnnotations` attribute.
+    private static func declarationNullness(_ cursor: inout BinaryCursor, pool: ConstantPool) throws -> Set<JavaDeclaredNullness> {
+        var found = Set<JavaDeclaredNullness>()
+        let count = try cursor.readUInt16()
+        for _ in 0..<count {
+            if let name = try readAnnotation(&cursor, pool: pool), let promise = JavaDeclaredNullness.forAnnotation(named: name) {
+                found.insert(promise)
+            }
+        }
+        return found
+    }
+
+    /// The nullness promised by type annotations whose target is the method's return type itself (JVMS 4.7.20: target type
+    /// 0x14 with an empty type path).
+    private static func returnTypeNullness(_ cursor: inout BinaryCursor, pool: ConstantPool) throws -> Set<JavaDeclaredNullness> {
+        var found = Set<JavaDeclaredNullness>()
+        let count = try cursor.readUInt16()
+        for _ in 0..<count {
+            let target = try cursor.readUInt8()
+            // target_info, by target_type. Only the targets a method can carry exist in a method's attribute.
+            switch target {
+            case 0x01, 0x16: _ = try cursor.readUInt8()
+            case 0x12: _ = try cursor.readUInt8(); _ = try cursor.readUInt8()
+            case 0x14, 0x15: break
+            case 0x17: _ = try cursor.readUInt16()
+            default: throw AnnotationFormatError()
+            }
+            let pathLength = try cursor.readUInt8()
+            for _ in 0..<pathLength { _ = try cursor.readUInt8(); _ = try cursor.readUInt8() }
+            let name = try readAnnotation(&cursor, pool: pool)
+            if target == 0x14, pathLength == 0, let name, let promise = JavaDeclaredNullness.forAnnotation(named: name) {
+                found.insert(promise)
+            }
+        }
+        return found
+    }
+
+    /// Reads one `annotation` structure (JVMS 4.7.16) and returns the simple name of its type, skipping its elements.
+    private static func readAnnotation(_ cursor: inout BinaryCursor, pool: ConstantPool) throws -> String? {
+        let typeIndex = try cursor.readUInt16()
+        let descriptor = (try? pool.utf8(at: typeIndex)) ?? ""
+        let pairs = try cursor.readUInt16()
+        for _ in 0..<pairs {
+            _ = try cursor.readUInt16()
+            try skipElementValue(&cursor, pool: pool)
+        }
+        // `Lorg/jetbrains/annotations/Nullable;` and a nested `Lp/Outer$Nullable;` both end in the simple name.
+        guard descriptor.hasPrefix("L"), descriptor.hasSuffix(";") else { return nil }
+        let internalName = descriptor.dropFirst().dropLast()
+        let afterPackage = internalName.split(separator: "/").last ?? internalName
+        return String(afterPackage.split(separator: "$").last ?? afterPackage)
+    }
+
+    private static func skipElementValue(_ cursor: inout BinaryCursor, pool: ConstantPool) throws {
+        let tag = try cursor.readUInt8()
+        switch UnicodeScalar(tag) {
+        case "B", "C", "D", "F", "I", "J", "S", "Z", "s", "c":
+            _ = try cursor.readUInt16()
+        case "e":
+            _ = try cursor.readUInt16()
+            _ = try cursor.readUInt16()
+        case "@":
+            _ = try readAnnotation(&cursor, pool: pool)
+        case "[":
+            let count = try cursor.readUInt16()
+            for _ in 0..<count { try skipElementValue(&cursor, pool: pool) }
+        default:
+            throw AnnotationFormatError()
+        }
+    }
+
     private static func readMember(_ cursor: inout BinaryCursor, pool: ConstantPool, isMethod: Bool, options: ClassFileReadOptions) throws -> MemberResult? {
         let accessFlags = try cursor.readUInt16()
         let nameIndex = try cursor.readUInt16()
@@ -197,6 +280,7 @@ public enum ClassFileReader {
         var signature: String?
         var isDeprecated = false
         var parameterNames: [String?]?
+        var nullnessPromises = Set<JavaDeclaredNullness>()
 
         let attrCount = try cursor.readUInt16()
         for _ in 0..<attrCount {
@@ -210,6 +294,13 @@ public enum ClassFileReader {
                 signature = try? pool.utf8(at: idx)
             case "Deprecated":
                 isDeprecated = true
+            case "RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations":
+                // JetBrains' annotations have CLASS retention (invisible); Spring's and `javax`'s are RUNTIME.
+                if isMethod, let found = try? Self.declarationNullness(&cursor, pool: pool) { nullnessPromises.formUnion(found) }
+            case "RuntimeVisibleTypeAnnotations", "RuntimeInvisibleTypeAnnotations":
+                // JSpecify's `@Nullable` is a type annotation: on the return type it is recorded here, with an empty type
+                // path (a path into `[]` or `<>` is about the elements or an argument, not the result).
+                if isMethod, let found = try? Self.returnTypeNullness(&cursor, pool: pool) { nullnessPromises.formUnion(found) }
             case "MethodParameters":
                 let count = try cursor.readUInt8()
                 var names: [String?] = []
@@ -268,7 +359,9 @@ public enum ClassFileReader {
                 returnType: returnType,
                 thrownTypes: thrown,
                 modifiers: finalModifiers,
-                isConstructor: isConstructor
+                isConstructor: isConstructor,
+                // Both promises at once promise nothing.
+                returnNullness: nullnessPromises.count == 1 && Self.isReference(returnType) ? nullnessPromises.first : nil
             )))
         } else {
             let type: JavaTypeRef

@@ -54,6 +54,24 @@ public struct JavaParameterStub: Hashable, Sendable {
     }
 }
 
+/// What a nullness annotation on a method's result promises, as recorded in a stub. Read from source (`@Nullable String f()`)
+/// and from class files (declaration annotations, and JSpecify-style type annotations on the return type), so a call
+/// to a method in another file or a dependency can be judged without parsing its declaration.
+public enum JavaDeclaredNullness: UInt8, Hashable, Sendable {
+    case nullable = 1
+    case nonNull = 2
+
+    /// The nullness an annotation named `simpleName` promises (any package: JetBrains, JSpecify, `javax.annotation`, Spring,
+    /// Checker Framework and AndroidX all use these names alike), or nil for any other annotation.
+    public static func forAnnotation(named simpleName: String) -> JavaDeclaredNullness? {
+        switch simpleName {
+        case "Nullable", "CheckForNull", "NullableDecl", "NullableType": return .nullable
+        case "NonNull", "NotNull", "Nonnull", "NonNullDecl", "NonNullType": return .nonNull
+        default: return nil
+        }
+    }
+}
+
 public struct JavaMethodStub: Hashable, Sendable {
     public let name: String
     public let typeParameters: [JavaTypeParameter]
@@ -63,6 +81,8 @@ public struct JavaMethodStub: Hashable, Sendable {
     public let modifiers: JavaModifiers
     public let isConstructor: Bool
     public let javadoc: String?
+    /// What an annotation on the method promises about its result; nil when it has none.
+    public let returnNullness: JavaDeclaredNullness?
 
     public init(
         name: String,
@@ -72,7 +92,8 @@ public struct JavaMethodStub: Hashable, Sendable {
         thrownTypes: [JavaTypeRef] = [],
         modifiers: JavaModifiers,
         isConstructor: Bool = false,
-        javadoc: String? = nil
+        javadoc: String? = nil,
+        returnNullness: JavaDeclaredNullness? = nil
     ) {
         self.name = name
         self.typeParameters = typeParameters
@@ -82,6 +103,7 @@ public struct JavaMethodStub: Hashable, Sendable {
         self.modifiers = modifiers
         self.isConstructor = isConstructor
         self.javadoc = javadoc
+        self.returnNullness = returnNullness
     }
 
     /// A short IntelliJ-style signature for the completion popup, e.g. "(String s, int n)".

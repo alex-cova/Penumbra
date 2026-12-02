@@ -49,12 +49,16 @@ struct JavaFlowValue {
     var nullness = JavaNullness.unknown
     var constant: JavaFlowConstant?
     var resource = JavaResourceState.none
+    /// The value was a method's answer that may be null. A guard the analysis cannot see (`hasText(x)` in another class)
+    /// may have established that it is not, so handing it to a call clears it.
+    var fromCall = false
 
     func joined(with other: JavaFlowValue) -> JavaFlowValue {
         JavaFlowValue(
             nullness: nullness.joined(with: other.nullness),
             constant: constant == other.constant ? constant : nil,
-            resource: resource.joined(with: other.resource)
+            resource: resource.joined(with: other.resource),
+            fromCall: fromCall || other.fromCall
         )
     }
 }

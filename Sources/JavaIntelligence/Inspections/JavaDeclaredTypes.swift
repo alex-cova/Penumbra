@@ -63,6 +63,7 @@ final class JavaDeclarationCache: @unchecked Sendable {
     /// once per pass. `nil` means the prepass did not run: callers fall back to a
     /// synchronous external-supertype check instead of trusting an empty table.
     private var externalFieldTables: [Int: JavaExternalFields]?
+    private var calleeVerdicts: [Int: JavaNullness]?
 
     /// Fields and same-file return facts for the data-flow analysis, one per tree.
     var flowFacts: JavaFlowFileFacts {
@@ -319,6 +320,27 @@ final class JavaDeclarationCache: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return externalFieldTables?[startByte]
+    }
+
+    /// What the annotations on the method a call reaches promise about its result (`JavaCallNullness.prepare`), by the
+    /// call's start byte. Nil when the prepass did not run or the call was not resolved to a verdict.
+    func calleeNullness(forCallAt startByte: Int) -> JavaNullness? {
+        lock.lock()
+        defer { lock.unlock() }
+        return calleeVerdicts?[startByte]
+    }
+
+    /// How many calls the prepass gave a verdict (for the sweep, which prints it).
+    var calleeVerdictCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return calleeVerdicts?.count ?? 0
+    }
+
+    func storeCalleeNullness(_ verdicts: [Int: JavaNullness]) {
+        lock.lock()
+        calleeVerdicts = verdicts
+        lock.unlock()
     }
 
     func storeExternalFields(_ tables: [Int: JavaExternalFields]) {

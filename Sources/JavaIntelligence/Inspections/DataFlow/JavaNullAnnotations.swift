@@ -15,9 +15,6 @@ enum JavaFlowContracts {
 }
 
 enum JavaNullAnnotations {
-    private static let nullable: Set<String> = ["Nullable", "CheckForNull", "NullableDecl", "NullableType"]
-    private static let nonNull: Set<String> = ["NonNull", "NotNull", "Nonnull", "NonNullDecl", "NonNullType"]
-
     /// The nullness a declaration's annotations promise, or nil when it has none (or both, which promises nothing).
     static func nullness(of declaration: SyntaxNode) -> JavaNullness? {
         guard JavaFlowContracts.enabled, let modifiers = declaration.firstNamedChild(ofType: "modifiers") else { return nil }
@@ -29,9 +26,21 @@ enum JavaNullAnnotations {
         for annotation in modifiers.children where annotation.type == "marker_annotation" || annotation.type == "annotation" {
             guard let name = annotation.child(byFieldName: "name")?.text else { continue }
             let simple = String(name.split(separator: ".").last ?? Substring(name))
-            if nullable.contains(simple) { promises.insert(.nullable) }
-            if nonNull.contains(simple) { promises.insert(.nonNull) }
+            switch JavaDeclaredNullness.forAnnotation(named: simple) {
+            case .nullable?: promises.insert(.nullable)
+            case .nonNull?: promises.insert(.nonNull)
+            case nil: break
+            }
         }
         return promises.count == 1 ? promises.first : nil
+    }
+
+    /// What the annotations on a method declaration promise about its result, as a stub records it.
+    static func declared(of declaration: SyntaxNode) -> JavaDeclaredNullness? {
+        switch nullness(of: declaration) {
+        case .nullable?: return .nullable
+        case .nonNull?: return .nonNull
+        default: return nil
+        }
     }
 }

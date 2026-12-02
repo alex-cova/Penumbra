@@ -39,14 +39,17 @@ public enum JavaIndexStoreError: Error, Sendable {
 /// stamp: Int64 size, Float64 modificationDate
 /// entryCount: UInt32
 /// stringTable: UInt32 count, then [UInt32 length + UTF8 bytes] * count
+/// nullableMethodNames: UInt32 count, then [UInt32 stringID] * count   (names of methods whose result is @Nullable)
 /// index: [UInt32 nameStringID, UInt32 byteOffset, UInt32 byteLength] * entryCount
 /// entries: encoded JavaClassStub bodies, referenced by the index table
 /// ```
 public struct JavaIndexShardWriter {
     /// 2: source stubs of interfaces now record their `extends` list (v1 dropped it), so shards
     /// written by v1 must be rebuilt rather than read. 4: source stubs carry the members Lombok
-    /// generates (`JavaLombokMembers`), so shards built without them are rebuilt.
-    public static let formatVersion: UInt32 = 4
+    /// generates (`JavaLombokMembers`), so shards built without them are rebuilt. 5: a method stub records the nullness its
+    /// annotations promise for its result (`JavaMethodStub.returnNullness`), and the header lists the names of the methods
+    /// whose result is `@Nullable`.
+    public static let formatVersion: UInt32 = 5
     private static let magic: [UInt8] = Array("PJIX".utf8)
 
     public init() {}
@@ -56,11 +59,14 @@ public struct JavaIndexShardWriter {
         var entryBodies: [Data] = []
         entryBodies.reserveCapacity(stubs.count)
         var nameIDs: [UInt32] = []
+        var nullableNames = Set<String>()
         for stub in stubs {
             let body = StubCoder.encode(stub, stringTable: &stringTable)
             entryBodies.append(body)
             nameIDs.append(stringTable.id(for: stub.qualifiedName))
+            for method in stub.methods where method.returnNullness == .nullable { nullableNames.insert(method.name) }
         }
+        let nullableIDs = nullableNames.sorted().map { stringTable.id(for: $0) }
 
         var out = Data()
         out.append(contentsOf: Self.magic)
@@ -72,6 +78,8 @@ public struct JavaIndexShardWriter {
         let stringsData = stringTable.encoded()
         out.appendUInt32LE(UInt32(stringsData.count))
         out.append(stringsData)
+        out.appendUInt32LE(UInt32(nullableIDs.count))
+        for id in nullableIDs { out.appendUInt32LE(id) }
 
         // Compute offsets relative to the start of the `entries` section.
         var offset: UInt32 = 0
@@ -98,6 +106,9 @@ public struct JavaIndexShardWriter {
 public final class JavaIndexShardReader: @unchecked Sendable {
     public let stamp: JavaStamp
     public let allQualifiedNames: [String]
+    /// The names of the methods in this shard whose result is promised `@Nullable`. A call to a method of another name
+    /// cannot reach one, which is what lets the flow analysis skip resolving almost every call.
+    public let nullableMethodNames: Set<String>
 
     private let data: Data
     private let entriesBase: Int
@@ -146,6 +157,17 @@ public final class JavaIndexShardReader: @unchecked Sendable {
         let stringsData = data.subdata(in: cursor..<(cursor + stringsLength))
         cursor += stringsLength
         self.stringTable = StringTableBuilder.decode(stringsData)
+
+        guard cursor + 4 <= data.count else { throw JavaIndexStoreError.corrupt("nullable names") }
+        let nullableCount = Int(data.readUInt32LE(at: cursor)); cursor += 4
+        guard cursor + nullableCount * 4 <= data.count else { throw JavaIndexStoreError.corrupt("nullable names") }
+        var nullable = Set<String>()
+        for _ in 0..<nullableCount {
+            let id = Int(data.readUInt32LE(at: cursor)); cursor += 4
+            guard id < self.stringTable.count else { throw JavaIndexStoreError.corrupt("nullable name id") }
+            nullable.insert(self.stringTable[id])
+        }
+        self.nullableMethodNames = nullable
 
         var table: [String: (Int, Int)] = [:]
         table.reserveCapacity(entryCount)

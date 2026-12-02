@@ -256,6 +256,7 @@ public actor JavaIndex {
         self.sources = sources
         self.sortedSources = sorted
         decodedStubs.removeAll()
+        shardNullableNames = sorted.reduce(into: Set<String>()) { $0.formUnion($1.reader.nullableMethodNames) }
         baseNameIndex = built.entries
         baseNameBuckets = built.buckets
         winningSource = built.winners
@@ -366,6 +367,15 @@ public actor JavaIndex {
         bumpGeneration()
     }
 
+    /// The names of every method, in the loaded shards and in the open buffers, whose result is promised `@Nullable`. A call
+    /// to a method of any other name cannot reach one, so the flow analysis resolves only the calls whose name is here.
+    public func nullableMethodNames() -> (shards: Set<String>, buffers: Set<String>) {
+        (shardNullableNames, overlayNullableNames)
+    }
+
+    private var shardNullableNames: Set<String> = []
+    private var overlayNullableNames: Set<String> = []
+
     /// Bumped when what the open buffers *declare* changes: a type added or removed, or a type's
     /// surface (kind, modifiers, supertypes, member names and signatures, nested types). A body
     /// edit or a moved name range leaves it alone. Results that judge other files by these
@@ -374,6 +384,11 @@ public actor JavaIndex {
     private var overlaySurfaces: [String: Int] = [:]
 
     private func noteOverlayDeclarations() {
+        var nullable = Set<String>()
+        for stub in overlay.values {
+            for method in stub.methods where method.returnNullness == .nullable { nullable.insert(method.name) }
+        }
+        overlayNullableNames = nullable
         var surfaces: [String: Int] = [:]
         surfaces.reserveCapacity(overlay.count)
         for (name, stub) in overlay {

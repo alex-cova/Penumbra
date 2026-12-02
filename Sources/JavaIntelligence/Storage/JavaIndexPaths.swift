@@ -55,6 +55,33 @@ public struct JavaIndexPaths: Sendable {
         projectDirectory(rootHash: sha256(directory.path)).appendingPathComponent("xrefs.idx")
     }
 
+    /// Removes the index folders of older format versions beside this one (`JavaIndex/v3` when this is `JavaIndex/v5`).
+    /// A format change gives the new version an empty folder and nothing reads the old one again, so it would sit in the
+    /// Caches folder for good; every file in it is derived and rebuilt on demand. The host calls this once at startup:
+    /// it is never done as a side effect of resolving paths.
+    ///
+    /// Only a sibling named exactly `v<number>` below that is smaller than this version's, and only when this root is itself
+    /// `JavaIndex/v<number>` (a root somebody chose elsewhere is left alone). Returns the names it removed.
+    @discardableResult
+    public func removeObsoleteVersions() -> [String] {
+        let parent = root.deletingLastPathComponent()
+        guard parent.lastPathComponent == "JavaIndex", let current = Self.version(of: root.lastPathComponent),
+              let siblings = try? FileManager.default.contentsOfDirectory(atPath: parent.path) else { return [] }
+        var removed: [String] = []
+        for name in siblings.sorted() {
+            guard let version = Self.version(of: name), version < current else { continue }
+            if (try? FileManager.default.removeItem(at: parent.appendingPathComponent(name, isDirectory: true))) != nil {
+                removed.append(name)
+            }
+        }
+        return removed
+    }
+
+    private static func version(of name: String) -> Int? {
+        guard name.hasPrefix("v"), name.count > 1, name.dropFirst().allSatisfy(\.isNumber) else { return nil }
+        return Int(name.dropFirst())
+    }
+
     public func ensureDirectoryExists() {
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }

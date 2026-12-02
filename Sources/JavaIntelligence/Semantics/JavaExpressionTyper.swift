@@ -911,7 +911,8 @@ public enum JavaExpressionTyper {
             },
             parameters: method.parameters.map { JavaParameterStub(name: $0.name, type: substitute($0.type, renames)) },
             returnType: substitute(method.returnType, renames),
-            thrownTypes: method.thrownTypes, modifiers: method.modifiers, isConstructor: method.isConstructor, javadoc: method.javadoc
+            thrownTypes: method.thrownTypes, modifiers: method.modifiers, isConstructor: method.isConstructor, javadoc: method.javadoc,
+            returnNullness: method.returnNullness
         )
     }
 
@@ -1301,7 +1302,7 @@ public enum JavaExpressionTyper {
             return JavaMethodStub(
                 name: method.name, typeParameters: method.typeParameters, parameters: method.parameters,
                 returnType: specialized, thrownTypes: method.thrownTypes, modifiers: method.modifiers,
-                isConstructor: method.isConstructor, javadoc: method.javadoc
+                isConstructor: method.isConstructor, javadoc: method.javadoc, returnNullness: method.returnNullness
             )
         }
     }

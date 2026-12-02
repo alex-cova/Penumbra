@@ -1091,6 +1091,11 @@ final class JavaDataFlowAnalyzer {
                         state.values.removeValue(forKey: key)
                     }
                 }
+                // A local that holds a method's maybe-null answer, handed to a call: the callee may be the guard.
+                if let local = isLocalIdentifier(argument.unparenthesized), let held = state.values[local],
+                   held.fromCall, held.nullness == .nullable {
+                    state.values.removeValue(forKey: local)
+                }
             }
         }
         if let assertion = assertedCondition(of: node) {
@@ -1107,7 +1112,7 @@ final class JavaDataFlowAnalyzer {
             state = forgettingFields(state)
             return JavaFlowValue(nullness: contract == .returnsArgument ? .nonNull : .unknown)
         }
-        let returned = facts.nullness(ofCall: node)
+        let returned = facts.nullness(ofCall: node) ?? node.child(byFieldName: "name").flatMap { context.tree.declarationCache.calleeNullness(forCallAt: $0.startByte) }
         if let effect = effect(ofCall: node) {
             // A closed method of this file: it assigned exactly these fields, and what it left in them is known; every
             // other field is what it was.
@@ -1123,7 +1128,7 @@ final class JavaDataFlowAnalyzer {
         } else {
             state = forgettingFields(state)
         }
-        return returned.map { JavaFlowValue(nullness: $0) } ?? JavaFlowValue()
+        return returned.map { JavaFlowValue(nullness: $0, fromCall: $0 == .nullable) } ?? JavaFlowValue()
     }
 
     // MARK: Method effects
