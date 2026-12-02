@@ -38,7 +38,7 @@ public struct JavaSourceFileStubs: Sendable {
 /// checked against a real classpath -- see ``JavaTypeNodeConverter``.
 public enum JavaSourceStubBuilder {
     /// `inferringReturns` also reads the bodies of the methods nothing can override and records, as the method's result
-    /// nullness, that it returns null on some path (``JavaFlowFileFacts/inferredNullableReturn(of:)``), so another file's
+    /// nullness, that it returns null on some path (``JavaFlowFileFacts/inferredResultNullness(of:)``), so another file's
     /// analysis can use it. Left off by default: building a stub never reads a body otherwise, which is what keeps it
     /// proportional to the declarations and lets ``JavaStubReuse`` move stubs past an edit inside a body. The two paths
     /// that feed other files (the index pass and the open-buffer overlay) turn it on; a reused stub is not read for it.
@@ -343,7 +343,7 @@ public enum JavaSourceStubBuilder {
             thrownTypes: parseThrownTypes(node), modifiers: modifiers, isConstructor: false, javadoc: javadoc,
             // A `void` or primitive result is never null, whatever an annotation says.
             returnNullness: Self.isReference(returnType)
-                ? JavaNullAnnotations.declared(of: node) ?? (inferring && JavaFlowFileFacts.inferredNullableReturn(of: node) ? .nullable : nil)
+                ? JavaNullAnnotations.declared(of: node) ?? (inferring ? JavaFlowFileFacts.inferredResultNullness(of: node) : nil)
                 : nil
         )
     }

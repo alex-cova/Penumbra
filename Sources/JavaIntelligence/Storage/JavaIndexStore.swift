@@ -51,8 +51,9 @@ public struct JavaIndexShardWriter {
     /// annotations promise for its result (`JavaMethodStub.returnNullness`), and the header lists the names of the methods
     /// whose result is `@Nullable`. 6: fields and parameters record theirs too, and the header's list became three (methods,
     /// fields, `@NonNull`-parameter methods). 7: a source stub's result nullness also records what the body of a method
-    /// nothing can override shows (`JavaFlowFileFacts.inferredNullableReturn`), so every shard of source files is rebuilt.
-    public static let formatVersion: UInt32 = 7
+    /// nothing can override shows (`JavaFlowFileFacts.inferredResultNullness`), so every shard of source files is rebuilt. 8: a package-private instance method
+    /// whose body shows a null is recorded as `.nullableIfNotOverridden`, which a caller confirms against the package's classes.
+    public static let formatVersion: UInt32 = 8
     private static let magic: [UInt8] = Array("PJIX".utf8)
 
     public init() {}

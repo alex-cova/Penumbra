@@ -46,7 +46,13 @@ enum JavaCallNullness {
         cache.storeCalleeNullness(verdicts)
     }
 
+    /// Whether a method of the declaring class is overridden in its package, per pass: the answer walks the class's subtypes.
+    final class FamilyMemo {
+        var overridden: [String: Bool] = [:]
+    }
+
     private static func resolveAll(_ calls: [SyntaxNode], context: JavaInspectionContext) async -> [Int: JavaNullness] {
+        let memo = FamilyMemo()
         var verdicts: [Int: JavaNullness] = [:]
         var seen: [String: JavaNullness?] = [:]
         var resolutions = 0
@@ -62,34 +68,54 @@ enum JavaCallNullness {
             }
             guard resolutions < maxResolutions else { break }
             resolutions += 1
-            let verdict = await resolve(call, context: context)
+            let verdict = await resolve(call, context: context, memo: memo)
             seen[key] = .some(verdict)
             if let verdict { verdicts[nameNode.startByte] = verdict }
         }
         return verdicts
     }
 
-    private static func resolve(_ call: SyntaxNode, context: JavaInspectionContext) async -> JavaNullness? {
+    private static func resolve(_ call: SyntaxNode, context: JavaInspectionContext, memo: FamilyMemo) async -> JavaNullness? {
         let session = JavaInspectionSupport.session(for: context, at: call.startByte)
         // A call with no receiver, or on `this`/`super`, may reach a method the buffer's own class inherits, and that class
         // is not in the index. Making it visible switches off the shared member cache, so only those calls pay for it.
         let object = call.child(byFieldName: "object")
         if object == nil || object?.type == "this" || object?.type == "super" {
-            return await session.withBufferVisible(context: context) { await judge(call, session: session) }
+            return await session.withBufferVisible(context: context) { await judge(call, session: session, memo: memo) }
         }
-        return await judge(call, session: session)
+        return await judge(call, session: session, memo: memo)
     }
 
-    private static func judge(_ call: SyntaxNode, session: JavaNavigationSession) async -> JavaNullness? {
+    private static func judge(_ call: SyntaxNode, session: JavaNavigationSession, memo: FamilyMemo) async -> JavaNullness? {
         let resolution = await session.methodCallResolution(call)
         guard !resolution.targets.isEmpty else { return nil }
         let narrowed = await session.refine(resolution.targets, arguments: call.child(byFieldName: "arguments"))
         let targets = narrowed.targets.isEmpty ? resolution.targets : narrowed.targets
-        let promises = Set(targets.map { $0.method.returnNullness })
+        var promises = Set<JavaDeclaredNullness?>()
+        for target in targets { promises.insert(await effectiveResult(of: target, index: session.index, memo: memo)) }
         guard promises.count == 1, let only = promises.first, only == .nullable else { return nil }
         // Only `@Nullable` is kept. A `@NonNull` answer would let `if (x == null)` against it be reported as always false,
         // and a defensive check against somebody else's annotation is deliberate (as it is against a `@NonNull` parameter).
         return .nullable
+    }
+
+    /// What the method promises about its result. A `.nullableIfNotOverridden` mark (a package-private instance method whose
+    /// body shows a null) becomes `.nullable` only when no class of the method's package below the declaring class declares a
+    /// method of that name and arity: nothing outside the package can override it, so that is the whole family. A match counts
+    /// even when generics might make it a different method, so this errs towards silence; an anonymous subclass is not in the
+    /// inheritor table and is not seen.
+    private static func effectiveResult(of target: MethodTarget, index: JavaIndex, memo: FamilyMemo) async -> JavaDeclaredNullness? {
+        guard target.method.returnNullness == .nullableIfNotOverridden else { return target.method.returnNullness }
+        let key = "\(target.declaringClass)#\(target.method.name)/\(target.method.parameters.count)"
+        if let known = memo.overridden[key] { return known ? nil : .nullable }
+        guard let declaring = await index.classStub(qualifiedName: target.declaringClass) else { return nil }
+        let overridden = await JavaInheritors.subtypes(of: target.declaringClass, index: index).contains { subtype in
+            subtype.packageName == declaring.packageName && subtype.methods.contains {
+                !$0.isConstructor && $0.name == target.method.name && $0.parameters.count == target.method.parameters.count
+            }
+        }
+        memo.overridden[key] = overridden
+        return overridden ? nil : .nullable
     }
 
     /// Whether anything is done with the call's result that the analysis can use: it is dereferenced, stored in a variable,

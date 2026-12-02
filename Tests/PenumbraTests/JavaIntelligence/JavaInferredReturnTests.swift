@@ -179,6 +179,134 @@ final class JavaInferredReturnTests: XCTestCase {
         XCTAssertEqual(found, [])
     }
 
+    // MARK: Package-private methods: the family is the package
+
+    private let packageSource = """
+    package lib;
+    public class Pkg {
+        String pending(int n) { if (n > 0) { return null; } return "a"; }
+        String overriddenSame(int n) { return n > 0 ? null : "a"; }
+        String overriddenGrand(int n) { return n > 0 ? null : "a"; }
+        String otherArity(int n) { return n > 0 ? null : "a"; }
+        String nullIn(String s) { if (s == null) { return null; } return s; }
+        public String publicOne(int n) { return n > 0 ? null : "a"; }
+        protected String protectedOne(int n) { return n > 0 ? null : "a"; }
+        private String privateOne(int n) { return n > 0 ? null : "a"; }
+        static String staticOne(int n) { return n > 0 ? null : "a"; }
+        final String finalOne(int n) { return n > 0 ? null : "a"; }
+        String fine(int n) { return "a"; }
+    }
+    class Sub extends Pkg { @Override String overriddenSame(int n) { return "x"; } }
+    class Grand extends Sub {
+        @Override String overriddenGrand(int n) { return "y"; }
+        String otherArity(int n, int m) { return null; }
+    }
+    enum Mode { A; String pending(int n) { return n > 0 ? null : "a"; } }
+    """
+
+    private let farSource = "package other;\nimport lib.Pkg;\npublic class Far extends Pkg { String pending(int n) { return \"far\"; } }"
+
+    private func pendingMark(_ name: String) throws -> JavaDeclaredNullness? {
+        let stubs = JavaSourceStubBuilder.build(source: packageSource, url: URL(fileURLWithPath: "/lib/Pkg.java"), inferringReturns: true).classes
+        let pkg = try XCTUnwrap(stubs.first { $0.simpleName == "Pkg" })
+        return try XCTUnwrap(pkg.methods.first { $0.name == name }, name).returnNullness
+    }
+
+    func testAPackagePrivateInstanceMethodIsMarkedPendingTheFamilyCheck() throws {
+        for name in ["pending", "overriddenSame", "overriddenGrand", "otherArity"] {
+            XCTAssertEqual(try pendingMark(name), .nullableIfNotOverridden, name)
+        }
+        XCTAssertEqual(try pendingMark("staticOne"), .nullable, "nothing can override it: no check needed")
+        XCTAssertEqual(try pendingMark("finalOne"), .nullable)
+        for name in ["nullIn", "publicOne", "protectedOne", "privateOne", "fine"] {
+            XCTAssertNil(try pendingMark(name), name)
+        }
+    }
+
+    func testAnEnumsMethodIsNotMarkedBecauseItsConstantsMayOverrideIt() throws {
+        let stubs = JavaSourceStubBuilder.build(source: packageSource, url: URL(fileURLWithPath: "/lib/Pkg.java"), inferringReturns: true).classes
+        let mode = try XCTUnwrap(stubs.first { $0.simpleName == "Mode" })
+        XCTAssertNil(mode.methods.first { $0.name == "pending" }?.returnNullness)
+    }
+
+    private func packageIndex(extra: [String] = []) async throws -> JavaIndex {
+        let objectLib = "package java.lang;\npublic class Object { }\npublic class String { public int length() { return 0; } }"
+        var stubs: [JavaClassStub] = []
+        for (number, text) in ([objectLib, packageSource] + extra).enumerated() {
+            stubs += JavaSourceStubBuilder.build(source: text, url: scratch.appendingPathComponent("P\(number).java"), inferringReturns: true).classes
+        }
+        let shard = scratch.appendingPathComponent("\(UUID().uuidString).idx")
+        try JavaIndexShardWriter().write(stubs, stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
+        let index = JavaIndex()
+        await index.setSources([.init(precedence: 1, reader: try JavaIndexShardReader(url: shard))])
+        return index
+    }
+
+    private func packageFindings(_ call: String, index: JavaIndex, type: String = "Pkg") async throws -> [String] {
+        let source = "package lib;\nclass Caller {\n    int f(\(type) p, int n) {\n        \(call).length();\n        return 0;\n    }\n}\n"
+        let tree = try XCTUnwrap(JavaSyntaxParser().parse(source))
+        let context = try XCTUnwrap(JavaInspectionContext(source: source, tree: tree, url: URL(fileURLWithPath: "/lib/Caller.java"), index: index))
+        await JavaCallNullness.prepare(context: context)
+        return JavaInspectionRunner.runFlow(context: context, enabled: [.nullableDereference, .nullDereference]).map(\.id).sorted()
+    }
+
+    func testAMethodNoClassOfThePackageOverridesIsReported() async throws {
+        let index = try await packageIndex()
+        let direct = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(direct, ["nullable-dereference"])
+        let throughSubclass = try await packageFindings("p.pending(n)", index: index, type: "Grand")
+        XCTAssertEqual(throughSubclass, ["nullable-dereference"], "inherited, not overridden, by Sub and Grand")
+        let otherArity = try await packageFindings("p.otherArity(n)", index: index)
+        XCTAssertEqual(otherArity, ["nullable-dereference"], "Grand's otherArity takes two arguments")
+    }
+
+    func testAnOverrideInThePackageEndsTheClaim() async throws {
+        let index = try await packageIndex()
+        let direct = try await packageFindings("p.overriddenSame(n)", index: index)
+        XCTAssertEqual(direct, [])
+        let transitive = try await packageFindings("p.overriddenGrand(n)", index: index)
+        XCTAssertEqual(transitive, [], "Grand is two levels below Pkg")
+    }
+
+    func testAMethodOfTheSameNameInAnotherPackageIsNotAnOverride() async throws {
+        let index = try await packageIndex(extra: [farSource])
+        let found = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(found, ["nullable-dereference"], "a package-private method is not inherited outside its package")
+    }
+
+    func testAnOpenBufferThatOverridesEndsTheClaim() async throws {
+        let index = try await packageIndex()
+        let before = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(before, ["nullable-dereference"])
+        let buffer = JavaSourceStubBuilder.build(
+            source: "package lib;\nclass Live extends Pkg { @Override String pending(int n) { return \"live\"; } }",
+            url: URL(fileURLWithPath: "/lib/Live.java"), inferringReturns: true).classes
+        await index.replaceOverlay(removing: [], adding: buffer)
+        let after = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(after, [], "an unsaved class of the package overrides it")
+        await index.replaceOverlay(removing: ["lib.Live"], adding: [])
+        let closed = try await packageFindings("p.pending(n)", index: index)
+        XCTAssertEqual(closed, ["nullable-dereference"])
+    }
+
+    func testTheOtherAccessLevelsAreNeverClaimedFromTheirBodies() async throws {
+        let index = try await packageIndex()
+        for call in ["p.publicOne(n)", "p.protectedOne(n)", "p.nullIn(\"x\")", "p.fine(n)"] {
+            let found = try await packageFindings(call, index: index)
+            XCTAssertEqual(found, [], call)
+        }
+    }
+
+    func testThePendingMarkNeverCountsAsNullableUntilChecked() throws {
+        // Names are listed so the call is resolved; the stub itself says nothing a consumer could take for a promise.
+        let stubs = JavaSourceStubBuilder.build(source: packageSource, url: URL(fileURLWithPath: "/lib/Pkg.java"), inferringReturns: true).classes
+        var names = JavaNullnessNames()
+        stubs.forEach { names.add($0) }
+        XCTAssertTrue(names.nullableMethods.contains("pending"))
+        XCTAssertFalse(names.nullableMethods.contains("fine"))
+        XCTAssertNotEqual(try pendingMark("pending"), .nullable)
+    }
+
     // MARK: An open buffer
 
     func testTheOverlayVersionMovesWhenWhatABodyShowsFlips() async throws {

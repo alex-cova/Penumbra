@@ -63,6 +63,10 @@ public struct JavaParameterStub: Hashable, Sendable {
 public enum JavaDeclaredNullness: UInt8, Hashable, Sendable {
     case nullable = 1
     case nonNull = 2
+    /// The method's own body shows a null, but a class of its package could override it (a package-private instance method
+    /// is overridden only inside its package). Not a promise: a caller lifts it to `.nullable` only after the index shows
+    /// that no class of that package below the declaring class overrides it, and until then it is treated as saying nothing.
+    case nullableIfNotOverridden = 3
 
     /// The nullness an annotation named `simpleName` promises (any package: JetBrains, JSpecify, `javax.annotation`, Spring,
     /// Checker Framework and AndroidX all use these names alike), or nil for any other annotation.
@@ -103,7 +107,9 @@ public struct JavaNullnessNames: Sendable, Equatable {
     public mutating func add(_ stub: JavaClassStub) {
         for field in stub.fields where field.nullness == .nullable { nullableFields.insert(field.name) }
         for method in stub.methods {
-            if method.returnNullness == .nullable, !method.isConstructor { nullableMethods.insert(method.name) }
+            if method.returnNullness == .nullable || method.returnNullness == .nullableIfNotOverridden, !method.isConstructor {
+                nullableMethods.insert(method.name)
+            }
             if method.parameters.contains(where: { $0.nullness == .nonNull }) {
                 nonNullParameters.insert(method.isConstructor ? stub.simpleName : method.name)
             }

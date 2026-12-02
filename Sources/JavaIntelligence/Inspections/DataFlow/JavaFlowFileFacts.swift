@@ -305,21 +305,28 @@ final class JavaFlowFileFacts: @unchecked Sendable {
 
     // MARK: Inference for the index
 
-    /// Whether `method`'s own `return` statements show that it returns null on some path, for a method no subclass can
-    /// replace (static, final, or in a final class or record; not private, since nothing outside the file calls that). The
-    /// index records it as the method's result nullness, so a call from another file can be judged without the body.
+    /// What `method`'s own `return` statements show about its result, when they show a null on some path: `.nullable` for a
+    /// method no subclass can replace (static, final, or in a final class or record; not private, since nothing outside the
+    /// file calls that), `.nullableIfNotOverridden` for a package-private instance method, which only a class of its package
+    /// can override. The index records it as the method's result nullness, so a call from another file can be judged
+    /// without the body (a caller checks the second kind against the package's classes first).
     ///
     /// The same syntactic reading as `summary(of:)`, with the null-in, null-out idiom left out: `if (p == null) return null;`,
     /// `p == null ? null : …`, and a trailing `return null;` after `if (p != null) { … return …; }` say "no answer without
     /// an input", which a caller that passes one never sees. A method that carries a nullness annotation keeps it.
-    static func inferredNullableReturn(of method: SyntaxNode) -> Bool {
+    static func inferredResultNullness(of method: SyntaxNode) -> JavaDeclaredNullness? {
         guard JavaFlowContracts.inferenceEnabled, method.type == "method_declaration", let type = method.child(byFieldName: "type"),
               !["void_type", "integral_type", "floating_point_type", "boolean_type"].contains(type.type),
-              let body = method.child(byFieldName: "body") else { return false }
+              let body = method.child(byFieldName: "body") else { return nil }
         let modifiers = Set((method.firstNamedChild(ofType: "modifiers")?.children ?? []).map(\.type))
+        let owner = owningType(of: method)
         guard !modifiers.contains("private"), !modifiers.contains("abstract"), !modifiers.contains("native"),
-              cannotBeOverridden(method, in: owningType(of: method)),
-              JavaNullAnnotations.nullness(of: method) == nil else { return false }
+              JavaNullAnnotations.nullness(of: method) == nil else { return nil }
+        // Nothing can override it, or only a class of its own package can: a package-private instance method of a class is
+        // not inherited outside the package, so the index can list every possible overrider.
+        let certain = cannotBeOverridden(method, in: owner)
+        let confined = !certain && owner?.type == "class_declaration" && !modifiers.contains("public") && !modifiers.contains("protected")
+        guard certain || confined else { return nil }
         let parameters = parameterNames(of: method)
         var stack = [body]
         while let node = stack.popLast() {
@@ -329,13 +336,15 @@ final class JavaFlowFileFacts: @unchecked Sendable {
             case "return_statement":
                 guard let value = node.namedChildren.first(where: { !comments.contains($0.type) }) else { continue }
                 let answer = valueNullness(of: value, parameters: parameters)
-                if (answer == .null || answer == .nullable), !isNullInNullOut(node, in: body, parameters: parameters) { return true }
+                if (answer == .null || answer == .nullable), !isNullInNullOut(node, in: body, parameters: parameters) {
+                    return certain ? .nullable : .nullableIfNotOverridden
+                }
                 continue
             default:
                 stack.append(contentsOf: node.namedChildren)
             }
         }
-        return false
+        return nil
     }
 
     private static func owningType(of method: SyntaxNode) -> SyntaxNode? {

@@ -13,7 +13,7 @@ import Foundation
 enum JavaFlowContracts {
     static let enabled = ProcessInfo.processInfo.environment["UMBRA_JAVA_FLOW_CONTRACTS"] != "0"
     /// Reading the bodies of the methods nothing can override when a source file is indexed, so another file's analysis can
-    /// use the null they return (`JavaFlowFileFacts.inferredNullableReturn`). `UMBRA_JAVA_FLOW_INFERENCE=0` turns it off
+    /// use the null they return (`JavaFlowFileFacts.inferredResultNullness`). `UMBRA_JAVA_FLOW_INFERENCE=0` turns it off
     /// without turning off the annotations; the index must be rebuilt for it to take effect.
     static let inferenceEnabled = enabled && ProcessInfo.processInfo.environment["UMBRA_JAVA_FLOW_INFERENCE"] != "0"
 }
@@ -33,7 +33,7 @@ enum JavaNullAnnotations {
             switch JavaDeclaredNullness.forAnnotation(named: simple) {
             case .nullable?: promises.insert(.nullable)
             case .nonNull?: promises.insert(.nonNull)
-            case nil: break
+            case .nullableIfNotOverridden?, nil: break   // never an annotation's promise
             }
         }
         return promises.count == 1 ? promises.first : nil
