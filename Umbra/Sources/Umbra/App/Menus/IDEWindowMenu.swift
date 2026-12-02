@@ -1,0 +1,81 @@
+import AppKit
+import Penumbra
+import SwiftUI
+
+/// What Umbra adds to the Window menu, above the system's Minimize, Zoom and window list: the editor's
+/// splits and tabs, the terminal's tabs and layout, and Notifications.
+struct IDEWindowMenu: View {
+    let ref: IDEWorkspaceRef
+
+    /// Resolved when read, never stored: menu actions run long after this view was built, and a
+    /// stored workspace would stay alive with them after its window closed.
+    private var workspace: IDEWorkspace? { ref.workspace }
+
+    private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
+
+    var body: some View {
+        Menu("Editor Tabs") {
+            Button("Split Editor Right", systemImage: "rectangle.split.2x1", action: { workspace?.splitRight() })
+                .menuShortcut(.splitRight, in: preset)
+            Button("Split Editor Down", systemImage: "rectangle.split.1x2", action: { workspace?.splitDown() })
+                .menuShortcut(.splitDown, in: preset)
+            Button("Close Editor Group", systemImage: "rectangle.slash", action: { workspace?.closeActivePane() })
+            Divider()
+            Button("Next Tab") { workspace?.selectAdjacentTab(forward: true) }
+                .menuShortcut(.nextTab, in: preset)
+            Button("Previous Tab") { workspace?.selectAdjacentTab(forward: false) }
+                .menuShortcut(.previousTab, in: preset)
+            Button("Next Editor Group") { workspace?.focusAdjacentPane(forward: true) }
+                .menuShortcut(.nextSplit, in: preset)
+            Button("Previous Editor Group") { workspace?.focusAdjacentPane(forward: false) }
+                .menuShortcut(.previousSplit, in: preset)
+        }
+        Menu("Terminal") {
+            Button("New Terminal Tab", systemImage: "plus.rectangle.on.rectangle") {
+                workspace?.addTerminalTab()
+            }
+            .menuShortcut(.newTerminalTab, in: preset)
+            Button("Clear Terminal", systemImage: "eraser", action: { workspace?.clearTerminal() })
+                .disabled(!(workspace.map { $0.isTerminalVisible && $0.isTerminalTabSelected } ?? false))
+            Button("Close Terminal Tab", systemImage: "xmark.rectangle", action: {
+                if let id = workspace?.selectedTerminalTabID {
+                    workspace?.closeTerminalTab(id)
+                }
+            })
+            Button("Next Terminal Tab", action: { workspace?.selectNextTerminalTab() })
+                .menuShortcut(.nextTerminalTab, in: preset)
+            Button("Previous Terminal Tab", action: { workspace?.selectPreviousTerminalTab() })
+                .menuShortcut(.previousTerminalTab, in: preset)
+            Menu("Terminal Layout", systemImage: "rectangle.split.3x1") {
+                Button("Split Right") { workspace?.splitTerminal(.trailing) }
+                    .menuShortcut(.splitTerminalRight, in: preset)
+                Button("Split Down") { workspace?.splitTerminal(.bottom) }
+                    .menuShortcut(.splitTerminalDown, in: preset)
+                Button("Split Left") { workspace?.splitTerminal(.leading) }
+                Button("Split Up") { workspace?.splitTerminal(.top) }
+                Divider()
+                ForEach(IDETerminalTiling.Preset.allCases, id: \.self) { layout in
+                    Button(layout.title) { workspace?.applyTerminalLayout(layout) }
+                }
+                Divider()
+                Button("Zoom Pane") { workspace?.toggleTerminalPaneZoom() }
+                    .menuShortcut(.zoomTerminalPane, in: preset)
+                Button("Focus Pane Left") { workspace?.focusTerminalPane(toward: .leading) }
+                    .menuShortcut(.focusTerminalLeft, in: preset)
+                Button("Focus Pane Right") { workspace?.focusTerminalPane(toward: .trailing) }
+                    .menuShortcut(.focusTerminalRight, in: preset)
+                Button("Focus Pane Up") { workspace?.focusTerminalPane(toward: .top) }
+                    .menuShortcut(.focusTerminalUp, in: preset)
+                Button("Focus Pane Down") { workspace?.focusTerminalPane(toward: .bottom) }
+                    .menuShortcut(.focusTerminalDown, in: preset)
+                Divider()
+                Button("Fullscreen") { workspace?.showTerminalFullscreen() }
+                ForEach(IDEBottomPanelSize.allCases, id: \.self) { size in
+                    Button("\(size.title) of the Window") { workspace?.applyTerminalSize(size) }
+                }
+            }
+        }
+        Button("Notifications", systemImage: "bell") { workspace?.showNotifications() }
+        Divider()
+    }
+}

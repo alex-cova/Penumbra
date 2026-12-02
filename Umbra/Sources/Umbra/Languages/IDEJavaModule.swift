@@ -221,10 +221,20 @@ struct IDEJavaModule: IDELanguageModule {
         return tabs
     }
 
-    /// The Java menu exists for a Java file or a Gradle project, the same condition as the JDK picker.
-    func menu(for workspace: IDEWorkspace) -> IDEModuleMenu? {
-        guard workspace.showsJDKPicker else { return nil }
-        return IDEModuleMenu(title: "Java") { ref in AnyView(IDEJavaCommands(ref: ref)) }
+    /// Java's items in the menu bar exist for a Java file or a Gradle project, the same condition as the JDK
+    /// picker: Project JDK in File, Generate and Optimize Imports in Code, the refactorings, Build, and
+    /// the diagrams in Tools. Rename, Inspect Code, Reformat Code and the navigation items are the menus' own.
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
+        guard workspace.showsJDKPicker else { return [] }
+        return [
+            IDEMenuContribution(id: "java.jdk", menu: .file, order: 100) { ref in
+                AnyView(Menu("Project JDK") { IDEJDKMenuFromRef(ref: ref) })
+            },
+            IDEMenuContribution(id: "java.code", menu: .code, order: 100) { ref in AnyView(IDEJavaCodeItems(ref: ref)) },
+            IDEMenuContribution(id: "java.refactor", menu: .refactor, order: 100) { ref in AnyView(IDEJavaRefactorItems(ref: ref)) },
+            IDEMenuContribution(id: "java.build", menu: .build, order: 100) { ref in AnyView(IDEJavaBuildItems(ref: ref)) },
+            IDEMenuContribution(id: "java.diagrams", menu: .tools, order: 100) { ref in AnyView(IDEJavaDiagramItems(ref: ref)) }
+        ]
     }
 
     var sidebarTabs: [IDESidebarTabDescriptor] {
@@ -245,51 +255,82 @@ struct IDEJavaModule: IDELanguageModule {
     }
 }
 
-/// The Java menu: refactorings, Gradle and the project JDK.
-private struct IDEJavaCommands: View {
+/// Java's items in the Code menu.
+private struct IDEJavaCodeItems: View {
     let ref: IDEWorkspaceRef
 
     /// Resolved when read, never stored: menu actions run long after this view was built, and a
     /// stored workspace would stay alive with them after its window closed.
     private var workspace: IDEWorkspace? { ref.workspace }
 
+    var body: some View {
+        Button("Generate…", action: { workspace?.generate() })
+        Button("Generate Getter and Setter", action: { workspace?.generateAccessors() })
+        Button("Optimize Imports", action: { workspace?.optimizeImports() })
+    }
+}
+
+/// Java's items in the Refactor menu, after Rename.
+private struct IDEJavaRefactorItems: View {
+    let ref: IDEWorkspaceRef
+
+    private var workspace: IDEWorkspace? { ref.workspace }
+
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
     var body: some View {
-        Button("Show Context Actions", action: { workspace?.showContextActions() })
-            .menuShortcut(.showContextActions, in: preset)
-        Button("Parameter Info", action: { workspace?.showParameterInfo() })
-            .menuShortcut(.parameterInfo, in: preset)
-        Button("Go to Super Method", action: { workspace?.goToSuperMethod() })
-        Button("Go to Type Declaration", action: { workspace?.goToTypeDefinition() })
-            .menuShortcut(.goToTypeDefinition, in: preset)
-        Button("Rename…", action: { workspace?.renameSymbol() })
-        Button("Extract Variable…", action: { workspace?.extractVariable() })
-            .menuShortcut(.extractVariable, in: preset)
-        Button("Extract Field…", action: { workspace?.extractField() })
-            .menuShortcut(.extractField, in: preset)
-        Button("Extract Constant…", action: { workspace?.extractConstant() })
-            .menuShortcut(.extractConstant, in: preset)
-        Button("Extract Method…", action: { workspace?.extractMethod() })
-            .menuShortcut(.extractMethod, in: preset)
+        Button("Change Method Signature…", action: { workspace?.changeMethodSignature() })
+        Menu("Extract") {
+            Button("Variable…", action: { workspace?.extractVariable() })
+                .menuShortcut(.extractVariable, in: preset)
+            Button("Field…", action: { workspace?.extractField() })
+                .menuShortcut(.extractField, in: preset)
+            Button("Constant…", action: { workspace?.extractConstant() })
+                .menuShortcut(.extractConstant, in: preset)
+            Button("Method…", action: { workspace?.extractMethod() })
+                .menuShortcut(.extractMethod, in: preset)
+            Button("Interface…", action: { workspace?.extractInterface() })
+        }
+        Divider()
         Button("Inline Variable", action: { workspace?.inlineVariable() })
             .menuShortcut(.inlineVariable, in: preset)
         Button("Inline Method", action: { workspace?.inlineMethod() })
-        Button("Change Method Signature…", action: { workspace?.changeMethodSignature() })
         Button("Encapsulate Field", action: { workspace?.encapsulateField() })
             .menuShortcut(.encapsulateField, in: preset)
-        Button("Generate…", action: { workspace?.generate() })
-        Button("Generate Getter and Setter", action: { workspace?.generateAccessors() })
+        Divider()
         Button("Move Class…", action: { workspace?.moveClass() })
-        Button("Extract Interface…", action: { workspace?.extractInterface() })
         Button("Safe Delete", action: { workspace?.safeDelete() })
-        Button("Reformat Code", action: { workspace?.reformatCode() })
-        Button("Inspect Code…", action: { workspace?.presentInspectCode(language: .java) })
-            .menuShortcut(.inspectCode, in: preset)
-        Button("Run Inspection by Name…", action: { workspace?.presentRunInspectionByName(language: .java) })
-            .menuShortcut(.runInspectionByName, in: preset)
-        Button("Type Hierarchy") { workspace?.showTypeHierarchy() }
-        Button("Call Hierarchy") { workspace?.showCallHierarchy() }
+    }
+}
+
+/// Java's items in the Build menu: the build and the Gradle and Maven projects.
+private struct IDEJavaBuildItems: View {
+    let ref: IDEWorkspaceRef
+
+    private var workspace: IDEWorkspace? { ref.workspace }
+
+    var body: some View {
+        Button("Build Project", systemImage: "hammer", action: { workspace?.buildGradleProject() })
+            .disabled(!(workspace?.javaSupport.isJavaBuildActive ?? false))
+        Divider()
+        Button("Reload Gradle Project", action: { workspace?.reloadProject() })
+            .disabled(!(workspace?.gradle.isActive ?? false))
+        Button("Show Gradle Output", action: { workspace?.showGradleOutput() })
+            .disabled(workspace?.gradle.console.lines.isEmpty ?? true)
+        Button("Reload Maven Project", action: { workspace?.maven.reload() })
+            .disabled(!(workspace?.maven.isActive ?? false) || (workspace?.gradle.isActive ?? false))
+        Button("Show Maven Output", action: { workspace?.showMavenOutput() })
+            .disabled(workspace?.maven.console.lines.isEmpty ?? true)
+    }
+}
+
+/// Java's Diagrams submenu in the Tools menu.
+private struct IDEJavaDiagramItems: View {
+    let ref: IDEWorkspaceRef
+
+    private var workspace: IDEWorkspace? { ref.workspace }
+
+    var body: some View {
         Menu("Diagrams") {
             Button("Show Class Diagram") { workspace?.showClassDiagramForActiveFile() }
                 .disabled(!(workspace?.canShowClassDiagram ?? false))
@@ -307,22 +348,6 @@ private struct IDEJavaCommands: View {
             Button("Show Maven Dependency Diagram") { workspace?.showMavenDependencyDiagram() }
                 .disabled(!(workspace?.maven.isActive ?? false) || (workspace?.gradle.isActive ?? false))
         }
-        Divider()
-        Button("Optimize Imports", action: { workspace?.optimizeImports() })
-        Divider()
-        Menu("Project JDK") {
-            IDEJDKMenuFromRef(ref: ref)
-        }
-        Button("Build Project", systemImage: "hammer", action: { workspace?.buildGradleProject() })
-            .disabled(!(workspace?.javaSupport.isJavaBuildActive ?? false))
-        Button("Reload Gradle Project", action: { workspace?.reloadProject() })
-            .disabled(!(workspace?.gradle.isActive ?? false))
-        Button("Show Gradle Output", action: { workspace?.showGradleOutput() })
-            .disabled(workspace?.gradle.console.lines.isEmpty ?? true)
-        Button("Reload Maven Project", action: { workspace?.maven.reload() })
-            .disabled(!(workspace?.maven.isActive ?? false) || (workspace?.gradle.isActive ?? false))
-        Button("Show Maven Output", action: { workspace?.showMavenOutput() })
-            .disabled(workspace?.maven.console.lines.isEmpty ?? true)
     }
 }
 

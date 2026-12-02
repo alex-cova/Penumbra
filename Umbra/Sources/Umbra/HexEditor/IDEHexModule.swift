@@ -128,23 +128,23 @@ struct IDEHexModule: IDELanguageModule {
         return items
     }
 
-    func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution] {
-        var items: [IDEViewMenuContribution] = []
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
+        var items: [IDEMenuContribution] = []
         if isText(workspace) {
-            items.append(IDEViewMenuContribution(id: "hex.openAsHex") { ref in
+            items.append(IDEMenuContribution(id: "hex.openAsHex", menu: .view) { ref in
                 AnyView(Button("Open as Hex Editor") { ref.workspace?.reopenActiveDocumentAsHex() })
             })
         }
         guard isHex(workspace) else { return items }
         if workspace.activeDocumentCanReopenAsDecompiled {
-            items.append(IDEViewMenuContribution(id: "hex.reopenAsDecompiled") { ref in
+            items.append(IDEMenuContribution(id: "hex.reopenAsDecompiled", menu: .view) { ref in
                 AnyView(Button("Reopen as Decompiled Source") { ref.workspace?.reopenActiveDocumentAsDecompiled() })
             })
         }
-        items.append(IDEViewMenuContribution(id: "hex.inspector") { ref in
+        items.append(IDEMenuContribution(id: "hex.inspector", menu: .view) { ref in
             AnyView(Button("Data Inspector") { ref.workspace?.toggleHexInspector() })
         })
-        items.append(IDEViewMenuContribution(id: "hex.reopenAsText") { ref in
+        items.append(IDEMenuContribution(id: "hex.reopenAsText", menu: .view) { ref in
             AnyView(Button("Reopen as Text") { ref.workspace?.reopenActiveDocumentAsText() })
         })
         return items

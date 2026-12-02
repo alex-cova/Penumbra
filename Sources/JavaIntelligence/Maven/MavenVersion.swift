@@ -130,3 +130,11 @@ enum MavenVersion {
         return nil
     }
 }
+
+/// Maven's version order for code outside this module. The dependency audit compares an advisory's
+/// `introduced` and `fixed` versions with a library's version using it.
+public enum JavaMavenVersionOrder {
+    public static func compare(_ lhs: String, _ rhs: String) -> ComparisonResult {
+        MavenVersion.compare(lhs, rhs)
+    }
+}

@@ -1,14 +1,32 @@
 import Penumbra
 import SwiftUI
 
-/// A menu-bar menu a language module adds while it applies (Java for a Java file or Gradle project,
-/// HTTP for a shown `.http` file). SwiftUI cannot build a menu bar from a runtime list, so
-/// `IDEAppCommands` has one line per built-in module that shows the menu the module returns.
-struct IDEModuleMenu {
-    let title: String
-    /// The menu items. Built from the focused window's reference, never the workspace itself: menu
-    /// items outlive their window, and a stored workspace would stay alive with them.
+/// The menus of the menu bar a module can add items to, in the bar's order. The bar follows IntelliJ
+/// IDEA: a language has no menu of its own, its refactorings go in Refactor, its build actions in
+/// Build, its tools in Tools. SwiftUI cannot build a menu bar from a runtime list, so each of these
+/// menus shows the contributions placed in it (`IDEWorkspace.menuContributions(for:)`).
+enum IDEMenuBarMenu: String, CaseIterable {
+    case file, edit, view, navigate, code, refactor, build, run, tools, git
+}
+
+/// Items a module adds to one of the menu bar's menus while it applies (the Java refactorings for a Java
+/// file or Gradle project, HTTP's Send Request for a shown `.http` file). Built from the focused
+/// window's reference, never the workspace itself: menu items outlive their window, and a stored
+/// workspace would stay alive with them.
+struct IDEMenuContribution: Identifiable {
+    let id: String
+    let menu: IDEMenuBarMenu
+    /// Where it sits among the other contributions to the same menu, lowest first. Contributions with
+    /// the same order keep the order their modules are listed in.
+    let order: Int
     let content: @MainActor (IDEWorkspaceRef) -> AnyView
+
+    init(id: String, menu: IDEMenuBarMenu, order: Int = 0, content: @escaping @MainActor (IDEWorkspaceRef) -> AnyView) {
+        self.id = id
+        self.menu = menu
+        self.order = order
+        self.content = content
+    }
 }
 
 /// A Settings page a language module adds, in the sidebar after Project and before Agent.
@@ -87,16 +105,9 @@ struct IDEStatusItem: Identifiable {
     let content: AnyView
 }
 
-/// Items a module adds to the View menu. Built from the focused window's reference, never the
-/// workspace itself: menu items outlive their window.
-struct IDEViewMenuContribution: Identifiable {
-    let id: String
-    let content: @MainActor (IDEWorkspaceRef) -> AnyView
-}
-
 /// What a language adds to Umbra's chrome, beside the intelligence its `LanguageService` provides:
-/// palette commands, menus, Settings pages, tool-window stripe entries, bottom and sidebar tabs,
-/// toolbar buttons and status-bar items. See `docs/LANGUAGE_SUPPORT_PLAN.md`.
+/// palette commands, menu-bar items, Settings pages, tool-window stripe entries, bottom and sidebar
+/// tabs, toolbar buttons and status-bar items. See `docs/LANGUAGE_SUPPORT_PLAN.md`.
 ///
 /// Modules are stateless. A language's per-window state (its `IDEJavaSupport`, its `IDEHTTPSupport`)
 /// stays on the workspace, which is passed to each call, so a module never keeps a window alive.
@@ -119,8 +130,9 @@ protocol IDELanguageModule {
     /// Left-sidebar tabs. They are offered through their descriptor's `isAvailable`.
     var sidebarTabs: [IDESidebarTabDescriptor] { get }
 
-    /// The menu-bar menu, or nil while the module does not apply.
-    func menu(for workspace: IDEWorkspace) -> IDEModuleMenu?
+    /// Items for the menu bar's menus, available now. Evaluated while a menu draws, so reading the
+    /// workspace's state here keeps them current; empty while the module does not apply.
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution]
 
     var preferencePanes: [IDEPreferencesPane] { get }
 
@@ -130,9 +142,6 @@ protocol IDELanguageModule {
 
     /// Status-bar items, available now.
     func statusItems(for workspace: IDEWorkspace) -> [IDEStatusItem]
-
-    /// Items for the View menu, available now.
-    func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution]
 
     /// What makes Run, Debug and Run in Context work on this language's files: one per window, made
     /// once. The provider must hold `workspace` weakly.
@@ -152,12 +161,11 @@ extension IDELanguageModule {
     func commands(for workspace: IDEWorkspace) -> [EditorCommand] { [] }
     func toolWindows(for workspace: IDEWorkspace) -> [IDEToolWindow] { [] }
     func bottomTabs(for workspace: IDEWorkspace) -> [IDEBottomTabContribution] { [] }
-    func menu(for workspace: IDEWorkspace) -> IDEModuleMenu? { nil }
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] { [] }
     var preferencePanes: [IDEPreferencesPane] { [] }
     var sidebarTabs: [IDESidebarTabDescriptor] { [] }
     func toolbarItems(for workspace: IDEWorkspace) -> [IDEToolbarItem] { [] }
     func statusItems(for workspace: IDEWorkspace) -> [IDEStatusItem] { [] }
-    func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution] { [] }
     func makeRunProvider(for workspace: IDEWorkspace) -> (any IDERunProvider)? { nil }
     func symbolPaletteSources(for _: IDEWorkspace) -> [any SearchEverywhereProvider] { [] }
     func loadDiagram(
@@ -173,7 +181,7 @@ extension IDELanguageModule {
 @MainActor
 enum IDELanguageModules {
     static let shipped: [any IDELanguageModule] = [
-        IDEJavaModule(), IDESpringModule(), IDEHTTPModule(), IDEDatabaseModule(), IDEMarkdownModule(), IDEJSONModule(), IDECSVModule(),
+        IDEJavaModule(), IDESpringModule(), IDEHTTPModule(), IDEDatabaseModule(), IDEDependencyAuditModule(), IDEMarkdownModule(), IDEJSONModule(), IDECSVModule(),
         IDETypeScriptModule(), IDESwiftModule(), IDEPythonModule(), IDECatalogServersModule(), IDEHexModule()
     ]
 
@@ -260,13 +268,14 @@ extension IDEWorkspace {
         return items.filter { $0.placement == placement }.sorted { $0.order < $1.order }
     }
 
-    /// Every module's View menu items.
-    func viewMenuContributions() -> [IDEViewMenuContribution] {
-        IDELanguageModules.all.flatMap { $0.viewMenuItems(for: self) }
-    }
-
-    /// The menu `module` shows now, or nil.
-    func languageModuleMenu(for module: String) -> IDEModuleMenu? {
-        IDELanguageModules.module(id: module)?.menu(for: self)
+    /// Every module's items for `menu` that are available now, lowest `order` first; items with the
+    /// same order keep their modules' order.
+    func menuContributions(for menu: IDEMenuBarMenu) -> [IDEMenuContribution] {
+        IDELanguageModules.all
+            .flatMap { $0.menuItems(for: self) }
+            .filter { $0.menu == menu }
+            .enumerated()
+            .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
+            .map(\.element)
     }
 }

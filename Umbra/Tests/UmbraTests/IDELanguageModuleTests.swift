@@ -13,7 +13,7 @@ final class IDELanguageModuleTests: XCTestCase {
 
     func testTheShippedModulesAreJavaHTTPThePreviewLanguagesTypeScriptSwiftAndPython() {
         XCTAssertEqual(
-            IDELanguageModules.all.map(\.id), ["java", "spring", "http", "database", "markdown", "json", "csv", "typescript", "swift", "python", "language-servers", "hex"]
+            IDELanguageModules.all.map(\.id), ["java", "spring", "http", "database", "dependency-audit", "markdown", "json", "csv", "typescript", "swift", "python", "language-servers", "hex"]
         )
         XCTAssertNotNil(IDELanguageModules.module(id: "http"))
         XCTAssertNotNil(IDELanguageModules.module(id: "swift"))
@@ -77,30 +77,59 @@ final class IDELanguageModuleTests: XCTestCase {
 
     // MARK: Menus
 
-    func testTheHTTPMenuExistsOnlyForAnHTTPFile() {
+    /// The ids every menu of the bar holds, with the menu they are in.
+    private func contributions(_ workspace: IDEWorkspace) -> [String: IDEMenuBarMenu] {
+        var all: [String: IDEMenuBarMenu] = [:]
+        for menu in IDEMenuBarMenu.allCases {
+            for contribution in workspace.menuContributions(for: menu) { all[contribution.id] = menu }
+        }
+        return all
+    }
+
+    func testHTTPsToolsMenuExistsOnlyForAnHTTPFile() {
         let workspace = makeWorkspace()
-        XCTAssertNil(workspace.languageModuleMenu(for: IDEHTTPModule.id))
+        XCTAssertNil(contributions(workspace)["http.commands"])
         workspace.statusLanguage = "http"
-        XCTAssertEqual(workspace.languageModuleMenu(for: IDEHTTPModule.id)?.title, "HTTP")
+        XCTAssertEqual(contributions(workspace)["http.commands"], .tools)
         workspace.statusLanguage = "java"
-        XCTAssertNil(workspace.languageModuleMenu(for: IDEHTTPModule.id))
+        XCTAssertNil(contributions(workspace)["http.commands"])
     }
 
-    func testTheSwiftMenuExistsOnlyForASwiftFile() {
+    func testSwiftsItemsAreInRefactorBuildRunAndToolsOnlyForASwiftFile() {
         let workspace = makeWorkspace()
-        XCTAssertNil(workspace.languageModuleMenu(for: IDESwiftModule.id))
+        XCTAssertTrue(contributions(workspace).keys.filter { $0.hasPrefix("swift.") }.isEmpty)
         workspace.statusLanguage = "swift"
-        XCTAssertEqual(workspace.languageModuleMenu(for: IDESwiftModule.id)?.title, "Swift")
+        let swift = contributions(workspace).filter { $0.key.hasPrefix("swift.") && $0.key != "swift.preview" }
+        XCTAssertEqual(swift, ["swift.refactor": .refactor, "swift.build": .build, "swift.run": .run, "swift.diagrams": .tools])
         workspace.statusLanguage = "java"
-        XCTAssertNil(workspace.languageModuleMenu(for: IDESwiftModule.id))
+        XCTAssertTrue(contributions(workspace).keys.filter { $0.hasPrefix("swift.") }.isEmpty)
     }
 
-    func testTheJavaMenuFollowsTheJDKPickerAndNeverShowsOnTheWelcomeScreen() {
+    func testJavasItemsFollowTheJDKPickerAndNeverShowOnTheWelcomeScreen() {
         let workspace = makeWorkspace()
+        defer { workspace.teardown() }
         XCTAssertTrue(workspace.showsWelcome)
         workspace.statusLanguage = "java"
-        XCTAssertNil(workspace.languageModuleMenu(for: IDEJavaModule.id), "the welcome screen hides it")
-        XCTAssertNil(workspace.languageModuleMenu(for: "swift"))
+        XCTAssertTrue(contributions(workspace).keys.filter { $0.hasPrefix("java.") }.isEmpty, "the welcome screen hides them")
+
+        workspace.bootstrap()
+        workspace.newFile()
+        workspace.statusLanguage = "java"
+        XCTAssertTrue(workspace.showsJDKPicker)
+        let java = contributions(workspace).filter { $0.key.hasPrefix("java.") }
+        XCTAssertEqual(java, [
+            "java.jdk": .file, "java.code": .code, "java.refactor": .refactor, "java.build": .build, "java.diagrams": .tools
+        ])
+    }
+
+    func testContributionsKeepTheirOrderWithinAMenu() {
+        let workspace = makeWorkspace()
+        defer { workspace.teardown() }
+        workspace.bootstrap()
+        workspace.newFile()
+        workspace.statusLanguage = "http"
+        // Check Dependencies (150), HTTP (200) and Database (300) are in Tools, lowest order first.
+        XCTAssertEqual(workspace.menuContributions(for: .tools).map(\.id), ["dependencyAudit.analyze", "http.commands", "database.commands"])
     }
 
     // MARK: Settings

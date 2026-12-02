@@ -46,12 +46,12 @@ struct IDEMarkdownModule: IDELanguageModule {
         return items
     }
 
-    func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution] {
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
         // Run Markdown with Agent has always been in the menu, disabled while another kind of file is open.
-        var items = [IDEViewMenuContribution(id: "markdown.runWithAgent") { ref in AnyView(IDEMarkdownRunWithAgentMenuItem(ref: ref)) }]
+        var items = [IDEMenuContribution(id: "markdown.runWithAgent", menu: .view) { ref in AnyView(IDEMarkdownRunWithAgentMenuItem(ref: ref)) }]
         if applies(workspace) {
             items.append(.previewMenuItem(id: "markdown.preview", title: previewTitle(for: workspace), systemImage: "doc.richtext"))
-            items.append(IDEViewMenuContribution(id: "markdown.previewSideBySide") { ref in
+            items.append(IDEMenuContribution(id: "markdown.previewSideBySide", menu: .view) { ref in
                 AnyView(IDESideBySidePreviewMenuItem(ref: ref))
             })
         }
@@ -71,7 +71,7 @@ struct IDEJSONModule: IDELanguageModule {
         )]
     }
 
-    func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution] {
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
         guard workspace.statusLanguage == "json" else { return [] }
         return [.previewMenuItem(id: "json.diagram", title: "JSON Diagram", systemImage: "curlybraces")]
     }
@@ -93,7 +93,7 @@ struct IDECSVModule: IDELanguageModule {
         )]
     }
 
-    func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution] {
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
         guard applies(workspace) else { return [] }
         return [.previewMenuItem(id: "csv.table", title: "CSV Table", systemImage: "tablecells")]
     }
@@ -110,10 +110,10 @@ extension IDEToolbarItem {
     }
 }
 
-extension IDEViewMenuContribution {
+extension IDEMenuContribution {
     /// The View menu item that shows or hides the active file's preview (⌘B in the Sublime keymap).
-    static func previewMenuItem(id: String, title: String, systemImage: String) -> IDEViewMenuContribution {
-        IDEViewMenuContribution(id: id) { ref in AnyView(IDEPreviewMenuItem(ref: ref, title: title, systemImage: systemImage)) }
+    static func previewMenuItem(id: String, title: String, systemImage: String) -> IDEMenuContribution {
+        IDEMenuContribution(id: id, menu: .view) { ref in AnyView(IDEPreviewMenuItem(ref: ref, title: title, systemImage: systemImage)) }
     }
 }
 

@@ -64,10 +64,12 @@ struct IDEHTTPModule: IDELanguageModule {
         )]
     }
 
-    /// The HTTP menu exists while an `.http` file is the selected tab.
-    func menu(for workspace: IDEWorkspace) -> IDEModuleMenu? {
-        guard workspace.statusLanguage == "http" else { return nil }
-        return IDEModuleMenu(title: "HTTP") { ref in AnyView(IDEHTTPCommands(ref: ref)) }
+    /// Tools ▸ HTTP exists while an `.http` file is the selected tab.
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
+        guard workspace.statusLanguage == "http" else { return [] }
+        return [IDEMenuContribution(id: "http.commands", menu: .tools, order: 200) { ref in
+            AnyView(Menu("HTTP") { IDEHTTPCommands(ref: ref) })
+        }]
     }
 }
 

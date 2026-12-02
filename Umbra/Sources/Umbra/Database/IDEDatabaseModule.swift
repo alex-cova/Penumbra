@@ -81,8 +81,11 @@ struct IDEDatabaseModule: IDELanguageModule {
         ]
     }
 
-    func menu(for workspace: IDEWorkspace) -> IDEModuleMenu? {
-        IDEModuleMenu(title: "Database") { ref in AnyView(IDEDatabaseCommands(ref: ref)) }
+    /// Tools ▸ Database, always there: a data source can be added with no file open.
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
+        [IDEMenuContribution(id: "database.commands", menu: .tools, order: 300) { ref in
+            AnyView(Menu("Database") { IDEDatabaseCommands(ref: ref) })
+        }]
     }
 
     func loadDiagram(

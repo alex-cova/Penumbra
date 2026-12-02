@@ -102,15 +102,21 @@ struct IDESwiftModule: IDELanguageModule {
         )]
     }
 
-    func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution] {
-        guard workspace.statusLanguage == "swift", workspace.canPreviewSwiftUI || workspace.isSwiftUIPreviewVisible else { return [] }
-        return [.previewMenuItem(id: "swift.preview", title: "SwiftUI Preview", systemImage: "swift")]
-    }
-
-    /// The Swift menu exists while a Swift file is the selected tab.
-    func menu(for workspace: IDEWorkspace) -> IDEModuleMenu? {
-        guard workspace.statusLanguage == "swift" else { return nil }
-        return IDEModuleMenu(title: "Swift") { ref in AnyView(IDESwiftCommands(ref: ref)) }
+    /// What a Swift file adds to the menu bar: the refactorings, Build ▸ Scheme and SwiftPM Targets, Run with
+    /// Coverage and Profile for a SwiftPM package, the class diagram, and the SwiftUI preview. Inspect Code is
+    /// Code's own item, which picks Swift for a Swift file.
+    func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
+        guard workspace.statusLanguage == "swift" else { return [] }
+        var items = [
+            IDEMenuContribution(id: "swift.refactor", menu: .refactor, order: 100) { ref in AnyView(IDESwiftRefactorItems(ref: ref)) },
+            IDEMenuContribution(id: "swift.build", menu: .build, order: 100) { ref in AnyView(IDESwiftBuildItems(ref: ref)) },
+            IDEMenuContribution(id: "swift.run", menu: .run, order: 100) { ref in AnyView(IDESwiftRunItems(ref: ref)) },
+            IDEMenuContribution(id: "swift.diagrams", menu: .tools, order: 100) { ref in AnyView(IDESwiftDiagramItems(ref: ref)) }
+        ]
+        if workspace.canPreviewSwiftUI || workspace.isSwiftUIPreviewVisible {
+            items.append(.previewMenuItem(id: "swift.preview", title: "SwiftUI Preview", systemImage: "swift"))
+        }
+        return items
     }
 
     func makeRunProvider(for workspace: IDEWorkspace) -> (any IDERunProvider)? {
@@ -185,8 +191,8 @@ extension IDEWorkspace {
     }
 }
 
-/// The Swift menu: the refactorings, Inspect Code, and Run with Coverage and Profile for a SwiftPM package.
-private struct IDESwiftCommands: View {
+/// Swift's items in the Refactor menu.
+private struct IDESwiftRefactorItems: View {
     let ref: IDEWorkspaceRef
 
     /// Resolved when read, never stored: menu actions run long after this view was built, and a stored
@@ -195,15 +201,8 @@ private struct IDESwiftCommands: View {
 
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
-    /// The Xcode test scheme, when the window runs Swift through Xcode.
-    @State private var schemes: [String] = []
-
-    private var xcodeProvider: IDEXcodeRunProvider? {
-        workspace?.runProviders.providers.first { $0 is IDEXcodeRunProvider } as? IDEXcodeRunProvider
-    }
-
     var body: some View {
-        Menu("Refactor") {
+        Menu("Swift") {
             Button("Introduce Variable…", action: { workspace?.performRefactoring(.extractVariable) })
                 .menuShortcut(.extractVariable, in: preset)
             Button("Inline Variable", action: { workspace?.performRefactoring(.inlineVariable) })
@@ -217,10 +216,23 @@ private struct IDESwiftCommands: View {
             Button("Add Explicit Type", action: { workspace?.performRefactoring(.addExplicitType) })
             Button("Move to Extension", action: { workspace?.performRefactoring(.moveToExtension) })
         }
-        Button("Inspect Code…", action: { workspace?.presentInspectCode(language: .swift) })
-            .menuShortcut(.inspectCode, in: preset)
-        Button("Run Inspection by Name…", action: { workspace?.presentRunInspectionByName(language: .swift) })
-            .menuShortcut(.runInspectionByName, in: preset)
+    }
+}
+
+/// Swift's items in the Build menu: the Xcode scheme and the SwiftPM targets.
+private struct IDESwiftBuildItems: View {
+    let ref: IDEWorkspaceRef
+
+    private var workspace: IDEWorkspace? { ref.workspace }
+
+    /// The Xcode test scheme, when the window runs Swift through Xcode.
+    @State private var schemes: [String] = []
+
+    private var xcodeProvider: IDEXcodeRunProvider? {
+        workspace?.runProviders.providers.first { $0 is IDEXcodeRunProvider } as? IDEXcodeRunProvider
+    }
+
+    var body: some View {
         if let provider = xcodeProvider {
             Menu("Scheme: \(provider.selectedScheme ?? schemes.first ?? "…")") {
                 ForEach(schemes, id: \.self) { scheme in
@@ -232,11 +244,29 @@ private struct IDESwiftCommands: View {
             }
             .task { schemes = await provider.schemes() }
         }
-        Divider()
+        Button("Show SwiftPM Targets", action: { workspace?.showSwiftPMTargets() })
+    }
+}
+
+/// Swift's items in the Run menu.
+private struct IDESwiftRunItems: View {
+    let ref: IDEWorkspaceRef
+
+    private var workspace: IDEWorkspace? { ref.workspace }
+
+    var body: some View {
         Button("Run Tests with Coverage", action: { workspace?.runTestsInstrumented(.coverage) })
         Button("Profile (Time Profiler)", action: { workspace?.runInstrumented(.profile) })
-        Divider()
-        Button("Show Class Diagram", action: { workspace?.showSwiftClassDiagram() })
-        Button("Show SwiftPM Targets", action: { workspace?.showSwiftPMTargets() })
+    }
+}
+
+/// Swift's item in the Tools ▸ Diagrams menu.
+private struct IDESwiftDiagramItems: View {
+    let ref: IDEWorkspaceRef
+
+    private var workspace: IDEWorkspace? { ref.workspace }
+
+    var body: some View {
+        Button("Show Swift Class Diagram", action: { workspace?.showSwiftClassDiagram() })
     }
 }

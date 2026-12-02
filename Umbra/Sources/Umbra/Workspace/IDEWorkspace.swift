@@ -92,6 +92,8 @@ public final class IDEWorkspace {
     let project = IDEProjectModel()
     /// The Explorer's External Libraries section: the JDK and the project's dependency jars.
     let externalLibraries = IDEExternalLibrariesModel()
+    /// Tools ▸ Check Dependencies for Vulnerabilities: what was asked and found in this window.
+    let dependencyAudit = IDEDependencyAuditModel()
     let gitStatus = IDEGitStatusModel()
     let github = IDEGitHubWorkspaceModel()
     /// Git blame in the editor gutter, per file.
@@ -1224,6 +1226,7 @@ public final class IDEWorkspace {
         guard !isTornDown else { return }
         isTornDown = true
         recoveryJournal.stop()
+        dependencyAudit.cancel()
         // The services drop what they took from the environment (open-buffer lookups, consent).
         Task { [languages] in await languages.stop() }
         breakpointPopover.dismiss()

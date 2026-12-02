@@ -135,6 +135,7 @@ let package = Package(
                 "Bookmarks/CLAUDE.md",
                 "Coverage/CLAUDE.md",
                 "Database/CLAUDE.md",
+                "DependencyAudit/CLAUDE.md",
                 "Debug/CLAUDE.md",
                 "Diagrams/CLAUDE.md",
                 "Diff/CLAUDE.md",

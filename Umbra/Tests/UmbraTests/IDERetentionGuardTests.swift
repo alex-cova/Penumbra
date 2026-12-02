@@ -97,11 +97,15 @@ final class IDERetentionGuardTests: XCTestCase {
 
     // MARK: - Menu views reach the workspace only through the weak handle
 
-    private func source(_ relativePath: String, file: StaticString = #filePath) throws -> String {
+    private func repositoryRoot(file: StaticString = #filePath) -> URL {
         // Umbra/Tests/UmbraTests/<this file> -> repository root.
         var url = URL(fileURLWithPath: "\(file)")
         for _ in 0..<4 { url.deleteLastPathComponent() }
-        return try String(contentsOf: url.appendingPathComponent(relativePath), encoding: .utf8)
+        return url
+    }
+
+    private func source(_ relativePath: String, file: StaticString = #filePath) throws -> String {
+        try String(contentsOf: repositoryRoot(file: file).appendingPathComponent(relativePath), encoding: .utf8)
     }
 
     private func codeLines(_ text: String) -> [(number: Int, text: String)] {
@@ -115,27 +119,36 @@ final class IDERetentionGuardTests: XCTestCase {
     /// hold outlives it. The menu views hold a weak handle (`IDEWorkspaceRef`) and read the
     /// workspace at the moment they use it, through an optional property.
     func testMenuViewsNeverHoldOrBindTheWorkspace() throws {
-        let lines = codeLines(try source("Umbra/Sources/Umbra/App/IDEAppCommands.swift"))
+        // Every menu of the bar is a file in this folder.
+        let folder = "Umbra/Sources/Umbra/App/Menus"
+        let files = try FileManager.default
+            .contentsOfDirectory(atPath: repositoryRoot().appendingPathComponent(folder).path)
+            .filter { $0.hasSuffix(".swift") }
+            .sorted()
+        XCTAssertGreaterThanOrEqual(files.count, 12, "the guard must be reading the menus: \(files)")
         var problems: [String] = []
 
-        for (number, line) in lines {
-            if line.contains("IDEWorkspace.placeholder") {
-                problems.append("\(number): uses IDEWorkspace.placeholder")
-            }
-            // A stored workspace.
-            if line.range(of: #"^\s*(let|var)\s+workspace\s*:\s*IDEWorkspace\??\s*$"#, options: .regularExpression) != nil {
-                problems.append("\(number): stores a workspace")
-            }
-            // Member access on a non-optional `workspace` (only `workspace?.x` and `workspace.map`).
-            if line.range(of: #"(?<![\w?.!])workspace\.(?!map\b)[A-Za-z]"#, options: .regularExpression) != nil {
-                problems.append("\(number): non-optional workspace access: \(line.trimmingCharacters(in: .whitespaces))")
-            }
-            // `ref.workspace` may only feed the optional property or the JDK menu's environment.
-            if line.contains("ref.workspace") || line.contains("ref?.workspace") {
-                let isProperty = line.range(of: #"var workspace: IDEWorkspace\? \{ ref\??\.workspace \}"#, options: .regularExpression) != nil
-                let isJDKMenu = line.contains("if let workspace = ref.workspace {")
-                if !isProperty && !isJDKMenu {
-                    problems.append("\(number): binds the workspace: \(line.trimmingCharacters(in: .whitespaces))")
+        for name in files {
+            for (number, line) in codeLines(try source("\(folder)/\(name)")) {
+                let number = "\(name):\(number)"
+                if line.contains("IDEWorkspace.placeholder") {
+                    problems.append("\(number): uses IDEWorkspace.placeholder")
+                }
+                // A stored workspace.
+                if line.range(of: #"^\s*(let|var)\s+workspace\s*:\s*IDEWorkspace\??\s*$"#, options: .regularExpression) != nil {
+                    problems.append("\(number): stores a workspace")
+                }
+                // Member access on a non-optional `workspace` (only `workspace?.x` and `workspace.map`).
+                if line.range(of: #"(?<![\w?.!])workspace\.(?!map\b)[A-Za-z]"#, options: .regularExpression) != nil {
+                    problems.append("\(number): non-optional workspace access: \(line.trimmingCharacters(in: .whitespaces))")
+                }
+                // `ref.workspace` may only feed the optional property or the JDK menu's environment.
+                if line.contains("ref.workspace") || line.contains("ref?.workspace") {
+                    let isProperty = line.range(of: #"var workspace: IDEWorkspace\? \{ ref\??\.workspace \}"#, options: .regularExpression) != nil
+                    let isJDKMenu = line.contains("if let workspace = ref.workspace {")
+                    if !isProperty && !isJDKMenu {
+                        problems.append("\(number): binds the workspace: \(line.trimmingCharacters(in: .whitespaces))")
+                    }
                 }
             }
         }

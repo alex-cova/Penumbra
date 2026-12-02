@@ -191,15 +191,15 @@ final class IDEModuleContributionTests: XCTestCase {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
         workspace.statusLanguage = "java"
-        XCTAssertEqual(workspace.viewMenuContributions().map(\.id), ["markdown.runWithAgent"])
+        XCTAssertEqual(workspace.menuContributions(for: .view).map(\.id), ["markdown.runWithAgent"])
         workspace.statusLanguage = "markdown"
-        XCTAssertEqual(workspace.viewMenuContributions().map(\.id), ["markdown.runWithAgent", "markdown.preview", "markdown.previewSideBySide"])
+        XCTAssertEqual(workspace.menuContributions(for: .view).map(\.id), ["markdown.runWithAgent", "markdown.preview", "markdown.previewSideBySide"])
         workspace.statusLanguage = "mermaid"
-        XCTAssertEqual(workspace.viewMenuContributions().map(\.id), ["markdown.runWithAgent", "markdown.preview", "markdown.previewSideBySide"])
+        XCTAssertEqual(workspace.menuContributions(for: .view).map(\.id), ["markdown.runWithAgent", "markdown.preview", "markdown.previewSideBySide"])
         workspace.statusLanguage = "json"
-        XCTAssertEqual(workspace.viewMenuContributions().map(\.id), ["markdown.runWithAgent", "json.diagram"])
+        XCTAssertEqual(workspace.menuContributions(for: .view).map(\.id), ["markdown.runWithAgent", "json.diagram"])
         workspace.statusLanguage = "tsv"
-        XCTAssertEqual(workspace.viewMenuContributions().map(\.id), ["markdown.runWithAgent", "csv.table"])
+        XCTAssertEqual(workspace.menuContributions(for: .view).map(\.id), ["markdown.runWithAgent", "csv.table"])
     }
 
     // MARK: Bottom tabs
@@ -294,10 +294,6 @@ final class IDEModuleContributionTests: XCTestCase {
             )]
         }
 
-        func menu(for workspace: IDEWorkspace) -> IDEModuleMenu? {
-            workspace.statusLanguage == "ruby" ? IDEModuleMenu(title: "Ruby") { _ in AnyView(EmptyView()) } : nil
-        }
-
         var preferencePanes: [IDEPreferencesPane] {
             [IDEPreferencesPane(domain: Self.page) { _, _ in EmptyView() }]
         }
@@ -312,8 +308,14 @@ final class IDEModuleContributionTests: XCTestCase {
             return [IDEStatusItem(id: "ruby.version", placement: .trailing, order: 50, content: AnyView(Text("ruby 3.4")))]
         }
 
-        func viewMenuItems(for workspace: IDEWorkspace) -> [IDEViewMenuContribution] {
-            [IDEViewMenuContribution(id: "ruby.rdoc") { _ in AnyView(EmptyView()) }]
+        /// Items in two of the bar's menus: the way a language adds to the menu bar is placing items in
+        /// the menus that exist (Tools here), not a menu of its own.
+        func menuItems(for workspace: IDEWorkspace) -> [IDEMenuContribution] {
+            var items = [IDEMenuContribution(id: "ruby.rdoc", menu: .view) { _ in AnyView(EmptyView()) }]
+            if workspace.statusLanguage == "ruby" {
+                items.append(IDEMenuContribution(id: "ruby.tools", menu: .tools) { _ in AnyView(EmptyView()) })
+            }
+            return items
         }
 
         func makeRunProvider(for workspace: IDEWorkspace) -> (any IDERunProvider)? {
@@ -356,11 +358,11 @@ final class IDEModuleContributionTests: XCTestCase {
         XCTAssertTrue(IDEPreferencesDomain.ordered(with: IDELanguageModules.preferencePanes.map(\.domain)).contains(FakeRubyModule.page))
         XCTAssertTrue(FakeRubyModule.page.matches("bundler"))
         // Menu bar.
-        XCTAssertEqual(workspace.languageModuleMenu(for: "ruby")?.title, "Ruby")
+        XCTAssertTrue(workspace.menuContributions(for: .tools).contains { $0.id == "ruby.tools" })
         // Toolbar, status bar, View menu.
         XCTAssertEqual(ids(workspace.toolbarItems()), ["java.runConfigurations", "ruby.irb"])
         XCTAssertEqual(workspace.statusItems(.trailing).map(\.id), ["ruby.version"])
-        XCTAssertTrue(workspace.viewMenuContributions().contains { $0.id == "ruby.rdoc" })
+        XCTAssertTrue(workspace.menuContributions(for: .view).contains { $0.id == "ruby.rdoc" })
         // Run.
         XCTAssertTrue(workspace.runProviders.provider(forLanguage: "ruby") is RubyRunProvider)
         XCTAssertNil(workspace.runProviders.provider(forLanguage: "rust"))
@@ -375,13 +377,15 @@ final class IDEModuleContributionTests: XCTestCase {
         defer { workspace.teardown() }
         workspace.statusLanguage = "ruby"
         XCTAssertEqual(
-            IDELanguageModules.all.map(\.id), ["java", "spring", "http", "database", "markdown", "json", "csv", "typescript", "swift", "python", "language-servers", "hex"]
+            IDELanguageModules.all.map(\.id), ["java", "spring", "http", "database", "dependency-audit", "markdown", "json", "csv", "typescript", "swift", "python", "language-servers", "hex"]
         )
         XCTAssertNil(IDESidebarTabs.descriptor(for: FakeRubyModule.sidebar))
         XCTAssertFalse(workspace.languageModuleBottomTabs().contains { $0.tab == FakeRubyModule.tab })
         XCTAssertEqual(ids(workspace.toolbarItems()), ["java.runConfigurations"])
         XCTAssertNil(workspace.runProviders.provider(forLanguage: "ruby"))
-        XCTAssertNil(workspace.languageModuleMenu(for: "ruby"))
+        XCTAssertFalse(IDEMenuBarMenu.allCases.contains { menu in
+            workspace.menuContributions(for: menu).contains { $0.id.hasPrefix("ruby.") }
+        })
     }
 
     func testRegisteringAnIdTwiceReplacesTheEarlierModule() {

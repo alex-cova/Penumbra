@@ -334,7 +334,7 @@ final class HexWorkspaceTests: XCTestCase {
         XCTAssertNotEqual(workspace.statusLanguage, "Hex")
         XCTAssertFalse(module.toolbarItems(for: workspace).contains { $0.id == "hex.insert" })
         XCTAssertTrue(module.commands(for: workspace).contains { $0.id == IDEHexModule.openAsHex })
-        XCTAssertFalse(module.viewMenuItems(for: workspace).contains { $0.id == "hex.inspector" })
+        XCTAssertFalse(module.menuItems(for: workspace).contains { $0.id == "hex.inspector" })
 
         let opened = FileByteSource.openDescriptorCount
         weak var weakWorkspace: IDEWorkspace?
