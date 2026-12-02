@@ -58,6 +58,7 @@ public final class IDEPreferences {
         static let goToFileShortcut = "com.umbra.editor.goToFileShortcut"
         static let openFoldersIn = "com.umbra.editor.openFoldersIn"
         static let openWithEmptyFile = "com.umbra.editor.openWithEmptyFile"
+        static let startupMode = "com.umbra.editor.startupMode"
         static let showMethodSeparators = "com.umbra.editor.showMethodSeparators"
         static let highlightsOccurrencesOfSelection = "com.umbra.editor.highlightsOccurrencesOfSelection"
         static let insertPairedBrackets = "com.umbra.editor.insertPairedBrackets"
@@ -417,6 +418,12 @@ public final class IDEPreferences {
     /// screen. Not part of the preferences snapshot: it stays on this Mac.
     var opensWithEmptyFile: Bool {
         didSet { UserDefaults.standard.set(opensWithEmptyFile, forKey: Keys.openWithEmptyFile) }
+    }
+
+    /// What a window with nothing to restore opens as: a full-window terminal, AI mode on Code, or the
+    /// editor. Not part of the preferences snapshot: it stays on this Mac.
+    var startupMode: IDEStartupMode {
+        didSet { UserDefaults.standard.set(startupMode.rawValue, forKey: Keys.startupMode) }
     }
 
     var showMethodSeparators: Bool {
@@ -1375,6 +1382,7 @@ public final class IDEPreferences {
         goToFileShortcut = defaults.string(forKey: Keys.goToFileShortcut).flatMap(GoToFileShortcut.init(rawValue:)) ?? .commandP
         openFoldersIn = defaults.string(forKey: Keys.openFoldersIn).flatMap(IDEOpenFoldersIn.init(rawValue:)) ?? .ask
         opensWithEmptyFile = defaults.object(forKey: Keys.openWithEmptyFile) as? Bool ?? false
+        startupMode = defaults.string(forKey: Keys.startupMode).flatMap(IDEStartupMode.init(rawValue:)) ?? .default
         showMethodSeparators = defaults.object(forKey: Keys.showMethodSeparators) as? Bool ?? true
         highlightsOccurrencesOfSelection = defaults.object(forKey: Keys.highlightsOccurrencesOfSelection) as? Bool ?? true
         insertPairedBrackets = defaults.object(forKey: Keys.insertPairedBrackets) as? Bool ?? true

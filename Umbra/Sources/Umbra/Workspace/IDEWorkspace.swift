@@ -267,6 +267,10 @@ public final class IDEWorkspace {
     /// also hand it a folder or file request meant for another window.
     @ObservationIgnored
     private var restoredFromSessionJob = false
+    /// The session this window was restored from recorded a window mode, so that mode stands and the
+    /// startup mode (a default for windows with nothing to restore) does not apply.
+    @ObservationIgnored
+    private var restoredSavedWindowMode = false
     /// Window ids that have a stored session, set on the first window of a launch: recovery copies
     /// of any other window are this window's to restore. Nil for every other window.
     @ObservationIgnored var adoptsOrphanedRecovery: Set<UUID>?
@@ -417,9 +421,9 @@ public final class IDEWorkspace {
     /// not observable, so this stored flag is what refreshes the welcome-vs-editor switch.
     private(set) var showsWelcome = true
     var showsFirstRunGuide = false
-    /// The agent page covers the editor and is excluded from its key-view loop.
+    /// The agent page, or Terminal mode, covers the editor and is excluded from its key-view loop.
     var isEditorCoveredByOverlay: Bool {
-        agent.coversEditor && hasOpenProject && !isAIMode
+        (agent.coversEditor && hasOpenProject && !isAIMode) || isTerminalMode
     }
     /// Editor, or AI mode over the whole window. The editor stays mounted underneath AI mode.
     var windowMode: IDEWindowMode = .editor {
@@ -1150,8 +1154,16 @@ public final class IDEWorkspace {
         showsWelcome = !hasOpenDocuments
         showsFirstRunGuide = !Self.suppressesFirstRunGuide && !preferences.hasCompletedFirstRunGuide
 
+        // True for the first window of the process whether or not it was launched with `--open`.
+        var openedLaunchTargets = false
         if IDEWindowRegistry.shared.consumeLaunchArguments() {
+            openedLaunchTargets = CommandLine.arguments.contains("--open") || CommandLine.arguments.contains("--open-folder")
             openLaunchArgumentTargets()
+        }
+        // A window told what to open shows it; one with a saved mode keeps it. Any other has nothing to
+        // take its mode from, so it opens as the user chose to open new windows.
+        if !openedLaunchTargets, !restoredSavedWindowMode {
+            applyStartupModeIfNeeded()
         }
 
         navigationBuffers.workspace = self
@@ -1306,6 +1318,8 @@ public final class IDEWorkspace {
     public func dismissFirstRunGuide() {
         showsFirstRunGuide = false
         preferences.hasCompletedFirstRunGuide = true
+        // The guide's first page chose a startup mode: the window it was shown in follows it.
+        applyChosenStartupModeAfterFirstRun()
     }
 
     public func newFile() {
@@ -1315,7 +1329,7 @@ public final class IDEWorkspace {
     /// Always Open with Empty File: a window with nothing open gets an Untitled tab in place of the
     /// Welcome screen.
     func openEmptyFileIfNeeded() {
-        guard preferences.opensWithEmptyFile, !hasOpenDocuments else { return }
+        guard preferences.opensWithEmptyFile, preferences.startupMode == .ide, !hasOpenDocuments else { return }
         newFile()
         emptyFileDocumentID = workbench.activePane.selectedDocument?.id
     }
@@ -1346,6 +1360,7 @@ public final class IDEWorkspace {
             languageIdentifier: nil
         )
         agent.dismissPage()
+        leaveTerminalModeForEditor()
         workbench.openDocument(document)
         showsWelcome = false
         // Layout is unchanged — only the active pane's selected document is. Reloading every
@@ -2166,6 +2181,11 @@ public final class IDEWorkspace {
 
     func toggleBottomPanelExpanded() {
         guard isTerminalVisible else { return }
+        // In Terminal mode the expanded panel is the window; restoring its size means the editor.
+        if isTerminalMode, isBottomPanelExpanded {
+            leaveTerminalModeForEditor(focusEditor: true)
+            return
+        }
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isBottomPanelExpanded.toggle() }
         if isBottomPanelExpanded {
             // Otherwise keystrokes keep going to the editor hidden under the panel.
@@ -2233,6 +2253,8 @@ public final class IDEWorkspace {
 
     /// Sizes the panel to a fraction of the editor column and shows it.
     func applyTerminalSize(_ preset: IDEBottomPanelSize) {
+        // A size is a share of the editor column, so it means the editor is back.
+        leaveTerminalModeForEditor()
         showTerminal()
         bottomPanel.applySize(preset)
         requestTerminalFocus()
@@ -2246,6 +2268,9 @@ public final class IDEWorkspace {
     }
 
     public func toggleTerminal() {
+        // The terminal is the window in Terminal mode: toggling it away leaves for the editor, then
+        // hides the panel below like any other toggle.
+        if isTerminalMode, isTerminalVisible { leaveTerminalModeForEditor() }
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible.toggle() }
         if !isTerminalVisible { isBottomPanelExpanded = false }
         if isTerminalVisible {
@@ -2320,6 +2345,8 @@ public final class IDEWorkspace {
         case .notFound:
             return
         case .lastClosed:
+            // A terminal window with no shell is an empty window: the editor (or Welcome) comes back.
+            leaveTerminalModeForEditor(focusEditor: true)
             if let tab = languageModuleBottomTabs().first(where: \.staysWhenLastShellCloses)?.tab {
                 showBottomTab(tab)
             } else if showsSourceControlTab {
@@ -2875,6 +2902,7 @@ public final class IDEWorkspace {
         let alreadyVisible = pane.id == workbench.activePaneID && pane.selectedDocumentID == document.id
         if alreadyVisible {
             agent.dismissPage()
+            leaveTerminalModeForEditor()
             showsWelcome = false
         } else {
             selectTab(document.id, in: pane.id)
@@ -3132,6 +3160,8 @@ public final class IDEWorkspace {
     /// IntelliJ's Hide All Tool Windows (⇧⌘F12): hides the sidebars and the bottom panel, and
     /// the next press brings back exactly the ones that were showing.
     func toggleAllToolWindows() {
+        // The terminal is the window in Terminal mode; this is about the editor's tool windows.
+        leaveTerminalModeForEditor()
         if let saved = hiddenToolWindows {
             IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
                 isSidebarVisible = saved.sidebar
@@ -3614,6 +3644,7 @@ public final class IDEWorkspace {
 
     func selectTab(_ id: UUID, in paneID: UUID? = nil) {
         agent.dismissPage()
+        leaveTerminalModeForEditor()
         let pane: EditorPane
         if let paneID, let found = workbench.layout.findPane(id: paneID) {
             pane = found
@@ -3938,12 +3969,14 @@ public final class IDEWorkspace {
         }
         agentPanelWidth = session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth
         isRestoringAIMode = true
+        restoredSavedWindowMode = session.windowMode != nil
         windowMode = session.windowMode ?? .editor
         aiTab = session.aiTab ?? .code
         showsAIInspector = session.isAIInspectorVisible ?? false
         aiInspectorTab = session.aiInspectorTab ?? .changes
         aiInspectorWidth = session.aiInspectorWidth ?? IDEAIInspector.defaultWidth
         isRestoringAIMode = false
+        if windowMode == .terminal { restoreTerminalMode() }
         if hasOpenProject {
             // Restoring is not a change worth saving: the rest of the window is not back yet.
             agent.withoutLayoutNotifications {
@@ -3985,6 +4018,19 @@ public final class IDEWorkspace {
                 showsWelcome = !hasOpenDocuments
             }
         }
+    }
+
+    /// A window saved in Terminal mode comes back covered by its shell. This sets the state directly
+    /// instead of calling `showTerminalMode()`: the toggles save the session, and the window is only
+    /// half restored here.
+    private func restoreTerminalMode() {
+        selectedBottomTab = .terminal
+        if !terminalTabs.contains(where: { $0.agentCommandID == nil }) {
+            bottomPanel.append(makeTerminalTab(cwd: nil))
+        }
+        isTerminalVisible = true
+        isBottomPanelExpanded = true
+        requestTerminalFocus()
     }
 
     private func wireAdapter() {
@@ -4353,6 +4399,7 @@ public final class IDEWorkspace {
             }
             recordRecentFile(url)
             agent.dismissPage()
+            leaveTerminalModeForEditor()
             showsWelcome = false
             rebuildLayoutHosts()
             activatePane(workbench.activePaneID)
@@ -5356,6 +5403,8 @@ public final class IDEWorkspace {
                           action: { [weak self] in self?.toggleAgentPanel() }),
             EditorCommand(id: "app.toggleAIMode", title: "Toggle AI Mode", group: "View",
                           action: { [weak self] in self?.toggleAIMode() }),
+            EditorCommand(id: "app.toggleTerminalMode", title: "Toggle Terminal Mode", group: "View",
+                          action: { [weak self] in self?.toggleTerminalMode() }),
             EditorCommand(id: "app.aiChat", title: "AI Mode: Chat", group: "View",
                           action: { [weak self] in self?.showAIMode(tab: .chat) }),
             EditorCommand(id: "app.aiCode", title: "AI Mode: Code", group: "View",
@@ -6595,6 +6644,7 @@ public final class IDEWorkspace {
     func presentDiffDocument(_ document: WorkbenchDocument) {
         workbench.openDocument(document)
         agent.dismissPage()
+        leaveTerminalModeForEditor()
         showsWelcome = false
         rebuildLayoutHosts()
         activatePane(workbench.activePaneID)

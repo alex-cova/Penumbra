@@ -13,6 +13,8 @@ struct IDEToolbarPanel: View {
         let _ = IDEBodyDiagnostics.note("IDEToolbarPanel")
         if workspace.isAIMode {
             IDEAIToolbarRow()
+        } else if workspace.isTerminalMode {
+            IDETerminalModeToolbarRow()
         } else {
             IDEToolbarEditorRow()
         }

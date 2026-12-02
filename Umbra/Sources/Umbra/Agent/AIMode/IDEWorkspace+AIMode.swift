@@ -11,11 +11,17 @@ extension IDEWorkspace {
         windowMode = .ai
     }
 
-    /// Back to the editor, with the caret where it was.
+    /// Back to the editor from AI mode or Terminal mode, with the caret where it was.
     func showEditorMode() {
-        guard windowMode == .ai else { return }
-        windowMode = .editor
-        focusActiveEditor()
+        switch windowMode {
+        case .editor:
+            return
+        case .ai:
+            windowMode = .editor
+            focusActiveEditor()
+        case .terminal:
+            leaveTerminalModeForEditor(focusEditor: true)
+        }
     }
 
     func toggleAIMode() {

@@ -6,7 +6,7 @@ struct IDEFirstRunGuideOverlay: View {
     @Environment(IDEWorkspace.self) private var workspace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @State private var page: IDEFirstRunGuidePage = .getStarted
+    @State private var page: IDEFirstRunGuidePage = .mode
     @State private var appeared = false
 
     var body: some View {
@@ -76,6 +76,7 @@ struct IDEFirstRunGuideOverlay: View {
 }
 
 private enum IDEFirstRunGuidePage: Int, CaseIterable, Identifiable {
+    case mode
     case getStarted
     case findAnything
     case edit
@@ -87,6 +88,7 @@ private enum IDEFirstRunGuidePage: Int, CaseIterable, Identifiable {
 
     var railTitle: String {
         switch self {
+        case .mode: "Mode"
         case .getStarted: "Get started"
         case .findAnything: "Find anything"
         case .edit: "Edit faster"
@@ -96,6 +98,7 @@ private enum IDEFirstRunGuidePage: Int, CaseIterable, Identifiable {
 
     var heading: String {
         switch self {
+        case .mode: "How should Umbra open?"
         case .getStarted: "Open a folder"
         case .findAnything: "Jump without hunting"
         case .edit: "Split, search, extra carets"
@@ -145,6 +148,7 @@ private struct IDEFirstRunGuideCard: View {
 
                 IDEFirstRunGuideFooter(
                     page: page,
+                    startupMode: preferences.startupMode,
                     onSkip: onSkip,
                     onAdvance: onAdvance
                 )
@@ -281,6 +285,8 @@ private struct IDEFirstRunGuidePageBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.lg) {
             switch page {
+            case .mode:
+                IDEFirstRunModePage(preferences: preferences)
             case .getStarted:
                 IDEFirstRunGetStartedPage(onOpenFolder: onOpenFolder)
             case .findAnything:
@@ -291,6 +297,69 @@ private struct IDEFirstRunGuidePageBody: View {
                 IDEFirstRunKeymapPage(preferences: preferences, onKeymapChange: onKeymapChange)
             }
         }
+    }
+}
+
+private struct IDEFirstRunModePage: View {
+    @Bindable var preferences: IDEPreferences
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
+            Text("Choose what a new window shows. You can switch at any time from the View menu, and change this later in Settings (⌘,) ▸ General.")
+                .font(IDEAppearance.Typography.body)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(spacing: IDEAppearance.Spacing.xxs) {
+                ForEach(IDEStartupMode.allCases) { mode in
+                    IDEFirstRunModeChoiceRow(
+                        mode: mode,
+                        isSelected: preferences.startupMode == mode,
+                        action: { preferences.startupMode = mode }
+                    )
+                }
+            }
+            .background(IDEAppearance.ColorToken.tabActive)
+            .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
+        }
+    }
+}
+
+private struct IDEFirstRunModeChoiceRow: View {
+    let mode: IDEStartupMode
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: IDEAppearance.Spacing.md) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(
+                        isSelected
+                            ? IDEAppearance.ColorToken.accent
+                            : IDEAppearance.ColorToken.muted
+                    )
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
+                    Label(mode.title, systemImage: mode.symbolName)
+                        .font(IDEAppearance.Typography.body)
+                        .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                    Text(mode.detail)
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, IDEAppearance.Spacing.md)
+            .padding(.vertical, IDEAppearance.Spacing.sm)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(mode.title)
+        .accessibilityValue(mode.detail)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -531,6 +600,7 @@ private struct IDEFirstRunSigilChip: View {
 
 private struct IDEFirstRunGuideFooter: View {
     let page: IDEFirstRunGuidePage
+    let startupMode: IDEStartupMode
     let onSkip: () -> Void
     let onAdvance: () -> Void
     @FocusState private var isAdvanceFocused: Bool
@@ -550,7 +620,7 @@ private struct IDEFirstRunGuideFooter: View {
                     .buttonStyle(IDEFirstRunPlainButtonStyle())
             }
 
-            Button(page.isLast ? "Start Editing" : "Continue", action: onAdvance)
+            Button(page.isLast ? finishTitle : "Continue", action: onAdvance)
                 .buttonStyle(IDEFirstRunPrimaryButtonStyle())
                 .focused($isAdvanceFocused)
                 .keyboardShortcut(.defaultAction)
@@ -567,6 +637,15 @@ private struct IDEFirstRunGuideFooter: View {
         }
         .onChange(of: page) {
             isAdvanceFocused = true
+        }
+    }
+
+    /// The last button names where the window goes next, which is what the first page chose.
+    private var finishTitle: String {
+        switch startupMode {
+        case .terminal: "Open Terminal"
+        case .agentic: "Start Agent"
+        case .ide: "Start Editing"
         }
     }
 }

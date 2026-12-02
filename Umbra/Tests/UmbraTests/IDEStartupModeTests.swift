@@ -1,0 +1,304 @@
+import Foundation
+import XCTest
+@testable import Umbra
+
+/// The startup mode (Terminal, Agentic or IDE) decides what a window with nothing to restore opens
+/// as. Terminal mode is the bottom panel's shells covering the window; opening a file leaves it.
+@MainActor
+final class IDEStartupModeTests: XCTestCase {
+    private var directory: URL!
+    private var workspace: IDEWorkspace!
+    private var savedMode: IDEStartupMode!
+    private var savedEmptyFile = false
+
+    override func setUp() async throws {
+        IDEWorkspace.isSessionPersistenceEnabled = false
+        savedMode = IDEPreferences.shared.startupMode
+        savedEmptyFile = IDEPreferences.shared.opensWithEmptyFile
+        IDEPreferences.shared.opensWithEmptyFile = false
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("startup-mode-\(UUID().uuidString)", isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        workspace?.windowWillClose()
+        workspace = nil
+        IDEPreferences.shared.startupMode = savedMode
+        IDEPreferences.shared.opensWithEmptyFile = savedEmptyFile
+        IDEWorkspace.isSessionPersistenceEnabled = true
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func makeWorkspace(startingIn mode: IDEStartupMode) -> IDEWorkspace {
+        IDEPreferences.shared.startupMode = mode
+        let made = IDEWorkspace()
+        made.bootstrap()
+        workspace = made
+        return made
+    }
+
+    private func makeFile(_ name: String = "a.txt") throws -> URL {
+        let url = directory.appendingPathComponent(name)
+        try "hello".write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    private func shellTabs(_ workspace: IDEWorkspace) -> [IDETerminalTab] {
+        workspace.terminalTabs.filter { $0.agentCommandID == nil }
+    }
+
+    // MARK: Preference
+
+    func testTheDefaultIsIDEAndTheChoiceIsKeptOnThisMac() {
+        XCTAssertEqual(IDEStartupMode.default, .ide)
+        IDEPreferences.shared.startupMode = .terminal
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "com.umbra.editor.startupMode"), "terminal")
+        IDEPreferences.shared.startupMode = .agentic
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "com.umbra.editor.startupMode"), "agentic")
+    }
+
+    func testEveryModeMapsToAWindowMode() {
+        XCTAssertEqual(IDEStartupMode.terminal.windowMode, .terminal)
+        XCTAssertEqual(IDEStartupMode.agentic.windowMode, .ai)
+        XCTAssertEqual(IDEStartupMode.ide.windowMode, .editor)
+    }
+
+    // MARK: Opening
+
+    func testIDEOpensTheEditorAsBefore() {
+        let workspace = makeWorkspace(startingIn: .ide)
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertTrue(workspace.showsWelcome)
+        XCTAssertFalse(workspace.isTerminalVisible)
+    }
+
+    func testTerminalOpensAFullWindowShell() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertTrue(workspace.isTerminalMode)
+        XCTAssertTrue(workspace.isTerminalVisible)
+        XCTAssertTrue(workspace.isBottomPanelExpanded)
+        XCTAssertEqual(workspace.selectedBottomTab, .terminal)
+        XCTAssertEqual(shellTabs(workspace).count, 1)
+        XCTAssertTrue(workspace.isEditorCoveredByOverlay, "the editor leaves the key-view loop")
+    }
+
+    func testAgenticOpensAIModeOnCode() {
+        let workspace = makeWorkspace(startingIn: .agentic)
+
+        XCTAssertEqual(workspace.windowMode, .ai)
+        XCTAssertEqual(workspace.aiTab, .code)
+        XCTAssertFalse(workspace.isTerminalMode)
+    }
+
+    func testOpenWithEmptyFileOnlyAppliesToIDE() {
+        IDEPreferences.shared.opensWithEmptyFile = true
+
+        let ide = makeWorkspace(startingIn: .ide)
+        XCTAssertEqual(ide.workbench.allDocuments().count, 1, "IDE keeps the Untitled tab")
+        ide.windowWillClose()
+
+        let terminal = makeWorkspace(startingIn: .terminal)
+        XCTAssertTrue(terminal.workbench.allDocuments().isEmpty)
+        XCTAssertEqual(terminal.windowMode, .terminal)
+    }
+
+    // MARK: Leaving and coming back
+
+    func testOpeningAFileLeavesTerminalModeAndTheShellStaysDocked() async throws {
+        let workspace = makeWorkspace(startingIn: .terminal)
+        let shell = try XCTUnwrap(shellTabs(workspace).first)
+        let url = try makeFile()
+
+        await workspace.openDocument(from: url)
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertTrue(workspace.isTerminalVisible, "the terminal stays, docked under the editor")
+        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertEqual(workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL, url.standardizedFileURL)
+        XCTAssertFalse(workspace.isEditorCoveredByOverlay)
+
+        workspace.toggleTerminalMode()
+
+        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertTrue(workspace.isBottomPanelExpanded)
+        XCTAssertEqual(shellTabs(workspace).map(\.id), [shell.id], "the same shell, so nothing restarted")
+    }
+
+    func testANewUntitledFileAndADiffLeaveTerminalMode() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        workspace.newFile()
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+    }
+
+    func testOpeningAFolderKeepsTerminalMode() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        workspace.openProjectFolder(directory)
+
+        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertEqual(workspace.project.rootURL?.standardizedFileURL, directory.standardizedFileURL)
+        workspace.teardown()
+    }
+
+    func testTheEditorButtonAndTheAIButtonLeaveTerminalMode() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        workspace.showEditorMode()
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertFalse(workspace.isBottomPanelExpanded)
+
+        workspace.showTerminalMode()
+        XCTAssertEqual(workspace.windowMode, .terminal)
+
+        workspace.showAIMode(tab: .code)
+        XCTAssertEqual(workspace.windowMode, .ai)
+        XCTAssertFalse(workspace.isBottomPanelExpanded, "AI mode does not sit over an expanded panel")
+    }
+
+    func testTogglingTheTerminalAwayInTerminalModeShowsTheEditorWithoutIt() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        workspace.toggleTerminal()
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertFalse(workspace.isTerminalVisible)
+        XCTAssertFalse(workspace.isBottomPanelExpanded)
+    }
+
+    func testRestoringThePanelSizeLeavesTerminalMode() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        workspace.toggleBottomPanelExpanded()
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertTrue(workspace.isTerminalVisible)
+        XCTAssertFalse(workspace.isBottomPanelExpanded)
+    }
+
+    func testClosingTheLastShellReturnsToTheEditor() throws {
+        let workspace = makeWorkspace(startingIn: .terminal)
+        let shell = try XCTUnwrap(shellTabs(workspace).first)
+
+        workspace.closeTerminalTab(shell.id)
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertTrue(workspace.showsWelcome)
+    }
+
+    func testHideAllToolWindowsLeavesTerminalMode() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        workspace.toggleAllToolWindows()
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertFalse(workspace.isBottomPanelExpanded)
+    }
+
+    func testAPanelSizeFromTheMenuLeavesTerminalModeAtThatSize() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+
+        workspace.applyTerminalSize(.third)
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertTrue(workspace.isTerminalVisible)
+        XCTAssertFalse(workspace.isBottomPanelExpanded)
+    }
+
+    func testThePaletteCommandToggles() {
+        let workspace = makeWorkspace(startingIn: .ide)
+        let command = workspace.paletteController!.commandRegistry.command(id: "app.toggleTerminalMode")
+        XCTAssertEqual(command?.title, "Toggle Terminal Mode")
+
+        command?.action()
+        XCTAssertEqual(workspace.windowMode, .terminal)
+        command?.action()
+        XCTAssertEqual(workspace.windowMode, .editor)
+    }
+
+    // MARK: Sessions
+
+    func testASavedTerminalWindowComesBackInTerminalModeWhateverTheStartupMode() async throws {
+        let first = makeWorkspace(startingIn: .terminal)
+        let session = first.makeSession()
+        XCTAssertEqual(session.windowMode, .terminal)
+        first.windowWillClose()
+
+        let data = try JSONEncoder().encode(session)
+        let decoded = try JSONDecoder().decode(IDEWindowSession.self, from: data)
+        XCTAssertEqual(decoded.windowMode, .terminal)
+
+        let second = makeWorkspace(startingIn: .ide)
+        XCTAssertEqual(second.windowMode, .editor)
+        await second.restoreStoredSessionAndWait(decoded)
+
+        XCTAssertEqual(second.windowMode, .terminal)
+        XCTAssertTrue(second.isTerminalVisible)
+        XCTAssertTrue(second.isBottomPanelExpanded)
+        XCTAssertEqual(shellTabs(second).count, 1)
+    }
+
+    func testASavedEditorWindowStaysAnEditorWindowWhateverTheStartupMode() async throws {
+        let first = makeWorkspace(startingIn: .ide)
+        let session = first.makeSession()
+        XCTAssertEqual(session.windowMode, .editor)
+        first.windowWillClose()
+
+        let second = makeWorkspace(startingIn: .terminal)
+        XCTAssertEqual(second.windowMode, .terminal)
+        await second.restoreStoredSessionAndWait(session)
+
+        XCTAssertEqual(second.windowMode, .editor, "a restored window keeps the mode it was saved in")
+        XCTAssertFalse(second.isBottomPanelExpanded)
+    }
+
+    func testAnOlderSessionWithoutAModeDecodesAsTheEditor() throws {
+        let old = try JSONDecoder().decode(IDEWindowSession.self, from: Data(#"{"sidebarWidth":250}"#.utf8))
+        XCTAssertNil(old.windowMode)
+
+        let future = try JSONDecoder().decode(
+            IDEWindowSession.self, from: Data(#"{"sidebarWidth":250,"windowMode":"hologram"}"#.utf8))
+        XCTAssertNil(future.windowMode)
+    }
+
+    // MARK: First run
+
+    func testClosingTheFirstRunGuideAppliesTheChosenModeToABlankWindow() {
+        let workspace = makeWorkspace(startingIn: .ide)
+        workspace.showFirstRunGuide()
+        workspace.preferences.startupMode = .terminal
+
+        workspace.dismissFirstRunGuide()
+
+        XCTAssertFalse(workspace.showsFirstRunGuide)
+        XCTAssertEqual(workspace.windowMode, .terminal)
+    }
+
+    func testClosingTheFirstRunGuideLeavesAWindowThatAlreadyHasAFileAlone() async throws {
+        let workspace = makeWorkspace(startingIn: .ide)
+        await workspace.openDocument(from: try makeFile())
+        workspace.showFirstRunGuide()
+        workspace.preferences.startupMode = .terminal
+
+        workspace.dismissFirstRunGuide()
+
+        XCTAssertEqual(workspace.windowMode, .editor)
+    }
+
+    func testChoosingIDEInTheGuideDoesNotMoveAWindowOutOfAnotherMode() {
+        let workspace = makeWorkspace(startingIn: .terminal)
+        workspace.showFirstRunGuide()
+        workspace.preferences.startupMode = .ide
+
+        workspace.dismissFirstRunGuide()
+
+        XCTAssertEqual(workspace.windowMode, .terminal)
+    }
+}

@@ -31,6 +31,7 @@ extension IDEWorkspace {
     func openArchive(_ url: URL) {
         recordRecentFile(url)
         agent.dismissPage()
+        leaveTerminalModeForEditor()
         externalLibraries.openArchive(url)
         syncBytecodeArchives()
         showSidebarTab(.explorer)

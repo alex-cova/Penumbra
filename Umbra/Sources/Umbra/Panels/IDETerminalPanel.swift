@@ -545,16 +545,20 @@ struct IDETerminalPanel: View {
                     }
                 }
                 IDETerminalLayoutMenu()
-                IDEIconButton(
-                    systemImage: workspace.isBottomPanelExpanded
-                        ? "arrow.down.right.and.arrow.up.left"
-                        : "arrow.up.forward.square",
-                    help: workspace.isBottomPanelExpanded ? "Restore Panel Size" : "Expand Over the Editor"
-                ) {
-                    workspace.toggleBottomPanelExpanded()
-                }
-                IDEIconButton(systemImage: "xmark", help: "Close") {
-                    workspace.hideTerminal()
+                // In Terminal mode the panel is the window: it is not resized, expanded or closed
+                // from here (the toolbar leads to the editor).
+                if !workspace.isTerminalMode {
+                    IDEIconButton(
+                        systemImage: workspace.isBottomPanelExpanded
+                            ? "arrow.down.right.and.arrow.up.left"
+                            : "arrow.up.forward.square",
+                        help: workspace.isBottomPanelExpanded ? "Restore Panel Size" : "Expand Over the Editor"
+                    ) {
+                        workspace.toggleBottomPanelExpanded()
+                    }
+                    IDEIconButton(systemImage: "xmark", help: "Close") {
+                        workspace.hideTerminal()
+                    }
                 }
             }
             .ideIconButtonSize(.compact)
@@ -862,16 +866,19 @@ private struct IDETerminalLayoutMenu: View {
                     Button(preset.title) { workspace.applyTerminalLayout(preset) }
                 }
             }
-            Section("Size") {
-                Toggle("Fullscreen", isOn: Binding(
-                    get: { workspace.isBottomPanelExpanded },
-                    set: { _ in workspace.toggleBottomPanelExpanded() }
-                ))
-                ForEach(IDEBottomPanelSize.allCases, id: \.self) { preset in
-                    Toggle(preset.title, isOn: Binding(
-                        get: { !workspace.isBottomPanelExpanded && workspace.bottomPanel.sizePreset == preset },
-                        set: { _ in workspace.applyTerminalSize(preset) }
+            // The window is the panel in Terminal mode: its size is not a choice there.
+            if !workspace.isTerminalMode {
+                Section("Size") {
+                    Toggle("Fullscreen", isOn: Binding(
+                        get: { workspace.isBottomPanelExpanded },
+                        set: { _ in workspace.toggleBottomPanelExpanded() }
                     ))
+                    ForEach(IDEBottomPanelSize.allCases, id: \.self) { preset in
+                        Toggle(preset.title, isOn: Binding(
+                            get: { !workspace.isBottomPanelExpanded && workspace.bottomPanel.sizePreset == preset },
+                            set: { _ in workspace.applyTerminalSize(preset) }
+                        ))
+                    }
                 }
             }
         }

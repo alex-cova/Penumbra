@@ -48,9 +48,13 @@ public struct IDERootView: View {
     }
 
     private var isAIMode: Bool { workspace.isAIMode }
+    /// The terminal covers the window: the sidebars, side panels and status bar step aside, and the
+    /// expanded bottom panel (below) is the content.
+    private var isTerminalMode: Bool { workspace.isTerminalMode }
     private var isAgentPageShown: Bool { workspace.agent.coversEditor && workspace.hasOpenProject && !isAIMode }
     private var isAgentDocked: Bool {
-        workspace.agent.isPanelVisible && !workspace.agent.settings.opensAsPage && workspace.hasOpenProject && !isAIMode
+        workspace.agent.isPanelVisible && !workspace.agent.settings.opensAsPage && workspace.hasOpenProject
+            && !isAIMode && !isTerminalMode
     }
 
     public var body: some View {
@@ -81,7 +85,7 @@ public struct IDERootView: View {
                     // panel: hiding it clips it to no width while its content keeps its own width,
                     // so showing it again is a resize of the editor, not a new Explorer (building
                     // one cost ~40 ms per toggle), and the Explorer keeps its filter and scroll.
-                    let shown = workspace.showsSidebar
+                    let shown = workspace.showsSidebar && !isTerminalMode
                     IDELeftSidebar()
                         .frame(width: sidebarWidth)
                         .idePanel()
@@ -177,7 +181,7 @@ public struct IDERootView: View {
                     workspace.editorAreaSize = $0
                 }
 
-                if workspace.isSwiftUIPreviewVisible, let preview = workspace.swiftUIPreview {
+                if workspace.isSwiftUIPreviewVisible, !isTerminalMode, let preview = workspace.swiftUIPreview {
                     IDESidebarResizeHandle(width: $swiftUIPreviewWidth, edge: .trailing)
 
                     IDESwiftUIPreviewPanel(session: preview, onClose: workspace.hideSwiftUIPreview)
@@ -204,7 +208,7 @@ public struct IDERootView: View {
                         .allowsHitTesting(workspace.chromeOpacity > 0.05)
                 }
 
-                if workspace.showsProjectSidebar, let projectSystem = workspace.projectSystems.active {
+                if workspace.showsProjectSidebar, !isTerminalMode, let projectSystem = workspace.projectSystems.active {
                     IDESidebarResizeHandle(width: $projectSidebarWidth, edge: .trailing)
 
                     projectSystem.makeSidebar()
@@ -221,6 +225,7 @@ public struct IDERootView: View {
             // lives here rather than only in the toggles, so the stripe, palette, shortcuts, reveals
             // and Hide All Tool Windows all move the same way. Mounted panels share the fade above.
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.showsSidebar)
+            .ideAnimation(IDEAppearance.Motion.pane, value: isTerminalMode)
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentPageShown)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isTerminalVisible)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isBottomPanelExpanded)
@@ -238,7 +243,7 @@ public struct IDERootView: View {
                 }
             }
 
-            if !isAIMode {
+            if !isAIMode && !isTerminalMode {
                 IDEStatusBarPanel()
                     // The status bar's menus are native controls; a new scheme rebuilds them.
                     .id(IDEAppearance.scheme.id)

@@ -9,11 +9,23 @@ struct IDEPreferencesGeneralPane: View {
 
     var body: some View {
         IDESettingsSection("Startup") {
+            IDESettingsPicker("Open new windows in", selection: $preferences.startupMode) {
+                ForEach(IDEStartupMode.allCases) { mode in
+                    Text(mode.title).tag(mode)
+                }
+            }
+            Text(preferences.startupMode.detail)
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .fixedSize(horizontal: false, vertical: true)
             IDESettingsToggle(
                 "Open with empty file",
                 isOn: $preferences.opensWithEmptyFile,
-                detail: "A window with no files open starts with an empty Untitled tab instead of the Welcome screen."
+                detail: preferences.startupMode == .ide
+                    ? "A window with no files open starts with an empty Untitled tab instead of the Welcome screen."
+                    : "Only applies when new windows open in IDE."
             )
+            .disabled(preferences.startupMode != .ide)
         }
 
         if IDEAppUpdater.isEnabled {

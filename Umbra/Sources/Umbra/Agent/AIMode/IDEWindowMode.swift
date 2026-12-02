@@ -2,10 +2,13 @@ import Foundation
 
 /// What a window shows. `editor` is Umbra as an editor; `ai` is AI mode, a layout over the whole
 /// window with Chat and Code, while the editor stays mounted underneath so its carets and scroll
-/// positions survive the switch.
+/// positions survive the switch. `terminal` is the bottom panel's shells covering the whole window;
+/// the editor is mounted underneath there too, and the shells are the same views the docked panel
+/// uses, so no shell restarts when the window changes mode.
 enum IDEWindowMode: String, Codable, Sendable {
     case editor
     case ai
+    case terminal
 }
 
 /// The two halves of AI mode. Chat is a plain conversation with any model and no project (the

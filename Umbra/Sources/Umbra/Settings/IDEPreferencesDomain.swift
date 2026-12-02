@@ -25,7 +25,7 @@ struct IDEPreferencesDomain: Hashable, Identifiable {
 
     static let general = IDEPreferencesDomain(
         id: "general", title: "General", symbol: "gearshape",
-        searchTerms: ["local history", "retention", "revisions", "days", "megabytes", "open with empty file", "empty file", "untitled", "startup", "launch", "welcome"]
+        searchTerms: ["local history", "retention", "revisions", "days", "megabytes", "open with empty file", "empty file", "untitled", "startup", "launch", "welcome", "mode", "open new windows in", "terminal", "agentic", "agent", "ide", "ghostty"]
     )
     static let editor = IDEPreferencesDomain(
         id: "editor", title: "Editor", symbol: "chevron.left.forwardslash.chevron.right",
