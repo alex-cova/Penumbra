@@ -252,7 +252,7 @@ public enum JavaMemberLookup {
                 }
                 let substituted = substitute(await attachingOuter(await resolvedDeclaration(field.type, in: declaringContext, index: index), declaredIn: stub, index: index), using: readSubstitution)
                 let member = JavaResolvedMember.field(
-                    JavaFieldStub(name: field.name, type: substituted, modifiers: field.modifiers, javadoc: field.javadoc),
+                    JavaFieldStub(name: field.name, type: substituted, modifiers: field.modifiers, javadoc: field.javadoc, nullness: field.nullness),
                     declaringClass: currentName
                 )
                 await absorbField(
@@ -282,7 +282,7 @@ public enum JavaMemberLookup {
                 var substitutedParams: [JavaParameterStub] = []
                 for parameter in method.parameters {
                     let declared = await attachingOuter(await resolvedDeclaration(parameter.type, in: methodContext, index: index), declaredIn: stub, index: index)
-                    substitutedParams.append(JavaParameterStub(name: parameter.name, type: substitute(declared, using: substitution)))
+                    substitutedParams.append(JavaParameterStub(name: parameter.name, type: substitute(declared, using: substitution), nullness: parameter.nullness))
                 }
                 let declaredReturn = await attachingOuter(await resolvedDeclaration(method.returnType, in: methodContext, index: index), declaredIn: stub, index: index)
                 let key = "method:\(method.name)(\(substitutedParams.map { erasedKey($0.type) }.joined(separator: ",")))"
@@ -616,7 +616,7 @@ public enum JavaMemberLookup {
             let context = base.entering(methodTypeParameters: method.typeParameters)
             var parameters: [JavaParameterStub] = []
             for parameter in method.parameters {
-                parameters.append(JavaParameterStub(name: parameter.name, type: await resolvedDeclaration(parameter.type, in: context, index: index)))
+                parameters.append(JavaParameterStub(name: parameter.name, type: await resolvedDeclaration(parameter.type, in: context, index: index), nullness: parameter.nullness))
             }
             result.append(JavaMethodStub(
                 name: method.name, typeParameters: method.typeParameters, parameters: parameters, returnType: method.returnType,

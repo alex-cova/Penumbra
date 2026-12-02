@@ -28,6 +28,7 @@ final class JavaFlowSweepTests: XCTestCase {
         }
         var counts: [String: Int] = [:]
         var verdictCount = 0
+        var callVerdicts = 0
         var parsed = 0
         var lines: [String] = []
         for file in files {
@@ -36,17 +37,37 @@ final class JavaFlowSweepTests: XCTestCase {
             parsed += 1
             let rules = JavaInspectionRunner.flowRules
             await JavaCallNullness.prepare(context: context)
+            callVerdicts += tree.declarationCache.calleeVerdictCount
+            if ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_NO_FIELDS"] == nil { await JavaFieldNullness.prepare(context: context) }
             verdictCount += tree.declarationCache.calleeVerdictCount
-            for finding in JavaInspectionRunner.runFlow(context: context, enabled: rules) {
+            if ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_NO_PARAMS"] == nil { await JavaParameterNullness.prepare(context: context) }
+            for finding in Self.onLargeStack({ JavaInspectionRunner.runFlow(context: context, enabled: rules) }) {
                 counts[finding.id, default: 0] += 1
-                if show, finding.id.contains("dereference") || finding.id == "redundant-null-check" || finding.id == "missing-return-statement" {
+                if show, finding.id.contains("dereference") || finding.id.hasSuffix("-argument") || finding.id == "redundant-null-check" || finding.id == "missing-return-statement" {
                     lines.append("\(file.lastPathComponent):\(finding.range.start.line + 1) \(finding.id) \(finding.message)")
                 }
             }
         }
-        print("FLOW-SWEEP-CALLS cross-file @Nullable verdicts \(verdictCount)")
+        let known = await index.nullnessNames()
+        print("FLOW-SWEEP-NAMES nullable methods \(known.shards.nullableMethods.count), nullable fields \(known.shards.nullableFields.count), @NonNull-parameter methods \(known.shards.nonNullParameters.count)")
+        print("FLOW-SWEEP-CALLS cross-file @Nullable verdicts \(verdictCount) (calls \(callVerdicts), fields \(verdictCount - callVerdicts))")
         print("FLOW-SWEEP files \(parsed) \(counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
         let limit = Int(ProcessInfo.processInfo.environment["JAVA_FLOW_SWEEP_LIMIT"] ?? "") ?? 80
         for line in lines.sorted().prefix(limit) { print("FLOW-HIT \(line)") }
+    }
+
+    /// The interpreter recurses once per nested condition (up to its depth limit of 150), and a Debug frame is large enough
+    /// that a long `a || b || c …` chain overflows a cooperative thread's 512 KB: run it on a thread with room.
+    private static func onLargeStack<T>(_ work: @escaping () -> T) -> T {
+        var result: T?
+        let done = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            result = work()
+            done.signal()
+        }
+        thread.stackSize = 256 << 20
+        thread.start()
+        done.wait()
+        return result!
     }
 }

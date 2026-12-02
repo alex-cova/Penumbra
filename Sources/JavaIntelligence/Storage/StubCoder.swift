@@ -121,6 +121,7 @@ enum StubCoder {
         writeType(field.type, &w, &st)
         w.writeUInt16(field.modifiers.rawValue)
         w.writeOptionalString(field.javadoc, &st)
+        w.writeUInt8(field.nullness?.rawValue ?? 0)
     }
 
     private static func writeMethod(_ method: JavaMethodStub, _ w: inout ByteWriter, _ st: inout StringTableBuilder) {
@@ -129,6 +130,7 @@ enum StubCoder {
         writeArray(method.parameters, &w, &st) { p, w, st in
             w.writeOptionalString(p.name, &st)
             writeType(p.type, &w, &st)
+            w.writeUInt8(p.nullness?.rawValue ?? 0)
         }
         writeType(method.returnType, &w, &st)
         writeArray(method.thrownTypes, &w, &st, writeType)
@@ -289,7 +291,10 @@ enum StubCoder {
         guard let type = readType(&r, st) else { return nil }
         guard let modifiersRaw = r.readUInt16() else { return nil }
         let javadoc = r.readOptionalString(st)
-        return JavaFieldStub(name: name, type: type, modifiers: JavaModifiers(rawValue: modifiersRaw), javadoc: javadoc)
+        guard let nullnessRaw = r.readUInt8() else { return nil }
+        return JavaFieldStub(
+            name: name, type: type, modifiers: JavaModifiers(rawValue: modifiersRaw), javadoc: javadoc,
+            nullness: JavaDeclaredNullness(rawValue: nullnessRaw))
     }
 
     private static func readMethod(_ r: inout ByteReader, _ st: [String]) -> JavaMethodStub? {
@@ -298,7 +303,8 @@ enum StubCoder {
         guard let parameters = readArray(&r, st, { r, st -> JavaParameterStub? in
             let pname = r.readOptionalString(st)
             guard let type = readType(&r, st) else { return nil }
-            return JavaParameterStub(name: pname, type: type)
+            guard let nullnessRaw = r.readUInt8() else { return nil }
+            return JavaParameterStub(name: pname, type: type, nullness: JavaDeclaredNullness(rawValue: nullnessRaw))
         }) else { return nil }
         guard let returnType = readType(&r, st) else { return nil }
         guard let thrownTypes = readArray(&r, st, readType) else { return nil }

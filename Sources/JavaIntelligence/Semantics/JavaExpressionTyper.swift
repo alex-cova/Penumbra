@@ -909,7 +909,7 @@ public enum JavaExpressionTyper {
             typeParameters: method.typeParameters.map {
                 JavaTypeParameter(name: $0.name + inferenceMarker, bounds: $0.bounds.map { substitute($0, renames) })
             },
-            parameters: method.parameters.map { JavaParameterStub(name: $0.name, type: substitute($0.type, renames)) },
+            parameters: method.parameters.map { JavaParameterStub(name: $0.name, type: substitute($0.type, renames), nullness: $0.nullness) },
             returnType: substitute(method.returnType, renames),
             thrownTypes: method.thrownTypes, modifiers: method.modifiers, isConstructor: method.isConstructor, javadoc: method.javadoc,
             returnNullness: method.returnNullness
@@ -2028,7 +2028,7 @@ public enum JavaExpressionTyper {
             let erased = JavaMethodStub(
                 name: constructor.name,
                 typeParameters: constructor.typeParameters,
-                parameters: constructor.parameters.map { JavaParameterStub(name: $0.name, type: JavaTypeSystem.erasure(of: $0.type)) },
+                parameters: constructor.parameters.map { JavaParameterStub(name: $0.name, type: JavaTypeSystem.erasure(of: $0.type), nullness: $0.nullness) },
                 returnType: constructor.returnType,
                 thrownTypes: constructor.thrownTypes,
                 modifiers: constructor.modifiers,

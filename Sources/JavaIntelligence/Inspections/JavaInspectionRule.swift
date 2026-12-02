@@ -155,6 +155,8 @@ public enum JavaInspectionRule: String, CaseIterable, Sendable {
     case javadocInvalidParam
     case nullDereference
     case nullableDereference
+    case nullArgument
+    case nullableArgument
     case constantConditionFlow
     case redundantNullCheck
     case unreachableCode
@@ -379,6 +381,8 @@ public enum JavaInspectionRule: String, CaseIterable, Sendable {
         .javadocMissingReturn: Info(code: "javadoc-missing-return", title: "Missing '@return' tag", group: .javadoc, severity: .weakWarning, summary: "Reports a Javadoc comment of a method that returns a value but has no '@return' tag."),
         .javadocInvalidParam: Info(code: "javadoc-invalid-param", title: "Invalid '@param' tag", group: .javadoc, severity: .warning, summary: "Reports an '@param' tag that names no parameter or type parameter of the method."),
         .nullDereference: Info(code: "null-dereference", title: "Null pointer dereference", group: .probableBugs, severity: .error, summary: "Reports a local that is certainly null where a method is called on it or a member is read."),
+        .nullArgument: Info(code: "null-argument", title: "Null passed to a @NonNull parameter", group: .probableBugs, severity: .warning, summary: "Reports a call that passes a null that is certain to a parameter annotated @NonNull (@NotNull, @Nonnull, Lombok's @NonNull), whether the method is in this file, another file or a library."),
+        .nullableArgument: Info(code: "nullable-argument", title: "Possibly null passed to a @NonNull parameter", group: .probableBugs, severity: .weakWarning, summary: "Reports a call that passes a value that is null on some path (a 'null' assigned in one branch, a failed null check, a @Nullable result) to a parameter annotated @NonNull."),
         .nullableDereference: Info(code: "nullable-dereference", title: "Possible null pointer dereference", group: .probableBugs, severity: .weakWarning, summary: "Reports a local that is null on some path (a 'null' assigned in one branch, a failed null check) where a method is called on it or a member is read."),
         .constantConditionFlow: Info(code: "condition-always-constant", title: "Condition is always true or false", group: .controlFlow, severity: .warning, summary: "Reports a condition that the values assigned earlier in the method already decide."),
         .redundantNullCheck: Info(code: "redundant-null-check", title: "Redundant null check", group: .controlFlow, severity: .warning, summary: "Reports a comparison with null whose result is known from earlier assignments or checks."),

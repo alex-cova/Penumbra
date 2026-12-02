@@ -43,6 +43,24 @@ enum JavaAnnotatedLibraryFixture {
             public String plain() { return ""; }
         }
         """),
+        ("p/Holder.java", """
+        package p;
+        public class Holder {
+            public @org.jspecify.annotations.Nullable String jspecifyField;
+            @org.jetbrains.annotations.Nullable public String jetbrainsField;
+            @javax.annotation.CheckForNull public String checkField;
+            public @org.jetbrains.annotations.NotNull String notNullField = "";
+            public @org.jspecify.annotations.Nullable String[] elementsField;
+            public String @org.jspecify.annotations.Nullable [] arrayField;
+            public @org.jspecify.annotations.Nullable int[] primitiveElements;
+            public String plainField;
+            public int primitive;
+            public Holder(@org.jetbrains.annotations.NotNull String name) {}
+            public void take(@org.jetbrains.annotations.NotNull String a, @org.jetbrains.annotations.Nullable String b, String c, int d) {}
+            public void takeTyped(@org.jspecify.annotations.Nullable String a, String b) {}
+            public void takeArray(@org.jetbrains.annotations.NotNull String[] items) {}
+        }
+        """),
     ]
 
 

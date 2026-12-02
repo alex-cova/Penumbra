@@ -894,7 +894,11 @@ final class JavaDataFlowAnalyzer {
             return
         }
         guard node.type == "identifier", let key = key(of: node) else {
-            _ = eval(node, &state)
+            let value = eval(node, &state)
+            // A field another class declares `@Nullable` (a verdict the prepass read from its stub).
+            if value.fromCall, value.nullness == .nullable, node.type == "field_access" || node.type == "identifier" {
+                report(.nullableDereference, "Field '\(node.text)' may be null here", at: node)
+            }
             return
         }
         markRead(key, &state)
@@ -939,6 +943,7 @@ final class JavaDataFlowAnalyzer {
             if key(of: node) == nil, let field = fieldKey(of: node) {
                 return state.values[field].map { JavaFlowValue(nullness: $0.nullness, constant: $0.constant) } ?? JavaFlowValue()
             }
+            if key(of: node) == nil, let promised = promisedFieldValue(node, nameNode: node) { return promised }
             if let key = key(of: node) { markRead(key, &state) }
             guard let key = key(of: node), var value = state.values[key] else { return JavaFlowValue() }
             // Used as a value: it may be stored or passed on, so nobody can say it is still ours to close.
@@ -963,6 +968,7 @@ final class JavaDataFlowAnalyzer {
                 return state.values[field].map { JavaFlowValue(nullness: $0.nullness, constant: $0.constant) } ?? JavaFlowValue()
             }
             if let object = node.child(byFieldName: "object") { receiver(object, &state) }
+            if let promised = promisedFieldValue(node, nameNode: node.child(byFieldName: "field")) { return promised }
             return JavaFlowValue()
         case "array_access":
             if let array = node.child(byFieldName: "array") { receiver(array, &state) }
@@ -972,6 +978,16 @@ final class JavaDataFlowAnalyzer {
             for child in node.namedChildren {
                 if child.type == "class_body" {
                     state = clearingResources(state, keys: summary(of: child).used)
+                } else if child.type == "argument_list" {
+                    let nonNull = nonNullParameters(ofCreation: node)
+                    var position = 0
+                    for argument in child.namedChildren {
+                        let passed = eval(argument, &state)
+                        if !Self.comments.contains(argument.type) {
+                            if let parameter = nonNull?[position] { checkNonNullArgument(argument, value: passed, parameter: parameter) }
+                            position += 1
+                        }
+                    }
                 } else if child.type != "type_identifier", child.type != "generic_type", child.type != "scoped_type_identifier" {
                     _ = eval(child, &state)
                 }
@@ -1002,7 +1018,10 @@ final class JavaDataFlowAnalyzer {
             let noValue = eval(no, &noState)
             if c.whenFalse == nil { muted -= 1 }
             state = clearingResources(forget(state, summary(of: node).assigned), keys: summary(of: node).used)
-            return yesValue.joined(with: noValue)
+            // An arm the condition rules out is never taken: `true ? "a" : null` is `"a"`.
+            if c.whenTrue == nil, c.whenFalse != nil { return noValue }
+            if c.whenFalse == nil, c.whenTrue != nil { return yesValue }
+            return Self.conditionalValue(yesValue, noValue)
         case "cast_expression":
             guard let value = node.child(byFieldName: "value") else { return JavaFlowValue() }
             var result = eval(value, &state)
@@ -1022,6 +1041,21 @@ final class JavaDataFlowAnalyzer {
             for child in node.namedChildren where !Self.comments.contains(child.type) { _ = eval(child, &state) }
             return JavaFlowValue()
         }
+    }
+
+    /// What `c ? a : b` is when both arms can run. A plain join says "unknown" for a null arm next to an unknown one, which is
+    /// right for a variable assigned on two paths that later conditions may correlate with, but an arm that is *certainly*
+    /// null (`null`, or a local known to be) is taken exactly when the condition holds, so the result may be null whatever
+    /// the other arm is. An arm that is only *maybe* null stays a plain join: it is a method's inferred summary or a branch
+    /// result, and the condition often rules the null out (`isArray() ? elementType() : this`, where `elementType()` returns
+    /// null only for a non-array: the sweep of `java.base` found three such false positives).
+    private static func conditionalValue(_ yes: JavaFlowValue, _ no: JavaFlowValue) -> JavaFlowValue {
+        var joined = yes.joined(with: no)
+        if joined.nullness == .unknown, yes.nullness == .null || no.nullness == .null {
+            joined.nullness = .nullable
+            joined.fromCall = false
+        }
+        return joined
     }
 
     private func evalAssignment(_ node: SyntaxNode, _ state: inout JavaFlowState) -> JavaFlowValue {
@@ -1083,8 +1117,14 @@ final class JavaDataFlowAnalyzer {
             }
         }
         if let arguments = node.child(byFieldName: "arguments") {
+            let nonNull = nonNullParameters(ofCall: node)
+            var position = 0
             for argument in arguments.namedChildren {
-                _ = eval(argument, &state)
+                let passed = eval(argument, &state)
+                if !Self.comments.contains(argument.type) {
+                    if let parameter = nonNull?[position] { checkNonNullArgument(argument, value: passed, parameter: parameter) }
+                    position += 1
+                }
                 if !annotatedNullableKeys.isEmpty {
                     let passed = argument.unparenthesized
                     if let key = isLocalIdentifier(passed) ?? fieldKey(of: passed), annotatedNullableKeys.contains(key) {
@@ -1129,6 +1169,70 @@ final class JavaDataFlowAnalyzer {
             state = forgettingFields(state)
         }
         return returned.map { JavaFlowValue(nullness: $0, fromCall: $0 == .nullable) } ?? JavaFlowValue()
+    }
+
+    // MARK: Arguments for @NonNull parameters
+
+    /// The parameters of the method or constructor a call reaches that are promised `@NonNull`, by argument index: this
+    /// file's own declaration first, then what the prepass read from another file's or a library's stub.
+    private func nonNullParameters(ofCall call: SyntaxNode) -> [Int: String]? {
+        guard enabled.contains(.nullArgument) || enabled.contains(.nullableArgument) else { return nil }
+        if let own = facts.nonNullParameters(ofCall: call) { return own }
+        guard let key = JavaParameterNullness.keyNode(of: call) else { return nil }
+        return context.tree.declarationCache.nonNullParameters(forCallAt: key.startByte)
+    }
+
+    private func nonNullParameters(ofCreation creation: SyntaxNode) -> [Int: String]? {
+        guard enabled.contains(.nullArgument) || enabled.contains(.nullableArgument) else { return nil }
+        if let own = facts.nonNullParameters(ofCreation: creation) { return own }
+        guard let key = JavaParameterNullness.keyNode(of: creation) else { return nil }
+        return context.tree.declarationCache.nonNullParameters(forCallAt: key.startByte)
+    }
+
+    private func checkNonNullArgument(_ argument: SyntaxNode, value: JavaFlowValue, parameter: String) {
+        guard value.nullness == .null || value.nullness == .nullable, !passesNullOnPurpose(argument) else { return }
+        let inner = argument.unparenthesized
+        let shown = inner.type == "null_literal" ? "null" : inner.text
+        if value.nullness == .null {
+            let message = inner.type == "null_literal"
+                ? "Passing 'null' to parameter '\(parameter)', which is annotated @NonNull"
+                : "'\(shown)' is always null here, but parameter '\(parameter)' is annotated @NonNull"
+            report(.nullArgument, message, at: argument)
+        } else {
+            // A maybe-null answer of a call, compared with `null` somewhere in the body (`if (getX() != null) use(getX())`).
+            if inner.type == "method_invocation", checkedCallTexts.contains(Self.normalized(inner.text)) { return }
+            report(.nullableArgument, "'\(shown)' may be null here, but parameter '\(parameter)' is annotated @NonNull", at: argument)
+        }
+    }
+
+    /// A test that passes `null` to see the exception (`assertThrows(NPE.class, () -> save(null))`, or a `try` whose `catch`
+    /// takes the `NullPointerException` or `IllegalArgumentException` a `@NonNull` parameter throws) is not a bug.
+    private func passesNullOnPurpose(_ node: SyntaxNode) -> Bool {
+        var sawLambda = false
+        var child = node
+        while let parent = child.parent {
+            switch parent.type {
+            case "lambda_expression":
+                sawLambda = true
+            case "method_invocation":
+                if sawLambda, let name = parent.child(byFieldName: "name")?.text,
+                   name.hasPrefix("assert") || name.hasPrefix("expect") || name.hasPrefix("shouldThrow") || name == "catchThrowable" {
+                    return true
+                }
+            case "try_statement", "try_with_resources_statement":
+                if child.type == "block", child.parent?.child(byFieldName: "body")?.byteRange == child.byteRange,
+                   parent.namedChildren(ofType: "catch_clause").contains(where: { clause in
+                       let text = clause.firstNamedChild(ofType: "catch_formal_parameter")?.text ?? ""
+                       return text.contains("NullPointerException") || text.contains("IllegalArgumentException")
+                   }) {
+                    return true
+                }
+            default:
+                break
+            }
+            child = parent
+        }
+        return false
     }
 
     // MARK: Method effects
@@ -1203,6 +1307,61 @@ final class JavaDataFlowAnalyzer {
     }()
 
     private static func normalized(_ text: String) -> String { text.filter { !$0.isWhitespace } }
+
+    /// What the annotation on a field of another class promises, from the verdict the prepass stored for this access's
+    /// name. Nil when there is none, or when the body does anything with the same text that this analysis does not
+    /// follow (`guardedAccessTexts`): the access is then left unknown, never reported.
+    private func promisedFieldValue(_ access: SyntaxNode, nameNode: SyntaxNode?) -> JavaFlowValue? {
+        guard JavaFlowContracts.enabled, let nameNode,
+              context.tree.declarationCache.calleeNullness(forCallAt: nameNode.startByte) == .nullable,
+              !isGuarded(access) else { return nil }
+        return JavaFlowValue(nullness: .nullable, fromCall: true)
+    }
+
+    /// Whether something in the body may have checked this read of another class's field, which is not tracked as a value:
+    /// the same text compared with `null`, tested with `instanceof` or assigned anywhere in the body, or handed to a call
+    /// *earlier* (`Assert.notNull(other.name)`; an occurrence that is itself an argument is not its own guard).
+    private func isGuarded(_ access: SyntaxNode) -> Bool {
+        let text = Self.normalized(access.text)
+        if guardedAccessTexts.always.contains(text) { return true }
+        return guardedAccessTexts.firstPassed[text].map { $0 < access.startByte } ?? false
+    }
+
+    private lazy var guardedAccessTexts: (always: Set<String>, firstPassed: [String: Int]) = {
+        var texts = Set<String>()
+        var passed: [String: Int] = [:]
+        func add(_ node: SyntaxNode) {
+            let inner = node.unparenthesized
+            if inner.type == "field_access" || inner.type == "identifier" { texts.insert(Self.normalized(inner.text)) }
+        }
+        var stack = [context.tree.rootNode]
+        while let node = stack.popLast() {
+            switch node.type {
+            case "binary_expression":
+                if let op = node.operatorText, op == "==" || op == "!=",
+                   let left = node.child(byFieldName: "left"), let right = node.child(byFieldName: "right") {
+                    if right.type == "null_literal" { add(left) }
+                    if left.type == "null_literal" { add(right) }
+                }
+            case "instanceof_expression":
+                if let left = node.namedChild(at: 0) { add(left) }
+            case "assignment_expression":
+                if let left = node.child(byFieldName: "left") { add(left) }
+            case "argument_list":
+                for argument in node.namedChildren {
+                    let inner = argument.unparenthesized
+                    if inner.type == "field_access" || inner.type == "identifier" {
+                        let text = Self.normalized(inner.text)
+                        passed[text] = min(passed[text] ?? Int.max, inner.startByte)
+                    }
+                }
+            default:
+                break
+            }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        return (texts, passed)
+    }()
 
     /// The condition an assertion helper enforces: `Assert.state(cond, …)` / `Assert.isTrue(cond, …)` (Spring),
     /// `Preconditions.checkArgument` / `checkState` (Guava), `Validate.isTrue` (Commons). Recognised the same way as

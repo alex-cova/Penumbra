@@ -170,16 +170,16 @@ final class JavaCallNullnessTests: XCTestCase {
 
     func testTheIndexKnowsWhichMethodNamesCanBeNullableSoOthersAreNeverResolved() async throws {
         let index = try await index(sources: [objectLib, repoLib])
-        let names = await index.nullableMethodNames()
-        XCTAssertEqual(names.shards, ["find", "lookup", "over", "both"], "`get` and `must` are not @Nullable; `self` is unannotated")
+        let names = await index.nullnessNames()
+        XCTAssertEqual(names.shards.nullableMethods, ["find", "lookup", "over", "both"], "`get` and `must` are not @Nullable; `self` is unannotated")
         XCTAssertTrue(names.buffers.isEmpty)
         // An open buffer's own declarations join the set while it is open.
         let open = JavaSourceStubBuilder.build(source: "package q;\npublic class Open {\n    @Nullable String fromBuffer() { return null; }\n}", url: URL(fileURLWithPath: "/q/Open.java")).classes
         await index.replaceOverlay(removing: [], adding: open)
-        let withBuffer = await index.nullableMethodNames()
-        XCTAssertEqual(withBuffer.buffers, ["fromBuffer"])
+        let withBuffer = await index.nullnessNames()
+        XCTAssertEqual(withBuffer.buffers.nullableMethods, ["fromBuffer"])
         await index.replaceOverlay(removing: ["q.Open"], adding: [])
-        let closed = await index.nullableMethodNames()
+        let closed = await index.nullnessNames()
         XCTAssertTrue(closed.buffers.isEmpty)
     }
 
@@ -197,6 +197,17 @@ final class JavaCallNullnessTests: XCTestCase {
         await index.replaceOverlay(removing: [], adding: open)
         let found = try await findings("import lib.Live;\nclass T {\n    int f(Live live) {\n        live.fromBuffer().length();\n        return 0;\n    }\n}\n", index: index)
         XCTAssertEqual(found, ["nullable-dereference"])
+    }
+
+    func testAMethodInheritedFromAnotherFileIsJudgedToo() async throws {
+        let index = try await index(sources: [objectLib, repoLib])
+        let source = "import lib.Repo;\nclass T extends Repo {\n    int f(String k) {\n        %@\n        return 0;\n    }\n}\n"
+        for call in ["find(k).length();", "this.find(k).length();"] {
+            let found = try await findings(String(format: source, call), index: index)
+            XCTAssertEqual(found, ["nullable-dereference"], call)
+        }
+        let plain = try await findings(String(format: source, "get(k).length();"), index: index)
+        XCTAssertEqual(plain, [])
     }
 
     // MARK: A dependency (class files)

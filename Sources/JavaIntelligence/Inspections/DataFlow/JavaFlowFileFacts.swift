@@ -7,6 +7,7 @@ import Foundation
 final class JavaFlowFileFacts: @unchecked Sendable {
     private let lock = NSLock()
     private var returnCache: [Int: JavaNullness?] = [:]
+    private var hasNonNullParameters: Bool?
     private var allFieldKeys: Set<Int>?
     private var annotatedFields: [Int: JavaNullness]?
     private var effectCache: [Int: JavaMethodEffect?] = [:]
@@ -150,6 +151,83 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         returnCache[method.startByte] = .some(result)
         lock.unlock()
         return result
+    }
+
+    /// The parameters that the method of this file a call reaches promises `@NonNull`, by argument index with the parameter's
+    /// name. Like a result annotation, it is the author's promise and holds whether or not the method can be overridden, so
+    /// the call only has to reach exactly this declaration: unqualified or `this.`, that name and arity once in the
+    /// innermost class that declares it.
+    func nonNullParameters(ofCall call: SyntaxNode) -> [Int: String]? {
+        guard JavaFlowContracts.enabled, declaresNonNullParameters(in: call), call.type == "method_invocation", let name = call.child(byFieldName: "name")?.text else { return nil }
+        if let object = call.child(byFieldName: "object"), object.type != "this" { return nil }
+        let arity = JavaSyntaxLists.count(call.child(byFieldName: "arguments"))
+        return Self.uniqueMethod(named: name, arity: arity, from: call).flatMap { Self.nonNullParameters(of: $0) }
+    }
+
+    /// Whether the call can only reach a method this file declares (so the stored cross-file answer is not wanted).
+    func reachesMethodOfThisFile(_ call: SyntaxNode) -> Bool {
+        guard call.type == "method_invocation", let name = call.child(byFieldName: "name")?.text else { return false }
+        if let object = call.child(byFieldName: "object"), object.type != "this" { return false }
+        return Self.uniqueMethod(named: name, arity: JavaSyntaxLists.count(call.child(byFieldName: "arguments")), from: call) != nil
+    }
+
+    /// The `@NonNull` parameters of the constructor a `new T(...)` reaches when this file declares `T` once and it has one
+    /// constructor of that arity.
+    func nonNullParameters(ofCreation creation: SyntaxNode) -> [Int: String]? {
+        guard JavaFlowContracts.enabled, declaresNonNullParameters(in: creation), creation.type == "object_creation_expression", !creation.isQualifiedCreation,
+              let typeNode = creation.child(byFieldName: "type") else { return nil }
+        let named = typeNode.type == "generic_type" ? (typeNode.namedChild(at: 0) ?? typeNode) : typeNode
+        guard named.type == "type_identifier" else { return nil }
+        let arity = JavaSyntaxLists.count(creation.child(byFieldName: "arguments"))
+        var classes: [SyntaxNode] = []
+        var top = creation
+        while let parent = top.parent { top = parent }
+        var stack = [top]
+        while let node = stack.popLast() {
+            if node.type == "class_declaration" || node.type == "enum_declaration", node.child(byFieldName: "name")?.text == named.text {
+                classes.append(node)
+            }
+            stack.append(contentsOf: node.namedChildren)
+        }
+        guard classes.count == 1, let body = classes[0].child(byFieldName: "body") else { return nil }
+        let constructors = body.namedChildren(ofType: "constructor_declaration").filter { JavaSyntaxLists.parameterCount(of: $0) == arity }
+        guard constructors.count == 1 else { return nil }
+        return Self.nonNullParameters(of: constructors[0])
+    }
+
+    /// Whether any parameter in this file carries a `@NonNull`-style annotation, found once per tree. Most files have none,
+    /// and then no call needs its callee looked up to answer.
+    private func declaresNonNullParameters(in node: SyntaxNode) -> Bool {
+        lock.lock()
+        if let known = hasNonNullParameters { lock.unlock(); return known }
+        lock.unlock()
+        var top = node
+        while let parent = top.parent { top = parent }
+        var found = false
+        var stack = [top]
+        while let current = stack.popLast(), !found {
+            if current.type == "formal_parameter", JavaNullAnnotations.nullness(of: current) == .nonNull { found = true }
+            stack.append(contentsOf: current.namedChildren)
+        }
+        lock.lock()
+        hasNonNullParameters = found
+        lock.unlock()
+        return found
+    }
+
+    private static func nonNullParameters(of declaration: SyntaxNode) -> [Int: String]? {
+        guard let parameters = declaration.child(byFieldName: "parameters") else { return nil }
+        var result: [Int: String] = [:]
+        var index = 0
+        for parameter in parameters.namedChildren where parameter.type == "formal_parameter" || parameter.type == "spread_parameter" {
+            defer { index += 1 }
+            guard parameter.type == "formal_parameter", JavaNullAnnotations.nullness(of: parameter) == .nonNull,
+                  let name = parameter.child(byFieldName: "name")?.text,
+                  let type = parameter.child(byFieldName: "type")?.type,
+                  !["integral_type", "floating_point_type", "boolean_type"].contains(type) else { continue }
+            result[index] = name
+        }
+        return result.isEmpty ? nil : result
     }
 
     /// The method of this file an unqualified or `this.` call reaches when it cannot reach any other: that name and arity

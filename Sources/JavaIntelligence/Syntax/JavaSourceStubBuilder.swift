@@ -308,7 +308,9 @@ public enum JavaSourceStubBuilder {
         return node.namedChildren(ofType: "variable_declarator").compactMap { declarator in
             guard let nameNode = declarator.child(byFieldName: "name") else { return nil }
             let fieldType = JavaTypeNodeConverter.applying(declarator.child(byFieldName: "dimensions"), to: type)
-            return JavaFieldStub(name: nameNode.text, type: fieldType, modifiers: modifiers, javadoc: javadoc)
+            // A primitive field is never null, whatever an annotation says.
+            let promise = isReference(fieldType) ? JavaNullAnnotations.declared(of: node) : nil
+            return JavaFieldStub(name: nameNode.text, type: fieldType, modifiers: modifiers, javadoc: javadoc, nullness: promise)
         }
     }
 
@@ -374,7 +376,8 @@ public enum JavaSourceStubBuilder {
                 let declarator = child.firstNamedChild(ofType: "variable_declarator")
                 let dimensions = child.child(byFieldName: "dimensions") ?? declarator?.child(byFieldName: "dimensions")
                 let type = JavaTypeNodeConverter.applying(dimensions, to: JavaTypeNodeConverter.convert(typeNode))
-                result.append(JavaParameterStub(name: nameNode.text, type: type))
+                result.append(JavaParameterStub(
+                    name: nameNode.text, type: type, nullness: isReference(type) ? JavaNullAnnotations.declared(of: child) : nil))
             case "spread_parameter":
                 // (spread_parameter <elementType> (variable_declarator name: (identifier))) -- both
                 // positional, no field labels (see JavaTypeNodeConverter's doc comment).

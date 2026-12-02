@@ -26,6 +26,44 @@ final class JavaDataFlowInspectionTests: XCTestCase {
         XCTAssertEqual(try codes("        String s = null;\n        if (s == null) { s.length(); }").sorted(), ["null-dereference", "redundant-null-check"])
     }
 
+    func testAConditionalWithANullArmMayBeNullWhateverTheOtherIs() throws {
+        // `n` and `p` are parameters, so the other arm is unknown: a plain join would say unknown.
+        XCTAssertEqual(try codes("        String s = n > 0 ? null : p;\n        s.length();"), ["nullable-dereference"])
+        XCTAssertEqual(try codes("        String s = n > 0 ? p : null;\n        s.length();"), ["nullable-dereference"])
+        XCTAssertEqual(try codes("        String s = n > 0 ? null : \"a\";\n        s.length();"), ["nullable-dereference"])
+        XCTAssertEqual(try codes("        String s = n > 0 ? null : n > 5 ? p : \"b\";\n        s.length();"), ["nullable-dereference"], "nested")
+        XCTAssertEqual(try codes("        String s = n > 0 ? null : null;\n        s.length();"), ["null-dereference"])
+    }
+
+    func testAConditionalWhoseOnlyNullIsAMaybeNullArmIsNotPromoted() throws {
+        // `java.lang.Class`: `Class<?> c = isArray() ? elementType() : this;` where `elementType()` is null only when
+        // the receiver is not an array, which the condition has just ruled out.
+        let members = "    String find(String k) { if (k == null) { return null; } return k; }\n"
+        XCTAssertEqual(try codes("        Object o = n > 0 ? find(p) : this;\n        o.hashCode();", members: members), [])
+        XCTAssertEqual(try codes("        Object o = n > 0 ? this : find(p);\n        o.hashCode();", members: members), [])
+        // A null that is certain still counts, next to a call or `this`.
+        XCTAssertEqual(try codes("        Object o = n > 0 ? null : this;\n        o.hashCode();", members: members), ["nullable-dereference"])
+    }
+
+    func testAConditionalWithNoNullArmIsNotReported() throws {
+        XCTAssertEqual(try codes("        String s = n > 0 ? \"a\" : p;\n        s.length();"), [])
+        XCTAssertEqual(try codes("        String s = n > 0 ? p : p;\n        s.length();"), [])
+        XCTAssertEqual(try codes("        String s = n > 0 ? \"a\" : \"b\";\n        s.length();"), [])
+    }
+
+    func testAConditionalWhoseResultIsCheckedIsNotReported() throws {
+        XCTAssertEqual(try codes("        String s = n > 0 ? null : p;\n        if (s != null) { s.length(); }"), [])
+        XCTAssertEqual(try codes("        String s = n > 0 ? null : p;\n        if (s == null) { return 1; }\n        s.length();"), [])
+        XCTAssertEqual(try codes("        String s = n > 0 ? null : p;\n        s = s == null ? \"\" : s;\n        s.length();"), [])
+    }
+
+    func testAnArmTheConditionRulesOutIsNotJoined() throws {
+        XCTAssertEqual(try codes("        String s = true ? \"a\" : null;\n        s.length();"), [], "the null arm is never taken")
+        XCTAssertEqual(try codes("        String s = false ? null : \"a\";\n        s.length();"), [])
+        XCTAssertEqual(try codes("        String s = p;\n        String t = s != null ? s : \"\";\n        t.length();"), [])
+        XCTAssertEqual(try codes("        String s = null;\n        String t = s != null ? s : \"x\";\n        t.length();").filter { $0 != "condition-always-constant" && $0 != "redundant-null-check" }, [])
+    }
+
     func testNoDereferenceFindingWhenSafe() throws {
         XCTAssertEqual(try codes("        String s = null;\n        s = \"a\";\n        s.length();"), [])
         XCTAssertEqual(try codes("        String s = p;\n        s.length();"), [])

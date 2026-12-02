@@ -65,15 +65,88 @@ final class JavaStubNullnessTests: XCTestCase {
         XCTAssertEqual(read, stubs.first { $0.qualifiedName == "p.Api" })
     }
 
+    // MARK: Fields and parameters
+
+    private let holderSource = """
+    package p;
+    public class Holder {
+        @Nullable public String maybe;
+        @NonNull public String must = "";
+        public String plain;
+        @Nullable public int number;
+        @Nullable public String[] elements;
+        @Nullable String first, second;
+        public Holder(@NonNull String name) {}
+        public void take(@NonNull String a, @Nullable String b, String c, @NonNull int d, @NonNull String... rest) {}
+    }
+    """
+
+    private func field(_ stubs: [JavaClassStub], _ name: String) -> JavaFieldStub? {
+        stubs.first { $0.simpleName == "Holder" }?.fields.first { $0.name == name }
+    }
+
+    func testSourceFieldsRecordTheirAnnotations() {
+        let stubs = JavaSourceStubBuilder.build(source: holderSource, url: URL(fileURLWithPath: "/p/Holder.java")).classes
+        XCTAssertEqual(field(stubs, "maybe")?.nullness, .nullable)
+        XCTAssertEqual(field(stubs, "must")?.nullness, .nonNull)
+        XCTAssertNil(field(stubs, "plain")?.nullness)
+        XCTAssertNil(field(stubs, "number")?.nullness, "a primitive is never null, whatever the annotation says")
+        XCTAssertNil(field(stubs, "elements")?.nullness, "an annotation on an array type is about the elements")
+        XCTAssertEqual(field(stubs, "first")?.nullness, .nullable, "every declarator of one declaration")
+        XCTAssertEqual(field(stubs, "second")?.nullness, .nullable)
+    }
+
+    func testSourceParametersRecordTheirAnnotations() throws {
+        let stubs = JavaSourceStubBuilder.build(source: holderSource, url: URL(fileURLWithPath: "/p/Holder.java")).classes
+        let holder = try XCTUnwrap(stubs.first { $0.simpleName == "Holder" })
+        let take = try XCTUnwrap(holder.methods.first { $0.name == "take" })
+        XCTAssertEqual(take.parameters.map(\.nullness), [.nonNull, .nullable, nil, nil, nil], "primitive and varargs array parameters have none")
+        let constructor = try XCTUnwrap(holder.methods.first { $0.isConstructor })
+        XCTAssertEqual(constructor.parameters.map(\.nullness), [.nonNull])
+    }
+
+    func testFieldAndParameterNullnessSurviveTheShardAndItsNames() throws {
+        let stubs = JavaSourceStubBuilder.build(source: holderSource, url: URL(fileURLWithPath: "/p/Holder.java")).classes
+        let shard = directory.appendingPathComponent("holder.idx")
+        try JavaIndexShardWriter().write(stubs, stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
+        let reader = try JavaIndexShardReader(url: shard)
+        let read = try XCTUnwrap(reader.classStub(named: "p.Holder"))
+        XCTAssertEqual(read.fields.first { $0.name == "maybe" }?.nullness, .nullable)
+        XCTAssertEqual(read.fields.first { $0.name == "must" }?.nullness, .nonNull)
+        XCTAssertEqual(read.methods.first { $0.name == "take" }?.parameters.map(\.nullness), [.nonNull, .nullable, nil, nil, nil])
+        XCTAssertEqual(reader.nullnessNames.nullableFields, ["maybe", "first", "second"])
+        XCTAssertEqual(reader.nullnessNames.nonNullParameters, ["take", "Holder"], "a constructor is listed under its class's simple name")
+        XCTAssertEqual(reader.nullnessNames.nullableMethods, [])
+    }
+
+    func testClassFileFieldsAndParametersRecordTheirAnnotations() async throws {
+        let holder = try await JavaAnnotatedLibraryFixture.compile("p.Holder", in: directory)
+        func nullness(_ name: String) -> JavaDeclaredNullness? { holder.fields.first { $0.name == name }?.nullness }
+        XCTAssertEqual(nullness("jspecifyField"), .nullable)
+        XCTAssertEqual(nullness("jetbrainsField"), .nullable, "CLASS retention: an invisible annotation")
+        XCTAssertEqual(nullness("checkField"), .nullable)
+        XCTAssertEqual(nullness("notNullField"), .nonNull)
+        XCTAssertNil(nullness("elementsField"), "the elements, not the array")
+        XCTAssertEqual(nullness("arrayField"), .nullable, "`String @Nullable []` is a nullable array")
+        XCTAssertNil(nullness("primitiveElements"))
+        XCTAssertNil(nullness("plainField"))
+        XCTAssertNil(nullness("primitive"))
+        func parameters(_ method: String) -> [JavaDeclaredNullness?]? { holder.methods.first { $0.name == method }?.parameters.map(\.nullness) }
+        XCTAssertEqual(parameters("take"), [.nonNull, .nullable, nil, nil])
+        XCTAssertEqual(parameters("takeTyped"), [.nullable, nil])
+        XCTAssertEqual(parameters("takeArray"), [nil], "@NotNull on a String[] parameter may mean the elements")
+        XCTAssertEqual(holder.methods.first { $0.isConstructor }?.parameters.map(\.nullness), [.nonNull])
+    }
+
     func testTheShardListsTheNamesOfItsNullableMethods() throws {
         let stubs = JavaSourceStubBuilder.build(source: sourceFile, url: URL(fileURLWithPath: "/p/Api.java")).classes
         let shard = directory.appendingPathComponent("names.idx")
         try JavaIndexShardWriter().write(stubs, stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
         let reader = try JavaIndexShardReader(url: shard)
-        XCTAssertEqual(reader.nullableMethodNames, ["nullable", "checkForNull", "generic"], "@NonNull ones and unannotated ones are not listed")
+        XCTAssertEqual(reader.nullnessNames.nullableMethods, ["nullable", "checkForNull", "generic"], "@NonNull ones and unannotated ones are not listed")
         let empty = directory.appendingPathComponent("empty.idx")
         try JavaIndexShardWriter().write([], stamp: JavaStamp(size: 0, modificationDate: 0), to: empty)
-        XCTAssertEqual(try JavaIndexShardReader(url: empty).nullableMethodNames, [])
+        XCTAssertEqual(try JavaIndexShardReader(url: empty).nullnessNames, JavaNullnessNames())
     }
 
     func testTheShardFormatWasBumpedSoOlderShardsAreRebuilt() {
@@ -115,7 +188,7 @@ final class JavaStubNullnessTests: XCTestCase {
         let api = try await compileApi()
         let shard = directory.appendingPathComponent("lib.idx")
         try JavaIndexShardWriter().write([api], stamp: JavaStamp(size: 0, modificationDate: 0), to: shard)
-        XCTAssertEqual(try JavaIndexShardReader(url: shard).nullableMethodNames, ["jspecify", "jetbrains", "checkForNull", "arrayItself"])
+        XCTAssertEqual(try JavaIndexShardReader(url: shard).nullnessNames.nullableMethods, ["jspecify", "jetbrains", "checkForNull", "arrayItself"])
         let read = try XCTUnwrap(try JavaIndexShardReader(url: shard).classStub(named: "p.Api"))
         XCTAssertEqual(nullness([read], "jspecify"), .nullable)
         XCTAssertEqual(nullness([read], "notNull"), .nonNull)

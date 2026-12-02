@@ -64,6 +64,7 @@ final class JavaDeclarationCache: @unchecked Sendable {
     /// synchronous external-supertype check instead of trusting an empty table.
     private var externalFieldTables: [Int: JavaExternalFields]?
     private var calleeVerdicts: [Int: JavaNullness]?
+    private var calleeParameters: [Int: [Int: String]]?
 
     /// Fields and same-file return facts for the data-flow analysis, one per tree.
     var flowFacts: JavaFlowFileFacts {
@@ -340,6 +341,27 @@ final class JavaDeclarationCache: @unchecked Sendable {
     func storeCalleeNullness(_ verdicts: [Int: JavaNullness]) {
         lock.lock()
         calleeVerdicts = verdicts
+        lock.unlock()
+    }
+
+    /// Adds verdicts to the ones stored (the field prepass runs after the call prepass; the two never share a name node).
+    func mergeCalleeNullness(_ verdicts: [Int: JavaNullness]) {
+        lock.lock()
+        calleeVerdicts = (calleeVerdicts ?? [:]).merging(verdicts) { _, new in new }
+        lock.unlock()
+    }
+
+    /// The parameters of the method or constructor a call reaches that are promised `@NonNull`, by argument index (with the
+    /// parameter's name), keyed by the call's name node (a creation's type node) start.
+    func nonNullParameters(forCallAt startByte: Int) -> [Int: String]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return calleeParameters?[startByte]
+    }
+
+    func storeNonNullParameters(_ parameters: [Int: [Int: String]]) {
+        lock.lock()
+        calleeParameters = parameters
         lock.unlock()
     }
 

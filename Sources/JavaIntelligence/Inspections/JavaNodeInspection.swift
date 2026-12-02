@@ -267,7 +267,7 @@ enum JavaInspectionRegistry {
 
     /// Rules the data-flow analyzer produces (`JavaDataFlowAnalyzer`), which has no per-rule type.
     static let flowRules: [JavaInspectionRule] = [
-        .nullDereference, .nullableDereference, .constantConditionFlow, .redundantNullCheck, .unreachableCode, .missingReturnStatement, .resourceNotClosed, .unusedAssignment,
+        .nullDereference, .nullableDereference, .nullArgument, .nullableArgument, .constantConditionFlow, .redundantNullCheck, .unreachableCode, .missingReturnStatement, .resourceNotClosed, .unusedAssignment,
     ]
 
     static func inspection(for rule: JavaInspectionRule) -> (any JavaNodeInspection.Type)? {

@@ -189,6 +189,18 @@ public enum ClassFileReader {
 
     // MARK: - Annotations
 
+    private static func isArray(_ type: JavaTypeRef) -> Bool {
+        if case .array = type { return true }
+        return false
+    }
+
+    /// The one thing the annotations on a member promise about its value, or nil when they promise nothing or disagree.
+    private static func promise(declaration: Set<JavaDeclaredNullness>, type: Set<JavaDeclaredNullness>, of memberType: JavaTypeRef) -> JavaDeclaredNullness? {
+        guard isReference(memberType) else { return nil }
+        let promises = type.union(isArray(memberType) ? [] : declaration)
+        return promises.count == 1 ? promises.first : nil
+    }
+
     private static func isReference(_ type: JavaTypeRef) -> Bool {
         switch type {
         case .void, .primitive: return false
@@ -211,29 +223,52 @@ public enum ClassFileReader {
         return found
     }
 
-    /// The nullness promised by type annotations whose target is the method's return type itself (JVMS 4.7.20: target type
-    /// 0x14 with an empty type path).
-    private static func returnTypeNullness(_ cursor: inout BinaryCursor, pool: ConstantPool) throws -> Set<JavaDeclaredNullness> {
-        var found = Set<JavaDeclaredNullness>()
+    /// What a `Runtime(In)VisibleParameterAnnotations` attribute promises for each parameter it lists.
+    private static func parameterNullness(_ cursor: inout BinaryCursor, pool: ConstantPool) throws -> [Set<JavaDeclaredNullness>] {
+        let parameters = try cursor.readUInt8()
+        var table: [Set<JavaDeclaredNullness>] = []
+        for _ in 0..<parameters {
+            var promises = Set<JavaDeclaredNullness>()
+            let count = try cursor.readUInt16()
+            for _ in 0..<count {
+                if let name = try readAnnotation(&cursor, pool: pool), let promise = JavaDeclaredNullness.forAnnotation(named: name) {
+                    promises.insert(promise)
+                }
+            }
+            table.append(promises)
+        }
+        return table
+    }
+
+    /// The nullness promised by type annotations that sit on the member's own type with an empty type path: the return type
+    /// of a method (target type 0x14) or a field's type (0x13), and a parameter's type (0x16, by index). A path leads into
+    /// an array or a type argument, which is about the elements or the argument, not the value (JVMS 4.7.20).
+    private static func typeAnnotationNullness(
+        _ cursor: inout BinaryCursor, pool: ConstantPool, resultTarget: UInt8
+    ) throws -> (result: Set<JavaDeclaredNullness>, parameters: [Int: Set<JavaDeclaredNullness>]) {
+        var result = Set<JavaDeclaredNullness>()
+        var parameters: [Int: Set<JavaDeclaredNullness>] = [:]
         let count = try cursor.readUInt16()
         for _ in 0..<count {
             let target = try cursor.readUInt8()
-            // target_info, by target_type. Only the targets a method can carry exist in a method's attribute.
+            var parameterIndex: Int?
+            // target_info, by target_type. Only the targets a method or a field can carry exist in their attribute.
             switch target {
-            case 0x01, 0x16: _ = try cursor.readUInt8()
+            case 0x01: _ = try cursor.readUInt8()
+            case 0x16: parameterIndex = Int(try cursor.readUInt8())
             case 0x12: _ = try cursor.readUInt8(); _ = try cursor.readUInt8()
-            case 0x14, 0x15: break
+            case 0x13, 0x14, 0x15: break
             case 0x17: _ = try cursor.readUInt16()
             default: throw AnnotationFormatError()
             }
             let pathLength = try cursor.readUInt8()
             for _ in 0..<pathLength { _ = try cursor.readUInt8(); _ = try cursor.readUInt8() }
             let name = try readAnnotation(&cursor, pool: pool)
-            if target == 0x14, pathLength == 0, let name, let promise = JavaDeclaredNullness.forAnnotation(named: name) {
-                found.insert(promise)
-            }
+            guard pathLength == 0, let name, let promise = JavaDeclaredNullness.forAnnotation(named: name) else { continue }
+            if target == resultTarget { result.insert(promise) }
+            if target == 0x16, let parameterIndex { parameters[parameterIndex, default: []].insert(promise) }
         }
-        return found
+        return (result, parameters)
     }
 
     /// Reads one `annotation` structure (JVMS 4.7.16) and returns the simple name of its type, skipping its elements.
@@ -280,7 +315,14 @@ public enum ClassFileReader {
         var signature: String?
         var isDeprecated = false
         var parameterNames: [String?]?
-        var nullnessPromises = Set<JavaDeclaredNullness>()
+        /// What a declaration annotation (`@Nullable String f()`) and a type annotation on the member's own type promise. A
+        /// declaration annotation on an array type is ambiguous (the older convention means the array, JSpecify the elements),
+        /// so it counts for nothing there, as it does when read from source; `String @Nullable []` is unambiguous.
+        var declarationPromises = Set<JavaDeclaredNullness>()
+        var typePromises = Set<JavaDeclaredNullness>()
+        /// What annotations promise for each parameter: a declaration table (one entry per parameter) and type annotations by index.
+        var parameterTable: [Set<JavaDeclaredNullness>]?
+        var typeAnnotatedParameters: [Int: Set<JavaDeclaredNullness>] = [:]
 
         let attrCount = try cursor.readUInt16()
         for _ in 0..<attrCount {
@@ -296,11 +338,23 @@ public enum ClassFileReader {
                 isDeprecated = true
             case "RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations":
                 // JetBrains' annotations have CLASS retention (invisible); Spring's and `javax`'s are RUNTIME.
-                if isMethod, let found = try? Self.declarationNullness(&cursor, pool: pool) { nullnessPromises.formUnion(found) }
+                if let found = try? Self.declarationNullness(&cursor, pool: pool) { declarationPromises.formUnion(found) }
+            case "RuntimeVisibleParameterAnnotations", "RuntimeInvisibleParameterAnnotations":
+                if isMethod, let table = try? Self.parameterNullness(&cursor, pool: pool) {
+                    // The visible and the invisible table cover the same parameters: merge them entry by entry.
+                    if let existing = parameterTable, existing.count == table.count {
+                        parameterTable = zip(existing, table).map { $0.union($1) }
+                    } else if parameterTable == nil {
+                        parameterTable = table
+                    }
+                }
             case "RuntimeVisibleTypeAnnotations", "RuntimeInvisibleTypeAnnotations":
-                // JSpecify's `@Nullable` is a type annotation: on the return type it is recorded here, with an empty type
-                // path (a path into `[]` or `<>` is about the elements or an argument, not the result).
-                if isMethod, let found = try? Self.returnTypeNullness(&cursor, pool: pool) { nullnessPromises.formUnion(found) }
+                // JSpecify's `@Nullable` is a type annotation: on a return type, a field's type or a parameter's type it is
+                // recorded here, with an empty type path (a path into `[]` or `<>` is about the elements or an argument).
+                if let found = try? Self.typeAnnotationNullness(&cursor, pool: pool, resultTarget: isMethod ? 0x14 : 0x13) {
+                    typePromises.formUnion(found.result)
+                    for (index, promises) in found.parameters { typeAnnotatedParameters[index, default: []].formUnion(promises) }
+                }
             case "MethodParameters":
                 let count = try cursor.readUInt8()
                 var names: [String?] = []
@@ -351,6 +405,19 @@ public enum ClassFileReader {
                 return nil
             }
 
+            // Parameter nullness. A constructor of an inner class or an enum has synthetic leading parameters that an annotation
+            // table may or may not count, so a table is trusted only when it has one entry per descriptor parameter, and a
+            // constructor's type annotations (indexed by explicit parameter) are not read at all.
+            func promise(_ set: Set<JavaDeclaredNullness>) -> JavaDeclaredNullness? { set.count == 1 ? set.first : nil }
+            let tableFits = parameterTable.map { $0.count == params.count } ?? false
+            params = params.enumerated().map { index, parameter in
+                guard Self.isReference(parameter.type) else { return parameter }
+                var promises = Set<JavaDeclaredNullness>()
+                if tableFits, let table = parameterTable, !Self.isArray(parameter.type) { promises.formUnion(table[index]) }
+                if !isConstructor, let typed = typeAnnotatedParameters[index] { promises.formUnion(typed) }
+                return JavaParameterStub(name: parameter.name, type: parameter.type, nullness: promise(promises))
+            }
+
             let displayName = isConstructor ? "<init>" : name
             return MemberResult(kind: .method(JavaMethodStub(
                 name: displayName,
@@ -361,7 +428,7 @@ public enum ClassFileReader {
                 modifiers: finalModifiers,
                 isConstructor: isConstructor,
                 // Both promises at once promise nothing.
-                returnNullness: nullnessPromises.count == 1 && Self.isReference(returnType) ? nullnessPromises.first : nil
+                returnNullness: Self.promise(declaration: declarationPromises, type: typePromises, of: returnType)
             )))
         } else {
             let type: JavaTypeRef
@@ -372,7 +439,9 @@ public enum ClassFileReader {
             } else {
                 type = DescriptorParser.parseFieldDescriptor(descriptor) ?? .classType(qualifiedName: "java.lang.Object", arguments: [], outer: nil)
             }
-            return MemberResult(kind: .field(JavaFieldStub(name: name, type: type, modifiers: finalModifiers)))
+            return MemberResult(kind: .field(JavaFieldStub(
+                name: name, type: type, modifiers: finalModifiers,
+                nullness: Self.promise(declaration: declarationPromises, type: typePromises, of: type))))
         }
     }
 

@@ -256,7 +256,7 @@ public actor JavaIndex {
         self.sources = sources
         self.sortedSources = sorted
         decodedStubs.removeAll()
-        shardNullableNames = sorted.reduce(into: Set<String>()) { $0.formUnion($1.reader.nullableMethodNames) }
+        shardNullnessNames = sorted.reduce(into: JavaNullnessNames()) { $0.formUnion($1.reader.nullnessNames) }
         baseNameIndex = built.entries
         baseNameBuckets = built.buckets
         winningSource = built.winners
@@ -367,14 +367,15 @@ public actor JavaIndex {
         bumpGeneration()
     }
 
-    /// The names of every method, in the loaded shards and in the open buffers, whose result is promised `@Nullable`. A call
-    /// to a method of any other name cannot reach one, so the flow analysis resolves only the calls whose name is here.
-    public func nullableMethodNames() -> (shards: Set<String>, buffers: Set<String>) {
-        (shardNullableNames, overlayNullableNames)
+    /// The names, in the loaded shards and in the open buffers, that some stub promises something about: methods whose result is
+    /// `@Nullable`, fields that are, and methods with a `@NonNull` parameter. A call or an access of any other name cannot
+    /// reach a promise, so the flow analysis resolves only the ones whose name is here.
+    public func nullnessNames() -> (shards: JavaNullnessNames, buffers: JavaNullnessNames) {
+        (shardNullnessNames, overlayNullnessNames)
     }
 
-    private var shardNullableNames: Set<String> = []
-    private var overlayNullableNames: Set<String> = []
+    private var shardNullnessNames = JavaNullnessNames()
+    private var overlayNullnessNames = JavaNullnessNames()
 
     /// Bumped when what the open buffers *declare* changes: a type added or removed, or a type's
     /// surface (kind, modifiers, supertypes, member names and signatures, nested types). A body
@@ -384,11 +385,9 @@ public actor JavaIndex {
     private var overlaySurfaces: [String: Int] = [:]
 
     private func noteOverlayDeclarations() {
-        var nullable = Set<String>()
-        for stub in overlay.values {
-            for method in stub.methods where method.returnNullness == .nullable { nullable.insert(method.name) }
-        }
-        overlayNullableNames = nullable
+        var names = JavaNullnessNames()
+        for stub in overlay.values { names.add(stub) }
+        overlayNullnessNames = names
         var surfaces: [String: Int] = [:]
         surfaces.reserveCapacity(overlay.count)
         for (name, stub) in overlay {

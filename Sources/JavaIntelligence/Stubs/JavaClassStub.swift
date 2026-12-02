@@ -47,10 +47,13 @@ public struct JavaModifiers: OptionSet, Hashable, Sendable {
 public struct JavaParameterStub: Hashable, Sendable {
     public let name: String?
     public let type: JavaTypeRef
+    /// What an annotation on the parameter promises about what a caller may pass (`@NonNull` forbids `null`); nil when it has none.
+    public let nullness: JavaDeclaredNullness?
 
-    public init(name: String?, type: JavaTypeRef) {
+    public init(name: String?, type: JavaTypeRef, nullness: JavaDeclaredNullness? = nil) {
         self.name = name
         self.type = type
+        self.nullness = nullness
     }
 }
 
@@ -68,6 +71,42 @@ public enum JavaDeclaredNullness: UInt8, Hashable, Sendable {
         case "Nullable", "CheckForNull", "NullableDecl", "NullableType": return .nullable
         case "NonNull", "NotNull", "Nonnull", "NonNullDecl", "NonNullType": return .nonNull
         default: return nil
+        }
+    }
+}
+
+/// The names that let a caller skip resolving almost every call and field access: only a name some stub promises something
+/// about can reach a verdict. Kept per shard in its header, unioned by `JavaIndex`.
+public struct JavaNullnessNames: Sendable, Equatable {
+    /// Methods whose result is `@Nullable`.
+    public var nullableMethods: Set<String> = []
+    /// Fields that are `@Nullable`.
+    public var nullableFields: Set<String> = []
+    /// Methods with a `@NonNull` parameter, and, for a constructor, the class's simple name.
+    public var nonNullParameters: Set<String> = []
+
+    public init(nullableMethods: Set<String> = [], nullableFields: Set<String> = [], nonNullParameters: Set<String> = []) {
+        self.nullableMethods = nullableMethods
+        self.nullableFields = nullableFields
+        self.nonNullParameters = nonNullParameters
+    }
+
+    public var isEmpty: Bool { nullableMethods.isEmpty && nullableFields.isEmpty && nonNullParameters.isEmpty }
+
+    public mutating func formUnion(_ other: JavaNullnessNames) {
+        nullableMethods.formUnion(other.nullableMethods)
+        nullableFields.formUnion(other.nullableFields)
+        nonNullParameters.formUnion(other.nonNullParameters)
+    }
+
+    /// Adds what `stub` promises.
+    public mutating func add(_ stub: JavaClassStub) {
+        for field in stub.fields where field.nullness == .nullable { nullableFields.insert(field.name) }
+        for method in stub.methods {
+            if method.returnNullness == .nullable, !method.isConstructor { nullableMethods.insert(method.name) }
+            if method.parameters.contains(where: { $0.nullness == .nonNull }) {
+                nonNullParameters.insert(method.isConstructor ? stub.simpleName : method.name)
+            }
         }
     }
 }
@@ -122,12 +161,15 @@ public struct JavaFieldStub: Hashable, Sendable {
     public let type: JavaTypeRef
     public let modifiers: JavaModifiers
     public let javadoc: String?
+    /// What an annotation on the field promises about its value; nil when it has none.
+    public let nullness: JavaDeclaredNullness?
 
-    public init(name: String, type: JavaTypeRef, modifiers: JavaModifiers, javadoc: String? = nil) {
+    public init(name: String, type: JavaTypeRef, modifiers: JavaModifiers, javadoc: String? = nil, nullness: JavaDeclaredNullness? = nil) {
         self.name = name
         self.type = type
         self.modifiers = modifiers
         self.javadoc = javadoc
+        self.nullness = nullness
     }
 }
 
