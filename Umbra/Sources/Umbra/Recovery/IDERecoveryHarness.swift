@@ -254,18 +254,23 @@ enum IDERecoveryHarness {
     private static func accessibilityPathToText(in workspace: IDEWorkspace) -> [String: Any] {
         guard let window = workspace.window else { return ["error": "no window"] }
         var visited = 0
-        // The method an element implements (AppKit views, Penumbra's text area), else the attribute
-        // interface every element answers (SwiftUI's own elements).
+        // The `NSAccessibility` protocol methods, which AppKit views, Penumbra's text area and
+        // SwiftUI's own elements all answer.
         func attribute(_ element: NSObject, _ name: NSAccessibility.Attribute) -> Any? {
-            let selectors: [NSAccessibility.Attribute: String] = [
-                .role: "accessibilityRole", .children: "accessibilityChildren", .parent: "accessibilityParent",
-                .value: "accessibilityValue", .numberOfCharacters: "accessibilityNumberOfCharacters",
-            ]
-            if let name = selectors[name], element.responds(to: NSSelectorFromString(name)),
-               let value = element.value(forKey: name) {
-                return (value as? NSAccessibility.Role)?.rawValue ?? value
+            guard let accessible = element as? NSAccessibilityProtocol else { return nil }
+            switch name {
+            case .role: return accessible.accessibilityRole()?.rawValue
+            case .children: return accessible.accessibilityChildren()
+            case .parent: return accessible.accessibilityParent()
+            case .value: return accessible.accessibilityValue()
+            case .numberOfCharacters: return accessible.accessibilityNumberOfCharacters()
+            case .selectedTextRange: return NSValue(range: accessible.accessibilitySelectedTextRange())
+            case .description: return accessible.accessibilityLabel()
+            case .title: return accessible.accessibilityTitle()
+            case .insertionPointLineNumber: return accessible.accessibilityInsertionPointLineNumber()
+            case .focused: return accessible.isAccessibilityFocused()
+            default: return nil
             }
-            return element.accessibilityAttributeValue(name)
         }
         func walk(_ element: Any, path: [String]) -> [String: Any]? {
             visited += 1
