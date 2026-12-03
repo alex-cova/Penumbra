@@ -240,6 +240,19 @@ public final class Pipeline {
     public String stage/*CARET:pipeline-stage*/(String item/*CARET:pipeline-item*/) {
         return item.trim();
     }
+
+    String note/*CARET:pipeline-note*/(String item) {
+        return item;
+    }
+
+    public String announce/*CARET:pipeline-announce*/(String item) {
+        return item;
+    }
+
+    public void use(String item) {
+        note(item);
+        announce(item);
+    }
 }
 """)
 
@@ -629,6 +642,35 @@ public final class FlowFacts {
     }
 }
 """)
+    write(problems / "com/umbra/audit/problems/NullableLibrary.java", """
+package com.umbra.audit.problems;
+
+public final class NullableLibrary {
+    public static String maybe(int n) {
+        if (n > 0) {
+            return null;
+        }
+        return "a";
+    }
+}
+""")
+    write(problems / "com/umbra/audit/problems/CrossFileNull.java", """
+package com.umbra.audit.problems;
+
+public final class CrossFileNull {
+    public int direct(int n) {
+        return NullableLibrary.maybe(n).length();
+    }
+
+    public int guarded(int n) {
+        String value = NullableLibrary.maybe(n);
+        if (value == null) {
+            return 0;
+        }
+        return value.length();
+    }
+}
+""")
     write(problems / "com/umbra/audit/problems/RedundantCast.java", """
 package com.umbra.audit.problems;
 
@@ -686,6 +728,8 @@ public class Surfaces {
         "unrelated_method ApplyShadow.apply marker shadow-apply",
         "string_and_comment ApplyText label() and widgetWord()",
         "change_signature Pipeline.stage callers Caller01..Caller30",
+        "change_signature_header Pipeline.note return/access/throws; Pipeline.announce delegate",
+        "cross_file_null NullableLibrary.maybe called from CrossFileNull",
         "extract LongReport.report between EXTRACT:report and EXTRACT:end",
         "camel_humps WiCo -> WidgetController",
         "failing_test WidgetCounterTest.countsWidgets expects 2, count() returns 1",

@@ -208,6 +208,18 @@ struct Runner {
             }
         }
         log.line("INSPECT batch \(milliseconds(ContinuousClock.now - started))ms files \(byFile.count)")
+        let flowIDs = byFile["FlowFacts.java"]?.map(\.id) ?? []
+        let crossIDs = byFile["CrossFileNull.java"]?.map(\.id) ?? []
+        let nullDerefs = flowIDs.filter { $0 == "null-dereference" }.count
+        let nullableReturns = flowIDs.filter { $0 == "nullable-dereference" }.count
+        let redundantChecks = flowIDs.filter { $0 == "redundant-null-check" }.count
+        let crossNullable = crossIDs.filter { $0 == "nullable-dereference" }.count
+        // viaField is the only certain null. afterCall's refresh() writes a non-null, so a second
+        // null-dereference means a call still drops field facts. CrossFileNull.direct dereferences
+        // another file's maybe-null return; guarded must not add a second finding.
+        let flowOK = nullDerefs == 1 && nullableReturns >= 1 && redundantChecks >= 1
+        let crossOK = crossNullable == 1
+        log.line("INSPECT cross-file \(flowOK && crossOK ? "PASS" : "FAIL") flow null-dereference \(nullDerefs) nullable-dereference \(nullableReturns) redundant-null-check \(redundantChecks) cross nullable-dereference \(crossNullable)")
         for name in byFile.keys.sorted() {
             let findings = byFile[name] ?? []
             let grouped = Dictionary(grouping: findings, by: { $0.severity.rawValue })
@@ -503,8 +515,13 @@ struct Runner {
             let applied = try apply(plan: plan)
             let pipeline = try String(contentsOf: copy.appendingPathComponent("core/src/main/java/com/umbra/audit/core/pipeline/Pipeline.java"), encoding: .utf8)
             let caller = try String(contentsOf: copy.appendingPathComponent("app/src/main/java/com/umbra/audit/app/callers/Caller01.java"), encoding: .utf8)
-            let passed = pipeline.contains("token") && !pipeline.contains("(String item)") && caller.contains("stage(\"item-01\")")
-            return "\(passed ? "PASS" : "FAIL") \(applied) caller \(caller.contains("stage(\"item-01\")"))"
+            // `note` and `announce` keep a parameter named item. Only `stage`'s parameter is renamed.
+            let stageRenamed = pipeline.contains("stage/*CARET:pipeline-stage*/(String token")
+                && pipeline.contains("token.trim()")
+            let othersKept = pipeline.contains("note/*CARET:pipeline-note*/(String item)")
+                && pipeline.contains("announce/*CARET:pipeline-announce*/(String item)")
+            let passed = stageRenamed && othersKept && caller.contains("stage(\"item-01\")")
+            return "\(passed ? "PASS" : "FAIL") stage \(stageRenamed) others \(othersKept) \(applied) caller \(caller.contains("stage(\"item-01\")"))"
         }
         await scenarioCopy("rename-type", compile: true) { copy in
             let loaded = try await loadProject(fixture: copy, indexRoot: self.work.appendingPathComponent("index-type"), force: true)
@@ -648,6 +665,48 @@ struct Runner {
             let passed = updated == 30 && reorder.blockingError == nil && reordered == 30
             return "\(passed ? "PASS" : "FAIL") updated \(updated) missed \(missed.joined(separator: ",")) reordered \(reordered) \(applied) reorder [\(reorder.blockingError ?? "applied")]"
         }
+        await scenarioCopy("change-signature-header", compile: true) { copy in
+            let loaded = try await loadProject(fixture: copy, indexRoot: self.work.appendingPathComponent("index-signature-header"), force: true)
+            let (_, refactoring, _, _) = await prepareProviders(loaded)
+            let note = try symbolCaret("pipeline-note", under: copy)
+            let noteDocument = makeDocument(url: note.url, text: note.text, utf16Offset: note.offset)
+            let unchanged = JavaSignatureChange.json([
+                JavaSignatureParameter(oldIndex: 0, type: "String", name: "item")
+            ])
+            let notePlan = try await refactoring.plan(.changeSignature, context: refactoringContext(noteDocument), parameters: [
+                "newName": "note",
+                "parameters": unchanged,
+                "returnType": "Object",
+                "visibility": JavaSignatureVisibility.public.rawValue,
+                "thrownTypes": JavaSignatureChange.jsonStrings(["RuntimeException"])
+            ])
+            if notePlan.blockingError != nil { return "FAIL note \(notePlan.blockingError ?? "")" }
+            let noteApplied = try apply(plan: notePlan)
+
+            let reloaded = try await loadProject(fixture: copy, indexRoot: self.work.appendingPathComponent("index-signature-header-2"), force: true)
+            let (_, second, _, _) = await prepareProviders(reloaded)
+            let announce = try symbolCaret("pipeline-announce", under: copy)
+            let announceDocument = makeDocument(url: announce.url, text: announce.text, utf16Offset: announce.offset)
+            let announcePlan = try await second.plan(.changeSignature, context: refactoringContext(announceDocument), parameters: [
+                "newName": "announceNow",
+                "parameters": unchanged,
+                "returnType": "String",
+                "visibility": JavaSignatureVisibility.public.rawValue,
+                "thrownTypes": JavaSignatureChange.jsonStrings(["RuntimeException"]),
+                "delegate": "true"
+            ])
+            if announcePlan.blockingError != nil {
+                return "FAIL announce \(announcePlan.blockingError ?? "") note \(noteApplied)"
+            }
+            let announceApplied = try apply(plan: announcePlan)
+            let pipeline = try String(contentsOf: copy.appendingPathComponent("core/src/main/java/com/umbra/audit/core/pipeline/Pipeline.java"), encoding: .utf8)
+            let noteOK = pipeline.contains("public Object note") && pipeline.contains("note/*CARET:pipeline-note*/(String item) throws RuntimeException")
+            let renamedOK = pipeline.contains("announceNow") && pipeline.contains("announceNow/*CARET:pipeline-announce*/(String item) throws RuntimeException")
+            let delegateOK = pipeline.contains("String announce(String item) throws RuntimeException") && pipeline.contains("return announceNow(item)")
+            let callerOK = pipeline.contains("announce(item);") && pipeline.contains("note(item);")
+            let passed = noteOK && renamedOK && delegateOK && callerOK
+            return "\(passed ? "PASS" : "FAIL") note \(noteOK) renamed \(renamedOK) delegate \(delegateOK) callers \(callerOK) \(noteApplied) \(announceApplied)"
+        }
         await scenarioCopy("extract-interface", compile: true) { copy in
             let appDir = copy.appendingPathComponent("app/src/main/java/com/umbra/audit/app")
             try """
@@ -707,9 +766,12 @@ struct Runner {
             let pipeline = try String(contentsOf: copy.appendingPathComponent("core/src/main/java/com/umbra/audit/core/pipeline/Pipeline.java"), encoding: .utf8)
             let replacedOK = pipeline.contains("item.strip()") && !pipeline.contains("item.trim()")
             let callFiles = Set(calls.matches.map { $0.url.lastPathComponent })
-            let passed = replacedOK && !calls.matches.isEmpty && trims.matches.count == 1
+            // The fixture has two real `trim()` calls, in `Pipeline.java` and `FlowFacts.java`; the check is that
+            // those two are the matches, not that there is one.
+            let trimFiles = Set(trims.matches.map { $0.url.lastPathComponent })
+            let passed = replacedOK && !calls.matches.isEmpty && trimFiles == ["Pipeline.java", "FlowFacts.java"]
             return "\(passed ? "PASS" : "FAIL") files \(files.count) apply-calls \(calls.matches.count) in \(callFiles.count) files (\(callMs) ms) "
-                + "loops \(loops.matches.count) (\(loopMs) ms) trims \(trims.matches.count) any-call \(anyCall.0.matches.count) (\(anyCall.1) ms) "
+                + "loops \(loops.matches.count) (\(loopMs) ms) trims \(trims.matches.count) in \(trimFiles.sorted()) any-call \(anyCall.0.matches.count) (\(anyCall.1) ms) "
                 + "replaced \(replacedOK) \(applied)"
         }
         await scenarioCopy("format-wrap", compile: true) { copy in
@@ -793,7 +855,7 @@ struct Runner {
             if compile {
                 let compiled = javacModules(copy)
                 var extra = "javac \(compiled)"
-                if ["rename-method", "rename-method-text", "extract-method", "extract-interface", "structural-search", "format-wrap", "change-signature"].contains(name) {
+                if ["rename-method", "rename-method-text", "extract-method", "extract-interface", "structural-search", "format-wrap", "change-signature", "change-signature-header"].contains(name) {
                     extra += " " + gradleTest(copy)
                 }
                 detail += " " + extra
