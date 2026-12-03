@@ -153,7 +153,12 @@ public enum JavaUsageSearch {
                     if let graph = environment.referenceGraph,
                        let stored = await graph.storedUsages(
                            of: id, in: file, openText: { await environment.openBuffer?(file) },
-                           text: { await readText(of: file, environment: environment) }
+                           text: { await readText(of: file, environment: environment) },
+                           resolveDamaged: { ranges in
+                               guard let text = await readText(of: file, environment: environment) else { return [] }
+                               return await JavaFileUsageResolver.usages(of: id, source: text, url: file, environment: environment)
+                                   .filter { usage in ranges.contains { $0.lowerBound < usage.byteRange.upperBound && usage.byteRange.lowerBound < $0.upperBound } }
+                           }
                        ) {
                         return stored
                     }
@@ -182,7 +187,12 @@ public enum JavaUsageSearch {
         var result: [JavaSymbolID: [JavaUsage]] = [:]
         for target in targets {
             guard let usages = await graph.storedUsages(
-                of: target, in: file, openText: { await environment.openBuffer?(file) }, text: { await readText(of: file, environment: environment) }
+                of: target, in: file, openText: { await environment.openBuffer?(file) }, text: { await readText(of: file, environment: environment) },
+                resolveDamaged: { ranges in
+                    guard let text = await readText(of: file, environment: environment) else { return [] }
+                    return await JavaFileUsageResolver.usages(of: target, source: text, url: file, environment: environment)
+                        .filter { usage in ranges.contains { $0.lowerBound < usage.byteRange.upperBound && usage.byteRange.lowerBound < $0.upperBound } }
+                }
             ) else { return nil }
             result[target] = usages
         }

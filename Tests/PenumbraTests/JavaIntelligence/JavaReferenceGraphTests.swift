@@ -340,4 +340,137 @@ final class JavaReferenceGraphTests: XCTestCase {
         XCTAssertEqual(again.extracted, 0, "nothing changed: nothing is resolved")
         XCTAssertEqual(again.unchanged, 2)
     }
+
+    // MARK: Files that do not parse
+
+    private let redUser = "package p;\npublic class User {\n    int ok() { return Util.twice(1); }\n    int broken() { return Util.twice(2) + ; }\n    int alsoOk() { return Util.twice(3); }\n}\n"
+
+    func testARedFileWithBalancedBracesIsStoredForItsSoundMembers() async throws {
+        let environment = try await build([("p/Util.java", util), ("p/User.java", redUser)])
+        let extracted = await JavaFileReferenceExtractor.extract(source: redUser, url: fixture.url("p/User.java"), environment: environment)
+        let stored = try XCTUnwrap(extracted)
+        XCTAssertTrue(stored.isDamaged)
+        let broken = (redUser as NSString).range(of: "int broken()")
+        let callOffset = redUser.utf8.count - (redUser as NSString).substring(from: broken.location).utf8.count
+        XCTAssertTrue(stored.damaged.contains { $0.contains(callOffset) }, "the broken member is the damaged part: \(stored.damaged)")
+        let calls = stored.references.filter { $0.symbol.hasPrefix("M|p.Util|twice") }
+        XCTAssertEqual(calls.count, 2, "the two sound calls are stored, the one in the broken member is not: \(calls)")
+        XCTAssertTrue(calls.allSatisfy { !stored.isDamaged($0.byteRange) })
+    }
+
+    func testASearchThroughARedFileEqualsASearchWithoutTheGraph() async throws {
+        let environment = try await build([("p/Util.java", util), ("p/User.java", redUser)])
+        let report = await sync(environment)
+        XCTAssertEqual(report.partial, 1)
+        XCTAssertEqual(report.unstorable, 0)
+        let trusted = await graph.isTrusted(fixture.url("p/User.java"))
+        XCTAssertTrue(trusted)
+        await graph.resetStatistics()
+        let stored = await usages(of: twice, environment, graph: true)
+        let resolved = await usages(of: twice, environment, graph: false)
+        XCTAssertEqual(stored, resolved, "stored sound members plus an on-demand pass over the damaged one")
+        XCTAssertEqual(stored.filter { $0.hasPrefix("User.java") }.count, 3, "all three calls, including the one in the broken member: \(stored)")
+        let statistics = await graph.statistics()
+        XCTAssertEqual(statistics.fallbacks, 0)
+    }
+
+    func testANameTheDamagedPartDeclaresIsNeverAnsweredFromTheStore() async throws {
+        let source = "package p;\npublic class User {\n    int ok() { return twice(1); }\n    int twice(int x) { return x + ; }\n}\n"
+        let environment = try await build([("p/Util.java", util), ("p/User.java", source)])
+        let extracted = await JavaFileReferenceExtractor.extract(source: source, url: fixture.url("p/User.java"), environment: environment)
+        let stored = try XCTUnwrap(extracted)
+        let call = (source as NSString).range(of: "twice(1)")
+        let callStart = source.utf8.count - (source as NSString).substring(from: call.location).utf8.count
+        XCTAssertFalse(stored.references.contains { $0.byteStart == callStart }, "the call may mean the broken declaration")
+        XCTAssertTrue(stored.isDamaged(callStart..<(callStart + 5)))
+        _ = await sync(environment)
+        let own = JavaSymbolID.method(declaringClass: "p.User", name: "twice", parameterKeys: ["int"])
+        let withGraph = await usages(of: own, environment, graph: true)
+        let without = await usages(of: own, environment, graph: false)
+        XCTAssertEqual(withGraph, without)
+    }
+
+    func testAFileThatTurnsRedDoesNotReextractTheFilesItDoesNotChange() async throws {
+        var environment = try await build([("p/Util.java", util), ("p/User.java", user), ("p/Other.java", other)])
+        _ = await sync(environment)
+        try rewrite("p/User.java", redUser)
+        await graph.filesChanged([fixture.url("p/User.java")])
+        environment = try await fixture.build()
+        environment.referenceGraph = graph
+        let red = await sync(environment)
+        XCTAssertEqual(red.partial, 1)
+        XCTAssertEqual(red.unstorable, 0)
+        XCTAssertEqual(red.extracted, 1, "Util and Other never mention a name User declares")
+    }
+
+    func testBracesInCommentsStringsAndTextBlocksDoNotCount() {
+        func balanced(_ text: String) -> Bool { JavaTolerantSource.hasBalancedBraces(Array(text.utf8)) }
+        XCTAssertTrue(balanced("class A { String s = \"}\"; char c = '{'; /* } */ // {\n }"))
+        XCTAssertTrue(balanced("class A { String s = \"\"\"\n } {\n\"\"\"; }"))
+        XCTAssertFalse(balanced("class A { void m() { }"))
+        XCTAssertFalse(balanced("class A { } }"))
+        XCTAssertFalse(balanced("} {"))
+    }
+
+    func testAnUnclosedBraceIsNotRepairedByTheParsersGuess() async throws {
+        let source = "package p;\npublic class User {\n    int a() { return Util.twice(1)\n    int b() { return 2; }\n}\n"
+        try fixture.add("p/User.java", source)
+        let environment = try await fixture.build()
+        let stored = await JavaFileReferenceExtractor.extract(source: source, url: fixture.url("p/User.java"), environment: environment)
+        XCTAssertNil(stored, "which block the last brace closes is exactly what recovery guessed")
+    }
+
+    /// Corrupts one statement of each feature-dense file (a token the grammar cannot accept, no brace added or removed),
+    /// then compares every symbol's search through the graph with the same search without it.
+    func testSearchesThroughRandomlyDamagedFilesEqualSearchesWithoutTheGraph() async throws {
+        var generator = SystemRandomNumberGenerator()
+        let garbage = [" + ; ", " ) ", " int = ; ", " ] ", " 3 3 ", " . . "]
+        var damagedFiles = 0
+        var checked = 0
+        for round in 0..<Int(ProcessInfo.processInfo.environment["JAVA_RED_ROUNDS"] ?? "6")! {
+            let cache = FileManager.default.temporaryDirectory.appendingPathComponent("xrefs-red-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: cache) }
+            let fixture = try JavaReferenceFixture()
+            let graph = JavaReferenceGraph(paths: JavaIndexPaths(root: cache), maxConcurrency: 2)
+            var ids: [JavaSymbolID] = []
+            for (name, source) in JavaReferenceGraphParityTests.project {
+                var text = source
+                // Insert before the first `;` of a random statement line that sits inside a body (keeps braces as they are).
+                var lines = text.components(separatedBy: "\n")
+                let candidates = lines.indices.filter { lines[$0].hasPrefix("        ") && lines[$0].contains(";") && !lines[$0].contains("{") && !lines[$0].contains("}") }
+                if round > 0, let line = candidates.randomElement(using: &generator), let semicolon = lines[line].firstIndex(of: ";") {
+                    lines[line].insert(contentsOf: garbage.randomElement(using: &generator)!, at: semicolon)
+                    text = lines.joined(separator: "\n")
+                }
+                try fixture.add(name, text)
+                for stub in JavaSourceStubBuilder.build(source: source, url: fixture.url(name)).classes {
+                    ids.append(.type(qualifiedName: stub.qualifiedName))
+                    for method in stub.methods where !method.isConstructor {
+                        ids.append(.method(declaringClass: stub.qualifiedName, name: method.name, parameterKeys: JavaTypeKeys.keys(of: method)))
+                    }
+                    for field in stub.fields { ids.append(.field(declaringClass: stub.qualifiedName, name: field.name)) }
+                }
+            }
+            var environment = try await fixture.build()
+            environment.referenceGraph = graph
+            await graph.attach(roots: [fixture.root])
+            let report = await graph.sync(root: fixture.root, environment: environment) { names, roots in
+                var files = Set<URL>()
+                for name in names { files.formUnion(await JavaTextScanCandidateSource().candidateFiles(containing: name, in: roots)) }
+                return Array(files)
+            }
+            damagedFiles += report.partial
+            for id in ids {
+                var plain = environment
+                plain.referenceGraph = nil
+                let viaGraph = await JavaUsageSearch.collect(id, candidates: JavaTextScanCandidateSource(), roots: [fixture.root], environment: environment)
+                let direct = await JavaUsageSearch.collect(id, candidates: JavaTextScanCandidateSource(), roots: [fixture.root], environment: plain)
+                func key(_ usages: [JavaUsage]) -> [String] { usages.map { "\($0.url.lastPathComponent):\($0.byteRange) \($0.kind) \($0.confidence)" } }
+                XCTAssertEqual(key(viaGraph), key(direct), "round \(round): \(id)")
+                checked += 1
+            }
+        }
+        XCTAssertGreaterThan(checked, 100)
+        print("RED-CAMPAIGN damaged files stored: \(damagedFiles), searches compared: \(checked)")
+    }
 }

@@ -7,7 +7,8 @@ import Foundation
 /// so a missing or stale entry costs speed and never correctness. A file's entry is trusted when all of these hold:
 /// the root is loaded and not invalidated; an entry exists; its stored stamp equals the file's stamp now; the file is
 /// not marked dirty (changed, or depends on something that changed, and not yet re-extracted); and it is not an open
-/// buffer with unsaved text. A file that does not parse cleanly has no entry (its old one is dropped, never served).
+/// buffer with unsaved text. A file that does not parse is stored for its sound members only (`JavaTolerantSource`):
+/// the answers inside its damaged ranges are resolved on demand.
 ///
 /// **Ordering contract.** Extraction resolves a file against `JavaIndex`, so a root is synced (`sync`) only after the
 /// index has the new declarations of the files that changed. `filesChanged` marks files dirty immediately, before
@@ -30,8 +31,10 @@ public actor JavaReferenceGraph {
     public struct SyncReport: Sendable, Equatable {
         public var extracted = 0
         public var unchanged = 0
-        /// Files that could not be stored (they do not parse cleanly, or are too long) and are answered on demand.
+        /// Files that could not be stored (they do not parse and could not be repaired, or are too long) and are answered on demand.
         public var unstorable = 0
+        /// Files stored with a damaged part (they do not parse): the sound members are stored, the rest is answered on demand.
+        public var partial = 0
         public var removed = 0
         public var rounds = 0
         /// Files left dirty because the dependents kept changing past the round limit.
@@ -149,10 +152,15 @@ public actor JavaReferenceGraph {
     ///
     /// `openText` is what an editor holds for the file, if anything (never the disk). When there is such text, its hash
     /// must equal the one the answers were resolved from, so unsaved edits are never answered from the saved text.
+    ///
+    /// A file with a damaged part (it did not parse) is answered from the stored answers outside that part, plus
+    /// `resolveDamaged(ranges)`, which resolves the file on demand and returns the usages inside `ranges`. Without it,
+    /// such a file is not answered here (`nil`).
     func storedUsages(
-        of id: JavaSymbolID, in file: URL, openText: @Sendable () async -> String? = { nil }, text: @Sendable () async -> String?
+        of id: JavaSymbolID, in file: URL, openText: @Sendable () async -> String? = { nil }, text: @Sendable () async -> String?,
+        resolveDamaged: (@Sendable (_ ranges: [Range<Int>]) async -> [JavaUsage])? = nil
     ) async -> [JavaUsage]? {
-        let usages = await lookUp(id, in: file, openText: openText, text: text)
+        let usages = await lookUp(id, in: file, openText: openText, text: text, resolveDamaged: resolveDamaged)
         if usages == nil { counters.fallbacks += 1 } else { counters.storedAnswers += 1 }
         return usages
     }
@@ -161,16 +169,26 @@ public actor JavaReferenceGraph {
     public func resetStatistics() { counters = Statistics() }
 
     private func lookUp(
-        _ id: JavaSymbolID, in file: URL, openText: @Sendable () async -> String?, text: @Sendable () async -> String?
+        _ id: JavaSymbolID, in file: URL, openText: @Sendable () async -> String?, text: @Sendable () async -> String?,
+        resolveDamaged: (@Sendable ([Range<Int>]) async -> [JavaUsage])?
     ) async -> [JavaUsage]? {
         guard let key = JavaSymbolKey.key(for: id), let located = trustedEntry(of: file) else { return nil }
         if let open = await openText(), JavaContentHash.of(open) != located.reader.files[located.index].contentHash { return nil }
         let ambiguous = JavaSymbolKey.ambiguousKey(for: id)
-        guard located.reader.file(located.index, references: key) || (ambiguous.map { located.reader.file(located.index, references: $0) } ?? false) else {
+        let damagedFile = located.reader.files[located.index].damagedCount > 0
+        if damagedFile, resolveDamaged == nil { return nil }
+        guard damagedFile || located.reader.file(located.index, references: key)
+                || (ambiguous.map { located.reader.file(located.index, references: $0) } ?? false) else {
             return []
         }
         guard let references = located.reader.references(ofFile: located.index), let source = await text() else { return nil }
-        return references.usages(of: id, locator: JavaUsageLocator(url: file.standardizedFileURL, text: source))
+        let stored = references.usages(of: id, locator: JavaUsageLocator(url: file.standardizedFileURL, text: source))
+        guard references.isDamaged, let resolveDamaged else { return stored }
+        // The stored answers never reach into the damaged part (nothing was stored there); that part is resolved now.
+        var found: [Range<Int>: JavaUsage] = [:]
+        for usage in stored where found[usage.byteRange] == nil { found[usage.byteRange] = usage }
+        for usage in await resolveDamaged(references.damaged) where found[usage.byteRange] == nil { found[usage.byteRange] = usage }
+        return found.values.sorted { $0.byteRange.lowerBound < $1.byteRange.lowerBound }
     }
 
     /// Whether `file`'s stored answers would be used for a search now.
@@ -287,6 +305,7 @@ public actor JavaReferenceGraph {
                 if let result {
                     slots[relative] = .fresh(result)
                     report.extracted += 1
+                    if result.isDamaged { report.partial += 1 }
                     if let old {
                         if old.surfaceHash != result.surfaceHash { changedNames.formUnion(result.changedNames(from: old)) }
                         if old.hierarchyHash != result.hierarchyHash, result.hierarchyMoved(from: old) { hierarchyChanged = true }

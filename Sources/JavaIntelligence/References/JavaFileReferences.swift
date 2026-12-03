@@ -36,6 +36,14 @@ struct JavaFileReferences: Sendable, Equatable {
     /// Hash of the text these answers were resolved from. A search that is handed an editor's text for the file uses the
     /// stored answers only if it hashes the same, so unsaved edits can never be answered with the saved text's results.
     var contentHash: UInt64 = 0
+    /// Byte ranges whose answers are not stored because the text there did not parse (see ``JavaTolerantSource``), merged
+    /// and sorted. Empty for a file that parsed cleanly. A search reads the stored answers outside these ranges and
+    /// resolves the file on demand inside them.
+    var damaged: [Range<Int>] = []
+    var isDamaged: Bool { !damaged.isEmpty }
+    func isDamaged(_ range: Range<Int>) -> Bool {
+        damaged.contains { $0.lowerBound < range.upperBound && range.lowerBound < $0.upperBound }
+    }
 }
 
 /// A fast, non-cryptographic hash of a file's text (FNV-1a over its UTF-8), to tell whether two texts differ.

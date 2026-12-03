@@ -11,7 +11,7 @@ This file is the phase list in short, plus the state of Phase 0. The phase descr
 | Phase | Name | What it does |
 | --- | --- | --- |
 | 0 | Measure | A window probe that drives the real Umbra window, and a harder benchmark, so "Unverified" rows become measured or stay unverified for a stated reason |
-| 1 | Error-tolerant model | The stored reference graph works on a file that does not parse, without trusting a recovered tree to move declarations (gap 1) |
+| 1 | Error-tolerant model | **DONE (partial scope):** the stored reference graph works on a file that does not parse, without trusting a recovered tree to move declarations (gap 1). Sound members stored, damaged members and their names resolved on demand; unbalanced braces stay unstored. Completion/inspection on a red file still use the live tree |
 | 2 | Compiler errors in the buffer | Wire the warm `javac` server to the open buffer so Alt+Enter works on the compiler's own errors (gap 3) |
 | 3 | Inspection depth | Nullness summaries beyond one cross-file case (package defaults, `@Contract`, provably un-overridden public methods; gap 2), and rule changes such as `unreachable-code` on a folded branch |
 | 4 | Refactoring completeness | Drive the refactoring transaction and undo in the window, fix what it finds (gap 4) |
