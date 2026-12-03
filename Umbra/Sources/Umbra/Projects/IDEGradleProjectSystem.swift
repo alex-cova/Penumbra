@@ -618,8 +618,13 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
 
     /// Why a sync failed, for the notification, the sidebar placeholder and the console's last
     /// line: the exit plus the most useful error output, not just the exit code.
-    private static func syncFailedSummary(result: GradleCommandResult) -> String {
-        let header = "Gradle exited \(result.exitCode)"
+    static func syncFailedSummary(result: GradleCommandResult) -> String {
+        var header = "Gradle exited \(result.exitCode)"
+        if let major = GradleJDKCompatibility.unsupportedClassFileMajorVersion(in: result) {
+            // Class file major 71 is Java 27: the JDK Gradle was started on is newer than this Gradle can read.
+            header += ": this Gradle cannot run on JDK \(major - 44) (Unsupported class file major version \(major)). "
+                + "Choose an older JDK in Settings ▸ Java."
+        }
         let tail = Self.failureTail(stdout: result.stdout, stderr: result.stderr)
         guard !tail.isEmpty else { return header }
         return ([header] + tail).joined(separator: "\n")
@@ -634,6 +639,11 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         for part in source.split(separator: "\n") {
             let line = part.trimmingCharacters(in: .whitespacesAndNewlines)
             if !line.isEmpty { lines.append(line) }
+        }
+        // Gradle ends every failure with "Run with --stacktrace…": the cause is the "What went wrong" block.
+        if let start = lines.firstIndex(of: "* What went wrong:") {
+            let cause = lines[(start + 1)...].prefix { $0 != "* Try:" }
+            if !cause.isEmpty { return Array(cause.prefix(maxLines)) }
         }
         if lines.count > maxLines {
             lines.removeFirst(lines.count - maxLines)
