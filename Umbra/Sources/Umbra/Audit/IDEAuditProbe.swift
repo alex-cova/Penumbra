@@ -509,7 +509,7 @@ enum IDEAuditProbe {
             return ["ok": true, "syncState": String(describing: workspace.gradle.syncState),
                     "syncMs": Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6,
                     "canProveAbsence": await index.canProveAbsence, "hasPlatformClasses": await index.hasPlatformClasses,
-                    "console": String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(1500))]
+                    "console": String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(6000))]
 
         case "stallMark":
             return ["ok": true, "stalls": stalls.summary()]

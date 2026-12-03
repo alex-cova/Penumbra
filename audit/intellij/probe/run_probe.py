@@ -892,6 +892,95 @@ def evaluate_real_project(report, project, release):
           steps["type-during-sync"].get("insertTextMaxMs", 1e9) < 200, f"max {steps['type-during-sync'].get('insertTextMaxMs')} ms")
 
 
+METHOD_LINE = re.compile(r"^(?: {4}|\t)(?:(?:public|protected|private|static|final|synchronized|default)\s+)*[\w<>\[\], ?.]+\s+(\w+)\([^;{}()]*\)(?:\s+throws [\w., ]+)?\s*\{\s*$")
+
+
+def real_project_method_target(project):
+    """A mid-sized source file of `project` with a single-line method signature to insert statements after."""
+    candidates = []
+    for base, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in ("build", ".gradle", ".git", "test")]
+        for name in files:
+            path = os.path.join(base, name)
+            if name.endswith(".java") and "/src/main/java/" in path and 2000 <= os.path.getsize(path) <= 40000:
+                candidates.append((os.path.getsize(path), path))
+    for _, path in sorted(candidates, reverse=True):
+        text = open(path, encoding="utf-8", errors="replace").read()
+        package = re.search(r"^package\s+([\w.]+);", text, re.M)
+        declaration = re.search(r"^public\s+(?:final\s+|abstract\s+|sealed\s+)*(?:class|interface|enum|record)\s+(\w+)", text, re.M)
+        if not declaration or "\t" in text.split("\n", 40)[-1]:
+            continue
+        for line in text.split("\n"):
+            match = METHOD_LINE.match(line)
+            if match and match.group(1) not in ("if", "for", "while", "switch", "catch", "return", "new", "else") and text.count(line.strip()) == 1:
+                return path, line.strip(), (package.group(1) + "." if package else "") + declaration.group(1)
+    raise SystemExit(f"no mid-sized Java file with a single-line method signature in {project}")
+
+
+def steps_real_project_errors(project):
+    """Phase 2 on a real project: edit to compiler error, then three quick fixes, in a method of a real file after the real sync."""
+    path, marker, qualified = real_project_method_target(project)
+    steps = [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "wait", "seconds": 3, "label": "before-trust"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "open", "path": path, "label": "open-java"},
+        {"op": "waitGradleSynced", "seconds": 420, "label": "synced"},
+        {"op": "waitIndexed", "name": qualified, "seconds": 120, "label": "wait-indexed"},
+        {"op": "wait", "seconds": 8, "label": "settle"},
+    ]
+    for i in range(6):
+        steps.append({"op": "editAndWait", "after": marker, "text": " missingCall();", "name": "cannot find symbol", "seconds": 60, "label": f"add-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"hold-{i}"})
+        steps.append({"op": "editAndWait", "after": marker, "count": 15, "text": "", "seconds": 60, "label": f"remove-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"rest-{i}"})
+    steps += [
+        {"op": "editAndWait", "after": marker, "text": "\n        int probeCast = 2.5 * 2;\n        probeTotal = 5;\n        final int probeLimit = 1;\n        probeLimit = 2;",
+         "name": "incompatible types", "seconds": 60, "label": "insert-errors"},
+        {"op": "wait", "seconds": 4, "label": "settle-1"},
+        {"op": "select", "before": "2.5 * 2", "label": "caret-cast"},
+        {"op": "quickFix", "name": "Cast to 'int'", "seconds": 60, "label": "cast"},
+        {"op": "wait", "seconds": 4, "label": "settle-2"},
+        {"op": "select", "before": "probeTotal = 5", "label": "caret-variable"},
+        {"op": "quickFix", "name": "Create local variable 'probeTotal'", "seconds": 60, "label": "create-variable"},
+        {"op": "wait", "seconds": 4, "label": "settle-3"},
+        {"op": "select", "before": "probeLimit = 2", "label": "caret-final"},
+        {"op": "quickFix", "name": "Remove 'final' from 'probeLimit'", "seconds": 60, "label": "remove-final"},
+    ]
+    return steps
+
+
+def evaluate_real_project_errors(report, project, release):
+    steps = by_label(report)
+    synced = steps["synced"]
+    info(f"gradle: {synced.get('syncState')}; canProveAbsence {synced.get('canProveAbsence')}")
+    check("real project: Gradle synced and the index can prove absence", str(synced.get("syncState", "")).startswith("synced") and synced.get("canProveAbsence") is True)
+    values = []
+    for i in range(6):
+        step = steps[f"add-{i}"]
+        if not step.get("ok"):
+            check(f"real project: add-{i} got the compiler error", False, f"timed out after {step.get('latencyMs', 0):.0f} ms; javac rows {step.get('javacMessages')}")
+            continue
+        values.append(step["latencyMs"])
+        info(f"add-{i}: {step['latencyMs']:.0f} ms from the edit to the javac marker")
+    if values:
+        warm = sorted(values[1:]) or values
+        median = warm[len(warm) // 2]
+        info(f"edit to compiler error on the real project: first {values[0]:.0f} ms, warm median {median:.0f} ms, max {warm[-1]:.0f} ms; {median - 300:.0f} ms beyond the 300 ms Autoreparse Delay")
+        check("real project: every trial got the compiler error", len(values) == 6, f"{len(values)} of 6")
+        check("real project: warm median beyond the Autoreparse Delay is within 300 ms", median - 300 <= 300, f"{median - 300:.0f} ms")
+    for label, snippet in (("cast", "(int) (2.5 * 2)"), ("create-variable", "var probeTotal = 5;"), ("remove-final", "int probeLimit = 1;")):
+        step = steps[label]
+        if not step.get("ok"):
+            check(f"real project: quick fix {label} offered", False, f"{step.get('error')}: offered {step.get('titles')}; problems {step.get('problems')}")
+            continue
+        check(f"real project: quick fix {label} applied", step.get("changed") is True and snippet in step.get("text", ""),
+              f"offered after {step.get('offeredAfterMs', 0):.0f} ms")
+    stalls = report["stalls"]
+    info(f"main-thread stalls whole run: worst {stalls['worstMs']:.0f} ms, {stalls['over200']} over 200 ms")
+
+
 def steps_cold_launch(project):
     """Item 8: launch to a usable project. Run it right after `sudo purge`."""
     path, marker, qualified = real_project_target(project)
@@ -911,7 +1000,7 @@ def evaluate_cold_launch(report, project, release):
     info(f"main-thread stalls: worst {report['stalls']['worstMs']:.0f} ms, {report['stalls']['over200']} over 200 ms")
 
 
-SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-more-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-rest-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or "")}
+SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "real-project-errors": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-more-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-rest-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or "")}
 
 
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
@@ -931,7 +1020,7 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("error-latency-gradle", steps_error_latency_gradle, evaluate_error_latency),
              ("error-latency", steps_error_latency, evaluate_error_latency)]
 # Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
-OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
+OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("real-project-errors", steps_real_project_errors, evaluate_real_project_errors), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
 
 
 def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
@@ -1032,7 +1121,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, quick-fixes-more, quick-fixes-more-gradle, quick-fixes-rest, quick-fixes-rest-gradle, error-latency, error-latency-gradle (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project, real-project-errors and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, quick-fixes-more, quick-fixes-more-gradle, quick-fixes-rest, quick-fixes-rest-gradle, error-latency, error-latency-gradle (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)

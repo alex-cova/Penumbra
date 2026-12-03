@@ -160,3 +160,9 @@ Remove `@Override`, Replace with assignment, Change type, Change return type, Ad
 ### Third batch (`quick-fixes-rest`, `quick-fixes-rest-gradle`)
 
 Make not abstract, Make public, Remove extra argument, Add missing argument, Rename class to the file name. Release build, 2026-12-03, plain folder and synced one-module Gradle project: all five pass in both on the first run (the two fixes that depend on the warm server's ranges were written after the second batch's findings). Still without a fix: a wrong argument *type* with the right count, an access error whose declaration is in another file, an abstract class declared in another file, and `cant.resolve` for a field or class (only imports and local variables are offered).
+
+### Real project (`real-project-errors`, opt-in)
+
+`--scenario real-project-errors --fixture <gradle project>`, with a `JAVA_HOME` the project's wrapper supports (the probe inherits yours). balatro4j, Release, 2026-12-03, Gradle synced (3 modules, 15 dependencies, `canProveAbsence` true), edits in `Functions.java`: edit to javac marker first 596 ms, then 493, 471, 453, 455, 443 (warm median 455 ms, 155 ms past the 300 ms Autoreparse Delay, against 356/372 ms on the tiny projects). Cast to int, Create local variable and Remove final were each offered in 62 to 106 ms and applied. Worst main-thread stall of the run 573 ms (5 over 200 ms), not attributed.
+
+Two failed runs first: with `JAVA_HOME` on JDK 27, the wrapper's Gradle 9.4.1 failed the sync with `Unsupported class file major version 71`. The console showed only "Gradle exited 1", and the app chose JDK 27 without a warning. Also seen, not investigated: `Functions.java` reports two `java-syntax` problems (lines 16 and 84) before any edit.
