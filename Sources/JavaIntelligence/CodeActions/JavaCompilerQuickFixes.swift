@@ -38,6 +38,8 @@ enum JavaCompilerQuickFixes {
                 actions += JavaCompilerCreateFixes.createMethod(diagnostic, in: text, tree: tree)
             case "javac:compiler.err.cant.resolve.location", "javac:compiler.err.cant.resolve":
                 actions += JavaCompilerCreateFixes.createVariable(diagnostic, in: text, tree: tree)
+                actions += JavaCompilerCreateFixes.createField(diagnostic, in: text, tree: tree)
+                actions += JavaCompilerCreateFixes.createClass(diagnostic, in: text, tree: tree, url: url)
             case "javac:compiler.err.var.might.not.have.been.initialized":
                 actions += JavaCompilerCreateFixes.initializeVariable(diagnostic, in: text, tree: tree)
             case "javac:compiler.err.non-static.cant.be.ref":

@@ -378,6 +378,44 @@ final class JavaCodeActionProviderTests: XCTestCase {
         XCTAssertEqual(apply(fix, to: source), "class T {\n    void run() {\n        var total = 5;\n    }\n}\n")
     }
 
+    func testCreateFieldOfferedForAnAssignmentOfALiteralAndDeclinedWithoutAKnownType() async throws {
+        let message = "cannot find symbol\n  symbol:   variable total\n  location: class T"
+        let key = "location"
+        let source = "class T {\n    void run() {\n        total = 5L;\n    }\n}\n"
+        let field = try await fix("Create field 'total'", key: "cant.resolve.\(key)", message: message, covering: "total", in: source)
+        XCTAssertEqual(field, "class T {\n    void run() {\n        total = 5L;\n    }\n\n    private long total;\n}\n")
+
+        let staticSource = "class T {\n    static void run() {\n        name = new StringBuilder();\n    }\n}\n"
+        let staticField = try await fix(
+            "Create field 'name'", key: "cant.resolve.\(key)", message: message.replacingOccurrences(of: "total", with: "name"),
+            covering: "name", in: staticSource)
+        XCTAssertTrue(try XCTUnwrap(staticField).contains("private static StringBuilder name;"))
+
+        let unknown = "class T {\n    void run() {\n        total = compute();\n    }\n}\n"
+        let none = try await fix("Create field 'total'", key: "cant.resolve.\(key)", message: message, covering: "total", in: unknown)
+        XCTAssertNil(none)
+    }
+
+    func testCreateClassPlansANewFileBesideTheCurrentOne() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "package com.acme;\n\nclass T implements Walker {\n    Helper h;\n}\n"
+        let url = URL(fileURLWithPath: "/proj/src/main/java/com/acme/T.java")
+        func actions(for name: String, symbol: String) async -> [CodeAction] {
+            let diagnostic = keyedDiagnostic(
+                "cannot find symbol\n  symbol: class \(symbol)", code: "javac:compiler.err.cant.resolve", covering: name, in: source)
+            return await provider.codeActions(
+                for: document(source, caretAt: name), at: position(of: name, in: source), diagnostics: [diagnostic])
+        }
+        let helperActions = await actions(for: "Helper", symbol: "Helper")
+        let helper = try XCTUnwrap(helperActions.first { $0.title == "Create class 'Helper'" })
+        let created = try XCTUnwrap(helper.workspacePlan?.fileCreations.first)
+        XCTAssertTrue(created.url.path.hasSuffix("/com/acme/Helper.java"), created.url.path)
+        XCTAssertEqual(created.contents, "package com.acme;\n\npublic class Helper {\n}\n")
+        XCTAssertTrue(helper.edits.isEmpty)
+        let walker = await actions(for: "Walker", symbol: "Walker")
+        XCTAssertNotNil(walker.first { $0.title == "Create interface 'Walker'" })
+    }
+
     func testCastOfferedForALossyConversion() async throws {
         let provider = try await makeProvider(sources: [])
         let source = "class T {\n    void run(double d) {\n        int i = d * 2;\n    }\n}\n"

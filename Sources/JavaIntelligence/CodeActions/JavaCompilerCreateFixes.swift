@@ -49,6 +49,81 @@ enum JavaCompilerCreateFixes {
             edits: [TextEdit(range: TextRange(start: pos, end: pos), replacement: "var ")], isPreferred: true)]
     }
 
+    // MARK: - Create field
+
+    /// `name = value;` on an unknown name inside a class: declares a private field of the value's type when the value
+    /// is a literal or `new T(...)`. A use whose type cannot be read from the tree declines.
+    static func createField(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> [CodeAction] {
+        let message = diagnostic.message
+        guard let match = variableSymbol.firstMatch(in: message, range: NSRange(location: 0, length: (message as NSString).length)) else { return [] }
+        let name = (message as NSString).substring(with: match.range(at: 1))
+        guard let node = node(for: diagnostic, in: text, tree: tree), node.type == "identifier", node.text == name,
+              let assignment = node.parent, assignment.type == "assignment_expression",
+              assignment.child(byFieldName: "left")?.byteRange == node.byteRange,
+              assignment.child(byFieldName: "operator")?.text ?? "=" == "=",
+              assignment.parent?.type == "expression_statement",
+              let value = assignment.child(byFieldName: "right"), let type = literalType(of: value),
+              let body = enclosingTypeBody(of: node) else { return [] }
+        let memberIndent = JavaCompilerQuickFixes.indent(ofLineContaining: body.byteRange.lowerBound, in: tree, text: text) + "    "
+        let modifiers = isInStaticContext(node) ? "private static" : "private"
+        return [insertMember("\(modifiers) \(type) \(name);", into: body, memberIndent: memberIndent, in: text, tree: tree, title: "Create field '\(name)'")]
+    }
+
+    private static func literalType(of value: SyntaxNode) -> String? {
+        let literal = value.text
+        switch value.type {
+        case "decimal_integer_literal", "hex_integer_literal", "octal_integer_literal", "binary_integer_literal":
+            return literal.hasSuffix("L") || literal.hasSuffix("l") ? "long" : "int"
+        case "decimal_floating_point_literal", "hex_floating_point_literal":
+            return literal.hasSuffix("f") || literal.hasSuffix("F") ? "float" : "double"
+        case "string_literal": return "String"
+        case "character_literal": return "char"
+        case "true", "false": return "boolean"
+        case "object_creation_expression":
+            guard value.child(byFieldName: "object") == nil, value.namedChildren.contains(where: { $0.type == "class_body" }) == false,
+                  let type = value.child(byFieldName: "type"), type.type == "type_identifier" || type.type == "generic_type" else { return nil }
+            // `new ArrayList<>()` has no type arguments to copy.
+            return type.text.contains("<>") ? nil : type.text
+        default: return nil
+        }
+    }
+
+    // MARK: - Create class
+
+    private static let classSymbol = try! NSRegularExpression(pattern: #"symbol:\s+class\s+([A-Za-z_$][\w$]*)\s*$"#, options: [.anchorsMatchLines])
+    private static let packageDeclaration = try! NSRegularExpression(pattern: #"(?m)^[ \t]*package[ \t]+([\w.]+)[ \t]*;"#)
+
+    /// An unknown simple type name: *Create class* (or *Create interface* after `implements`) beside the current file,
+    /// in its package. A code action edits one document, so the new file goes in the action's workspace plan, which
+    /// the host always previews. Nothing is offered for a qualified name, a lowercase name or a file with no URL.
+    static func createClass(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree, url: URL?) -> [CodeAction] {
+        let message = diagnostic.message
+        guard let url, let name = firstGroup(classSymbol, in: message), name.first?.isUppercase == true,
+              let node = node(for: diagnostic, in: text, tree: tree), node.type == "type_identifier", node.text == name,
+              node.parent?.type != "scoped_type_identifier" else { return [] }
+        var isInterface = false
+        var current = node.parent
+        while let candidate = current, candidate.type != "class_declaration" {
+            if candidate.type == "super_interfaces" { isInterface = true }
+            current = candidate.parent
+        }
+        let ns = text as NSString
+        var package = ""
+        if let match = packageDeclaration.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
+            package = ns.substring(with: match.range(at: 1))
+        }
+        let root = JavaMoveClass.sourceRoot(of: url, packageName: package).standardizedFileURL
+        let target = JavaMoveClass.targetFileURL(root: root, targetPackage: package, simpleName: name)
+        guard !FileManager.default.fileExists(atPath: target.path) else { return [] }
+        let kind = isInterface ? "interface" : "class"
+        let header = package.isEmpty ? "" : "package \(package);\n\n"
+        let contents = "\(header)public \(kind) \(name) {\n}\n"
+        let title = "Create \(kind) '\(name)'"
+        return [CodeAction(
+            title: title, kind: "quickfix", edits: [], preview: contents,
+            workspacePlan: WorkspaceEditPlan(title: title, fileCreations: [(target, contents)]))]
+    }
+
     // MARK: - Cast
 
     private static let lossy = try! NSRegularExpression(pattern: #"possible lossy conversion from (\w+) to (\w+)"#)
