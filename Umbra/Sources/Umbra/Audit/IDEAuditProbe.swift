@@ -263,6 +263,9 @@ enum IDEAuditProbe {
         case "quickFix":
             return await quickFix(step, in: workspace)
 
+        case "editAndWait":
+            return await editAndWait(step, in: workspace)
+
         case "undoRefactoring":
             let undone = await workspace.undoRefactoring()
             try? await Task.sleep(for: .milliseconds(300))
@@ -734,6 +737,32 @@ enum IDEAuditProbe {
     }
 
     // MARK: - Rename and undo
+
+    /// One edit through `TextView.insertText` (at `after`/`before`, replacing `count` units when given), then the time until the
+    /// editor's own diagnostic markers change the way the step expects: a `javac` diagnostic whose message starts with `name`
+    /// appears, or, with no `name`, no `javac` diagnostic is left. The clock starts when `insertText` returns.
+    private static func editAndWait(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "text not found"] }
+        host.textView.selectedRange = NSRange(location: offset, length: step.count ?? 0)
+        host.textView.insertText(step.text ?? "")
+        let began = DispatchTime.now().uptimeNanoseconds
+        let deadline = Date().addingTimeInterval(step.seconds ?? 20)
+        func javac() -> [TextViewDiagnostic] { host.textView.diagnostics.filter { $0.source == "javac" } }
+        func done() -> Bool {
+            if let name = step.name { return javac().contains { $0.message.hasPrefix(name) } }
+            return javac().isEmpty
+        }
+        var firstAny: Double?
+        while !done(), Date() < deadline {
+            if firstAny == nil, !host.textView.diagnostics.isEmpty { firstAny = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+        return ["ok": done(), "latencyMs": ms, "firstAnyDiagnosticMs": firstAny ?? -1,
+                "javacMessages": javac().map { String($0.message.prefix(50)) },
+                "path": "TextView.insertText, then TextView.diagnostics polled every 2 ms"]
+    }
 
     /// Alt+Enter at the caret: opens the context-actions panel through `TextView.perform(.showContextActions)` (retrying
     /// until the wanted action is offered or `seconds` run out, because the compiler's errors arrive after the edit),

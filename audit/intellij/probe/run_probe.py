@@ -539,6 +539,49 @@ def evaluate_quick_fixes(report, project, release):
             check("quick fix remove-final: the fix left no `final` on the line", "final int limit" not in step.get("text", ""))
 
 
+def steps_error_latency(project):
+    """Edit to compiler error, and edit to error gone, six times on a plain folder with the warm javac."""
+    root = f"{project}/error-latency-project"
+    os.makedirs(root)
+    open(f"{root}/Lat.java", "w").write("public class Lat {\n    void run() {\n        int a = 1;\n    }\n}\n")
+    steps = [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "open", "path": f"{root}/Lat.java", "label": "open"},
+        {"op": "wait", "seconds": 8.0, "label": "settle"},
+    ]
+    for i in range(6):
+        steps.append({"op": "editAndWait", "before": "int a = 1;", "text": "missingCall(); ", "name": "cannot find symbol", "seconds": 20, "label": f"add-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"hold-{i}"})
+        steps.append({"op": "editAndWait", "before": "missingCall(); ", "count": 15, "text": "", "seconds": 20, "label": f"remove-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"rest-{i}"})
+    return steps
+
+
+def evaluate_error_latency(report, project, release):
+    steps = by_label(report)
+    values = []
+    for i in range(6):
+        step = steps[f"add-{i}"]
+        if not step.get("ok"):
+            check(f"error latency add-{i}: the editor's markers got the compiler error", False,
+                  f"timed out after {step.get('latencyMs', 0):.0f} ms; javac rows {step.get('javacMessages')}")
+            continue
+        values.append(step["latencyMs"])
+        info(f"add-{i}: {step['latencyMs']:.0f} ms from the edit to the javac marker")
+    # The removal trials only restore the file: the old marker leaves the moment the edit overlaps it, so the time to
+    # "no javac marker" is not the compiler's latency and is not reported.
+    if not values:
+        return
+    warm = sorted(values[1:]) or values
+    median = warm[len(warm) // 2]
+    delay = 300  # the Autoreparse Delay default (IDEPreferences.autoreparseDelayMilliseconds): the content debounce
+    info(f"edit to compiler error: first {values[0]:.0f} ms, warm median {median:.0f} ms, max {warm[-1]:.0f} ms; "
+         f"{median - delay:.0f} ms of the median is beyond the {delay} ms Autoreparse Delay")
+    check("error latency: every trial got the compiler error", len(values) == 6, f"{len(values)} of 6")
+    if release:
+        check("error latency: warm median beyond the Autoreparse Delay is within 300 ms", median - delay <= 300, f"{median - delay:.0f} ms")
+
+
 def steps_debug_single_file(project):
     """Debug from the gutter on a lone `main` in a plain folder (a single-file launch)."""
     sample = f"{project}/debug-sample"
@@ -719,7 +762,8 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("build-errors", steps_build_errors, evaluate_build_errors),
              ("debug-session", steps_debug_session, evaluate_debug_session),
              ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file),
-             ("quick-fixes", steps_quick_fixes, evaluate_quick_fixes)]
+             ("quick-fixes", steps_quick_fixes, evaluate_quick_fixes),
+             ("error-latency", steps_error_latency, evaluate_error_latency)]
 # Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
 OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
 
@@ -822,7 +866,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, error-latency (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
