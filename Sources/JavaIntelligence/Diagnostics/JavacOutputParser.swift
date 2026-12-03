@@ -96,13 +96,19 @@ public enum JavacOutputParser {
         let line: Int
         let severity: JavacMessage.Severity
         let text: String
+        /// Spaces before the header (Gradle's), also in front of the source and caret lines.
+        let indent: Int
     }
 
     private static let fileHeader = try! NSRegularExpression(pattern: #"^(.+\.java):(\d+): (error|warning): (.*)$"#)
     private static let plainHeader = try! NSRegularExpression(pattern: #"^(error|warning): (.*)$"#)
     private static let summary = try! NSRegularExpression(pattern: #"^\d+ (error|warning)s?$"#)
 
-    private static func parseHeader(_ line: String) -> Header? {
+    private static func parseHeader(_ rawLine: String) -> Header? {
+        // Gradle prints `javac`'s lines indented by two spaces: that is not part of the path, and the
+        // caret line carries the same indent, which `build` takes off the column.
+        let indent = rawLine.prefix { $0 == " " }.count
+        let line = indent > 0 ? String(rawLine.dropFirst(indent)) : rawLine
         let range = NSRange(line.startIndex..., in: line)
         if let match = fileHeader.firstMatch(in: line, range: range),
            let file = Range(match.range(at: 1), in: line),
@@ -110,19 +116,22 @@ public enum JavacOutputParser {
            let kind = Range(match.range(at: 3), in: line),
            let text = Range(match.range(at: 4), in: line),
            let lineNumber = Int(line[number]) {
-            return Header(file: String(line[file]), line: lineNumber, severity: line[kind] == "error" ? .error : .warning, text: String(line[text]))
+            return Header(file: String(line[file]), line: lineNumber, severity: line[kind] == "error" ? .error : .warning, text: String(line[text]), indent: indent)
         }
         if let match = plainHeader.firstMatch(in: line, range: range),
            let kind = Range(match.range(at: 1), in: line),
            let text = Range(match.range(at: 2), in: line) {
-            return Header(file: nil, line: 0, severity: line[kind] == "error" ? .error : .warning, text: String(line[text]))
+            return Header(file: nil, line: 0, severity: line[kind] == "error" ? .error : .warning, text: String(line[text]), indent: indent)
         }
         return nil
     }
 
-    private static func isSummaryOrNote(_ line: String) -> Bool {
+    private static func isSummaryOrNote(_ rawLine: String) -> Bool {
+        // Gradle indents these two spaces too.
+        let line = rawLine.drop { $0 == " " }
         if line.hasPrefix("Note: ") { return true }
-        return summary.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+        let text = String(line)
+        return summary.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     private static func build(_ header: Header, block: [String]) -> JavacMessage {
@@ -135,7 +144,9 @@ public enum JavacOutputParser {
             // details such as `symbol:` / `location:`.
             continuation = Array(block[0..<(caretIndex - 1)])
             details = Array(block[(caretIndex + 1)...])
-            column = block[caretIndex].firstIndex(of: "^").map { block[caretIndex].distance(from: block[caretIndex].startIndex, to: $0) }
+            column = block[caretIndex].firstIndex(of: "^").map {
+                max(0, block[caretIndex].distance(from: block[caretIndex].startIndex, to: $0) - header.indent)
+            }
         } else {
             details = block
         }

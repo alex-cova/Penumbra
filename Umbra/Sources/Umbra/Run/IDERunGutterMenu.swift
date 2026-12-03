@@ -57,9 +57,21 @@ enum IDERunGutterMenu {
         return result
     }
 
+    #if DEBUG || UMBRA_AUDIT_PROBE
+    static var auditPresenter: ((NSMenu) -> Void)?
+    #endif
+
     /// Opens `menu` at the click that is being handled, since the gutter reports clicks from
     /// inside `mouseDown`; at the pointer otherwise.
     static func popUp(_ menu: NSMenu, in view: NSView) {
+        #if DEBUG || UMBRA_AUDIT_PROBE
+        // The audit probe (`audit/intellij/probe`) takes the menu instead of tracking it, since a pop-up
+        // blocks until it is dismissed; the click, the hit test and the menu's contents are the real ones.
+        if let presenter = auditPresenter {
+            presenter(menu)
+            return
+        }
+        #endif
         if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === view.window {
             NSMenu.popUpContextMenu(menu, with: event, for: view)
             return

@@ -101,6 +101,7 @@ enum IDEAuditProbe {
         await workspace.sessionRestoreTask?.value
         CompletionLatencyTrace.setEnabled(true)
         let stalls = MainThreadStallMonitor()
+        stalls.installRunLoopObserver()
         stalls.start()
 
         var results: [[String: Any]] = []
@@ -108,6 +109,11 @@ enum IDEAuditProbe {
         for (index, step) in script.steps.enumerated() {
             let label = step.label ?? "\(index):\(step.op)"
             stalls.currentLabel = label
+            // Where the run is, for a script that hangs: the runner reads this when no report arrives.
+            let progress: [String: Any] = ["running": label, "done": results.map { $0["label"] ?? "" }]
+            if let json = try? JSONSerialization.data(withJSONObject: progress) {
+                try? json.write(to: URL(fileURLWithPath: script.report + ".progress"), options: .atomic)
+            }
             let began = DispatchTime.now().uptimeNanoseconds
             var entry: [String: Any]
             do {
@@ -168,10 +174,22 @@ enum IDEAuditProbe {
 
         case "open":
             guard let path = step.path else { throw ProbeError("open needs path") }
+            let outer = stalls.currentLabel
+            let began = DispatchTime.now().uptimeNanoseconds
+            stalls.currentLabel = outer + "/openDocument"
             await workspace.openDocument(from: URL(fileURLWithPath: path))
+            let opened = DispatchTime.now().uptimeNanoseconds
+            stalls.currentLabel = outer + "/host"
             let host = workspace.host(for: workspace.workbench.activePaneID)
+            let hosted = DispatchTime.now().uptimeNanoseconds
+            stalls.currentLabel = outer + "/waitLoaded"
             await waitUntil { host.loadedDocumentID != nil && host.textView.documentLength > 0 }
-            return location(in: workspace)
+            stalls.currentLabel = outer
+            var entry = location(in: workspace)
+            entry["openDocumentMs"] = Double(opened - began) / 1e6
+            entry["hostMs"] = Double(hosted - opened) / 1e6
+            entry["waitLoadedMs"] = Double(DispatchTime.now().uptimeNanoseconds - hosted) / 1e6
+            return entry
 
         case "select":
             let host = workspace.host(for: workspace.workbench.activePaneID)
@@ -296,6 +314,117 @@ enum IDEAuditProbe {
             let host = workspace.host(for: workspace.workbench.activePaneID)
             return ["ok": true, "text": host.textView.text, "path": host.textView.documentURL?.path ?? ""]
 
+        case "blockMain":
+            // Known answer for the stall monitors: the main thread is busy for exactly `seconds`.
+            let until = DispatchTime.now().uptimeNanoseconds + UInt64((step.seconds ?? 0.3) * 1e9)
+            while DispatchTime.now().uptimeNanoseconds < until { }
+            return ["ok": true, "path": "spin on the main thread"]
+
+        case "burnCPU":
+            // Control: every core busy for `seconds` while the main thread idles. A monitor that reports a
+            // stall here is measuring scheduling delay, not main-thread work.
+            let cores = ProcessInfo.processInfo.activeProcessorCount
+            let until = DispatchTime.now().uptimeNanoseconds + UInt64((step.seconds ?? 1.0) * 1e9)
+            for _ in 0..<cores {
+                let thread = Thread {
+                    var x = 0.0
+                    while DispatchTime.now().uptimeNanoseconds < until { x += 1; if x > 1e12 { x = 0 } }
+                }
+                thread.qualityOfService = step.name == "background" ? .background : .userInitiated
+                thread.start()
+            }
+            try? await Task.sleep(for: .seconds((step.seconds ?? 1.0) + 0.3))
+            return ["ok": true, "cores": cores]
+
+        case "gutterClick":
+            return await gutterClick(step, in: workspace)
+
+        case "problems":
+            // What the Problems panel lists (`IDEProblemsStore.files`, all sources), waiting for at least `count` rows.
+            let deadline = Date().addingTimeInterval(step.seconds ?? 10)
+            let errorsOnly = step.name == "error"
+            func rows() -> [[String: Any]] {
+                workspace.problems.files.flatMap { file in
+                    file.rows.filter { !errorsOnly || $0.diagnostic.severity == .error }.map { row in
+                        ["file": row.url.lastPathComponent, "path": row.url.path,
+                         "line": row.diagnostic.range.start.line + 1, "column": row.diagnostic.range.start.column,
+                         "severity": "\(row.diagnostic.severity)", "source": row.diagnostic.source ?? "",
+                         "message": row.diagnostic.message] as [String: Any]
+                    }
+                }
+            }
+            while Date() < deadline, rows().count < (step.count ?? 1) { try? await Task.sleep(for: .milliseconds(50)) }
+            return ["ok": true, "rows": rows()]
+
+        case "clickProblem":
+            // The Problems panel's row click: `IDEWorkspace.openProblem(_:)` with the row at `count`, in the order listed.
+            let all = workspace.problems.files.flatMap(\.rows)
+            let wanted = all.filter {
+                (step.path == nil || $0.url.lastPathComponent == step.path)
+                    && (step.name == nil || $0.diagnostic.message.hasPrefix(step.name ?? ""))
+            }
+            guard let row = wanted.dropFirst(step.count ?? 0).first else { return ["ok": false, "error": "no such problem row", "rows": all.count] }
+            // A row whose file does not exist makes the app show a modal error alert, which blocks everything:
+            // report it as the finding it is rather than clicking.
+            guard FileManager.default.fileExists(atPath: row.url.path) else {
+                return ["ok": false, "error": "the row's file does not exist", "rowPath": row.url.path,
+                        "rowMessage": row.diagnostic.message, "rowLine": row.diagnostic.range.start.line + 1,
+                        "rowSource": row.diagnostic.source ?? ""]
+            }
+            workspace.openProblem(row)
+            try? await Task.sleep(for: .seconds(step.seconds ?? 1.0))
+            var entry = location(in: workspace)
+            entry["expectedFile"] = row.url.lastPathComponent
+            entry["expectedLine"] = row.diagnostic.range.start.line + 1
+            entry["expectedColumn"] = row.diagnostic.range.start.column
+            entry["message"] = row.diagnostic.message
+            entry["path"] = "IDEWorkspace.openProblem (what IDEProblemListView calls on a row click)"
+            return entry
+
+        case "waitSheet":
+            let deadline = Date().addingTimeInterval(step.seconds ?? 10)
+            while Date() < deadline, workspace.window?.attachedSheet == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            return runState(in: workspace).merging(["ok": workspace.window?.attachedSheet != nil]) { a, _ in a }
+
+        case "buildGradle":
+            // The toolbar's Build Project button (`IDEGradleProjectSystem.toolbarItems`): `buildGradleProject()`.
+            let began = DispatchTime.now().uptimeNanoseconds
+            workspace.buildGradleProject()
+            try? await Task.sleep(for: .milliseconds(300))
+            let deadline = Date().addingTimeInterval(step.seconds ?? 120)
+            while Date() < deadline, workspace.gradle.isBusy { try? await Task.sleep(for: .milliseconds(100)) }
+            var state = runState(in: workspace)
+            state["buildMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+            state["stillBusy"] = workspace.gradle.isBusy
+            state["gradleConsoleFull"] = String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(3000))
+            state["ok"] = true
+            return state
+
+        case "dismissSheet":
+            // Answers the alert sheet with its second button (Cancel / Don't Trust), as a person would.
+            guard let window = workspace.window, let sheet = window.attachedSheet else { return ["ok": false, "error": "no sheet"] }
+            var buttons: [NSButton] = []
+            func collect(_ view: NSView) {
+                if let button = view as? NSButton { buttons.append(button) }
+                view.subviews.forEach(collect)
+            }
+            if let content = sheet.contentView { collect(content) }
+            if let cancel = buttons.first(where: { $0.title == (step.name ?? "Don't Trust") }) {
+                cancel.performClick(nil)
+            } else {
+                window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+            }
+            for _ in 0..<60 where window.attachedSheet != nil { try? await Task.sleep(for: .milliseconds(50)) }
+            return ["ok": window.attachedSheet == nil]
+
+        case "runState":
+            return runState(in: workspace)
+
+        case "stopRuns":
+            workspace.runs.stopAll()
+            try? await Task.sleep(for: .milliseconds(500))
+            return runState(in: workspace)
+
         case "stallMark":
             return ["ok": true, "stalls": stalls.summary()]
 
@@ -347,6 +476,128 @@ enum IDEAuditProbe {
         if let expect = step.expect { entry["expectedPresent"] = expect.allSatisfy { name in items.contains { $0.hasPrefix(name) } } }
         host.intelligenceController?.dismissCompletion()
         return entry
+    }
+
+    // MARK: - Gutter
+
+    private static func findView(named name: String, in root: NSView) -> NSView? {
+        if String(describing: type(of: root)) == name { return root }
+        for child in root.subviews { if let found = findView(named: name, in: child) { return found } }
+        return nil
+    }
+
+    /// A left mouse-down through the window's own event dispatch on the line-marker column, at the middle of
+    /// `line`'s text row. The gutter hit-tests it, the workspace builds the Run / Debug menu, and the probe
+    /// takes the menu (`IDERunGutterMenu.auditPresenter`) instead of letting it block, then chooses the item
+    /// whose title starts with `name` (`performActionForItem`, which fires what choosing it would).
+    private static func gutterClick(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        let textView = host.textView
+        guard let window = textView.window else { return ["ok": false, "error": "the editor is not in a window"] }
+        guard let offset = offset(of: step, in: textView), let place = textView.textLocation(at: offset) else {
+            return ["ok": false, "error": "marker not found"]
+        }
+        guard let markerView = findView(named: "GutterLineMarkerView", in: textView) else {
+            return ["ok": false, "error": "no line-marker column in the editor"]
+        }
+        let line = place.lineNumber + 1
+        let rect = textView.caretRectInViewport(at: offset - place.column)
+        let columnInTextView = markerView.convert(markerView.bounds, to: textView)
+        let inWindow = textView.convert(CGPoint(x: columnInTextView.midX, y: rect.midY), to: nil)
+        let hit = window.contentView?.superview?.hitTest(inWindow)
+        func mouse(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = mouse(.leftMouseDown), let up = mouse(.leftMouseUp) else { return ["ok": false, "error": "no event"] }
+
+        var menu: NSMenu?
+        IDERunGutterMenu.auditPresenter = { menu = $0 }
+        defer { IDERunGutterMenu.auditPresenter = nil }
+        // A click on a window of an inactive app only activates it; make it key first and say whether that worked.
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        for _ in 0..<50 where !(window.isKeyWindow && NSApp.isActive) { try? await Task.sleep(for: .milliseconds(20)) }
+        let keyBefore = window.isKeyWindow
+        let activeBefore = NSApp.isActive
+        let began = DispatchTime.now().uptimeNanoseconds
+        var delivery = "NSWindow.sendEvent"
+        window.sendEvent(down)
+        window.sendEvent(up)
+        if menu == nil, !keyBefore, let hit {
+            // The window cannot become key here (no window server focus): deliver the same event to the view the
+            // window would have hit. The hit test and the view's handler are still the real ones.
+            delivery = "hit view's mouseDown (window not key)"
+            hit.mouseDown(with: down)
+            hit.mouseUp(with: up)
+        }
+        let markerFrame = markerView.convert(markerView.bounds, to: nil)
+        var entry: [String: Any] = [
+            "line": line,
+            "markerFrameInWindow": "\(markerFrame)",
+            "clickPointInWindow": "\(inWindow)",
+            "caretRectInViewport": "\(rect)",
+            "decorationsOnTextView": textView.gutterDecorations.map { "\($0.line):\($0.placement)" },
+            "hitView": hit.map { String(describing: type(of: $0)) } ?? "nil",
+            "windowWasKey": keyBefore, "appWasActive": activeBefore,
+        ]
+        entry["path"] = "\(delivery) with a left mouse-down on the line-marker column; the pop-up is taken by the probe"
+        guard let menu else {
+            entry["ok"] = false
+            entry["error"] = "the click opened no menu"
+            return entry
+        }
+        entry["clickToMenuMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+        let titles = menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+        entry["menuItems"] = titles
+        guard let wanted = step.name, let index = menu.items.firstIndex(where: { $0.title.hasPrefix(wanted) }) else {
+            entry["ok"] = step.name == nil
+            return entry
+        }
+        let sessionsBefore = workspace.runs.sessions.count
+        let chosen = DispatchTime.now().uptimeNanoseconds
+        menu.performActionForItem(at: index)
+        entry["chose"] = menu.items[index].title
+        let deadline = Date().addingTimeInterval(step.seconds ?? 10)
+        while Date() < deadline {
+            if workspace.runs.sessions.count > sessionsBefore, let session = workspace.runs.selected, !session.isActive || session.isRunning { break }
+            if workspace.window?.attachedSheet != nil { break }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        entry["menuToSessionMs"] = Double(DispatchTime.now().uptimeNanoseconds - chosen) / 1e6
+        entry["ok"] = true
+        entry.merge(runState(in: workspace)) { _, new in new }
+        return entry
+    }
+
+    private static func runState(in workspace: IDEWorkspace) -> [String: Any] {
+        let sessions = workspace.runs.sessions
+        var state: [String: Any] = ["sessionCount": sessions.count]
+        if let session = workspace.runs.selected {
+            state["sessionStatus"] = session.statusText
+            state["sessionActive"] = session.isActive
+            state["sessionTitle"] = session.title
+            state["sessionCommand"] = session.commandLine ?? ""
+            state["sessionLog"] = String(session.log.plainText.prefix(1200))
+        }
+        // Why a launch did not start: the run problem goes to the Gradle console as a note and the draft opens.
+        if let draft = workspace.runConfigurationDraft {
+            state["draftOpened"] = draft.displayName
+            state["draftProblems"] = workspace.javaRun.validationProblems(for: draft).map(\.message)
+        }
+        state["gradleConsoleTail"] = String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(600))
+        if let sheet = workspace.window?.attachedSheet {
+            var texts: [String] = []
+            func collect(_ view: NSView) {
+                if let field = view as? NSTextField, !field.stringValue.isEmpty { texts.append(field.stringValue) }
+                if let button = view as? NSButton, !button.title.isEmpty { texts.append("[\(button.title)]") }
+                view.subviews.forEach(collect)
+            }
+            if let content = sheet.contentView { collect(content) }
+            state["sheet"] = texts
+        }
+        state["notifications"] = workspace.notifications.items.suffix(5).map { "\($0.title) \($0.detail ?? "")" }
+        return state
     }
 
     // MARK: - Rename and undo
@@ -422,19 +673,21 @@ enum IDEAuditProbe {
         return max(0, min(text.length, base + (step.delta ?? 0)))
     }
 
+    /// Caret, line and the caret's line text, without reading the whole buffer (`TextView.text` is for tests, not
+    /// for a probe that has to stay small next to a large file).
     private static func location(in workspace: IDEWorkspace) -> [String: Any] {
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
-        let ns = textView.text as NSString
-        let caret = min(textView.selectedRange.location, ns.length)
-        let prefix = ns.substring(to: caret)
-        let line = prefix.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-        let lineRange = ns.lineRange(for: NSRange(location: caret, length: 0))
+        let caret = min(textView.selectedRange.location, textView.documentLength)
+        let place = textView.textLocation(at: caret)
+        let lineStart = caret - (place?.column ?? 0)
+        let window = textView.text(in: NSRange(location: max(0, lineStart), length: min(240, max(0, textView.documentLength - lineStart)))) ?? ""
         return [
             "ok": true,
             "file": textView.documentURL?.path ?? "",
             "caret": caret,
-            "line": line,
-            "lineText": ns.substring(with: lineRange).trimmingCharacters(in: .newlines),
+            "line": (place?.lineNumber ?? -1) + 1,
+            "column": place?.column ?? -1,
+            "lineText": String(window.prefix { !$0.isNewline }),
         ]
     }
 
@@ -471,9 +724,55 @@ final class MainThreadStallMonitor: @unchecked Sendable {
     /// Reported stalls are at least this long.
     let thresholdMs = 50.0
 
+    /// Every label change with its time. A stall is named for the label that was active at the middle of the
+    /// stalled interval: the main thread can run on through several steps before it yields and the monitors
+    /// get to record, so "the label now" names the wrong step.
+    private var labelLog: [(at: UInt64, label: String)] = []
+
     var currentLabel: String {
         get { lock.withLock { label } }
-        set { lock.withLock { label = newValue } }
+        set {
+            lock.withLock {
+                label = newValue
+                labelLog.append((DispatchTime.now().uptimeNanoseconds, newValue))
+            }
+        }
+    }
+
+    /// Caller holds the lock.
+    private func labelAtLocked(_ time: UInt64) -> String {
+        labelLog.last(where: { $0.at <= time })?.label ?? ""
+    }
+
+    /// A second opinion that does not depend on another thread being scheduled: a run-loop observer on the main
+    /// thread times each pass from waking up to going back to sleep, so it sees only time the main thread was busy.
+    private var observer: CFRunLoopObserver?
+    private var passStart: UInt64 = 0
+    private var busyEvents: [Stall] = []
+    private var busyWorst = 0.0
+    private var passes = 0
+
+    @MainActor func installRunLoopObserver() {
+        let activities: CFRunLoopActivity = [.afterWaiting, .beforeWaiting]
+        observer = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, true, Int.max) { [weak self] _, activity in
+            guard let self else { return }
+            let now = DispatchTime.now().uptimeNanoseconds
+            if activity == .afterWaiting {
+                self.passStart = now
+            } else if self.passStart != 0 {
+                let ms = Double(now - self.passStart) / 1e6
+                self.lock.withLock {
+                    self.passes += 1
+                    self.busyWorst = max(self.busyWorst, ms)
+                    if ms >= self.thresholdMs {
+                        let middle = self.passStart + UInt64(ms * 1e6 / 2)
+                        self.busyEvents.append(Stall(label: self.labelAtLocked(middle), ms: ms, atMs: Double(self.passStart - self.origin) / 1e6))
+                    }
+                }
+                self.passStart = 0
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 
     func start() {
@@ -489,7 +788,8 @@ final class MainThreadStallMonitor: @unchecked Sendable {
                     self.samples += 1
                     self.worst = max(self.worst, ms)
                     if ms >= self.thresholdMs {
-                        self.stalls.append(Stall(label: self.label, ms: ms, atMs: Double(sent - self.origin) / 1e6))
+                        let middle = sent + UInt64(ms * 1e6 / 2)
+                        self.stalls.append(Stall(label: self.labelAtLocked(middle), ms: ms, atMs: Double(sent - self.origin) / 1e6))
                     }
                 }
                 Thread.sleep(forTimeInterval: 0.005)
@@ -512,6 +812,11 @@ final class MainThreadStallMonitor: @unchecked Sendable {
                 "over50": stalls.count,
                 "over200": stalls.filter { $0.ms >= 200 }.count,
                 "events": stalls.suffix(50).map { ["label": $0.label, "ms": $0.ms, "atMs": $0.atMs] as [String: Any] },
+                "busyPasses": passes,
+                "busyWorstMs": busyWorst,
+                "busyOver50": busyEvents.count,
+                "busyOver200": busyEvents.filter { $0.ms >= 200 }.count,
+                "busyEvents": busyEvents.suffix(50).map { ["label": $0.label, "ms": $0.ms, "atMs": $0.atMs] as [String: Any] },
             ]
         }
     }

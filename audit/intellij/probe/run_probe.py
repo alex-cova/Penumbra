@@ -43,6 +43,10 @@ def check(description, ok, detail=""):
     log(("PASS  " if ok else "FAIL  ") + description + (f"  ({detail})" if detail else ""))
 
 
+BEST_CASE = ("best case: the probe's profile has no Gradle (sync fails, canProveAbsence is false), so the classpath-based "
+             "work a real project does is not in this number")
+
+
 def info(message):
     log("INFO  " + message)
 
@@ -196,7 +200,7 @@ def evaluate_main(report, project, release):
         draw = completion["triggerToPanelDrawMs"]
         text = f"keystroke to the panel's first draw {draw:.1f} ms (presented {completion.get('triggerToPresentedMs', 0):.1f} ms)"
         if release:
-            check("completion popup first draw under 100 ms", draw < 100, text)
+            check("completion popup first draw under 100 ms", draw < 100, text + "; " + BEST_CASE)
         else:
             info(text + " (Debug build: not a measurement)")
 
@@ -218,12 +222,16 @@ def evaluate_main(report, project, release):
     check("one undo (not several) took the refactoring back", steps["undo-rename"].get("ok"))
 
     stalls = report["stalls"]
-    line = (f"main-thread heartbeat: {stalls['samples']} samples, worst {stalls['worstMs']:.0f} ms, "
-            f"{stalls['over50']} stalls over 50 ms, {stalls['over200']} over 200 ms")
-    if release:
-        check("no main-thread stall over 200 ms in the whole run", stalls["over200"] == 0, line)
-    else:
-        info(line + " (Debug build: not a measurement)")
+    line = (f"main thread busy per run-loop pass: {stalls['busyPasses']} passes, worst {stalls['busyWorstMs']:.0f} ms, "
+            f"{stalls['busyOver50']} over 50 ms, {stalls['busyOver200']} over 200 ms")
+    # Not a pass/fail: at project open the two monitors disagree (see the README, "Unresolved"), so a verdict on
+    # "no stall over 200 ms" would be a guess. Both are printed.
+    info(line + ("" if release else " (Debug build: not a measurement)") + "; UNRESOLVED, see README")
+    info(f"heartbeat from another thread (includes scheduling delay, validated only by monitor-check): worst {stalls['worstMs']:.0f} ms, "
+         f"{stalls['over200']} over 200 ms")
+    first = steps.get("open-client", {})
+    info(f"first open: openDocument {first.get('openDocumentMs', 0):.0f} ms, host {first.get('hostMs', 0):.0f} ms, "
+         f"waitLoaded {first.get('waitLoadedMs', 0):.0f} ms")
     for event in stalls["events"]:
         if event["ms"] >= 200:
             info(f"stall {event['ms']:.0f} ms during '{event['label']}' at +{event['atMs']:.0f} ms")
@@ -263,7 +271,223 @@ def evaluate_background_tab(report, project, release):
     info(f"main-thread heartbeat: worst {stalls['worstMs']:.0f} ms, {stalls['over200']} over 200 ms")
 
 
-SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab)]
+def steps_first_open(project):
+    """Which part of the first open stalls the main thread: the editor host, or the Java grammar."""
+    p = paths(project)
+    manifest = f"{project}/MANIFEST.txt"
+    return [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "wait", "seconds": 1.5, "label": "settle-before-open"},
+        {"op": "open", "path": manifest, "label": "open-text-first"},
+        {"op": "wait", "seconds": 1.0, "label": "settle-1"},
+        {"op": "open", "path": p["client"], "label": "open-java-first"},
+        {"op": "wait", "seconds": 1.0, "label": "settle-2"},
+        {"op": "open", "path": p["interface"], "label": "open-java-second"},
+        {"op": "wait", "seconds": 1.0, "label": "settle-3"},
+        {"op": "stallMark", "label": "stalls"},
+    ]
+
+
+def steps_no_folder(project):
+    """Control for first-open: the same opens with no project folder, so project loading is not in the run."""
+    p = paths(project)
+    return [
+        {"op": "wait", "seconds": 1.5, "label": "settle-before-open"},
+        {"op": "open", "path": f"{project}/MANIFEST.txt", "label": "open-text-first"},
+        {"op": "wait", "seconds": 1.0, "label": "settle-1"},
+        {"op": "open", "path": p["client"], "label": "open-java-first"},
+        {"op": "wait", "seconds": 1.0, "label": "settle-2"},
+        {"op": "open", "path": p["interface"], "label": "open-java-second"},
+        {"op": "wait", "seconds": 1.0, "label": "settle-3"},
+        {"op": "stallMark", "label": "stalls"},
+    ]
+
+
+def steps_monitor_check(project):
+    """Known answers for the two stall monitors: a 300 ms block on the main thread, then every core busy while it idles."""
+    return [
+        {"op": "wait", "seconds": 1.0, "label": "quiet-baseline"},
+        {"op": "blockMain", "seconds": 0.3, "label": "known-300ms-block"},
+        {"op": "wait", "seconds": 0.5, "label": "quiet-after-block"},
+        {"op": "burnCPU", "seconds": 1.0, "label": "cpu-saturated-main-idle"},
+        {"op": "wait", "seconds": 0.5, "label": "quiet-end"},
+        {"op": "stallMark", "label": "stalls"},
+    ]
+
+
+def evaluate_monitor_check(report, project, release):
+    stalls = report["stalls"]
+
+    def worst(events, label):
+        return max((e["ms"] for e in events if e["label"] == label), default=0.0)
+
+    for name, events in (("heartbeat", stalls["events"]), ("run-loop observer", stalls["busyEvents"])):
+        block, burn, quiet = worst(events, "known-300ms-block"), worst(events, "cpu-saturated-main-idle"), worst(events, "quiet-baseline")
+        check(f"{name}: sees the 300 ms main-thread block as 270-400 ms", 270 <= block <= 400, f"{block:.0f} ms")
+        check(f"{name}: reports nothing over 100 ms while every core is busy and the main thread idles", burn < 100, f"{burn:.0f} ms")
+        check(f"{name}: reports nothing over 100 ms in the quiet baseline", quiet < 100, f"{quiet:.0f} ms")
+
+
+def evaluate_first_open(report, project, release):
+    steps = by_label(report)
+    for label in ("open-text-first", "open-java-first", "open-java-second"):
+        step = steps[label]
+        info(f"{label}: openDocument {step.get('openDocumentMs', 0):.0f} ms, host {step.get('hostMs', 0):.0f} ms, "
+             f"waitLoaded {step.get('waitLoadedMs', 0):.0f} ms")
+    stalls = report["stalls"]
+    for event in stalls["events"]:
+        info(f"stall {event['ms']:.0f} ms during '{event['label']}' at +{event['atMs']:.0f} ms")
+    info(f"main thread busy per pass: worst {stalls['busyWorstMs']:.0f} ms, {stalls['busyOver200']} over 200 ms; "
+         f"heartbeat: worst {stalls['worstMs']:.0f} ms, {stalls['over200']} over 200 ms ({BEST_CASE})")
+
+
+def steps_gutter_run(project):
+    """The gutter's Run control in a Gradle project (the fixture root): the click, the menu, and what choosing Run does."""
+    sample = f"{project}/debug-sample/PauseHere.java"
+    return [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "open", "path": sample, "label": "open-sample"},
+        {"op": "wait", "seconds": 2.0, "label": "markers-settle"},
+        {"op": "gutterClick", "before": "public static void main", "name": "Run", "seconds": 8, "label": "click-run"},
+        {"op": "runState", "label": "run-state"},
+        {"op": "dismissSheet", "label": "dismiss-sheet"},
+    ]
+
+
+def steps_gutter_run_plain(project):
+    """The same click where the folder is not a Gradle project, so Run is a plain Java run session."""
+    sample = f"{project}/debug-sample"
+    return [
+        {"op": "openFolder", "path": sample, "label": "open-folder"},
+        {"op": "open", "path": f"{sample}/PauseHere.java", "label": "open-sample"},
+        {"op": "wait", "seconds": 2.0, "label": "markers-settle"},
+        {"op": "gutterClick", "before": "public static void main", "name": "Run", "seconds": 20, "label": "click-run"},
+        {"op": "wait", "seconds": 1.5, "label": "program-output"},
+        {"op": "runState", "label": "run-state"},
+        {"op": "stopRuns", "label": "stop"},
+    ]
+
+
+def _gutter_menu_checks(click):
+    check("gutter: the click reached the line-marker column", click.get("hitView", "").startswith("GutterLineMarkerView"),
+          f"hit {click.get('hitView')}")
+    titles = click.get("menuItems", [])
+    check("gutter: the click opened the Run / Debug menu", any(t.startswith("Run") for t in titles) and any(t.startswith("Debug") for t in titles),
+          click.get("error", str(titles)))
+    info(f"click to menu {click.get('clickToMenuMs', 0):.1f} ms; delivered by: {click.get('path')} "
+         f"(window key: {click.get('windowWasKey')}, app active: {click.get('appWasActive')}; {BEST_CASE})")
+
+
+def evaluate_gutter_run(report, project, release):
+    steps = by_label(report)
+    _gutter_menu_checks(steps["click-run"])
+    state = steps["run-state"]
+    sheet = state.get("sheet", [])
+    info(f"after choosing Run: sheet {sheet}; Gradle console: {state.get('gradleConsoleTail', '')!r}")
+    check("gutter (Gradle project): choosing Run asks to trust the build scripts, as it should in an untrusted project",
+          any("Trust" in t for t in sheet), str(sheet))
+    check("gutter (Gradle project): the sheet could be answered", steps["dismiss-sheet"].get("ok") is True)
+
+
+def evaluate_gutter_run_plain(report, project, release):
+    steps = by_label(report)
+    click = steps["click-run"]
+    _gutter_menu_checks(click)
+    check("gutter (plain folder): choosing Run starts a run session", click.get("sessionCount", 0) >= 1,
+          click.get("sessionStatus", click.get("error", "no session")))
+    state = steps["run-state"]
+    log_text = state.get("sessionLog", "")
+    check("gutter (plain folder): the program ran and printed 42", "42" in log_text.splitlines(), repr(log_text[-300:]))
+    info(f"menu item to running session {click.get('menuToSessionMs', 0):.0f} ms; status {state.get('sessionStatus')}; "
+         f"command {state.get('sessionCommand', '')[:200]}")
+
+
+def steps_problems(project):
+    """What the Problems panel lists for a file with a syntax error and an unresolved member, and a click on each row."""
+    broken = f"{project}/problems/src/main/java/com/umbra/audit/problems/Broken.java"
+    return [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "open", "path": broken, "label": "open-broken"},
+        {"op": "problems", "name": "error", "count": 2, "seconds": 12, "label": "problems"},
+        {"op": "select", "before": "public void stillImports", "label": "caret-elsewhere"},
+        {"op": "clickProblem", "path": "Broken.java", "count": 0, "seconds": 1.0, "label": "click-first"},
+        {"op": "select", "before": "public void stillImports", "label": "caret-elsewhere-2"},
+        {"op": "clickProblem", "path": "Broken.java", "count": 1, "seconds": 1.0, "label": "click-second"},
+    ]
+
+
+def evaluate_problems(report, project, release):
+    steps = by_label(report)
+    rows = steps["problems"].get("rows", [])
+    for row in rows:
+        info(f"problem: {row['file']}:{row['line']}:{row['column']} [{row['severity']}/{row['source']}] {row['message'][:70]}")
+    check("problems: the file's errors are listed", len(rows) >= 1, f"{len(rows)} rows")
+    for label in ("click-first", "click-second"):
+        step = steps[label]
+        if not step.get("ok", True):
+            check(f"problems: {label} found its row", False, step.get("error", ""))
+            continue
+        check(f"problems: {label} opens {step.get('expectedFile')} on line {step.get('expectedLine')}",
+              os.path.basename(step.get("file", "")) == step.get("expectedFile") and step.get("line") == step.get("expectedLine"),
+              f"caret at {step.get('file')}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}")
+
+
+def steps_build_errors(project):
+    """Build Project through Gradle on a tiny offline project with two compile errors; the errors in Problems, clicked."""
+    root = f"{project}/build-errors-project"
+    src = f"{root}/src/main/java/demo"
+    os.makedirs(src)
+    open(f"{root}/settings.gradle", "w").write("rootProject.name = 'build-errors'\n")
+    open(f"{root}/build.gradle", "w").write("plugins { id 'java' }\n")
+    open(f"{src}/Bad.java", "w").write(
+        "package demo;\n\npublic class Bad {\n    int number = \"not a number\";\n\n"
+        "    void call() {\n        missingMethod();\n    }\n}\n")
+    open(f"{src}/Good.java", "w").write("package demo;\n\npublic class Good {\n    int one() { return 1; }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "wait", "seconds": 25, "label": "sync"},
+        {"op": "buildGradle", "seconds": 150, "label": "build"},
+        {"op": "problems", "name": "error", "count": 2, "seconds": 10, "label": "problems"},
+        {"op": "clickProblem", "path": "Bad.java", "count": 0, "seconds": 1.0, "label": "click-first"},
+        {"op": "select", "before": "Good", "label": "caret-elsewhere"},
+        {"op": "clickProblem", "path": "Bad.java", "name": "cannot find symbol", "count": 0, "seconds": 1.0, "label": "click-second"},
+    ]
+
+
+def evaluate_build_errors(report, project, release):
+    steps = by_label(report)
+    sheet = steps["trust-sheet"].get("sheet", [])
+    info(f"trust sheet: {sheet[:1]}")
+    build_step = steps["build"]
+    info(f"build: {build_step.get('buildMs', 0):.0f} ms, still busy {build_step.get('stillBusy')}; "
+         f"console tail: {build_step.get('gradleConsoleFull', '')[-900:]!r}")
+    rows = steps["problems"].get("rows", [])
+    for row in rows:
+        info(f"problem: {row['file']}:{row['line']}:{row['column']} [{row['severity']}/{row['source']}] {row['message'][:80]}")
+    from_build = [r for r in rows if r["source"] in ("gradle", "javac", "")]
+    check("build: the compile errors are listed in Problems", len(from_build) >= 2, f"{len(rows)} rows, {len(from_build)} from the build")
+    for label in ("click-first", "click-second"):
+        step = steps[label]
+        if not step.get("ok", True):
+            check(f"build: {label} found its row and its file exists", False,
+                  f"{step.get('error', '')}: row path {step.get('rowPath')!r}, line {step.get('rowLine')}, source {step.get('rowSource')!r}, {step.get('rowMessage', '')[:70]!r}")
+            continue
+        check(f"build: {label} opens {step.get('expectedFile')} on line {step.get('expectedLine')}",
+              os.path.basename(step.get("file", "")) == step.get("expectedFile") and step.get("line") == step.get("expectedLine"),
+              f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}; {step.get('message', '')[:60]}")
+
+
+SCENARIO_PATH = {"build-errors": os.path.dirname(shutil.which("gradle") or "")}
+
+
+SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
+             ("first-open", steps_first_open, evaluate_first_open), ("no-folder", steps_no_folder, evaluate_first_open),
+             ("monitor-check", steps_monitor_check, evaluate_monitor_check),
+             ("gutter-run", steps_gutter_run, evaluate_gutter_run),
+             ("gutter-run-plain", steps_gutter_run_plain, evaluate_gutter_run_plain), ("problems", steps_problems, evaluate_problems),
+             ("build-errors", steps_build_errors, evaluate_build_errors)]
 
 
 def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
@@ -291,9 +515,17 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
     }
     if os.environ.get("JAVA_HOME"):
         environment["JAVA_HOME"] = os.environ["JAVA_HOME"]
+    if SCENARIO_PATH.get(scenario):
+        # Only this scenario sees a Gradle: the others run with no build tool on PATH.
+        environment["PATH"] = SCENARIO_PATH[scenario] + ":" + environment["PATH"]
     stdout = open(os.path.join(args.out, f"probe-app-stdout-{scenario}.log"), "w")
     process = subprocess.Popen([probe_binary, "--session-dir", os.path.join(root, "session")],
                                env=environment, stdout=stdout, stderr=subprocess.STDOUT)
+    sampler = None
+    if args.sample:
+        sampler = subprocess.Popen(["/usr/bin/sample", str(process.pid), str(args.sample), "1", "-mayDie",
+                                    "-file", os.path.join(args.out, f"probe-sample-{scenario}-{mode}.txt")],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.time() + args.timeout
         while time.time() < deadline and not os.path.exists(report_path):
@@ -302,12 +534,26 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
                 break
             time.sleep(0.25)
         if not os.path.exists(report_path):
-            check(f"{scenario}: probe wrote its report", False, f"no report after {args.timeout} s")
+            where = ""
+            try:
+                progress = json.load(open(report_path + '.progress'))
+                where = f"; stuck in step {progress.get('running')!r} after {progress.get('done')}"
+                shutil.copy(report_path + '.progress', os.path.join(args.out, f"probe-progress-{scenario}-{mode}.json"))
+            except (OSError, ValueError):
+                pass
+            if process.poll() is None:
+                # What the main thread is doing, for a hang.
+                subprocess.run(["/usr/bin/sample", str(process.pid), "3", "1", "-mayDie", "-file",
+                                os.path.join(args.out, f"probe-hang-{scenario}-{mode}.txt")],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            check(f"{scenario}: probe wrote its report", False, f"no report after {args.timeout} s{where}")
         else:
             report = json.load(open(report_path))
             shutil.copy(report_path, os.path.join(args.out, f"probe-report-{scenario}-{mode}.json"))
             evaluate_fn(report, project, args.release)
     finally:
+        if sampler is not None:
+            sampler.wait(timeout=args.sample + 10)
         if process.poll() is None:
             process.send_signal(signal.SIGKILL)
         process.wait()
@@ -327,10 +573,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="main, background-tab (default: all)")
+    parser.add_argument("--scenario", action="append", help="main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--sample", type=int, default=0, metavar="SECONDS",
+                        help="run /usr/bin/sample on the app for this many seconds from launch (diagnosing a stall)")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
 

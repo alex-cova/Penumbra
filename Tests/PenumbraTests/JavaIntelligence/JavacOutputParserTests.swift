@@ -90,4 +90,35 @@ final class JavacOutputParserTests: XCTestCase {
         let output = "/work/Foo.java:1: error: boom\r\nfoo\r\n^\r\n1 error\r\n"
         XCTAssertEqual(JavacOutputParser.parse(output).first?.column, 0)
     }
+
+    /// Gradle prints `javac`'s lines two spaces in. The indent is not part of the path (an absolute
+    /// path with leading spaces was read as a relative one) and not part of the caret's column.
+    func testGradleIndentedLinesKeepPathAndColumn() {
+        let output = """
+          /work/demo/Bad.java:4: error: incompatible types: String cannot be converted to int
+              int number = "not a number";
+                           ^
+          /work/demo/Bad.java:7: error: cannot find symbol
+                  missingMethod();
+                  ^
+            symbol:   method missingMethod()
+            location: class Bad
+          2 errors
+
+        * Try:
+        > Check your code and dependencies to fix the compilation error(s)
+        BUILD FAILED in 393ms
+        """
+        let batch = JavacOutputParser.parse(output)
+        XCTAssertEqual(batch.map(\.file), ["/work/demo/Bad.java", "/work/demo/Bad.java"])
+        XCTAssertEqual(batch.map(\.column), [17, 8])
+        XCTAssertEqual(batch.last?.message, "cannot find symbol\nsymbol:   method missingMethod()\nlocation: class Bad")
+
+        var stream = JavacOutputParser.Stream()
+        output.split(separator: "\n", omittingEmptySubsequences: false).forEach { stream.append(String($0)) }
+        stream.finish()
+        XCTAssertEqual(stream.messages.map(\.file), ["/work/demo/Bad.java", "/work/demo/Bad.java"])
+        XCTAssertEqual(stream.messages.map(\.column), [17, 8])
+        XCTAssertEqual(stream.messages.last?.message, batch.last?.message)
+    }
 }
