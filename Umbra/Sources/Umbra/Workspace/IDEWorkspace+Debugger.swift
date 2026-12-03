@@ -1075,6 +1075,35 @@ extension IDEWorkspace {
                 configureDebugSession()
                 await debugSession.start(launch: launch, breakpoints: breakpoints, muted: breakpointsMuted, sourceRoots: debugSourceRoots())
             }
+        case .singleFile:
+            var configuration = configuration
+            let port = JavaDebugPortPicker.pickPort(preferred: configuration.jdwpPort)
+            configuration.jdwpPort = port
+            guard let session = javaRun.startRunSession(configuration) else { return }
+            debugRunSession = session
+            let breakpoints = breakpointStore.breakpoints(forProject: root)
+            let muted = breakpointsMuted
+            Task { [self] in
+                guard let jdk = await javaRun.resolveRunJDK(for: configuration) else { return }
+                showBottomTab(.debug)
+                do {
+                    try await debugSession.prepareAdapter(javaHome: jdk.home)
+                } catch {
+                    reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
+                    return
+                }
+                dapDebugSession.retire()
+                configureDebugSession()
+                await debugSession.attachForGradle(
+                    port: port,
+                    // The JVM was started suspended so the breakpoints are in before `main`; release it, as a managed launch does.
+                    suspendOnStart: false,
+                    breakpoints: breakpoints,
+                    muted: muted,
+                    sourceRoots: debugSourceRoots(),
+                    gradleIsRunning: { [weak session] in session?.isActive ?? false }
+                )
+            }
         case .gradleTest:
             guard let scope = configuration.testScope else { return }
             debugTests(scope: scope, title: configuration.displayName, recording: configuration)

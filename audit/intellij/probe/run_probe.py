@@ -488,8 +488,11 @@ def steps_debug_single_file(project):
         {"op": "openFolder", "path": sample, "label": "open-folder"},
         {"op": "open", "path": f"{sample}/PauseHere.java", "label": "open-sample"},
         {"op": "wait", "seconds": 2.0, "label": "markers-settle"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "int doubled = value * 2", "label": "click-line-number"},
         {"op": "gutterClick", "before": "public static void main", "name": "Debug", "seconds": 1, "label": "click-debug"},
-        {"op": "waitDebugStop", "name": "stopped", "seconds": 5, "label": "stop-at-breakpoint"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 20, "label": "stop-at-breakpoint"},
+        {"op": "debugEvaluate", "text": "value * 2", "label": "evaluate"},
+        {"op": "stopDebug", "label": "stop"},
     ]
 
 
@@ -498,11 +501,13 @@ def evaluate_debug_single_file(report, project, release):
     click = steps["click-debug"]
     check("debug (single file): the run button's menu offers Debug", any(t.startswith("Debug") for t in click.get("menuItems", [])),
           str(click.get("menuItems")))
-    stopped = steps["stop-at-breakpoint"].get("debugState")
-    info(f"KNOWN GAP: Debug on a single-file launch starts nothing (state {stopped}); the Gradle console says: "
-         f"{click.get('gradleConsoleTail', '')!r}. IntelliJ debugs any main.")
-    check("debug (single file): the gap is as recorded (no session starts, the reason is shown)",
-          stopped == "idle" and "can't be debugged" in click.get("gradleConsoleTail", ""), f"{stopped}, {click.get('gradleConsoleTail')!r}")
+    stopped = steps["stop-at-breakpoint"]
+    info(f"debug (single file): state {stopped.get('debugState')}, frames {stopped.get('frames')}, "
+         f"console {click.get('gradleConsoleTail', '')[-200:]!r}")
+    check("debug (single file): a session starts and stops at the breakpoint", stopped.get("debugState") == "stopped", str(stopped.get("debugState")))
+    info(f"debug (single file): variables {stopped.get('variables')}; evaluate `value * 2` = {steps['evaluate'].get('value')!r} {steps['evaluate'].get('error', '')}")
+    end = steps["stop"]
+    check("debug (single file): Stop ends the session", not end.get("debugActive"), str(end.get("debugState")))
 
 
 def steps_debug_session(project):

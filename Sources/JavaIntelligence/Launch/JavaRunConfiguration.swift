@@ -354,8 +354,7 @@ public struct JavaRunConfiguration: Codable, Equatable, Sendable {
     /// Whether Umbra can launch this configuration under the debugger.
     public var supportsDebugLaunch: Bool {
         switch target {
-        case .classpathMain, .gradleRun, .gradleTest, .mavenGoals, .mavenTest: return true
-        case .singleFile: return false
+        case .classpathMain, .singleFile, .gradleRun, .gradleTest, .mavenGoals, .mavenTest: return true
         }
     }
 

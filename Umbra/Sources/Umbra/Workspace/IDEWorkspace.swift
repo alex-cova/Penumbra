@@ -550,6 +550,8 @@ public final class IDEWorkspace {
     /// Bumped by Stop. A debug launch that is still building notices and gives up.
     @ObservationIgnored var launchEpoch = 0
     var gradleDebugActive = false
+    /// The run session of a debugged single file: the JVM the debugger is attached to, stopped with it.
+    var debugRunSession: IDERunSession?
     /// The working copy behind the Edit Configurations dialog; the dialog shows while it is set.
     var runConfigurationsEditor: IDERunConfigurationsEditor?
     /// The configuration the Edit Configurations dialog is open on. Setting one opens the dialog

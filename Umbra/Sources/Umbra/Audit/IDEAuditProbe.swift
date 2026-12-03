@@ -696,6 +696,7 @@ enum IDEAuditProbe {
         state["executionBands"] = bands
         state["inlineValues"] = hints
         state["debugConsole"] = String(session.console.chunks.map(\.text).joined().suffix(400))
+        state["breakpointVerification"] = session.breakpointVerification.mapValues { $0 }.map { "\($0.key.uuidString.prefix(8)): \($0.value)" }
         return state
     }
 
