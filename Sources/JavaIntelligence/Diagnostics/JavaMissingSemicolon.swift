@@ -71,6 +71,16 @@ enum JavaMissingSemicolon {
     /// Where the missing `;` belongs: the end of the last token before the error, or `nil`
     /// when the shape is anything but a spilled missing `;`.
     private static func semicolonAnchor(for error: SyntaxNode, lineStarts: [Int]) -> Int? {
+        // The last statement of a block, before its `}`: nothing follows it to spill into, so the whole statement
+        // is the error node, holding one finished expression. The `;` goes right after it.
+        if error.parent?.type == "block", error.children.count == 1, let expression = error.children.first,
+           ["assignment_expression", "method_invocation", "update_expression", "object_creation_expression"].contains(expression.type),
+           expression.type == "assignment_expression" || expression.type == "update_expression" || isCallClosed(expression) {
+            var leaf = expression
+            while let last = leaf.children.last { leaf = last }
+            if isStatementEnd(leaf) || leaf.type == "++" || leaf.type == "--", let siblings = error.parent?.children,
+               siblings.first(where: { $0.startByte >= error.endByte })?.type == "}" { return error.endByte }
+        }
         // Climb from the error's parent to the statement through expression-shaped nodes
         // only, and require every call on the way to be closed: an unclosed `(` is a
         // missing `)`, not a `;`.

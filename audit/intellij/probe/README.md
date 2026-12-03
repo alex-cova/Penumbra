@@ -26,6 +26,7 @@ build is untouched. Logs and JSON reports go to `audit/intellij/logs/probe-*`.
 
 | Step | Path taken | Not covered |
 | --- | --- | --- |
+| `quickFix` | `TextView.perform(.showContextActions)` (Alt+Enter), retried until the named row is offered, then the panel's own `onSelectAction` | the key event, the popup's paint, mouse selection |
 | `type`, `typeTimed` | `TextView.insertText`, the path after the input method | key events, the input method, key repeat |
 | `completion` | `insertText` of the trigger, then the controller's own `CompletionLatencyTrace` up to `panelDraw` | the window server putting the frame on screen |
 | `action` | `TextView.perform(EditorActionID)`, what a keymap binding calls | the menu item and the shortcut |
@@ -139,3 +140,7 @@ default. `--sample-at <step> <seconds>` starts `sample` when a step begins. The 
 run downloads Gradle's dependencies; give it JAVA_HOME for the project's JDK.
 
 The roughly 300 ms stall at project open of a Gradle project is the trust sheet's animation (see PLAN_6_TO_9.md item 11).
+
+## Quick fixes on compiler errors (scenario `quick-fixes`, Phase 2)
+
+A plain folder with three files (`Fixes.java`, `Flow.java`, `Semi.java`; a parse error in one would hide the others' compiler errors, and flow errors such as an uninitialised variable only appear when attribution is clean). Each fix is taken from the real context-actions panel, and the buffer text after it is checked. Debug build, 2026-12-03: all seven pass (Create method, Create local variable, Cast, Remove `final`, Make static, Initialize variable, Insert `;`). The first panel after the file opens waits about 2 s for the warm `javac` to start; later rows are offered within about 50 ms of the compiler result being there. **Finding, fixed:** a missing `;` on the last statement of a block (`n = 3` before `}`) showed "Unexpected 'n'" because the tree-sitter problem was not recognised as a missing `;` and javac's own `';' expected` is dropped on that line; `JavaMissingSemicolon` now recognises the shape and the fix is keyed on the `java-syntax` source too. Release timings were not taken.

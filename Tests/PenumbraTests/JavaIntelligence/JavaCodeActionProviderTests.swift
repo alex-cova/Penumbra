@@ -391,6 +391,67 @@ final class JavaCodeActionProviderTests: XCTestCase {
         XCTAssertEqual(apply(fix, to: source), "class T {\n    void run(double d) {\n        int i = (int) (d * 2);\n    }\n}\n")
     }
 
+    private func fix(_ title: String, key: String, message: String, covering: String, in source: String, caretAt: String? = nil) async throws -> String? {
+        let provider = try await makeProvider(sources: [])
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: caretAt ?? covering), at: position(of: caretAt ?? covering, in: source),
+            diagnostics: [keyedDiagnostic(message, code: "javac:compiler.err.\(key)", covering: covering, in: source)])
+        return actions.first { $0.title == title }.map { apply($0, to: source) }
+    }
+
+    func testInitializeVariableGivesTheDeclarationItsDefault() async throws {
+        let source = "class T {\n    void run() {\n        int x;\n        System.out.println(x);\n    }\n}\n"
+        let result = try await fix("Initialize variable 'x'", key: "var.might.not.have.been.initialized",
+                                   message: "variable x might not have been initialized", covering: "x);", in: source)
+        XCTAssertEqual(result, "class T {\n    void run() {\n        int x = 0;\n        System.out.println(x);\n    }\n}\n")
+    }
+
+    func testMakeStaticOffersTheDeclaredMemberAndKeepsItsOtherModifiers() async throws {
+        let source = "class T {\n    private int count;\n    void helper() {}\n    static void run() {\n        helper();\n        count = 3;\n    }\n}\n"
+        let method = try await fix("Make 'helper' static", key: "non-static.cant.be.ref",
+                                   message: "non-static method helper() cannot be referenced from a static context", covering: "helper();", in: source)
+        XCTAssertEqual(method, "class T {\n    private int count;\n    static void helper() {}\n    static void run() {\n        helper();\n        count = 3;\n    }\n}\n")
+        let field = try await fix("Make 'count' static", key: "non-static.cant.be.ref",
+                                  message: "non-static variable count cannot be referenced from a static context", covering: "count = 3", in: source)
+        XCTAssertEqual(field, "class T {\n    private static int count;\n    void helper() {}\n    static void run() {\n        helper();\n        count = 3;\n    }\n}\n")
+    }
+
+    func testRemoveFinalOnAReassignedLocalAndField() async throws {
+        let local = "class T {\n    void run() {\n        final int y = 1;\n        y = 2;\n    }\n}\n"
+        let result = try await fix("Remove 'final' from 'y'", key: "cant.assign.val.to.var",
+                                   message: "cannot assign a value to final variable y", covering: "y = 2", in: local)
+        XCTAssertEqual(result, "class T {\n    void run() {\n        int y = 1;\n        y = 2;\n    }\n}\n")
+        let field = "class T {\n    private final int n = 1;\n    void run() {\n        n = 2;\n    }\n}\n"
+        let fieldResult = try await fix("Remove 'final' from 'n'", key: "cant.assign.val.to.var",
+                                        message: "cannot assign a value to final variable n", covering: "n = 2", in: field)
+        XCTAssertEqual(fieldResult, "class T {\n    private int n = 1;\n    void run() {\n        n = 2;\n    }\n}\n")
+    }
+
+    func testInsertSemicolonFromTheSyntaxProblemThatReplacesJavacsOwn() async throws {
+        let source = "class T {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n"
+        let offset = (source as NSString).range(of: "3\n").location
+        let diagnostic = Diagnostic(
+            severity: .error, message: "';' expected",
+            range: TextRange(start: JavaNavigationText.position(utf16Offset: offset, in: source), end: JavaNavigationText.position(utf16Offset: offset + 1, in: source)),
+            source: "java-syntax", code: "syntax")
+        let provider = try await makeProvider(sources: [])
+        let actions = await provider.codeActions(for: document(source, caretAt: "3\n"), at: position(of: "3\n", in: source), diagnostics: [diagnostic])
+        let action = try XCTUnwrap(actions.first { $0.title == "Insert ';'" })
+        XCTAssertEqual(apply(action, to: source), "class T {\n    int n;\n    void run() {\n        n = 3;\n    }\n}\n")
+    }
+
+    func testInsertSemicolonWhereTheCompilerSaysItIsExpected() async throws {
+        let source = "class T {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n"
+        let offset = (source as NSString).range(of: "3\n").location + 1
+        let start = JavaNavigationText.position(utf16Offset: offset, in: source)
+        let diagnostic = Diagnostic(severity: .error, message: "';' expected", range: TextRange(start: start, end: start),
+                                    source: "javac", code: "javac:compiler.err.expected")
+        let provider = try await makeProvider(sources: [])
+        let actions = await provider.codeActions(for: document(source, caretAt: "3\n"), at: position(of: "3\n", in: source), diagnostics: [diagnostic])
+        let action = try XCTUnwrap(actions.first { $0.title == "Insert ';'" })
+        XCTAssertEqual(apply(action, to: source), "class T {\n    int n;\n    void run() {\n        n = 3;\n    }\n}\n")
+    }
+
     func testAddReturnOfferedForMissingReturn() async throws {
         let provider = try await makeProvider(sources: [])
         let source = "class T {\n    int get() {\n        int x = 1;\n    }\n}\n"

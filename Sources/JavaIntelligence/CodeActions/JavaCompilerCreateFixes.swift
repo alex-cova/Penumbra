@@ -69,6 +69,117 @@ enum JavaCompilerCreateFixes {
             isPreferred: true)]
     }
 
+    // MARK: - Initialize variable
+
+    private static let uninitialized = try! NSRegularExpression(pattern: #"variable ([A-Za-z_$][\w$]*) might not have been initialized"#)
+
+    /// `int x;` read before it is assigned: gives it the type's default value.
+    static func initializeVariable(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> [CodeAction] {
+        guard let name = firstGroup(uninitialized, in: diagnostic.message),
+              let use = node(for: diagnostic, in: text, tree: tree),
+              let declarator = declarator(named: name, near: use),
+              declarator.child(byFieldName: "value") == nil,
+              let declaration = declarator.parent, declaration.type == "local_variable_declaration",
+              let type = declaration.child(byFieldName: "type")?.text,
+              let value = JavaCompilerQuickFixes.defaultReturnValue(forTypeNamed: type),
+              let nameNode = declarator.child(byFieldName: "name") else { return [] }
+        let at = JavaImportInserter.textPosition(forByteOffset: nameNode.byteRange.upperBound, in: tree.sourceBytes)
+        let pos = TextPosition(line: at.line, column: at.column, utf16Offset: at.utf16Offset)
+        return [CodeAction(
+            title: "Initialize variable '\(name)'", kind: "quickfix",
+            edits: [TextEdit(range: TextRange(start: pos, end: pos), replacement: " = \(value)")], isPreferred: true)]
+    }
+
+    // MARK: - Make static
+
+    private static let nonStatic = try! NSRegularExpression(
+        pattern: #"non-static (?:method|variable) ([A-Za-z_$][\w$]*)(?:\(.*\))? cannot be referenced from a static context"#)
+
+    /// A non-static member of this class used from a static context: makes the member `static`.
+    static func makeMemberStatic(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> [CodeAction] {
+        guard let name = firstGroup(nonStatic, in: diagnostic.message),
+              let use = node(for: diagnostic, in: text, tree: tree),
+              let body = enclosingTypeBody(of: use) else { return [] }
+        var member: SyntaxNode?
+        for child in body.namedChildren {
+            if child.type == "method_declaration", child.child(byFieldName: "name")?.text == name { member = child }
+            if child.type == "field_declaration",
+               child.namedChildren.contains(where: { $0.type == "variable_declarator" && $0.child(byFieldName: "name")?.text == name }) { member = child }
+            if member != nil { break }
+        }
+        guard let member else { return [] }
+        let modifiers = member.namedChildren.first { $0.type == "modifiers" }
+        if modifiers?.text.split(whereSeparator: { $0 == " " || $0 == "\n" }).contains("static") == true { return [] }
+        let offset: Int
+        let replacement: String
+        if let modifiers {
+            offset = modifiers.byteRange.upperBound
+            replacement = " static"
+        } else if let type = member.child(byFieldName: "type") ?? member.child(byFieldName: "type_parameters") {
+            offset = type.byteRange.lowerBound
+            replacement = "static "
+        } else { return [] }
+        let at = JavaImportInserter.textPosition(forByteOffset: offset, in: tree.sourceBytes)
+        let pos = TextPosition(line: at.line, column: at.column, utf16Offset: at.utf16Offset)
+        return [CodeAction(
+            title: "Make '\(name)' static", kind: "quickfix",
+            edits: [TextEdit(range: TextRange(start: pos, end: pos), replacement: replacement)])]
+    }
+
+    // MARK: - Remove final
+
+    private static let assignToFinal = try! NSRegularExpression(pattern: #"cannot assign a value to (?:final )?variable ([A-Za-z_$][\w$]*)"#)
+
+    /// An assignment to a `final` local, parameter or field of this file: removes the modifier.
+    static func removeFinal(_ diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> [CodeAction] {
+        guard let name = firstGroup(assignToFinal, in: diagnostic.message),
+              let use = node(for: diagnostic, in: text, tree: tree) else { return [] }
+        var owner: SyntaxNode?
+        if let declarator = declarator(named: name, near: use) {
+            owner = declarator.parent
+        } else {
+            var current = use.parent
+            while let candidate = current, owner == nil {
+                if candidate.type == "method_declaration" || candidate.type == "constructor_declaration",
+                   let parameters = candidate.child(byFieldName: "parameters") {
+                    owner = parameters.namedChildren.first { $0.child(byFieldName: "name")?.text == name }
+                }
+                current = candidate.parent
+            }
+        }
+        guard let owner, let modifiers = owner.namedChildren.first(where: { $0.type == "modifiers" }),
+              let final = modifiers.children.first(where: { $0.text == "final" }) else { return [] }
+        let bytes = tree.sourceBytes
+        var end = final.byteRange.upperBound
+        while end < bytes.count, bytes[end] == 0x20 { end += 1 }
+        let a = JavaImportInserter.textPosition(forByteOffset: final.byteRange.lowerBound, in: bytes)
+        let b = JavaImportInserter.textPosition(forByteOffset: end, in: bytes)
+        return [CodeAction(
+            title: "Remove 'final' from '\(name)'", kind: "quickfix",
+            edits: [TextEdit(
+                range: TextRange(
+                    start: TextPosition(line: a.line, column: a.column, utf16Offset: a.utf16Offset),
+                    end: TextPosition(line: b.line, column: b.column, utf16Offset: b.utf16Offset)),
+                replacement: "")])]
+    }
+
+    // MARK: - Missing semicolon
+
+    /// `';' expected`: javac reports it where the previous token ends.
+    static func insertSemicolon(_ diagnostic: Diagnostic, in text: String) -> [CodeAction] {
+        guard diagnostic.message.hasPrefix("';' expected") else { return [] }
+        let range = ProblemLocator.nsRange(for: diagnostic.range, in: text)
+        let offset = range.length == 0 ? range.location : NSMaxRange(range)
+        guard offset <= (text as NSString).length else { return [] }
+        let before = (text as NSString).substring(to: offset)
+        let line = before.components(separatedBy: "\n").count - 1
+        let column = offset - (before as NSString).range(of: "\n", options: .backwards).upperBound
+        let pos = TextPosition(line: line, column: max(0, before.contains("\n") ? column : offset), utf16Offset: offset)
+        return [CodeAction(
+            title: "Insert ';'", kind: "quickfix",
+            edits: [TextEdit(range: TextRange(start: pos, end: pos), replacement: ";")], isPreferred: true)]
+    }
+
     // MARK: - Helpers
 
     private static func node(for diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> SyntaxNode? {
@@ -85,6 +196,36 @@ enum JavaCompilerCreateFixes {
             }
         }
         return best
+    }
+
+    private static func firstGroup(_ regex: NSRegularExpression, in message: String) -> String? {
+        let ns = message as NSString
+        guard let match = regex.firstMatch(in: message, range: NSRange(location: 0, length: ns.length)), match.numberOfRanges > 1 else { return nil }
+        return ns.substring(with: match.range(at: 1))
+    }
+
+    /// The nearest declarator named `name` that starts before `use`: in the enclosing method or initializer first,
+    /// then among the fields of the enclosing type.
+    private static func declarator(named name: String, near use: SyntaxNode) -> SyntaxNode? {
+        var scopes: [SyntaxNode] = []
+        var current = use.parent
+        while let candidate = current {
+            if ["method_declaration", "constructor_declaration", "static_initializer", "lambda_expression", "class_body"].contains(candidate.type) { scopes.append(candidate) }
+            current = candidate.parent
+        }
+        for scope in scopes {
+            var best: SyntaxNode?
+            var stack = [scope]
+            while let node = stack.popLast() {
+                if node.type == "variable_declarator", node.child(byFieldName: "name")?.text == name,
+                   node.byteRange.lowerBound <= use.byteRange.lowerBound || scope.type == "class_body",
+                   (best == nil || node.byteRange.lowerBound > best!.byteRange.lowerBound) { best = node }
+                if scope.type == "class_body", node.type != "class_body", node.type == "method_declaration" { continue }
+                stack.append(contentsOf: node.namedChildren)
+            }
+            if let best { return best }
+        }
+        return nil
     }
 
     private static func enclosingTypeBody(of node: SyntaxNode) -> SyntaxNode? {

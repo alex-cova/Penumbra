@@ -260,6 +260,9 @@ enum IDEAuditProbe {
         case "rename":
             return await rename(step, in: workspace)
 
+        case "quickFix":
+            return await quickFix(step, in: workspace)
+
         case "undoRefactoring":
             let undone = await workspace.undoRefactoring()
             try? await Task.sleep(for: .milliseconds(300))
@@ -731,6 +734,51 @@ enum IDEAuditProbe {
     }
 
     // MARK: - Rename and undo
+
+    /// Alt+Enter at the caret: opens the context-actions panel through `TextView.perform(.showContextActions)` (retrying
+    /// until the wanted action is offered or `seconds` run out, because the compiler's errors arrive after the edit),
+    /// lists its rows, and, when `name` is given, picks that row and runs the panel's own selection callback.
+    private static func quickFix(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        guard let controller = host.intelligenceController else { return ["ok": false, "error": "no intelligence controller"] }
+        let view = controller.codeActionView
+        let deadline = Date().addingTimeInterval(step.seconds ?? 15)
+        let began = DispatchTime.now().uptimeNanoseconds
+        var titles: [String] = []
+        var firstOfferedMs: Double?
+        while true {
+            view.isHidden = true
+            _ = host.textView.perform(.showContextActions)
+            let panelDeadline = Date().addingTimeInterval(1.5)
+            while view.isHidden, Date() < panelDeadline { try? await Task.sleep(for: .milliseconds(25)) }
+            titles = []
+            if !view.isHidden {
+                view.selectRow(0)
+                for _ in 0..<60 {
+                    guard let title = view.selectedAction?.title, !titles.contains(title) else { break }
+                    titles.append(title)
+                    view.moveSelection(by: 1)
+                }
+            }
+            if let wanted = step.name, titles.contains(wanted) { firstOfferedMs = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
+            if step.name == nil || firstOfferedMs != nil || Date() >= deadline { break }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        guard let wanted = step.name else { return ["ok": true, "titles": titles] }
+        guard let row = titles.firstIndex(of: wanted) else {
+            view.isHidden = true
+            return ["ok": false, "error": "action not offered", "titles": titles,
+                    "problems": workspace.problems.files.flatMap(\.rows).map { "\($0.url.lastPathComponent):\($0.diagnostic.range.start.line + 1):\($0.diagnostic.range.start.column) \($0.diagnostic.source ?? "")/\($0.diagnostic.code ?? "-"): \($0.diagnostic.message.prefix(60))" }]
+        }
+        let textBefore = host.textView.text
+        view.selectRow(row)
+        guard let action = view.selectedAction else { return ["ok": false, "error": "row has no action", "titles": titles] }
+        view.onSelectAction?(action)
+        try? await Task.sleep(for: .milliseconds(300))
+        view.isHidden = true
+        return ["ok": true, "titles": titles, "applied": wanted, "offeredAfterMs": firstOfferedMs ?? -1,
+                "changed": host.textView.text != textBefore, "text": host.textView.text]
+    }
 
     /// Runs the window's own rename: the controller prepares it and plans it, the probe answers the name
     /// prompt (by wrapping `onRequestRename`) and the preview sheet (`onPresentWorkspaceEditPlan` applies),

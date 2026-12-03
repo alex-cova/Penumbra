@@ -481,6 +481,64 @@ def evaluate_build_errors(report, project, release):
               f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}; {step.get('message', '')[:60]}")
 
 
+def steps_quick_fixes(project):
+    """Alt+Enter on the compiler's own errors in a plain folder: each fix is taken from the real context-actions panel."""
+    root = f"{project}/quick-fixes-project"
+    os.makedirs(root)
+    open(f"{root}/Fixes.java", "w").write(
+        "public class Fixes {\n    int count;\n    void helper() {}\n\n    static void entry() {\n        helper();\n    }\n\n"
+        "    void run(String name, double d) {\n        build(1, name);\n        total = 5;\n        int i = d * 2;\n"
+        "        final int limit = 1;\n        limit = 2;\n    }\n}\n")
+    open(f"{root}/Flow.java", "w").write(
+        "public class Flow {\n    void run() {\n        int x;\n        System.out.println(x);\n    }\n}\n")
+    open(f"{root}/Semi.java", "w").write(
+        "public class Semi {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n")
+    settle = {"op": "wait", "seconds": 4.0}
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "open", "path": f"{root}/Fixes.java", "label": "open-fixes"},
+        {"op": "problems", "count": 4, "seconds": 40, "label": "errors-arrive"},
+        {"op": "select", "before": "build(1", "label": "caret-create-method"},
+        {"op": "quickFix", "name": "Create method 'build'", "seconds": 25, "label": "create-method"},
+        dict(settle, label="settle-1"),
+        {"op": "select", "before": "total = 5", "label": "caret-create-variable"},
+        {"op": "quickFix", "name": "Create local variable 'total'", "seconds": 25, "label": "create-variable"},
+        dict(settle, label="settle-2"),
+        {"op": "select", "before": "d * 2", "label": "caret-cast"},
+        {"op": "quickFix", "name": "Cast to 'int'", "seconds": 25, "label": "cast"},
+        dict(settle, label="settle-3"),
+        {"op": "select", "before": "limit = 2", "label": "caret-final"},
+        {"op": "quickFix", "name": "Remove 'final' from 'limit'", "seconds": 25, "label": "remove-final"},
+        dict(settle, label="settle-4"),
+        {"op": "select", "before": "helper();\n    }\n\n    void run", "label": "caret-static"},
+        {"op": "quickFix", "name": "Make 'helper' static", "seconds": 25, "label": "make-static"},
+        {"op": "open", "path": f"{root}/Flow.java", "label": "open-flow"},
+        {"op": "select", "before": "x);", "label": "caret-init"},
+        {"op": "quickFix", "name": "Initialize variable 'x'", "seconds": 40, "label": "initialize"},
+        {"op": "open", "path": f"{root}/Semi.java", "label": "open-semi"},
+        {"op": "select", "after": "n = 3", "label": "caret-semicolon"},
+        {"op": "quickFix", "name": "Insert ';'", "seconds": 40, "label": "semicolon"},
+    ]
+
+
+def evaluate_quick_fixes(report, project, release):
+    steps = by_label(report)
+    wanted = [
+        ("create-method", "private void build(int i, String s) {"), ("create-variable", "var total = 5;"),
+        ("cast", "int i = (int) (d * 2);"), ("remove-final", "int limit = 1;"), ("make-static", "static void helper() {}"),
+        ("initialize", "int x = 0;"), ("semicolon", "n = 3;"),
+    ]
+    for label, snippet in wanted:
+        step = steps[label]
+        if not step.get("ok"):
+            check(f"quick fix {label}: offered", False, f"{step.get('error')}: offered {step.get('titles')}; problems {step.get('problems')}")
+            continue
+        check(f"quick fix {label}: taken from the panel and the text changed", step.get("changed") is True and snippet in step.get("text", ""),
+              f"offered after {step.get('offeredAfterMs', 0):.0f} ms; rows {step.get('titles')}")
+        if label == "remove-final":
+            check("quick fix remove-final: the fix left no `final` on the line", "final int limit" not in step.get("text", ""))
+
+
 def steps_debug_single_file(project):
     """Debug from the gutter on a lone `main` in a plain folder (a single-file launch)."""
     sample = f"{project}/debug-sample"
@@ -660,7 +718,8 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("gutter-run-plain", steps_gutter_run_plain, evaluate_gutter_run_plain), ("problems", steps_problems, evaluate_problems),
              ("build-errors", steps_build_errors, evaluate_build_errors),
              ("debug-session", steps_debug_session, evaluate_debug_session),
-             ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file)]
+             ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file),
+             ("quick-fixes", steps_quick_fixes, evaluate_quick_fixes)]
 # Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
 OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
 
@@ -763,7 +822,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
