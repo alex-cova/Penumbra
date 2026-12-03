@@ -48,6 +48,17 @@ enum JavaCompilerQuickFixes {
                 actions += JavaCompilerCreateFixes.insertSemicolon(diagnostic, in: text)
             case "javac:compiler.err.prob.found.req":
                 actions += JavaCompilerCreateFixes.castLossyConversion(diagnostic, in: text, tree: tree)
+                actions += JavaCompilerEditFixes.changeType(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.method.does.not.override.superclass":
+                actions += JavaCompilerEditFixes.removeOverride(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.unreachable.stmt":
+                actions += JavaCompilerEditFixes.removeUnreachable(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.already.defined":
+                actions += JavaCompilerEditFixes.replaceWithAssignment(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.missing.meth.body.or.decl.abstract":
+                actions += JavaCompilerEditFixes.addMethodBody(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.except.never.thrown.in.try":
+                actions += JavaCompilerEditFixes.removeCatch(diagnostic, in: text, tree: tree)
             default:
                 // The tree-sitter syntax problem for a missing `;` replaces javac's own parser error on that line.
                 if diagnostic.source == "java-syntax" { actions += JavaCompilerCreateFixes.insertSemicolon(diagnostic, in: text) }

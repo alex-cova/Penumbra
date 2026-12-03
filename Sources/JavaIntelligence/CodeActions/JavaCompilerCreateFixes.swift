@@ -182,7 +182,7 @@ enum JavaCompilerCreateFixes {
 
     // MARK: - Helpers
 
-    private static func node(for diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> SyntaxNode? {
+    static func node(for diagnostic: Diagnostic, in text: String, tree: JavaSyntaxTree) -> SyntaxNode? {
         let range = ProblemLocator.nsRange(for: diagnostic.range, in: text)
         let start = JavaNavigationText.utf8ByteOffset(forUTF16Offset: range.location, in: text)
         let end = max(start, JavaNavigationText.utf8ByteOffset(forUTF16Offset: NSMaxRange(range), in: text))

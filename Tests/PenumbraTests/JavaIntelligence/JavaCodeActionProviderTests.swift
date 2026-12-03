@@ -452,6 +452,78 @@ final class JavaCodeActionProviderTests: XCTestCase {
         XCTAssertEqual(apply(action, to: source), "class T {\n    int n;\n    void run() {\n        n = 3;\n    }\n}\n")
     }
 
+    func testRemoveOverrideDeletesTheAnnotationLine() async throws {
+        let source = "class K {\n    @Override\n    public String nope() { return \"\"; }\n}\n"
+        let result = try await fix("Remove '@Override'", key: "method.does.not.override.superclass",
+                                   message: "nope() in K does not override or implement a method from a supertype", covering: "@Override", in: source)
+        XCTAssertEqual(result, "class K {\n    public String nope() { return \"\"; }\n}\n")
+        let inline = "class K {\n    @Override public String nope() { return \"\"; }\n}\n"
+        let inlineResult = try await fix("Remove '@Override'", key: "method.does.not.override.superclass",
+                                         message: "nope() in K does not override or implement a method from a supertype", covering: "@Override", in: inline)
+        XCTAssertEqual(inlineResult, "class K {\n    public String nope() { return \"\"; }\n}\n")
+    }
+
+    func testRemoveUnreachableStatementDeletesItsLine() async throws {
+        let source = "class L {\n    void a() {\n        return;\n        System.out.println();\n        int k = 1;\n    }\n}\n"
+        let result = try await fix("Remove unreachable statement", key: "unreachable.stmt",
+                                   message: "unreachable statement", covering: "System.out.println();", in: source)
+        XCTAssertEqual(result, "class L {\n    void a() {\n        return;\n        int k = 1;\n    }\n}\n")
+    }
+
+    func testReplaceWithAssignmentOnlyWhenTheEarlierDeclarationHasTheSameType() async throws {
+        let same = "class K {\n    void a() {\n        int x = 1;\n        int x = 2;\n    }\n}\n"
+        let result = try await fix("Replace with assignment to 'x'", key: "already.defined",
+                                   message: "variable x is already defined in method a()", covering: "x = 2", in: same)
+        XCTAssertEqual(result, "class K {\n    void a() {\n        int x = 1;\n        x = 2;\n    }\n}\n")
+        // The warm server reports the span of the whole declaration.
+        let whole = try await fix("Replace with assignment to 'x'", key: "already.defined",
+                                  message: "variable x is already defined in method a()", covering: "int x = 2;", in: same)
+        XCTAssertEqual(whole, result)
+        let qualified = try await fix("Change type of 'n' to 'String'", key: "prob.found.req",
+                                      message: "incompatible types: java.lang.String cannot be converted to int", covering: "\"text\"",
+                                      in: "class K {\n    void a() {\n        int n = \"text\";\n    }\n}\n")
+        XCTAssertEqual(qualified, "class K {\n    void a() {\n        String n = \"text\";\n    }\n}\n")
+        let other = "class K {\n    void a() {\n        String x = \"\";\n        int x = 2;\n    }\n}\n"
+        let none = try await fix("Replace with assignment to 'x'", key: "already.defined",
+                                 message: "variable x is already defined in method a()", covering: "x = 2", in: other)
+        XCTAssertNil(none)
+    }
+
+    func testChangeTypeOfTheVariableOrTheReturnType() async throws {
+        let local = "class K {\n    void a() {\n        int n = \"text\";\n    }\n}\n"
+        let variable = try await fix("Change type of 'n' to 'String'", key: "prob.found.req",
+                                     message: "incompatible types: String cannot be converted to int", covering: "\"text\"", in: local)
+        XCTAssertEqual(variable, "class K {\n    void a() {\n        String n = \"text\";\n    }\n}\n")
+        let method = "class K {\n    String b() { return 5; }\n}\n"
+        let returnType = try await fix("Change return type of 'b' to 'int'", key: "prob.found.req",
+                                       message: "incompatible types: int cannot be converted to String", covering: "5", in: method)
+        XCTAssertEqual(returnType, "class K {\n    int b() { return 5; }\n}\n")
+        let capture = try await fix("Change type of 'n' to 'capture of ?'", key: "prob.found.req",
+                                    message: "incompatible types: capture of ? cannot be converted to int", covering: "\"text\"", in: local)
+        XCTAssertNil(capture)
+    }
+
+    func testAddMethodBodyUsesTheReturnTypesDefault() async throws {
+        let source = "class K {\n    void c();\n    int d();\n}\n"
+        let voidResult = try await fix("Add method body", key: "missing.meth.body.or.decl.abstract",
+                                       message: "method c() in K is missing a method body, or should be declared abstract", covering: "c()", in: source)
+        XCTAssertEqual(voidResult, "class K {\n    void c() {\n    }\n    int d();\n}\n")
+        let intResult = try await fix("Add method body", key: "missing.meth.body.or.decl.abstract",
+                                      message: "method d() in K is missing a method body, or should be declared abstract", covering: "d()", in: source)
+        XCTAssertEqual(intResult, "class K {\n    void c();\n    int d() {\n        return 0;\n    }\n}\n")
+    }
+
+    func testRemoveCatchClauseNeedsAnotherHandlerToLeaveTheTryValid() async throws {
+        let two = "class M {\n    void d() {\n        try { int q = 1; } catch (IOException e) { } catch (Exception e) { }\n    }\n}\n"
+        let result = try await fix("Remove catch clause", key: "except.never.thrown.in.try",
+                                   message: "exception IOException is never thrown in body of corresponding try statement", covering: "catch (IOException e) { }", in: two)
+        XCTAssertEqual(result, "class M {\n    void d() {\n        try { int q = 1; } catch (Exception e) { }\n    }\n}\n")
+        let one = "class M {\n    void d() {\n        try { int q = 1; } catch (IOException e) { }\n    }\n}\n"
+        let none = try await fix("Remove catch clause", key: "except.never.thrown.in.try",
+                                 message: "exception IOException is never thrown in body of corresponding try statement", covering: "catch (IOException e) { }", in: one)
+        XCTAssertNil(none)
+    }
+
     func testAddReturnOfferedForMissingReturn() async throws {
         let provider = try await makeProvider(sources: [])
         let source = "class T {\n    int get() {\n        int x = 1;\n    }\n}\n"

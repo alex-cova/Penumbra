@@ -152,3 +152,7 @@ A plain folder with three files (`Fixes.java`, `Flow.java`, `Semi.java`; a parse
 ### On a synced Gradle project (`quick-fixes-gradle`, `error-latency-gradle`)
 
 Same steps, in a one-module offline Gradle project (`plugins { id 'java' }`, no dependencies) after the trust sheet and a finished sync (`synced(modules: 1, dependencies: 0)`, `canProveAbsence` true, about 5 s). Release build, 2026-12-03: all seven fixes pass; edit to compiler error 370 to 395 ms, warm median 372 ms (72 ms beyond the 300 ms Autoreparse Delay), against 356 ms on the plain folder. The extra 16 ms is not explained (more overlay and module work, or noise from six trials). **Limits:** the project has no dependency jars and one tiny file, so this is not a measurement of a real project; the real-project run (`real-project`, balatro4j) did not include these scenarios.
+
+### Second batch (`quick-fixes-more`, `quick-fixes-more-gradle`)
+
+Remove `@Override`, Replace with assignment, Change type, Change return type, Add method body, Remove unreachable statement, Remove catch clause. Release build, 2026-12-03, plain folder and one-module synced Gradle project: all seven pass in both. **Findings, fixed:** the first run failed two of them because the warm server reports `already.defined` over the whole declaration and writes types as `java.lang.String`; the CLI does neither, and unit tests built on CLI-shaped input passed. The two flow-phase fixes (unreachable, never thrown) show the 2 s first-attempt wait seen before: the compiler had not answered yet when the file was opened.

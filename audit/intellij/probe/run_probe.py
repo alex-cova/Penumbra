@@ -618,6 +618,73 @@ def evaluate_error_latency(report, project, release):
         check("error latency: warm median beyond the Autoreparse Delay is within 300 ms", median - delay <= 300, f"{median - delay:.0f} ms")
 
 
+def steps_quick_fixes_more(project, gradle=False):
+    """The second batch of compiler-error fixes. Attribution errors share a file; flow errors (unreachable, never thrown) need their own."""
+    root = f"{project}/quick-fixes-more-project"
+    more = ("public class More {\n    @Override\n    public String nope() { return \"\"; }\n\n    void a() {\n        int x = 1;\n"
+            "        int x = 2;\n        int n = \"text\";\n    }\n\n    String b() { return 5; }\n\n    void c();\n}\n")
+    reach = "public class Reach {\n    void a() {\n        return;\n        System.out.println();\n    }\n}\n"
+    never = ("import java.io.IOException;\n\npublic class Never {\n    void d() {\n"
+             "        try { int q = 1; } catch (IOException e) { } catch (RuntimeException r) { }\n    }\n}\n")
+    files = {"More.java": more, "Reach.java": reach, "Never.java": never}
+    if gradle:
+        root += "-gradle"
+        root, prelude = gradle_project(root, files)
+    else:
+        os.makedirs(root)
+        for name, text in files.items():
+            open(f"{root}/{name}", "w").write(text)
+        prelude = [{"op": "openFolder", "path": root, "label": "open-folder"}]
+    settle = {"op": "wait", "seconds": 4.0}
+    return prelude + [
+        {"op": "open", "path": f"{root}/More.java", "label": "open-more"},
+        {"op": "problems", "name": "error", "count": 5, "seconds": 40, "label": "errors-arrive"},
+        {"op": "select", "before": "@Override", "label": "caret-override"},
+        {"op": "quickFix", "name": "Remove '@Override'", "seconds": 25, "label": "remove-override"},
+        dict(settle, label="settle-1"),
+        {"op": "select", "before": "x = 2", "label": "caret-already"},
+        {"op": "quickFix", "name": "Replace with assignment to 'x'", "seconds": 25, "label": "replace-assignment"},
+        dict(settle, label="settle-2"),
+        {"op": "select", "before": "\"text\";", "label": "caret-type"},
+        {"op": "quickFix", "name": "Change type of 'n' to 'String'", "seconds": 25, "label": "change-type"},
+        dict(settle, label="settle-3"),
+        {"op": "select", "before": "return 5", "label": "caret-return"},
+        {"op": "quickFix", "name": "Change return type of 'b' to 'int'", "seconds": 25, "label": "change-return"},
+        dict(settle, label="settle-4"),
+        {"op": "select", "before": "c();", "label": "caret-body"},
+        {"op": "quickFix", "name": "Add method body", "seconds": 25, "label": "add-body"},
+        {"op": "open", "path": f"{root}/Reach.java", "label": "open-reach"},
+        {"op": "select", "before": "System.out", "label": "caret-unreachable"},
+        {"op": "quickFix", "name": "Remove unreachable statement", "seconds": 40, "label": "remove-unreachable"},
+        {"op": "open", "path": f"{root}/Never.java", "label": "open-never"},
+        {"op": "select", "before": "catch (IOException", "label": "caret-catch"},
+        {"op": "quickFix", "name": "Remove catch clause", "seconds": 40, "label": "remove-catch"},
+    ]
+
+
+def steps_quick_fixes_more_gradle(project):
+    return steps_quick_fixes_more(project, gradle=True)
+
+
+def evaluate_quick_fixes_more(report, project, release):
+    steps = by_label(report)
+    wanted = [
+        ("remove-override", ["public String nope()"], ["@Override"]), ("replace-assignment", ["        x = 2;"], ["int x = 2"]),
+        ("change-type", ['String n = "text";'], []), ("change-return", ["int b() { return 5; }"], []),
+        ("add-body", ["void c() {"], ["void c();"]), ("remove-unreachable", ["return;"], ["System.out.println"]),
+        ("remove-catch", ["catch (RuntimeException r)"], ["catch (IOException"]),
+    ]
+    for label, present, absent in wanted:
+        step = steps[label]
+        if not step.get("ok"):
+            check(f"quick fix {label}: offered", False, f"{step.get('error')}: offered {step.get('titles')}; problems {step.get('problems')}")
+            continue
+        text = step.get("text", "")
+        check(f"quick fix {label}: taken from the panel and the text is as expected",
+              step.get("changed") is True and all(p in text for p in present) and not any(a in text for a in absent),
+              f"offered after {step.get('offeredAfterMs', 0):.0f} ms; rows {step.get('titles')}")
+
+
 def steps_debug_single_file(project):
     """Debug from the gutter on a lone `main` in a plain folder (a single-file launch)."""
     sample = f"{project}/debug-sample"
@@ -787,7 +854,7 @@ def evaluate_cold_launch(report, project, release):
     info(f"main-thread stalls: worst {report['stalls']['worstMs']:.0f} ms, {report['stalls']['over200']} over 200 ms")
 
 
-SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or "")}
+SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-more-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or "")}
 
 
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
@@ -800,6 +867,8 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file),
              ("quick-fixes", steps_quick_fixes, evaluate_quick_fixes),
              ("quick-fixes-gradle", steps_quick_fixes_gradle, evaluate_quick_fixes),
+             ("quick-fixes-more", steps_quick_fixes_more, evaluate_quick_fixes_more),
+             ("quick-fixes-more-gradle", steps_quick_fixes_more_gradle, evaluate_quick_fixes_more),
              ("error-latency-gradle", steps_error_latency_gradle, evaluate_error_latency),
              ("error-latency", steps_error_latency, evaluate_error_latency)]
 # Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
@@ -904,7 +973,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, error-latency, error-latency-gradle (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, quick-fixes-more, quick-fixes-more-gradle, error-latency, error-latency-gradle (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
