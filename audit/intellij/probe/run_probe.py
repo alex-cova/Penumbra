@@ -481,21 +481,43 @@ def evaluate_build_errors(report, project, release):
               f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}; {step.get('message', '')[:60]}")
 
 
-def steps_quick_fixes(project):
-    """Alt+Enter on the compiler's own errors in a plain folder: each fix is taken from the real context-actions panel."""
+def gradle_project(root, files):
+    """A one-module Gradle project that needs no network, with `files` (name -> text) in src/main/java; returns the
+    source folder and the steps that open it, answer the trust sheet and wait for the sync."""
+    source = f"{root}/src/main/java"
+    os.makedirs(source)
+    open(f"{root}/settings.gradle", "w").write("rootProject.name = 'probe'\n")
+    open(f"{root}/build.gradle", "w").write("plugins { id 'java' }\n")
+    for name, text in files.items():
+        open(f"{source}/{name}", "w").write(text)
+    return source, [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+    ]
+
+
+def steps_quick_fixes(project, gradle=False):
+    """Alt+Enter on the compiler's own errors in a plain folder (or a synced Gradle project): each fix is taken from the real context-actions panel."""
     root = f"{project}/quick-fixes-project"
-    os.makedirs(root)
-    open(f"{root}/Fixes.java", "w").write(
+    fixes = (
         "public class Fixes {\n    int count;\n    void helper() {}\n\n    static void entry() {\n        helper();\n    }\n\n"
         "    void run(String name, double d) {\n        build(1, name);\n        total = 5;\n        int i = d * 2;\n"
         "        final int limit = 1;\n        limit = 2;\n    }\n}\n")
-    open(f"{root}/Flow.java", "w").write(
-        "public class Flow {\n    void run() {\n        int x;\n        System.out.println(x);\n    }\n}\n")
-    open(f"{root}/Semi.java", "w").write(
-        "public class Semi {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n")
+    flow = "public class Flow {\n    void run() {\n        int x;\n        System.out.println(x);\n    }\n}\n"
+    semi = "public class Semi {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n"
+    if gradle:
+        root = root + "-gradle"
+        source, prelude = gradle_project(root, {"Fixes.java": fixes, "Flow.java": flow, "Semi.java": semi})
+        root = source
+    else:
+        os.makedirs(root)
+        for name, text in (("Fixes.java", fixes), ("Flow.java", flow), ("Semi.java", semi)):
+            open(f"{root}/{name}", "w").write(text)
+        prelude = [{"op": "openFolder", "path": root, "label": "open-folder"}]
     settle = {"op": "wait", "seconds": 4.0}
-    return [
-        {"op": "openFolder", "path": root, "label": "open-folder"},
+    return prelude + [
         {"op": "open", "path": f"{root}/Fixes.java", "label": "open-fixes"},
         {"op": "problems", "count": 4, "seconds": 40, "label": "errors-arrive"},
         {"op": "select", "before": "build(1", "label": "caret-create-method"},
@@ -521,6 +543,10 @@ def steps_quick_fixes(project):
     ]
 
 
+def steps_quick_fixes_gradle(project):
+    return steps_quick_fixes(project, gradle=True)
+
+
 def evaluate_quick_fixes(report, project, release):
     steps = by_label(report)
     wanted = [
@@ -539,13 +565,19 @@ def evaluate_quick_fixes(report, project, release):
             check("quick fix remove-final: the fix left no `final` on the line", "final int limit" not in step.get("text", ""))
 
 
-def steps_error_latency(project):
-    """Edit to compiler error, and edit to error gone, six times on a plain folder with the warm javac."""
+def steps_error_latency(project, gradle=False):
+    """Edit to compiler error, and edit to error gone, six times on a plain folder (or a synced Gradle project) with the warm javac."""
     root = f"{project}/error-latency-project"
-    os.makedirs(root)
-    open(f"{root}/Lat.java", "w").write("public class Lat {\n    void run() {\n        int a = 1;\n    }\n}\n")
-    steps = [
-        {"op": "openFolder", "path": root, "label": "open-folder"},
+    text = "public class Lat {\n    void run() {\n        int a = 1;\n    }\n}\n"
+    if gradle:
+        root += "-gradle"
+        root, prelude = gradle_project(root, {"Lat.java": text})
+        prelude = prelude
+    else:
+        os.makedirs(root)
+        open(f"{root}/Lat.java", "w").write(text)
+        prelude = [{"op": "openFolder", "path": root, "label": "open-folder"}]
+    steps = prelude + [
         {"op": "open", "path": f"{root}/Lat.java", "label": "open"},
         {"op": "wait", "seconds": 8.0, "label": "settle"},
     ]
@@ -555,6 +587,10 @@ def steps_error_latency(project):
         steps.append({"op": "editAndWait", "before": "missingCall(); ", "count": 15, "text": "", "seconds": 20, "label": f"remove-{i}"})
         steps.append({"op": "wait", "seconds": 1.5, "label": f"rest-{i}"})
     return steps
+
+
+def steps_error_latency_gradle(project):
+    return steps_error_latency(project, gradle=True)
 
 
 def evaluate_error_latency(report, project, release):
@@ -751,7 +787,7 @@ def evaluate_cold_launch(report, project, release):
     info(f"main-thread stalls: worst {report['stalls']['worstMs']:.0f} ms, {report['stalls']['over200']} over 200 ms")
 
 
-SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or "")}
+SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or "")}
 
 
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
@@ -763,6 +799,8 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("debug-session", steps_debug_session, evaluate_debug_session),
              ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file),
              ("quick-fixes", steps_quick_fixes, evaluate_quick_fixes),
+             ("quick-fixes-gradle", steps_quick_fixes_gradle, evaluate_quick_fixes),
+             ("error-latency-gradle", steps_error_latency_gradle, evaluate_error_latency),
              ("error-latency", steps_error_latency, evaluate_error_latency)]
 # Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
 OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
@@ -866,7 +904,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, error-latency (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, error-latency, error-latency-gradle (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
