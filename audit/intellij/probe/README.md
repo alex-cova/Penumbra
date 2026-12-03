@@ -34,6 +34,8 @@ build is untouched. Logs and JSON reports go to `audit/intellij/logs/probe-*`.
 | `gutterClick` | a left mouse-down at the middle of the line-marker column on a line, through `NSWindow.sendEvent` (the window's own hit test and `GutterLineMarkerView.mouseDown`) when the window is key, else delivered to the view that hit test returns (the report says which: `path`, `windowWasKey`); the menu is taken by `IDERunGutterMenu.auditPresenter` instead of blocking, then an item is chosen with `performActionForItem` | the pop-up's tracking and drawing; the mouse-up is sent but the menu is not tracked |
 | `problems`, `clickProblem` | what `IDEProblemsStore.files` lists, and `IDEWorkspace.openProblem(_:)`, which the panel's row click calls | the SwiftUI row and its hit test |
 | `buildGradle` | the Build Project toolbar action (`buildGradleProject()`), waiting for Gradle to go idle | the toolbar button |
+| `gutterClick` with `action: lineNumber` | the same mouse-down on the line-number column; a plain click toggles a breakpoint. When the app is not the active one the window ignores the click, and the op calls `gutterLineClickHandler` instead (the report's `path` says so) | the mouse event itself, in that case |
+| `waitDebugStop`, `debugStep`, `debugEvaluate`, `stopDebug` | `JavaDebugSession` as the Debug tool window's buttons call it (`resume`, `stepOver`, `stepInto`, `stepOut`, `evaluate`), and `IDEWorkspace.stopDebugging()`; the report reads the session, the frames and variables the panel lists, the editors' `lineBackgrounds` (execution line) and `supplementaryInlayHints` (inline values), and whether the Debug tab is selected | the SwiftUI panel's drawing and its buttons' hit tests |
 | `waitSheet`, `dismissSheet` | the alert sheet's text, and `performClick` on the named button | |
 | stall monitor | a thread posts to the main queue every 5 ms and times the round trip; gaps of 50 ms or more are recorded with the running step | a slow frame that never blocks the queue |
 
@@ -103,12 +105,27 @@ involved (scenario `main`).
    is not a Gradle project (`gutter-run-plain`) the same click starts a run session: item chosen to running
    session in about 85 ms (Debug), the program's output `42` in the console.
 
-The Gradle scenario (`build-errors`) is the only one that runs with `gradle` on `PATH` and trusts a project: a
+5. **Debug in a synced Gradle project works end to end** (scenario `debug-session`: tiny offline project, Trust
+   Project answered). A click on the line number sets the breakpoint; Debug from the run button's menu runs
+   `classes`, starts the adapter and stops on that line about 830 ms after the menu item (Debug build, warm Gradle
+   daemon, 2 runs). At the stop the frames list `demo.PauseHere.main:6`, Variables lists `args` and `value = 21`, the
+   execution line has its band, and the inline values show `value = 21` on line 6 (and `args = …` on the signature
+   line). `value * 2` evaluates to `42` in 11 ms. Step Over lands on line 7 in 67 ms, the band moves, `doubled = 42`
+   appears on line 7 and the earlier value stays. Stop ends the session and clears the band and the values.
+6. **KNOWN GAP: a lone `main` cannot be debugged** (scenario `debug-single-file`). The gutter menu offers Debug on
+   a `main` in a plain folder (or any file that is not in a synced Gradle or Maven project), and choosing it starts
+   nothing: `JavaRunConfiguration.supportsDebugLaunch` is false for `.singleFile` and the reason, "can't be
+   debugged yet", is written to the Gradle console, which is a surprising place in a folder with no Gradle. Run on
+   the same line works. IntelliJ debugs any `main`. The scenario records the gap (it passes while it exists); when
+   it is fixed the check must be inverted.
+
+The Gradle scenarios (`build-errors`, `debug-session`) are the only ones that runs with `gradle` on `PATH` and trusts a project: a
 two-file offline project written into the disposable root, built with the machine's own Gradle and JDK. The
 build takes about 400 ms after the daemon is up.
 
 ## Not yet driven
 
-Search Everywhere and recent files (backlogged: they need palette hooks), inline values and the debug tool
-window, and clickable errors **in the console** (the Problems rows are driven; a click on a path in the Gradle or
+Search Everywhere and recent files (backlogged: they need palette hooks), the Debug tool window's other panes
+(Console, Memory, Overhead), Smart Step Into, Run to Cursor, watches and Set Value, debugging a test, attaching to a
+running JVM, and clickable errors **in the console** (the Problems rows are driven; a click on a path in the Gradle or
 Run console is not). The Gradle-trusted benchmark on a real project and the cold-cache launch are also open.

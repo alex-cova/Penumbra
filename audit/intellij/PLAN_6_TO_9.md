@@ -1,0 +1,88 @@
+# Plan: IntelliJ parity from 6/10 to 9/10
+
+Scope: `INTELLIJ_PARITY.md` scores the Java IDE experience at 6/10. This plan raises it. **Out of scope: the plugin API and settings import.**
+
+Target: overall mean of at least 8.5, with gaps 1 to 3 of `INTELLIJ_PARITY.md` closed and verified on a second project. Project model is capped at about 7 without the plugin API and settings import.
+
+This file is the phase list in short, plus the state of Phase 0. The phase descriptions were condensed from the plan as first written; the Phase 0 section is the current record.
+
+## Phases
+
+| Phase | Name | What it does |
+| --- | --- | --- |
+| 0 | Measure | A window probe that drives the real Umbra window, and a harder benchmark, so "Unverified" rows become measured or stay unverified for a stated reason |
+| 1 | Error-tolerant model | The stored reference graph works on a file that does not parse, without trusting a recovered tree to move declarations (gap 1) |
+| 2 | Compiler errors in the buffer | Wire the warm `javac` server to the open buffer so Alt+Enter works on the compiler's own errors (gap 3) |
+| 3 | Inspection depth | Nullness summaries beyond one cross-file case (package defaults, `@Contract`, provably un-overridden public methods; gap 2), and rule changes such as `unreachable-code` on a folded branch |
+| 4 | Refactoring completeness | Drive the refactoring transaction and undo in the window, fix what it finds (gap 4) |
+| 5 | Navigation and search | Type filters on structural search (gap 5), Search Everywhere and recent files verified |
+| 6 | Run, test and debug in the window | Gutter run and test, clickable errors, debugger surfaces in the editor |
+| 7 | Formatter and version control | Formatter ranges on a broken file, rearrange, shelve (gaps 6, 8, 9) |
+| 8 | Project model | Whatever the project model can reach without a plugin API or settings import (cap about 7) |
+| 9 | Responsiveness | Main-thread stalls, typing during indexing, cold start |
+
+## Standing constraints
+
+- Commit or push only when asked.
+- The backlog board, `https://github.com/users/alex-cova/projects/2`, is public: file class names and plain descriptions only.
+- Do not put the user's personal details in external requests.
+- Do not build the palette hooks unprompted; they are on the board.
+- Release numbers from the probe are a best case until a run exists with Gradle trusted and synced on a real project.
+
+## Phase 0: state
+
+Tooling: `Umbra/Sources/Umbra/Audit/IDEAuditProbe.swift` (compiled only with `DEBUG` or `-DUMBRA_AUDIT_PROBE`) and `audit/intellij/probe/run_probe.py`. Details, limits and findings: `audit/intellij/probe/README.md`.
+
+### Done
+
+| Row of `INTELLIJ_PARITY.md` | How it was driven | Result |
+| --- | --- | --- |
+| Popup paint | `completion` step, `CompletionLatencyTrace` up to `panelDraw` | Release best case 20 to 29 ms first draw |
+| Completion and go to definition in the window | `completion`, `action` steps | Go to definition: 32 to 46 ms inside an identifier; **does nothing with the caret right after one** (finding) |
+| Back and forward | `navigateBack` / `navigateForward` actions in `main` | Driven |
+| Refactoring undo | `rename`, `undoRefactoring`, `readFiles` | Exact text restored with no background tab; **undo leaves an open background tab renamed and dirty** (finding) |
+| Main-thread monitors | heartbeat thread and run-loop observer, checked against known answers (`monitor-check`) | Both pass their controls |
+| Gutter Run | real mouse-down on the line-marker column (`gutter-run`, `gutter-run-plain`) | Menu is right; plain folder starts a session in about 85 ms and prints `42`; a Gradle project shows the trust sheet |
+| Clickable build errors in Problems | `problems`, `clickProblem`, `build-errors` (real Gradle build) | Rows open the file at the right line and column. Found and fixed: Gradle's indented javac output made rows unopenable (`JavacOutputParser`) |
+| Debugger in the window | `debug-session`: breakpoint by line-number click, Debug from the gutter menu, stop, frames, variables, execution band, inline values, step, evaluate, stop | All pass; about 830 ms from Debug to the stop in a small Gradle project (Debug build) |
+
+### Not done
+
+Each item says why and what it needs.
+
+**Rows still Unverified**
+
+1. **Search Everywhere, recent files, recent locations.** No scriptable entry point. Backlogged as "Audit probe: palette hooks for Search Everywhere and recent files" (planned as `@_spi(Audit)` accessors, after `@_spi(Benchmarks)`). Needs the user to say go.
+2. **Debug tool window, remaining parts.** Console, Memory and Overhead panes; Smart Step Into; Run to Cursor; watches and Set Value; debugging a test; attaching to a running JVM. The session methods the panel's buttons call exist; the probe has ops only for resume, step over, step into, step out and evaluate.
+3. **Swift (LLDB DAP) and TypeScript (js-debug).** Java's result does not transfer. Not started.
+4. **Clickable errors in the console.** Only the Problems rows are driven. A click on a path in the Gradle or Run console is not.
+5. **Refactoring undo from the menu and ⌘Z, and its conflict alert.** The probe calls `IDEWorkspace.undoRefactoring`; the menu item, the shortcut and the alert were not clicked.
+6. **Popup paint on screen.** The probe stops at the controller's own `panelDraw`; the window server putting the frame on screen is not measured.
+
+**Measurements that need something the probe does not have**
+
+7. **Gradle-trusted real-project benchmark.** Every number above is a best case from a fixture. Needs a project the user picks, with Gradle trusted and synced, and network access or an offline dependency cache.
+8. **Cold-cache launch.** Needs `sudo purge`, which the agent cannot run. The user can run it, or run the launch after a reboot.
+9. **Typing during indexing.** The fixture indexes in under a second, so typing never overlaps an index build. Needs the real project from item 7.
+10. **Release run of the newer scenarios.** `gutter-run`, `gutter-run-plain`, `problems`, `build-errors`, `debug-session` and `debug-single-file` ran on the Debug build only. Their behaviour is established; their timings are not Release timings. Rebuild with `-Xswiftc -DUMBRA_AUDIT_PROBE` into `Umbra/.build-audit` (about 3 minutes) and run with `--release --no-build`.
+
+**Open questions and findings without a root cause**
+
+11. **About 300 ms heartbeat stall at project open: UNRESOLVED.** The two monitors disagree and `sample` shows an idle main thread. Do not report it as an app stall. Next step: instrument `openProjectFolder` and what it starts, one piece at a time, against both monitors.
+12. **Background-tab undo bug.** Root cause read from code only (`openBufferText` sees an empty model text for an open tab that is not showing, so the transaction falls back to disk). Not traced with a debugger or a test.
+13. **Go to definition at the end of an identifier.** Reproduced; the cause is not traced.
+14. **Chain completion site.** Why the chain-completion site yields no chain at invocation 2 is not explained. A change to the site was tried and reverted.
+15. **KNOWN GAP: a lone `main` cannot be debugged.** `JavaRunConfiguration.supportsDebugLaunch` is false for `.singleFile`; the gutter still offers Debug and the reason goes to the Gradle console. Recorded by `debug-single-file`, which passes while the gap exists; invert its check when fixed. Belongs to Phase 6.
+
+**Housekeeping**
+
+16. **Uncommitted work.** The debug ops and scenarios (`IDEAuditProbe.swift`, `run_probe.py`, `README.md`) are not committed. Last commit: `cda03765`.
+17. **Parity doc not updated.** `INTELLIJ_PARITY.md` still lists the rows above as Unverified and the Debugger and Run scores as "editor was not stopped" / "gutter was not clicked". Update it when Phase 0 closes.
+
+### Not in Phase 0
+
+From the Unverified list of `INTELLIJ_PARITY.md`, these belong to later phases or need things outside the repo: Move Class visibility warnings (needs a Gradle project model in the harness), format on save against an `.editorconfig`, shelve, a measured comparison against IntelliJ itself, and typing latency on the current revision (F-02).
+
+### Phase 0 is done when
+
+Each row above is measured, or stays Unverified with a stated reason that is written in `INTELLIJ_PARITY.md`. Items 7 to 9 and 11 are the ones that change a score; items 1 to 6 change only whether a row says "Unverified".

@@ -400,6 +400,67 @@ enum IDEAuditProbe {
             state["ok"] = true
             return state
 
+        case "waitDebugStop":
+            // Until the session is stopped (`want` = "stopped") or ended (`want` = "ended"), then what it shows.
+            let wantStop = step.name != "ended"
+            let began = DispatchTime.now().uptimeNanoseconds
+            let deadline = Date().addingTimeInterval(step.seconds ?? 30)
+            func reached() -> Bool {
+                if wantStop { return workspace.debugSession.isStopped }
+                if case .terminated = workspace.debugSession.state { return true }
+                return !workspace.debugSession.isActive
+            }
+            while Date() < deadline, !reached() { try? await Task.sleep(for: .milliseconds(10)) }
+            var state = debugState(in: workspace)
+            state["waitedMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+            state["reached"] = reached()
+            // The editor repaints on the main queue after the stop; give it a turn, then read it again.
+            try? await Task.sleep(for: .milliseconds(400))
+            state.merge(debugState(in: workspace)) { _, new in new }
+            state["ok"] = true
+            return state
+
+        case "debugStep":
+            // The Debug panel's toolbar buttons call these on the session.
+            let session = workspace.debugSession
+            let line = session.stackFrames.first?.line
+            switch step.action {
+            case "stepOver": session.stepOver()
+            case "stepInto": session.stepInto()
+            case "stepOut": session.stepOut()
+            case "resume": session.resume()
+            default: return ["ok": false, "error": "unknown step action"]
+            }
+            let began = DispatchTime.now().uptimeNanoseconds
+            // Leave the stop, then wait for the next one.
+            let deadline = Date().addingTimeInterval(step.seconds ?? 15)
+            while Date() < deadline, session.isStopped, session.stackFrames.first?.line == line { try? await Task.sleep(for: .milliseconds(5)) }
+            while Date() < deadline, !session.isStopped, session.isActive { try? await Task.sleep(for: .milliseconds(5)) }
+            var state = debugState(in: workspace)
+            state["stepMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+            try? await Task.sleep(for: .milliseconds(400))
+            state.merge(debugState(in: workspace)) { _, new in new }
+            state["ok"] = true
+            return state
+
+        case "debugEvaluate":
+            let began = DispatchTime.now().uptimeNanoseconds
+            let result = await workspace.debugSession.evaluate(step.text ?? "", record: false)
+            var state: [String: Any] = ["ok": true, "expression": step.text ?? ""]
+            switch result {
+            case .value(let value): state["value"] = value.value; state["type"] = value.type
+            case .failure(let message): state["failure"] = message
+            }
+            state["evaluateMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+            return state
+
+        case "stopDebug":
+            workspace.stopDebugging()
+            try? await Task.sleep(for: .milliseconds(800))
+            var state = debugState(in: workspace)
+            state["ok"] = true
+            return state
+
         case "dismissSheet":
             // Answers the alert sheet with its second button (Cancel / Don't Trust), as a person would.
             guard let window = workspace.window, let sheet = window.attachedSheet else { return ["ok": false, "error": "no sheet"] }
@@ -497,8 +558,10 @@ enum IDEAuditProbe {
         guard let offset = offset(of: step, in: textView), let place = textView.textLocation(at: offset) else {
             return ["ok": false, "error": "marker not found"]
         }
-        guard let markerView = findView(named: "GutterLineMarkerView", in: textView) else {
-            return ["ok": false, "error": "no line-marker column in the editor"]
+        let isLineNumber = step.action == "lineNumber"
+        let columnName = isLineNumber ? "LineNumberView" : "GutterLineMarkerView"
+        guard let markerView = findView(named: columnName, in: textView) else {
+            return ["ok": false, "error": "no \(columnName) in the editor"]
         }
         let line = place.lineNumber + 1
         let rect = textView.caretRectInViewport(at: offset - place.column)
@@ -524,7 +587,7 @@ enum IDEAuditProbe {
         var delivery = "NSWindow.sendEvent"
         window.sendEvent(down)
         window.sendEvent(up)
-        if menu == nil, !keyBefore, let hit {
+        if menu == nil, !isLineNumber || !keyBefore, !keyBefore, let hit {
             // The window cannot become key here (no window server focus): deliver the same event to the view the
             // window would have hit. The hit test and the view's handler are still the real ones.
             delivery = "hit view's mouseDown (window not key)"
@@ -542,6 +605,20 @@ enum IDEAuditProbe {
             "windowWasKey": keyBefore, "appWasActive": activeBefore,
         ]
         entry["path"] = "\(delivery) with a left mouse-down on the line-marker column; the pop-up is taken by the probe"
+        if isLineNumber {
+            // A plain click on a line number toggles a breakpoint (`javaGutterLineClicked`); no menu.
+            try? await Task.sleep(for: .milliseconds(200))
+            if workspace.breakpoints.filter({ $0.kind == .line }).isEmpty, !keyBefore {
+                // The app is not active, so the window ignores the click. Call the handler the gutter would
+                // have called (`gutterLineClickHandler`), with the same event; the report says so.
+                entry["path"] = "TextView.gutterLineClickHandler (the window was not key, so the mouse event was not handled)"
+                _ = textView.gutterLineClickHandler?(GutterLineClick(line: line, isSecondary: false, event: down))
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            entry["breakpointLines"] = workspace.breakpoints.filter { $0.kind == .line }.map(\.line)
+            entry["ok"] = true
+            return entry
+        }
         guard let menu else {
             entry["ok"] = false
             entry["error"] = "the click opened no menu"
@@ -561,13 +638,46 @@ enum IDEAuditProbe {
         let deadline = Date().addingTimeInterval(step.seconds ?? 10)
         while Date() < deadline {
             if workspace.runs.sessions.count > sessionsBefore, let session = workspace.runs.selected, !session.isActive || session.isRunning { break }
-            if workspace.window?.attachedSheet != nil { break }
+            if workspace.window?.attachedSheet != nil || workspace.debugSession.isStopped { break }
             try? await Task.sleep(for: .milliseconds(20))
         }
         entry["menuToSessionMs"] = Double(DispatchTime.now().uptimeNanoseconds - chosen) / 1e6
         entry["ok"] = true
         entry.merge(runState(in: workspace)) { _, new in new }
         return entry
+    }
+
+    /// What the Debug tool window and the editor show: the session, its frames and variables, the execution-line
+    /// band and the inline values in the editors, and whether the Debug tab is the one selected.
+    private static func debugState(in workspace: IDEWorkspace) -> [String: Any] {
+        let session = workspace.debugSession
+        var state: [String: Any] = ["debugActive": session.isActive, "debugStopped": session.isStopped]
+        switch session.state {
+        case .idle: state["debugState"] = "idle"
+        case .launching: state["debugState"] = "launching"
+        case .running: state["debugState"] = "running"
+        case .stopped(let file, let line, let reason): state["debugState"] = "stopped"; state["stopFile"] = file.lastPathComponent
+            state["stopLine"] = line; state["stopReason"] = reason
+        case .terminated: state["debugState"] = "terminated"
+        case .failed(let message): state["debugState"] = "failed"; state["debugFailure"] = message
+        }
+        state["frames"] = session.stackFrames.map { "\($0.className).\($0.name):\($0.line)" }
+        state["variables"] = session.variables.map { "\($0.name ?? "?") (\($0.type)) = \($0.value)" }
+        state["debugTabSelected"] = workspace.isBottomTabSelected(.debug)
+        var bands: [[String: Any]] = []
+        var hints: [[String: Any]] = []
+        for pane in workspace.workbench.panes {
+            guard let textView = workspace.hostCache.peek(pane.id)?.textView else { continue }
+            for band in textView.lineBackgrounds { bands.append(["line": band.line, "count": band.lineCount, "pane": "\(pane.id)".suffix(4).description]) }
+            for hint in textView.supplementaryInlayHints {
+                let line = (textView.textLocation(at: hint.utf16Offset)?.lineNumber ?? -1) + 1
+                hints.append(["line": line, "label": hint.label])
+            }
+        }
+        state["executionBands"] = bands
+        state["inlineValues"] = hints
+        state["debugConsole"] = String(session.console.chunks.map(\.text).joined().suffix(400))
+        return state
     }
 
     private static func runState(in workspace: IDEWorkspace) -> [String: Any] {

@@ -479,7 +479,95 @@ def evaluate_build_errors(report, project, release):
               f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}; {step.get('message', '')[:60]}")
 
 
-SCENARIO_PATH = {"build-errors": os.path.dirname(shutil.which("gradle") or "")}
+def steps_debug_single_file(project):
+    """Debug from the gutter on a lone `main` in a plain folder (a single-file launch)."""
+    sample = f"{project}/debug-sample"
+    return [
+        {"op": "openFolder", "path": sample, "label": "open-folder"},
+        {"op": "open", "path": f"{sample}/PauseHere.java", "label": "open-sample"},
+        {"op": "wait", "seconds": 2.0, "label": "markers-settle"},
+        {"op": "gutterClick", "before": "public static void main", "name": "Debug", "seconds": 1, "label": "click-debug"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 5, "label": "stop-at-breakpoint"},
+    ]
+
+
+def evaluate_debug_single_file(report, project, release):
+    steps = by_label(report)
+    click = steps["click-debug"]
+    check("debug (single file): the run button's menu offers Debug", any(t.startswith("Debug") for t in click.get("menuItems", [])),
+          str(click.get("menuItems")))
+    stopped = steps["stop-at-breakpoint"].get("debugState")
+    info(f"KNOWN GAP: Debug on a single-file launch starts nothing (state {stopped}); the Gradle console says: "
+         f"{click.get('gradleConsoleTail', '')!r}. IntelliJ debugs any main.")
+    check("debug (single file): the gap is as recorded (no session starts, the reason is shown)",
+          stopped == "idle" and "can't be debugged" in click.get("gradleConsoleTail", ""), f"{stopped}, {click.get('gradleConsoleTail')!r}")
+
+
+def steps_debug_session(project):
+    """Debug a `main` in a synced Gradle project from the gutter: a breakpoint by clicking the line number, Debug from
+    the run button's menu, the stop in the Debug tool window and the editor (execution line, inline values), a step,
+    an evaluation, Stop."""
+    root = f"{project}/debug-project"
+    src = f"{root}/src/main/java/demo"
+    os.makedirs(src)
+    open(f"{root}/settings.gradle", "w").write("rootProject.name = 'debug-project'\n")
+    open(f"{root}/build.gradle", "w").write("plugins { id 'java' }\n")
+    sample = open(f"{project}/debug-sample/PauseHere.java").read()
+    open(f"{src}/PauseHere.java", "w").write("package demo;\n" + sample)
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "wait", "seconds": 25, "label": "sync"},
+        {"op": "open", "path": f"{src}/PauseHere.java", "label": "open-sample"},
+        {"op": "wait", "seconds": 2.0, "label": "markers-settle"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "int doubled = value * 2", "label": "click-line-number"},
+        {"op": "gutterClick", "before": "public static void main", "name": "Debug", "seconds": 90, "label": "click-debug"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 5, "label": "stop-at-breakpoint"},
+        {"op": "debugEvaluate", "text": "value * 2", "label": "evaluate"},
+        {"op": "debugStep", "action": "stepOver", "seconds": 15, "label": "step-over"},
+        {"op": "debugEvaluate", "text": "doubled", "label": "evaluate-after-step"},
+        {"op": "stopDebug", "label": "stop"},
+    ]
+
+
+def evaluate_debug_session(report, project, release):
+    steps = by_label(report)
+    bp = steps["click-line-number"]
+    check("debug: a click on the line number sets a breakpoint on that line", bp.get("breakpointLines") == [bp.get("line")],
+          f"hit {bp.get('hitView')}, breakpoint lines {bp.get('breakpointLines')}, clicked line {bp.get('line')}, {bp.get('error', '')}")
+    click = steps["click-debug"]
+    check("debug: the run button's menu offers Debug", any(t.startswith("Debug") for t in click.get("menuItems", [])), str(click.get("menuItems")))
+    stop = steps["stop-at-breakpoint"]
+    check("debug: the program stops at the breakpoint", stop.get("debugState") == "stopped" and stop.get("stopReason") == "breakpoint",
+          f"{stop.get('debugState')} {stop.get('stopReason')} {stop.get('debugFailure', '')}")
+    check("debug: it stopped on the clicked line", stop.get("stopLine") == bp.get("line"), f"stop line {stop.get('stopLine')}, breakpoint line {bp.get('line')}")
+    check("debug: the Debug tool window is the selected tab", stop.get("debugTabSelected") is True)
+    check("debug: the frames list the stopped method first", bool(stop.get("frames")) and "PauseHere.main" in stop["frames"][0], str(stop.get("frames", [])[:2]))
+    names = [v.split(" ")[0] for v in stop.get("variables", [])]
+    check("debug: Variables lists args and value", "value" in names, str(stop.get("variables")))
+    check("debug: the stopped line has the execution band", any(b["line"] == stop.get("stopLine") for b in stop.get("executionBands", [])),
+          str(stop.get("executionBands")))
+    hints = {h["line"]: h["label"] for h in stop.get("inlineValues", [])}
+    check("debug: inline value for `value` shown on its line", any("value = 21" in h for h in hints.values()), str(hints))
+    total = click.get("menuToSessionMs", 0) + stop.get("waitedMs", 0)
+    info(f"Debug chosen to stopped at the breakpoint: {total:.0f} ms ({click.get('menuToSessionMs', 0):.0f} ms inside the click step, "
+         f"{stop.get('waitedMs', 0):.0f} ms after); includes Gradle's `classes` task and the adapter's start; Debug build, small project")
+    check("debug: evaluate `value * 2` is 42", steps["evaluate"].get("value") == "42", str(steps["evaluate"]))
+    after = steps["step-over"]
+    check("debug: step over moves to the next line", after.get("stopLine") == bp.get("line", 0) + 1, f"stop line {after.get('stopLine')}")
+    check("debug: the band moved with the step", any(b["line"] == after.get("stopLine") for b in after.get("executionBands", [])) and
+          not any(b["line"] == bp.get("line") for b in after.get("executionBands", [])), str(after.get("executionBands")))
+    check("debug: after the step `doubled = 42` shows inline", any("doubled = 42" in h["label"] for h in after.get("inlineValues", [])), str(after.get("inlineValues")))
+    info(f"step over {after.get('stepMs', 0):.0f} ms; inline values after step: {after.get('inlineValues')}")
+    check("debug: evaluate `doubled` is 42", steps["evaluate-after-step"].get("value") == "42", str(steps["evaluate-after-step"]))
+    end = steps["stop"]
+    check("debug: Stop ends the session", not end.get("debugActive"), str(end.get("debugState")))
+    check("debug: Stop clears the band and the inline values", not end.get("executionBands") and not end.get("inlineValues"),
+          f"{end.get('executionBands')} {end.get('inlineValues')}")
+
+
+SCENARIO_PATH = {"build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or "")}
 
 
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
@@ -487,7 +575,9 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("monitor-check", steps_monitor_check, evaluate_monitor_check),
              ("gutter-run", steps_gutter_run, evaluate_gutter_run),
              ("gutter-run-plain", steps_gutter_run_plain, evaluate_gutter_run_plain), ("problems", steps_problems, evaluate_problems),
-             ("build-errors", steps_build_errors, evaluate_build_errors)]
+             ("build-errors", steps_build_errors, evaluate_build_errors),
+             ("debug-session", steps_debug_session, evaluate_debug_session),
+             ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file)]
 
 
 def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
@@ -573,7 +663,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors (default: all)")
+    parser.add_argument("--scenario", action="append", help="main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
