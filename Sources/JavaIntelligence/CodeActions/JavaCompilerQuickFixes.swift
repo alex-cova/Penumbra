@@ -34,6 +34,12 @@ enum JavaCompilerQuickFixes {
                 actions += await implementAllMethodsAction(diagnostic, in: text, tree: tree, index: index, url: url, importPolicy: importPolicy)
             case "javac:compiler.err.missing.ret.stmt", JavaInspectionRule.missingReturnStatement.code:
                 actions += missingReturnAction(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.cant.resolve.location.args", "javac:compiler.err.cant.resolve.args":
+                actions += JavaCompilerCreateFixes.createMethod(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.cant.resolve.location", "javac:compiler.err.cant.resolve":
+                actions += JavaCompilerCreateFixes.createVariable(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.prob.found.req":
+                actions += JavaCompilerCreateFixes.castLossyConversion(diagnostic, in: text, tree: tree)
             default:
                 break
             }
@@ -383,7 +389,7 @@ enum JavaCompilerQuickFixes {
     }
 
     /// The leading whitespace of the line containing the byte offset.
-    private static func indent(ofLineContaining byteOffset: Int, in tree: JavaSyntaxTree, text: String) -> String {
+    static func indent(ofLineContaining byteOffset: Int, in tree: JavaSyntaxTree, text: String) -> String {
         let utf16 = JavaImportInserter.textPosition(forByteOffset: byteOffset, in: tree.sourceBytes).utf16Offset
         let ns = text as NSString
         var start = utf16

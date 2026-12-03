@@ -330,6 +330,67 @@ final class JavaCodeActionProviderTests: XCTestCase {
         )
     }
 
+    func testCreateMethodOfferedForAnUnresolvedCall() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    void run(String name) {\n        helper(1, name);\n    }\n}\n"
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "helper"), at: position(of: "helper", in: source),
+            diagnostics: [keyedDiagnostic(
+                "cannot find symbol\n  symbol:   method helper(int,java.lang.String)\n  location: class T",
+                code: "javac:compiler.err.cant.resolve.location.args", covering: "helper", in: source)]
+        )
+        let fix = try XCTUnwrap(actions.first { $0.title == "Create method 'helper'" })
+        XCTAssertEqual(
+            apply(fix, to: source),
+            "class T {\n    void run(String name) {\n        helper(1, name);\n    }\n\n    private void helper(int i, String s) {\n    }\n}\n")
+    }
+
+    func testCreateMethodIsStaticInAStaticContextAndNotOfferedWithAReceiver() async throws {
+        let provider = try await makeProvider(sources: [])
+        let staticSource = "class T {\n    static void main() {\n        go();\n    }\n}\n"
+        let diagnostic = keyedDiagnostic(
+            "cannot find symbol\n  symbol:   method go()\n  location: class T",
+            code: "javac:compiler.err.cant.resolve.location.args", covering: "go", in: staticSource)
+        let actions = await provider.codeActions(
+            for: document(staticSource, caretAt: "go"), at: position(of: "go", in: staticSource), diagnostics: [diagnostic])
+        let fix = try XCTUnwrap(actions.first { $0.title == "Create method 'go'" })
+        XCTAssertTrue(apply(fix, to: staticSource).contains("private static void go() {"))
+
+        let receiver = "class T {\n    void run(Object o) {\n        o.go();\n    }\n}\n"
+        let other = await provider.codeActions(
+            for: document(receiver, caretAt: "go"), at: position(of: "go", in: receiver),
+            diagnostics: [keyedDiagnostic(
+                "cannot find symbol\n  symbol:   method go()\n  location: variable o of type Object",
+                code: "javac:compiler.err.cant.resolve.location.args", covering: "go", in: receiver)])
+        XCTAssertNil(other.first { $0.title.hasPrefix("Create method") })
+    }
+
+    func testCreateLocalVariableOfferedForAnAssignmentToAnUnknownName() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    void run() {\n        total = 5;\n    }\n}\n"
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "total"), at: position(of: "total", in: source),
+            diagnostics: [keyedDiagnostic(
+                "cannot find symbol\n  symbol:   variable total\n  location: class T",
+                code: "javac:compiler.err.cant.resolve.location", covering: "total", in: source)]
+        )
+        let fix = try XCTUnwrap(actions.first { $0.title == "Create local variable 'total'" })
+        XCTAssertEqual(apply(fix, to: source), "class T {\n    void run() {\n        var total = 5;\n    }\n}\n")
+    }
+
+    func testCastOfferedForALossyConversion() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    void run(double d) {\n        int i = d * 2;\n    }\n}\n"
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "d * 2"), at: position(of: "d * 2", in: source),
+            diagnostics: [keyedDiagnostic(
+                "incompatible types: possible lossy conversion from double to int",
+                code: "javac:compiler.err.prob.found.req", covering: "d * 2", in: source)]
+        )
+        let fix = try XCTUnwrap(actions.first { $0.title == "Cast to 'int'" })
+        XCTAssertEqual(apply(fix, to: source), "class T {\n    void run(double d) {\n        int i = (int) (d * 2);\n    }\n}\n")
+    }
+
     func testAddReturnOfferedForMissingReturn() async throws {
         let provider = try await makeProvider(sources: [])
         let source = "class T {\n    int get() {\n        int x = 1;\n    }\n}\n"
