@@ -196,16 +196,20 @@ extension IDEWorkspace {
     /// An external change of an open hex file. Clean sessions refresh in place. Dirty ones ask.
     func noteExternalChange(of paths: [String]) {
         let changed = Set(paths)
+        var touchedHexTab = false
         for document in workbench.allDocuments() where document.contentKind == .binary {
             guard let path = document.url?.path, changed.contains(path),
                   let session = hexSessionStore.session(for: document.id) else { continue }
+            touchedHexTab = true
             if session.isModified {
                 session.externalChange = true
             } else if (try? session.refreshCleanKeepingViewport()) != nil {
                 session.publish(to: document)
             }
         }
-        refreshPresentation()
+        // Every watcher batch lands here (a Gradle sync writes files for minutes); the window only has
+        // something to redraw when a hex tab was one of the paths.
+        if touchedHexTab { refreshPresentation() }
     }
 
     func reloadHexFromDisk(_ document: WorkbenchDocument) async {
