@@ -348,7 +348,7 @@ enum IDEAuditProbe {
                     file.rows.filter { !errorsOnly || $0.diagnostic.severity == .error }.map { row in
                         ["file": row.url.lastPathComponent, "path": row.url.path,
                          "line": row.diagnostic.range.start.line + 1, "column": row.diagnostic.range.start.column,
-                         "severity": "\(row.diagnostic.severity)", "source": row.diagnostic.source ?? "",
+                         "severity": "\(row.diagnostic.severity)", "source": row.diagnostic.source,
                          "message": row.diagnostic.message] as [String: Any]
                     }
                 }
@@ -369,7 +369,7 @@ enum IDEAuditProbe {
             guard FileManager.default.fileExists(atPath: row.url.path) else {
                 return ["ok": false, "error": "the row's file does not exist", "rowPath": row.url.path,
                         "rowMessage": row.diagnostic.message, "rowLine": row.diagnostic.range.start.line + 1,
-                        "rowSource": row.diagnostic.source ?? ""]
+                        "rowSource": row.diagnostic.source]
             }
             workspace.openProblem(row)
             try? await Task.sleep(for: .seconds(step.seconds ?? 1.0))
