@@ -8,6 +8,7 @@ struct IDEStructurePanel: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEStructurePanel")
         let store = workspace.structureStore
         VStack(alignment: .leading, spacing: 0) {
             if let root = store.root {

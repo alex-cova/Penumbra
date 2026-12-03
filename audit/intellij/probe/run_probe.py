@@ -951,7 +951,25 @@ def steps_real_project_errors(project):
     return steps
 
 
+def report_bodies(report, minimum=20):
+    """SwiftUI `body` evaluations per step (views that call IDEBodyDiagnostics.note), for steps with many."""
+    totals = {}
+    for step in report.get("steps", []):
+        bodies = step.get("bodies") or {}
+        for view, count in bodies.items():
+            totals[view] = totals.get(view, 0) + count
+        if sum(bodies.values()) >= minimum:
+            top = sorted(bodies.items(), key=lambda item: -item[1])[:5]
+            info(f"bodies in {step.get('label')} ({step.get('ms', 0):.0f} ms): " + ", ".join(f"{view} {count}" for view, count in top))
+    observed = report.get("observed") or {}
+    if observed:
+        info("observation fires over the run: " + ", ".join(f"{name} {count}" for name, count in sorted(observed.items(), key=lambda item: -item[1])))
+    if totals:
+        info("bodies over the run: " + ", ".join(f"{view} {count}" for view, count in sorted(totals.items(), key=lambda item: -item[1])))
+
+
 def evaluate_real_project_errors(report, project, release):
+    report_bodies(report)
     steps = by_label(report)
     synced = steps["synced"]
     info(f"gradle: {synced.get('syncState')}; canProveAbsence {synced.get('canProveAbsence')}")

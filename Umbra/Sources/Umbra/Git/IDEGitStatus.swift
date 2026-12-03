@@ -168,6 +168,19 @@ final class IDEGitStatusModel {
     var repositoryRootPath: String? { repositoryRoot }
     /// The latest status attempt. A failure keeps the previous snapshot. Cancellation does not change this.
     private(set) var refreshState: GitRefreshState = .unavailable
+    /// `IDEGitChrome.isVisible(refreshState)`, observed on its own. The state changes on every refresh (a watcher
+    /// batch starts one, and a Gradle sync writes files for a minute), but chrome that only asks whether a
+    /// repository is there (the sidebar and bottom tabs, menus) must not re-evaluate for each of them.
+    private(set) var isChromeVisible = false
+
+    /// The latest pass for this root found no repository. Cleared when the root changes or a repository is loaded.
+    private var isKnownNotRepository = false
+
+    private func setRefreshState(_ state: GitRefreshState) {
+        refreshState = state
+        let visible = IDEGitChrome.isVisible(state)
+        if visible != isChromeVisible { isChromeVisible = visible }
+    }
     /// Git's message when the latest status failed. Nil after a success, and nil when the folder is not a repository.
     var refreshError: String? { refreshState.failureMessage }
     /// The snapshot from the last successful status. Nil until one succeeds, and nil when the folder is not a repository.
@@ -288,10 +301,11 @@ final class IDEGitStatusModel {
         sheets.cancelAll()
         registerAskPass(active: url != nil)
         repository = nil
+        isKnownNotRepository = false
         refreshEpoch &+= 1
         mutationEpoch &+= 1
         lastHeadCommit = nil
-        refreshState = .unavailable
+        setRefreshState(.unavailable)
         workspaceSnapshot = nil
         headMoved = false
         refreshedRelativePaths = []
@@ -339,17 +353,19 @@ final class IDEGitStatusModel {
         mutationEpoch &+= 1
         if refreshTask != nil { needsAnotherPass = true }
         if let snapshot = workspaceSnapshot {
-            refreshState = .stale(last: snapshot)
+            setRefreshState(.stale(last: snapshot))
         }
     }
 
     private func beginRefresh(epoch: UInt64, rootURL: URL) {
         let previousState = refreshState
         if let snapshot = workspaceSnapshot {
-            refreshState = .stale(last: snapshot)
-        } else {
-            refreshState = .loading(last: nil)
+            setRefreshState(.stale(last: snapshot))
+        } else if !isKnownNotRepository {
+            setRefreshState(.loading(last: nil))
         }
+        // else: the last pass found no repository here. Announcing `.loading` would show the Changes tab for
+        // the length of every refresh and hide it again, on each batch of file changes.
         let existing = repository
         let runner = gitRunner
         ignoredTask?.cancel()
@@ -363,7 +379,7 @@ final class IDEGitStatusModel {
             let superseded = self.mutationEpoch != mutationAtStart
             let cancelled = Task.isCancelled || self.rootURL != rootURL
             if cancelled {
-                if self.mutationEpoch == mutationAtStart { self.refreshState = previousState }
+                if self.mutationEpoch == mutationAtStart { self.setRefreshState(previousState) }
                 self.endRefresh(token: token)
                 return
             }
@@ -374,12 +390,12 @@ final class IDEGitStatusModel {
             }
             switch loaded {
             case .cancelled:
-                self.refreshState = previousState
+                self.setRefreshState(previousState)
                 self.endRefresh(token: token)
             case .unavailable:
                 self.applyUnavailable(token: token)
             case .failed(let message):
-                self.refreshState = .failed(last: self.workspaceSnapshot, message: message)
+                self.setRefreshState(.failed(last: self.workspaceSnapshot, message: message))
                 self.endRefresh(token: token)
             case .loaded(let repo, let snapshot, let entries, let state, let infos):
                 self.applyLoaded(
@@ -404,6 +420,7 @@ final class IDEGitStatusModel {
     }
 
     private func applyUnavailable(token: UUID) {
+        isKnownNotRepository = true
         repository = nil
         workspaceSnapshot = nil
         ignoredPaths = []
@@ -413,7 +430,7 @@ final class IDEGitStatusModel {
         pendingInvalidations = []
         apply(GitSnapshot())
         changeSelection = IDEGitChangeSelection()
-        refreshState = .unavailable
+        setRefreshState(.unavailable)
         publishGitDirectory(nil)
         onRefreshed?()
         endRefresh(token: token)
@@ -423,6 +440,7 @@ final class IDEGitStatusModel {
         repo: GitRepository, snapshot: GitSnapshot, entries: [GitStatusEntry], state: GitRepositoryState,
         infos: [GitBranch], epoch: UInt64, token: UUID
     ) {
+        isKnownNotRepository = false
         let oldPaths = Set(changes.map(\.relativePath))
         // Captured before `apply` replaces `changes`. An unstaged rename's tab is keyed by the
         // old path, which is gone from the next snapshot once the rename is committed or reverted.
@@ -453,7 +471,7 @@ final class IDEGitStatusModel {
             entries: entries, upstream: Self.upstream(from: infos), fetchedAt: Date()
         )
         workspaceSnapshot = workspace
-        refreshState = .idle(workspace)
+        setRefreshState(.idle(workspace))
         lastAppliedRefreshEpoch = epoch
         changeSelection = changeSelection.reconciled(
             with: IDEGitChangeRows.listed(in: changes),

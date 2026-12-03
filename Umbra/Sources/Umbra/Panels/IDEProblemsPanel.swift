@@ -11,6 +11,7 @@ struct IDEProblemsPanel: View {
     @FocusState private var isListFocused: Bool
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEProblemsPanel")
         VStack(spacing: 0) {
             IDEProblemsTabStrip(runs: runs)
             Divider()

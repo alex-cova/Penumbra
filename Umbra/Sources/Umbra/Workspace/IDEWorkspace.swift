@@ -762,7 +762,7 @@ public final class IDEWorkspace {
     /// Whether Changes and History should appear. A failed or still-running first status is a
     /// repository Umbra has not finished reading, not a folder with no Git chrome.
     var showsSourceControlTab: Bool {
-        IDEGitChrome.isVisible(gitStatus.refreshState)
+        gitStatus.isChromeVisible
     }
 
     var editorLayout: EditorLayout { workbench.layout }

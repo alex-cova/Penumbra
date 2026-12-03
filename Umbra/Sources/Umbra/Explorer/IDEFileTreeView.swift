@@ -58,6 +58,7 @@ struct IDEFileTreeView: View {
     @State private var typeahead = IDETypeaheadBuffer()
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEFileTreeView")
         Group {
             if project.rootNode != nil || externalLibraries?.hasOpenedArchives == true {
                 // Without a folder the tree is only the jars that were opened.
@@ -556,6 +557,7 @@ private struct IDEFileTreeRow: View {
     let onOpen: () -> Void
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEFileTreeRow")
         HStack(spacing: IDEAppearance.Spacing.xs) {
             if canDisclose {
                 Button(action: onToggle) {

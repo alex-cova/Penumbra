@@ -83,6 +83,7 @@ struct IDEEditorTabsBar: View {
     }
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEEditorTabsBar")
         let offsets = gapOffsets
         HStack(spacing: 0) {
             ScrollViewReader { proxy in

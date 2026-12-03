@@ -1,6 +1,7 @@
 import AppKit
 import EditorIntelligence
 import Foundation
+import Observation
 import Penumbra
 
 #if DEBUG || UMBRA_AUDIT_PROBE
@@ -19,6 +20,44 @@ import Penumbra
 /// controller's own callback (`onRequestRename`). Each report entry says which path it took.
 ///
 /// `scripts/audit-probe.sh` builds, copies the fixture, launches and collects the report.
+/// Counts how often each named group of reads is invalidated, to find what wakes a view that re-evaluates with
+/// nothing visible changing. Each entry re-arms itself after it fires; `groups` are the reads one `body` makes.
+@MainActor
+final class ObservationFireCounter {
+    private(set) var fires: [String: Int] = [:]
+
+    func watch(_ name: String, _ read: @escaping @MainActor () -> Void) {
+        withObservationTracking(read, onChange: { [weak self] in
+            Task { @MainActor in
+                self?.fires[name, default: 0] += 1
+                self?.watch(name, read)
+            }
+        })
+    }
+
+    func installForWorkspace(_ workspace: IDEWorkspace) {
+        watch("sidebar.selectedSidebarTab") { _ = workspace.selectedSidebarTab }
+        watch("sidebar.closedSidebarTabs") { _ = workspace.closedSidebarTabs }
+        for descriptor in IDESidebarTabs.all {
+            watch("sidebar.available.\(descriptor.tab.rawValue)") { _ = descriptor.isAvailable(workspace) }
+        }
+        watch("sidebar.activeSidebarTab") { _ = workspace.activeSidebarTab }
+        watch("bottom.selectedBottomTab") { _ = workspace.selectedBottomTab }
+        watch("bottom.expanded") { _ = workspace.isBottomPanelExpanded }
+        watch("bottom.languageModuleBottomTabs") { _ = workspace.languageModuleBottomTabs().map(\.tab) }
+        watch("bottom.showsRunTab") { _ = workspace.showsRunTab }
+        watch("bottom.showsSourceControlTab") { _ = workspace.showsSourceControlTab }
+        watch("git.workspaceGitStatusProperty") { _ = workspace.gitStatus }
+        watch("git.isChromeVisible") { _ = workspace.gitStatus.isChromeVisible }
+        watch("git.refreshState") { _ = workspace.gitStatus.refreshState }
+        watch("bottom.gradleBusy") { _ = workspace.gradle.isBusy }
+        watch("bottom.gradleSyncState") { _ = workspace.gradle.syncState }
+        watch("bottom.gradleConsoleLines") { _ = workspace.gradle.console.lines.count }
+        watch("bottom.isTerminalVisible") { _ = workspace.isTerminalVisible }
+        watch("bottom.terminalHeight") { _ = workspace.terminalHeight }
+    }
+}
+
 @MainActor
 enum IDEAuditProbe {
     struct Script: Decodable {
@@ -103,6 +142,8 @@ enum IDEAuditProbe {
         let stalls = MainThreadStallMonitor()
         stalls.installRunLoopObserver()
         stalls.start()
+        let observed = ObservationFireCounter()
+        observed.installForWorkspace(workspace)
 
         var results: [[String: Any]] = []
         let started = DispatchTime.now().uptimeNanoseconds
@@ -110,11 +151,12 @@ enum IDEAuditProbe {
             let label = step.label ?? "\(index):\(step.op)"
             stalls.currentLabel = label
             // Where the run is, for a script that hangs: the runner reads this when no report arrives.
-            let progress: [String: Any] = ["running": label, "done": results.map { $0["label"] ?? "" }]
+            let progress: [String: Any] = ["running": label, "done": results.map { $0["label"] ?? "" }, "observed": observed.fires]
             if let json = try? JSONSerialization.data(withJSONObject: progress) {
                 try? json.write(to: URL(fileURLWithPath: script.report + ".progress"), options: .atomic)
             }
             let began = DispatchTime.now().uptimeNanoseconds
+            let bodiesBefore = IDEBodyDiagnostics.counts
             var entry: [String: Any]
             do {
                 entry = try await perform(step, in: workspace, stalls: stalls)
@@ -124,6 +166,12 @@ enum IDEAuditProbe {
             entry["label"] = label
             entry["op"] = step.op
             entry["ms"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+            // SwiftUI `body` evaluations this step caused, by view (the views that call `IDEBodyDiagnostics.note`).
+            var bodyDeltas: [String: Int] = [:]
+            for (view, count) in IDEBodyDiagnostics.counts where count > (bodiesBefore[view] ?? 0) {
+                bodyDeltas[view] = count - (bodiesBefore[view] ?? 0)
+            }
+            if !bodyDeltas.isEmpty { entry["bodies"] = bodyDeltas }
             results.append(entry)
         }
         stalls.stop()
@@ -132,6 +180,7 @@ enum IDEAuditProbe {
             "processName": ProcessInfo.processInfo.processName,
             "totalMs": Double(DispatchTime.now().uptimeNanoseconds - started) / 1e6,
             "stalls": stalls.summary(),
+            "observed": observed.fires,
             "steps": results,
             "ready": true,
         ]

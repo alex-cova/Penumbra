@@ -29,6 +29,7 @@ struct IDEGradleSidebarPanel: View {
     }
 
     var body: some View {
+        let _ = IDEBodyDiagnostics.note("IDEGradleSidebarPanel")
         VStack(alignment: .leading, spacing: 0) {
             header
 
