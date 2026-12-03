@@ -524,6 +524,51 @@ final class JavaCodeActionProviderTests: XCTestCase {
         XCTAssertNil(none)
     }
 
+    func testWrongArgumentCountFixesTheCallNotTheDeclaration() async throws {
+        let source = "class T {\n    T(String s) {}\n    void take(int a) {}\n    void run() {\n        take(1, \"x\");\n        take();\n        new T();\n    }\n}\n"
+        let extra = try await fix("Remove extra argument", key: "cant.apply.symbol",
+            message: "method take in class T cannot be applied to given types;\n  required: int\n  found:    int,java.lang.String\n  reason: actual and formal argument lists differ in length",
+            covering: "take(1, \"x\")", in: source)
+        XCTAssertEqual(extra, source.replacingOccurrences(of: "take(1, \"x\")", with: "take(1)"))
+        let missing = try await fix("Add missing argument", key: "cant.apply.symbol",
+            message: "method take in class T cannot be applied to given types;\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length",
+            covering: "take()", in: source)
+        XCTAssertEqual(missing, source.replacingOccurrences(of: "take();", with: "take(0);"))
+        let constructor = try await fix("Add missing argument", key: "cant.apply.symbol",
+            message: "constructor T in class T cannot be applied to given types;\n  required: String\n  found:    no arguments\n  reason: actual and formal argument lists differ in length",
+            covering: "new T()", in: source)
+        XCTAssertEqual(constructor, source.replacingOccurrences(of: "new T()", with: "new T(null)"))
+        // A different leading type is a different problem: no call-site fix.
+        let mismatch = try await fix("Remove extra argument", key: "cant.apply.symbol",
+            message: "method take in class T cannot be applied to given types;\n  required: int\n  found:    String,int\n  reason: actual and formal argument lists differ in length",
+            covering: "take(1, \"x\")", in: source)
+        XCTAssertNil(mismatch)
+    }
+
+    func testMakePublicNeedsTheOwnerInThisFile() async throws {
+        let source = "class Box { private int secret; private int peek() { return 1; } }\nclass T {\n    int a(Box b) { return b.secret + b.peek(); }\n}\n"
+        let field = try await fix("Make 'secret' public", key: "report.access", message: "secret has private access in Box", covering: "secret +", in: source)
+        XCTAssertEqual(field, source.replacingOccurrences(of: "private int secret", with: "public int secret"))
+        let method = try await fix("Make 'peek' public", key: "report.access", message: "peek() has private access in Box", covering: "b.peek()", in: source, caretAt: "b.peek()")
+        XCTAssertEqual(method, source.replacingOccurrences(of: "private int peek", with: "public int peek"))
+        let elsewhere = try await fix("Make 'secret' public", key: "report.access", message: "secret has private access in Other", covering: "secret +", in: source)
+        XCTAssertNil(elsewhere)
+    }
+
+    func testMakeNotAbstractForAClassOfThisFile() async throws {
+        let source = "abstract class Shape {}\nclass T {\n    void a() { new Shape(); }\n}\n"
+        let result = try await fix("Make 'Shape' not abstract", key: "abstract.cant.be.instantiated",
+                                   message: "Shape is abstract; cannot be instantiated", covering: "new Shape()", in: source)
+        XCTAssertEqual(result, "class Shape {}\nclass T {\n    void a() { new Shape(); }\n}\n")
+    }
+
+    func testRenameThePublicClassToItsFileName() async throws {
+        let source = "public class Other {\n    Other() {}\n    Other make() { return new Other(); }\n}\n"
+        let result = try await fix("Rename class 'Other' to 'T'", key: "class.public.should.be.in.file",
+                                   message: "class Other is public, should be declared in a file named Other.java", covering: "Other {", in: source)
+        XCTAssertEqual(result, "public class T {\n    T() {}\n    T make() { return new T(); }\n}\n")
+    }
+
     func testAddReturnOfferedForMissingReturn() async throws {
         let provider = try await makeProvider(sources: [])
         let source = "class T {\n    int get() {\n        int x = 1;\n    }\n}\n"

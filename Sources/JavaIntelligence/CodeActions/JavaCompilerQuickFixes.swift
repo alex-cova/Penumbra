@@ -49,6 +49,14 @@ enum JavaCompilerQuickFixes {
             case "javac:compiler.err.prob.found.req":
                 actions += JavaCompilerCreateFixes.castLossyConversion(diagnostic, in: text, tree: tree)
                 actions += JavaCompilerEditFixes.changeType(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.cant.apply.symbol":
+                actions += JavaCompilerEditFixes.fixArgumentCount(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.report.access":
+                actions += JavaCompilerEditFixes.makePublic(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.abstract.cant.be.instantiated":
+                actions += JavaCompilerEditFixes.makeNotAbstract(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.class.public.should.be.in.file":
+                actions += JavaCompilerEditFixes.renameToFileName(diagnostic, in: text, tree: tree, url: url)
             case "javac:compiler.err.method.does.not.override.superclass":
                 actions += JavaCompilerEditFixes.removeOverride(diagnostic, in: text, tree: tree)
             case "javac:compiler.err.unreachable.stmt":

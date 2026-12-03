@@ -156,3 +156,7 @@ Same steps, in a one-module offline Gradle project (`plugins { id 'java' }`, no 
 ### Second batch (`quick-fixes-more`, `quick-fixes-more-gradle`)
 
 Remove `@Override`, Replace with assignment, Change type, Change return type, Add method body, Remove unreachable statement, Remove catch clause. Release build, 2026-12-03, plain folder and one-module synced Gradle project: all seven pass in both. **Findings, fixed:** the first run failed two of them because the warm server reports `already.defined` over the whole declaration and writes types as `java.lang.String`; the CLI does neither, and unit tests built on CLI-shaped input passed. The two flow-phase fixes (unreachable, never thrown) show the 2 s first-attempt wait seen before: the compiler had not answered yet when the file was opened.
+
+### Third batch (`quick-fixes-rest`, `quick-fixes-rest-gradle`)
+
+Make not abstract, Make public, Remove extra argument, Add missing argument, Rename class to the file name. Release build, 2026-12-03, plain folder and synced one-module Gradle project: all five pass in both on the first run (the two fixes that depend on the warm server's ranges were written after the second batch's findings). Still without a fix: a wrong argument *type* with the right count, an access error whose declaration is in another file, an abstract class declared in another file, and `cant.resolve` for a field or class (only imports and local variables are offered).
