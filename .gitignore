@@ -1,6 +1,8 @@
 .build
 **/.build
 .build-tsan
+.build-audit
+Umbra/.build-audit
 .idea
 .DS_Store
 Tools/PerfHarness/Fixtures/

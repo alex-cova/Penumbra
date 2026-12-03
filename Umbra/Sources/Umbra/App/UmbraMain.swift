@@ -25,6 +25,15 @@ enum UmbraMain {
             }
         }
         #endif
+        #if DEBUG || UMBRA_AUDIT_PROBE
+        // `audit/intellij` drives the window from a script. Not in shipped builds; refuses to run
+        // unless the profile is a disposable one (`IDEAuditProbe.isolationProblem`).
+        if IDEAuditProbe.scriptPath != nil {
+            MainActor.assumeIsolated {
+                IDEAuditProbe.installIfRequested()
+            }
+        }
+        #endif
         UmbraApp.main()
     }
 }
