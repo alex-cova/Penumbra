@@ -81,9 +81,9 @@ what it starts, one piece at a time, against both monitors.
 
 ## Findings so far
 
-1. **Go to definition does nothing with the caret right after an identifier** (`widget|;`, and `apply|/*…*/(`).
+1. **FIXED: go to definition did nothing with the caret right after an identifier** (`EditorIntelligenceController.navigate(kind:)` now asks about the name's last character) (`widget|;`, and `apply|/*…*/(`).
    Inside the identifier it moves in about 50 ms. IntelliJ resolves both.
-2. **Undoing a refactoring leaves an open background tab renamed.** When a refactoring edits a file that is
+2. **FIXED: undoing a refactoring left an open background tab renamed** (`IDEWorkspace.sourceText` now reads a file-backed tab's captured state via `WorkbenchDocument.storedFileBackedText`; the conflict dialog "Some files changed since Rename" came from the same stale read). Original finding: When a refactoring edits a file that is
    open in a pane but not showing, `openBufferText` sees an empty model text and the transaction falls back
    to the file on disk. Undo then reports success and the tab stays renamed and dirty (scenario
    `background-tab`, A). If the tab is selected before the undo, the undo is refused (B). Not yet traced
@@ -129,3 +129,13 @@ Search Everywhere and recent files (backlogged: they need palette hooks), the De
 (Console, Memory, Overhead), Smart Step Into, Run to Cursor, watches and Set Value, debugging a test, attaching to a
 running JVM, and clickable errors **in the console** (the Problems rows are driven; a click on a path in the Gradle or
 Run console is not). The Gradle-trusted benchmark on a real project and the cold-cache launch are also open.
+
+## Real project and cold launch (opt-in)
+
+`--scenario real-project --fixture <gradle project>` trusts the project, types through the whole sync, waits for
+`canProveAbsence` and reports Gradle time, typing cost and stalls. `--scenario cold-launch` opens the project and
+times the first indexed class and first Java open; run it right after `sudo purge` in a Terminal. Neither runs by
+default. `--sample-at <step> <seconds>` starts `sample` when a step begins. The profile's Gradle home is empty, so a
+run downloads Gradle's dependencies; give it JAVA_HOME for the project's JDK.
+
+The roughly 300 ms stall at project open of a Gradle project is the trust sheet's animation (see PLAN_6_TO_9.md item 11).

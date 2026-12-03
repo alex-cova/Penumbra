@@ -61,14 +61,14 @@ Each item says why and what it needs.
 
 **Measurements that need something the probe does not have**
 
-7. **Gradle-trusted real-project benchmark.** Every number above is a best case from a fixture. Needs a project the user picks, with Gradle trusted and synced, and network access or an offline dependency cache.
-8. **Cold-cache launch.** Needs `sudo purge`, which the agent cannot run. The user can run it, or run the launch after a reboot.
-9. **Typing during indexing.** The fixture indexes in under a second, so typing never overlaps an index build. Needs the real project from item 7.
+7. **DONE (balatro4j, Release probe, 2026-12-03): Gradle-trusted real-project benchmark.** `--scenario real-project --fixture <project>`: synced 3 modules and 15 dependencies in about 58 s from an empty Gradle home (downloads included), `canProveAbsence` true, first Java file open about 330 ms. Original note: Every number above is a best case from a fixture. Needs a project the user picks, with Gradle trusted and synced, and network access or an offline dependency cache.
+8. **DONE with a caveat: cold-cache launch.** After `sudo purge` (run by the user in Terminal; `sudo` cannot prompt through `!`): class resolves 675 ms after the folder opens, first Java open 306 ms, worst main-thread stall 334 ms. The probe copies the binary and the project after the purge, so those files were warm: this is cold for the system and JDK caches, not for the app binary or the project. Original note: Needs `sudo purge`, which the agent cannot run. The user can run it, or run the launch after a reboot.
+9. **DONE: typing during indexing.** 1,100 characters typed 60 ms apart across the whole sync and jar indexing (about 70 s): `insertText` p50 0.85 ms, p95 1.09 ms, max 4.7 ms; no main-thread stall of 50 ms or more after the first file opened. Original note: The fixture indexes in under a second, so typing never overlaps an index build. Needs the real project from item 7.
 10. **Release run of the newer scenarios.** `gutter-run`, `gutter-run-plain`, `problems`, `build-errors`, `debug-session` and `debug-single-file` ran on the Debug build only. Their behaviour is established; their timings are not Release timings. Rebuild with `-Xswiftc -DUMBRA_AUDIT_PROBE` into `Umbra/.build-audit` (about 3 minutes) and run with `--release --no-build`.
 
 **Open questions and findings without a root cause**
 
-11. **About 300 ms heartbeat stall at project open: UNRESOLVED.** The two monitors disagree and `sample` shows an idle main thread. Do not report it as an app stall. Next step: instrument `openProjectFolder` and what it starts, one piece at a time, against both monitors.
+11. **EXPLAINED: about 300 ms heartbeat stall at project open is the Gradle trust sheet.** `sample` shows `promptGradleTrust` → `IDEAlert.present` → AppKit's sheet animation in a nested run loop (`NSSheetMoveHelper`); the main queue waits 300 to 580 ms. Control: the same fixture without Gradle files has no such stall (3 of 3 runs, worst 177 to 197 ms, from window creation and first text open). Not an app block. Original note: The two monitors disagree and `sample` shows an idle main thread. Do not report it as an app stall. Next step: instrument `openProjectFolder` and what it starts, one piece at a time, against both monitors.
 12. **Background-tab undo bug.** Root cause read from code only (`openBufferText` sees an empty model text for an open tab that is not showing, so the transaction falls back to disk). Not traced with a debugger or a test.
 13. **Go to definition at the end of an identifier.** Reproduced; the cause is not traced.
 14. **Chain completion site.** Why the chain-completion site yields no chain at invocation 2 is not explained. A change to the site was tried and reverted.

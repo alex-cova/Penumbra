@@ -486,6 +486,25 @@ enum IDEAuditProbe {
             try? await Task.sleep(for: .milliseconds(500))
             return runState(in: workspace)
 
+        case "waitGradleSynced":
+            // The Gradle sync the trust sheet started: waits until it is no longer awaiting or running, then
+            // reports how it ended and what the index can prove (`canProveAbsence` needs the synced classpath).
+            let began = DispatchTime.now().uptimeNanoseconds
+            let deadline = Date().addingTimeInterval(step.seconds ?? 300)
+            while Date() < deadline {
+                let state = workspace.gradle.syncState
+                if case .syncing = state {} else if case .awaitingTrust = state {} else { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            let index = workspace.javaSupport.javaIndex
+            // The index may still be building after the sync: wait for the classpath to be complete.
+            let proveDeadline = Date().addingTimeInterval(step.seconds.map { min($0, 120) } ?? 120)
+            while Date() < proveDeadline, !(await index.canProveAbsence) { try? await Task.sleep(for: .milliseconds(100)) }
+            return ["ok": true, "syncState": String(describing: workspace.gradle.syncState),
+                    "syncMs": Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6,
+                    "canProveAbsence": await index.canProveAbsence, "hasPlatformClasses": await index.hasPlatformClasses,
+                    "console": String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(1500))]
+
         case "stallMark":
             return ["ok": true, "stalls": stalls.summary()]
 

@@ -487,6 +487,16 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
         return [(span, replacement as String)]
     }
 
+    /// The text of a file-backed document no pane is showing. The state a tab switch captured is newer
+    /// than ``rangeReader``, which a pane showing the document never refreshes, so it comes first.
+    public func storedFileBackedText() -> String? {
+        if let snapshot = pendingState?.stringView.contentSnapshot() {
+            return snapshot.substring(utf16Offset: 0, length: snapshot.utf16Length)
+        }
+        guard let rangeReader else { return nil }
+        return rangeReader.substring(utf16Offset: 0, length: rangeReader.utf16Length)
+    }
+
     private func refreshRangeReader(from snapshot: PieceTreeContentSnapshot?) {
         if let snapshot {
             rangeReader = TextRangeReader(utf16Length: snapshot.utf16Length) { offset, length in

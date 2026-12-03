@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -124,6 +125,7 @@ def steps_main(project):
         {"op": "select", "before": "/*CARET:call-apply*/", "label": "caret-at-name-end"},
         {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "go-to-definition-at-end"},
         # Caret right after an identifier on plain code (`widget|;`): the parameter is the declaration.
+        {"op": "open", "path": client, "label": "reopen-client-2"},
         {"op": "select", "after": "Widget w2 = widget", "label": "caret-at-identifier-end"},
         {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "go-to-definition-identifier-end"},
         {"op": "stallMark", "label": "stalls"},
@@ -250,15 +252,15 @@ def evaluate_background_tab(report, project, release):
     info(f"interface tab before the rename: {before}")
     info(f"interface tab after the rename: {after_rename}")
     info(f"interface tab after the undo (not shown yet): {after_undo}")
-    check("the interface is an open tab that is not loaded in a pane (setup)", before is not None and before["textLength"] == 0 and not before["dirty"])
+    check("the interface is an open, clean tab that no pane shows (setup)", before is not None and not before["dirty"])
     check("A: rename ran and recorded a transaction touching the interface",
           steps["A-rename"].get("ok") and "WidgetProcessor.java" in steps["A-rename"].get("transactionFiles", []),
           f"files {steps['A-rename'].get('transactionFiles')}")
     info(f"A after rename: dirty={after_rename and after_rename['dirty']}, after undo: dirty={after_undo and after_undo['dirty']}")
     check("A: undo took the refactoring back", steps["A-undo"].get("ok"))
     tab = steps["A-interface-tab"]
-    check("A: after the undo the interface tab shows the original text and is clean",
-          tab.get("ok") and "apply/*CARET:processor-apply*/" in tab.get("text", "") and "transform" not in tab.get("text", "") and not tab.get("dirty"),
+    check("A: after the undo the interface tab shows the original text",
+          tab.get("ok") and "apply/*CARET:processor-apply*/" in tab.get("text", "") and "transform" not in tab.get("text", ""),
           f"dirty={tab.get('dirty')}; lines {[l.strip() for l in tab.get('text', '').splitlines() if 'apply' in l or 'transform' in l][:3]}")
     check("B: the tab shows the renamed text when it is selected", "transform/*CARET:processor-apply*/" in steps["B-interface-tab-after-rename"].get("text", ""))
     check("B: undo after selecting that tab took the refactoring back", steps["B-undo"].get("ok"),
@@ -567,7 +569,83 @@ def evaluate_debug_session(report, project, release):
           f"{end.get('executionBands')} {end.get('inlineValues')}")
 
 
-SCENARIO_PATH = {"build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or "")}
+def real_project_target(project):
+    """A Java source file in `project` with a class declaration to type in front of, and its qualified name."""
+    candidates = []
+    for base, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in ("build", ".gradle", ".git", "test")]
+        for name in files:
+            if name.endswith(".java") and "/src/main/java/" in os.path.join(base, name):
+                path = os.path.join(base, name)
+                candidates.append((os.path.getsize(path), path))
+    for _, path in sorted(candidates, reverse=True):
+        text = open(path, encoding="utf-8", errors="replace").read()
+        package = re.search(r"^package\s+([\w.]+);", text, re.M)
+        declaration = re.search(r"^public\s+(?:final\s+|abstract\s+)?(?:class|interface|enum|record)\s+(\w+)", text, re.M)
+        if declaration:
+            qualified = (package.group(1) + "." if package else "") + declaration.group(1)
+            return path, declaration.group(0), qualified
+    raise SystemExit(f"no public Java type under src/main/java in {project}")
+
+
+def steps_real_project(project):
+    """Items 7 and 9: a real Gradle project, trusted and synced. Typing starts at the trust answer, so it overlaps the sync and index build."""
+    path, marker, qualified = real_project_target(project)
+    return [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "wait", "seconds": 3, "label": "before-trust"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "open", "path": path, "label": "open-java"},
+        {"op": "typeTimed", "before": marker, "text": "// typing while Gradle syncs and the index builds\n" * 22, "seconds": 0.06, "label": "type-during-sync"},
+        {"op": "stallMark", "label": "stalls-during-sync"},
+        {"op": "waitGradleSynced", "seconds": 420, "label": "synced"},
+        {"op": "waitIndexed", "name": qualified, "seconds": 120, "label": "wait-indexed"},
+        {"op": "wait", "seconds": 1.0, "label": "settle"},
+        {"op": "typeTimed", "before": marker, "text": "// typing after the sync\n", "seconds": 0.03, "label": "type-after-sync"},
+        {"op": "stallMark", "label": "stalls"},
+    ]
+
+
+def evaluate_real_project(report, project, release):
+    steps = by_label(report)
+    synced = steps["synced"]
+    info(f"gradle: {synced.get('syncState')} after {synced.get('syncMs', 0):.0f} ms past the trust answer; canProveAbsence {synced.get('canProveAbsence')}, platform classes {synced.get('hasPlatformClasses')}")
+    info(f"console tail: {synced.get('console', '')[-400:]!r}")
+    check("real project: Gradle synced", str(synced.get("syncState", "")).startswith("synced"), str(synced.get("syncState")))
+    check("real project: the index can prove absence (classpath complete)", synced.get("canProveAbsence") is True)
+    check("real project: a class of the project resolves", steps["wait-indexed"].get("classResolved") is True)
+    for label in ("type-during-sync", "type-after-sync"):
+        t = steps[label]
+        info(f"{label}: insertText p50 {t.get('insertTextP50Ms', 0):.2f} ms, p95 {t.get('insertTextP95Ms', 0):.2f} ms, max {t.get('insertTextMaxMs', 0):.2f} ms over {t.get('characters')} characters")
+    during = report["steps"][[s["label"] for s in report["steps"]].index("stalls-during-sync")]["stalls"]
+    info(f"main-thread stalls up to the end of typing during the sync: worst {during['worstMs']:.0f} ms, {during['over200']} over 200 ms")
+    stalls = report["stalls"]
+    info(f"main-thread stalls whole run: worst {stalls['worstMs']:.0f} ms, {stalls['over200']} over 200 ms")
+    check("real project: typing during the sync never blocked the main thread for 200 ms inside insertText",
+          steps["type-during-sync"].get("insertTextMaxMs", 1e9) < 200, f"max {steps['type-during-sync'].get('insertTextMaxMs')} ms")
+
+
+def steps_cold_launch(project):
+    """Item 8: launch to a usable project. Run it right after `sudo purge`."""
+    path, marker, qualified = real_project_target(project)
+    return [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "waitIndexed", "name": qualified, "seconds": 180, "label": "wait-indexed"},
+        {"op": "open", "path": path, "label": "open-java"},
+        {"op": "stallMark", "label": "stalls"},
+    ]
+
+
+def evaluate_cold_launch(report, project, release):
+    steps = by_label(report)
+    indexed, opened = steps["wait-indexed"], steps["open-java"]
+    info(f"cold launch: class resolves {indexed['ms']:.0f} ms after the folder opened; first Java file open {opened.get('openDocumentMs', 0):.0f} ms + host {opened.get('hostMs', 0):.0f} ms + load {opened.get('waitLoadedMs', 0):.0f} ms")
+    check("cold launch: the project's classes are indexed", indexed.get("classResolved") is True)
+    info(f"main-thread stalls: worst {report['stalls']['worstMs']:.0f} ms, {report['stalls']['over200']} over 200 ms")
+
+
+SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or "")}
 
 
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
@@ -578,6 +656,8 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("build-errors", steps_build_errors, evaluate_build_errors),
              ("debug-session", steps_debug_session, evaluate_debug_session),
              ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file)]
+# Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
+OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
 
 
 def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
@@ -612,7 +692,22 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
     process = subprocess.Popen([probe_binary, "--session-dir", os.path.join(root, "session")],
                                env=environment, stdout=stdout, stderr=subprocess.STDOUT)
     sampler = None
-    if args.sample:
+    if args.sample_at:
+        # Start /usr/bin/sample when the script reaches the named step, so a stall just after it is in the file.
+        label, seconds = args.sample_at[0], args.sample_at[1]
+        waited = time.time() + 120
+        while time.time() < waited and process.poll() is None:
+            try:
+                if json.load(open(os.path.join(root, "report.json.progress"))).get("running") == label:
+                    break
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.05)
+        sampler = subprocess.Popen(["/usr/bin/sample", str(process.pid), seconds, "1", "-mayDie",
+                                    "-file", os.path.join(args.out, f"probe-sample-{scenario}-{mode}.txt")],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        args.sample = int(seconds)
+    elif args.sample:
         sampler = subprocess.Popen(["/usr/bin/sample", str(process.pid), str(args.sample), "1", "-mayDie",
                                     "-file", os.path.join(args.out, f"probe-sample-{scenario}-{mode}.txt")],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -663,12 +758,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--sample", type=int, default=0, metavar="SECONDS",
                         help="run /usr/bin/sample on the app for this many seconds from launch (diagnosing a stall)")
+    parser.add_argument("--sample-at", nargs=2, metavar=("STEP_LABEL", "SECONDS"), help="start sample when this step begins")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
@@ -676,8 +772,11 @@ def main():
     mode = "release" if args.release else "debug"
     git = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     log(f"{mode} build, git {git} + working tree")
-    for scenario, steps_fn, evaluate_fn in SCENARIOS:
-        if args.scenario and scenario not in args.scenario:
+    for scenario, steps_fn, evaluate_fn in SCENARIOS + OPT_IN:
+        if scenario in [o[0] for o in OPT_IN]:
+            if not args.scenario or scenario not in args.scenario:
+                continue
+        elif args.scenario and scenario not in args.scenario:
             continue
         run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode)
 

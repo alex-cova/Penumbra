@@ -6435,7 +6435,12 @@ public final class IDEWorkspace {
                 staleHostText = text
             }
         }
-        return staleHostText ?? document.text
+        if let staleHostText { return staleHostText }
+        // A tab no pane shows keeps its text in the piece tree (`document.text` is empty for a
+        // file-backed document), so read it from there; the disk copy would miss edits the
+        // refactoring just applied to it.
+        if document.isFileBacked, let stored = document.storedFileBackedText() { return stored }
+        return document.text
     }
 
     func showDocument(
