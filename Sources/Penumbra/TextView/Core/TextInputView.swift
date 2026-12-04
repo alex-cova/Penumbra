@@ -1525,7 +1525,9 @@ final class TextInputView: EditorView {
     }
 
     @objc func copy(_ sender: Any?) {
-        if multiSelectionController.hasMultipleSelections {
+        if hasOnlyCarets {
+            copyCaretLines()
+        } else if multiSelectionController.hasMultipleSelections {
             EditorPasteboard.general.string = joinedMultiSelectionText()
         } else if let selectedTextRange = selectedTextRange, let text = text(in: selectedTextRange) {
             EditorPasteboard.general.string = text
@@ -1534,6 +1536,10 @@ final class TextInputView: EditorView {
 
     @objc func paste(_ sender: Any?) {
         guard let string = EditorPasteboard.general.string else {
+            return
+        }
+        if EditorPasteboard.general.isLineCopy, hasOnlyCarets, string.hasSuffix("\n") || string.hasSuffix("\r") {
+            pasteLines(string)
             return
         }
         if multiSelectionController.hasMultipleSelections {
@@ -1556,7 +1562,9 @@ final class TextInputView: EditorView {
     }
 
     @objc func cut(_ sender: Any?) {
-        if multiSelectionController.hasMultipleSelections {
+        if hasOnlyCarets {
+            cutCaretLines()
+        } else if multiSelectionController.hasMultipleSelections {
             EditorPasteboard.general.string = joinedMultiSelectionText()
             insertTextAtAllSelections("")
         } else if let selectedTextRange = selectedTextRange, let text = text(in: selectedTextRange) {
@@ -1581,20 +1589,13 @@ final class TextInputView: EditorView {
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(copy(_:)) {
-            if let selectedTextRange = selectedTextRange {
-                return !selectedTextRange.isEmpty
-            } else {
-                return false
-            }
+            // A caret alone copies its line.
+            return selectedTextRange != nil
         } else if action == #selector(cut(_:)) {
             guard delegate?.textInputViewIsEditable(self) ?? true else {
                 return false
             }
-            if let selectedTextRange = selectedTextRange {
-                return isEditing && !selectedTextRange.isEmpty
-            } else {
-                return false
-            }
+            return isEditing && selectedTextRange != nil
         } else if action == #selector(paste(_:)) {
             let isEditable = delegate?.textInputViewIsEditable(self) ?? true
             return isEditing && isEditable && EditorPasteboard.general.hasStrings
