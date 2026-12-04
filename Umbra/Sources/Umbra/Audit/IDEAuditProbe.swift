@@ -60,7 +60,10 @@ final class ObservationFireCounter {
 
 @MainActor
 enum IDEAuditProbe {
+    static weak var syncMonitor: MainThreadStallMonitor?
+
     struct Script: Decodable {
+        var captureSyncStacks: Bool?
         var report: String
         var steps: [Step]
     }
@@ -140,6 +143,10 @@ enum IDEAuditProbe {
         await workspace.sessionRestoreTask?.value
         CompletionLatencyTrace.setEnabled(true)
         let stalls = MainThreadStallMonitor()
+        if script.captureSyncStacks == true {
+            syncMonitor = stalls
+            stalls.enableSyncCapture()
+        }
         stalls.installRunLoopObserver()
         stalls.start()
         let observed = ObservationFireCounter()
@@ -436,6 +443,12 @@ enum IDEAuditProbe {
             entry["path"] = "IDEWorkspace.openProblem (what IDEProblemListView calls on a row click)"
             return entry
 
+        case "clickConsoleLink":
+            var entry = clickConsoleLink(file: step.path, count: step.count ?? 0, in: workspace)
+            try? await Task.sleep(for: .seconds(step.seconds ?? 1.0))
+            entry.merge(location(in: workspace)) { current, _ in current }
+            return entry
+
         case "waitSheet":
             let deadline = Date().addingTimeInterval(step.seconds ?? 10)
             while Date() < deadline, workspace.window?.attachedSheet == nil { try? await Task.sleep(for: .milliseconds(50)) }
@@ -443,12 +456,6 @@ enum IDEAuditProbe {
 
         case "buildGradle":
             // The toolbar's Build Project button (`IDEGradleProjectSystem.toolbarItems`): `buildGradleProject()`.
-        case "clickConsoleLink":
-            var entry = clickConsoleLink(file: step.path, count: step.count ?? 0, in: workspace)
-            try? await Task.sleep(for: .seconds(step.seconds ?? 1.0))
-            entry.merge(location(in: workspace)) { current, _ in current }
-            return entry
-
             let began = DispatchTime.now().uptimeNanoseconds
             workspace.buildGradleProject()
             try? await Task.sleep(for: .milliseconds(300))
@@ -986,6 +993,72 @@ final class MainThreadStallMonitor: @unchecked Sendable {
     /// Reported stalls are at least this long.
     let thresholdMs = 50.0
 
+    private var captureSync = false
+    private var cacheMarks: [(String, UInt64)] = []
+    private var syncStacks: [(UInt64, [UInt])] = []
+    #if arch(arm64)
+    private var mainThread: mach_port_t = 0
+    private var stackTop: UInt64 = 0
+    private var stackBottom: UInt64 = 0
+    #endif
+
+    @MainActor func enableSyncCapture() {
+        captureSync = true
+        #if arch(arm64)
+        let thread = pthread_self()
+        mainThread = pthread_mach_thread_np(thread)
+        stackTop = UInt64(UInt(bitPattern: pthread_get_stackaddr_np(thread)))
+        stackBottom = stackTop - UInt64(pthread_get_stacksize_np(thread))
+        #endif
+    }
+
+    func markCache(_ name: String) {
+        lock.withLock { cacheMarks.append((name, DispatchTime.now().uptimeNanoseconds)) }
+    }
+
+    // Read frame records through Mach so a moving stack only produces a partial sample.
+    // The main thread stays runnable. Symbol lookup happens after the timed operation.
+    private func mainStack() -> [UInt] {
+        #if arch(arm64)
+        var state = arm_thread_state64_t()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: state) / 4)
+        let result = withUnsafeMutablePointer(to: &state) {
+            $0.withMemoryRebound(to: natural_t.self, capacity: Int(count)) {
+                thread_get_state(mainThread, ARM_THREAD_STATE64, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return [] }
+        var frames = [UInt(state.__pc)]
+        var fp = state.__fp
+        while frames.count < 96 && fp >= stackBottom && fp <= stackTop - 16 && fp.isMultiple(of: 16) {
+            var pair: (UInt64, UInt64) = (0, 0)
+            var copied: mach_vm_size_t = 0
+            let read = withUnsafeMutablePointer(to: &pair) {
+                mach_vm_read_overwrite(mach_task_self_, fp, 16, UInt64(UInt(bitPattern: $0)), &copied)
+            }
+            guard read == KERN_SUCCESS, copied == 16, pair.1 != 0 else { break }
+            // Remove return-address authentication bits on Apple silicon.
+            frames.append(UInt(pair.1 & 0x0000ffffffffffff))
+            guard pair.0 > fp else { break }
+            fp = pair.0
+        }
+        return frames
+        #else
+        return []
+        #endif
+    }
+
+    private func symbol(_ address: UInt) -> String {
+        var info = Dl_info()
+        guard let pointer = UnsafeRawPointer(bitPattern: address), dladdr(pointer, &info) != 0 else {
+            return String(address, radix: 16)
+        }
+        let image = info.dli_fname.map { URL(fileURLWithPath: String(cString: $0)).lastPathComponent } ?? "?"
+        let offset = address - UInt(bitPattern: info.dli_fbase)
+        let name = info.dli_sname.map { String(cString: $0) } ?? "?"
+        return "\(image)+0x\(String(offset, radix: 16)) \(name)"
+    }
+
     /// Every label change with its time. A stall is named for the label that was active at the middle of the
     /// stalled interval: the main thread can run on through several steps before it yields and the monitors
     /// get to record, so "the label now" names the wrong step.
@@ -1044,7 +1117,19 @@ final class MainThreadStallMonitor: @unchecked Sendable {
                 let sent = DispatchTime.now().uptimeNanoseconds
                 let done = DispatchSemaphore(value: 0)
                 DispatchQueue.main.async { done.signal() }
-                done.wait()
+                if self.captureSync && self.currentLabel == "synced" {
+                    var deadline = DispatchTime.now() + .milliseconds(50)
+                    while done.wait(timeout: deadline) == .timedOut {
+                        let at = DispatchTime.now().uptimeNanoseconds
+                        if self.lock.withLock({ self.syncStacks.count < 512 }) {
+                            let frames = self.mainStack()
+                            self.lock.withLock { self.syncStacks.append((at, frames)) }
+                        }
+                        deadline = .now() + .milliseconds(20)
+                    }
+                } else {
+                    done.wait()
+                }
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - sent) / 1e6
                 self.lock.withLock {
                     self.samples += 1
@@ -1068,6 +1153,8 @@ final class MainThreadStallMonitor: @unchecked Sendable {
     func summary() -> [String: Any] {
         lock.withLock {
             [
+                "syncStacks": syncStacks.map { ["atMs": Double($0.0 - origin) / 1e6, "frames": $0.1.map(symbol)] as [String: Any] },
+                "cacheMarks": cacheMarks.map { ["atMs": Double($0.1 - origin) / 1e6, "name": $0.0] as [String: Any] },
                 "thresholdMs": thresholdMs,
                 "samples": samples,
                 "worstMs": worst,

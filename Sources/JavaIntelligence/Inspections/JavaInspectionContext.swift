@@ -43,7 +43,8 @@ struct JavaInspectionContext {
     ) {
         self.source = source
         self.tree = tree
-        self.file = JavaSourceStubBuilder.build(tree: tree, url: url)
+        let packageDefaults = JavaPackageNullness.defaults(forFileAt: url)
+        self.file = JavaSourceStubBuilder.build(tree: tree, url: url, packageDefaults: packageDefaults)
         self.url = url
         self.index = index
         self.thresholds = thresholds
@@ -52,6 +53,7 @@ struct JavaInspectionContext {
         _ = self.walker.run()
         self.hasError = tree.rootNode.hasError
         self.errorRanges = Self.errorRanges(in: tree)
+        tree.declarationCache.flowFacts.packageDefault = packageDefaults[self.file.packageName]
     }
 
     /// Whether `inspection`'s range touches a broken region. Findings there describe text

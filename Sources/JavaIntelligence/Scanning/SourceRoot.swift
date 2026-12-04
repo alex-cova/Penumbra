@@ -89,9 +89,20 @@ public struct SourceRoot: JavaIndexableRoot {
         guard let urls = enumerateJavaFiles() else { return [] }
         var results: [JavaSourceFileStubs] = []
         results.reserveCapacity(urls.count)
+        // `package-info.java` first: the package's nullness default applies to every other file of that package, and the
+        // root's content stamp covers it, so a change there re-reads the whole root.
+        var packageDefaults: [String: JavaNullnessDefault] = [:]
+        if JavaNullnessDefaults.enabled {
+            for url in urls where url.lastPathComponent == "package-info.java" {
+                guard let source = try? String(contentsOf: url, encoding: .utf8), source.contains("@"),
+                      let tree = JavaSyntaxParser().parse(source),
+                      let info = JavaNullDefaultSyntax.packageInfo(in: tree) else { continue }
+                packageDefaults[info.package] = info.marking
+            }
+        }
         for url in urls {
             guard let source = try? String(contentsOf: url, encoding: .utf8) else { continue }
-            results.append(JavaSourceStubBuilder.build(source: source, url: url, inferringReturns: true))
+            results.append(JavaSourceStubBuilder.build(source: source, url: url, inferringReturns: true, packageDefaults: packageDefaults))
         }
         return results
     }

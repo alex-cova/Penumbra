@@ -424,6 +424,7 @@ public actor JavaIndex {
             // What the method promises (or, for one nothing can override, what its body shows) about its result and its
             // parameters: another file's flow findings depend on it, so a body edit that flips it must move the version.
             hasher.combine(method.returnNullness?.rawValue)
+            hasher.combine(method.contract)
             for parameter in method.parameters {
                 hasher.combine(String(describing: parameter.type))
                 hasher.combine(parameter.nullness?.rawValue)

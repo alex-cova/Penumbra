@@ -211,7 +211,7 @@ public struct JarRoot: JavaIndexableRoot {
         for entry in archive.entries {
             guard entry.name.hasSuffix(".class") else { continue }
             let simpleName = (entry.name as NSString).lastPathComponent
-            if simpleName == "module-info.class" || simpleName == "package-info.class" { continue }
+            if simpleName == "module-info.class" { continue }
 
             var binaryPath = entry.name
             var version = 0
@@ -228,11 +228,23 @@ public struct JarRoot: JavaIndexableRoot {
 
         var stubs: [JavaClassStub] = []
         stubs.reserveCapacity(bestByPath.count)
-        for (_, best) in bestByPath {
+        // A `package-info.class` is read for the package's nullness default and never becomes a stub; a class's own
+        // `@NullMarked` is kept by qualified name so its nested classes (read separately) inherit it.
+        var packageDefaults: [String: JavaNullnessDefault] = [:]
+        var markings: [String: JavaNullnessDefault] = [:]
+        for (path, best) in bestByPath {
             guard let data = try? archive.data(for: best.entry) else { continue }
-            guard let stub = try? ClassFileReader.read(data, origin: .jar(jarURL)) else { continue }
-            stubs.append(stub)
+            if (path as NSString).lastPathComponent == "package-info.class" {
+                if JavaNullnessDefaults.enabled, let info = try? ClassFileReader.readDetailed(data, origin: .jar(jarURL)), let marking = info.marking {
+                    let package = (path as NSString).deletingLastPathComponent.replacingOccurrences(of: "/", with: ".")
+                    packageDefaults[package] = marking
+                }
+                continue
+            }
+            guard let read = try? ClassFileReader.readDetailed(data, origin: .jar(jarURL)) else { continue }
+            if let marking = read.marking { markings[read.stub.qualifiedName] = marking }
+            stubs.append(read.stub)
         }
-        return stubs
+        return JavaNullnessDefaults.apply(to: stubs, markings: markings, packageDefaults: packageDefaults)
     }
 }

@@ -69,6 +69,7 @@ enum JavaInspectionPipeline {
         if !enabled.isDisjoint(with: [.nullDereference, .nullableDereference, .redundantNullCheck, .nullableArgument]) {
             await JavaCallNullness.prepare(context: context)
             await JavaFieldNullness.prepare(context: context)
+            await JavaCallContracts.prepare(context: context)
         }
         if !enabled.isDisjoint(with: [.nullArgument, .nullableArgument]) {
             await JavaParameterNullness.prepare(context: context)

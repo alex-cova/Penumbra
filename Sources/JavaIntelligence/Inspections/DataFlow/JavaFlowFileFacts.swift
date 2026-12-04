@@ -12,6 +12,14 @@ final class JavaFlowFileFacts: @unchecked Sendable {
     private var annotatedFields: [Int: JavaNullness]?
     private var effectCache: [Int: JavaMethodEffect?] = [:]
     private var effectsInProgress = Set<Int>()
+    private var contractCache: [Int: JavaContract?] = [:]
+    private var storedPackageDefault: JavaNullnessDefault?
+
+    /// The default a `package-info` sets for this file's package (`@NullMarked` and kin); set once when the pass starts.
+    var packageDefault: JavaNullnessDefault? {
+        get { lock.lock(); defer { lock.unlock() }; return storedPackageDefault }
+        set { lock.lock(); storedPackageDefault = newValue; hasNonNullParameters = nil; lock.unlock() }
+    }
 
     private static let bodyTypes: Set<String> = ["class_body", "enum_body", "interface_body"]
     private static let comments: Set<String> = ["line_comment", "block_comment"]
@@ -153,6 +161,23 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         return result
     }
 
+    /// The `@Contract` of the method of this file an unqualified or `this.` call reaches, like an annotation on its result: the
+    /// author's promise, so the call only has to reach exactly this declaration.
+    func contract(ofCall call: SyntaxNode) -> JavaContract? {
+        guard JavaFlowContracts.enabled, call.type == "method_invocation", let name = call.child(byFieldName: "name")?.text else { return nil }
+        if let object = call.child(byFieldName: "object"), object.type != "this" { return nil }
+        let arity = JavaSyntaxLists.count(call.child(byFieldName: "arguments"))
+        guard let method = Self.uniqueMethod(named: name, arity: arity, from: call) else { return nil }
+        lock.lock()
+        if let cached = contractCache[method.startByte] { lock.unlock(); return cached }
+        lock.unlock()
+        let parsed = JavaContract.of(method: method)
+        lock.lock()
+        contractCache[method.startByte] = .some(parsed)
+        lock.unlock()
+        return parsed
+    }
+
     /// The parameters that the method of this file a call reaches promises `@NonNull`, by argument index with the parameter's
     /// name. Like a result annotation, it is the author's promise and holds whether or not the method can be overridden, so
     /// the call only has to reach exactly this declaration: unqualified or `this.`, that name and arity once in the
@@ -161,7 +186,7 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         guard JavaFlowContracts.enabled, declaresNonNullParameters(in: call), call.type == "method_invocation", let name = call.child(byFieldName: "name")?.text else { return nil }
         if let object = call.child(byFieldName: "object"), object.type != "this" { return nil }
         let arity = JavaSyntaxLists.count(call.child(byFieldName: "arguments"))
-        return Self.uniqueMethod(named: name, arity: arity, from: call).flatMap { Self.nonNullParameters(of: $0) }
+        return Self.uniqueMethod(named: name, arity: arity, from: call).flatMap { nonNullParameters(of: $0) }
     }
 
     /// Whether the call can only reach a method this file declares (so the stored cross-file answer is not wanted).
@@ -192,7 +217,7 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         guard classes.count == 1, let body = classes[0].child(byFieldName: "body") else { return nil }
         let constructors = body.namedChildren(ofType: "constructor_declaration").filter { JavaSyntaxLists.parameterCount(of: $0) == arity }
         guard constructors.count == 1 else { return nil }
-        return Self.nonNullParameters(of: constructors[0])
+        return nonNullParameters(of: constructors[0])
     }
 
     /// Whether any parameter in this file carries a `@NonNull`-style annotation, found once per tree. Most files have none,
@@ -206,7 +231,7 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         var found = false
         var stack = [top]
         while let current = stack.popLast(), !found {
-            if current.type == "formal_parameter", JavaNullAnnotations.nullness(of: current) == .nonNull { found = true }
+            if current.type == "formal_parameter", JavaNullAnnotations.parameterNullness(of: current, packageDefault: packageDefault) == .nonNull { found = true }
             stack.append(contentsOf: current.namedChildren)
         }
         lock.lock()
@@ -215,13 +240,13 @@ final class JavaFlowFileFacts: @unchecked Sendable {
         return found
     }
 
-    private static func nonNullParameters(of declaration: SyntaxNode) -> [Int: String]? {
+    private func nonNullParameters(of declaration: SyntaxNode) -> [Int: String]? {
         guard let parameters = declaration.child(byFieldName: "parameters") else { return nil }
         var result: [Int: String] = [:]
         var index = 0
         for parameter in parameters.namedChildren where parameter.type == "formal_parameter" || parameter.type == "spread_parameter" {
             defer { index += 1 }
-            guard parameter.type == "formal_parameter", JavaNullAnnotations.nullness(of: parameter) == .nonNull,
+            guard parameter.type == "formal_parameter", JavaNullAnnotations.parameterNullness(of: parameter, packageDefault: packageDefault) == .nonNull,
                   let name = parameter.child(byFieldName: "name")?.text,
                   let type = parameter.child(byFieldName: "type")?.type,
                   !["integral_type", "floating_point_type", "boolean_type"].contains(type) else { continue }

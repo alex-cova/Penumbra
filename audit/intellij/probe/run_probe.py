@@ -1070,7 +1070,7 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
         os.makedirs(os.path.join(root, folder))
     report_path = os.path.join(root, "report.json")
     script_path = os.path.join(root, "script.json")
-    json.dump({"report": report_path, "steps": steps_fn(project)}, open(script_path, "w"))
+    json.dump({"report": report_path, "steps": steps_fn(project), "captureSyncStacks": args.capture_sync_stacks}, open(script_path, "w"))
     log(f"--- scenario {scenario}: {mode} binary {sha(binary)[:16]}, root {root}")
 
     environment = {
@@ -1153,6 +1153,7 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--capture-sync-stacks", action="store_true", help="sample overdue synced heartbeats on Apple silicon and timestamp Gradle cache storage")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
     parser.add_argument("--scenario", action="append", help="real-project, real-project-errors and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, quick-fixes-more, quick-fixes-more-gradle, quick-fixes-rest, quick-fixes-rest-gradle, error-latency, error-latency-gradle (default: all)")

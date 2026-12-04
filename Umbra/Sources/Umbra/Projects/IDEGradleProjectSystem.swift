@@ -521,7 +521,13 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                     }
                 }
 
+                #if DEBUG || UMBRA_AUDIT_PROBE
+                IDEAuditProbe.syncMonitor?.markCache("store.begin")
+                #endif
                 modelCache.store(projectRoot: url, model: model)
+                #if DEBUG || UMBRA_AUDIT_PROBE
+                IDEAuditProbe.syncMonitor?.markCache("store.end")
+                #endif
 
                 if silent, let previousModel, Self.modelsAreEqual(previousModel, model) {
                     console.appendNote("Background refresh: project model unchanged")

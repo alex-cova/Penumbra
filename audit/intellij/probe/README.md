@@ -169,7 +169,7 @@ Two failed runs first: with `JAVA_HOME` on JDK 27, the wrapper's Gradle 9.4.1 fa
 
 ## Main-thread stalls on balatro4j (Phase 9, 2026-12-03)
 
-The 573 ms worst stall of the earlier `real-project-errors` run sits on the `trust` step: it is the Gradle trust sheet's animation (PLAN_6_TO_9.md item 11), not editing. The 305 ms one at `synced` (the model landing) was re-run with `--sample-at synced 45`. That run's latency numbers (edit to marker about 2.1 s, worst stall 1,117 ms, 38 over 200 ms) are **not comparable** with the earlier one: `sample` at 1 ms and a loaded machine perturb it, and the stalls fall in the add/rest steps after the sample window had ended. Do not quote them as a regression without a clean re-run.
+The 573 ms worst stall of the earlier `real-project-errors` run sits on the `trust` step: it is the Gradle trust sheet's animation (PLAN_6_TO_9.md item 11), not editing. The 305 ms one during `synced` (the wait for Gradle and the Java index) was re-run with `--sample-at synced 45`. That run's latency numbers (edit to marker about 2.1 s, worst stall 1,117 ms, 38 over 200 ms) are **not comparable** with the earlier one: `sample` at 1 ms and a loaded machine perturb it, and the stalls fall in the add/rest steps after the sample window had ended. Do not quote them as a regression without a clean re-run.
 
 What the sample does show (main thread, 26.5 s window): about 1.7 s busy, 1.1 s of it in `NSHostingView.layout` → SwiftUI graph update (no Umbra frames are symbolised inside it, so which view is unknown), and about 100 ms in `IDEProjectWatcher` batch → `IDEWorkspace.noteExternalChange` → `refreshPresentation` → `pathBreadcrumbItems`. The last one was avoidable: `noteExternalChange` refreshed the whole presentation on every watcher batch, and a Gradle sync writes files for minutes. It now refreshes only when a hex tab was among the changed paths. Not re-measured on Release.
 
@@ -184,3 +184,19 @@ Open: which SwiftUI view re-evaluates during sync. Next step is `IDEBodyDiagnost
 Runs vary: two runs on this machine read a warm median near 2 s with 38 stalls over 200 ms while WindowServer was busy; the same binary read 450 ms the next time. Repeat before believing a latency number.
 
 Still open for Phase 9: `IDEFileTreeRow` evaluates 20 rows on every step (140 over the run) with nothing changing, and `IDEStatusBarPanel` 94 times; the 305 ms stall at `synced` is not attributed.
+
+### Timing the sync stall separately from model publication
+
+Three balatro4j runs used the same Release binary (`066e53374bd673e5`), JDK 25, a fresh project copy per run and the full `real-project-errors` scenario. All three passed. Times below are for the `synced` step only. Heartbeat measures main-queue round trip. The run-loop observer measures elapsed time from wake to sleep, which can include time off CPU.
+
+| Run | Longest heartbeat | Run-loop passes over 50 ms |
+| --- | ---: | --- |
+| Unsampled | 305 ms | 328 ms, 72 ms |
+| Time Profiler 1 | 54 ms | 56 ms, 83 ms |
+| Time Profiler 2 | 65 ms | 69 ms, 112 ms |
+
+In the unsampled run the 328 ms pass began at +69.327 s on the stall monitor. It ended about one second before the model cache write. This ordering uses the cached model file's modification time and an approximate wall-clock origin derived from report copy time minus probe duration. The runner polls for the report every 250 ms. The app assigns the new Gradle model after the cache write in `IDEGradleProjectSystem.syncGradleProject`.
+
+For the two traces, the first progress file write anchors the monitor to the trace clock within a few milliseconds. The first long pass in each trace overlaps the cache write. Main-thread stacks include recursive directory enumeration in `GradleBuildFiles.collect` under `GradleProjectModelCache.store`, Gradle tree construction and rendering. The later pass includes AppKit window-region updates and SwiftUI display-list work. Neither trace captured a 300 ms sync pass. The earlier unsampled event remains unattributed. A targeted capture should retain main-thread stacks **before** cache publication and record the cache write and stall boundaries on the same monotonic clock.
+
+Use `--capture-sync-stacks` with the Release `real-project-errors` scenario to sample the main thread on Apple silicon. During `synced`, the first sample is taken after a heartbeat has waited 50 ms, then approximately every 20 ms until the queue answers. The JSON report records up to 512 samples under `stalls.syncStacks`. Each contains the sample time and main-thread frames, innermost first. Match `atMs` against the heartbeat and run-loop intervals. `stalls.cacheMarks` brackets the model cache store on the same monotonic clock. Stack collection leaves the main thread runnable, so individual stacks can be partial. Sample counts describe observations, not exact time spent in a function.

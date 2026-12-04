@@ -42,14 +42,21 @@ public enum JavaSourceStubBuilder {
     /// analysis can use it. Left off by default: building a stub never reads a body otherwise, which is what keeps it
     /// proportional to the declarations and lets ``JavaStubReuse`` move stubs past an edit inside a body. The two paths
     /// that feed other files (the index pass and the open-buffer overlay) turn it on; a reused stub is not read for it.
-    public static func build(source: String, url: URL, inferringReturns: Bool = false) -> JavaSourceFileStubs {
+    ///
+    /// `packageDefaults` are the nullness defaults of packages (`package-info.java`, by package name); a file's own class-level
+    /// `@NullMarked` and the like are read from its tree. Both make unannotated reference parameters and results `@NonNull`.
+    public static func build(
+        source: String, url: URL, inferringReturns: Bool = false, packageDefaults: [String: JavaNullnessDefault] = [:]
+    ) -> JavaSourceFileStubs {
         guard let tree = JavaSyntaxParser().parse(source) else {
             return JavaSourceFileStubs(packageName: "", imports: [], classes: [])
         }
-        return build(tree: tree, url: url, inferringReturns: inferringReturns)
+        return build(tree: tree, url: url, inferringReturns: inferringReturns, packageDefaults: packageDefaults)
     }
 
-    public static func build(tree: JavaSyntaxTree, url: URL, inferringReturns: Bool = false) -> JavaSourceFileStubs {
+    public static func build(
+        tree: JavaSyntaxTree, url: URL, inferringReturns: Bool = false, packageDefaults: [String: JavaNullnessDefault] = [:]
+    ) -> JavaSourceFileStubs {
         let root = tree.rootNode
         var packageName = ""
         var imports: [JavaImportDeclaration] = []
@@ -74,6 +81,10 @@ public enum JavaSourceStubBuilder {
             }
         }
 
+        if JavaNullnessDefaults.enabled {
+            let markings = JavaNullDefaultSyntax.typeMarkings(in: tree, packageName: packageName)
+            classes = JavaNullnessDefaults.apply(to: classes, markings: markings, packageDefaults: packageDefaults)
+        }
         return JavaSourceFileStubs(packageName: packageName, imports: imports, classes: classes)
     }
 
@@ -344,7 +355,8 @@ public enum JavaSourceStubBuilder {
             // A `void` or primitive result is never null, whatever an annotation says.
             returnNullness: Self.isReference(returnType)
                 ? JavaNullAnnotations.declared(of: node) ?? (inferring ? JavaFlowFileFacts.inferredResultNullness(of: node) : nil)
-                : nil
+                : nil,
+            contract: JavaContract.annotationText(of: node)
         )
     }
 

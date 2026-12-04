@@ -65,6 +65,7 @@ final class JavaDeclarationCache: @unchecked Sendable {
     private var externalFieldTables: [Int: JavaExternalFields]?
     private var calleeVerdicts: [Int: JavaNullness]?
     private var calleeParameters: [Int: [Int: String]]?
+    private var calleeContracts: [Int: JavaContract]?
 
     /// Fields and same-file return facts for the data-flow analysis, one per tree.
     var flowFacts: JavaFlowFileFacts {
@@ -357,6 +358,19 @@ final class JavaDeclarationCache: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return calleeParameters?[startByte]
+    }
+
+    /// The `@Contract` of the method a call reaches in another file or a library, keyed by the call's name node start.
+    func callContract(forCallAt startByte: Int) -> JavaContract? {
+        lock.lock()
+        defer { lock.unlock() }
+        return calleeContracts?[startByte]
+    }
+
+    func storeCallContracts(_ contracts: [Int: JavaContract]) {
+        lock.lock()
+        calleeContracts = contracts
+        lock.unlock()
     }
 
     func storeNonNullParameters(_ parameters: [Int: [Int: String]]) {

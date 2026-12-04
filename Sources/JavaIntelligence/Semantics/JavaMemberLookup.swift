@@ -296,7 +296,8 @@ public enum JavaMemberLookup {
                     modifiers: method.modifiers,
                     isConstructor: false,
                     javadoc: method.javadoc,
-                    returnNullness: method.returnNullness
+                    returnNullness: method.returnNullness,
+                    contract: method.contract
                 )
                 result.append(.method(substitutedMethod, declaringClass: currentName))
             }
@@ -621,7 +622,8 @@ public enum JavaMemberLookup {
             result.append(JavaMethodStub(
                 name: method.name, typeParameters: method.typeParameters, parameters: parameters, returnType: method.returnType,
                 thrownTypes: method.thrownTypes, modifiers: method.modifiers, isConstructor: method.isConstructor, javadoc: method.javadoc,
-                returnNullness: method.returnNullness
+                returnNullness: method.returnNullness,
+                contract: method.contract
             ))
         }
         return result
