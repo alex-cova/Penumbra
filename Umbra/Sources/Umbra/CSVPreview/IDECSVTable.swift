@@ -62,6 +62,74 @@ struct IDECSVTable: Sendable, Equatable {
         )
     }
 
+    /// Display name for a column: its header text, or `"Column N"` (1-based) when blank.
+    func columnTitle(at index: Int) -> String {
+        guard index >= 0, index < header.count, !header[index].isEmpty else {
+            return "Column \(index + 1)"
+        }
+        return header[index]
+    }
+
+    /// Formats `rowOrder` (indices into `rows`) for the clipboard.
+    ///
+    /// - When a single column is requested (via `columns` or on a 1-column table), values are
+    ///   placed one per line without delimiter quoting; only fields containing embedded line
+    ///   breaks are RFC 4180 quoted.
+    /// - When multiple columns are requested, fields are RFC 4180 quoted and joined by `delimiter`.
+    func formattedCopy(
+        rowOrder: [Int],
+        columns: [Int]? = nil,
+        includeHeader: Bool = false
+    ) -> String {
+        let selectedColumns = (columns ?? Array(0..<columnCount)).filter { $0 >= 0 && $0 < columnCount }
+        guard !selectedColumns.isEmpty else { return "" }
+
+        var lines: [String] = []
+        lines.reserveCapacity(rowOrder.count + (includeHeader ? 1 : 0))
+
+        if selectedColumns.count == 1 {
+            let column = selectedColumns[0]
+            if includeHeader {
+                lines.append(Self.quotedSingleColumn(column < header.count ? header[column] : ""))
+            }
+            for rowIndex in rowOrder where rowIndex >= 0 && rowIndex < rows.count {
+                let row = rows[rowIndex]
+                let value = column < row.count ? row[column] : ""
+                lines.append(Self.quotedSingleColumn(value))
+            }
+        } else {
+            let separator = String(delimiter)
+            if includeHeader {
+                lines.append(
+                    selectedColumns
+                        .map { Self.quoted($0 < header.count ? header[$0] : "", delimiter: separator) }
+                        .joined(separator: separator)
+                )
+            }
+            for rowIndex in rowOrder where rowIndex >= 0 && rowIndex < rows.count {
+                let row = rows[rowIndex]
+                lines.append(
+                    selectedColumns
+                        .map { Self.quoted($0 < row.count ? row[$0] : "", delimiter: separator) }
+                        .joined(separator: separator)
+                )
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func quoted(_ value: String, delimiter: String) -> String {
+        guard value.contains(delimiter) || value.contains("\"") || value.contains("\n") || value.contains("\r") else {
+            return value
+        }
+        return "\"" + value.replacing("\"", with: "\"\"") + "\""
+    }
+
+    private static func quotedSingleColumn(_ value: String) -> String {
+        guard value.contains("\n") || value.contains("\r") else { return value }
+        return "\"" + value.replacing("\"", with: "\"\"") + "\""
+    }
+
     /// Headerless clipboard input. Preserve blank records and reject ragged or damaged input.
     static func clipboardRecords(_ text: String, delimiter: Character, cellLimit: Int) -> [[String]]? {
         guard !text.isEmpty else { return nil }

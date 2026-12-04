@@ -5,7 +5,7 @@ import XCTest
 /// preprocessing/safety layer (Sources/Luna/Preprocess.swift).
 final class LunaLayoutEngineTests: XCTestCase {
     private func opt() -> LayeredOptions {
-        LayeredOptions(nodeSep: 28, edgeSep: 12, rankSep: 48, portSep: 20, tracks: true, headRoom: 8)
+        LayeredOptions(nodeSep: 32, edgeSep: 12, rankSep: 48, portSep: 20, tracks: true, headRoom: 8)
     }
 
     // MARK: - Layered
@@ -285,5 +285,226 @@ final class LunaLayoutEngineTests: XCTestCase {
             "swimlane-beta\nsubgraph Alice\nA1-->A2\nend\nclassDef hot fill:#f9f\nclass Alice hot\n")
         let lanes = (positioned.flowchartGroups ?? []).filter(\.isLane)
         XCTAssertEqual(lanes.first?.laneFill, "#f9f")
+    }
+
+    // MARK: - Geometry contract
+
+    func testSharedSidePortsStayApartFromEachOtherAndTheCorners() {
+        var nodes = (0..<3).map { index -> CompoundNode in
+            var node = CompoundNode(w: 80, h: 48, parent: -1)
+            node.seq = index
+            return node
+        }
+        var edges = [CompoundEdge(src: 0, dst: 2), CompoundEdge(src: 1, dst: 2)]
+        _ = compoundLayout(nodes: &nodes, edges: &edges, rootDir: .lr, opt: opt())
+        _ = applyGeometryContract(nodes: &nodes, edges: &edges)
+        let target = nodes[2]
+        let top = target.y - target.h / 2
+        let bottom = target.y + target.h / 2
+        let arrivals = edges.map { edge -> (x: Double, y: Double) in
+            let count = edge.route.count
+            return (edge.route[count - 3], edge.route[count - 2])
+        }
+        XCTAssertEqual(arrivals.count, 2)
+        for arrival in arrivals {
+            XCTAssertEqual(arrival.x, target.x - target.w / 2, accuracy: 1, "left-to-right edges enter the left side")
+            XCTAssertGreaterThanOrEqual(arrival.y, top + 8 - 0.1)
+            XCTAssertLessThanOrEqual(arrival.y, bottom - 8 + 0.1)
+        }
+        XCTAssertGreaterThanOrEqual(abs(arrivals[0].y - arrivals[1].y), 12 - 0.1)
+    }
+
+    func testLongEdgeDetoursAroundTheMiddleNode() {
+        var left = CompoundNode(w: 80, h: 40, parent: -1)
+        left.x = 40
+        left.y = 20
+        var middle = CompoundNode(w: 80, h: 40, parent: -1)
+        middle.x = 340
+        middle.y = 20
+        var right = CompoundNode(w: 80, h: 40, parent: -1)
+        right.x = 540
+        right.y = 20
+        var nodes = [left, middle, right]
+        var edge = CompoundEdge(src: 0, dst: 2)
+        edge.route = [80, 20, 1, 500, 20, 1]
+        var edges = [edge]
+        _ = applyGeometryContract(nodes: &nodes, edges: &edges)
+        let obstacle = GeoFrame(left: nodes[1].x - nodes[1].w / 2, top: nodes[1].y - nodes[1].h / 2,
+                                width: nodes[1].w, height: nodes[1].h)
+        var index = 0
+        let route = edges[0].route
+        while index + 4 < route.count {
+            let a = GeoPoint(x: route[index], y: route[index + 1])
+            let b = GeoPoint(x: route[index + 3], y: route[index + 4])
+            XCTAssertFalse(segmentHitsRectInterior(a, b, obstacle))
+            index += 3
+        }
+    }
+
+    func testLayoutSyncSnapsFramesToTheFourPointGrid() throws {
+        let graph: ElkNode = [
+            "id": "root",
+            "layoutOptions": ["elk.direction": "RIGHT"],
+            "children": [
+                ["id": "a", "width": 61.0, "height": 37.0] as [String: Any],
+                ["id": "b", "width": 70.0, "height": 41.0] as [String: Any],
+            ],
+            "edges": [
+                ["id": "e", "sources": ["a"], "targets": ["b"]] as [String: Any],
+            ],
+        ]
+        let laid = try lunaLayoutSync(graph)
+        let children = try XCTUnwrap(laid["children"] as? [[String: Any]])
+        XCTAssertEqual(children.count, 2)
+        for child in children {
+            for key in ["x", "y", "width", "height"] {
+                let value = try XCTUnwrap(child[key] as? Double, key)
+                let scaled = value / 4
+                XCTAssertEqual(scaled, scaled.rounded(), accuracy: 0.001, "\(child["id"] ?? "") \(key)")
+            }
+        }
+    }
+
+    func testEdgeLabelBoxDoesNotContainTheStroke() {
+        var nodes = (0..<2).map { index -> CompoundNode in
+            var node = CompoundNode(w: 80, h: 40, parent: -1)
+            node.seq = index
+            return node
+        }
+        var edges = [CompoundEdge(src: 0, dst: 1, labelW: 36, labelH: 14)]
+        _ = compoundLayout(nodes: &nodes, edges: &edges, rootDir: .lr, opt: opt())
+        _ = applyGeometryContract(nodes: &nodes, edges: &edges)
+        let edge = edges[0]
+        let box = CGRect(
+            x: edge.labelX - edge.labelW / 2, y: edge.labelY - edge.labelH / 2,
+            width: edge.labelW, height: edge.labelH
+        )
+        var index = 0
+        var samples = 0
+        while index + 4 < edge.route.count {
+            let x1 = edge.route[index]
+            let y1 = edge.route[index + 1]
+            let x2 = edge.route[index + 3]
+            let y2 = edge.route[index + 4]
+            let steps = max(1, Int(hypot(x2 - x1, y2 - y1)))
+            for step in 0...steps {
+                let t = Double(step) / Double(steps)
+                let point = CGPoint(x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t)
+                XCTAssertFalse(box.contains(point))
+                samples += 1
+            }
+            index += 3
+        }
+        XCTAssertGreaterThan(samples, 0)
+    }
+
+    func testWideArchitectureGroupLaysChildrenInOneRow() {
+        let chart = ArchitectureChart(
+            groups: [NamedBox(id: "G", label: "Group", detail: "", group: nil)],
+            services: [
+                NamedBox(id: "A", label: "A", detail: "", group: "G"),
+                NamedBox(id: "B", label: "B", detail: "", group: "G"),
+            ],
+            edges: []
+        )
+        let services = serviceRects(in: layoutArchitecture(chart))
+        XCTAssertEqual(services.count, 2)
+        XCTAssertEqual(services[0].minY, services[1].minY, accuracy: 0.5)
+        XCTAssertGreaterThan(abs(services[0].minX - services[1].minX), 20)
+    }
+
+    func testTallArchitectureGroupLaysChildrenInOneColumn() {
+        func service(_ id: String, _ group: String) -> NamedBox {
+            NamedBox(id: id, label: id, detail: "", group: group)
+        }
+        let left = (0..<6).map { service("L\($0)", "Left") }
+        let right = (0..<6).map { service("R\($0)", "Right") }
+        let chart = ArchitectureChart(
+            groups: [
+                NamedBox(id: "Outer", label: "Outer", detail: "", group: nil),
+                NamedBox(id: "Left", label: "Left", detail: "", group: "Outer"),
+                NamedBox(id: "Right", label: "Right", detail: "", group: "Outer"),
+            ],
+            services: left + right,
+            edges: []
+        )
+        let groups = groupRects(in: layoutArchitecture(chart))
+        XCTAssertGreaterThanOrEqual(groups.count, 3)
+        let outer = groups.max { $0.width * $0.height < $1.width * $1.height }!
+        let nested = groups.filter { $0 != outer }
+        XCTAssertEqual(nested.count, 2)
+        XCTAssertEqual(nested[0].minX, nested[1].minX, accuracy: 1)
+        XCTAssertGreaterThan(abs(nested[0].minY - nested[1].minY), 20)
+    }
+
+    func testArchitecturePortsFanAlongASharedSide() {
+        let chart = ArchitectureChart(
+            groups: [],
+            services: ["A", "B", "C"].map { NamedBox(id: $0, label: $0, detail: "", group: nil) },
+            edges: [
+                NamedEdge(from: "A", to: "C", label: ""),
+                NamedEdge(from: "B", to: "C", label: ""),
+            ]
+        )
+        let scene = layoutArchitecture(chart)
+        let services = serviceRects(in: scene).sorted { $0.minX < $1.minX }
+        XCTAssertEqual(services.count, 3)
+        let destination = services[2]
+        let arrivals = polylines(in: scene).compactMap(\.last)
+        XCTAssertEqual(arrivals.count, 2)
+        for arrival in arrivals {
+            XCTAssertEqual(arrival.x, destination.minX, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(arrival.y, destination.minY + 8 - 0.1)
+            XCTAssertLessThanOrEqual(arrival.y, destination.maxY - 8 + 0.1)
+        }
+        XCTAssertGreaterThanOrEqual(abs(arrivals[0].y - arrivals[1].y), 12 - 0.1)
+    }
+
+    func testArchitectureEdgeMissesTheMiddleService() {
+        let chart = ArchitectureChart(
+            groups: [],
+            services: [
+                NamedBox(id: "A", label: "A", detail: "", group: nil),
+                NamedBox(id: "B", label: "B", detail: "", group: nil),
+                NamedBox(id: "C", label: "C", detail: "", group: nil),
+            ],
+            edges: [NamedEdge(from: "A", to: "C", label: "")]
+        )
+        let scene = layoutArchitecture(chart)
+        let services = serviceRects(in: scene).sorted { $0.minX < $1.minX }
+        XCTAssertEqual(services.count, 3)
+        let middle = services[1]
+        let obstacle = GeoFrame(left: middle.minX, top: middle.minY, width: middle.width, height: middle.height)
+        let lines = polylines(in: scene)
+        XCTAssertEqual(lines.count, 1)
+        let line = lines[0]
+        XCTAssertGreaterThanOrEqual(line.count, 2)
+        for index in 0..<(line.count - 1) {
+            let a = GeoPoint(x: line[index].x, y: line[index].y)
+            let b = GeoPoint(x: line[index + 1].x, y: line[index + 1].y)
+            XCTAssertFalse(segmentHitsRectInterior(a, b, obstacle))
+        }
+    }
+
+    private func serviceRects(in scene: ExtraScene) -> [CGRect] {
+        rects(in: scene).filter { $0.width >= 120 && $0.width <= 160 && $0.height >= 40 && $0.height <= 70 }
+    }
+
+    private func groupRects(in scene: ExtraScene) -> [CGRect] {
+        rects(in: scene).filter { $0.width > 200 || $0.height > 100 }
+    }
+
+    private func rects(in scene: ExtraScene) -> [CGRect] {
+        scene.items.compactMap { item in
+            guard case .rect(let x, let y, let width, let height, _, _, _, _) = item else { return nil }
+            return CGRect(x: x, y: y, width: width, height: height)
+        }
+    }
+
+    private func polylines(in scene: ExtraScene) -> [[ExtraPoint]] {
+        scene.items.compactMap { item in
+            guard case .polyline(let points, _, _, _, _) = item else { return nil }
+            return points
+        }
     }
 }

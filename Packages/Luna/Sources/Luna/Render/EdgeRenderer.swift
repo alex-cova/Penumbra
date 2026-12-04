@@ -31,12 +31,28 @@ public class EdgeRenderer {
             context.setLineDash(phase: 0, lengths: pattern)
         }
 
-        context.move(to: points[0])
-        for i in 1..<points.count {
-            context.addLine(to: points[i])
-        }
+        strokeOrthogonal(points, in: context)
         context.strokePath()
         context.restoreGState()
+    }
+
+    /// Quarter-arc at a perpendicular bend: radius 8, or 6 when the shorter
+    /// stub cannot hold 8. A hard corner remains when even 6 does not fit.
+    private func strokeOrthogonal(_ points: [CGPoint], in context: CGContext) {
+        context.move(to: points[0])
+        guard points.count > 2 else {
+            if points.count == 2 { context.addLine(to: points[1]) }
+            return
+        }
+        for index in 1..<(points.count - 1) {
+            let radius = orthogonalCornerRadius(from: points[index - 1], corner: points[index], to: points[index + 1])
+            if radius > 0 {
+                context.addArc(tangent1End: points[index], tangent2End: points[index + 1], radius: radius)
+            } else {
+                context.addLine(to: points[index])
+            }
+        }
+        context.addLine(to: points[points.count - 1])
     }
 
     public func drawArrowHeads(
@@ -134,6 +150,62 @@ public class EdgeRenderer {
 
         context.restoreGState()
     }
+}
+
+/// Radius of a quarter-arc at a perpendicular bend: 8 when both stubs can
+/// hold it, 6 when the shorter stub is at least 6, otherwise a hard corner.
+func orthogonalCornerRadius(from start: CGPoint, corner: CGPoint, to end: CGPoint) -> CGFloat {
+    let incoming = CGPoint(x: corner.x - start.x, y: corner.y - start.y)
+    let outgoing = CGPoint(x: end.x - corner.x, y: end.y - corner.y)
+    let incomingLength = hypot(incoming.x, incoming.y)
+    let outgoingLength = hypot(outgoing.x, outgoing.y)
+    guard incomingLength > 0.5, outgoingLength > 0.5 else { return 0 }
+    let cosine = (incoming.x * outgoing.x + incoming.y * outgoing.y) / (incomingLength * outgoingLength)
+    guard abs(cosine) < 0.15 else { return 0 }
+    let room = min(incomingLength, outgoingLength)
+    if room >= 8 { return 8 }
+    if room >= 6 { return 6 }
+    return 0
+}
+
+/// Samples the same quarter-arcs `EdgeRenderer` strokes, so a polyline
+/// encoder matches the CoreGraphics path without changing the layout points.
+func roundedOrthogonalPolyline(_ points: [CGPoint], samples: Int = 8) -> [CGPoint] {
+    guard points.count > 2 else { return points }
+    var out: [CGPoint] = [points[0]]
+    let steps = max(samples, 1)
+    for index in 1..<(points.count - 1) {
+        let radius = orthogonalCornerRadius(from: points[index - 1], corner: points[index], to: points[index + 1])
+        guard radius > 0 else {
+            out.append(points[index])
+            continue
+        }
+        let previous = points[index - 1]
+        let corner = points[index]
+        let next = points[index + 1]
+        let incomingLength = hypot(corner.x - previous.x, corner.y - previous.y)
+        let outgoingLength = hypot(next.x - corner.x, next.y - corner.y)
+        let incoming = CGPoint(x: (corner.x - previous.x) / incomingLength, y: (corner.y - previous.y) / incomingLength)
+        let outgoing = CGPoint(x: (next.x - corner.x) / outgoingLength, y: (next.y - corner.y) / outgoingLength)
+        let startTangent = CGPoint(x: corner.x - incoming.x * radius, y: corner.y - incoming.y * radius)
+        let endTangent = CGPoint(x: corner.x + outgoing.x * radius, y: corner.y + outgoing.y * radius)
+        let center = CGPoint(x: startTangent.x + outgoing.x * radius, y: startTangent.y + outgoing.y * radius)
+        let startAngle = atan2(startTangent.y - center.y, startTangent.x - center.x)
+        let endAngle = atan2(endTangent.y - center.y, endTangent.x - center.x)
+        var sweep = endAngle - startAngle
+        while sweep > .pi { sweep -= 2 * .pi }
+        while sweep < -.pi { sweep += 2 * .pi }
+        if abs(sweep) > .pi * 0.75 {
+            sweep += sweep > 0 ? -2 * .pi : 2 * .pi
+        }
+        for step in 0...steps {
+            let t = CGFloat(step) / CGFloat(steps)
+            let angle = startAngle + sweep * t
+            out.append(CGPoint(x: center.x + cos(angle) * radius, y: center.y + sin(angle) * radius))
+        }
+    }
+    out.append(points[points.count - 1])
+    return out
 }
 
 // MARK: - LineStyle Extensions

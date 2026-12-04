@@ -170,7 +170,7 @@ public func lunaLayoutSync(_ graph: ElkNode) throws -> ElkNode {
                        flatEdges: &flatEdges, path: [])
 
     let layoutOptions = out["layoutOptions"] as? [String: Any]
-    let nodeSep = _toDouble(layoutOptions?["elk.spacing.nodeNode"], default: 28)
+    let nodeSep = _toDouble(layoutOptions?["elk.spacing.nodeNode"], default: 32)
     let rankSep = _toDouble(layoutOptions?["elk.layered.spacing.nodeNodeBetweenLayers"], default: 48)
     let edgeSep = _toDouble(layoutOptions?["elk.spacing.edgeEdge"], default: 12)
     let opt = LayeredOptions(nodeSep: nodeSep, edgeSep: edgeSep, rankSep: rankSep,
@@ -188,17 +188,17 @@ public func lunaLayoutSync(_ graph: ElkNode) throws -> ElkNode {
 
     let rootDir = _parseElkDirection(out)
     let rootPad = _parseElkPadding(out, defaults: (top: 40, left: 40, bottom: 40, right: 40))
-    let total: CompoundResult
     if (out["luna.lanes"] as? Bool) == true {
-        total = laneLayout(nodes: &nodes, edges: &compoundEdges, dir: rootDir, opt: opt)
+        _ = laneLayout(nodes: &nodes, edges: &compoundEdges, dir: rootDir, opt: opt)
     } else {
         inheritCrossedDirections(nodes: &nodes, edges: compoundEdges)
-        total = compoundLayout(nodes: &nodes, edges: &compoundEdges, rootDir: rootDir, opt: opt)
+        _ = compoundLayout(nodes: &nodes, edges: &compoundEdges, rootDir: rootDir, opt: opt)
     }
     // Root padding becomes an offset.
     if rootPad.left != 0 || rootPad.top != 0 {
         shiftLayout(nodes: &nodes, edges: &compoundEdges, ox: rootPad.left, oy: rootPad.top)
     }
+    let bounds = applyGeometryContract(nodes: &nodes, edges: &compoundEdges)
 
     // Copy routes back against the flat edge list.
     var routes = [CompoundEdge](repeating: CompoundEdge(src: 0, dst: 0), count: flatEdges.count)
@@ -223,8 +223,8 @@ public func lunaLayoutSync(_ graph: ElkNode) throws -> ElkNode {
                             routes: routes, srcIds: srcIds,
                             flatIndexByHolder: flatIndexByHolder,
                             path: [], parentTopLeft: (0, 0))
-    out["width"] = total.width + rootPad.left + rootPad.right
-    out["height"] = total.height + rootPad.top + rootPad.bottom
+    out["width"] = bounds.width + rootPad.right
+    out["height"] = bounds.height + rootPad.bottom
     return out
 }
 
@@ -247,9 +247,9 @@ private func _writeCompoundGraphFull(_ dict: inout ElkNode,
             let node = nodes[index]
             child["x"] = node.x - node.w / 2 - parentTopLeft.x
             child["y"] = node.y - node.h / 2 - parentTopLeft.y
+            child["width"] = node.w
+            child["height"] = node.h
             if node.isGroup {
-                child["width"] = node.w
-                child["height"] = node.h
                 _writeCompoundGraphFull(&child, nodes: nodes, idToIndex: idToIndex,
                                         routes: routes, srcIds: srcIds,
                                         flatIndexByHolder: flatIndexByHolder,

@@ -673,7 +673,7 @@ private func _buildCompoundGraph(_ graph: _ParsedGraph, lanes: Bool = false) -> 
             "elk.layered.spacing.edgeNodeBetweenLayers": "12",
             "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
             "elk.layered.spacing.nodeNodeBetweenLayers": "48",
-            "elk.spacing.nodeNode": "28"
+            "elk.spacing.nodeNode": "32"
         ]
         // Only set direction on subgraph if it has an explicit override.
         // In INCLUDE_CHILDREN mode, direction inherits from root automatically.
@@ -759,7 +759,7 @@ private func _buildCompoundGraph(_ graph: _ParsedGraph, lanes: Bool = false) -> 
         "layoutOptions": [
             "elk.algorithm": "layered",
             "elk.direction": _mapDirection(graph.direction),
-            "elk.spacing.nodeNode": "28",
+            "elk.spacing.nodeNode": "32",
             "elk.spacing.edgeEdge": "12",
             "elk.layered.spacing.nodeNodeBetweenLayers": "48",
             "elk.layered.spacing.edgeEdgeBetweenLayers": "12",
@@ -823,7 +823,7 @@ private func _buildFlatElkGraph(_ graph: _ParsedGraph) -> _ElkNode {
         "layoutOptions": [
             "elk.algorithm": "layered",
             "elk.direction": _mapDirection(graph.direction),
-            "elk.spacing.nodeNode": "28",
+            "elk.spacing.nodeNode": "32",
             "elk.spacing.edgeEdge": "12",
             "elk.layered.spacing.nodeNodeBetweenLayers": "48",
             "elk.layered.spacing.edgeEdgeBetweenLayers": "12",

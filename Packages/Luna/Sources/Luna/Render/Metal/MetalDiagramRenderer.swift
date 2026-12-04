@@ -633,7 +633,7 @@ public final class MetalDiagramRenderer: @unchecked Sendable {
                     hasArrowStart: edge.hasArrowStart, hasArrowEnd: edge.hasArrowEnd,
                     startMarker: edge.startMarker, endMarker: edge.endMarker)
                 let lineWidth = style.strokeWidth ?? (config.strokeWidthConnector * style.lineStyle.widthMultiplier)
-                let pts = edge.points.map { P(CGPoint(x: $0.x, y: $0.y)) }
+                let pts = roundedOrthogonalPolyline(edge.points.map { CGPoint(x: $0.x, y: $0.y) }).map { P($0) }
                 guard pts.count >= 2 else { continue }
                 let runs: [[CGPoint]]
                 if let pattern = style.lineStyle.dashPattern {

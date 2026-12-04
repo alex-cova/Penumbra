@@ -47,7 +47,7 @@ public struct RenderConfig: Sendable {
 
     public var groupHeaderContentPad: CGFloat = 12.0
     public var subgraphPadding: CGFloat = 24
-    public var nodeSpacing: CGFloat = 28
+    public var nodeSpacing: CGFloat = 32
     public var layerSpacing: CGFloat = 48
     public var graphPadding: CGFloat = 40
 

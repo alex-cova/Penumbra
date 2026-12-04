@@ -298,7 +298,7 @@ public struct PositionedGraph: Sendable {
 public struct LayoutConfig: Sendable, Equatable {
     /// Padding around the diagram (default: 40, matches TS/ELK)
     public var padding: CGFloat
-    /// Horizontal space between nodes in the same layer (default: 28)
+    /// Horizontal space between nodes in the same layer (default: 32)
     public var nodeSpacing: CGFloat
     /// Vertical space between layers (default: 48)
     public var layerSpacing: CGFloat
@@ -307,7 +307,7 @@ public struct LayoutConfig: Sendable, Equatable {
 
     public init(
         padding: CGFloat = 40,
-        nodeSpacing: CGFloat = 28,
+        nodeSpacing: CGFloat = 32,
         layerSpacing: CGFloat = 48,
         componentSpacing: CGFloat = 20
     ) {

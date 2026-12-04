@@ -249,6 +249,7 @@ public actor JavaReferenceGraph {
         }
 
         var extractedThisSync = Set<String>()
+        var deferred = Set<String>()
         var rounds = 0
         // A deleted file changes what its names mean everywhere they are mentioned, even if no file was edited.
         /// Queues the kept files that mention `names` for extraction, up to the eager limit; the rest are marked dirty and
@@ -268,7 +269,6 @@ public actor JavaReferenceGraph {
                 deferred.insert(relative)
             }
         }
-        var deferred = Set<String>()
         if !changedNames.isEmpty {
             queue(await dependents(changedNames, [directory]))
             changedNames.removeAll()

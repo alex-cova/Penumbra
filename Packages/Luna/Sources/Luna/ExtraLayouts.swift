@@ -1817,7 +1817,11 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
     let nodeH = 50.0
     let gap = 20.0
     let pad = 18.0
-    let groupHead = 32.0
+    // The label sits in the top band; the first child starts `headerClearance`
+    // below that baseline, so a short title cannot close the gap.
+    let headerLabelBaseline = 16.0
+    let headerClearance = 16.0
+    let groupHead = headerLabelBaseline + headerClearance
     let rowCap = 620.0
 
     // Dedupe; last declaration wins.
@@ -1877,18 +1881,38 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
         var isGroup: Bool
     }
     enum Run { case single(Block); case row([Block]); case column([Block]) }
+    enum ArchAxis { case row, column }
 
-    // Recursive flow layout. Returns the container size plus placements in
-    // the container's local coordinates (descendants flattened).
-    func layoutContainer(_ gid: String?) -> (w: Double, h: Double, placed: [Placed]) {
-        var blocks: [Block] = []
-        for g in groups where (groupParent[g.id] ?? nil) == gid {
-            let sub = layoutContainer(g.id)
-            blocks.append(Block(id: g.id, w: sub.w, h: sub.h, group: g, node: nil, children: sub.placed))
+    func flipped(_ axis: ArchAxis) -> ArchAxis { axis == .row ? .column : .row }
+
+    func unite(_ parts: [Block], axis: ArchAxis) -> Block {
+        var children: [Placed] = []
+        var cursor = 0.0
+        var cross = 0.0
+        for part in parts { cross = max(cross, axis == .row ? part.h : part.w) }
+        for part in parts {
+            let x = axis == .row ? cursor : (cross - part.w) / 2
+            let y = axis == .row ? (cross - part.h) / 2 : cursor
+            let member = Placed(id: part.id, x: x, y: y, w: part.w, h: part.h, isGroup: part.group != nil)
+            children.append(member)
+            for child in part.children {
+                children.append(Placed(
+                    id: child.id, x: x + child.x, y: y + child.y,
+                    w: child.w, h: child.h, isGroup: child.isGroup
+                ))
+            }
+            cursor += (axis == .row ? part.w : part.h) + gap
         }
-        for s in services where nodeParent(s) == gid {
-            blocks.append(Block(id: s.id, w: nodeW, h: nodeH, group: nil, node: s, children: []))
-        }
+        if !parts.isEmpty { cursor -= gap }
+        return Block(
+            id: parts[0].id,
+            w: axis == .row ? cursor : cross,
+            h: axis == .row ? cross : cursor,
+            group: nil, node: nil, children: children
+        )
+    }
+
+    func applyAlignments(_ blocks: [Block]) -> [Run] {
         let nodeIDs = Set(blocks.compactMap(\.node?.id))
         var runs: [Run] = blocks.map { .single($0) }
         func runIndex(containing id: String) -> Int? {
@@ -1925,7 +1949,6 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
             }
             return nil
         }
-        // `align row|column` runs keep directive order at the first hit.
         for align in chart.alignments {
             let members = align.members.filter { nodeIDs.contains($0) }
             guard members.count >= 2, let at = runIndex(containing: members[0]) else { continue }
@@ -1941,76 +1964,159 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
                 }
             }
         }
-        var rows: [[Block]] = []
-        var current: [Block] = []
-        var currentW = 0.0
-        func flushRow() {
-            if !current.isEmpty { rows.append(current) }
-            current = []
-            currentW = 0
+        return runs.filter {
+            switch $0 {
+            case .single: return true
+            case .row(let arr), .column(let arr): return !arr.isEmpty
+            }
         }
+    }
+
+    /// Packs blocks along `axis`, wrapping onto the next line once a line
+    /// passes `rowCap`. A row shares `y`; a column shares `x`.
+    func pack(_ runs: [Run], axis: ArchAxis, header: Double, inset: Double) -> (w: Double, h: Double, placed: [Placed]) {
+        var blocks: [Block] = []
         for run in runs {
             switch run {
             case .single(let block):
-                if !current.isEmpty, currentW + gap + block.w > rowCap { flushRow() }
-                if !current.isEmpty { currentW += gap }
-                current.append(block)
-                currentW += block.w
-            case .row(let arr) where !arr.isEmpty:
-                flushRow()
-                rows.append(arr)
-            case .column(let arr):
-                flushRow()
-                for block in arr { rows.append([block]) }
-            default: break
+                blocks.append(block)
+            case .row(let arr) where arr.count >= 2:
+                blocks.append(unite(arr, axis: .row))
+            case .column(let arr) where arr.count >= 2:
+                if axis == .row {
+                    for block in arr { blocks.append(block) }
+                } else {
+                    blocks.append(unite(arr, axis: .column))
+                }
+            case .row(let arr), .column(let arr):
+                blocks.append(contentsOf: arr)
             }
         }
-        flushRow()
-        func rowWidth(_ row: [Block]) -> Double {
-            var w = 0.0
-            for block in row { w += block.w }
-            if row.count > 1 { w += gap * Double(row.count - 1) }
-            return w
+        // A column alignment in a row pack is one block per line. Mark those
+        // by flushing around them: they were appended as separate blocks, and
+        // the wrap below keeps a block that is already alone when it is the
+        // only item that fits. Row alignments stay one unit via `unite`.
+        func along(_ block: Block) -> Double { axis == .row ? block.w : block.h }
+        func cross(_ block: Block) -> Double { axis == .row ? block.h : block.w }
+        var lines: [[Block]] = []
+        var current: [Block] = []
+        var currentAlong = 0.0
+        func flush() {
+            if !current.isEmpty { lines.append(current) }
+            current = []
+            currentAlong = 0
         }
-        func rowHeight(_ row: [Block]) -> Double {
-            var h = 0.0
-            for block in row { if block.h > h { h = block.h } }
-            return h
+        // In a row, an aligned run keeps a line of its own, matching the
+        // previous packer: a row alignment is not wrapped into a neighbor,
+        // and each member of a column alignment is its own line.
+        var solo = Set<Int>()
+        if axis == .row {
+            var cursor = 0
+            for run in runs {
+                switch run {
+                case .single:
+                    cursor += 1
+                case .row(let arr) where arr.count >= 2:
+                    solo.insert(cursor)
+                    cursor += 1
+                case .column(let arr) where arr.count >= 2:
+                    for offset in arr.indices { solo.insert(cursor + offset) }
+                    cursor += arr.count
+                case .row(let arr), .column(let arr):
+                    cursor += arr.count
+                }
+            }
         }
-        var contentW = 0.0
-        var rowsH = 0.0
-        for row in rows {
-            let w = rowWidth(row)
-            if w > contentW { contentW = w }
-            rowsH += rowHeight(row)
+        for (index, block) in blocks.enumerated() {
+            let span = along(block)
+            let forcedBreak = solo.contains(index)
+            if forcedBreak { flush() }
+            if !current.isEmpty && currentAlong + gap + span > rowCap { flush() }
+            if !current.isEmpty { currentAlong += gap }
+            current.append(block)
+            currentAlong += span
+            if forcedBreak { flush() }
         }
-        if rows.count > 1 { rowsH += gap * Double(rows.count - 1) }
-        let head = gid == nil ? 0 : groupHead
-        let width = (gid == nil ? contentW : contentW + pad * 2)
-        let height = head + rowsH + (gid == nil ? 0 : pad * 2)
+        flush()
+        func lineAlong(_ line: [Block]) -> Double {
+            var value = 0.0
+            for block in line { value += along(block) }
+            if line.count > 1 { value += gap * Double(line.count - 1) }
+            return value
+        }
+        func lineCross(_ line: [Block]) -> Double { line.map(cross).max() ?? 0 }
+        var alongMax = 0.0
+        var crossSum = 0.0
+        for line in lines {
+            alongMax = max(alongMax, lineAlong(line))
+            crossSum += lineCross(line)
+        }
+        if lines.count > 1 { crossSum += gap * Double(lines.count - 1) }
+        let contentW = axis == .row ? alongMax : crossSum
+        let contentH = axis == .row ? crossSum : alongMax
+        let width = contentW + (inset == 0 ? 0 : inset * 2)
+        let height = header + contentH + (inset == 0 ? 0 : inset * 2)
         var placed: [Placed] = []
-        var y = head
-        for row in rows {
-            let rowH = rowHeight(row)
-            let rowW = rowWidth(row)
-            var x = gid == nil ? (contentW - rowW) / 2 : pad + (contentW - rowW) / 2
-            for block in row {
-                let by = y + (rowH - block.h) / 2
-                placed.append(Placed(id: block.id, x: x, y: by, w: block.w, h: block.h, isGroup: block.group != nil))
+        var crossPos = axis == .row ? header : inset
+        for line in lines {
+            let lineC = lineCross(line)
+            let lineA = lineAlong(line)
+            var alongPos = axis == .row
+                ? (inset == 0 ? (alongMax - lineA) / 2 : inset + (alongMax - lineA) / 2)
+                : header
+            for block in line {
+                let crossOrigin = crossPos + (lineC - cross(block)) / 2
+                let x = axis == .row ? alongPos : crossOrigin
+                let y = axis == .row ? crossOrigin : alongPos
+                let synthetic = block.group == nil && block.node == nil && !block.children.isEmpty
+                if !synthetic {
+                    placed.append(Placed(id: block.id, x: x, y: y, w: block.w, h: block.h, isGroup: block.group != nil))
+                }
                 for child in block.children {
                     placed.append(Placed(
-                        id: child.id, x: x + child.x, y: by + child.y,
+                        id: child.id, x: x + child.x, y: y + child.y,
                         w: child.w, h: child.h, isGroup: child.isGroup
                     ))
                 }
-                x += block.w + gap
+                alongPos += along(block) + gap
             }
-            y += rowH + gap
+            crossPos += lineC + gap
         }
         return (width, height, placed)
     }
 
-    let flow = layoutContainer(nil)
+    func layoutChildren(_ gid: String?, childForce: ArchAxis?) -> [Block] {
+        var blocks: [Block] = []
+        for g in groups where (groupParent[g.id] ?? nil) == gid {
+            let sub = layoutContainer(g.id, forced: childForce)
+            blocks.append(Block(id: g.id, w: sub.w, h: sub.h, group: g, node: nil, children: sub.placed))
+        }
+        for s in services where nodeParent(s) == gid {
+            blocks.append(Block(id: s.id, w: nodeW, h: nodeH, group: nil, node: s, children: []))
+        }
+        return blocks
+    }
+
+    // Recursive flow layout. A group wider than it is tall lays its children
+    // in one row; a taller group lays them in one column. Nested groups take
+    // the other axis. The root page is a row. `rowCap` only wraps a line
+    // that no longer fits.
+    func layoutContainer(_ gid: String?, forced: ArchAxis?) -> (w: Double, h: Double, placed: [Placed]) {
+        if gid == nil {
+            let blocks = layoutChildren(nil, childForce: nil)
+            return pack(applyAlignments(blocks), axis: .row, header: 0, inset: 0)
+        }
+        if forced == nil {
+            let row = layoutContainer(gid, forced: .row)
+            if row.w + 0.5 >= row.h { return row }
+            return layoutContainer(gid, forced: .column)
+        }
+        let blocks = layoutChildren(gid, childForce: flipped(forced ?? .row))
+        let header = groupHead
+        return pack(applyAlignments(blocks), axis: forced ?? .row, header: header, inset: pad)
+    }
+
+    let flow = layoutContainer(nil, forced: .row)
     let title = chart.title ?? "Architecture"
     let header = titleItems(title, width: flow.w + 48)
     var items = header.items
@@ -2023,12 +2129,33 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
     }
     var nodeByIDFinal: [String: NamedBox] = [:]
     for s in services where nodeByIDFinal[s.id] == nil { nodeByIDFinal[s.id] = s }
+    do {
+        let ids = Array(byID.keys)
+        var frames = ids.map { id -> GeoFrame in
+            let placed = byID[id]!
+            return GeoFrame(left: placed.x, top: placed.y, width: placed.w, height: placed.h)
+        }
+        let parentOf: [Int] = ids.map { id in
+            let parent = nodeByIDFinal[id]?.group ?? groupByID[id]?.group
+            guard let parent, let index = ids.firstIndex(of: parent) else { return -1 }
+            return index
+        }
+        snapStructuralFrames(&frames, parentOf: parentOf)
+        for (index, id) in ids.enumerated() {
+            var placed = byID[id]!
+            placed.x = frames[index].left
+            placed.y = frames[index].top
+            placed.w = frames[index].width
+            placed.h = frames[index].height
+            byID[id] = placed
+        }
+    }
 
     for p in byID.values where p.isGroup {
         items.append(.rect(x: p.x, y: p.y, width: p.w, height: p.h, fill: .surface, stroke: .border, corner: 8, dashed: false))
         items.append(.text(
             ExtraText.truncate(groupByID[p.id]?.label ?? p.id, size: 12, weight: 600, maxWidth: max(p.w - 24, 24)),
-            x: p.x + 12, y: p.y + 16, size: 12, fill: .foreground, anchor: .start, weight: 600
+            x: p.x + 12, y: p.y + headerLabelBaseline, size: 12, fill: .foreground, anchor: .start, weight: 600
         ))
     }
     // Edge lines paint here (under the nodes) so long port-to-port runs
@@ -2061,13 +2188,16 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
         }
     }
 
-    func sidePoint(_ r: Placed, _ port: String) -> CGPoint {
+    func sidePoint(_ r: Placed, _ port: String, along: Double) -> CGPoint {
         switch port {
-        case "L": return CGPoint(x: r.x, y: r.y + r.h / 2)
-        case "R": return CGPoint(x: r.x + r.w, y: r.y + r.h / 2)
-        case "T": return CGPoint(x: r.x + r.w / 2, y: r.y)
-        default: return CGPoint(x: r.x + r.w / 2, y: r.y + r.h)
+        case "L": return CGPoint(x: r.x, y: r.y + along)
+        case "R": return CGPoint(x: r.x + r.w, y: r.y + along)
+        case "T": return CGPoint(x: r.x + along, y: r.y)
+        default: return CGPoint(x: r.x + along, y: r.y + r.h)
         }
+    }
+    func sideLength(_ r: Placed, _ port: String) -> Double {
+        (port == "L" || port == "R") ? r.h : r.w
     }
     func facingSide(from: Placed, to: Placed) -> String {
         let dx = (to.x + to.w / 2) - (from.x + from.w / 2)
@@ -2090,6 +2220,12 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
         let s1y = sy + sdy * archStub
         let e1x = ex + edx * archStub
         let e1y = ey + edy * archStub
+        if let lane = forceLane {
+            if sdx != 0 {
+                return [pt(sx, sy), pt(s1x, sy), pt(s1x, lane), pt(e1x, lane), pt(e1x, ey), pt(ex, ey)]
+            }
+            return [pt(sx, sy), pt(sx, s1y), pt(lane, s1y), pt(lane, e1y), pt(ex, e1y), pt(ex, ey)]
+        }
         if sdx * edx + sdy * edy == 0 {
             let cx = sdx != 0 ? ex : sx
             let cy = sdx != 0 ? sy : ey
@@ -2182,8 +2318,18 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
             fill: .accent, stroke: .accent, width: 1, closed: true
         )
     }
-    var edgeLines: [ExtraItem] = []
-    var edgeHeads: [ExtraItem] = []
+    struct ArchLink {
+        var edge: NamedEdge
+        var fromRect: Placed
+        var toRect: Placed
+        var fromID: String
+        var toID: String
+        var fromSide: String
+        var toSide: String
+        var fromAlong: Double
+        var toAlong: Double
+    }
+    var links: [ArchLink] = []
     for edge in chart.edges {
         guard let fromNode = nodeByIDFinal[edge.from], let toNode = nodeByIDFinal[edge.to] else { continue }
         let fromRect: Placed
@@ -2204,10 +2350,45 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
             toRect = r
             toID = edge.to
         } else { continue }
-        let fp = edge.fromPort ?? facingSide(from: fromRect, to: toRect)
-        let tp = edge.toPort ?? facingSide(from: toRect, to: fromRect)
-        let p1 = sidePoint(fromRect, fp)
-        let p2 = sidePoint(toRect, tp)
+        let fromSide = edge.fromPort ?? facingSide(from: fromRect, to: toRect)
+        let toSide = edge.toPort ?? facingSide(from: toRect, to: fromRect)
+        links.append(ArchLink(
+            edge: edge, fromRect: fromRect, toRect: toRect, fromID: fromID, toID: toID,
+            fromSide: fromSide, toSide: toSide,
+            fromAlong: sideLength(fromRect, fromSide) / 2,
+            toAlong: sideLength(toRect, toSide) / 2
+        ))
+    }
+    struct FanKey: Hashable { var id: String; var side: String }
+    var fanGroups: [FanKey: [(link: Int, isFrom: Bool)]] = [:]
+    for (index, link) in links.enumerated() {
+        fanGroups[FanKey(id: link.fromID, side: link.fromSide), default: []].append((index, true))
+        fanGroups[FanKey(id: link.toID, side: link.toSide), default: []].append((index, false))
+    }
+    for (key, refs) in fanGroups where refs.count >= 2 {
+        let sample = links[refs[0].link]
+        let rect = refs[0].isFrom ? sample.fromRect : sample.toRect
+        let length = sideLength(rect, key.side)
+        let ordered = refs.sorted { $0.link < $1.link }
+        let offsets = fanPortOffsets(length: length, count: ordered.count)
+        for (slot, ref) in ordered.enumerated() {
+            if ref.isFrom { links[ref.link].fromAlong = offsets[slot] }
+            else { links[ref.link].toAlong = offsets[slot] }
+        }
+    }
+    var edgeLines: [ExtraItem] = []
+    var edgeHeads: [ExtraItem] = []
+    var routed: [[ExtraPoint]] = []
+    for link in links {
+        let edge = link.edge
+        let fromRect = link.fromRect
+        let toRect = link.toRect
+        let fromID = link.fromID
+        let toID = link.toID
+        let fp = link.fromSide
+        let tp = link.toSide
+        let p1 = sidePoint(fromRect, fp, along: link.fromAlong)
+        let p2 = sidePoint(toRect, tp, along: link.toAlong)
         let (sdx, sdy) = archNormal(fp)
         let (edx, edy) = archNormal(tp)
         var sx = p1.x
@@ -2240,15 +2421,15 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
             }
             return out
         }
-        let homeGroups = ancestorGroups(of: edge.fromGroup ? fromID : nodeParent(fromNode))
-            .union(ancestorGroups(of: edge.toGroup ? toID : nodeParent(toNode)))
+        let homeGroups = ancestorGroups(of: edge.fromGroup ? fromID : nodeByIDFinal[edge.from].flatMap(nodeParent))
+            .union(ancestorGroups(of: edge.toGroup ? toID : nodeByIDFinal[edge.to].flatMap(nodeParent)))
         func hitsThirdBox(_ points: [ExtraPoint]) -> Bool {
             for k in 0..<(points.count - 1) {
-                let mid = CGPoint(x: (points[k].x + points[k + 1].x) / 2,
-                                  y: (points[k].y + points[k + 1].y) / 2)
+                let a = GeoPoint(x: points[k].x, y: points[k].y)
+                let b = GeoPoint(x: points[k + 1].x, y: points[k + 1].y)
                 for (id, r) in byID where id != fromID && id != toID && !homeGroups.contains(id) {
-                    let box = CGRect(x: r.x, y: r.y, width: r.w, height: r.h).insetBy(dx: 0.5, dy: 0.5)
-                    if box.contains(mid) { return true }
+                    let frame = GeoFrame(left: r.x, top: r.y, width: r.w, height: r.h)
+                    if segmentHitsRectInterior(a, b, frame) { return true }
                 }
             }
             return false
@@ -2269,7 +2450,15 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
                 }
             }
         }
+        routed.append(points)
+    }
+    var geoRoutes = routed.map { line in line.map { GeoPoint(x: $0.x, y: $0.y) } }
+    separateParallel(&geoRoutes, gap: 12)
+    insertCrossingHops(&geoRoutes)
+    for (index, line) in geoRoutes.enumerated() {
+        let points = line.map { ExtraPoint(x: $0.x, y: $0.y) }
         edgeLines.append(.polyline(points: points, fill: .none, stroke: .accent, width: 1.5, closed: false))
+        let edge = links[index].edge
         if edge.startArrow, let first = points.first, points.count > 1 {
             let next = points[1]
             edgeHeads.append(arrowhead(
@@ -2287,7 +2476,9 @@ func layoutArchitecture(_ chart: ArchitectureChart) -> ExtraScene {
     }
     items.insert(contentsOf: edgeLines, at: nodeItemsStart)
     items.append(contentsOf: edgeHeads)
-    return ExtraScene(width: flow.w + 48, height: header.top + flow.h + 20, items: items)
+    let maxX = byID.values.map { $0.x + $0.w }.max() ?? flow.w
+    let maxY = byID.values.map { $0.y + $0.h }.max() ?? (header.top + flow.h)
+    return ExtraScene(width: max(maxX + 24, flow.w + 48), height: max(maxY + 20, header.top + flow.h + 20), items: items)
 }
 
 func layoutC4(_ chart: C4Chart) -> ExtraScene {
