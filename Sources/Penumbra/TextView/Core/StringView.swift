@@ -31,8 +31,20 @@ final class StringView {
         return try body()
     }
 
-    /// Bumped on storage mutation so a save can detect concurrent edits.
-    private(set) var contentGeneration: UInt64 = 0
+    /// Bumped on storage mutation so a save can detect concurrent edits. Each `StringView` starts in its
+    /// own range of 2^32 values (see `nextGenerationBase`), so a token saved from one document never equals
+    /// a generation of another, for example across `setState`.
+    private(set) var contentGeneration: UInt64 = StringView.nextGenerationBase()
+
+    private static let generationBaseLock = NSLock()
+    private nonisolated(unsafe) static var generationBaseCounter: UInt64 = 0
+
+    private static func nextGenerationBase() -> UInt64 {
+        generationBaseLock.lock()
+        defer { generationBaseLock.unlock() }
+        generationBaseCounter &+= 1
+        return generationBaseCounter << 32
+    }
 
     /// UTF-16 offsets of U+FFFD created by a mutation, not typed and not loaded from the file.
     /// A repair that turns a split surrogate into U+FFFD lands here; deleting those units drops them.

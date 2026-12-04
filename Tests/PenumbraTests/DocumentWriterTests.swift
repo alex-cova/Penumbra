@@ -317,13 +317,22 @@ final class DocumentWriterTests: XCTestCase {
 
     func testContentGenerationIncrementsOnReplaceAndStringSetter() {
         let view = StringView(string: "hello")
-        XCTAssertEqual(view.contentGeneration, 0)
+        // Generations start at a per-document base; only the increments are specified.
+        let start = view.contentGeneration
         view.replaceText(in: NSRange(location: 5, length: 0), with: "!")
-        XCTAssertEqual(view.contentGeneration, 1)
+        XCTAssertEqual(view.contentGeneration, start + 1)
         view.replaceText(in: NSRange(location: 0, length: 1), with: "H")
-        XCTAssertEqual(view.contentGeneration, 2)
+        XCTAssertEqual(view.contentGeneration, start + 2)
         view.string = "reset"
-        XCTAssertEqual(view.contentGeneration, 3)
+        XCTAssertEqual(view.contentGeneration, start + 3)
+    }
+
+    func testTwoDocumentsNeverShareAGeneration() {
+        let first = StringView(string: "a")
+        let second = StringView(string: "a")
+        XCTAssertNotEqual(first.contentGeneration, second.contentGeneration)
+        for _ in 0 ..< 5 { first.replaceText(in: NSRange(location: 0, length: 0), with: "x") }
+        XCTAssertNotEqual(first.contentGeneration, second.contentGeneration)
     }
 
     func testBOMIsNotWrittenFromLoadedFile() async throws {
