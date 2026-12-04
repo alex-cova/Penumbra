@@ -27,32 +27,36 @@ public enum TextEditApplicator {
         }
         let originalSelections = textView.selectedRanges
         let sorted = replacements.sorted { $0.range.location > $1.range.location }
-        // Isolated: a plain group would join a typing group still open on the timed undo manager,
-        // so undoing these edits would also undo what was typed just before them.
-        if let timed = textView.undoManager as? TimedUndoManager {
-            timed.beginIsolatedUndoGrouping()
-        } else {
-            textView.undoManager?.beginUndoGrouping()
-        }
+        // One explicit step: a plain group would join a typing group still open on the timed undo manager (undoing
+        // these edits would also undo what was typed before them), and an edit inside that isolates its own step
+        // must not split this one.
         var adjustedSelections = originalSelections
-        for replacement in sorted {
-            let range = replacement.range
-            let delta = (replacement.text as NSString).length - range.length
-            textView.replace(range, withText: replacement.text)
-            adjustedSelections = adjustedSelections.map { selection in
-                if selection.location >= range.upperBound {
-                    return NSRange(location: selection.location + delta, length: selection.length)
-                } else if selection.location >= range.location {
-                    // The selection fell inside the edited range — clamp to its start rather
-                    // than leave it pointing at whatever content now occupies that offset.
-                    return NSRange(location: range.location, length: 0)
-                } else {
-                    return selection
+        func applyAll() {
+            for replacement in sorted {
+                let range = replacement.range
+                let delta = (replacement.text as NSString).length - range.length
+                textView.replace(range, withText: replacement.text)
+                adjustedSelections = adjustedSelections.map { selection in
+                    if selection.location >= range.upperBound {
+                        return NSRange(location: selection.location + delta, length: selection.length)
+                    } else if selection.location >= range.location {
+                        // The selection fell inside the edited range — clamp to its start rather
+                        // than leave it pointing at whatever content now occupies that offset.
+                        return NSRange(location: range.location, length: 0)
+                    } else {
+                        return selection
+                    }
                 }
             }
+            if let actionName { textView.undoManager?.setActionName(actionName) }
         }
-        if let actionName { textView.undoManager?.setActionName(actionName) }
-        textView.undoManager?.endUndoGrouping()
+        if let timed = textView.undoManager as? TimedUndoManager {
+            timed.performUndoStep { applyAll() }
+        } else {
+            textView.undoManager?.beginUndoGrouping()
+            applyAll()
+            textView.undoManager?.endUndoGrouping()
+        }
         if adjustedSelections != originalSelections || adjustedSelections.count > 1 {
             textView.selectedRanges = adjustedSelections
         }

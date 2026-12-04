@@ -25,6 +25,7 @@ final class TimedUndoManager: UndoManager {
         didSet { trimIfNeeded() }
     }
 
+    private var explicitStepDepth = 0
     private var groupPayloadBytes: [Int] = []
     private var currentGroupBytes = 0
     private var totalPayloadBytes = 0
@@ -52,6 +53,7 @@ final class TimedUndoManager: UndoManager {
     /// ends after `endGroupingInterval` without an edit, not a fixed interval after its first edit,
     /// so typing with short pauses stays one step (Zed and VS Code group the same way).
     override func beginUndoGrouping() {
+        guard explicitStepDepth == 0 else { return }
         if !hasOpenGroup {
             super.beginUndoGrouping()
         }
@@ -67,6 +69,33 @@ final class TimedUndoManager: UndoManager {
     }
 
     override func endUndoGrouping() {
+        // Inside `performUndoStep` only the step's owner closes the group.
+        guard explicitStepDepth == 0 else { return }
+        closeGroup()
+    }
+
+    /// Runs `body` as exactly one undo step. Unlike the raw begin/end pair (which means "make sure a group is
+    /// open" and "close the open group", and which about 80 call sites rely on), the step owns its group: the
+    /// begin/end calls and the idle timer inside `body` cannot close it, so edits that isolate their own step
+    /// when used alone (a multi-character delete, Replace All) join this one instead of splitting it. Steps nest;
+    /// the outermost one closes the group. A typing group that is open when the step starts is closed first.
+    @discardableResult
+    func performUndoStep<T>(actionName: String? = nil, _ body: () throws -> T) rethrows -> T {
+        if explicitStepDepth == 0 {
+            closeGroup()
+            super.beginUndoGrouping()
+        }
+        explicitStepDepth += 1
+        defer {
+            explicitStepDepth -= 1
+            if explicitStepDepth == 0 { closeGroup() }
+        }
+        let result = try body()
+        if let actionName { setActionName(actionName) }
+        return result
+    }
+
+    private func closeGroup() {
         let wasOpen = hasOpenGroup
         cancelTimer()
         if hasOpenGroup {
@@ -81,11 +110,13 @@ final class TimedUndoManager: UndoManager {
     }
 
     override func undo() {
+        guard explicitStepDepth == 0 else { return }
         endUndoGrouping()
         super.undo()
     }
 
     override func redo() {
+        guard explicitStepDepth == 0 else { return }
         endUndoGrouping()
         super.redo()
     }

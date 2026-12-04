@@ -72,6 +72,40 @@ final class UndoGroupingDefectTests: XCTestCase {
         XCTAssertEqual(textView.text, "", "one undo must revert both edits of the outer group")
     }
 
+    /// The raw begin/end pair keeps its "ensure open / close what is open" meaning (about 80 call sites rely on it),
+    /// so the test above stays an expected failure. Code that needs an undo step to survive the edits inside it
+    /// uses `performUndoStep`, which owns its group.
+    func testAnUndoStepSurvivesEditsThatIsolateTheirOwnStep() {
+        let textView = makeFocusedTextView(text: "hello world")
+        let undo = textView.undoManager as! TimedUndoManager
+        undo.removeAllActions()
+        undo.performUndoStep {
+            textView.selectedRange = NSRange(location: 0, length: 5)
+            textView.deleteBackward()                 // several characters: isolates its own step when used alone
+            textView.replace(NSRange(location: 0, length: 0), withText: "X")
+            textView.replaceText(in: BatchReplaceSet(replacements: [
+                BatchReplaceSet.Replacement(range: NSRange(location: 1, length: 1), text: "_"),
+            ]))                                       // batch replace: isolates its own step when used alone
+        }
+        XCTAssertEqual(textView.text, "X_world")
+        undo.undo()
+        XCTAssertEqual(textView.text, "hello world", "one undo must revert everything done inside the step")
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    func testTheIdleTimerDoesNotCloseAnExplicitStep() {
+        let textView = makeFocusedTextView(text: "")
+        let undo = textView.undoManager as! TimedUndoManager
+        undo.removeAllActions()
+        undo.performUndoStep {
+            textView.insertText("a")
+            RunLoop.main.run(until: Date().addingTimeInterval(1.3)) // longer than the idle interval
+            textView.insertText("b")
+        }
+        undo.undo()
+        XCTAssertEqual(textView.text, "")
+    }
+
     // MARK: D3 - a pause, not a fixed window, ends a typing step
 
     /// a at 0 s, b at 0.7 s, c at 1.2 s: the pause before c is 0.5 s, shorter than the 1 s idle interval,
