@@ -664,6 +664,9 @@ extension TextInputView {
         case .sortLinesDescending:
             guard isEditable else { return true }
             sortSelectedLines(descending: true)
+        case .reverseLines:
+            guard isEditable else { return true }
+            reverseSelectedLines()
         case .toggleCase:
             guard isEditable else { return true }
             toggleCase()

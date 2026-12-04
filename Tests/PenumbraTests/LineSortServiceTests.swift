@@ -66,3 +66,23 @@ final class LineSortServiceTests: XCTestCase {
         XCTAssertNil(service.sortOperation(forRows: 0...5, descending: false))
     }
 }
+
+/// Reverse Lines reuses the sort machinery; the editor-level behaviour is a scenario.
+@MainActor
+final class ReverseLinesScenarioTests: XCTestCase {
+    func testReversesTheSelectedLinesAsOneUndoStep() {
+        assertScenario("«a\nb\nc»", "«c\nb\na»") { $0.reverseSelectedLines() }
+    }
+
+    func testKeepsTheTrailingLineBreakOfTheBlock() {
+        assertScenario("«a\nb\n»c", "«b\na\n»c") { $0.reverseSelectedLines() }
+    }
+
+    func testASingleLineIsLeftAlone() {
+        assertScenario("a|b\nc", "a|b\nc") { $0.reverseSelectedLines() }
+    }
+
+    func testEachBlockOfSeveralSelectionsIsReversedSeparately() {
+        assertScenario("«a\nb»\nx\n«y\nz»\nw", "«b\na\n»x\n«z\ny\n»w") { $0.reverseSelectedLines() }
+    }
+}

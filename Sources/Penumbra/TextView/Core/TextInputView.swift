@@ -5465,13 +5465,24 @@ extension TextInputView {
     /// become the new selection, since the original carets' positions no longer correspond to
     /// meaningful content after a reorder.
     func sortSelectedLines(descending: Bool) {
+        reorderSelectedLines(actionName: descending ? "Sort Lines Descending" : "Sort Lines Ascending") { service, rows in
+            service.sortOperation(forRows: rows, descending: descending)
+        }
+    }
+
+    func reverseSelectedLines() {
+        reorderSelectedLines(actionName: "Reverse Lines") { service, rows in service.reverseOperation(forRows: rows) }
+    }
+
+    private func reorderSelectedLines(actionName: String,
+                                      operation make: (LineSortService, ClosedRange<Int>) -> LineSortService.SortOperation?) {
         let originalSelections = selectedRanges
         guard !originalSelections.isEmpty else {
             return
         }
         let groups = contiguousRowGroups(in: originalSelections)
         let service = LineSortService(stringView: stringView, lineManager: lineManager, lineEndingSymbol: lineEndings.symbol)
-        let operations = groups.compactMap { service.sortOperation(forRows: $0, descending: descending) }
+        let operations = groups.compactMap { make(service, $0) }
         guard !operations.isEmpty,
               operations.allSatisfy({ shouldChangeText(in: $0.range, replacementText: $0.replacement) }) else {
             return
@@ -5485,7 +5496,7 @@ extension TextInputView {
                        with: operation.replacement,
                        selectedRangesAfterUndo: originalSelections,
                        primaryIndexAfterUndo: primaryIndex,
-                       undoActionName: descending ? "Sort Lines Descending" : "Sort Lines Ascending",
+                       undoActionName: actionName,
                        updateSelection: false)
         }
         timedUndoManager.endUndoGrouping()

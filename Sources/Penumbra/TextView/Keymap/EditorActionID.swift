@@ -102,6 +102,7 @@ public extension EditorActionID {
     /// Shows or hides inlay hints. The host owns the setting, so it handles this. Unbound by default.
     static let toggleInlayHints = EditorActionID("toggleInlayHints")
     static let sortLinesAscending = EditorActionID("sortLinesAscending")
+    static let reverseLines = EditorActionID("reverseLines")
     static let sortLinesDescending = EditorActionID("sortLinesDescending")
     /// Cycles selected text (or the word at each caret) lower → UPPER → Title. Bound to ⌘⇧U.
     static let toggleCase = EditorActionID("toggleCase")
@@ -284,6 +285,7 @@ public extension EditorActionID {
         .toggleInlayHints: "Toggle Inlay Hints",
         .sortLinesAscending: "Sort Lines Ascending",
         .sortLinesDescending: "Sort Lines Descending",
+        .reverseLines: "Reverse Lines",
         .toggleCase: "Toggle Case",
         .toggleMethodSeparators: "Method Separators",
         .toggleOccurrenceHighlighting: "Highlight Occurrences of Selection",

@@ -22,6 +22,15 @@ struct LineSortService {
     /// Sorts `rows` (a contiguous block) by content, case-sensitive. Returns `nil` for a
     /// single-row block — there's nothing to reorder.
     func sortOperation(forRows rows: ClosedRange<Int>, descending: Bool) -> SortOperation? {
+        reorderOperation(forRows: rows) { $0.sorted { descending ? $0 > $1 : $0 < $1 } }
+    }
+
+    /// Reverses the order of `rows`. Returns `nil` for a single-row block.
+    func reverseOperation(forRows rows: ClosedRange<Int>) -> SortOperation? {
+        reorderOperation(forRows: rows) { Array($0.reversed()) }
+    }
+
+    private func reorderOperation(forRows rows: ClosedRange<Int>, _ reorder: ([String]) -> [String]) -> SortOperation? {
         guard rows.count > 1, rows.upperBound < lineManager.lineCount else {
             return nil
         }
@@ -35,8 +44,7 @@ struct LineSortService {
             let line = lineManager.line(atRow: row)
             return stringView.substring(in: NSRange(location: line.location, length: line.data.length)) ?? ""
         }
-        let sorted = contents.sorted { descending ? $0 > $1 : $0 < $1 }
-        var replacement = sorted.joined(separator: lineEndingSymbol)
+        var replacement = reorder(contents).joined(separator: lineEndingSymbol)
         // Only the block's own trailing edge is preserved — whether it originally ended mid-
         // document (has a delimiter) or was the document's final, unterminated line (doesn't).
         if lastLine.data.delimiterLength > 0 {

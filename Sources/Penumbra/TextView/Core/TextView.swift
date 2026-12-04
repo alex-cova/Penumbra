@@ -2930,6 +2930,11 @@ public struct DocumentTextExport: Sendable {
         textInputView.sortSelectedLines(descending: true)
     }
 
+    /// Reverses the order of every contiguous block of rows touched by the selection(s), one undo step.
+    public func reverseSelectedLines() {
+        textInputView.reverseSelectedLines()
+    }
+
     /// Cycles selected text (or the word at each caret when the selection is empty) through
     /// lower → UPPER → Title case, one undo step (⌘⇧U). Multi-caret aware.
     public func toggleCase() {

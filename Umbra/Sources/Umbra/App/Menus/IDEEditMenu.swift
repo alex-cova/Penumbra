@@ -62,6 +62,7 @@ struct IDEEditMenu: View {
             Divider()
             Button("Sort Lines Ascending") { workspace?.performEditorAction(.sortLinesAscending) }
             Button("Sort Lines Descending") { workspace?.performEditorAction(.sortLinesDescending) }
+            Button("Reverse Lines") { workspace?.performEditorAction(.reverseLines) }
             Button("Toggle Case") { workspace?.performEditorAction(.toggleCase) }
         }
         IDEMenuContributions(menu: .edit, ref: ref)
