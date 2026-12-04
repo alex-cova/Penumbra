@@ -8,6 +8,10 @@ import Penumbra
 struct IDESmartKeysConfiguration: Equatable {
     var characterPairs: [BasicCharacterPair] = []
     var insertsClosingBraceOnEnter = false
+    /// Enter inside a line comment continues it (the language supplies the marker).
+    var continuesLineCommentsOnEnter = false
+    /// Enter on a Markdown list item or quote continues it.
+    var continuesMarkdownListsOnEnter = false
     var tagAutoClosing: TagAutoClosingOptions = []
     var voidTagNames: Set<String>?
 
@@ -42,6 +46,8 @@ struct IDESmartKeysConfiguration: Equatable {
             return IDESmartKeysConfiguration()
         }
         var configuration = IDESmartKeysConfiguration()
+        configuration.continuesLineCommentsOnEnter = true
+        configuration.continuesMarkdownListsOnEnter = language == "markdown"
         let isMarkup = language == "html" || language == "xml"
 
         if switches.insertPairedBrackets {

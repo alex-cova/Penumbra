@@ -673,6 +673,14 @@ final class TextInputView: EditorView {
         get { indentController.insertsClosingBraceOnEnter }
         set { indentController.insertsClosingBraceOnEnter = newValue }
     }
+    var continuesLineCommentsOnEnter: Bool {
+        get { indentController.continuesLineCommentsOnEnter }
+        set { indentController.continuesLineCommentsOnEnter = newValue }
+    }
+    var continuesMarkdownListsOnEnter: Bool {
+        get { indentController.continuesMarkdownListsOnEnter }
+        set { indentController.continuesMarkdownListsOnEnter = newValue }
+    }
     var showPageGuide = false {
         didSet {
             if showPageGuide != oldValue {

@@ -1663,6 +1663,8 @@ public final class IDEPreferences {
         }
         textView.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
         textView.insertsClosingBraceOnEnter = configuration.insertsClosingBraceOnEnter
+        textView.continuesLineCommentsOnEnter = configuration.continuesLineCommentsOnEnter
+        textView.continuesMarkdownListsOnEnter = configuration.continuesMarkdownListsOnEnter
         textView.tagAutoClosing = configuration.tagAutoClosing
         textView.voidTagNames = configuration.voidTagNames
     }

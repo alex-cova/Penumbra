@@ -683,6 +683,18 @@ public struct DocumentTextExport: Sendable {
             textInputView.insertsClosingBraceOnEnter = newValue
         }
     }
+    /// Enter inside a line comment (`//`, `///`, `#`, `--`, by the language) starts the next line with the same marker.
+    /// Defaults to `false`.
+    public var continuesLineCommentsOnEnter: Bool {
+        get { textInputView.continuesLineCommentsOnEnter }
+        set { textInputView.continuesLineCommentsOnEnter = newValue }
+    }
+    /// Enter on a Markdown list item or quote continues it (`- `, `1. `, `- [ ] `, `> `); on an empty item it ends
+    /// the list. Set it for Markdown only. Defaults to `false`.
+    public var continuesMarkdownListsOnEnter: Bool {
+        get { textInputView.continuesMarkdownListsOnEnter }
+        set { textInputView.continuesMarkdownListsOnEnter = newValue }
+    }
     /// Tag-closing conveniences for markup: completing a start tag inserts its end tag, and `</`
     /// completes the innermost open element. Defaults to none. Set it for markup languages only.
     public var tagAutoClosing: TagAutoClosingOptions = []

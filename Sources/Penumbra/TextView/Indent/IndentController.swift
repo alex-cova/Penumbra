@@ -15,6 +15,8 @@ final class IndentController {
     var enterHandlerDelegates: [EnterHandlerDelegate] = []
     /// Whether Enter after an unmatched `{` also inserts the `}`.
     var insertsClosingBraceOnEnter = false
+    var continuesLineCommentsOnEnter = false
+    var continuesMarkdownListsOnEnter = false
     var stringView: StringView
     var lineManager: LineManager
     var languageMode: InternalLanguageMode
@@ -124,6 +126,8 @@ final class IndentController {
                                          indentStrategy: indentStrategy,
                                          hostDelegates: enterHandlerDelegates)
         controller.insertsClosingBrace = insertsClosingBraceOnEnter
+        controller.continuesLineComments = continuesLineCommentsOnEnter
+        controller.continuesMarkdownLists = continuesMarkdownListsOnEnter
         guard let edit = controller.makeEdit(in: range, lineEnding: lineEnding) else {
             delegate?.indentController(self, shouldInsert: lineEnding.symbol, in: range)
             return

@@ -19,6 +19,10 @@ struct EnterController {
     let hostDelegates: [EnterHandlerDelegate]
     /// Adds a `}` when Enter follows a `{` that nothing closes.
     var insertsClosingBrace = false
+    /// Enter inside a line comment starts the next line with the same comment marker.
+    var continuesLineComments = false
+    /// Enter on a Markdown list item or quote continues it.
+    var continuesMarkdownLists = false
 
     /// Returns the edit for pressing Enter with `range` selected, or `nil` if the position is invalid.
     func makeEdit(in range: NSRange, lineEnding: LineEnding) -> EnterEdit? {
@@ -36,6 +40,13 @@ struct EnterController {
             return edit
         }
         if let edit = StringLiteralEnterHandler.edit(for: context) {
+            return edit
+        }
+        if continuesMarkdownLists, let edit = MarkdownListEnterHandler.edit(for: context) {
+            return edit
+        }
+        if continuesLineComments, let prefix = languageMode.lineCommentPrefix,
+           let edit = LineCommentEnterHandler.edit(for: context, prefix: prefix) {
             return edit
         }
         if insertsClosingBrace {

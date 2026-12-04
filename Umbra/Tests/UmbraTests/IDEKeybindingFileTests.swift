@@ -18,3 +18,17 @@ final class IDEKeybindingFileTests: XCTestCase {
         XCTAssertTrue(IDEKeybindingFile.lastIssues.isEmpty)
     }
 }
+
+final class IDEEnterContinuationConfigurationTests: XCTestCase {
+    func testMarkdownContinuesListsAndCommentLanguagesContinueComments() {
+        XCTAssertTrue(IDESmartKeysConfiguration.make(language: "markdown").continuesMarkdownListsOnEnter)
+        XCTAssertFalse(IDESmartKeysConfiguration.make(language: "java").continuesMarkdownListsOnEnter)
+        XCTAssertTrue(IDESmartKeysConfiguration.make(language: "java").continuesLineCommentsOnEnter)
+    }
+
+    func testProseAndDataLanguagesContinueNothing() {
+        let plain = IDESmartKeysConfiguration.make(language: "plain")
+        XCTAssertFalse(plain.continuesLineCommentsOnEnter)
+        XCTAssertFalse(plain.continuesMarkdownListsOnEnter)
+    }
+}
