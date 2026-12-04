@@ -96,6 +96,37 @@ enum SelectNextOccurrence {
         return next
     }
 
+    /// The last match of `length` that ends at or before `location`. Searches a window before `location`
+    /// first and widens it eightfold until a match is found or the start of the document is reached, so a
+    /// match near the caret costs a small window rather than the document.
+    static func previousMatch(for query: String,
+                              length: Int,
+                              in source: any FindTextSource,
+                              before location: Int,
+                              caseSensitive: Bool = true) -> NSRange? {
+        guard !query.isEmpty, length > 0 else {
+            return nil
+        }
+        let end = min(max(location, 0), source.utf16Length)
+        guard end >= length else {
+            return nil
+        }
+        let options = FindSearchOptions(query: query, matchCase: caseSensitive)
+        var window = 64 * 1024
+        while true {
+            let start = max(end - window, 0)
+            var last: NSRange?
+            _ = FindSearchEngine.enumerateLiteralMatches(options: options, in: source, from: start) { found in
+                guard found.upperBound <= end else { return false }
+                if found.length == length { last = found }
+                return true
+            }
+            if let last { return last }
+            if start == 0 { return nil }
+            window *= 8
+        }
+    }
+
     static func allMatches(for query: String, in source: any FindTextSource, caseSensitive: Bool = true) -> [NSRange] {
         guard !query.isEmpty else {
             return []

@@ -565,6 +565,10 @@ extension TextInputView {
             selectLines()
         case .selectNextOccurrence:
             selectNextOccurrence()
+        case .selectPreviousOccurrence:
+            selectPreviousOccurrence()
+        case .splitSelectionIntoLines:
+            splitSelectionIntoLines()
         case .selectAllOccurrences:
             selectAllOccurrences()
         case .skipCurrentOccurrence:

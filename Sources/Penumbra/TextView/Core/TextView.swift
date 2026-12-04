@@ -539,6 +539,16 @@ public struct DocumentTextExport: Sendable {
         textInputView.addCaretsToLineEnds()
     }
     /// Selects the word at the caret, or adds the next matching occurrence to the selection (⌘D).
+    /// Splits a multi-line selection into one selection per line, keeping each line's selected text.
+    public func splitSelectionIntoLines() {
+        textInputView.splitSelectionIntoLines()
+    }
+
+    /// Adds the closest occurrence of the selected text before the earliest selected one (selects the word under a caret first).
+    public func selectPreviousOccurrence() {
+        textInputView.selectPreviousOccurrence()
+    }
+
     public func selectNextOccurrence() {
         textInputView.selectNextOccurrence()
     }

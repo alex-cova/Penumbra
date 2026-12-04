@@ -41,6 +41,8 @@ public extension EditorActionID {
     // Selection & multi-caret
     static let selectLines = EditorActionID("selectLines")
     static let selectNextOccurrence = EditorActionID("selectNextOccurrence")
+    static let selectPreviousOccurrence = EditorActionID("selectPreviousOccurrence")
+    static let splitSelectionIntoLines = EditorActionID("splitSelectionIntoLines")
     static let selectAllOccurrences = EditorActionID("selectAllOccurrences")
     static let skipCurrentOccurrence = EditorActionID("skipCurrentOccurrence")
     static let addCaretsToLineEnds = EditorActionID("addCaretsToLineEnds")
@@ -241,6 +243,8 @@ public extension EditorActionID {
     internal static let builtInTitles: [EditorActionID: String] = [
         .selectLines: "Select Line(s)",
         .selectNextOccurrence: "Select Next Occurrence",
+        .selectPreviousOccurrence: "Select Previous Occurrence",
+        .splitSelectionIntoLines: "Split Selection into Lines",
         .selectAllOccurrences: "Select All Occurrences",
         .skipCurrentOccurrence: "Skip Current Occurrence",
         .addCaretsToLineEnds: "Add Carets to Line Ends",

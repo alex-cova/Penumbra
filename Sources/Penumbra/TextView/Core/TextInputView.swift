@@ -3077,6 +3077,25 @@ extension TextInputView {
         applySelectedRanges(ranges)
     }
 
+    /// One selection per line the selection spans, each covering what was selected on that line (Zed "Split
+    /// Selection Into Lines"); an empty interior line becomes a caret. No-op unless the selection spans lines.
+    func splitSelectionIntoLines() {
+        guard let current = selection, current.length > 0,
+              let (startLine, endLine) = lineManager.startAndEndLine(in: current),
+              endLine.index > startLine.index else {
+            return
+        }
+        var ranges: [NSRange] = []
+        for row in startLine.index...endLine.index {
+            let line = lineManager.line(atRow: row)
+            let lower = max(current.location, line.location)
+            let upper = min(current.upperBound, line.location + line.data.length)
+            ranges.append(NSRange(location: lower, length: max(upper - lower, 0)))
+        }
+        pushCaretHistory()
+        applySelectedRanges(ranges)
+    }
+
     /// What the occurrence commands search: a piece-tree buffer is read through a ranged snapshot
     /// (copying it into one string made ⌘D, ⌘K ⌘D and ⌘⇧L O(document) on the main thread, F20);
     /// a contiguous buffer is bounded by the piece-tree threshold, so its string is used as is.
@@ -3112,6 +3131,37 @@ extension TextInputView {
         ranges.append(next)
         pushCaretHistory()
         applySelectedRanges(ranges)
+    }
+
+    /// The mirror of ``selectNextOccurrence()``: with a caret it selects the word, otherwise it adds the closest
+    /// match before the earliest selected occurrence and makes it the primary selection. No-op at the first one.
+    func selectPreviousOccurrence() {
+        if selection?.length == 0,
+           let wordRange = SelectNextOccurrence.wordRange(at: selection?.location ?? 0, documentLength: stringView.length, tokenizer: tokenizer) {
+            pushCaretHistory()
+            applySelectedRanges([wordRange])
+            return
+        }
+        guard let queryRange = selection, queryRange.length > 0,
+              let query = text(in: queryRange), !query.isEmpty else {
+            return
+        }
+        var ranges = selectedRanges.filter { $0.length == queryRange.length }
+        if ranges.isEmpty {
+            ranges = [queryRange]
+        }
+        let searchEnd = ranges.map(\.location).min() ?? queryRange.location
+        guard let previous = SelectNextOccurrence.previousMatch(for: query,
+                                                                  length: queryRange.length,
+                                                                  in: occurrenceSource(),
+                                                                  before: searchEnd),
+              !ranges.contains(where: { $0.location == previous.location }) else {
+            return
+        }
+        ranges.append(previous)
+        pushCaretHistory()
+        applySelectedRanges(ranges.sorted { $0.location < $1.location },
+                            primaryIndex: ranges.sorted { $0.location < $1.location }.firstIndex(of: previous) ?? 0)
     }
 
     /// Replaces the most recently added occurrence range (the one with the highest `location`,

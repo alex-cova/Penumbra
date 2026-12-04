@@ -43,6 +43,8 @@ struct IDEEditMenu: View {
             Button("Shrink Selection") { workspace?.performEditorAction(.shrinkSelection) }
             Divider()
             Button("Select Next Occurrence") { workspace?.performEditorAction(.selectNextOccurrence) }
+            Button("Select Previous Occurrence") { workspace?.performEditorAction(.selectPreviousOccurrence) }
+            Button("Split Selection into Lines") { workspace?.performEditorAction(.splitSelectionIntoLines) }
             Button("Unselect Last Occurrence") { workspace?.performEditorAction(.unselectLastOccurrence) }
             Button("Select All Occurrences") { workspace?.performEditorAction(.selectAllOccurrences) }
             Divider()
