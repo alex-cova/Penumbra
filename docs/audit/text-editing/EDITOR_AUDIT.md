@@ -80,9 +80,9 @@ Legend: **C** confirmed by re-reading source; **S** from survey, test first.
 | D11 | **C, fixed** (Tab indents / Shift-Tab outdents a multi-line selection) | Tab with a selection goes through `insertText` and replaces the selection instead of indenting. | `TextInputView+MouseKeyboard.swift:295, 454` |
 | D12 | **C, fixed** (`TabPrecedenceTests`) | While a snippet session is active and inline ghost text is visible, ghost text takes Tab ahead of the placeholder jump. | `EditorIntelligenceController.swift:3506-3510` |
 | D13 | S | Only inline completion and idle save check `isComposingText`; popup completion, formatting and other programmatic edits have no composition guard and nothing calls `discardMarkedText`. | `TextView.swift:2699`, `InlineCompletionController.swift:85` |
-| D14 | S | `TextEditHelper.string(byApplying:)` has no callers and mutates the buffer. | `TextEditHelper.swift:81-84` |
+| D14 | **C, withdrawn** | `TextEditHelper.string(byApplying:)` has no callers in `Sources`, but `TextEditHelperTests` use it, so it is not dead; it could move to a test helper. No change. | `TextEditHelper.swift:81-84` |
 | D15 | S | Selection/range shifting logic is duplicated in `appendCaret`, `TextEditApplicator.apply(replacements:)`, `InlayHintIndex`, `SemanticHighlightStore`, `DiagnosticEmphasisController` (the last three are intentional per-store, but caret shifting has two copies with different rules). | see locations |
-| D16 | S | `PieceTreeTests` line ~109 uses an unseeded RNG; the seeded fuzz uses 24-31 character BMP-only documents. | `PieceTreeTests.swift:109,156` |
+| D16 | **C, fixed for the shuffle at `:109`** (seeded `FuzzRandom`); the BMP-only 24-31 character fuzz documents are unchanged. | `PieceTreeTests` line ~109 uses an unseeded RNG; the seeded fuzz uses 24-31 character BMP-only documents. | `PieceTreeTests.swift:109,156` |
 
 Checked and **not** a defect: matching-bracket navigation. `goToMatchingBracket` passes an `isStructural` check
 into `BracketNavigation.target` (`TextInputView.swift:3087-3105`), consistent with CE-05. The visual match

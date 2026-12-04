@@ -106,7 +106,7 @@ final class PieceTreeTests: XCTestCase {
             ranges.append(NSRange(location: location, length: length))
             location += 17
         }
-        var rng = SystemRandomNumberGenerator()
+        var rng = FuzzRandom(seed: 109)
         let orders = [ranges, ranges.reversed(), ranges.shuffled(using: &rng)]
         for order in orders {
             for range in order {

@@ -22,3 +22,10 @@ Not met: the 1,000-caret p95 target of 16 ms. What remains is the per-caret `rep
 Changes behind the numbers: one undo action per multi-caret edit (`TextInputView+CoalescedUndo.swift`); caret/selection overlay
 layout and structure relayout held until the batch ends; `CaretShiftAccumulator` replaces the O(N²) remap; one `didChange`
 notification per batch.
+
+## Next bottleneck (profiled, not fixed)
+
+Enter at 1,000 carets: about 60% of main-thread time is `EnterController.makeContext` → `CStyleLineIndentProvider.indent`, which
+copies and lexes up to 8 KB before every caret (`EnterController.maximumScanLength`), so roughly 2 ms per caret. The remaining
+share is per-caret `replaceText` and the undo replay. Reducing the scan (an incremental scan shared between nearby carets, or a
+cheaper lexer) is Phase 5 work and must keep `JavaEnterHandlingTests` identical.
