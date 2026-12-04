@@ -408,6 +408,10 @@ final class IDESQLiteSourceTests: XCTestCase {
             XCTAssertTrue(predicate())
         }
 
+        // The text reaches the view after a background parse; a selection set before that is reset.
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        try await waitFor { host.loadedDocumentID == document.id && textView.documentLength == (text as NSString).length }
+
         textView.selectedRange = (text as NSString).range(of: "SELECT 30")
         workspace.executeDatabaseConsole()
         try await waitFor { support.result.rows == [["30"]] && !support.isRunning }
