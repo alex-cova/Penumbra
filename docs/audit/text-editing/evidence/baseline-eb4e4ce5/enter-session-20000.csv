@@ -1,0 +1,21 @@
+metric,file,size_bytes,seconds,extra
+text_copy,synthetic-20000,552477,0.002554,
+handles_open,synthetic-20000,552477,0.000000,live=64 created=64 lines=20068 malloc=8971840
+enter_fresh_top,synthetic-20000,552477,0.001816,samples=15 p95=0.002193 p90=0.002151 shiftVisits=1 live=96 extracts=11 decorations=2
+enter_fresh_middle,synthetic-20000,552477,0.002578,samples=15 p95=0.002839 p90=0.002760 shiftVisits=1 live=246 extracts=12 decorations=2
+scroll_page,synthetic-20000,552477,0.006177,p95=0.008876 p90=0.007333 pages=437
+inlay_memory,synthetic-20000,552477,0.000000,hints=0 before=40979840 after=42436448
+scroll_step,synthetic-20000,552477,0.004006,p95=0.005343 p90=0.005069 steps=400
+handles_scrolled_whole_file,synthetic-20000,552477,0.000000,live=573 created=20568 lines=20097 malloc=39368624
+handles_goto_jumps,synthetic-20000,552477,0.000000,live=802 created=20797 lines=20097 malloc=41579920
+select_all_occurrences,synthetic-20000,552477,0.090265,selections=6336
+scroll_page_with_selections,synthetic-20000,552477,0.007626,p90=0.009486
+handles_select_all_occurrences,synthetic-20000,552477,0.000000,live=542 created=22741 lines=20097 malloc=38288384
+handles_after_memory_warning,synthetic-20000,552477,0.000000,live=542 created=22741 lines=20097 malloc=38394544
+enter_walked_top,synthetic-20000,552477,0.001965,samples=15 p95=0.002191 p90=0.002135 shiftVisits=1 live=573 extracts=7 decorations=2
+enter_walked_middle,synthetic-20000,552477,0.002683,samples=15 p95=0.003234 p90=0.002831 shiftVisits=1 live=668 extracts=6 decorations=2
+enter_walked_end,synthetic-20000,552477,0.002767,samples=15 p95=0.003099 p90=0.002964 shiftVisits=1 live=768 extracts=6 decorations=2
+set_line_markers,synthetic-20000,552477,0.000091,markers=2376
+enter_markers_top,synthetic-20000,552477,0.002307,samples=15 p95=0.002640 p90=0.002572 shiftVisits=1 live=782 extracts=7 decorations=2
+enter_markers_middle,synthetic-20000,552477,0.002839,samples=15 p95=0.003082 p90=0.003027 shiftVisits=1 live=813 extracts=6 decorations=2
+paste_5000_lines,synthetic-20000,552477,0.013512,shiftVisits=0 live=813 linesAdded=5000

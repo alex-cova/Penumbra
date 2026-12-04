@@ -6,7 +6,7 @@ public extension CommandRegistry {
     /// ``TextView/editorActionHandler`` gets them too.
     static let findActionIDs: [EditorActionID] = [
         .expandSelection, .shrinkSelection, .selectLines, .selectNextOccurrence,
-        .selectAllOccurrences, .skipCurrentOccurrence, .addCaretsToLineEnds,
+        .selectAllOccurrences, .skipCurrentOccurrence, .addCaretsToLineEnds, .addCaretsToLineStarts,
         .addCaretAbove, .addCaretBelow, .undoLastCaretChange, .unselectLastOccurrence,
         .goToMatchingBracket, .toggleColumnSelectionMode,
         .duplicateLines, .deleteLines, .moveLineUp, .moveLineDown,

@@ -1,0 +1,17 @@
+=== multicaret synthetic-20000: 20068 lines, metal=true ===
+  carets=1 op=type n=9 p50_ms=0.753 p95_ms=5.527 p99_ms=5.527 max_ms=5.527 malloc_growth_bytes=741008 restore=ok
+  carets=1 op=backspace n=9 p50_ms=0.783 p95_ms=1.285 p99_ms=1.285 max_ms=1.285 malloc_growth_bytes=741008 restore=ok
+  carets=1 op=enter n=9 p50_ms=1.869 p95_ms=3.608 p99_ms=3.608 max_ms=3.608 malloc_growth_bytes=741008 restore=ok
+  carets=1 op=undo n=9 p50_ms=0.736 p95_ms=1.042 p99_ms=1.042 max_ms=1.042 malloc_growth_bytes=741008 restore=ok
+  carets=10 op=type n=9 p50_ms=1.646 p95_ms=3.445 p99_ms=3.445 max_ms=3.445 malloc_growth_bytes=1499472 restore=ok
+  carets=10 op=backspace n=9 p50_ms=1.956 p95_ms=2.026 p99_ms=2.026 max_ms=2.026 malloc_growth_bytes=1499472 restore=ok
+  carets=10 op=enter n=9 p50_ms=11.320 p95_ms=12.095 p99_ms=12.095 max_ms=12.095 malloc_growth_bytes=1499472 restore=ok
+  carets=10 op=undo n=9 p50_ms=2.782 p95_ms=3.183 p99_ms=3.183 max_ms=3.183 malloc_growth_bytes=1499472 restore=ok
+  carets=100 op=type n=9 p50_ms=14.453 p95_ms=18.915 p99_ms=18.915 max_ms=18.915 malloc_growth_bytes=14494496 restore=ok
+  carets=100 op=backspace n=9 p50_ms=15.955 p95_ms=16.455 p99_ms=16.455 max_ms=16.455 malloc_growth_bytes=14494496 restore=ok
+  carets=100 op=enter n=9 p50_ms=105.820 p95_ms=107.702 p99_ms=107.702 max_ms=107.702 malloc_growth_bytes=14494496 restore=ok
+  carets=100 op=undo n=9 p50_ms=73.440 p95_ms=74.759 p99_ms=74.759 max_ms=74.759 malloc_growth_bytes=14494496 restore=ok
+  carets=1000 op=type n=9 p50_ms=337.172 p95_ms=340.188 p99_ms=340.188 max_ms=340.188 malloc_growth_bytes=144016528 restore=ok
+  carets=1000 op=backspace n=9 p50_ms=341.505 p95_ms=342.799 p99_ms=342.799 max_ms=342.799 malloc_growth_bytes=144016528 restore=ok
+  carets=1000 op=enter n=9 p50_ms=1109.204 p95_ms=1112.191 p99_ms=1112.191 max_ms=1112.191 malloc_growth_bytes=144016528 restore=ok
+  carets=1000 op=undo n=9 p50_ms=6241.045 p95_ms=6332.875 p99_ms=6332.875 max_ms=6332.875 malloc_growth_bytes=144016528 restore=ok

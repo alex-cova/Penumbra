@@ -70,6 +70,7 @@ func printUsageAndExit() -> Never {
       ts-completion <path|synthetic> [--files N] [--lines N]
       enter-session <path|synthetic> [--lines N] [--samples N] [--hold-seconds S] [--enter-only] [--diagnostics N]
       markdown-preview <path|synthetic> [--sections N] [--samples N]
+      multicaret synthetic [--lines N] [--samples N] [--carets 1,10,100,1000,10000] [--ops type,backspace,enter,undo]
 
     scroll-frames and snapshot-metal host an NSWindow and drive the Metal path; they are
     manual / nightly (print numbers, never fail on frame time). Use `synthetic` for a
@@ -125,7 +126,7 @@ let options = Commands.Options(
 
 let allowsSyntheticPath = command == "scroll-frames" || command == "metal-waits" || command == "typeset-long" || command == "index-parse" || command == "snapshot-metal" || command == "java-completion" || command == "java-inspections" || command == "java-reinspection" || command == "java-analysis-server" || command == "java-scope-tree" || command == "java-goto-definition" || command == "swift-syntax-parse"
     || command == "java-inlay" || command == "java-profile-import" || command == "java-coverage-bands" || command == "java-platform-release"
-    || command == "enter-session" || command == "markdown-preview" || command == "java-name-index" || command == "java-xref" || command == "java-inheritors" || command == "java-stub-reuse" || command == "java-parse-edit" || command == "java-allocations" || command == "java-anonymous"
+    || command == "enter-session" || command == "multicaret" || command == "markdown-preview" || command == "java-name-index" || command == "java-xref" || command == "java-inheritors" || command == "java-stub-reuse" || command == "java-parse-edit" || command == "java-allocations" || command == "java-anonymous"
     || command == "spring" || command == "spring-endpoints" || command == "swift-index" || command == "swift-completion" || command == "ts-index" || command == "ts-completion"
 let usesSynthetic = allowsSyntheticPath && (path == "synthetic" || path == "-")
 guard usesSynthetic || command == "java-diagnostics" || FileManager.default.fileExists(atPath: path) else {
@@ -290,6 +291,14 @@ do {
             files: Int(flagValue("--files", in: rest) ?? "") ?? 1_000,
             lines: Int(flagValue("--lines", in: rest) ?? "") ?? 5_000
         )
+    case "multicaret":
+        let lines = Int(flagValue("--lines", in: rest) ?? "") ?? 20_000
+        let samples = Int(flagValue("--samples", in: rest) ?? "") ?? 15
+        let counts = (flagValue("--carets", in: rest) ?? "1,10,100,1000,10000").split(separator: ",").compactMap { Int($0) }
+        MainActor.assumeIsolated {
+            let operations = Set((flagValue("--ops", in: rest) ?? "type,backspace,enter,undo").split(separator: ",").map(String.init))
+            MultiCaretProfile.run(lines: lines, samples: samples, caretCounts: counts, operations: operations)
+        }
     case "enter-session":
         let lines = Int(flagValue("--lines", in: rest) ?? "") ?? 120_000
         let samples = Int(flagValue("--samples", in: rest) ?? "") ?? 15

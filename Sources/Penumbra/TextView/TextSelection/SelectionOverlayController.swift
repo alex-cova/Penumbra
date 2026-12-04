@@ -106,8 +106,30 @@ final class SelectionOverlayController {
         }
     }
 
+    /// While a multi-site edit runs, every edit would otherwise rebuild the views of all carets (a
+    /// cost that grows with the number of carets, paid once per caret). Between `beginBatchedUpdates`
+    /// and `endBatchedUpdates` layout requests are remembered and run once at the end.
+    private var batchDepth = 0
+    private var layoutRequestedDuringBatch = false
+
+    func beginBatchedUpdates() {
+        batchDepth += 1
+    }
+
+    func endBatchedUpdates() {
+        batchDepth = max(batchDepth - 1, 0)
+        if batchDepth == 0, layoutRequestedDuringBatch {
+            layoutRequestedDuringBatch = false
+            updateLayout()
+        }
+    }
+
     func updateLayout() {
         guard isEnabled else {
+            return
+        }
+        if batchDepth > 0 {
+            layoutRequestedDuringBatch = true
             return
         }
         selectionOverlayView.frame = textInputView.bounds

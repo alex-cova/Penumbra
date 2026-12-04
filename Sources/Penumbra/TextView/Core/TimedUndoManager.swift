@@ -48,13 +48,14 @@ final class TimedUndoManager: UndoManager {
         super.removeAllActions()
     }
 
+    /// Opens a group, or, when one is already open, joins it and restarts the idle timer: a step
+    /// ends after `endGroupingInterval` without an edit, not a fixed interval after its first edit,
+    /// so typing with short pauses stays one step (Zed and VS Code group the same way).
     override func beginUndoGrouping() {
         if !hasOpenGroup {
             super.beginUndoGrouping()
-            if endGroupingTimer == nil {
-                scheduleTimer()
-            }
         }
+        scheduleTimer()
     }
 
     /// Closes a coalesced typing group if one is open, then opens a fresh group.
@@ -112,6 +113,7 @@ private extension TimedUndoManager {
     }
 
     private func scheduleTimer() {
+        endGroupingTimer?.invalidate()
         let timer = Timer(timeInterval: endGroupingInterval, target: self, selector: #selector(timerDidTrigger), userInfo: nil, repeats: false)
         endGroupingTimer = timer
         RunLoop.main.add(timer, forMode: .common)

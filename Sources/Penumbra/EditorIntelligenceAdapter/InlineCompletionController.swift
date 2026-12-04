@@ -109,13 +109,19 @@ final class InlineCompletionController {
             let suggestion = await engine.suggest(request: request, document: document, position: position)
             guard !Task.isCancelled, let self, mine == self.generation, let suggestion else { return }
             await MainActor.run {
-                guard mine == self.generation, let textView = self.host.textView(),
-                      textView.selectedRange == NSRange(location: anchor, length: 0) else { return }
-                self.current = (anchor, suggestion)
-                textView.inlineCompletion = InlineCompletionPresentation(utf16Offset: anchor, text: suggestion.text)
-                self.notifyPresentationChanged()
+                guard mine == self.generation else { return }
+                self.show(suggestion, at: anchor)
             }
         }
+    }
+
+    /// Shows `suggestion` as ghost text at `anchor` when the caret still sits there.
+    func show(_ suggestion: InlineSuggestion, at anchor: Int) {
+        guard let textView = host.textView(),
+              textView.selectedRange == NSRange(location: anchor, length: 0) else { return }
+        current = (anchor, suggestion)
+        textView.inlineCompletion = InlineCompletionPresentation(utf16Offset: anchor, text: suggestion.text)
+        notifyPresentationChanged()
     }
 
     // MARK: - Typing through and dismissal
@@ -241,7 +247,10 @@ final class InlineCompletionController {
         case 0x35: // Esc
             dismiss(recordSuppression: true)
             return true
-        case 0x30 where modifiers.isEmpty || modifiers == .shift: // Tab
+        case 0x30: // Tab
+            // Tab accepts the ghost only when nothing more specific wants it: an active snippet
+            // placeholder keeps Tab, and Shift-Tab is an outdent, never an accept.
+            guard modifiers.isEmpty, host.textView()?.hasActiveSnippetSession != true else { return false }
             if settings.acceptKey == .tab { acceptWhole(); return true }
             return false
         case 0x24, 0x4C: // Return / keypad Enter

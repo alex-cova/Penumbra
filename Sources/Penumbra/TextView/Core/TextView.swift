@@ -533,6 +533,11 @@ public struct DocumentTextExport: Sendable {
     public func addSelectionsOnEachLine() {
         textInputView.addSelectionsOnEachLine()
     }
+    /// Adds a caret at the end of each line spanned by the current selection (the last line's caret
+    /// stays at the selection's end when that comes first).
+    public func addCaretsToLineEnds() {
+        textInputView.addCaretsToLineEnds()
+    }
     /// Selects the word at the caret, or adds the next matching occurrence to the selection (⌘D).
     public func selectNextOccurrence() {
         textInputView.selectNextOccurrence()

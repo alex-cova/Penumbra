@@ -1211,6 +1211,10 @@ final class TextInputView: EditorView {
     /// callback can tell `replaceText` what the whole caret set should roll back to on undo,
     /// instead of the single range it would otherwise infer from `selection`.
     private var pendingMultiSelectionUndoRestore: (ranges: [NSRange], primaryIndex: Int)?
+    /// While set, `addUndoOperation` collects inverses here instead of registering one action per edit.
+    var coalescedUndo: CoalescedUndoRecord?
+    /// A line-structure relayout requested while a multi-site edit runs; done once when it ends.
+    var structureRelayoutDeferred = false
     private let highlightService: HighlightService
     let foldingModel: FoldingModel
     let codeFoldingManager: CodeFoldingManager
@@ -3003,6 +3007,25 @@ extension TextInputView {
         applySelectedRanges(ranges)
     }
 
+    /// Puts a caret at the end of every line the selection touches (IntelliJ "Add Carets to Line
+    /// Ends", Zed "Split Selection Into Lines"). The last line's caret sits where the selection ends
+    /// when that is before the line's end. A line the selection only reaches at its very start is
+    /// not touched (`startAndEndLine` looks at the last selected character).
+    func addCaretsToLineEnds() {
+        guard let currentSelection = selection, currentSelection.length > 0,
+              let (startLine, endLine) = lineManager.startAndEndLine(in: currentSelection) else {
+            return
+        }
+        var ranges: [NSRange] = []
+        for row in startLine.index...endLine.index {
+            let line = lineManager.line(atRow: row)
+            let lineEnd = line.location + line.data.length
+            ranges.append(NSRange(location: min(lineEnd, currentSelection.upperBound), length: 0))
+        }
+        pushCaretHistory()
+        applySelectedRanges(ranges)
+    }
+
     /// What the occurrence commands search: a piece-tree buffer is read through a ranged snapshot
     /// (copying it into one string made ⌘D, ⌘K ⌘D and ⌘⇧L O(document) on the main thread, F20);
     /// a contiguous buffer is bounded by the piece-tree threshold, so its string is used as is.
@@ -3440,10 +3463,14 @@ extension TextInputView {
         // Just before calling deleteBackward(), UIKit will set the selected range to a range of length 1, if the selected range has a length of 0.
         // In that case we want to undo to a selected range of length 0, so we construct our range here and pass it all the way to the undo operation.
         let selectedRangeAfterUndo: NSRange
-        if deleteRange.length == 1 {
-            selectedRangeAfterUndo = NSRange(location: deleteSelection.upperBound, length: 0)
+        if imeMarkedRange != nil {
+            // Marked text keeps the UIKit-era rule: a single deleted unit goes back as a caret after it.
+            selectedRangeAfterUndo = deleteRange.length == 1
+                ? NSRange(location: deleteSelection.upperBound, length: 0) : deleteSelection
         } else {
-            selectedRangeAfterUndo = deleteSelection
+            // Undo puts back the selection that existed before the delete: a caret stays a caret (also after a
+            // cluster of several UTF-16 units), a selection stays the selection.
+            selectedRangeAfterUndo = currentSelection
         }
         let isDeletingMultipleCharacters = deleteSelection.length > 1
         if isDeletingMultipleCharacters {
@@ -3777,7 +3804,10 @@ extension TextInputView {
                 snippetSession = nil
             }
         }
-        delegate?.textInputViewDidChange(self)
+        // A multi-site edit reports once when its last edit has landed (its caller does), not once per site.
+        if coalescedUndo == nil {
+            delegate?.textInputViewDidChange(self)
+        }
         if updatedTextEditResult.didAddOrRemoveLines {
             delegate?.textInputViewDidInvalidateContentSize(self)
         }
@@ -3925,7 +3955,11 @@ extension TextInputView {
         }
         if didAddOrRemoveLines {
             gutterWidthService.invalidateLineNumberWidth()
-            layoutManager.relayoutVisibleFragmentsAfterLineStructureChange()
+            if coalescedUndo != nil {
+                structureRelayoutDeferred = true
+            } else {
+                layoutManager.relayoutVisibleFragmentsAfterLineStructureChange()
+            }
             selectionOverlayController.updateLayout()
         }
         if foldingModel.isEnabled {
@@ -3958,6 +3992,23 @@ extension TextInputView {
         scheduleDeferredLayoutIfNeeded()
     }
 
+    /// Holds back caret and selection overlay layout across a multi-site edit; see
+    /// `SelectionOverlayController.beginBatchedUpdates`.
+    func beginBatchedSelectionOverlayUpdates() {
+        selectionOverlayController.beginBatchedUpdates()
+    }
+
+    func endBatchedSelectionOverlayUpdates() {
+        selectionOverlayController.endBatchedUpdates()
+    }
+
+    /// Runs the line-structure relayout a multi-site edit held back.
+    func performDeferredStructureRelayout() {
+        guard structureRelayoutDeferred else { return }
+        structureRelayoutDeferred = false
+        layoutManager.relayoutVisibleFragmentsAfterLineStructureChange()
+    }
+
     func shouldChangeText(in range: NSRange, replacementText text: String) -> Bool {
         delegate?.textInputView(self, shouldChangeTextIn: range, replacementText: text) ?? true
     }
@@ -3968,7 +4019,21 @@ extension TextInputView {
                                   selectedRangesAfterUndo: [NSRange]? = nil,
                                   primaryIndexAfterUndo: Int = 0,
                                   actionName: String = L10n.Undo.ActionName.typing) {
+        if let record = coalescedUndo {
+            record.inverses.append(CoalescedUndoRecord.Inverse(range: range, text: text))
+            record.payloadBytes += (text as NSString).length * 2
+            record.actionName = actionName
+            return
+        }
         let oldSelectedRange = selectedRangeAfterUndo ?? selection
+        // An edit that names no restore target while several carets are active (a programmatic replace,
+        // a completion) must put the whole set back, not just the primary caret.
+        var selectedRangesAfterUndo = selectedRangesAfterUndo
+        var primaryIndexAfterUndo = primaryIndexAfterUndo
+        if selectedRangesAfterUndo == nil, selectedRangeAfterUndo == nil, multiSelectionController.hasMultipleSelections {
+            selectedRangesAfterUndo = multiSelectionController.selections
+            primaryIndexAfterUndo = multiSelectionController.primaryIndex
+        }
         timedUndoManager.beginUndoGrouping()
         timedUndoManager.setActionName(actionName)
         timedUndoManager.registerUndo(withTarget: self) { textInputView in
@@ -4036,13 +4101,16 @@ extension TextInputView {
         imeMarkedRange = nil
         timedUndoManager.beginIsolatedUndoGrouping()
         let primaryIndex = multiSelectionController.primaryIndex
-        var newSelections: [NSRange] = []
+        let coalescing = beginCoalescedUndo(restore: originalSelections, primaryIndex: primaryIndex)
+        var newSelections = CaretShiftAccumulator()
         for range in editRanges {
             replaceText(in: range, with: text, selectedRangesAfterUndo: originalSelections, primaryIndexAfterUndo: primaryIndex, updateSelection: false)
             appendCaret(at: range.location + text.utf16.count, afterEditChangingLengthBy: text.utf16.count - range.length, to: &newSelections)
         }
+        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
+        endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location }, notifyDelegate: false)
+        applySelectedRanges(finalSelections, notifyDelegate: false)
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
@@ -4068,7 +4136,8 @@ extension TextInputView {
         imeMarkedRange = nil
         timedUndoManager.beginIsolatedUndoGrouping()
         pendingMultiSelectionUndoRestore = (selections, multiSelectionController.primaryIndex)
-        var newSelections: [NSRange] = []
+        let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: multiSelectionController.primaryIndex)
+        var newSelections = CaretShiftAccumulator()
         for selection in selections {
             let lengthBefore = stringView.length
             indentController.insertLineBreak(in: selection, using: lineEndings)
@@ -4079,8 +4148,10 @@ extension TextInputView {
                         to: &newSelections)
         }
         pendingMultiSelectionUndoRestore = nil
+        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
+        endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location }, notifyDelegate: false)
+        applySelectedRanges(finalSelections, notifyDelegate: false)
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
@@ -4102,7 +4173,8 @@ extension TextInputView {
         if edits {
             timedUndoManager.beginIsolatedUndoGrouping()
         }
-        var newSelections: [NSRange] = []
+        let coalescing = edits && beginCoalescedUndo(restore: originalSelections, primaryIndex: primaryIndex)
+        var newSelections = CaretShiftAccumulator()
         for (range, plan) in zip(ranges, plans) {
             let selection = NSRange(location: range.location + plan.selectionOffset, length: plan.selectionLength)
             if let replacement = plan.replacement {
@@ -4113,11 +4185,12 @@ extension TextInputView {
                 appendCaret(selection, afterEditChangingLengthBy: 0, to: &newSelections)
             }
         }
+        let finalSelections = MultiSelectionController.normalize(newSelections.ranges.sorted { $0.location < $1.location })
         if edits {
+            endCoalescedUndo(started: coalescing)
             timedUndoManager.endUndoGrouping()
         }
-        applySelectedRanges(MultiSelectionController.normalize(newSelections.sorted { $0.location < $1.location }),
-                            notifyDelegate: false)
+        applySelectedRanges(finalSelections, notifyDelegate: false)
         setNeedsLayout()
         if edits {
             delegate?.textInputViewDidChange(self)
@@ -4128,15 +4201,12 @@ extension TextInputView {
         }
     }
 
-    private func appendCaret(at location: Int, afterEditChangingLengthBy delta: Int, to carets: inout [NSRange]) {
-        appendCaret(NSRange(location: location, length: 0), afterEditChangingLengthBy: delta, to: &carets)
+    private func appendCaret(at location: Int, afterEditChangingLengthBy delta: Int, to carets: inout CaretShiftAccumulator) {
+        carets.append(NSRange(location: location, length: 0), afterEditChangingLengthBy: delta)
     }
 
-    private func appendCaret(_ caret: NSRange, afterEditChangingLengthBy delta: Int, to carets: inout [NSRange]) {
-        if delta != 0 {
-            carets = carets.map { NSRange(location: $0.location + delta, length: $0.length) }
-        }
-        carets.append(caret)
+    private func appendCaret(_ caret: NSRange, afterEditChangingLengthBy delta: Int, to carets: inout CaretShiftAccumulator) {
+        carets.append(caret, afterEditChangingLengthBy: delta)
     }
 
     /// Pairs `lines[i]` with the i-th selection in ascending document order (top row gets the
@@ -4173,7 +4243,8 @@ extension TextInputView {
         }
         let restoreRanges = selectedRanges
         let primaryIndex = multiSelectionController.primaryIndex
-        var newSelections: [NSRange] = []
+        let coalescing = beginCoalescedUndo(restore: restoreRanges, primaryIndex: primaryIndex)
+        var newSelections = CaretShiftAccumulator()
         for (range, text) in pairs {
             let insertedLength = (text as NSString).length
             if range.length > 0 || insertedLength > 0 {
@@ -4189,10 +4260,12 @@ extension TextInputView {
             } ?? NSRange(location: range.location + insertedLength, length: 0)
             appendCaret(caret, afterEditChangingLengthBy: insertedLength - range.length, to: &newSelections)
         }
+        let finalSelections = MultiSelectionController.normalize(newSelections.ranges)
+        endCoalescedUndo(started: coalescing)
         if isolatedUndo {
             timedUndoManager.endUndoGrouping()
         }
-        applySelectedRanges(MultiSelectionController.normalize(newSelections), primaryIndex: primaryIndex, notifyDelegate: false)
+        applySelectedRanges(finalSelections, primaryIndex: primaryIndex, notifyDelegate: false)
         setNeedsLayout()
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
@@ -4225,7 +4298,8 @@ extension TextInputView {
         }
         timedUndoManager.beginIsolatedUndoGrouping()
         let primaryIndex = multiSelectionController.primaryIndex
-        var newSelections: [NSRange] = []
+        let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
+        var newSelections = CaretShiftAccumulator()
         for operation in deleteOperations {
             replaceText(in: operation.deleteRange,
                        with: "",
@@ -4235,10 +4309,12 @@ extension TextInputView {
             appendCaret(at: operation.caretLocation, afterEditChangingLengthBy: -operation.deleteRange.length, to: &newSelections)
         }
         for selection in selections where selection.length == 0 && selection.location == 0 {
-            newSelections.append(selection)
+            newSelections.appendFinal(selection)
         }
+        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
+        endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location }, notifyDelegate: false)
+        applySelectedRanges(finalSelections, notifyDelegate: false)
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -4268,7 +4344,8 @@ extension TextInputView {
         }
         timedUndoManager.beginIsolatedUndoGrouping()
         let primaryIndex = multiSelectionController.primaryIndex
-        var newSelections: [NSRange] = []
+        let coalescing = beginCoalescedUndo(restore: selections, primaryIndex: primaryIndex)
+        var newSelections = CaretShiftAccumulator()
         for operation in deleteOperations {
             replaceText(in: operation.deleteRange,
                        with: "",
@@ -4277,8 +4354,10 @@ extension TextInputView {
                        updateSelection: false)
             appendCaret(at: operation.caretLocation, afterEditChangingLengthBy: -operation.deleteRange.length, to: &newSelections)
         }
+        let finalSelections = newSelections.ranges.sorted { $0.location < $1.location }
+        endCoalescedUndo(started: coalescing)
         timedUndoManager.endUndoGrouping()
-        applySelectedRanges(newSelections.sorted { $0.location < $1.location }, notifyDelegate: false)
+        applySelectedRanges(finalSelections, notifyDelegate: false)
         delegate?.textInputViewDidChange(self)
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -4323,6 +4402,16 @@ extension TextInputView {
             shiftAllSelections(right: false)
         } else if let selection = selection {
             indentController.shiftLeft(in: selection)
+        }
+    }
+
+    /// True when some selection covers text on more than one line, the case where Tab indents
+    /// instead of replacing the selection.
+    var selectionSpansSeveralLines: Bool {
+        selectedRanges.contains { range in
+            guard range.length > 0,
+                  let (startLine, endLine) = lineManager.startAndEndLine(in: range) else { return false }
+            return startLine.index != endLine.index
         }
     }
 

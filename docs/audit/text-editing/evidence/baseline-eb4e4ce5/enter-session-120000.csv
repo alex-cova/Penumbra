@@ -1,0 +1,21 @@
+metric,file,size_bytes,seconds,extra
+text_copy,synthetic-120000,3305351,0.010582,
+handles_open,synthetic-120000,3305351,0.000000,live=64 created=64 lines=120008 malloc=14420576
+enter_fresh_top,synthetic-120000,3305351,0.001929,samples=15 p95=0.002191 p90=0.002096 shiftVisits=1 live=96 extracts=11 decorations=2
+enter_fresh_middle,synthetic-120000,3305351,0.002759,samples=15 p95=0.003002 p90=0.002923 shiftVisits=1 live=242 extracts=13 decorations=2
+scroll_page,synthetic-120000,3305351,0.006341,p95=0.008899 p90=0.007434 pages=2609
+inlay_memory,synthetic-120000,3305351,0.000000,hints=0 before=143312832 after=144359936
+scroll_step,synthetic-120000,3305351,0.004020,p95=0.005343 p90=0.005075 steps=400
+handles_scrolled_whole_file,synthetic-120000,3305351,0.000000,live=574 created=120505 lines=120036 malloc=142432640
+handles_goto_jumps,synthetic-120000,3305351,0.000000,live=802 created=120733 lines=120036 malloc=144655360
+select_all_occurrences,synthetic-120000,3305351,1.189302,selections=37896
+scroll_page_with_selections,synthetic-120000,3305351,0.013144,p90=0.014248
+handles_select_all_occurrences,synthetic-120000,3305351,0.000000,live=542 created=122677 lines=120036 malloc=144495888
+handles_after_memory_warning,synthetic-120000,3305351,0.000000,live=542 created=122677 lines=120036 malloc=141497456
+enter_walked_top,synthetic-120000,3305351,0.002073,samples=15 p95=0.003340 p90=0.002404 shiftVisits=1 live=573 extracts=7 decorations=2
+enter_walked_middle,synthetic-120000,3305351,0.002918,samples=15 p95=0.003160 p90=0.003093 shiftVisits=1 live=674 extracts=6 decorations=2
+enter_walked_end,synthetic-120000,3305351,0.002870,samples=15 p95=0.003103 p90=0.003060 shiftVisits=1 live=768 extracts=6 decorations=2
+set_line_markers,synthetic-120000,3305351,0.000328,markers=14211
+enter_markers_top,synthetic-120000,3305351,0.002409,samples=15 p95=0.002705 p90=0.002684 shiftVisits=1 live=782 extracts=7 decorations=2
+enter_markers_middle,synthetic-120000,3305351,0.003015,samples=15 p95=0.003195 p90=0.003103 shiftVisits=1 live=816 extracts=6 decorations=2
+paste_5000_lines,synthetic-120000,3305351,0.019010,shiftVisits=0 live=816 linesAdded=5000

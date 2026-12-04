@@ -49,6 +49,7 @@ struct IDEEditMenu: View {
             Button("Add Caret Above") { workspace?.performEditorAction(.addCaretAbove) }
             Button("Add Caret Below") { workspace?.performEditorAction(.addCaretBelow) }
             Button("Add Carets to Line Ends") { workspace?.performEditorAction(.addCaretsToLineEnds) }
+            Button("Add Carets to Line Starts") { workspace?.performEditorAction(.addCaretsToLineStarts) }
             Divider()
             Button("Column Selection Mode") { workspace?.performEditorAction(.toggleColumnSelectionMode) }
         }

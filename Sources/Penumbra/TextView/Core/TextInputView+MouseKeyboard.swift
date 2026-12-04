@@ -455,12 +455,16 @@ extension TextInputView {
             if advanceSnippetSession() {
                 break
             }
+            if selectionSpansSeveralLines {
+                shiftRight()
+                break
+            }
             insertText("\t")
         case #selector(insertBacktab(_:)) where isEditable:
             if retreatSnippetSession() {
                 break
             }
-            super.doCommand(by: selector)
+            shiftLeft()
         case #selector(cancelOperation(_:)):
             if hasActiveSnippetSession {
                 cancelSnippetSession()
@@ -556,6 +560,8 @@ extension TextInputView {
         case .skipCurrentOccurrence:
             skipCurrentOccurrence()
         case .addCaretsToLineEnds:
+            addCaretsToLineEnds()
+        case .addCaretsToLineStarts:
             addSelectionsOnEachLine()
         case .addCaretAbove:
             addCaretAbove()

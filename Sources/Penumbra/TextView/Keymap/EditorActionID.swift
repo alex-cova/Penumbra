@@ -44,6 +44,7 @@ public extension EditorActionID {
     static let selectAllOccurrences = EditorActionID("selectAllOccurrences")
     static let skipCurrentOccurrence = EditorActionID("skipCurrentOccurrence")
     static let addCaretsToLineEnds = EditorActionID("addCaretsToLineEnds")
+    static let addCaretsToLineStarts = EditorActionID("addCaretsToLineStarts")
     static let addCaretAbove = EditorActionID("addCaretAbove")
     static let addCaretBelow = EditorActionID("addCaretBelow")
     static let undoLastCaretChange = EditorActionID("undoLastCaretChange")
@@ -243,6 +244,7 @@ public extension EditorActionID {
         .selectAllOccurrences: "Select All Occurrences",
         .skipCurrentOccurrence: "Skip Current Occurrence",
         .addCaretsToLineEnds: "Add Carets to Line Ends",
+        .addCaretsToLineStarts: "Add Carets to Line Starts",
         .addCaretAbove: "Add Caret Above",
         .addCaretBelow: "Add Caret Below",
         .undoLastCaretChange: "Undo Last Caret Change",
