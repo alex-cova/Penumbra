@@ -62,8 +62,10 @@ final class WorkbenchSaveTests: XCTestCase {
         let url = try writeTempFile(original)
         let document = try await WorkbenchDocument.load(contentsOf: url)
         let buffer = StringViewBox(try XCTUnwrap(document.pendingState).stringView)
+        // Generations start at a per-document base, so "not edited yet" is the value before the save.
+        let startGeneration = buffer.stringView.contentGenerationSnapshot
         let result = try await document.save(progress: { written, _ in
-            if written > 0, buffer.stringView.contentGenerationSnapshot == 0 {
+            if written > 0, buffer.stringView.contentGenerationSnapshot == startGeneration {
                 buffer.stringView.replaceText(in: NSRange(location: 0, length: 0), with: "new ")
             }
         })

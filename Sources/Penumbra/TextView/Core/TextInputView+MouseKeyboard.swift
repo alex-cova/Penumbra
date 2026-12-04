@@ -399,6 +399,16 @@ extension TextInputView {
             moveSelectionForArrowKey(direction: .left, flags: .shift)
         case #selector(moveRightAndModifySelection(_:)):
             moveSelectionForArrowKey(direction: .right, flags: .shift)
+        // AppKit's default bindings send plain Page Up/Down as scrollPageUp:/scrollPageDown:; an editor moves
+        // the caret with them, as it does for pageUp:/pageDown:.
+        case #selector(pageDown(_:)), #selector(scrollPageDown(_:)):
+            movePage(direction: .down, extending: false)
+        case #selector(pageUp(_:)), #selector(scrollPageUp(_:)):
+            movePage(direction: .up, extending: false)
+        case #selector(pageDownAndModifySelection(_:)):
+            movePage(direction: .down, extending: true)
+        case #selector(pageUpAndModifySelection(_:)):
+            movePage(direction: .up, extending: true)
         case #selector(moveUpAndModifySelection(_:)):
             moveSelectionForArrowKey(direction: .up, flags: .shift)
         case #selector(moveDownAndModifySelection(_:)):
@@ -834,6 +844,55 @@ extension TextInputView {
             return (selection.upperBound, selection.location)
         }
         return (selection.location, selection.upperBound)
+    }
+
+    /// Page Up / Page Down: every caret moves one viewport (less a line, so one line of context stays) and the
+    /// view scrolls the same distance. The horizontal position is kept across consecutive page moves, so a short
+    /// line in between does not lose it. Lines are located by y, so folds are honoured; inside a wrapped line the
+    /// caret lands on the line's first fragment.
+    private func movePage(direction: EditorTextLayoutDirection, extending: Bool) {
+        timedUndoManager.endUndoGrouping()
+        endBlockSelectionUnlessSticky()
+        let page = pageScrollDistance
+        let delta = direction == .up ? -page : page
+        func target(from location: Int, goalX: CGFloat?) -> (location: Int, x: CGFloat) {
+            locationOnPage(from: location, deltaY: delta, goalX: goalX)
+        }
+        let carets = isMultiCursorActive ? currentSelectionEnds.map(\.active) : [selectionEnds?.active ?? selection?.location ?? 0]
+        var goals: [Int: CGFloat] = [:]
+        for caret in carets {
+            if let goal = pageGoalX[caret] { goals[caret] = goal }
+        }
+        var newGoals: [Int: CGFloat] = [:]
+        if extending {
+            if isMultiCursorActive {
+                extendAllSelections { [self] active in
+                    let result = target(from: active, goalX: goals[active])
+                    newGoals[result.location] = result.x
+                    return result.location
+                }
+            } else if let ends = selectionEnds {
+                let result = target(from: ends.active, goalX: goals[ends.active])
+                newGoals[result.location] = result.x
+                updateSelection(anchor: ends.anchor, activeLocation: result.location, extending: true)
+            }
+        } else if isMultiCursorActive {
+            var moved: [NSRange] = []
+            for range in selectedRanges {
+                let from = range.length > 0 ? (direction == .up ? range.location : range.upperBound) : range.location
+                let result = target(from: from, goalX: goals[from])
+                newGoals[result.location] = result.x
+                moved.append(NSRange(location: result.location, length: 0))
+            }
+            applySelectedRanges(MultiSelectionController.normalize(moved))
+        } else if let current = selection {
+            let from = current.length > 0 ? (direction == .up ? current.location : current.upperBound) : current.location
+            let result = target(from: from, goalX: goals[from])
+            newGoals[result.location] = result.x
+            updateSelection(anchor: result.location, activeLocation: result.location, extending: false)
+        }
+        pageGoalX = newGoals
+        delegate?.textInputView(self, didRequestScrollBy: delta)
     }
 
     private func moveSelectionByCharacter(in direction: EditorTextLayoutDirection, extending: Bool) {

@@ -17,6 +17,7 @@ protocol TextInputViewDelegate: AnyObject {
     func textInputViewDidInvalidateContentSize(_ view: TextInputView)
     func textInputViewDidRequestLayoutFlush(_ view: TextInputView)
     func textInputView(_ view: TextInputView, didProposeContentOffsetAdjustment contentOffsetAdjustment: CGPoint)
+    func textInputView(_ view: TextInputView, didRequestScrollBy deltaY: CGFloat)
     func textInputViewDidChangeGutterWidth(_ view: TextInputView)
     func textInputViewDidBeginFloatingCursor(_ view: TextInputView)
     func textInputViewDidEndFloatingCursor(_ view: TextInputView)
@@ -1215,6 +1216,8 @@ final class TextInputView: EditorView {
     var coalescedUndo: CoalescedUndoRecord?
     /// A line-structure relayout requested while a multi-site edit runs; done once when it ends.
     var structureRelayoutDeferred = false
+    /// Horizontal goal of each caret after the last Page Up/Down, keyed by where it landed.
+    var pageGoalX: [Int: CGFloat] = [:]
     private let highlightService: HighlightService
     let foldingModel: FoldingModel
     let codeFoldingManager: CodeFoldingManager
@@ -4038,6 +4041,22 @@ extension TextInputView {
         layoutManager.setNeedsLayout()
         setNeedsLayout()
         scheduleDeferredLayoutIfNeeded()
+    }
+
+    /// One viewport less a line, so a line of context stays visible after Page Up/Down.
+    var pageScrollDistance: CGFloat {
+        max(viewport.height - estimatedLineHeight, estimatedLineHeight)
+    }
+
+    /// The location `deltaY` points below (or above) the caret at `location`, at the caret's x (or `goalX`),
+    /// and the x it used.
+    func locationOnPage(from location: Int, deltaY: CGFloat, goalX: CGFloat?) -> (location: Int, x: CGFloat) {
+        // A caret outside the laid-out area has no typesetting yet; its x would read as 0.
+        layoutManager.prepareLineForDisplay(atLocation: location)
+        let rect = caretRect(at: location)
+        let x = goalX ?? rect.minX
+        let row = min(max(layoutManager.lineIndex(forYPosition: rect.midY + deltaY), 0), max(lineManager.lineCount - 1, 0))
+        return (layoutManager.closestIndex(toXPosition: x, inLineAtRow: row), x)
     }
 
     /// Brackets a batch of vertical caret moves so each caret keeps its goal column; see `LineMovementController`.

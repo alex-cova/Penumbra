@@ -3666,6 +3666,14 @@ extension TextView: TextInputViewDelegate {
         }
     }
 
+    func textInputView(_ view: TextInputView, didRequestScrollBy deltaY: CGFloat) {
+        let maximum = max(max(contentSize.height, view.contentSize.height) - bounds.height, 0)
+        let y = min(max(contentOffset.y + deltaY, 0), maximum)
+        if y != contentOffset.y {
+            contentOffset = CGPoint(x: contentOffset.x, y: y)
+        }
+    }
+
     func textInputView(_ view: TextInputView, didProposeContentOffsetAdjustment contentOffsetAdjustment: CGPoint) {
         let isScrolling = isDragging || isDecelerating
         if contentOffsetAdjustment != .zero && isScrolling {
