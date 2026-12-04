@@ -1640,6 +1640,53 @@ final class TextInputView: EditorView {
         foldingModel.isLineHidden(lineID)
     }
 
+    /// The smallest span of `new` that differs from `old`, with the matching span of `old`; nil when the texts
+    /// are equal. Compares UTF-16 units in windows from both ends (neither document is copied whole) and never
+    /// splits a surrogate pair.
+    static func differingSpan(from old: StringView, to new: StringView) -> (old: NSRange, new: NSRange)? {
+        let oldLength = old.length, newLength = new.length
+        let window = 4096
+        func units(_ view: StringView, _ location: Int, _ count: Int) -> [UInt16]? {
+            guard count > 0 else { return [] }
+            guard let result = view.bytes(in: ByteRange(utf16Range: NSRange(location: location, length: count))) else { return nil }
+            return Array(UnsafeBufferPointer(start: UnsafeRawPointer(result.bytes).assumingMemoryBound(to: UInt16.self), count: count))
+        }
+        let limit = min(oldLength, newLength)
+        var prefix = 0
+        while prefix < limit {
+            let count = min(window, limit - prefix)
+            guard let a = units(old, prefix, count), let b = units(new, prefix, count), a.count == count, b.count == count else { return (NSRange(location: 0, length: oldLength), NSRange(location: 0, length: newLength)) }
+            if a == b { prefix += count; continue }
+            var i = 0
+            while a[i] == b[i] { i += 1 }
+            prefix += i
+            break
+        }
+        if prefix == oldLength, prefix == newLength { return nil }
+        // Keep a surrogate pair whole: do not start the span between its two halves.
+        if prefix > 0, prefix < limit, let unit = units(old, prefix - 1, 1)?.first, UTF16.isLeadSurrogate(unit) {
+            prefix -= 1
+        }
+        var suffix = 0
+        let suffixLimit = limit - prefix
+        while suffix < suffixLimit {
+            let count = min(window, suffixLimit - suffix)
+            guard let a = units(old, oldLength - suffix - count, count), let b = units(new, newLength - suffix - count, count),
+                  a.count == count, b.count == count else { suffix = 0; break }
+            if a == b { suffix += count; continue }
+            var i = 0
+            while a[count - 1 - i] == b[count - 1 - i] { i += 1 }
+            suffix += i
+            break
+        }
+        // ... and do not end it between the halves either.
+        if suffix > 0, oldLength - suffix > 0, let unit = units(old, oldLength - suffix, 1)?.first, UTF16.isTrailSurrogate(unit) {
+            suffix -= 1
+        }
+        return (NSRange(location: prefix, length: oldLength - prefix - suffix),
+                NSRange(location: prefix, length: newLength - prefix - suffix))
+    }
+
     func setState(_ state: TextViewState, addUndoAction: Bool = false) {
         if !inlayHints.isEmpty { inlayHints = [] }
         if !supplementaryInlayHints.isEmpty { supplementaryInlayHints = [] }
@@ -1654,8 +1701,11 @@ final class TextInputView: EditorView {
         inFlightViewportParseRange = nil
         languageMode.cancelParse()
         if addUndoAction {
-            let oldText = stringView.string
-            let newText = state.stringView.string
+            // Only the span that differs is kept for undo, found by comparing the two documents in windows
+            // (neither is copied whole).
+            let oldView = stringView
+            let diff = Self.differingSpan(from: oldView, to: state.stringView)
+            let oldSpan = diff.map { oldView.substring(in: $0.old) ?? "" }
             stringView = state.stringView
             theme = state.theme
             languageMode = state.languageMode
@@ -1666,12 +1716,10 @@ final class TextInputView: EditorView {
             layoutManager.lineManager = state.lineManager
             contentSizeService.invalidateContentSize()
             gutterWidthService.invalidateLineNumberWidth()
-            if newText != oldText {
-                let newRange = NSRange(location: 0, length: newText.length)
-                timedUndoManager.endUndoGrouping()
-                timedUndoManager.beginUndoGrouping()
-                addUndoOperation(replacing: newRange, withText: oldText as String)
-                timedUndoManager.endUndoGrouping()
+            if let diff, let oldSpan {
+                timedUndoManager.performUndoStep {
+                    addUndoOperation(replacing: diff.new, withText: oldSpan)
+                }
             }
         } else {
             stringView = state.stringView

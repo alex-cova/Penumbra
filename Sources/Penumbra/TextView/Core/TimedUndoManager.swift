@@ -36,6 +36,9 @@ final class TimedUndoManager: UndoManager {
         levelsOfUndo = TimedUndoManager.defaultMaxUndoGroups
     }
 
+    /// Bytes the manager currently believes the undo stack retains (closed groups plus the open one).
+    var retainedPayloadBytes: Int { totalPayloadBytes + currentGroupBytes }
+
     func notePayloadBytes(_ bytes: Int) {
         currentGroupBytes += max(0, bytes)
         trimIfNeeded()
