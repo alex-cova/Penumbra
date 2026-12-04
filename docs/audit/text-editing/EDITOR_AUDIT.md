@@ -90,11 +90,14 @@ highlight (`BracketMatchingController`) remains text-only (CE-05 says so).
 
 ## 5. Missing capabilities (from survey; each needs a probe test to be recorded as Missing in the matrix)
 
-M1 Page Up/Down caret movement. M2 Goal column (x-based) for up/down: movement keeps only a character offset
-(`LineMovementController.swift:113-117`). M3 Camel-hump navigation exists but Umbra never enables it.
-M4 Select inside quotes/brackets. M5 Split selection into lines keeping text; carets at true line ends;
-select previous occurrence. M6 Copy/cut whole line with no selection. M7 Shuffle, transpose lines/words,
-unwrap, reflow. M8 `//` comment and Markdown list/quote continuation on Enter. M9 Indentation guides.
+Status as of this revision. **Done:** M1 Page Up/Down (caret moves one viewport and scrolls; wrapped lines land on the
+first fragment). M2 goal column for up/down (kept per caret as a UTF-16 column in the line fragment, so tabs and wide
+glyphs are not yet x-aligned; Shift and several carets work). M5 split selection into lines, carets at line starts and
+ends, select previous occurrence. M6 copy/cut whole line with no selection, with a line-copy marker so paste inserts
+above the caret's line. **Corrected from the survey:** sort lines ascending/descending and transpose characters already
+existed (`LineSortService`, `TextInputView+KillAndTranspose`); Reverse Lines added. **Still missing:** M3 camel-hump
+navigation exists but Umbra never enables it. M4 select inside quotes/brackets. M7 shuffle lines, transpose words,
+unwrap, reflow paragraph. M8 `//` comment and Markdown list/quote continuation on Enter. M9 Indentation guides.
 M10 Find bar: whole word, in selection, select all matches as carets, history (engine already has whole word).
 M11 Drag-selection autoscroll. M12 Per-language overrides beyond Smart Keys. M13 Runtime shortcut-conflict
 detection and command-ID validation in `keybindings.json` (conflict tests exist, but only in the test suite).
