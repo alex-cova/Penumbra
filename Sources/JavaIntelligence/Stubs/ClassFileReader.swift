@@ -25,6 +25,14 @@ public struct ClassFileReadOptions: Sendable {
 /// entirely — this is a stub reader, not a decompiler.
 public enum ClassFileReader {
     public static func read(_ bytes: Data, origin: JavaStubOrigin, options: ClassFileReadOptions = ClassFileReadOptions()) throws -> JavaClassStub {
+        try readDetailed(bytes, origin: origin, options: options).stub
+    }
+
+    /// `read`, and the nullness default the class's own annotations set (`@NullMarked`, `@NonNullApi`...), nil when it has none.
+    /// A `package-info.class` read this way gives the default of its package.
+    static func readDetailed(
+        _ bytes: Data, origin: JavaStubOrigin, options: ClassFileReadOptions = ClassFileReadOptions()
+    ) throws -> (stub: JavaClassStub, marking: JavaNullnessDefault?) {
         var cursor = BinaryCursor(bytes)
         let magic = try cursor.readUInt32()
         guard magic == 0xCAFE_BABE else { throw ClassFileError.badMagic }
@@ -69,6 +77,7 @@ public enum ClassFileReader {
         var isDeprecated = false
         var innerTypeNames: [String] = []
         var isRecord = false
+        var markingNames: [String] = []
         let hasEnumSuper = superBinaryName == "java/lang/Enum" || superBinaryName == "java.lang.Enum"
 
         let attrCount = try cursor.readUInt16()
@@ -94,6 +103,13 @@ public enum ClassFileReader {
                     if outerIdx != 0, nameIdx != 0, outerIdx == thisClassIndex,
                        let innerBinary = try? pool.className(at: innerIdx) {
                         innerTypeNames.append(JavaTypeRef.qualifiedName(fromInternalName: innerBinary))
+                    }
+                }
+            case "RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations":
+                if let count = try? cursor.readUInt16() {
+                    for _ in 0..<count {
+                        guard let name = try? readAnnotation(&cursor, pool: pool) else { break }
+                        markingNames.append(name)
                     }
                 }
             case "Record":
@@ -132,7 +148,7 @@ public enum ClassFileReader {
             interfaces = parsed.interfaces
         }
 
-        return JavaClassStub(
+        let stub = JavaClassStub(
             binaryName: qualifiedBinary,
             qualifiedName: qualifiedName,
             simpleName: simpleName,
@@ -148,6 +164,7 @@ public enum ClassFileReader {
             innerTypeNames: innerTypeNames,
             origin: origin
         )
+        return (stub, JavaNullnessDefault.combining(markingNames))
     }
 
     /// Splits a binary name (package separated by '.', nested types separated by '$', both already
@@ -212,11 +229,13 @@ public enum ClassFileReader {
     private struct AnnotationFormatError: Error {}
 
     /// The nullness promised by the annotations in a `Runtime(In)VisibleAnnotations` attribute.
-    private static func declarationNullness(_ cursor: inout BinaryCursor, pool: ConstantPool) throws -> Set<JavaDeclaredNullness> {
+    private static func declarationNullness(
+        _ cursor: inout BinaryCursor, pool: ConstantPool, contract: inout String?
+    ) throws -> Set<JavaDeclaredNullness> {
         var found = Set<JavaDeclaredNullness>()
         let count = try cursor.readUInt16()
         for _ in 0..<count {
-            if let name = try readAnnotation(&cursor, pool: pool), let promise = JavaDeclaredNullness.forAnnotation(named: name) {
+            if let name = try readAnnotation(&cursor, pool: pool, contract: &contract), let promise = JavaDeclaredNullness.forAnnotation(named: name) {
                 found.insert(promise)
             }
         }
@@ -273,12 +292,24 @@ public enum ClassFileReader {
 
     /// Reads one `annotation` structure (JVMS 4.7.16) and returns the simple name of its type, skipping its elements.
     private static func readAnnotation(_ cursor: inout BinaryCursor, pool: ConstantPool) throws -> String? {
+        var ignored: String?
+        return try readAnnotation(&cursor, pool: pool, contract: &ignored)
+    }
+
+    /// As above, and when the annotation is a `Contract` (JetBrains, any package) its `value` string goes to `contract`.
+    private static func readAnnotation(_ cursor: inout BinaryCursor, pool: ConstantPool, contract: inout String?) throws -> String? {
         let typeIndex = try cursor.readUInt16()
         let descriptor = (try? pool.utf8(at: typeIndex)) ?? ""
+        let isContract = descriptor.hasSuffix("/Contract;") || descriptor == "LContract;"
         let pairs = try cursor.readUInt16()
         for _ in 0..<pairs {
-            _ = try cursor.readUInt16()
-            try skipElementValue(&cursor, pool: pool)
+            let elementName = (try? pool.utf8(at: try cursor.readUInt16())) ?? ""
+            if isContract, elementName == "value", cursor.offset < cursor.data.count, cursor.data[cursor.offset] == UInt8(ascii: "s") {
+                _ = try cursor.readUInt8()
+                contract = try? pool.utf8(at: try cursor.readUInt16())
+            } else {
+                try skipElementValue(&cursor, pool: pool)
+            }
         }
         // `Lorg/jetbrains/annotations/Nullable;` and a nested `Lp/Outer$Nullable;` both end in the simple name.
         guard descriptor.hasPrefix("L"), descriptor.hasSuffix(";") else { return nil }
@@ -323,6 +354,7 @@ public enum ClassFileReader {
         /// What annotations promise for each parameter: a declaration table (one entry per parameter) and type annotations by index.
         var parameterTable: [Set<JavaDeclaredNullness>]?
         var typeAnnotatedParameters: [Int: Set<JavaDeclaredNullness>] = [:]
+        var contract: String?
 
         let attrCount = try cursor.readUInt16()
         for _ in 0..<attrCount {
@@ -338,7 +370,7 @@ public enum ClassFileReader {
                 isDeprecated = true
             case "RuntimeVisibleAnnotations", "RuntimeInvisibleAnnotations":
                 // JetBrains' annotations have CLASS retention (invisible); Spring's and `javax`'s are RUNTIME.
-                if let found = try? Self.declarationNullness(&cursor, pool: pool) { declarationPromises.formUnion(found) }
+                if let found = try? Self.declarationNullness(&cursor, pool: pool, contract: &contract) { declarationPromises.formUnion(found) }
             case "RuntimeVisibleParameterAnnotations", "RuntimeInvisibleParameterAnnotations":
                 if isMethod, let table = try? Self.parameterNullness(&cursor, pool: pool) {
                     // The visible and the invisible table cover the same parameters: merge them entry by entry.
@@ -428,7 +460,8 @@ public enum ClassFileReader {
                 modifiers: finalModifiers,
                 isConstructor: isConstructor,
                 // Both promises at once promise nothing.
-                returnNullness: Self.promise(declaration: declarationPromises, type: typePromises, of: returnType)
+                returnNullness: Self.promise(declaration: declarationPromises, type: typePromises, of: returnType),
+                contract: isConstructor ? nil : contract
             )))
         } else {
             let type: JavaTypeRef

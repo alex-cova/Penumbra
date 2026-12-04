@@ -189,6 +189,8 @@ module.exports = grammar({
     [$._contextual_simple_identifier, $.property_behavior_modifier],
     // `override` is a member modifier on declarations but an identifier in expressions.
     [$._contextual_simple_identifier, $.member_modifier],
+    // `@attr func f() -> T` with no body at the top level shares its attribute prefix with `@attr #macro`.
+    [$._attributed_macro, $._attributed_bodyless_function_declaration],
     [$._contextual_simple_identifier, $.parameter_modifier],
     [$._contextual_simple_identifier, $.type_parameter_pack],
     [$._contextual_simple_identifier, $.type_pack_expansion],
@@ -1288,7 +1290,15 @@ module.exports = grammar({
     catch_block: ($) =>
       seq(
         $.catch_keyword,
-        field("error", optional(alias($._binding_pattern_no_expr, $.pattern))),
+        // `catch A, B {` lists several patterns (Swift 5.3).
+        optional(
+          seq(
+            field("error", alias($._binding_pattern_no_expr, $.pattern)),
+            repeat(
+              seq(",", field("error", alias($._binding_pattern_no_expr, $.pattern)))
+            )
+          )
+        ),
         optional($.where_clause),
         $._block
       ),
@@ -1389,7 +1399,8 @@ module.exports = grammar({
         $._global_declaration,
         $._labeled_statement,
         $._throw_statement,
-        $._attributed_macro
+        $._attributed_macro,
+        alias($._attributed_bodyless_function_declaration, $.function_declaration)
       ),
     // `@available(...) #Preview` is a freestanding macro with attributes, not a loose attribute.
     _attributed_macro: ($) => seq(repeat1($.attribute), $.macro_invocation),
@@ -1662,6 +1673,9 @@ module.exports = grammar({
       prec.right(
         seq($._bodyless_function_declaration, field("body", $.function_body))
       ),
+    // `@_silgen_name("c_symbol") func f() -> T`: an attributed declaration with no body.
+    _attributed_bodyless_function_declaration: ($) =>
+      seq(repeat1($.attribute), $._modifierless_function_declaration_no_body),
     _modifierless_function_declaration: ($) =>
       prec.right(
         seq(

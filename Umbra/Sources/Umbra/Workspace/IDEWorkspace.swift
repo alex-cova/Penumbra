@@ -550,6 +550,8 @@ public final class IDEWorkspace {
     /// Bumped by Stop. A debug launch that is still building notices and gives up.
     @ObservationIgnored var launchEpoch = 0
     var gradleDebugActive = false
+    /// The run session of a debugged single file: the JVM the debugger is attached to, stopped with it.
+    var debugRunSession: IDERunSession?
     /// The working copy behind the Edit Configurations dialog; the dialog shows while it is set.
     var runConfigurationsEditor: IDERunConfigurationsEditor?
     /// The configuration the Edit Configurations dialog is open on. Setting one opens the dialog
@@ -760,7 +762,7 @@ public final class IDEWorkspace {
     /// Whether Changes and History should appear. A failed or still-running first status is a
     /// repository Umbra has not finished reading, not a folder with no Git chrome.
     var showsSourceControlTab: Bool {
-        IDEGitChrome.isVisible(gitStatus.refreshState)
+        gitStatus.isChromeVisible
     }
 
     var editorLayout: EditorLayout { workbench.layout }
@@ -6435,7 +6437,12 @@ public final class IDEWorkspace {
                 staleHostText = text
             }
         }
-        return staleHostText ?? document.text
+        if let staleHostText { return staleHostText }
+        // A tab no pane shows keeps its text in the piece tree (`document.text` is empty for a
+        // file-backed document), so read it from there; the disk copy would miss edits the
+        // refactoring just applied to it.
+        if document.isFileBacked, let stored = document.storedFileBackedText() { return stored }
+        return document.text
     }
 
     func showDocument(

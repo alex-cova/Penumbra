@@ -55,7 +55,7 @@ enum NavigationSelfRedirect {
         return location
     }
 
-    private static func isIdentifierCharacter(_ unit: unichar) -> Bool {
+    static func isIdentifierCharacter(_ unit: unichar) -> Bool {
         if unit == 95 || unit == 36 { return true }
         if unit >= 65 && unit <= 90 { return true }
         if unit >= 97 && unit <= 122 { return true }

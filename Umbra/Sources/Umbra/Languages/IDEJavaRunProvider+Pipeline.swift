@@ -70,6 +70,11 @@ extension IDEJavaRunProvider {
         if case .classpathMain(_, let sourceFile) = configuration.target {
             extraVMArguments += addModulesArguments(forFile: URL(fileURLWithPath: sourceFile))
         }
+        if configuration.launchMode == .debug, case .singleFile = configuration.target {
+            // `java File.java` has no class to hand the adapter, so the JVM waits for the debugger on this port and
+            // `debugLaunch` attaches to it (the Gradle way); the adapter resumes it once the breakpoints are set.
+            extraVMArguments.append(JavaLaunchCommand.jdwpAgent(port: JavaDebugPortPicker.pickPort(preferred: configuration.jdwpPort), suspend: true))
+        }
         if configuration.instrumentation != .none {
             switch await makeInstrumentationPlan(for: configuration, jdk: jdk) {
             case .failure(let failure):

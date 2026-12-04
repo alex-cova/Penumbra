@@ -42,9 +42,9 @@ final class JavaDebugLaunchTests: XCTestCase {
         XCTAssertTrue(args.contains { $0.hasPrefix("--args=") })
     }
 
-    func testSingleFileDoesNotSupportDebugLaunch() {
+    func testSingleFileSupportsDebugLaunch() {
         let configuration = JavaRunConfiguration(target: .singleFile(path: "/tmp/A.java"), launchMode: .debug)
-        XCTAssertFalse(configuration.supportsDebugLaunch)
+        XCTAssertTrue(configuration.supportsDebugLaunch)
     }
 
     func testJDWPAgentIncludesPortAndSuspendFlag() {

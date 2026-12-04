@@ -144,7 +144,11 @@ public actor JavaCompilerDiagnosticsService: DiagnosticProvider {
         guard let url = compilableURL(for: document) else { return [] }
         let hash = document.text.hashValue
         if let cached = cache[url], cached.textHash == hash { return cached.diagnostics }
-        schedule(url: url, text: document.text, textHash: hash, delay: idleDelay, force: false)
+        // A warm-server compile costs tens of milliseconds, and the host's content debounce (the Autoreparse Delay) has
+        // already paced this refresh, so waiting again would only stack the two delays. The cold CLI keeps its idle wait.
+        let usesServer = configuration.map { serverBackend != nil
+            && JavacInvocationBuilder.serverModule(file: url, text: document.text, kind: $0.kind, jdk: $0.jdk) != nil } ?? false
+        schedule(url: url, text: document.text, textHash: hash, delay: usesServer ? .zero : idleDelay, force: false)
         return cache[url]?.diagnostics ?? []
     }
 

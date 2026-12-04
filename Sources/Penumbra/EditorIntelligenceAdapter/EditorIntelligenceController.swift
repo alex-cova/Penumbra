@@ -1064,7 +1064,18 @@ public final class EditorIntelligenceController {
             return false
         }
         // The adapter snapshot lags the live buffer, and the caret to resolve is the one on screen.
-        let utf16 = utf16Offset ?? textView.selectedRange.location
+        var utf16 = utf16Offset ?? textView.selectedRange.location
+        // `widget|;` and `apply|(`: the caret is just past a name, so nothing is under it. IntelliJ
+        // resolves the name that ends at the caret, so ask about its last character.
+        if utf16Offset == nil, kind == .definition, utf16 > 0, utf16 <= textView.documentLength,
+           let window = textView.text(in: NSRange(location: max(0, utf16 - 1), length: min(2, textView.documentLength - max(0, utf16 - 1)))) {
+            let units = Array(window.utf16)
+            let before = units[0]
+            let after: unichar? = units.count > 1 ? units[1] : nil
+            if NavigationSelfRedirect.isIdentifierCharacter(before), !(after.map(NavigationSelfRedirect.isIdentifierCharacter) ?? false) {
+                utf16 -= 1
+            }
+        }
         let position = TextPosition(line: 0, column: utf16, utf16Offset: utf16)
         let cursor = Cursor(position: position)
         // The buffer is captured here and its string is built off the main actor (`textView.text`

@@ -31,12 +31,12 @@ The second command truncates `audit/intellij/logs/harness.log`. The full run is 
 | Inspections and quick fixes | 7 | Partial | Semantic, including one cross-file nullness case |
 | Refactoring | 7 | Partial | Semantic where the harness compiled the result |
 | Navigation | 7 | Partial | Semantic; structural search is syntactic |
-| Debugger | 6 | Partial | JDI adapter; the editor was not stopped |
-| Run, build, and test | 6 | Partial | Gradle task; the gutter was not clicked |
+| Debugger | 6 | Partial | Window probe (`debug-session`, Java, Gradle project): breakpoint by line-number click, Debug from the gutter, stop in the editor, frames, variables, execution band, inline values, step, evaluate and Stop all pass, about 830 ms from Debug to the stop (Debug build). A lone `main` now debugs too (`debug-single-file`). Swift, TypeScript, Smart Step Into, Run to Cursor and attach were not driven |
+| Run, build, and test | 6 | Partial | Gradle task; the gutter Run menu was clicked by the window probe: a plain folder starts a session in about 85 ms, a Gradle project shows the trust sheet. Build errors in Problems open at the right line and column |
 | Version control | 6 | Partial | Hunk staging and Local History measured |
 | Formatter | 5 | Partial | Wraps; a broken file is refused |
 | Project model and extensibility | 4 | Partial | Gradle modules, IntelliJ keymap, no plugins |
-| Responsiveness | 7 | Partial | Window timed; freezes and typing-during-index were not |
+| Responsiveness | 7 | Partial | Window timed; main-thread stalls, typing during a real Gradle sync and cold-cache launch measured by the window probe (Release, one real project) |
 | **Overall** | **6** | | |
 
 An IntelliJ power user on Java feels a semantic IDE that is thinner than IDEA: the refactorings that were compiled are real, and the error-tolerant program, the data-flow contracts, the typed structural search, and the plugin surface are not. A Swift user feels AppCode's absence and, with the language server on, something closer to Xcode's SourceKit.
@@ -64,7 +64,7 @@ A file that does not parse still answers some questions from the live tree. Comp
 | 7 | Failing test, fix, rerun | Partial | 5964 ms | `countsWidgets` failed (`first 1`), then passed after `count()` returned 2 (`after-fix 0`), via `:app:test --rerun --tests …`. The gutter click was not driven. |
 | 8 | Stage two of five hunks | Pass | 147 ms | The index diff had `ALPHA` and `GAMMA` and not `BETA`. The unstaged diff still had `BETA`. |
 | 9 | Restore a revision from ten minutes ago | Pass | 1 ms | Two revisions. The older text came back as `ten minutes ago`. |
-| 10 | Cold open until completion and navigation work | Partial | 43 ms in the harness; 0.956 s to the fixture's window title | Harness: members included `id`, definition of `processor.apply` landed on `WidgetProcessor.java`. The release app showed `Untitled · fixture-project` at 0.956 s (see Responsiveness). Nothing in that window asked for completion or go to definition. |
+| 10 | Cold open until completion and navigation work | Partial | 43 ms in the harness; 0.956 s to the fixture's window title | Harness: members included `id`, definition of `processor.apply` landed on `WidgetProcessor.java`. The release app showed `Untitled · fixture-project` at 0.956 s (see Responsiveness). The window probe later drove completion and go to definition in the window (go to definition 32 to 46 ms inside an identifier; first popup draw 20 to 29 ms, Release best case). |
 
 Also run, and not in the ten. Rename of parameter `item` on `stage` became `token` and left `note` and `announce` alone (977 ms, `javac` ok). Rename of type `Movable` to `Relocated` renamed the file and the import (986 ms, `javac` ok). Renaming `ApplyShadow.apply` to `other`, after a same-signature `other(int)` was added to that class, warned `ApplyShadow already declares other(int)`. Renaming the type `Overloads` to `ApplyShadow` was blocked: `ApplyShadow.java already exists in this folder` (104 ms). Safe delete removed the unused helper and refused the used one (`2 usages in MovableUser.java, WidgetCounterTest.java`, 105 ms). Inline replaced the local with `(2 + 3)` and the call with `((n) * 2)` (`javac` ok). Move class landed only at `app/src/main/java/com/umbra/audit/app/Movable.java` and updated the import (`javac` ok, 994 ms). Extract interface created `Counting`, added `implements`, and retyped three declarations (`javac` ok, Gradle succeeded).
 
@@ -83,7 +83,7 @@ Gap severity is how an IntelliJ power user feels the difference. "Model" means t
 | Persistent name index and class stubs | Present | Semantic | — | Cold 9 ms + 4 ms. Reload 0 ms, `refs.idx` on disk. `JavaNameIndex.swift` lines 3–8. |
 | Stored reference graph | Partial | Semantic | High, Model | 180 files extracted, 2 unstorable, 0 mismatches against resolving on demand (`harness-stdout.log` `XREF`). A file that does not parse is not stored (`JavaReferenceGraph.swift` lines 9–10). Override families are still built from the index. A lambda that implements a method is not a reference (`Sources/JavaIntelligence/CLAUDE.md`, "Stored reference graph"). |
 | Incremental update | Present | Semantic | — | `INDEX incremental-names 1ms` after appending a comment to `Bulk001.java`. |
-| Editor stays usable while indexing | Unverified | — | Medium, UI | `RESPONSIVENESS index-gap max 7ms` is a 5 ms sleep on a cooperative pool, 2 samples, because the index finished immediately. The app launch was not instrumented for main-thread stalls. |
+| Editor stays usable while indexing | Measured | — | Medium, UI | `RESPONSIVENESS index-gap max 7ms` is a 5 ms sleep on a cooperative pool, 2 samples, because the index finished immediately. Typing 1,100 characters across a real Gradle sync and jar index (balatro4j, Release probe) gave `insertText` p50 0.85 ms, max 4.7 ms and no main-thread stall of 50 ms or more once the first file was open. |
 | Works while the file is broken | Partial | Semantic | High, Model | Completion and one clean method's nullness survived `Broken.java`. The stored graph does not. Typed rules still need a clean tree (`JavaInspectionPipeline.swift` lines 21–30). |
 
 IntelliJ keeps a project-wide PSI and answers inspections on a red file, including facts that cross methods. This run keeps declarations, a name posting list, and a per-file resolution of the files that parse.
@@ -97,7 +97,7 @@ IntelliJ keeps a project-wide PSI and answers inspections on a red file, includi
 | Auto-import | Present | Semantic | — | `Box` rank 0, one additional edit, from another module. |
 | Second-level chains on this fixture | Partial | Semantic | Medium | `widget.` at invocation 2 returned the same 8 members. `JavaCompletionProviderTests.testSecondInvocationAddsChainsWhenAnExpectedTypeLocalAlreadyFits` shows a chain held back on invocation 1. That test was not re-run here. The harness's own chain site found no chain (`COMPLETION chain invocation2 chains` empty). |
 | Postfix and live templates | Present | Syntactic | Low | Postfix top `if`. Live templates `sout`, `soutm`, `soutv`. |
-| Popup under 100 ms | Unverified | — | Low, UI | The provider is under 1 ms. The first painted row was not timed. |
+| Popup under 100 ms | Measured | — | Low, UI | The provider is under 1 ms. Release probe best case: 20 to 29 ms from the keystroke to the panel's first draw (the window server's own frame is not measured). |
 
 ### 3. Inspections and quick fixes
 
@@ -142,7 +142,8 @@ IntelliJ's on-the-fly analysis is the compiler plus a large inspection profile, 
 | Implementations | Present | Semantic | Eight processors. |
 | Find usages grouped | Partial | Semantic | Counts are `call=3,implementation=8` with a `kindLabel`. The list is flat. A type's derived classes are what the type hierarchy shows, not Find Usages of the type. |
 | Call and type hierarchy, structure | Present | Semantic | Callers `ApplyClient.run` and `applyTwice`. Subtypes include `Incomplete`. Structure `WidgetController:handle(Widget)`. |
-| Search Everywhere, recent files, back/forward | Unverified | — | Not driven. The methods exist; this run did not call them. |
+| Back and forward | Measured | — | `navigateBack` / `navigateForward` driven by the window probe. |
+| Search Everywhere, recent files, recent locations | Unverified | — | No scriptable entry point; palette hooks are on the backlog and need a go-ahead. |
 | Structural search and replace | Partial | Syntactic | Tree match, not types. Replacement compiled. No type constraint. The harness count check failed because two real `trim()` calls exist. |
 
 ### 6. Debugger
@@ -153,7 +154,7 @@ IntelliJ's on-the-fly analysis is the compiler plus a large inspection profile, 
 | Field, method, exception breakpoints | Present | JDI | `debug-surfaces`: field, method, exception ok. |
 | Smart Step Into | Present | JDI | `smartStepInto ok`. |
 | Attach | Present | JDI | `attach ok` against a JDWP JVM. |
-| Inline values, watches, the tool window | Unverified | — | `inlineValueHints` is called from `IDEWorkspace+Debugger.swift` (the static search in the log lists line 823). This run did not stop inside the editor. |
+| Inline values, watches, the tool window | Measured | — | `inlineValueHints` is called from `IDEWorkspace+Debugger.swift` (the static search in the log lists line 823). The window probe stopped inside the editor: execution line band and inline values shown (`debug-session`). |
 | Swift / LLDB | Unverified | — | `DAPDebugSession` and `lldb-dap` are described in `Umbra/Sources/Umbra/Debug/CLAUDE.md`. Not run. |
 
 The Java debugger is a JDI adapter (`Umbra/Sources/Umbra/Tools/JavaDebugAdapter/build/java-debug-adapter.jar`), not a thin view over the whole of LLDB. Evaluation of `value * 2` went through that adapter.
@@ -163,10 +164,10 @@ The Java debugger is a JDI adapter (`Umbra/Sources/Umbra/Tools/JavaDebugAdapter/
 | Item | Status | Evidence |
 | --- | --- | --- |
 | Gradle test, rerun one test | Present | Scenario 7. `GradleTestRetryPlan.granular` logged `:app:test --rerun --tests com.umbra.audit.app.WidgetCounterTest.countsWidgets`. |
-| Gutter run | Unverified | The log line says `gutter UNVERIFIED`. |
+| Gutter run | Measured | A real mouse-down on the line-marker column (`gutter-run`, `gutter-run-plain`): the menu is right, a plain folder runs and prints its output. |
 | Rerun Failed in the panel | Present in source, not driven | `IDETestResultsPanel.swift` (the static search lists the "Rerun Failed Tests" button at line 301). |
 | Run configurations | Present in source, not driven | `JavaRunConfiguration` / `JavaRunConfigurationStore`, described in `Sources/JavaIntelligence/CLAUDE.md`. |
-| Clickable build errors | Unverified | `javac` failures in the harness are a status string, not a window jump. |
+| Clickable build errors | Measured | In Problems: a row opens the file at the right line and column (`build-errors`). Gradle's indented javac output made rows unopenable; fixed in `JavacOutputParser`. A click on a path in the Gradle console is driven (`build-errors`, `IDEConsoleLocations`). The Run console's stack-frame links were not. |
 
 ### 8. Version control
 
@@ -212,7 +213,7 @@ The Java debugger is a JDI adapter (`Umbra/Sources/Umbra/Tools/JavaDebugAdapter/
 | Window titled with the fixture | 0.956 s | `Untitled · fixture-project`, RSS 216 MB (`umbra-launch-4.log`). Two seconds later, RSS 254 MB. A second on-screen window, 410×336, had no title; it was not identified. |
 | Project index on disk | written before the process was killed at 3.1 s | `sources.idx`, `roles.idx` and `refs.idx` under the throwaway `HOME`, hashed to the fixture path. A JDK `ct.sym` shard (3.3 MB) was written in the same launch. |
 | Typing | see F-02 | `audit/REPORT.md`: a 1 MB line types at p50 36.8 ms on revision `0c1d19f2`. Ordinary files in that audit were p95 5.6–7.4 ms. Not re-measured. |
-| UI freeze over 200 ms | Unverified | No main-thread probe. The launch log is window titles and RSS only. |
+| UI freeze over 200 ms | Measured | The window probe's monitors found one real source: opening a Gradle project shows the trust sheet, whose animation holds the main queue 300 to 580 ms (not app work; absent without Gradle files). The first Java file opens in about 300 ms. A cold-cache launch (`sudo purge`) resolved a class 675 ms after the folder opened; the app binary and project were warm. |
 
 The launch used a throwaway `HOME`, `CFFIXED_USER_HOME` and `GRADLE_USER_HOME`, plus `--session-dir` and `--open-folder` of the fixture. An earlier sample that asked System Events for the window title reported `Balatro4j`, which is a different project the user had open in `/Applications/Umbra.app` (pid 91937, left running). `CGWindowList` filtered by the launched pid is the measurement above. Completion and navigation were not invoked in the window, so scenario 10 stays Partial.
 
@@ -233,13 +234,13 @@ AppCode's users would miss semantic rename across a protocol, type-aware complet
 
 ## Gaps, by impact
 
-1. **The stored program drops a file that does not parse. High. Model.** IntelliJ answers Find Usages, completion and inspections from a PSI that survives a half-typed method. Umbra stores resolved references for files that parse (`JavaReferenceGraph.swift` lines 3–10) and this fixture matched on-demand resolution with 0 mismatches. A syntax error drops the file's entry. Completion and one clean method's nullness still work from the live tree (`Broken.java`). Prerequisite: an error-tolerant extract that does not trust tree-sitter's recovery to re-shape declarations away from the error. The current code refuses to store that, on purpose. This blocks any feature that has to be right on a red file without re-parsing it, and it is why "works while the file is broken" stays Partial.
+1. **The stored program drops a file that does not parse. High. Model.** IntelliJ answers Find Usages, completion and inspections from a PSI that survives a half-typed method. Umbra stores resolved references for files that parse (`JavaReferenceGraph.swift` lines 3–10) and this fixture matched on-demand resolution with 0 mismatches. A syntax error drops the file's entry. **Phase 1 (2026-12-03):** a red file whose braces balance is now stored for its sound members (damaged members and the names they may declare are resolved on demand), checked by a 60-round random-damage campaign with 0 mismatches against search without the graph; a file with unbalanced braces, or a damaged package/import, is still unstored. Completion and one clean method's nullness still work from the live tree (`Broken.java`). Prerequisite: an error-tolerant extract that does not trust tree-sitter's recovery to re-shape declarations away from the error. The current code refuses to store that, on purpose. This blocks any feature that has to be right on a red file without re-parsing it, and it is why "works while the file is broken" stays Partial.
 
-2. **Nullness crosses one file boundary and stops at the cases the index cannot close. High, narrowed. Model.** On this fixture, `NullableLibrary.maybe` (a static method of a final class whose body returns null on one path) is a `nullable-dereference` at the call in another file, and the guarded call is not (`INSPECT cross-file PASS`). `refresh()` writing `cached = "x"` is visible to the caller in the same file (one `null-dereference`, one `redundant-null-check`). Still open, from `Sources/JavaIntelligence/Inspections/CLAUDE.md`: package-level defaults (`@NullMarked`, `@NonNullApi`), `@Contract`, a public or protected method judged from its body, field-write summaries across files, and a helper predicate inferred from its body. Prerequisite: the same summaries, extended. The stored graph is not what answers these; the stub header's nullness sets are.
+2. **Nullness crosses one file boundary and stops at the cases the index cannot close. High, narrowed. Model.** On this fixture, `NullableLibrary.maybe` (a static method of a final class whose body returns null on one path) is a `nullable-dereference` at the call in another file, and the guarded call is not (`INSPECT cross-file PASS`). `refresh()` writing `cached = "x"` is visible to the caller in the same file (one `null-dereference`, one `redundant-null-check`). **Phase 3 (2026-12-03):** `@NullMarked`, `@NonNullApi`, `@ParametersAreNonnullByDefault` and `@MethodsReturnNonnullByDefault` now default unannotated parameters and results to `@NonNull`, from a class's own annotation, from `package-info.java` and from a dependency's `package-info.class` / class annotations (tests `JavaNullDefaultsTests`; not yet driven on the fixture or swept on Spring). Still open, from `Sources/JavaIntelligence/Inspections/CLAUDE.md`: `@Contract`, a public or protected method judged from its body, field-write summaries across files, and a helper predicate inferred from its body. Prerequisite: the same summaries, extended. The stored graph is not what answers these; the stub header's nullness sets are.
 
-3. **The inspector is not the compiler. High, partly closed. Product.** Missing return and an unimplemented interface method are native findings, with 0 false positives on the 168 compiling files and on the JDK-backed pass. Every other compiler error is still `javac`'s. IntelliJ's Alt+Enter runs on the compiler's own errors as you type. The warm `JavacTask` server already exists and was not the source of this run's findings. Prerequisite: feed that server's codes into the open buffer. It does not wait for gap 1.
+3. **The inspector is not the compiler. High, partly closed. Product.** Missing return and an unimplemented interface method are native findings, with 0 false positives on the 168 compiling files and on the JDK-backed pass. Every other compiler error is still `javac`'s. IntelliJ's Alt+Enter runs on the compiler's own errors as you type. The warm `JavacTask` server already exists and was not the source of this run's findings. Prerequisite: feed that server's codes into the open buffer. It does not wait for gap 1. **Phase 2 (2026-12-03):** the compiler's errors already reached the buffer; fixes now exist for the common keys (Create method, Create local variable, Cast, Initialize variable, Make static, Remove final, Insert `;`) and were taken from the real Alt+Enter panel in the window (Debug build). A second batch (Remove @Override, Remove unreachable statement, Replace with assignment, Change type, Add method body, Remove catch clause) was driven the same way on Release. A third batch (wrong argument count at the call site, private access, abstract instantiation, public class in the wrong file) was driven too. Still without a fix: a wrong argument type, errors whose declaration is in another file (an edit there is outside a code action's single document), `cant.resolve` of a field or class.
 
-4. **A multi-file refactor's one undo was not clicked. High. UI.** The record exists (`IDERefactoringTransaction.swift` lines 5–12) and `IDERefactoringTransactionTests` covers open and closed files. This run applied plans through the harness, which writes files and does not push the window's undo stack. Prerequisite: none of the model. A window probe that renames, undoes once, and checks a closed file.
+4. **A multi-file refactor's one undo was not clicked. High. UI.** The record exists (`IDERefactoringTransaction.swift` lines 5–12) and `IDERefactoringTransactionTests` covers open and closed files. The window probe now renames, calls `IDEWorkspace.undoRefactoring` and reads the files back: exact text restored, and it found and fixed a background tab left renamed. The menu item, ⌘Z and the conflict alert are still not clicked. Prerequisite: none of the model.
 
 5. **Structural search matches shape, not types. Medium. Model for the type half.** `$p$.apply($w$)` found the qualified call and the replacement compiled. IntelliJ can require `$w$` to be a `Widget`. Prerequisite for type filters: the resolver, per match. The stored graph would make that cheap. It is not required to start.
 
@@ -277,20 +278,22 @@ From `audit/REPORT.md` section C, on revision `0c1d19f2`, not from this run: ord
 
 ## Unverified
 
-- Popup paint on top of the completion time. A probe that invokes completion in the window and times the first painted row.
-- A main-thread stall while an index build is in flight. The harness slept 5 ms on a cooperative pool (max gap 7 ms, 2 samples). The app launch recorded window titles and RSS only.
-- Typing latency on this revision. F-02 is `audit/REPORT.md` on `0c1d19f2`.
-- Completion and go to definition inside the launched window. The library cold-open was 43 ms. The window title changed to the fixture at 0.956 s and the index shards were written, and nothing asked the window for a completion.
-- The gutter Run test control, and clickable `javac` rows. The Gradle task and `GradleTestRetryPlan.granular` were run.
-- Inline values in the editor, watches, and the debug tool window. The adapter commands for the breakpoints that were set did run.
+The window probe (`audit/intellij/probe/`, `PLAN_6_TO_9.md` Phase 0) measured the rows that were listed here before. What stays unverified, and why:
+
+- Popup paint on screen. The probe stops at the controller's own first draw (20 to 29 ms, Release best case); the window server's frame is not measured.
+- Search Everywhere, recent files and recent locations. No scriptable entry point; the palette hooks are on the backlog and need a go-ahead.
+- Back and forward are driven (`navigateBack` / `navigateForward`); the rest of Navigate is not.
+- Debug tool window: Console, Memory and Overhead panes, Smart Step Into, Run to Cursor, watches and Set Value, debugging a test, attaching to a running JVM.
 - Swift LLDB DAP and TypeScript js-debug. Java's JDI result does not transfer. The Swift parity numbers were not regenerated.
-- Recent files, recent locations, and back/forward. Not driven.
-- Move-class visibility warnings. The planner ran. The harness has no Gradle project model, so `sees` was not exercised.
-- The refactoring undo menu and its conflict alert. The transaction type and its tests exist. They were not clicked.
+- A click on a stack-frame link in the Run console (the Gradle console's path links are driven).
+- The refactoring undo from the menu and ⌘Z, and its conflict alert. The probe calls `IDEWorkspace.undoRefactoring`; two bugs it found are fixed (a background tab was left renamed; go to definition with the caret right after a name did nothing).
+- Typing latency on this revision (F-02 is `audit/REPORT.md` on `0c1d19f2`).
+- Move-class visibility warnings. The harness has no Gradle project model, so `sees` was not exercised.
 - Java format-on-save against an `.editorconfig` `indent_size` on this fixture. F-05 stands for the editor engine.
 - Shelve, as distinct from stash. See scenario 9 for Local History.
 - IntelliJ itself on this machine. The "wins" section is absolute measurements only.
-- Whether the 0.956 s figure holds when the binary is not already in the file cache. This launch followed earlier launches of the same binary in the same session.
+- A fully cold launch. The one run (after `sudo purge`) copied the binary and project afterwards, so those were warm.
+- A second real project. The real-project figures are one Gradle project (balatro4j), Release probe, best case for the machine.
 
 ## Fixture
 

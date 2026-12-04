@@ -90,6 +90,19 @@ final class JavaSyntaxDiagnosticsTests: XCTestCase {
         XCTAssertEqual(row.severity, .error)
     }
 
+    func testTheLastStatementOfABlockMissingItsSemicolonIsReportedAsThat() async {
+        let provider = JavaSyntaxDiagnostics.provider(cache: JavaDocumentParseCache())
+        for statement in ["n = 3", "foo(3)", "n++", "new Foo()"] {
+            let text = "class Foo {\n    int n;\n    void m() {\n        \(statement)\n    }\n}\n"
+            let diagnostics = await provider.diagnostics(for: makeDocument(text: text))
+            XCTAssertEqual(diagnostics.map(\.message), ["';' expected"], statement)
+            XCTAssertEqual(diagnostics.first?.range.start.line, 3, statement)
+        }
+        // An unclosed call is a missing `)`, not a `;`.
+        let unclosed = await provider.diagnostics(for: makeDocument(text: "class Foo {\n    void m() {\n        foo(3\n    }\n}\n"))
+        XCTAssertFalse(unclosed.map(\.message).contains("';' expected"))
+    }
+
     func testSameLineRecoveryKeepsGenericRow() async {
         // `int x = 5` followed by another line: the recovery errors at `5` itself, on the
         // statement's own line. No spillover, so the generic row stands as is.

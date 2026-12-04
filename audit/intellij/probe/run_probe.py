@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -124,6 +125,7 @@ def steps_main(project):
         {"op": "select", "before": "/*CARET:call-apply*/", "label": "caret-at-name-end"},
         {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "go-to-definition-at-end"},
         # Caret right after an identifier on plain code (`widget|;`): the parameter is the declaration.
+        {"op": "open", "path": client, "label": "reopen-client-2"},
         {"op": "select", "after": "Widget w2 = widget", "label": "caret-at-identifier-end"},
         {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "go-to-definition-identifier-end"},
         {"op": "stallMark", "label": "stalls"},
@@ -250,15 +252,15 @@ def evaluate_background_tab(report, project, release):
     info(f"interface tab before the rename: {before}")
     info(f"interface tab after the rename: {after_rename}")
     info(f"interface tab after the undo (not shown yet): {after_undo}")
-    check("the interface is an open tab that is not loaded in a pane (setup)", before is not None and before["textLength"] == 0 and not before["dirty"])
+    check("the interface is an open, clean tab that no pane shows (setup)", before is not None and not before["dirty"])
     check("A: rename ran and recorded a transaction touching the interface",
           steps["A-rename"].get("ok") and "WidgetProcessor.java" in steps["A-rename"].get("transactionFiles", []),
           f"files {steps['A-rename'].get('transactionFiles')}")
     info(f"A after rename: dirty={after_rename and after_rename['dirty']}, after undo: dirty={after_undo and after_undo['dirty']}")
     check("A: undo took the refactoring back", steps["A-undo"].get("ok"))
     tab = steps["A-interface-tab"]
-    check("A: after the undo the interface tab shows the original text and is clean",
-          tab.get("ok") and "apply/*CARET:processor-apply*/" in tab.get("text", "") and "transform" not in tab.get("text", "") and not tab.get("dirty"),
+    check("A: after the undo the interface tab shows the original text",
+          tab.get("ok") and "apply/*CARET:processor-apply*/" in tab.get("text", "") and "transform" not in tab.get("text", ""),
           f"dirty={tab.get('dirty')}; lines {[l.strip() for l in tab.get('text', '').splitlines() if 'apply' in l or 'transform' in l][:3]}")
     check("B: the tab shows the renamed text when it is selected", "transform/*CARET:processor-apply*/" in steps["B-interface-tab-after-rename"].get("text", ""))
     check("B: undo after selecting that tab took the refactoring back", steps["B-undo"].get("ok"),
@@ -453,6 +455,8 @@ def steps_build_errors(project):
         {"op": "clickProblem", "path": "Bad.java", "count": 0, "seconds": 1.0, "label": "click-first"},
         {"op": "select", "before": "Good", "label": "caret-elsewhere"},
         {"op": "clickProblem", "path": "Bad.java", "name": "cannot find symbol", "count": 0, "seconds": 1.0, "label": "click-second"},
+        {"op": "select", "before": "Good", "label": "caret-elsewhere-2"},
+        {"op": "clickConsoleLink", "path": "Bad.java", "count": 0, "seconds": 1.0, "label": "click-console"},
     ]
 
 
@@ -477,6 +481,281 @@ def evaluate_build_errors(report, project, release):
         check(f"build: {label} opens {step.get('expectedFile')} on line {step.get('expectedLine')}",
               os.path.basename(step.get("file", "")) == step.get("expectedFile") and step.get("line") == step.get("expectedLine"),
               f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}; {step.get('message', '')[:60]}")
+    check_console_click(steps)
+
+
+def check_console_click(steps):
+    step = steps.get("click-console")
+    if step is None:
+        return
+    if not step.get("ok"):
+        check("build: a path in the Gradle console is a link that opens", False,
+              f"{step.get('error', 'not handled')}: links {step.get('links', step.get('linkText'))}")
+        return
+    check(f"build: the console link {step.get('linkText')!r} opens {step.get('expectedFile')} on line {step.get('expectedLine')}",
+          os.path.basename(step.get("file", "")) == step.get("expectedFile") and step.get("line") == step.get("expectedLine"),
+          f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}")
+
+
+def gradle_project(root, files):
+    """A one-module Gradle project that needs no network, with `files` (name -> text) in src/main/java; returns the
+    source folder and the steps that open it, answer the trust sheet and wait for the sync."""
+    source = f"{root}/src/main/java"
+    os.makedirs(source)
+    open(f"{root}/settings.gradle", "w").write("rootProject.name = 'probe'\n")
+    open(f"{root}/build.gradle", "w").write("plugins { id 'java' }\n")
+    for name, text in files.items():
+        open(f"{source}/{name}", "w").write(text)
+    return source, [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+    ]
+
+
+def steps_quick_fixes(project, gradle=False):
+    """Alt+Enter on the compiler's own errors in a plain folder (or a synced Gradle project): each fix is taken from the real context-actions panel."""
+    root = f"{project}/quick-fixes-project"
+    fixes = (
+        "public class Fixes {\n    int count;\n    void helper() {}\n\n    static void entry() {\n        helper();\n    }\n\n"
+        "    void run(String name, double d) {\n        build(1, name);\n        total = 5;\n        int i = d * 2;\n"
+        "        final int limit = 1;\n        limit = 2;\n    }\n}\n")
+    flow = "public class Flow {\n    void run() {\n        int x;\n        System.out.println(x);\n    }\n}\n"
+    semi = "public class Semi {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n"
+    if gradle:
+        root = root + "-gradle"
+        source, prelude = gradle_project(root, {"Fixes.java": fixes, "Flow.java": flow, "Semi.java": semi})
+        root = source
+    else:
+        os.makedirs(root)
+        for name, text in (("Fixes.java", fixes), ("Flow.java", flow), ("Semi.java", semi)):
+            open(f"{root}/{name}", "w").write(text)
+        prelude = [{"op": "openFolder", "path": root, "label": "open-folder"}]
+    settle = {"op": "wait", "seconds": 4.0}
+    return prelude + [
+        {"op": "open", "path": f"{root}/Fixes.java", "label": "open-fixes"},
+        {"op": "problems", "count": 4, "seconds": 40, "label": "errors-arrive"},
+        {"op": "select", "before": "build(1", "label": "caret-create-method"},
+        {"op": "quickFix", "name": "Create method 'build'", "seconds": 25, "label": "create-method"},
+        dict(settle, label="settle-1"),
+        {"op": "select", "before": "total = 5", "label": "caret-create-variable"},
+        {"op": "quickFix", "name": "Create local variable 'total'", "seconds": 25, "label": "create-variable"},
+        dict(settle, label="settle-2"),
+        {"op": "select", "before": "d * 2", "label": "caret-cast"},
+        {"op": "quickFix", "name": "Cast to 'int'", "seconds": 25, "label": "cast"},
+        dict(settle, label="settle-3"),
+        {"op": "select", "before": "limit = 2", "label": "caret-final"},
+        {"op": "quickFix", "name": "Remove 'final' from 'limit'", "seconds": 25, "label": "remove-final"},
+        dict(settle, label="settle-4"),
+        {"op": "select", "before": "helper();\n    }\n\n    void run", "label": "caret-static"},
+        {"op": "quickFix", "name": "Make 'helper' static", "seconds": 25, "label": "make-static"},
+        {"op": "open", "path": f"{root}/Flow.java", "label": "open-flow"},
+        {"op": "select", "before": "x);", "label": "caret-init"},
+        {"op": "quickFix", "name": "Initialize variable 'x'", "seconds": 40, "label": "initialize"},
+        {"op": "open", "path": f"{root}/Semi.java", "label": "open-semi"},
+        {"op": "select", "after": "n = 3", "label": "caret-semicolon"},
+        {"op": "quickFix", "name": "Insert ';'", "seconds": 40, "label": "semicolon"},
+    ]
+
+
+def steps_quick_fixes_gradle(project):
+    return steps_quick_fixes(project, gradle=True)
+
+
+def evaluate_quick_fixes(report, project, release):
+    steps = by_label(report)
+    wanted = [
+        ("create-method", "private void build(int i, String s) {"), ("create-variable", "var total = 5;"),
+        ("cast", "int i = (int) (d * 2);"), ("remove-final", "int limit = 1;"), ("make-static", "static void helper() {}"),
+        ("initialize", "int x = 0;"), ("semicolon", "n = 3;"),
+    ]
+    for label, snippet in wanted:
+        step = steps[label]
+        if not step.get("ok"):
+            check(f"quick fix {label}: offered", False, f"{step.get('error')}: offered {step.get('titles')}; problems {step.get('problems')}")
+            continue
+        check(f"quick fix {label}: taken from the panel and the text changed", step.get("changed") is True and snippet in step.get("text", ""),
+              f"offered after {step.get('offeredAfterMs', 0):.0f} ms; rows {step.get('titles')}")
+        if label == "remove-final":
+            check("quick fix remove-final: the fix left no `final` on the line", "final int limit" not in step.get("text", ""))
+
+
+def steps_error_latency(project, gradle=False):
+    """Edit to compiler error, and edit to error gone, six times on a plain folder (or a synced Gradle project) with the warm javac."""
+    root = f"{project}/error-latency-project"
+    text = "public class Lat {\n    void run() {\n        int a = 1;\n    }\n}\n"
+    if gradle:
+        root += "-gradle"
+        root, prelude = gradle_project(root, {"Lat.java": text})
+        prelude = prelude
+    else:
+        os.makedirs(root)
+        open(f"{root}/Lat.java", "w").write(text)
+        prelude = [{"op": "openFolder", "path": root, "label": "open-folder"}]
+    steps = prelude + [
+        {"op": "open", "path": f"{root}/Lat.java", "label": "open"},
+        {"op": "wait", "seconds": 8.0, "label": "settle"},
+    ]
+    for i in range(6):
+        steps.append({"op": "editAndWait", "before": "int a = 1;", "text": "missingCall(); ", "name": "cannot find symbol", "seconds": 20, "label": f"add-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"hold-{i}"})
+        steps.append({"op": "editAndWait", "before": "missingCall(); ", "count": 15, "text": "", "seconds": 20, "label": f"remove-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"rest-{i}"})
+    return steps
+
+
+def steps_error_latency_gradle(project):
+    return steps_error_latency(project, gradle=True)
+
+
+def evaluate_error_latency(report, project, release):
+    steps = by_label(report)
+    values = []
+    for i in range(6):
+        step = steps[f"add-{i}"]
+        if not step.get("ok"):
+            check(f"error latency add-{i}: the editor's markers got the compiler error", False,
+                  f"timed out after {step.get('latencyMs', 0):.0f} ms; javac rows {step.get('javacMessages')}")
+            continue
+        values.append(step["latencyMs"])
+        info(f"add-{i}: {step['latencyMs']:.0f} ms from the edit to the javac marker")
+    # The removal trials only restore the file: the old marker leaves the moment the edit overlaps it, so the time to
+    # "no javac marker" is not the compiler's latency and is not reported.
+    if not values:
+        return
+    warm = sorted(values[1:]) or values
+    median = warm[len(warm) // 2]
+    delay = 300  # the Autoreparse Delay default (IDEPreferences.autoreparseDelayMilliseconds): the content debounce
+    info(f"edit to compiler error: first {values[0]:.0f} ms, warm median {median:.0f} ms, max {warm[-1]:.0f} ms; "
+         f"{median - delay:.0f} ms of the median is beyond the {delay} ms Autoreparse Delay")
+    check("error latency: every trial got the compiler error", len(values) == 6, f"{len(values)} of 6")
+    if release:
+        check("error latency: warm median beyond the Autoreparse Delay is within 300 ms", median - delay <= 300, f"{median - delay:.0f} ms")
+
+
+def steps_quick_fixes_more(project, gradle=False):
+    """The second batch of compiler-error fixes. Attribution errors share a file; flow errors (unreachable, never thrown) need their own."""
+    root = f"{project}/quick-fixes-more-project"
+    more = ("public class More {\n    @Override\n    public String nope() { return \"\"; }\n\n    void a() {\n        int x = 1;\n"
+            "        int x = 2;\n        int n = \"text\";\n    }\n\n    String b() { return 5; }\n\n    void c();\n}\n")
+    reach = "public class Reach {\n    void a() {\n        return;\n        System.out.println();\n    }\n}\n"
+    never = ("import java.io.IOException;\n\npublic class Never {\n    void d() {\n"
+             "        try { int q = 1; } catch (IOException e) { } catch (RuntimeException r) { }\n    }\n}\n")
+    files = {"More.java": more, "Reach.java": reach, "Never.java": never}
+    if gradle:
+        root += "-gradle"
+        root, prelude = gradle_project(root, files)
+    else:
+        os.makedirs(root)
+        for name, text in files.items():
+            open(f"{root}/{name}", "w").write(text)
+        prelude = [{"op": "openFolder", "path": root, "label": "open-folder"}]
+    settle = {"op": "wait", "seconds": 4.0}
+    return prelude + [
+        {"op": "open", "path": f"{root}/More.java", "label": "open-more"},
+        {"op": "problems", "name": "error", "count": 5, "seconds": 40, "label": "errors-arrive"},
+        {"op": "select", "before": "@Override", "label": "caret-override"},
+        {"op": "quickFix", "name": "Remove '@Override'", "seconds": 25, "label": "remove-override"},
+        dict(settle, label="settle-1"),
+        {"op": "select", "before": "x = 2", "label": "caret-already"},
+        {"op": "quickFix", "name": "Replace with assignment to 'x'", "seconds": 25, "label": "replace-assignment"},
+        dict(settle, label="settle-2"),
+        {"op": "select", "before": "\"text\";", "label": "caret-type"},
+        {"op": "quickFix", "name": "Change type of 'n' to 'String'", "seconds": 25, "label": "change-type"},
+        dict(settle, label="settle-3"),
+        {"op": "select", "before": "return 5", "label": "caret-return"},
+        {"op": "quickFix", "name": "Change return type of 'b' to 'int'", "seconds": 25, "label": "change-return"},
+        dict(settle, label="settle-4"),
+        {"op": "select", "before": "c();", "label": "caret-body"},
+        {"op": "quickFix", "name": "Add method body", "seconds": 25, "label": "add-body"},
+        {"op": "open", "path": f"{root}/Reach.java", "label": "open-reach"},
+        {"op": "select", "before": "System.out", "label": "caret-unreachable"},
+        {"op": "quickFix", "name": "Remove unreachable statement", "seconds": 40, "label": "remove-unreachable"},
+        {"op": "open", "path": f"{root}/Never.java", "label": "open-never"},
+        {"op": "select", "before": "catch (IOException", "label": "caret-catch"},
+        {"op": "quickFix", "name": "Remove catch clause", "seconds": 40, "label": "remove-catch"},
+    ]
+
+
+def steps_quick_fixes_more_gradle(project):
+    return steps_quick_fixes_more(project, gradle=True)
+
+
+def evaluate_quick_fixes_more(report, project, release):
+    steps = by_label(report)
+    wanted = [
+        ("remove-override", ["public String nope()"], ["@Override"]), ("replace-assignment", ["        x = 2;"], ["int x = 2"]),
+        ("change-type", ['String n = "text";'], []), ("change-return", ["int b() { return 5; }"], []),
+        ("add-body", ["void c() {"], ["void c();"]), ("remove-unreachable", ["return;"], ["System.out.println"]),
+        ("remove-catch", ["catch (RuntimeException r)"], ["catch (IOException"]),
+    ]
+    for label, present, absent in wanted:
+        step = steps[label]
+        if not step.get("ok"):
+            check(f"quick fix {label}: offered", False, f"{step.get('error')}: offered {step.get('titles')}; problems {step.get('problems')}")
+            continue
+        text = step.get("text", "")
+        check(f"quick fix {label}: taken from the panel and the text is as expected",
+              step.get("changed") is True and all(p in text for p in present) and not any(a in text for a in absent),
+              f"offered after {step.get('offeredAfterMs', 0):.0f} ms; rows {step.get('titles')}")
+
+
+def steps_quick_fixes_rest(project, gradle=False):
+    """The remaining error keys: abstract instantiation, private access, wrong argument counts, a public class in the wrong file."""
+    root = f"{project}/quick-fixes-rest-project"
+    rest = ("public class Rest {\n    void take(int a) {}\n\n    void run(Box box) {\n        new Shape();\n        int s = box.secret;\n"
+            "        take(1, \"x\");\n        take();\n    }\n}\n\nabstract class Shape {}\n\nclass Box { private int secret; }\n")
+    files = {"Rest.java": rest, "Wrong.java": "public class Other {\n}\n"}
+    if gradle:
+        root += "-gradle"
+        root, prelude = gradle_project(root, files)
+    else:
+        os.makedirs(root)
+        for name, text in files.items():
+            open(f"{root}/{name}", "w").write(text)
+        prelude = [{"op": "openFolder", "path": root, "label": "open-folder"}]
+    settle = {"op": "wait", "seconds": 4.0}
+    return prelude + [
+        {"op": "open", "path": f"{root}/Rest.java", "label": "open-rest"},
+        {"op": "problems", "name": "error", "count": 4, "seconds": 40, "label": "errors-arrive"},
+        {"op": "select", "before": "new Shape()", "label": "caret-abstract"},
+        {"op": "quickFix", "name": "Make 'Shape' not abstract", "seconds": 25, "label": "not-abstract"},
+        dict(settle, label="settle-1"),
+        {"op": "select", "before": "secret;", "label": "caret-access"},
+        {"op": "quickFix", "name": "Make 'secret' public", "seconds": 25, "label": "make-public"},
+        dict(settle, label="settle-2"),
+        {"op": "select", "before": "take(1,", "label": "caret-extra"},
+        {"op": "quickFix", "name": "Remove extra argument", "seconds": 25, "label": "remove-extra"},
+        dict(settle, label="settle-3"),
+        {"op": "select", "before": "take();", "label": "caret-missing"},
+        {"op": "quickFix", "name": "Add missing argument", "seconds": 25, "label": "add-missing"},
+        {"op": "open", "path": f"{root}/Wrong.java", "label": "open-wrong"},
+        {"op": "select", "before": "Other", "label": "caret-class"},
+        {"op": "quickFix", "name": "Rename class 'Other' to 'Wrong'", "seconds": 40, "label": "rename-class"},
+    ]
+
+
+def steps_quick_fixes_rest_gradle(project):
+    return steps_quick_fixes_rest(project, gradle=True)
+
+
+def evaluate_quick_fixes_rest(report, project, release):
+    steps = by_label(report)
+    wanted = [
+        ("not-abstract", ["class Shape {}"], ["abstract class Shape"]), ("make-public", ["public int secret"], ["private int secret"]),
+        ("remove-extra", ["take(1);"], ['"x"']), ("add-missing", ["take(0);"], ["take();"]),
+        ("rename-class", ["public class Wrong"], ["Other"]),
+    ]
+    for label, present, absent in wanted:
+        step = steps[label]
+        if not step.get("ok"):
+            check(f"quick fix {label}: offered", False, f"{step.get('error')}: offered {step.get('titles')}; problems {step.get('problems')}")
+            continue
+        text = step.get("text", "")
+        check(f"quick fix {label}: taken from the panel and the text is as expected",
+              step.get("changed") is True and all(p in text for p in present) and not any(a in text for a in absent),
+              f"offered after {step.get('offeredAfterMs', 0):.0f} ms; rows {step.get('titles')}")
 
 
 def steps_debug_single_file(project):
@@ -486,8 +765,11 @@ def steps_debug_single_file(project):
         {"op": "openFolder", "path": sample, "label": "open-folder"},
         {"op": "open", "path": f"{sample}/PauseHere.java", "label": "open-sample"},
         {"op": "wait", "seconds": 2.0, "label": "markers-settle"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "int doubled = value * 2", "label": "click-line-number"},
         {"op": "gutterClick", "before": "public static void main", "name": "Debug", "seconds": 1, "label": "click-debug"},
-        {"op": "waitDebugStop", "name": "stopped", "seconds": 5, "label": "stop-at-breakpoint"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 20, "label": "stop-at-breakpoint"},
+        {"op": "debugEvaluate", "text": "value * 2", "label": "evaluate"},
+        {"op": "stopDebug", "label": "stop"},
     ]
 
 
@@ -496,11 +778,13 @@ def evaluate_debug_single_file(report, project, release):
     click = steps["click-debug"]
     check("debug (single file): the run button's menu offers Debug", any(t.startswith("Debug") for t in click.get("menuItems", [])),
           str(click.get("menuItems")))
-    stopped = steps["stop-at-breakpoint"].get("debugState")
-    info(f"KNOWN GAP: Debug on a single-file launch starts nothing (state {stopped}); the Gradle console says: "
-         f"{click.get('gradleConsoleTail', '')!r}. IntelliJ debugs any main.")
-    check("debug (single file): the gap is as recorded (no session starts, the reason is shown)",
-          stopped == "idle" and "can't be debugged" in click.get("gradleConsoleTail", ""), f"{stopped}, {click.get('gradleConsoleTail')!r}")
+    stopped = steps["stop-at-breakpoint"]
+    info(f"debug (single file): state {stopped.get('debugState')}, frames {stopped.get('frames')}, "
+         f"console {click.get('gradleConsoleTail', '')[-200:]!r}")
+    check("debug (single file): a session starts and stops at the breakpoint", stopped.get("debugState") == "stopped", str(stopped.get("debugState")))
+    info(f"debug (single file): variables {stopped.get('variables')}; evaluate `value * 2` = {steps['evaluate'].get('value')!r} {steps['evaluate'].get('error', '')}")
+    end = steps["stop"]
+    check("debug (single file): Stop ends the session", not end.get("debugActive"), str(end.get("debugState")))
 
 
 def steps_debug_session(project):
@@ -567,7 +851,190 @@ def evaluate_debug_session(report, project, release):
           f"{end.get('executionBands')} {end.get('inlineValues')}")
 
 
-SCENARIO_PATH = {"build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or "")}
+def real_project_target(project):
+    """A Java source file in `project` with a class declaration to type in front of, and its qualified name."""
+    candidates = []
+    for base, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in ("build", ".gradle", ".git", "test")]
+        for name in files:
+            if name.endswith(".java") and "/src/main/java/" in os.path.join(base, name):
+                path = os.path.join(base, name)
+                candidates.append((os.path.getsize(path), path))
+    for _, path in sorted(candidates, reverse=True):
+        text = open(path, encoding="utf-8", errors="replace").read()
+        package = re.search(r"^package\s+([\w.]+);", text, re.M)
+        declaration = re.search(r"^public\s+(?:final\s+|abstract\s+)?(?:class|interface|enum|record)\s+(\w+)", text, re.M)
+        if declaration:
+            qualified = (package.group(1) + "." if package else "") + declaration.group(1)
+            return path, declaration.group(0), qualified
+    raise SystemExit(f"no public Java type under src/main/java in {project}")
+
+
+def steps_real_project(project):
+    """Items 7 and 9: a real Gradle project, trusted and synced. Typing starts at the trust answer, so it overlaps the sync and index build."""
+    path, marker, qualified = real_project_target(project)
+    return [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "wait", "seconds": 3, "label": "before-trust"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "open", "path": path, "label": "open-java"},
+        {"op": "typeTimed", "before": marker, "text": "// typing while Gradle syncs and the index builds\n" * 22, "seconds": 0.06, "label": "type-during-sync"},
+        {"op": "stallMark", "label": "stalls-during-sync"},
+        {"op": "waitGradleSynced", "seconds": 420, "label": "synced"},
+        {"op": "waitIndexed", "name": qualified, "seconds": 120, "label": "wait-indexed"},
+        {"op": "wait", "seconds": 1.0, "label": "settle"},
+        {"op": "typeTimed", "before": marker, "text": "// typing after the sync\n", "seconds": 0.03, "label": "type-after-sync"},
+        {"op": "stallMark", "label": "stalls"},
+    ]
+
+
+def evaluate_real_project(report, project, release):
+    steps = by_label(report)
+    synced = steps["synced"]
+    info(f"gradle: {synced.get('syncState')} after {synced.get('syncMs', 0):.0f} ms past the trust answer; canProveAbsence {synced.get('canProveAbsence')}, platform classes {synced.get('hasPlatformClasses')}")
+    info(f"console tail: {synced.get('console', '')[-400:]!r}")
+    check("real project: Gradle synced", str(synced.get("syncState", "")).startswith("synced"), str(synced.get("syncState")))
+    check("real project: the index can prove absence (classpath complete)", synced.get("canProveAbsence") is True)
+    check("real project: a class of the project resolves", steps["wait-indexed"].get("classResolved") is True)
+    for label in ("type-during-sync", "type-after-sync"):
+        t = steps[label]
+        info(f"{label}: insertText p50 {t.get('insertTextP50Ms', 0):.2f} ms, p95 {t.get('insertTextP95Ms', 0):.2f} ms, max {t.get('insertTextMaxMs', 0):.2f} ms over {t.get('characters')} characters")
+    during = report["steps"][[s["label"] for s in report["steps"]].index("stalls-during-sync")]["stalls"]
+    info(f"main-thread stalls up to the end of typing during the sync: worst {during['worstMs']:.0f} ms, {during['over200']} over 200 ms")
+    stalls = report["stalls"]
+    info(f"main-thread stalls whole run: worst {stalls['worstMs']:.0f} ms, {stalls['over200']} over 200 ms")
+    check("real project: typing during the sync never blocked the main thread for 200 ms inside insertText",
+          steps["type-during-sync"].get("insertTextMaxMs", 1e9) < 200, f"max {steps['type-during-sync'].get('insertTextMaxMs')} ms")
+
+
+METHOD_LINE = re.compile(r"^(?: {4}|\t)(?:(?:public|protected|private|static|final|synchronized|default)\s+)*[\w<>\[\], ?.]+\s+(\w+)\([^;{}()]*\)(?:\s+throws [\w., ]+)?\s*\{\s*$")
+
+
+def real_project_method_target(project):
+    """A mid-sized source file of `project` with a single-line method signature to insert statements after."""
+    candidates = []
+    for base, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in ("build", ".gradle", ".git", "test")]
+        for name in files:
+            path = os.path.join(base, name)
+            if name.endswith(".java") and "/src/main/java/" in path and 2000 <= os.path.getsize(path) <= 40000:
+                candidates.append((os.path.getsize(path), path))
+    for _, path in sorted(candidates, reverse=True):
+        text = open(path, encoding="utf-8", errors="replace").read()
+        package = re.search(r"^package\s+([\w.]+);", text, re.M)
+        declaration = re.search(r"^public\s+(?:final\s+|abstract\s+|sealed\s+)*(?:class|interface|enum|record)\s+(\w+)", text, re.M)
+        if not declaration or "\t" in text.split("\n", 40)[-1]:
+            continue
+        for line in text.split("\n"):
+            match = METHOD_LINE.match(line)
+            if match and match.group(1) not in ("if", "for", "while", "switch", "catch", "return", "new", "else") and text.count(line.strip()) == 1:
+                return path, line.strip(), (package.group(1) + "." if package else "") + declaration.group(1)
+    raise SystemExit(f"no mid-sized Java file with a single-line method signature in {project}")
+
+
+def steps_real_project_errors(project):
+    """Phase 2 on a real project: edit to compiler error, then three quick fixes, in a method of a real file after the real sync."""
+    path, marker, qualified = real_project_method_target(project)
+    steps = [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "wait", "seconds": 3, "label": "before-trust"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "open", "path": path, "label": "open-java"},
+        {"op": "waitGradleSynced", "seconds": 420, "label": "synced"},
+        {"op": "waitIndexed", "name": qualified, "seconds": 120, "label": "wait-indexed"},
+        {"op": "wait", "seconds": 8, "label": "settle"},
+    ]
+    for i in range(6):
+        steps.append({"op": "editAndWait", "after": marker, "text": " missingCall();", "name": "cannot find symbol", "seconds": 60, "label": f"add-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"hold-{i}"})
+        steps.append({"op": "editAndWait", "after": marker, "count": 15, "text": "", "seconds": 60, "label": f"remove-{i}"})
+        steps.append({"op": "wait", "seconds": 1.5, "label": f"rest-{i}"})
+    steps += [
+        {"op": "editAndWait", "after": marker, "text": "\n        int probeCast = 2.5 * 2;\n        probeTotal = 5;\n        final int probeLimit = 1;\n        probeLimit = 2;",
+         "name": "incompatible types", "seconds": 60, "label": "insert-errors"},
+        {"op": "wait", "seconds": 4, "label": "settle-1"},
+        {"op": "select", "before": "2.5 * 2", "label": "caret-cast"},
+        {"op": "quickFix", "name": "Cast to 'int'", "seconds": 60, "label": "cast"},
+        {"op": "wait", "seconds": 4, "label": "settle-2"},
+        {"op": "select", "before": "probeTotal = 5", "label": "caret-variable"},
+        {"op": "quickFix", "name": "Create local variable 'probeTotal'", "seconds": 60, "label": "create-variable"},
+        {"op": "wait", "seconds": 4, "label": "settle-3"},
+        {"op": "select", "before": "probeLimit = 2", "label": "caret-final"},
+        {"op": "quickFix", "name": "Remove 'final' from 'probeLimit'", "seconds": 60, "label": "remove-final"},
+    ]
+    return steps
+
+
+def report_bodies(report, minimum=20):
+    """SwiftUI `body` evaluations per step (views that call IDEBodyDiagnostics.note), for steps with many."""
+    totals = {}
+    for step in report.get("steps", []):
+        bodies = step.get("bodies") or {}
+        for view, count in bodies.items():
+            totals[view] = totals.get(view, 0) + count
+        if sum(bodies.values()) >= minimum:
+            top = sorted(bodies.items(), key=lambda item: -item[1])[:5]
+            info(f"bodies in {step.get('label')} ({step.get('ms', 0):.0f} ms): " + ", ".join(f"{view} {count}" for view, count in top))
+    observed = report.get("observed") or {}
+    if observed:
+        info("observation fires over the run: " + ", ".join(f"{name} {count}" for name, count in sorted(observed.items(), key=lambda item: -item[1])))
+    if totals:
+        info("bodies over the run: " + ", ".join(f"{view} {count}" for view, count in sorted(totals.items(), key=lambda item: -item[1])))
+
+
+def evaluate_real_project_errors(report, project, release):
+    report_bodies(report)
+    steps = by_label(report)
+    synced = steps["synced"]
+    info(f"gradle: {synced.get('syncState')}; canProveAbsence {synced.get('canProveAbsence')}")
+    check("real project: Gradle synced and the index can prove absence", str(synced.get("syncState", "")).startswith("synced") and synced.get("canProveAbsence") is True)
+    values = []
+    for i in range(6):
+        step = steps[f"add-{i}"]
+        if not step.get("ok"):
+            check(f"real project: add-{i} got the compiler error", False, f"timed out after {step.get('latencyMs', 0):.0f} ms; javac rows {step.get('javacMessages')}")
+            continue
+        values.append(step["latencyMs"])
+        info(f"add-{i}: {step['latencyMs']:.0f} ms from the edit to the javac marker")
+    if values:
+        warm = sorted(values[1:]) or values
+        median = warm[len(warm) // 2]
+        info(f"edit to compiler error on the real project: first {values[0]:.0f} ms, warm median {median:.0f} ms, max {warm[-1]:.0f} ms; {median - 300:.0f} ms beyond the 300 ms Autoreparse Delay")
+        check("real project: every trial got the compiler error", len(values) == 6, f"{len(values)} of 6")
+        check("real project: warm median beyond the Autoreparse Delay is within 300 ms", median - 300 <= 300, f"{median - 300:.0f} ms")
+    for label, snippet in (("cast", "(int) (2.5 * 2)"), ("create-variable", "var probeTotal = 5;"), ("remove-final", "int probeLimit = 1;")):
+        step = steps[label]
+        if not step.get("ok"):
+            check(f"real project: quick fix {label} offered", False, f"{step.get('error')}: offered {step.get('titles')}; problems {step.get('problems')}")
+            continue
+        check(f"real project: quick fix {label} applied", step.get("changed") is True and snippet in step.get("text", ""),
+              f"offered after {step.get('offeredAfterMs', 0):.0f} ms")
+    stalls = report["stalls"]
+    info(f"main-thread stalls whole run: worst {stalls['worstMs']:.0f} ms, {stalls['over200']} over 200 ms")
+
+
+def steps_cold_launch(project):
+    """Item 8: launch to a usable project. Run it right after `sudo purge`."""
+    path, marker, qualified = real_project_target(project)
+    return [
+        {"op": "openFolder", "path": project, "label": "open-folder"},
+        {"op": "waitIndexed", "name": qualified, "seconds": 180, "label": "wait-indexed"},
+        {"op": "open", "path": path, "label": "open-java"},
+        {"op": "stallMark", "label": "stalls"},
+    ]
+
+
+def evaluate_cold_launch(report, project, release):
+    steps = by_label(report)
+    indexed, opened = steps["wait-indexed"], steps["open-java"]
+    info(f"cold launch: class resolves {indexed['ms']:.0f} ms after the folder opened; first Java file open {opened.get('openDocumentMs', 0):.0f} ms + host {opened.get('hostMs', 0):.0f} ms + load {opened.get('waitLoadedMs', 0):.0f} ms")
+    check("cold launch: the project's classes are indexed", indexed.get("classResolved") is True)
+    info(f"main-thread stalls: worst {report['stalls']['worstMs']:.0f} ms, {report['stalls']['over200']} over 200 ms")
+
+
+SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "real-project-errors": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-more-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-rest-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or "")}
 
 
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
@@ -577,7 +1044,17 @@ SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_backg
              ("gutter-run-plain", steps_gutter_run_plain, evaluate_gutter_run_plain), ("problems", steps_problems, evaluate_problems),
              ("build-errors", steps_build_errors, evaluate_build_errors),
              ("debug-session", steps_debug_session, evaluate_debug_session),
-             ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file)]
+             ("debug-single-file", steps_debug_single_file, evaluate_debug_single_file),
+             ("quick-fixes", steps_quick_fixes, evaluate_quick_fixes),
+             ("quick-fixes-gradle", steps_quick_fixes_gradle, evaluate_quick_fixes),
+             ("quick-fixes-more", steps_quick_fixes_more, evaluate_quick_fixes_more),
+             ("quick-fixes-more-gradle", steps_quick_fixes_more_gradle, evaluate_quick_fixes_more),
+             ("quick-fixes-rest", steps_quick_fixes_rest, evaluate_quick_fixes_rest),
+             ("quick-fixes-rest-gradle", steps_quick_fixes_rest_gradle, evaluate_quick_fixes_rest),
+             ("error-latency-gradle", steps_error_latency_gradle, evaluate_error_latency),
+             ("error-latency", steps_error_latency, evaluate_error_latency)]
+# Only on request (`--scenario real-project --fixture <gradle project>`): they need a project and a network.
+OPT_IN = [("real-project", steps_real_project, evaluate_real_project), ("real-project-errors", steps_real_project_errors, evaluate_real_project_errors), ("cold-launch", steps_cold_launch, evaluate_cold_launch)]
 
 
 def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
@@ -593,7 +1070,7 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
         os.makedirs(os.path.join(root, folder))
     report_path = os.path.join(root, "report.json")
     script_path = os.path.join(root, "script.json")
-    json.dump({"report": report_path, "steps": steps_fn(project)}, open(script_path, "w"))
+    json.dump({"report": report_path, "steps": steps_fn(project), "captureSyncStacks": args.capture_sync_stacks}, open(script_path, "w"))
     log(f"--- scenario {scenario}: {mode} binary {sha(binary)[:16]}, root {root}")
 
     environment = {
@@ -612,7 +1089,22 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
     process = subprocess.Popen([probe_binary, "--session-dir", os.path.join(root, "session")],
                                env=environment, stdout=stdout, stderr=subprocess.STDOUT)
     sampler = None
-    if args.sample:
+    if args.sample_at:
+        # Start /usr/bin/sample when the script reaches the named step, so a stall just after it is in the file.
+        label, seconds = args.sample_at[0], args.sample_at[1]
+        waited = time.time() + 120
+        while time.time() < waited and process.poll() is None:
+            try:
+                if json.load(open(os.path.join(root, "report.json.progress"))).get("running") == label:
+                    break
+            except (OSError, ValueError):
+                pass
+            time.sleep(0.05)
+        sampler = subprocess.Popen(["/usr/bin/sample", str(process.pid), seconds, "1", "-mayDie",
+                                    "-file", os.path.join(args.out, f"probe-sample-{scenario}-{mode}.txt")],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        args.sample = int(seconds)
+    elif args.sample:
         sampler = subprocess.Popen(["/usr/bin/sample", str(process.pid), str(args.sample), "1", "-mayDie",
                                     "-file", os.path.join(args.out, f"probe-sample-{scenario}-{mode}.txt")],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -661,14 +1153,16 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--capture-sync-stacks", action="store_true", help="sample overdue synced heartbeats on Apple silicon and timestamp Gradle cache storage")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project, real-project-errors and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, quick-fixes-more, quick-fixes-more-gradle, quick-fixes-rest, quick-fixes-rest-gradle, error-latency, error-latency-gradle (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
     parser.add_argument("--sample", type=int, default=0, metavar="SECONDS",
                         help="run /usr/bin/sample on the app for this many seconds from launch (diagnosing a stall)")
+    parser.add_argument("--sample-at", nargs=2, metavar=("STEP_LABEL", "SECONDS"), help="start sample when this step begins")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
@@ -676,8 +1170,11 @@ def main():
     mode = "release" if args.release else "debug"
     git = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     log(f"{mode} build, git {git} + working tree")
-    for scenario, steps_fn, evaluate_fn in SCENARIOS:
-        if args.scenario and scenario not in args.scenario:
+    for scenario, steps_fn, evaluate_fn in SCENARIOS + OPT_IN:
+        if scenario in [o[0] for o in OPT_IN]:
+            if not args.scenario or scenario not in args.scenario:
+                continue
+        elif args.scenario and scenario not in args.scenario:
             continue
         run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode)
 

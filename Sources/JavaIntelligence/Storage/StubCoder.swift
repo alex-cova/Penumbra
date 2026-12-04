@@ -138,6 +138,7 @@ enum StubCoder {
         w.writeUInt8(method.isConstructor ? 1 : 0)
         w.writeOptionalString(method.javadoc, &st)
         w.writeUInt8(method.returnNullness?.rawValue ?? 0)
+        w.writeOptionalString(method.contract, &st)
     }
 
     private static func writeOrigin(_ origin: JavaStubOrigin, _ w: inout ByteWriter, _ st: inout StringTableBuilder) {
@@ -312,11 +313,12 @@ enum StubCoder {
         guard let isConstructorRaw = r.readUInt8() else { return nil }
         let javadoc = r.readOptionalString(st)
         guard let nullnessRaw = r.readUInt8() else { return nil }
+        let contract = r.readOptionalString(st)
         return JavaMethodStub(
             name: name, typeParameters: typeParameters, parameters: parameters,
             returnType: returnType, thrownTypes: thrownTypes,
             modifiers: JavaModifiers(rawValue: modifiersRaw), isConstructor: isConstructorRaw == 1,
-            javadoc: javadoc, returnNullness: JavaDeclaredNullness(rawValue: nullnessRaw)
+            javadoc: javadoc, returnNullness: JavaDeclaredNullness(rawValue: nullnessRaw), contract: contract
         )
     }
 

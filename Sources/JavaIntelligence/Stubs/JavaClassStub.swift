@@ -88,19 +88,25 @@ public struct JavaNullnessNames: Sendable, Equatable {
     public var nullableFields: Set<String> = []
     /// Methods with a `@NonNull` parameter, and, for a constructor, the class's simple name.
     public var nonNullParameters: Set<String> = []
+    /// Methods with a `@Contract`.
+    public var contractMethods: Set<String> = []
 
-    public init(nullableMethods: Set<String> = [], nullableFields: Set<String> = [], nonNullParameters: Set<String> = []) {
+    public init(
+        nullableMethods: Set<String> = [], nullableFields: Set<String> = [], nonNullParameters: Set<String> = [], contractMethods: Set<String> = []
+    ) {
         self.nullableMethods = nullableMethods
         self.nullableFields = nullableFields
         self.nonNullParameters = nonNullParameters
+        self.contractMethods = contractMethods
     }
 
-    public var isEmpty: Bool { nullableMethods.isEmpty && nullableFields.isEmpty && nonNullParameters.isEmpty }
+    public var isEmpty: Bool { nullableMethods.isEmpty && nullableFields.isEmpty && nonNullParameters.isEmpty && contractMethods.isEmpty }
 
     public mutating func formUnion(_ other: JavaNullnessNames) {
         nullableMethods.formUnion(other.nullableMethods)
         nullableFields.formUnion(other.nullableFields)
         nonNullParameters.formUnion(other.nonNullParameters)
+        contractMethods.formUnion(other.contractMethods)
     }
 
     /// Adds what `stub` promises.
@@ -110,6 +116,7 @@ public struct JavaNullnessNames: Sendable, Equatable {
             if method.returnNullness == .nullable || method.returnNullness == .nullableIfNotOverridden, !method.isConstructor {
                 nullableMethods.insert(method.name)
             }
+            if method.contract != nil, !method.isConstructor { contractMethods.insert(method.name) }
             if method.parameters.contains(where: { $0.nullness == .nonNull }) {
                 nonNullParameters.insert(method.isConstructor ? stub.simpleName : method.name)
             }
@@ -128,6 +135,8 @@ public struct JavaMethodStub: Hashable, Sendable {
     public let javadoc: String?
     /// What an annotation on the method promises about its result; nil when it has none.
     public let returnNullness: JavaDeclaredNullness?
+    /// The text of a `@Contract("…")` annotation (JetBrains), the clause language `JavaContract` reads; nil when there is none.
+    public let contract: String?
 
     public init(
         name: String,
@@ -138,7 +147,8 @@ public struct JavaMethodStub: Hashable, Sendable {
         modifiers: JavaModifiers,
         isConstructor: Bool = false,
         javadoc: String? = nil,
-        returnNullness: JavaDeclaredNullness? = nil
+        returnNullness: JavaDeclaredNullness? = nil,
+        contract: String? = nil
     ) {
         self.name = name
         self.typeParameters = typeParameters
@@ -149,6 +159,7 @@ public struct JavaMethodStub: Hashable, Sendable {
         self.isConstructor = isConstructor
         self.javadoc = javadoc
         self.returnNullness = returnNullness
+        self.contract = contract
     }
 
     /// A short IntelliJ-style signature for the completion popup, e.g. "(String s, int n)".

@@ -18,16 +18,17 @@ struct JavaReferenceGraphEntry: Sendable, Equatable {
 /// fileCount: UInt32
 /// stringTable: UInt32 byteLength, then the table (see StringTableBuilder)
 /// files: [UInt32 pathStringID, Int64 size, Float64 modificationDate, UInt64 surfaceHash, UInt64 hierarchyHash,
-///         UInt64 contentHash, UInt32 blobOffset, UInt32 blobLength] * fileCount        (52 bytes each)
+///         UInt64 contentHash, UInt32 blobOffset, UInt32 blobLength, UInt32 damagedCount] * fileCount   (56 bytes each)
 /// blobs, one per file (offsets are from the start of this section):
 ///     UInt32 symbolCount, [UInt32 symbolStringID] * symbolCount     (the distinct symbols the file references)
 ///     UInt32 referenceCount,
 ///         [UInt32 symbolSlot, UInt32 byteStart, UInt32 byteLength, UInt8 kind, UInt8 confidence] * referenceCount
 ///     UInt32 declarationCount, [UInt32 nameStringID, UInt64 declarationHash] * declarationCount
 ///     UInt32 hierarchyCount, [UInt32 hierarchyEntryStringID] * hierarchyCount
+///     [UInt32 byteStart, UInt32 byteEnd] * damagedCount        (the ranges whose answers are not stored)
 /// ```
 struct JavaReferenceGraphShardWriter {
-    static let formatVersion: UInt32 = 1
+    static let formatVersion: UInt32 = 2
     static let magic: [UInt8] = Array("PJXR".utf8)
 
     func write(_ entries: [JavaReferenceGraphEntry], to url: URL) throws {
@@ -44,6 +45,7 @@ struct JavaReferenceGraphShardWriter {
             records.appendUInt64LE(entry.references.contentHash)
             records.appendUInt32LE(UInt32(blobs.count))
             records.appendUInt32LE(UInt32(blob.count))
+            records.appendUInt32LE(UInt32(entry.references.damaged.count))
             blobs.append(blob)
         }
         var out = Data()
@@ -85,6 +87,10 @@ struct JavaReferenceGraphShardWriter {
         }
         blob.appendUInt32LE(UInt32(file.hierarchy.count))
         for entry in file.hierarchy { blob.appendUInt32LE(strings.id(for: entry)) }
+        for range in file.damaged {
+            blob.appendUInt32LE(UInt32(range.lowerBound))
+            blob.appendUInt32LE(UInt32(range.upperBound))
+        }
         return blob
     }
 
@@ -126,6 +132,8 @@ final class JavaReferenceGraphShardReader: @unchecked Sendable {
         let surfaceHash: UInt64
         let hierarchyHash: UInt64
         let contentHash: UInt64
+        /// How many byte ranges of the file are not stored (0: it parsed cleanly).
+        let damagedCount: Int
         fileprivate let blobOffset: Int
         fileprivate let blobLength: Int
     }
@@ -156,7 +164,7 @@ final class JavaReferenceGraphShardReader: @unchecked Sendable {
         cursor += stringsLength
         self.strings = strings
 
-        let recordSize = 52
+        let recordSize = 56
         guard cursor + fileCount * recordSize <= data.count else { throw JavaIndexStoreError.corrupt("file table") }
         let blobsBase = cursor + fileCount * recordSize
         self.blobsBase = blobsBase
@@ -173,6 +181,7 @@ final class JavaReferenceGraphShardReader: @unchecked Sendable {
                 stamp: JavaStamp(size: Int64(bitPattern: data.readUInt64LE(at: at + 4)), modificationDate: Double(bitPattern: data.readUInt64LE(at: at + 12))),
                 surfaceHash: data.readUInt64LE(at: at + 20), hierarchyHash: data.readUInt64LE(at: at + 28),
                 contentHash: data.readUInt64LE(at: at + 36),
+                damagedCount: Int(data.readUInt32LE(at: at + 52)),
                 blobOffset: Int(data.readUInt32LE(at: at + 44)), blobLength: Int(data.readUInt32LE(at: at + 48)))
             guard blobsBase + record.blobOffset + record.blobLength <= data.count else { throw JavaIndexStoreError.corrupt("blob") }
             records.append(record)
@@ -244,9 +253,14 @@ final class JavaReferenceGraphShardReader: @unchecked Sendable {
             guard let id = u32(), Int(id) < strings.count else { return nil }
             hierarchy.append(strings[Int(id)])
         }
+        var damaged: [Range<Int>] = []
+        for _ in 0..<record.damagedCount {
+            guard let start = u32(), let stop = u32(), start <= stop else { return nil }
+            damaged.append(Int(start)..<Int(stop))
+        }
         return JavaFileReferences(
             references: references, declarations: declarations, surfaceHash: record.surfaceHash, hierarchyHash: record.hierarchyHash,
-            hierarchy: hierarchy, contentHash: record.contentHash)
+            hierarchy: hierarchy, contentHash: record.contentHash, damaged: damaged)
     }
 
     /// Every file, decoded. A rewrite starts from this; a lookup never needs it.

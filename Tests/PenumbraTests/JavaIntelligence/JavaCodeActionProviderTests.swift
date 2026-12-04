@@ -330,6 +330,283 @@ final class JavaCodeActionProviderTests: XCTestCase {
         )
     }
 
+    func testCreateMethodOfferedForAnUnresolvedCall() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    void run(String name) {\n        helper(1, name);\n    }\n}\n"
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "helper"), at: position(of: "helper", in: source),
+            diagnostics: [keyedDiagnostic(
+                "cannot find symbol\n  symbol:   method helper(int,java.lang.String)\n  location: class T",
+                code: "javac:compiler.err.cant.resolve.location.args", covering: "helper", in: source)]
+        )
+        let fix = try XCTUnwrap(actions.first { $0.title == "Create method 'helper'" })
+        XCTAssertEqual(
+            apply(fix, to: source),
+            "class T {\n    void run(String name) {\n        helper(1, name);\n    }\n\n    private void helper(int i, String s) {\n    }\n}\n")
+    }
+
+    func testCreateMethodIsStaticInAStaticContextAndNotOfferedWithAReceiver() async throws {
+        let provider = try await makeProvider(sources: [])
+        let staticSource = "class T {\n    static void main() {\n        go();\n    }\n}\n"
+        let diagnostic = keyedDiagnostic(
+            "cannot find symbol\n  symbol:   method go()\n  location: class T",
+            code: "javac:compiler.err.cant.resolve.location.args", covering: "go", in: staticSource)
+        let actions = await provider.codeActions(
+            for: document(staticSource, caretAt: "go"), at: position(of: "go", in: staticSource), diagnostics: [diagnostic])
+        let fix = try XCTUnwrap(actions.first { $0.title == "Create method 'go'" })
+        XCTAssertTrue(apply(fix, to: staticSource).contains("private static void go() {"))
+
+        let receiver = "class T {\n    void run(Object o) {\n        o.go();\n    }\n}\n"
+        let other = await provider.codeActions(
+            for: document(receiver, caretAt: "go"), at: position(of: "go", in: receiver),
+            diagnostics: [keyedDiagnostic(
+                "cannot find symbol\n  symbol:   method go()\n  location: variable o of type Object",
+                code: "javac:compiler.err.cant.resolve.location.args", covering: "go", in: receiver)])
+        XCTAssertNil(other.first { $0.title.hasPrefix("Create method") })
+    }
+
+    func testCreateLocalVariableOfferedForAnAssignmentToAnUnknownName() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    void run() {\n        total = 5;\n    }\n}\n"
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "total"), at: position(of: "total", in: source),
+            diagnostics: [keyedDiagnostic(
+                "cannot find symbol\n  symbol:   variable total\n  location: class T",
+                code: "javac:compiler.err.cant.resolve.location", covering: "total", in: source)]
+        )
+        let fix = try XCTUnwrap(actions.first { $0.title == "Create local variable 'total'" })
+        XCTAssertEqual(apply(fix, to: source), "class T {\n    void run() {\n        var total = 5;\n    }\n}\n")
+    }
+
+    func testCreateFieldOfferedForAnAssignmentOfALiteralAndDeclinedWithoutAKnownType() async throws {
+        let message = "cannot find symbol\n  symbol:   variable total\n  location: class T"
+        let key = "location"
+        let source = "class T {\n    void run() {\n        total = 5L;\n    }\n}\n"
+        let field = try await fix("Create field 'total'", key: "cant.resolve.\(key)", message: message, covering: "total", in: source)
+        XCTAssertEqual(field, "class T {\n    void run() {\n        total = 5L;\n    }\n\n    private long total;\n}\n")
+
+        let staticSource = "class T {\n    static void run() {\n        name = new StringBuilder();\n    }\n}\n"
+        let staticField = try await fix(
+            "Create field 'name'", key: "cant.resolve.\(key)", message: message.replacingOccurrences(of: "total", with: "name"),
+            covering: "name", in: staticSource)
+        XCTAssertTrue(try XCTUnwrap(staticField).contains("private static StringBuilder name;"))
+
+        let unknown = "class T {\n    void run() {\n        total = compute();\n    }\n}\n"
+        let none = try await fix("Create field 'total'", key: "cant.resolve.\(key)", message: message, covering: "total", in: unknown)
+        XCTAssertNil(none)
+    }
+
+    func testCreateClassPlansANewFileBesideTheCurrentOne() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "package com.acme;\n\nclass T implements Walker {\n    Helper h;\n}\n"
+        let url = URL(fileURLWithPath: "/proj/src/main/java/com/acme/T.java")
+        func actions(for name: String, symbol: String) async -> [CodeAction] {
+            let diagnostic = keyedDiagnostic(
+                "cannot find symbol\n  symbol: class \(symbol)", code: "javac:compiler.err.cant.resolve", covering: name, in: source)
+            return await provider.codeActions(
+                for: document(source, caretAt: name), at: position(of: name, in: source), diagnostics: [diagnostic])
+        }
+        let helperActions = await actions(for: "Helper", symbol: "Helper")
+        let helper = try XCTUnwrap(helperActions.first { $0.title == "Create class 'Helper'" })
+        let created = try XCTUnwrap(helper.workspacePlan?.fileCreations.first)
+        XCTAssertTrue(created.url.path.hasSuffix("/com/acme/Helper.java"), created.url.path)
+        XCTAssertEqual(created.contents, "package com.acme;\n\npublic class Helper {\n}\n")
+        XCTAssertTrue(helper.edits.isEmpty)
+        let walker = await actions(for: "Walker", symbol: "Walker")
+        XCTAssertNotNil(walker.first { $0.title == "Create interface 'Walker'" })
+    }
+
+    func testCastOfferedForALossyConversion() async throws {
+        let provider = try await makeProvider(sources: [])
+        let source = "class T {\n    void run(double d) {\n        int i = d * 2;\n    }\n}\n"
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: "d * 2"), at: position(of: "d * 2", in: source),
+            diagnostics: [keyedDiagnostic(
+                "incompatible types: possible lossy conversion from double to int",
+                code: "javac:compiler.err.prob.found.req", covering: "d * 2", in: source)]
+        )
+        let fix = try XCTUnwrap(actions.first { $0.title == "Cast to 'int'" })
+        XCTAssertEqual(apply(fix, to: source), "class T {\n    void run(double d) {\n        int i = (int) (d * 2);\n    }\n}\n")
+    }
+
+    private func fix(_ title: String, key: String, message: String, covering: String, in source: String, caretAt: String? = nil) async throws -> String? {
+        let provider = try await makeProvider(sources: [])
+        let actions = await provider.codeActions(
+            for: document(source, caretAt: caretAt ?? covering), at: position(of: caretAt ?? covering, in: source),
+            diagnostics: [keyedDiagnostic(message, code: "javac:compiler.err.\(key)", covering: covering, in: source)])
+        return actions.first { $0.title == title }.map { apply($0, to: source) }
+    }
+
+    func testInitializeVariableGivesTheDeclarationItsDefault() async throws {
+        let source = "class T {\n    void run() {\n        int x;\n        System.out.println(x);\n    }\n}\n"
+        let result = try await fix("Initialize variable 'x'", key: "var.might.not.have.been.initialized",
+                                   message: "variable x might not have been initialized", covering: "x);", in: source)
+        XCTAssertEqual(result, "class T {\n    void run() {\n        int x = 0;\n        System.out.println(x);\n    }\n}\n")
+    }
+
+    func testMakeStaticOffersTheDeclaredMemberAndKeepsItsOtherModifiers() async throws {
+        let source = "class T {\n    private int count;\n    void helper() {}\n    static void run() {\n        helper();\n        count = 3;\n    }\n}\n"
+        let method = try await fix("Make 'helper' static", key: "non-static.cant.be.ref",
+                                   message: "non-static method helper() cannot be referenced from a static context", covering: "helper();", in: source)
+        XCTAssertEqual(method, "class T {\n    private int count;\n    static void helper() {}\n    static void run() {\n        helper();\n        count = 3;\n    }\n}\n")
+        let field = try await fix("Make 'count' static", key: "non-static.cant.be.ref",
+                                  message: "non-static variable count cannot be referenced from a static context", covering: "count = 3", in: source)
+        XCTAssertEqual(field, "class T {\n    private static int count;\n    void helper() {}\n    static void run() {\n        helper();\n        count = 3;\n    }\n}\n")
+    }
+
+    func testRemoveFinalOnAReassignedLocalAndField() async throws {
+        let local = "class T {\n    void run() {\n        final int y = 1;\n        y = 2;\n    }\n}\n"
+        let result = try await fix("Remove 'final' from 'y'", key: "cant.assign.val.to.var",
+                                   message: "cannot assign a value to final variable y", covering: "y = 2", in: local)
+        XCTAssertEqual(result, "class T {\n    void run() {\n        int y = 1;\n        y = 2;\n    }\n}\n")
+        let field = "class T {\n    private final int n = 1;\n    void run() {\n        n = 2;\n    }\n}\n"
+        let fieldResult = try await fix("Remove 'final' from 'n'", key: "cant.assign.val.to.var",
+                                        message: "cannot assign a value to final variable n", covering: "n = 2", in: field)
+        XCTAssertEqual(fieldResult, "class T {\n    private int n = 1;\n    void run() {\n        n = 2;\n    }\n}\n")
+    }
+
+    func testInsertSemicolonFromTheSyntaxProblemThatReplacesJavacsOwn() async throws {
+        let source = "class T {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n"
+        let offset = (source as NSString).range(of: "3\n").location
+        let diagnostic = Diagnostic(
+            severity: .error, message: "';' expected",
+            range: TextRange(start: JavaNavigationText.position(utf16Offset: offset, in: source), end: JavaNavigationText.position(utf16Offset: offset + 1, in: source)),
+            source: "java-syntax", code: "syntax")
+        let provider = try await makeProvider(sources: [])
+        let actions = await provider.codeActions(for: document(source, caretAt: "3\n"), at: position(of: "3\n", in: source), diagnostics: [diagnostic])
+        let action = try XCTUnwrap(actions.first { $0.title == "Insert ';'" })
+        XCTAssertEqual(apply(action, to: source), "class T {\n    int n;\n    void run() {\n        n = 3;\n    }\n}\n")
+    }
+
+    func testInsertSemicolonWhereTheCompilerSaysItIsExpected() async throws {
+        let source = "class T {\n    int n;\n    void run() {\n        n = 3\n    }\n}\n"
+        let offset = (source as NSString).range(of: "3\n").location + 1
+        let start = JavaNavigationText.position(utf16Offset: offset, in: source)
+        let diagnostic = Diagnostic(severity: .error, message: "';' expected", range: TextRange(start: start, end: start),
+                                    source: "javac", code: "javac:compiler.err.expected")
+        let provider = try await makeProvider(sources: [])
+        let actions = await provider.codeActions(for: document(source, caretAt: "3\n"), at: position(of: "3\n", in: source), diagnostics: [diagnostic])
+        let action = try XCTUnwrap(actions.first { $0.title == "Insert ';'" })
+        XCTAssertEqual(apply(action, to: source), "class T {\n    int n;\n    void run() {\n        n = 3;\n    }\n}\n")
+    }
+
+    func testRemoveOverrideDeletesTheAnnotationLine() async throws {
+        let source = "class K {\n    @Override\n    public String nope() { return \"\"; }\n}\n"
+        let result = try await fix("Remove '@Override'", key: "method.does.not.override.superclass",
+                                   message: "nope() in K does not override or implement a method from a supertype", covering: "@Override", in: source)
+        XCTAssertEqual(result, "class K {\n    public String nope() { return \"\"; }\n}\n")
+        let inline = "class K {\n    @Override public String nope() { return \"\"; }\n}\n"
+        let inlineResult = try await fix("Remove '@Override'", key: "method.does.not.override.superclass",
+                                         message: "nope() in K does not override or implement a method from a supertype", covering: "@Override", in: inline)
+        XCTAssertEqual(inlineResult, "class K {\n    public String nope() { return \"\"; }\n}\n")
+    }
+
+    func testRemoveUnreachableStatementDeletesItsLine() async throws {
+        let source = "class L {\n    void a() {\n        return;\n        System.out.println();\n        int k = 1;\n    }\n}\n"
+        let result = try await fix("Remove unreachable statement", key: "unreachable.stmt",
+                                   message: "unreachable statement", covering: "System.out.println();", in: source)
+        XCTAssertEqual(result, "class L {\n    void a() {\n        return;\n        int k = 1;\n    }\n}\n")
+    }
+
+    func testReplaceWithAssignmentOnlyWhenTheEarlierDeclarationHasTheSameType() async throws {
+        let same = "class K {\n    void a() {\n        int x = 1;\n        int x = 2;\n    }\n}\n"
+        let result = try await fix("Replace with assignment to 'x'", key: "already.defined",
+                                   message: "variable x is already defined in method a()", covering: "x = 2", in: same)
+        XCTAssertEqual(result, "class K {\n    void a() {\n        int x = 1;\n        x = 2;\n    }\n}\n")
+        // The warm server reports the span of the whole declaration.
+        let whole = try await fix("Replace with assignment to 'x'", key: "already.defined",
+                                  message: "variable x is already defined in method a()", covering: "int x = 2;", in: same)
+        XCTAssertEqual(whole, result)
+        let qualified = try await fix("Change type of 'n' to 'String'", key: "prob.found.req",
+                                      message: "incompatible types: java.lang.String cannot be converted to int", covering: "\"text\"",
+                                      in: "class K {\n    void a() {\n        int n = \"text\";\n    }\n}\n")
+        XCTAssertEqual(qualified, "class K {\n    void a() {\n        String n = \"text\";\n    }\n}\n")
+        let other = "class K {\n    void a() {\n        String x = \"\";\n        int x = 2;\n    }\n}\n"
+        let none = try await fix("Replace with assignment to 'x'", key: "already.defined",
+                                 message: "variable x is already defined in method a()", covering: "x = 2", in: other)
+        XCTAssertNil(none)
+    }
+
+    func testChangeTypeOfTheVariableOrTheReturnType() async throws {
+        let local = "class K {\n    void a() {\n        int n = \"text\";\n    }\n}\n"
+        let variable = try await fix("Change type of 'n' to 'String'", key: "prob.found.req",
+                                     message: "incompatible types: String cannot be converted to int", covering: "\"text\"", in: local)
+        XCTAssertEqual(variable, "class K {\n    void a() {\n        String n = \"text\";\n    }\n}\n")
+        let method = "class K {\n    String b() { return 5; }\n}\n"
+        let returnType = try await fix("Change return type of 'b' to 'int'", key: "prob.found.req",
+                                       message: "incompatible types: int cannot be converted to String", covering: "5", in: method)
+        XCTAssertEqual(returnType, "class K {\n    int b() { return 5; }\n}\n")
+        let capture = try await fix("Change type of 'n' to 'capture of ?'", key: "prob.found.req",
+                                    message: "incompatible types: capture of ? cannot be converted to int", covering: "\"text\"", in: local)
+        XCTAssertNil(capture)
+    }
+
+    func testAddMethodBodyUsesTheReturnTypesDefault() async throws {
+        let source = "class K {\n    void c();\n    int d();\n}\n"
+        let voidResult = try await fix("Add method body", key: "missing.meth.body.or.decl.abstract",
+                                       message: "method c() in K is missing a method body, or should be declared abstract", covering: "c()", in: source)
+        XCTAssertEqual(voidResult, "class K {\n    void c() {\n    }\n    int d();\n}\n")
+        let intResult = try await fix("Add method body", key: "missing.meth.body.or.decl.abstract",
+                                      message: "method d() in K is missing a method body, or should be declared abstract", covering: "d()", in: source)
+        XCTAssertEqual(intResult, "class K {\n    void c();\n    int d() {\n        return 0;\n    }\n}\n")
+    }
+
+    func testRemoveCatchClauseNeedsAnotherHandlerToLeaveTheTryValid() async throws {
+        let two = "class M {\n    void d() {\n        try { int q = 1; } catch (IOException e) { } catch (Exception e) { }\n    }\n}\n"
+        let result = try await fix("Remove catch clause", key: "except.never.thrown.in.try",
+                                   message: "exception IOException is never thrown in body of corresponding try statement", covering: "catch (IOException e) { }", in: two)
+        XCTAssertEqual(result, "class M {\n    void d() {\n        try { int q = 1; } catch (Exception e) { }\n    }\n}\n")
+        let one = "class M {\n    void d() {\n        try { int q = 1; } catch (IOException e) { }\n    }\n}\n"
+        let none = try await fix("Remove catch clause", key: "except.never.thrown.in.try",
+                                 message: "exception IOException is never thrown in body of corresponding try statement", covering: "catch (IOException e) { }", in: one)
+        XCTAssertNil(none)
+    }
+
+    func testWrongArgumentCountFixesTheCallNotTheDeclaration() async throws {
+        let source = "class T {\n    T(String s) {}\n    void take(int a) {}\n    void run() {\n        take(1, \"x\");\n        take();\n        new T();\n    }\n}\n"
+        let extra = try await fix("Remove extra argument", key: "cant.apply.symbol",
+            message: "method take in class T cannot be applied to given types;\n  required: int\n  found:    int,java.lang.String\n  reason: actual and formal argument lists differ in length",
+            covering: "take(1, \"x\")", in: source)
+        XCTAssertEqual(extra, source.replacingOccurrences(of: "take(1, \"x\")", with: "take(1)"))
+        let missing = try await fix("Add missing argument", key: "cant.apply.symbol",
+            message: "method take in class T cannot be applied to given types;\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length",
+            covering: "take()", in: source)
+        XCTAssertEqual(missing, source.replacingOccurrences(of: "take();", with: "take(0);"))
+        let constructor = try await fix("Add missing argument", key: "cant.apply.symbol",
+            message: "constructor T in class T cannot be applied to given types;\n  required: String\n  found:    no arguments\n  reason: actual and formal argument lists differ in length",
+            covering: "new T()", in: source)
+        XCTAssertEqual(constructor, source.replacingOccurrences(of: "new T()", with: "new T(null)"))
+        // A different leading type is a different problem: no call-site fix.
+        let mismatch = try await fix("Remove extra argument", key: "cant.apply.symbol",
+            message: "method take in class T cannot be applied to given types;\n  required: int\n  found:    String,int\n  reason: actual and formal argument lists differ in length",
+            covering: "take(1, \"x\")", in: source)
+        XCTAssertNil(mismatch)
+    }
+
+    func testMakePublicNeedsTheOwnerInThisFile() async throws {
+        let source = "class Box { private int secret; private int peek() { return 1; } }\nclass T {\n    int a(Box b) { return b.secret + b.peek(); }\n}\n"
+        let field = try await fix("Make 'secret' public", key: "report.access", message: "secret has private access in Box", covering: "secret +", in: source)
+        XCTAssertEqual(field, source.replacingOccurrences(of: "private int secret", with: "public int secret"))
+        let method = try await fix("Make 'peek' public", key: "report.access", message: "peek() has private access in Box", covering: "b.peek()", in: source, caretAt: "b.peek()")
+        XCTAssertEqual(method, source.replacingOccurrences(of: "private int peek", with: "public int peek"))
+        let elsewhere = try await fix("Make 'secret' public", key: "report.access", message: "secret has private access in Other", covering: "secret +", in: source)
+        XCTAssertNil(elsewhere)
+    }
+
+    func testMakeNotAbstractForAClassOfThisFile() async throws {
+        let source = "abstract class Shape {}\nclass T {\n    void a() { new Shape(); }\n}\n"
+        let result = try await fix("Make 'Shape' not abstract", key: "abstract.cant.be.instantiated",
+                                   message: "Shape is abstract; cannot be instantiated", covering: "new Shape()", in: source)
+        XCTAssertEqual(result, "class Shape {}\nclass T {\n    void a() { new Shape(); }\n}\n")
+    }
+
+    func testRenameThePublicClassToItsFileName() async throws {
+        let source = "public class Other {\n    Other() {}\n    Other make() { return new Other(); }\n}\n"
+        let result = try await fix("Rename class 'Other' to 'T'", key: "class.public.should.be.in.file",
+                                   message: "class Other is public, should be declared in a file named Other.java", covering: "Other {", in: source)
+        XCTAssertEqual(result, "public class T {\n    T() {}\n    T make() { return new T(); }\n}\n")
+    }
+
     func testAddReturnOfferedForMissingReturn() async throws {
         let provider = try await makeProvider(sources: [])
         let source = "class T {\n    int get() {\n        int x = 1;\n    }\n}\n"

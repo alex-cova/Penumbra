@@ -39,6 +39,40 @@ enum JavaNullAnnotations {
         return promises.count == 1 ? promises.first : nil
     }
 
+    /// What a parameter promises: its own annotation, or, when it has none, the default of the nearest enclosing method or type
+    /// that carries one (`@NullMarked`, `@NonNullApi`...) and then the package's. Primitives, arrays (a declaration annotation
+    /// there is ambiguous) and type variables are never defaulted.
+    static func parameterNullness(of parameter: SyntaxNode, packageDefault: JavaNullnessDefault?) -> JavaNullness? {
+        if let explicit = nullness(of: parameter) { return explicit }
+        guard JavaNullnessDefaults.enabled, parameter.type == "formal_parameter",
+              !hasNullnessAnnotation(parameter),
+              let typeNode = parameter.child(byFieldName: "type"),
+              typeNode.type == "type_identifier" || typeNode.type == "generic_type" || typeNode.type == "scoped_type_identifier",
+              parameter.child(byFieldName: "dimensions") == nil,
+              parameter.firstNamedChild(ofType: "variable_declarator")?.child(byFieldName: "dimensions") == nil
+        else { return nil }
+        var variables = Set<String>()
+        var effective: JavaNullnessDefault?
+        var current = parameter.parent
+        while let node = current {
+            if let list = node.child(byFieldName: "type_parameters") {
+                for item in list.namedChildren(ofType: "type_parameter") {
+                    if let name = item.firstNamedChild(ofType: "type_identifier") { variables.insert(name.text) }
+                }
+            }
+            if effective == nil, let marking = JavaNullDefaultSyntax.marking(ofDeclaration: node) { effective = marking }
+            current = node.parent
+        }
+        if typeNode.type == "type_identifier", variables.contains(typeNode.text) { return nil }
+        guard let rule = effective ?? packageDefault, rule.parameters else { return nil }
+        return .nonNull
+    }
+
+    private static func hasNullnessAnnotation(_ declaration: SyntaxNode) -> Bool {
+        JavaNullDefaultSyntax.annotationNames(in: declaration.firstNamedChild(ofType: "modifiers"))
+            .contains { JavaDeclaredNullness.forAnnotation(named: $0) != nil }
+    }
+
     /// What the annotations on a method declaration promise about its result, as a stub records it.
     static func declared(of declaration: SyntaxNode) -> JavaDeclaredNullness? {
         switch nullness(of: declaration) {

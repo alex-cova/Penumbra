@@ -88,6 +88,28 @@ final class SwiftModelTests: XCTestCase {
         XCTAssertTrue(dog.members.contains { $0.kind == .deinitializer })
     }
 
+    func testACatchClauseMayListSeveralPatterns() throws {
+        let m = model("""
+        enum E: Error { case a, b }
+        func run() {
+            do { try work() } catch E.a, E.b { print(1) } catch { print(2) }
+        }
+        """)
+        XCTAssertTrue(m.errors.isEmpty, "\(m.errors.map(\.bytes))")
+        XCTAssertNotNil(declaration("run", in: m.declarations))
+    }
+
+    func testAnAttributedFunctionMayHaveNoBody() throws {
+        // `@_silgen_name` binds a C symbol, so the declaration has no body.
+        let m = model("""
+        @_silgen_name("tree_sitter_javascript") func javascript() -> OpaquePointer
+        func after() {}
+        """)
+        XCTAssertTrue(m.errors.isEmpty, "\(m.errors.map(\.bytes))")
+        XCTAssertNotNil(declaration("javascript", in: m.declarations))
+        XCTAssertNotNil(declaration("after", in: m.declarations))
+    }
+
     func testOverrideIsAContextualIdentifier() throws {
         // `override` is a member modifier on declarations but a plain identifier in
         // expressions: `ValueLimits.current` reads a task-local named `override`.

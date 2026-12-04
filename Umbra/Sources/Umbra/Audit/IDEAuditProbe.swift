@@ -1,6 +1,7 @@
 import AppKit
 import EditorIntelligence
 import Foundation
+import Observation
 import Penumbra
 
 #if DEBUG || UMBRA_AUDIT_PROBE
@@ -19,9 +20,50 @@ import Penumbra
 /// controller's own callback (`onRequestRename`). Each report entry says which path it took.
 ///
 /// `scripts/audit-probe.sh` builds, copies the fixture, launches and collects the report.
+/// Counts how often each named group of reads is invalidated, to find what wakes a view that re-evaluates with
+/// nothing visible changing. Each entry re-arms itself after it fires; `groups` are the reads one `body` makes.
+@MainActor
+final class ObservationFireCounter {
+    private(set) var fires: [String: Int] = [:]
+
+    func watch(_ name: String, _ read: @escaping @MainActor () -> Void) {
+        withObservationTracking(read, onChange: { [weak self] in
+            Task { @MainActor in
+                self?.fires[name, default: 0] += 1
+                self?.watch(name, read)
+            }
+        })
+    }
+
+    func installForWorkspace(_ workspace: IDEWorkspace) {
+        watch("sidebar.selectedSidebarTab") { _ = workspace.selectedSidebarTab }
+        watch("sidebar.closedSidebarTabs") { _ = workspace.closedSidebarTabs }
+        for descriptor in IDESidebarTabs.all {
+            watch("sidebar.available.\(descriptor.tab.rawValue)") { _ = descriptor.isAvailable(workspace) }
+        }
+        watch("sidebar.activeSidebarTab") { _ = workspace.activeSidebarTab }
+        watch("bottom.selectedBottomTab") { _ = workspace.selectedBottomTab }
+        watch("bottom.expanded") { _ = workspace.isBottomPanelExpanded }
+        watch("bottom.languageModuleBottomTabs") { _ = workspace.languageModuleBottomTabs().map(\.tab) }
+        watch("bottom.showsRunTab") { _ = workspace.showsRunTab }
+        watch("bottom.showsSourceControlTab") { _ = workspace.showsSourceControlTab }
+        watch("git.workspaceGitStatusProperty") { _ = workspace.gitStatus }
+        watch("git.isChromeVisible") { _ = workspace.gitStatus.isChromeVisible }
+        watch("git.refreshState") { _ = workspace.gitStatus.refreshState }
+        watch("bottom.gradleBusy") { _ = workspace.gradle.isBusy }
+        watch("bottom.gradleSyncState") { _ = workspace.gradle.syncState }
+        watch("bottom.gradleConsoleLines") { _ = workspace.gradle.console.lines.count }
+        watch("bottom.isTerminalVisible") { _ = workspace.isTerminalVisible }
+        watch("bottom.terminalHeight") { _ = workspace.terminalHeight }
+    }
+}
+
 @MainActor
 enum IDEAuditProbe {
+    static weak var syncMonitor: MainThreadStallMonitor?
+
     struct Script: Decodable {
+        var captureSyncStacks: Bool?
         var report: String
         var steps: [Step]
     }
@@ -101,8 +143,14 @@ enum IDEAuditProbe {
         await workspace.sessionRestoreTask?.value
         CompletionLatencyTrace.setEnabled(true)
         let stalls = MainThreadStallMonitor()
+        if script.captureSyncStacks == true {
+            syncMonitor = stalls
+            stalls.enableSyncCapture()
+        }
         stalls.installRunLoopObserver()
         stalls.start()
+        let observed = ObservationFireCounter()
+        observed.installForWorkspace(workspace)
 
         var results: [[String: Any]] = []
         let started = DispatchTime.now().uptimeNanoseconds
@@ -110,11 +158,12 @@ enum IDEAuditProbe {
             let label = step.label ?? "\(index):\(step.op)"
             stalls.currentLabel = label
             // Where the run is, for a script that hangs: the runner reads this when no report arrives.
-            let progress: [String: Any] = ["running": label, "done": results.map { $0["label"] ?? "" }]
+            let progress: [String: Any] = ["running": label, "done": results.map { $0["label"] ?? "" }, "observed": observed.fires]
             if let json = try? JSONSerialization.data(withJSONObject: progress) {
                 try? json.write(to: URL(fileURLWithPath: script.report + ".progress"), options: .atomic)
             }
             let began = DispatchTime.now().uptimeNanoseconds
+            let bodiesBefore = IDEBodyDiagnostics.counts
             var entry: [String: Any]
             do {
                 entry = try await perform(step, in: workspace, stalls: stalls)
@@ -124,6 +173,12 @@ enum IDEAuditProbe {
             entry["label"] = label
             entry["op"] = step.op
             entry["ms"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+            // SwiftUI `body` evaluations this step caused, by view (the views that call `IDEBodyDiagnostics.note`).
+            var bodyDeltas: [String: Int] = [:]
+            for (view, count) in IDEBodyDiagnostics.counts where count > (bodiesBefore[view] ?? 0) {
+                bodyDeltas[view] = count - (bodiesBefore[view] ?? 0)
+            }
+            if !bodyDeltas.isEmpty { entry["bodies"] = bodyDeltas }
             results.append(entry)
         }
         stalls.stop()
@@ -132,6 +187,7 @@ enum IDEAuditProbe {
             "processName": ProcessInfo.processInfo.processName,
             "totalMs": Double(DispatchTime.now().uptimeNanoseconds - started) / 1e6,
             "stalls": stalls.summary(),
+            "observed": observed.fires,
             "steps": results,
             "ready": true,
         ]
@@ -260,6 +316,12 @@ enum IDEAuditProbe {
         case "rename":
             return await rename(step, in: workspace)
 
+        case "quickFix":
+            return await quickFix(step, in: workspace)
+
+        case "editAndWait":
+            return await editAndWait(step, in: workspace)
+
         case "undoRefactoring":
             let undone = await workspace.undoRefactoring()
             try? await Task.sleep(for: .milliseconds(300))
@@ -381,6 +443,12 @@ enum IDEAuditProbe {
             entry["path"] = "IDEWorkspace.openProblem (what IDEProblemListView calls on a row click)"
             return entry
 
+        case "clickConsoleLink":
+            var entry = clickConsoleLink(file: step.path, count: step.count ?? 0, in: workspace)
+            try? await Task.sleep(for: .seconds(step.seconds ?? 1.0))
+            entry.merge(location(in: workspace)) { current, _ in current }
+            return entry
+
         case "waitSheet":
             let deadline = Date().addingTimeInterval(step.seconds ?? 10)
             while Date() < deadline, workspace.window?.attachedSheet == nil { try? await Task.sleep(for: .milliseconds(50)) }
@@ -485,6 +553,25 @@ enum IDEAuditProbe {
             workspace.runs.stopAll()
             try? await Task.sleep(for: .milliseconds(500))
             return runState(in: workspace)
+
+        case "waitGradleSynced":
+            // The Gradle sync the trust sheet started: waits until it is no longer awaiting or running, then
+            // reports how it ended and what the index can prove (`canProveAbsence` needs the synced classpath).
+            let began = DispatchTime.now().uptimeNanoseconds
+            let deadline = Date().addingTimeInterval(step.seconds ?? 300)
+            while Date() < deadline {
+                let state = workspace.gradle.syncState
+                if case .syncing = state {} else if case .awaitingTrust = state {} else { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            let index = workspace.javaSupport.javaIndex
+            // The index may still be building after the sync: wait for the classpath to be complete.
+            let proveDeadline = Date().addingTimeInterval(step.seconds.map { min($0, 120) } ?? 120)
+            while Date() < proveDeadline, !(await index.canProveAbsence) { try? await Task.sleep(for: .milliseconds(100)) }
+            return ["ok": true, "syncState": String(describing: workspace.gradle.syncState),
+                    "syncMs": Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6,
+                    "canProveAbsence": await index.canProveAbsence, "hasPlatformClasses": await index.hasPlatformClasses,
+                    "console": String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(6000))]
 
         case "stallMark":
             return ["ok": true, "stalls": stalls.summary()]
@@ -677,6 +764,7 @@ enum IDEAuditProbe {
         state["executionBands"] = bands
         state["inlineValues"] = hints
         state["debugConsole"] = String(session.console.chunks.map(\.text).joined().suffix(400))
+        state["breakpointVerification"] = session.breakpointVerification.mapValues { $0 }.map { "\($0.key.uuidString.prefix(8)): \($0.value)" }
         return state
     }
 
@@ -711,6 +799,77 @@ enum IDEAuditProbe {
     }
 
     // MARK: - Rename and undo
+
+    /// One edit through `TextView.insertText` (at `after`/`before`, replacing `count` units when given), then the time until the
+    /// editor's own diagnostic markers change the way the step expects: a `javac` diagnostic whose message starts with `name`
+    /// appears, or, with no `name`, no `javac` diagnostic is left. The clock starts when `insertText` returns.
+    private static func editAndWait(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "text not found"] }
+        host.textView.selectedRange = NSRange(location: offset, length: step.count ?? 0)
+        host.textView.insertText(step.text ?? "")
+        let began = DispatchTime.now().uptimeNanoseconds
+        let deadline = Date().addingTimeInterval(step.seconds ?? 20)
+        func javac() -> [TextViewDiagnostic] { host.textView.diagnostics.filter { $0.source == "javac" } }
+        func done() -> Bool {
+            if let name = step.name { return javac().contains { $0.message.hasPrefix(name) } }
+            return javac().isEmpty
+        }
+        var firstAny: Double?
+        while !done(), Date() < deadline {
+            if firstAny == nil, !host.textView.diagnostics.isEmpty { firstAny = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
+        return ["ok": done(), "latencyMs": ms, "firstAnyDiagnosticMs": firstAny ?? -1,
+                "javacMessages": javac().map { String($0.message.prefix(50)) },
+                "path": "TextView.insertText, then TextView.diagnostics polled every 2 ms"]
+    }
+
+    /// Alt+Enter at the caret: opens the context-actions panel through `TextView.perform(.showContextActions)` (retrying
+    /// until the wanted action is offered or `seconds` run out, because the compiler's errors arrive after the edit),
+    /// lists its rows, and, when `name` is given, picks that row and runs the panel's own selection callback.
+    private static func quickFix(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        guard let controller = host.intelligenceController else { return ["ok": false, "error": "no intelligence controller"] }
+        let view = controller.codeActionView
+        let deadline = Date().addingTimeInterval(step.seconds ?? 15)
+        let began = DispatchTime.now().uptimeNanoseconds
+        var titles: [String] = []
+        var firstOfferedMs: Double?
+        while true {
+            view.isHidden = true
+            _ = host.textView.perform(.showContextActions)
+            let panelDeadline = Date().addingTimeInterval(1.5)
+            while view.isHidden, Date() < panelDeadline { try? await Task.sleep(for: .milliseconds(25)) }
+            titles = []
+            if !view.isHidden {
+                view.selectRow(0)
+                for _ in 0..<60 {
+                    guard let title = view.selectedAction?.title, !titles.contains(title) else { break }
+                    titles.append(title)
+                    view.moveSelection(by: 1)
+                }
+            }
+            if let wanted = step.name, titles.contains(wanted) { firstOfferedMs = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
+            if step.name == nil || firstOfferedMs != nil || Date() >= deadline { break }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        guard let wanted = step.name else { return ["ok": true, "titles": titles] }
+        guard let row = titles.firstIndex(of: wanted) else {
+            view.isHidden = true
+            return ["ok": false, "error": "action not offered", "titles": titles,
+                    "problems": workspace.problems.files.flatMap(\.rows).map { "\($0.url.lastPathComponent):\($0.diagnostic.range.start.line + 1):\($0.diagnostic.range.start.column) \($0.diagnostic.source ?? "")/\($0.diagnostic.code ?? "-"): \($0.diagnostic.message.prefix(60))" }]
+        }
+        let textBefore = host.textView.text
+        view.selectRow(row)
+        guard let action = view.selectedAction else { return ["ok": false, "error": "row has no action", "titles": titles] }
+        view.onSelectAction?(action)
+        try? await Task.sleep(for: .milliseconds(300))
+        view.isHidden = true
+        return ["ok": true, "titles": titles, "applied": wanted, "offeredAfterMs": firstOfferedMs ?? -1,
+                "changed": host.textView.text != textBefore, "text": host.textView.text]
+    }
 
     /// Runs the window's own rename: the controller prepares it and plans it, the probe answers the name
     /// prompt (by wrapping `onRequestRename`) and the preview sheet (`onPresentWorkspaceEditPlan` applies),
@@ -834,6 +993,72 @@ final class MainThreadStallMonitor: @unchecked Sendable {
     /// Reported stalls are at least this long.
     let thresholdMs = 50.0
 
+    private var captureSync = false
+    private var cacheMarks: [(String, UInt64)] = []
+    private var syncStacks: [(UInt64, [UInt])] = []
+    #if arch(arm64)
+    private var mainThread: mach_port_t = 0
+    private var stackTop: UInt64 = 0
+    private var stackBottom: UInt64 = 0
+    #endif
+
+    @MainActor func enableSyncCapture() {
+        captureSync = true
+        #if arch(arm64)
+        let thread = pthread_self()
+        mainThread = pthread_mach_thread_np(thread)
+        stackTop = UInt64(UInt(bitPattern: pthread_get_stackaddr_np(thread)))
+        stackBottom = stackTop - UInt64(pthread_get_stacksize_np(thread))
+        #endif
+    }
+
+    func markCache(_ name: String) {
+        lock.withLock { cacheMarks.append((name, DispatchTime.now().uptimeNanoseconds)) }
+    }
+
+    // Read frame records through Mach so a moving stack only produces a partial sample.
+    // The main thread stays runnable. Symbol lookup happens after the timed operation.
+    private func mainStack() -> [UInt] {
+        #if arch(arm64)
+        var state = arm_thread_state64_t()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: state) / 4)
+        let result = withUnsafeMutablePointer(to: &state) {
+            $0.withMemoryRebound(to: natural_t.self, capacity: Int(count)) {
+                thread_get_state(mainThread, ARM_THREAD_STATE64, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return [] }
+        var frames = [UInt(state.__pc)]
+        var fp = state.__fp
+        while frames.count < 96 && fp >= stackBottom && fp <= stackTop - 16 && fp.isMultiple(of: 16) {
+            var pair: (UInt64, UInt64) = (0, 0)
+            var copied: mach_vm_size_t = 0
+            let read = withUnsafeMutablePointer(to: &pair) {
+                mach_vm_read_overwrite(mach_task_self_, fp, 16, UInt64(UInt(bitPattern: $0)), &copied)
+            }
+            guard read == KERN_SUCCESS, copied == 16, pair.1 != 0 else { break }
+            // Remove return-address authentication bits on Apple silicon.
+            frames.append(UInt(pair.1 & 0x0000ffffffffffff))
+            guard pair.0 > fp else { break }
+            fp = pair.0
+        }
+        return frames
+        #else
+        return []
+        #endif
+    }
+
+    private func symbol(_ address: UInt) -> String {
+        var info = Dl_info()
+        guard let pointer = UnsafeRawPointer(bitPattern: address), dladdr(pointer, &info) != 0 else {
+            return String(address, radix: 16)
+        }
+        let image = info.dli_fname.map { URL(fileURLWithPath: String(cString: $0)).lastPathComponent } ?? "?"
+        let offset = address - UInt(bitPattern: info.dli_fbase)
+        let name = info.dli_sname.map { String(cString: $0) } ?? "?"
+        return "\(image)+0x\(String(offset, radix: 16)) \(name)"
+    }
+
     /// Every label change with its time. A stall is named for the label that was active at the middle of the
     /// stalled interval: the main thread can run on through several steps before it yields and the monitors
     /// get to record, so "the label now" names the wrong step.
@@ -892,7 +1117,19 @@ final class MainThreadStallMonitor: @unchecked Sendable {
                 let sent = DispatchTime.now().uptimeNanoseconds
                 let done = DispatchSemaphore(value: 0)
                 DispatchQueue.main.async { done.signal() }
-                done.wait()
+                if self.captureSync && self.currentLabel == "synced" {
+                    var deadline = DispatchTime.now() + .milliseconds(50)
+                    while done.wait(timeout: deadline) == .timedOut {
+                        let at = DispatchTime.now().uptimeNanoseconds
+                        if self.lock.withLock({ self.syncStacks.count < 512 }) {
+                            let frames = self.mainStack()
+                            self.lock.withLock { self.syncStacks.append((at, frames)) }
+                        }
+                        deadline = .now() + .milliseconds(20)
+                    }
+                } else {
+                    done.wait()
+                }
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - sent) / 1e6
                 self.lock.withLock {
                     self.samples += 1
@@ -916,6 +1153,8 @@ final class MainThreadStallMonitor: @unchecked Sendable {
     func summary() -> [String: Any] {
         lock.withLock {
             [
+                "syncStacks": syncStacks.map { ["atMs": Double($0.0 - origin) / 1e6, "frames": $0.1.map(symbol)] as [String: Any] },
+                "cacheMarks": cacheMarks.map { ["atMs": Double($0.1 - origin) / 1e6, "name": $0.0] as [String: Any] },
                 "thresholdMs": thresholdMs,
                 "samples": samples,
                 "worstMs": worst,

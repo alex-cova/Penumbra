@@ -20,7 +20,7 @@ enum JavaCompilerQuickFixes {
         var actions: [CodeAction] = []
         // The native checks that restate a javac error (`JavaDiagnosticsMerger.errorGroups`) feed the same fixes, so
         // they work with no compiler configured, in Inspect Code and next to a stale javac result.
-        for diagnostic in diagnostics where diagnostic.source == "javac" || diagnostic.source == "java-inspection" {
+        for diagnostic in diagnostics where diagnostic.source == "javac" || diagnostic.source == "java-inspection" || diagnostic.source == "java-syntax" {
             // The caret may sit anywhere the diagnostic covers (a missing-return span covers
             // the whole body), not just on its first line.
             let span = diagnostic.range.start.line...diagnostic.range.end.line
@@ -34,8 +34,44 @@ enum JavaCompilerQuickFixes {
                 actions += await implementAllMethodsAction(diagnostic, in: text, tree: tree, index: index, url: url, importPolicy: importPolicy)
             case "javac:compiler.err.missing.ret.stmt", JavaInspectionRule.missingReturnStatement.code:
                 actions += missingReturnAction(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.cant.resolve.location.args", "javac:compiler.err.cant.resolve.args":
+                actions += JavaCompilerCreateFixes.createMethod(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.cant.resolve.location", "javac:compiler.err.cant.resolve":
+                actions += JavaCompilerCreateFixes.createVariable(diagnostic, in: text, tree: tree)
+                actions += JavaCompilerCreateFixes.createField(diagnostic, in: text, tree: tree)
+                actions += JavaCompilerCreateFixes.createClass(diagnostic, in: text, tree: tree, url: url)
+            case "javac:compiler.err.var.might.not.have.been.initialized":
+                actions += JavaCompilerCreateFixes.initializeVariable(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.non-static.cant.be.ref":
+                actions += JavaCompilerCreateFixes.makeMemberStatic(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.cant.assign.val.to.var", "javac:compiler.err.cant.assign.val.to.final.var":
+                actions += JavaCompilerCreateFixes.removeFinal(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.expected":
+                actions += JavaCompilerCreateFixes.insertSemicolon(diagnostic, in: text)
+            case "javac:compiler.err.prob.found.req":
+                actions += JavaCompilerCreateFixes.castLossyConversion(diagnostic, in: text, tree: tree)
+                actions += JavaCompilerEditFixes.changeType(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.cant.apply.symbol":
+                actions += JavaCompilerEditFixes.fixArgumentCount(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.report.access":
+                actions += JavaCompilerEditFixes.makePublic(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.abstract.cant.be.instantiated":
+                actions += JavaCompilerEditFixes.makeNotAbstract(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.class.public.should.be.in.file":
+                actions += JavaCompilerEditFixes.renameToFileName(diagnostic, in: text, tree: tree, url: url)
+            case "javac:compiler.err.method.does.not.override.superclass":
+                actions += JavaCompilerEditFixes.removeOverride(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.unreachable.stmt":
+                actions += JavaCompilerEditFixes.removeUnreachable(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.already.defined":
+                actions += JavaCompilerEditFixes.replaceWithAssignment(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.missing.meth.body.or.decl.abstract":
+                actions += JavaCompilerEditFixes.addMethodBody(diagnostic, in: text, tree: tree)
+            case "javac:compiler.err.except.never.thrown.in.try":
+                actions += JavaCompilerEditFixes.removeCatch(diagnostic, in: text, tree: tree)
             default:
-                break
+                // The tree-sitter syntax problem for a missing `;` replaces javac's own parser error on that line.
+                if diagnostic.source == "java-syntax" { actions += JavaCompilerCreateFixes.insertSemicolon(diagnostic, in: text) }
             }
         }
         return withoutRepeats(actions)
@@ -383,7 +419,7 @@ enum JavaCompilerQuickFixes {
     }
 
     /// The leading whitespace of the line containing the byte offset.
-    private static func indent(ofLineContaining byteOffset: Int, in tree: JavaSyntaxTree, text: String) -> String {
+    static func indent(ofLineContaining byteOffset: Int, in tree: JavaSyntaxTree, text: String) -> String {
         let utf16 = JavaImportInserter.textPosition(forByteOffset: byteOffset, in: tree.sourceBytes).utf16Offset
         let ns = text as NSString
         var start = utf16

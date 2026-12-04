@@ -191,7 +191,7 @@ final class JavaDataFlowAnalyzer {
         guard let method = body.parent, method.type == "method_declaration" || method.type == "constructor_declaration",
               let list = method.child(byFieldName: "parameters") else { return }
         for parameter in JavaSyntaxLists.parameters(list) {
-            guard let promise = JavaNullAnnotations.nullness(of: parameter),
+            guard let promise = JavaNullAnnotations.parameterNullness(of: parameter, packageDefault: facts.packageDefault),
                   let name = parameter.child(byFieldName: "name") ?? parameter.firstNamedChild(ofType: "variable_declarator")?.child(byFieldName: "name")
             else { continue }
             state.values[name.startByte] = JavaFlowValue(nullness: promise)
@@ -768,6 +768,7 @@ final class JavaDataFlowAnalyzer {
             if hasLocal(node) { reportConstant(node, result, isNullCheck: false) }
             return result ? Condition(whenTrue: scratch, whenFalse: nil) : Condition(whenTrue: nil, whenFalse: scratch)
         }
+        if let narrowed = contractCondition(node, after: scratch) { return narrowed }
         return Condition(whenTrue: scratch, whenFalse: scratch)
     }
 
@@ -1116,12 +1117,14 @@ final class JavaDataFlowAnalyzer {
                 receiver(target, &state)
             }
         }
+        var passedValues: [JavaFlowValue] = []
         if let arguments = node.child(byFieldName: "arguments") {
             let nonNull = nonNullParameters(ofCall: node)
             var position = 0
             for argument in arguments.namedChildren {
                 let passed = eval(argument, &state)
                 if !Self.comments.contains(argument.type) {
+                    passedValues.append(passed)
                     if let parameter = nonNull?[position] { checkNonNullArgument(argument, value: passed, parameter: parameter) }
                     position += 1
                 }
@@ -1152,6 +1155,7 @@ final class JavaDataFlowAnalyzer {
             state = forgettingFields(state)
             return JavaFlowValue(nullness: contract == .returnsArgument ? .nonNull : .unknown)
         }
+        let contractResult = contract(ofCall: node).flatMap { applyContract($0, call: node, values: passedValues, &state) }
         let returned = facts.nullness(ofCall: node) ?? node.child(byFieldName: "name").flatMap { context.tree.declarationCache.calleeNullness(forCallAt: $0.startByte) }
         if let effect = effect(ofCall: node) {
             // A closed method of this file: it assigned exactly these fields, and what it left in them is known; every
@@ -1168,7 +1172,90 @@ final class JavaDataFlowAnalyzer {
         } else {
             state = forgettingFields(state)
         }
+        if let contractResult { return contractResult }
         return returned.map { JavaFlowValue(nullness: $0, fromCall: $0 == .nullable) } ?? JavaFlowValue()
+    }
+
+    // MARK: @Contract
+
+    /// This file's own declaration first, then what the prepass read from another file's or a library's stub.
+    private func contract(ofCall call: SyntaxNode) -> JavaContract? {
+        if let own = facts.contract(ofCall: call) { return own }
+        guard JavaFlowContracts.enabled, let name = call.child(byFieldName: "name") else { return nil }
+        return context.tree.declarationCache.callContract(forCallAt: name.startByte)
+    }
+
+    private func argumentNodes(of call: SyntaxNode) -> [SyntaxNode] {
+        call.child(byFieldName: "arguments")?.namedChildren.filter { !Self.comments.contains($0.type) } ?? []
+    }
+
+    private func contractKey(of argument: SyntaxNode) -> Int? {
+        let inner = argument.unparenthesized
+        return isLocalIdentifier(inner) ?? fieldKey(of: inner)
+    }
+
+    /// What a `@Contract` of a method of this file says about one call: a clause `null -> fail` (or `false -> fail`, an
+    /// assertion) holds on every path that returns, so the narrowing it implies applies afterwards; a clause that needs no
+    /// argument (`-> new`, `_ -> !null`, `_ -> this`, `-> null`) or `!null -> !null` with a known non-null argument decides
+    /// the result. Only what a clause states is used.
+    private func applyContract(_ contract: JavaContract, call: SyntaxNode, values: [JavaFlowValue], _ state: inout JavaFlowState) -> JavaFlowValue? {
+        let arguments = argumentNodes(of: call)
+        for clause in contract.clauses where clause.effect == .fail {
+            guard let constraint = clause.onlyConstraint, constraint.index < arguments.count else { continue }
+            switch constraint.argument {
+            case .null:
+                if let key = contractKey(of: arguments[constraint.index]) { state.values[key, default: JavaFlowValue()].nullness = .nonNull }
+            case .false:
+                if let narrowed = cond(arguments[constraint.index], state).whenTrue { state = narrowed }
+            case .true:
+                if let narrowed = cond(arguments[constraint.index], state).whenFalse { state = narrowed }
+            case .any, .notNull:
+                break
+            }
+        }
+        for clause in contract.clauses {
+            switch clause.effect {
+            case .notNull, .new, .this:
+                if clause.constrainsNothing { return JavaFlowValue(nullness: .nonNull) }
+                if clause.effect == .notNull, let constraint = clause.onlyConstraint, constraint.argument == .notNull,
+                   constraint.index < values.count, values[constraint.index].nullness == .nonNull {
+                    return JavaFlowValue(nullness: .nonNull)
+                }
+            case .null:
+                if clause.constrainsNothing { return JavaFlowValue(nullness: .null) }
+            case .parameter(let number):
+                if clause.constrainsNothing, number <= values.count { return values[number - 1] }
+            default:
+                break
+            }
+        }
+        return nil
+    }
+
+    /// A call to a method of this file whose `@Contract` relates a null argument to a boolean result narrows the argument on
+    /// the branch the result decides: `null -> true` (an `isEmpty`) means a `false` result implies a non-null argument,
+    /// `null -> false` (a `nonEmpty`) that a `true` one does, and `!null -> false` that a `true` result implies null.
+    private func contractCondition(_ call: SyntaxNode, after state: JavaFlowState) -> Condition? {
+        guard call.type == "method_invocation", let contract = contract(ofCall: call) else { return nil }
+        let arguments = argumentNodes(of: call)
+        var whenTrue = state
+        var whenFalse = state
+        var changed = false
+        for clause in contract.clauses {
+            guard clause.effect == .true || clause.effect == .false, let constraint = clause.onlyConstraint,
+                  constraint.argument == .null || constraint.argument == .notNull, constraint.index < arguments.count,
+                  let key = contractKey(of: arguments[constraint.index]) else { continue }
+            // The result the clause names is the one the *other* branch of the argument's nullness can rule out.
+            let resultIsTrue = clause.effect == .true
+            let nullness: JavaNullness = constraint.argument == .null ? .nonNull : .null
+            if resultIsTrue {
+                whenFalse.values[key, default: JavaFlowValue()].nullness = nullness
+            } else {
+                whenTrue.values[key, default: JavaFlowValue()].nullness = nullness
+            }
+            changed = true
+        }
+        return changed ? Condition(whenTrue: whenTrue, whenFalse: whenFalse) : nil
     }
 
     // MARK: Arguments for @NonNull parameters

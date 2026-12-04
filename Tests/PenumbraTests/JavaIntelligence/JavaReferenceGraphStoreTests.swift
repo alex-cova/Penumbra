@@ -25,6 +25,17 @@ final class JavaReferenceGraphStoreTests: XCTestCase {
             references: JavaFileReferences(references: references, declarations: Dictionary(uniqueKeysWithValues: names.enumerated().map { ($1, UInt64($0 + 1) &* 0x9E37_79B9_7F4A_7C15) }), surfaceHash: surface, hierarchyHash: hierarchy, hierarchy: ["p.\(path.count)\u{1F}Base,Runnable", "p.Inner\u{1F}"], contentHash: surface &* 31 &+ 5))
     }
 
+    func testADamagedRangeSurvivesTheShard() throws {
+        var damaged = entry("a/Red.java", symbols: ["T|p.Red", "M|p.Red|go|"], names: ["Red", "go"])
+        damaged.references.damaged = [40..<90, 120..<125]
+        let clean = entry("a/Clean.java", symbols: ["T|p.Clean"], names: ["Clean"])
+        let url = directory.appendingPathComponent("xrefs.idx")
+        try JavaReferenceGraphShardWriter().write([damaged, clean], to: url)
+        let reader = try JavaReferenceGraphShardReader(url: url)
+        XCTAssertEqual(reader.files.map(\.damagedCount), [2, 0])
+        XCTAssertEqual(reader.allEntries(), [damaged, clean])
+    }
+
     func testAShardRoundTripsEveryFileExactly() throws {
         let entries = [
             entry("a/A.java", symbols: ["T|p.A", "M|p.A|run|int", "M|p.A|run|int", "?M|run", "F|p.A|x", "C|p.A|", "T|p.B", "M|p.B|go|"], names: ["A", "run", "x"]),

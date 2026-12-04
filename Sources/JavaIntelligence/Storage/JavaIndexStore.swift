@@ -39,8 +39,8 @@ public enum JavaIndexStoreError: Error, Sendable {
 /// stamp: Int64 size, Float64 modificationDate
 /// entryCount: UInt32
 /// stringTable: UInt32 count, then [UInt32 length + UTF8 bytes] * count
-/// nullness names: three lists, each UInt32 count then [UInt32 stringID] * count: methods whose result is @Nullable, fields
-///     that are @Nullable, and methods (constructors: the class's simple name) with a @NonNull parameter
+/// nullness names: four lists, each UInt32 count then [UInt32 stringID] * count: methods whose result is @Nullable, fields
+///     that are @Nullable, and methods (constructors: the class's simple name) with a @NonNull parameter, and methods with a @Contract
 /// index: [UInt32 nameStringID, UInt32 byteOffset, UInt32 byteLength] * entryCount
 /// entries: encoded JavaClassStub bodies, referenced by the index table
 /// ```
@@ -52,8 +52,8 @@ public struct JavaIndexShardWriter {
     /// whose result is `@Nullable`. 6: fields and parameters record theirs too, and the header's list became three (methods,
     /// fields, `@NonNull`-parameter methods). 7: a source stub's result nullness also records what the body of a method
     /// nothing can override shows (`JavaFlowFileFacts.inferredResultNullness`), so every shard of source files is rebuilt. 8: a package-private instance method
-    /// whose body shows a null is recorded as `.nullableIfNotOverridden`, which a caller confirms against the package's classes.
-    public static let formatVersion: UInt32 = 8
+    /// whose body shows a null is recorded as `.nullableIfNotOverridden`, which a caller confirms against the package's classes. 9: a stub's parameter and result nullness also carry the package or type default (`@NullMarked` and kin). 10: a method stub carries its `@Contract` text, and the header lists the methods that have one.
+    public static let formatVersion: UInt32 = 10
     private static let magic: [UInt8] = Array("PJIX".utf8)
 
     public init() {}
@@ -70,7 +70,7 @@ public struct JavaIndexShardWriter {
             nameIDs.append(stringTable.id(for: stub.qualifiedName))
             nullness.add(stub)
         }
-        let nullnessLists = [nullness.nullableMethods, nullness.nullableFields, nullness.nonNullParameters]
+        let nullnessLists = [nullness.nullableMethods, nullness.nullableFields, nullness.nonNullParameters, nullness.contractMethods]
             .map { $0.sorted().map { stringTable.id(for: $0) } }
 
         var out = Data()
@@ -166,7 +166,7 @@ public final class JavaIndexShardReader: @unchecked Sendable {
         self.stringTable = StringTableBuilder.decode(stringsData)
 
         var lists: [Set<String>] = []
-        for _ in 0..<3 {
+        for _ in 0..<4 {
             guard cursor + 4 <= data.count else { throw JavaIndexStoreError.corrupt("nullness names") }
             let count = Int(data.readUInt32LE(at: cursor)); cursor += 4
             guard cursor + count * 4 <= data.count else { throw JavaIndexStoreError.corrupt("nullness names") }
@@ -178,7 +178,7 @@ public final class JavaIndexShardReader: @unchecked Sendable {
             }
             lists.append(names)
         }
-        self.nullnessNames = JavaNullnessNames(nullableMethods: lists[0], nullableFields: lists[1], nonNullParameters: lists[2])
+        self.nullnessNames = JavaNullnessNames(nullableMethods: lists[0], nullableFields: lists[1], nonNullParameters: lists[2], contractMethods: lists[3])
 
         var table: [String: (Int, Int)] = [:]
         table.reserveCapacity(entryCount)

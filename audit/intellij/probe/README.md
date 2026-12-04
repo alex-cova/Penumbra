@@ -26,6 +26,7 @@ build is untouched. Logs and JSON reports go to `audit/intellij/logs/probe-*`.
 
 | Step | Path taken | Not covered |
 | --- | --- | --- |
+| `quickFix` | `TextView.perform(.showContextActions)` (Alt+Enter), retried until the named row is offered, then the panel's own `onSelectAction` | the key event, the popup's paint, mouse selection |
 | `type`, `typeTimed` | `TextView.insertText`, the path after the input method | key events, the input method, key repeat |
 | `completion` | `insertText` of the trigger, then the controller's own `CompletionLatencyTrace` up to `panelDraw` | the window server putting the frame on screen |
 | `action` | `TextView.perform(EditorActionID)`, what a keymap binding calls | the menu item and the shortcut |
@@ -81,9 +82,9 @@ what it starts, one piece at a time, against both monitors.
 
 ## Findings so far
 
-1. **Go to definition does nothing with the caret right after an identifier** (`widget|;`, and `apply|/*…*/(`).
+1. **FIXED: go to definition did nothing with the caret right after an identifier** (`EditorIntelligenceController.navigate(kind:)` now asks about the name's last character) (`widget|;`, and `apply|/*…*/(`).
    Inside the identifier it moves in about 50 ms. IntelliJ resolves both.
-2. **Undoing a refactoring leaves an open background tab renamed.** When a refactoring edits a file that is
+2. **FIXED: undoing a refactoring left an open background tab renamed** (`IDEWorkspace.sourceText` now reads a file-backed tab's captured state via `WorkbenchDocument.storedFileBackedText`; the conflict dialog "Some files changed since Rename" came from the same stale read). Original finding: When a refactoring edits a file that is
    open in a pane but not showing, `openBufferText` sees an empty model text and the transaction falls back
    to the file on disk. Undo then reports success and the tab stays renamed and dirty (scenario
    `background-tab`, A). If the tab is selected before the undo, the undo is refused (B). Not yet traced
@@ -129,3 +130,73 @@ Search Everywhere and recent files (backlogged: they need palette hooks), the De
 (Console, Memory, Overhead), Smart Step Into, Run to Cursor, watches and Set Value, debugging a test, attaching to a
 running JVM, and clickable errors **in the console** (the Problems rows are driven; a click on a path in the Gradle or
 Run console is not). The Gradle-trusted benchmark on a real project and the cold-cache launch are also open.
+
+## Real project and cold launch (opt-in)
+
+`--scenario real-project --fixture <gradle project>` trusts the project, types through the whole sync, waits for
+`canProveAbsence` and reports Gradle time, typing cost and stalls. `--scenario cold-launch` opens the project and
+times the first indexed class and first Java open; run it right after `sudo purge` in a Terminal. Neither runs by
+default. `--sample-at <step> <seconds>` starts `sample` when a step begins. The profile's Gradle home is empty, so a
+run downloads Gradle's dependencies; give it JAVA_HOME for the project's JDK.
+
+The roughly 300 ms stall at project open of a Gradle project is the trust sheet's animation (see PLAN_6_TO_9.md item 11).
+
+## Quick fixes on compiler errors (scenario `quick-fixes`, Phase 2)
+
+A plain folder with three files (`Fixes.java`, `Flow.java`, `Semi.java`; a parse error in one would hide the others' compiler errors, and flow errors such as an uninitialised variable only appear when attribution is clean). Each fix is taken from the real context-actions panel, and the buffer text after it is checked. Debug build, 2026-12-03: all seven pass (Create method, Create local variable, Cast, Remove `final`, Make static, Initialize variable, Insert `;`). The first panel after the file opens waits about 2 s for the warm `javac` to start; later rows are offered within about 50 ms of the compiler result being there. **Finding, fixed:** a missing `;` on the last statement of a block (`n = 3` before `}`) showed "Unexpected 'n'" because the tree-sitter problem was not recognised as a missing `;` and javac's own `';' expected` is dropped on that line; `JavaMissingSemicolon` now recognises the shape and the fix is keyed on the `java-syntax` source too. Release build (`359112ff`): the same seven pass. The "offered after" numbers are not latencies of the panel: the op waits up to 1.5 s for the panel, then retries every 0.4 s, so 1.9 to 2.0 s means the first attempt found no action yet (the compiler had not answered) and the next one did; the 26 to 50 ms rows were offered at the first attempt. The compiler's own latency from edit to error was not isolated.
+
+## Edit to compiler error (scenario `error-latency`, `editAndWait`)
+
+`editAndWait` makes one edit with `TextView.insertText` and polls `TextView.diagnostics` every 2 ms until a `javac` marker whose message starts with `name` is there; the clock starts when `insertText` returns. Six trials on a plain folder with the warm server, Release build (`359112ff` plus the change below): **before** the change 646 to 667 ms (median 651); **after** 353 to 382 ms (median 356). The cause was two waits stacked: the adapter's content debounce (`contentRefreshDebounce`, the 300 ms Autoreparse Delay) and the compiler service's own idle wait (also set to the Autoreparse Delay), then about 55 ms for the warm compile. `JavaCompilerDiagnosticsService.diagnostics(for:)` now skips its own wait when the compile will go to the warm server (the cold CLI keeps it). What is left is the Autoreparse Delay (a setting, 300 ms by default) plus about 56 ms. Not measured: a synced Gradle project, a large file, and the time for an error to **leave** (the marker drops with the edit that overlaps it, so the removal trials only restore the file).
+
+### On a synced Gradle project (`quick-fixes-gradle`, `error-latency-gradle`)
+
+Same steps, in a one-module offline Gradle project (`plugins { id 'java' }`, no dependencies) after the trust sheet and a finished sync (`synced(modules: 1, dependencies: 0)`, `canProveAbsence` true, about 5 s). Release build, 2026-12-03: all seven fixes pass; edit to compiler error 370 to 395 ms, warm median 372 ms (72 ms beyond the 300 ms Autoreparse Delay), against 356 ms on the plain folder. The extra 16 ms is not explained (more overlay and module work, or noise from six trials). **Limits:** the project has no dependency jars and one tiny file, so this is not a measurement of a real project; the real-project run (`real-project`, balatro4j) did not include these scenarios.
+
+### Second batch (`quick-fixes-more`, `quick-fixes-more-gradle`)
+
+Remove `@Override`, Replace with assignment, Change type, Change return type, Add method body, Remove unreachable statement, Remove catch clause. Release build, 2026-12-03, plain folder and one-module synced Gradle project: all seven pass in both. **Findings, fixed:** the first run failed two of them because the warm server reports `already.defined` over the whole declaration and writes types as `java.lang.String`; the CLI does neither, and unit tests built on CLI-shaped input passed. The two flow-phase fixes (unreachable, never thrown) show the 2 s first-attempt wait seen before: the compiler had not answered yet when the file was opened.
+
+### Third batch (`quick-fixes-rest`, `quick-fixes-rest-gradle`)
+
+Make not abstract, Make public, Remove extra argument, Add missing argument, Rename class to the file name. Release build, 2026-12-03, plain folder and synced one-module Gradle project: all five pass in both on the first run (the two fixes that depend on the warm server's ranges were written after the second batch's findings). Still without a fix: a wrong argument *type* with the right count, an access error whose declaration is in another file, an abstract class declared in another file, and `cant.resolve` for a field or class (only imports and local variables are offered).
+
+### Real project (`real-project-errors`, opt-in)
+
+`--scenario real-project-errors --fixture <gradle project>`, with a `JAVA_HOME` the project's wrapper supports (the probe inherits yours). balatro4j, Release, 2026-12-03, Gradle synced (3 modules, 15 dependencies, `canProveAbsence` true), edits in `Functions.java`: edit to javac marker first 596 ms, then 493, 471, 453, 455, 443 (warm median 455 ms, 155 ms past the 300 ms Autoreparse Delay, against 356/372 ms on the tiny projects). Cast to int, Create local variable and Remove final were each offered in 62 to 106 ms and applied. Worst main-thread stall of the run 573 ms (5 over 200 ms), not attributed.
+
+Two failed runs first: with `JAVA_HOME` on JDK 27, the wrapper's Gradle 9.4.1 failed the sync with `Unsupported class file major version 71`. The console showed only "Gradle exited 1", and the app chose JDK 27 without a warning. Also seen, not investigated: `Functions.java` reports two `java-syntax` problems (lines 16 and 84) before any edit.
+
+## Main-thread stalls on balatro4j (Phase 9, 2026-12-03)
+
+The 573 ms worst stall of the earlier `real-project-errors` run sits on the `trust` step: it is the Gradle trust sheet's animation (PLAN_6_TO_9.md item 11), not editing. The 305 ms one during `synced` (the wait for Gradle and the Java index) was re-run with `--sample-at synced 45`. That run's latency numbers (edit to marker about 2.1 s, worst stall 1,117 ms, 38 over 200 ms) are **not comparable** with the earlier one: `sample` at 1 ms and a loaded machine perturb it, and the stalls fall in the add/rest steps after the sample window had ended. Do not quote them as a regression without a clean re-run.
+
+What the sample does show (main thread, 26.5 s window): about 1.7 s busy, 1.1 s of it in `NSHostingView.layout` → SwiftUI graph update (no Umbra frames are symbolised inside it, so which view is unknown), and about 100 ms in `IDEProjectWatcher` batch → `IDEWorkspace.noteExternalChange` → `refreshPresentation` → `pathBreadcrumbItems`. The last one was avoidable: `noteExternalChange` refreshed the whole presentation on every watcher batch, and a Gradle sync writes files for minutes. It now refreshes only when a hex tab was among the changed paths. Not re-measured on Release.
+
+Open: which SwiftUI view re-evaluates during sync. Next step is `IDEBodyDiagnostics.note` counters on the status bar, toolbar and Problems views while a sync runs.
+
+### Body counters and observation fires (2026-12-03)
+
+`real-project-errors` now reports, per step, how many times each view's `body` ran (`IDEBodyDiagnostics`, a `bodies` field on each step; views noted: root, toolbar, status bar, left sidebar, editor layout and tabs bar, Explorer and its rows, Structure, Problems, Gradle panel, terminal panel) and, over the whole run, how often each group of reads was invalidated (`observed`, `ObservationFireCounter` in `IDEAuditProbe.swift`, also written into the progress file so a hung run keeps it). Use the fires to find *what* wakes a view whose body count is high.
+
+**Found and fixed.** During the 63 s Gradle sync the left sidebar and the terminal panel each re-evaluated about 140 times (2 per second) with nothing visible changing. Cause: the sidebar tabs and the bottom tabs ask `showsSourceControlTab`, which read `gitStatus.refreshState`, and the probe's copy of balatro4j has no `.git`, so every watcher batch ran `.loading` (tab visible) then `.unavailable` (hidden). In a real non-git folder the Changes and GitHub tabs did the same flicker. Now `IDEGitStatusModel` keeps `isKnownNotRepository` (no `.loading` announced again once a pass found no repository) and `isChromeVisible` (a stored flag that moves only when the answer does, so a git repository's stale/idle refreshes wake nobody). After: sync window 0 evaluations of both, `showsSourceControlTab` fired 2 times instead of 142. Not changed by it: the worst stall (571 ms, the trust sheet) and the edit-to-error latency (median 456 ms).
+
+Runs vary: two runs on this machine read a warm median near 2 s with 38 stalls over 200 ms while WindowServer was busy; the same binary read 450 ms the next time. Repeat before believing a latency number.
+
+Still open for Phase 9: `IDEFileTreeRow` evaluates 20 rows on every step (140 over the run) with nothing changing, and `IDEStatusBarPanel` 94 times; the 305 ms stall at `synced` is not attributed.
+
+### Timing the sync stall separately from model publication
+
+Three balatro4j runs used the same Release binary (`066e53374bd673e5`), JDK 25, a fresh project copy per run and the full `real-project-errors` scenario. All three passed. Times below are for the `synced` step only. Heartbeat measures main-queue round trip. The run-loop observer measures elapsed time from wake to sleep, which can include time off CPU.
+
+| Run | Longest heartbeat | Run-loop passes over 50 ms |
+| --- | ---: | --- |
+| Unsampled | 305 ms | 328 ms, 72 ms |
+| Time Profiler 1 | 54 ms | 56 ms, 83 ms |
+| Time Profiler 2 | 65 ms | 69 ms, 112 ms |
+
+In the unsampled run the 328 ms pass began at +69.327 s on the stall monitor. It ended about one second before the model cache write. This ordering uses the cached model file's modification time and an approximate wall-clock origin derived from report copy time minus probe duration. The runner polls for the report every 250 ms. The app assigns the new Gradle model after the cache write in `IDEGradleProjectSystem.syncGradleProject`.
+
+For the two traces, the first progress file write anchors the monitor to the trace clock within a few milliseconds. The first long pass in each trace overlaps the cache write. Main-thread stacks include recursive directory enumeration in `GradleBuildFiles.collect` under `GradleProjectModelCache.store`, Gradle tree construction and rendering. The later pass includes AppKit window-region updates and SwiftUI display-list work. Neither trace captured a 300 ms sync pass. The earlier unsampled event remains unattributed. A targeted capture should retain main-thread stacks **before** cache publication and record the cache write and stall boundaries on the same monotonic clock.
+
+Use `--capture-sync-stacks` with the Release `real-project-errors` scenario to sample the main thread on Apple silicon. During `synced`, the first sample is taken after a heartbeat has waited 50 ms, then approximately every 20 ms until the queue answers. The JSON report records up to 512 samples under `stalls.syncStacks`. Each contains the sample time and main-thread frames, innermost first. Match `atMs` against the heartbeat and run-loop intervals. `stalls.cacheMarks` brackets the model cache store on the same monotonic clock. Stack collection leaves the main thread runnable, so individual stacks can be partial. Sample counts describe observations, not exact time spent in a function.

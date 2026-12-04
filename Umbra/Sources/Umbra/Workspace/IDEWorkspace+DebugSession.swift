@@ -135,5 +135,7 @@ extension IDEWorkspace {
         }
         if dapDebugSession.isActive { dapDebugSession.stop() }
         debugSession.stop()
+        debugRunSession?.stop()
+        debugRunSession = nil
     }
 }
