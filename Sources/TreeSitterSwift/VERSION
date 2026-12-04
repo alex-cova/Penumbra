@@ -15,3 +15,4 @@ local patches in grammar.js and src/scanner.c, on top of that commit:
 - `nonisolated` (optional `unsafe` or `nonsending`) is allowed on a local declaration, not only a member
 - `open` is a contextual identifier, and a switch case takes attributes (`@unknown`) but not a visibility modifier, so `open.append` inside a case stays a statement
 - `override` is a contextual identifier, so a member named `override` reads in expressions (`override ?? .standard`) while `override func` stays a member modifier
+- a `catch` clause may list several patterns (`catch A, B {`), and a top-level function with attributes may have no body (`@_silgen_name("c_symbol") func f() -> T`)
