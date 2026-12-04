@@ -455,6 +455,8 @@ def steps_build_errors(project):
         {"op": "clickProblem", "path": "Bad.java", "count": 0, "seconds": 1.0, "label": "click-first"},
         {"op": "select", "before": "Good", "label": "caret-elsewhere"},
         {"op": "clickProblem", "path": "Bad.java", "name": "cannot find symbol", "count": 0, "seconds": 1.0, "label": "click-second"},
+        {"op": "select", "before": "Good", "label": "caret-elsewhere-2"},
+        {"op": "clickConsoleLink", "path": "Bad.java", "count": 0, "seconds": 1.0, "label": "click-console"},
     ]
 
 
@@ -479,6 +481,20 @@ def evaluate_build_errors(report, project, release):
         check(f"build: {label} opens {step.get('expectedFile')} on line {step.get('expectedLine')}",
               os.path.basename(step.get("file", "")) == step.get("expectedFile") and step.get("line") == step.get("expectedLine"),
               f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}; {step.get('message', '')[:60]}")
+    check_console_click(steps)
+
+
+def check_console_click(steps):
+    step = steps.get("click-console")
+    if step is None:
+        return
+    if not step.get("ok"):
+        check("build: a path in the Gradle console is a link that opens", False,
+              f"{step.get('error', 'not handled')}: links {step.get('links', step.get('linkText'))}")
+        return
+    check(f"build: the console link {step.get('linkText')!r} opens {step.get('expectedFile')} on line {step.get('expectedLine')}",
+          os.path.basename(step.get("file", "")) == step.get("expectedFile") and step.get("line") == step.get("expectedLine"),
+          f"caret at {os.path.basename(step.get('file', ''))}:{step.get('line')}:{step.get('column')}, wanted line {step.get('expectedLine')} col {step.get('expectedColumn')}")
 
 
 def gradle_project(root, files):

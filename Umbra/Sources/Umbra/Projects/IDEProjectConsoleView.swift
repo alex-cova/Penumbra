@@ -10,6 +10,7 @@ struct IDEProjectConsoleView: NSViewRepresentable {
     let fontName: String
     let fontSize: Double
     var onReadEarlierOutput: (() -> Void)? = nil
+    @Environment(IDEWorkspace.self) private var workspace
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = ConsoleScrollView()
@@ -43,7 +44,16 @@ struct IDEProjectConsoleView: NSViewRepresentable {
         textView.autoresizingMask = [.width]
         textView.textContainer?.widthTracksTextView = true
         scrollView.documentView = textView
-
+        textView.delegate = context.coordinator
+        textView.isAutomaticLinkDetectionEnabled = false
+        textView.linkTextAttributes = [
+            .foregroundColor: IDEAppearance.NSToken.accent,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+            .cursor: NSCursor.pointingHand,
+        ]
+        context.coordinator.onOpenLocation = { [weak workspace] path, line, column in
+            workspace?.openConsoleLocation(path: path, line: line, column: column)
+        }
         context.coordinator.textView = textView
         context.coordinator.render(log, fontName: fontName, fontSize: fontSize, fullReplace: true)
         return scrollView
@@ -71,8 +81,9 @@ struct IDEProjectConsoleView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator {
+    final class Coordinator: NSObject, NSTextViewDelegate {
         weak var textView: NSTextView?
+        var onOpenLocation: (String, Int, Int?) -> Void = { _, _, _ in }
         var lastRunID: UUID?
         var lastFontName: String?
         var lastFontSize: Double?
@@ -146,6 +157,12 @@ struct IDEProjectConsoleView: NSViewRepresentable {
 
         /// Only auto-scroll while the reader hasn't scrolled up to look at earlier output --
         /// otherwise a fast-moving sync would yank the viewport back to the bottom mid-read.
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL, let location = IDEConsoleLocations.location(from: url) else { return false }
+            onOpenLocation(location.path, location.line, location.column)
+            return true
+        }
+
         private func isScrolledToBottom(_ textView: NSTextView) -> Bool {
             guard let scrollView = textView.enclosingScrollView else { return true }
             let visibleMaxY = scrollView.contentView.bounds.maxY
@@ -161,7 +178,16 @@ struct IDEProjectConsoleView: NSViewRepresentable {
             case .note:
                 color = IDEAppearance.NSToken.muted
             }
-            return NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+            let result = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+            // Compiler and test output names the file and line; process output only, never the notes the app writes.
+            if case .process = line {
+                for location in IDEConsoleLocations.locations(in: text) {
+                    if let url = IDEConsoleLocations.url(for: location) {
+                        result.addAttribute(.link, value: url, range: location.range)
+                    }
+                }
+            }
+            return result
         }
     }
 }

@@ -443,6 +443,12 @@ enum IDEAuditProbe {
 
         case "buildGradle":
             // The toolbar's Build Project button (`IDEGradleProjectSystem.toolbarItems`): `buildGradleProject()`.
+        case "clickConsoleLink":
+            var entry = clickConsoleLink(file: step.path, count: step.count ?? 0, in: workspace)
+            try? await Task.sleep(for: .seconds(step.seconds ?? 1.0))
+            entry.merge(location(in: workspace)) { current, _ in current }
+            return entry
+
             let began = DispatchTime.now().uptimeNanoseconds
             workspace.buildGradleProject()
             try? await Task.sleep(for: .milliseconds(300))

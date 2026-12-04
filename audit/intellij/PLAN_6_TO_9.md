@@ -55,7 +55,7 @@ Each item says why and what it needs.
 1. **Search Everywhere, recent files, recent locations.** No scriptable entry point. Backlogged as "Audit probe: palette hooks for Search Everywhere and recent files" (planned as `@_spi(Audit)` accessors, after `@_spi(Benchmarks)`). Needs the user to say go.
 2. **Debug tool window, remaining parts.** Console, Memory and Overhead panes; Smart Step Into; Run to Cursor; watches and Set Value; debugging a test; attaching to a running JVM. The session methods the panel's buttons call exist; the probe has ops only for resume, step over, step into, step out and evaluate.
 3. **Swift (LLDB DAP) and TypeScript (js-debug).** Java's result does not transfer. Not started.
-4. **Clickable errors in the console.** Only the Problems rows are driven. A click on a path in the Gradle or Run console is not.
+4. **DONE for the Gradle/project console (Release, `build-errors`): clickable paths.** The Gradle, Maven, npm, SwiftPM and Xcode console had no links at all; `IDEConsoleLocations` now links `path:line[:col]` (javac, Kotlin, Swift, Maven shapes) in process output, and a click opens the file at that position (`IDEWorkspace.openConsoleLocation`). The probe finds the console's text view, clicks the link through its delegate and checks the caret. The Run console's stack-frame links were already there and are not driven.
 5. **Refactoring undo from the menu and ⌘Z, and its conflict alert.** The probe calls `IDEWorkspace.undoRefactoring`; the menu item, the shortcut and the alert were not clicked.
 6. **Popup paint on screen.** The probe stops at the controller's own `panelDraw`; the window server putting the frame on screen is not measured.
 
@@ -69,14 +69,14 @@ Each item says why and what it needs.
 **Open questions and findings without a root cause**
 
 11. **EXPLAINED: about 300 ms heartbeat stall at project open is the Gradle trust sheet.** `sample` shows `promptGradleTrust` → `IDEAlert.present` → AppKit's sheet animation in a nested run loop (`NSSheetMoveHelper`); the main queue waits 300 to 580 ms. Control: the same fixture without Gradle files has no such stall (3 of 3 runs, worst 177 to 197 ms, from window creation and first text open). Not an app block. Original note: The two monitors disagree and `sample` shows an idle main thread. Do not report it as an app stall. Next step: instrument `openProjectFolder` and what it starts, one piece at a time, against both monitors.
-12. **Background-tab undo bug.** Root cause read from code only (`openBufferText` sees an empty model text for an open tab that is not showing, so the transaction falls back to disk). Not traced with a debugger or a test.
-13. **Go to definition at the end of an identifier.** Reproduced; the cause is not traced.
+12. **FIXED in `bddb4f5a`, no test or probe run behind it yet.** Background-tab undo bug. Root cause read from code only (`openBufferText` sees an empty model text for an open tab that is not showing, so the transaction falls back to disk). Not traced with a debugger or a test.
+13. **FIXED in `bddb4f5a`** (`EditorIntelligenceController.navigate` asks about the name that ends at the caret), no probe re-run. Go to definition at the end of an identifier. Reproduced; the cause is not traced.
 14. **Chain completion site.** Why the chain-completion site yields no chain at invocation 2 is not explained. A change to the site was tried and reverted.
-15. **KNOWN GAP: a lone `main` cannot be debugged.** `JavaRunConfiguration.supportsDebugLaunch` is false for `.singleFile`; the gutter still offers Debug and the reason goes to the Gradle console. Recorded by `debug-single-file`, which passes while the gap exists; invert its check when fixed. Belongs to Phase 6.
+15. **FIXED in `6215f2df`; `debug-single-file` passes on Release (stop at the breakpoint, variables `args` and `value = 21`, `value * 2` evaluates to 42, Stop ends it).** Was: a lone `main` cannot be debugged. `JavaRunConfiguration.supportsDebugLaunch` is false for `.singleFile`; the gutter still offers Debug and the reason goes to the Gradle console. Recorded by `debug-single-file`, which passes while the gap exists; invert its check when fixed. Belongs to Phase 6.
 
 **Housekeeping**
 
-16. **Uncommitted work.** The debug ops and scenarios (`IDEAuditProbe.swift`, `run_probe.py`, `README.md`) are not committed. Last commit: `cda03765`.
+16. **STALE (committed).** Uncommitted work. The debug ops and scenarios (`IDEAuditProbe.swift`, `run_probe.py`, `README.md`) are not committed. Last commit: `cda03765`.
 17. **Parity doc not updated.** `INTELLIJ_PARITY.md` still lists the rows above as Unverified and the Debugger and Run scores as "editor was not stopped" / "gutter was not clicked". Update it when Phase 0 closes.
 
 ### Not in Phase 0
