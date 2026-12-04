@@ -746,6 +746,15 @@ extension TextInputView {
         }
         let textDirection = layoutDirectionToTextDirection(direction)
         let stop = caretStop(for: direction, flags: flags)
+        if (direction == .up || direction == .down), stop == nil {
+            let carets = isMultiCursorActive
+                ? currentSelectionEnds.map(\.active)
+                : [selectionEnds?.active ?? selection?.location ?? 0]
+            beginVerticalMoves(from: carets)
+        }
+        defer {
+            if (direction == .up || direction == .down), stop == nil { endVerticalMoves() }
+        }
         if flags.contains(.shift), isMultiCursorActive {
             extendAllSelections(in: direction, stop: stop)
             return

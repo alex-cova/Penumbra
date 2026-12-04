@@ -13,6 +13,28 @@ final class LineMovementController {
         self.lineControllerStorage = lineControllerStorage
     }
 
+    /// Goal column: the column a caret had before a run of vertical moves, keyed by where the last move left it.
+    /// A move up or down from a caret that is still where the previous move put it uses that column instead of
+    /// the column it is at now, so passing through a short line does not lose it. A caret anywhere else (moved
+    /// sideways, clicked, edited) starts again from its own column. The columns are UTF-16 offsets within the
+    /// line fragment, like the movement itself.
+    private var goalColumns: [Int: Int] = [:]
+    private var pendingGoalColumns: [Int: Int] = [:]
+
+    /// Call before a batch of vertical moves (one per caret) with the carets' current active locations; keeps
+    /// the goals of the carets that have not moved since.
+    func beginVerticalMoves(from carets: [Int]) {
+        let live = Set(carets)
+        goalColumns = goalColumns.filter { live.contains($0.key) }
+        pendingGoalColumns = [:]
+    }
+
+    /// Call after the batch: the results of these moves become the goals of the next one.
+    func endVerticalMoves() {
+        goalColumns = pendingGoalColumns
+        pendingGoalColumns = [:]
+    }
+
     func location(from location: Int, in direction: EditorTextLayoutDirection, offset: Int) -> Int? {
         let newLocation: Int?
         switch direction {
@@ -22,8 +44,10 @@ final class LineMovementController {
             newLocation = locationForMoving(fromLocation: location, by: offset)
         case .up:
             newLocation = startOfComposedCharacterSequence(containing: locationForMoving(lineOffset: offset * -1, fromLineContainingCharacterAt: location))
+            recordGoal(from: location, to: newLocation)
         case .down:
             newLocation = startOfComposedCharacterSequence(containing: locationForMoving(lineOffset: offset, fromLineContainingCharacterAt: location))
+            recordGoal(from: location, to: newLocation)
         @unknown default:
             newLocation = nil
         }
@@ -84,6 +108,20 @@ private extension LineMovementController {
         }
     }
 
+    private func recordGoal(from location: Int, to newLocation: Int?) {
+        guard let newLocation, let goal = goalColumns[location] ?? fragmentColumn(at: location) else { return }
+        pendingGoalColumns[newLocation] = goal
+    }
+
+    /// The offset of `location` within its line fragment.
+    private func fragmentColumn(at location: Int) -> Int? {
+        guard let line = lineManager.line(containingCharacterAt: location) else { return nil }
+        let lineLocalLocation = max(min(location - line.location, line.data.totalLength), 0)
+        let lineController = typesetLineController(for: line, toLocation: lineLocalLocation)
+        guard let node = lineController.lineFragmentNode(containingCharacterAt: lineLocalLocation) else { return nil }
+        return lineLocalLocation - node.location
+    }
+
     private func locationForMoving(lineOffset: Int, fromLineContainingCharacterAt location: Int) -> Int {
         guard let line = lineManager.line(containingCharacterAt: location) else {
             return location
@@ -93,7 +131,7 @@ private extension LineMovementController {
         guard let lineFragmentNode = lineController.lineFragmentNode(containingCharacterAt: lineLocalLocation) else {
             return location
         }
-        let lineFragmentLocalLocation = lineLocalLocation - lineFragmentNode.location
+        let lineFragmentLocalLocation = goalColumns[location] ?? (lineLocalLocation - lineFragmentNode.location)
         return locationForMoving(lineOffset: lineOffset, fromLocation: lineFragmentLocalLocation, inLineFragmentAt: lineFragmentNode.index, of: line)
     }
 

@@ -4040,6 +4040,10 @@ extension TextInputView {
         scheduleDeferredLayoutIfNeeded()
     }
 
+    /// Brackets a batch of vertical caret moves so each caret keeps its goal column; see `LineMovementController`.
+    func beginVerticalMoves(from carets: [Int]) { lineMovementController.beginVerticalMoves(from: carets) }
+    func endVerticalMoves() { lineMovementController.endVerticalMoves() }
+
     /// Holds back caret and selection overlay layout across a multi-site edit; see
     /// `SelectionOverlayController.beginBatchedUpdates`.
     func beginBatchedSelectionOverlayUpdates() {

@@ -16,7 +16,7 @@ extension TextInputView {
     /// extension produced are reused while the selection set is untouched, so ⇧← after ⇧→ shrinks
     /// each selection from its own anchor. Any other selection change falls back to reading a
     /// non-empty range as anchored at its start.
-    private var currentSelectionEnds: [SelectionEnds] {
+    var currentSelectionEnds: [SelectionEnds] {
         let ranges = selectedRanges
         if multiSelectionEnds.map(\.range) == ranges {
             return multiSelectionEnds
