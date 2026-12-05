@@ -2949,6 +2949,17 @@ public struct DocumentTextExport: Sendable {
     }
 
     /// Reverses the order of every contiguous block of rows touched by the selection(s), one undo step.
+    /// Selects the contents of the innermost brackets or quotes around each selection; repeated, it takes the
+    /// delimiters too, then the next pair out.
+    public func selectInsidePair() {
+        textInputView.selectInsidePair()
+    }
+
+    /// Removes the innermost brackets or quotes around the (single) selection, keeping their contents.
+    public func unwrapSelection() {
+        textInputView.unwrapSelection()
+    }
+
     public func reverseSelectedLines() {
         textInputView.reverseSelectedLines()
     }

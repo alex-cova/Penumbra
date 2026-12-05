@@ -5519,6 +5519,41 @@ extension TextInputView {
         }
     }
 
+    private func enclosingPairs(around range: NSRange) -> [EnclosingPairs.Pair] {
+        EnclosingPairs.pairs(around: range, documentLength: stringView.length,
+                             isStructural: { self.isStructuralBracket(at: $0) },
+                             substring: { stringView.substring(in: $0) })
+    }
+
+    func selectInsidePair() {
+        var changed = false
+        let ranges = selectedRanges.map { range -> NSRange in
+            guard let larger = EnclosingPairs.enlarged(range, pairs: enclosingPairs(around: range)) else { return range }
+            changed = true
+            return larger
+        }
+        guard changed else { return }
+        let primary = multiSelectionController.hasMultipleSelections ? multiSelectionController.primaryIndex : 0
+        pushCaretHistory()
+        applySelectedRanges(ranges, primaryIndex: primary)
+    }
+
+    /// Removes the innermost pair around the selection with one replacement, so it is one undo step. Applies to
+    /// a single selection.
+    func unwrapSelection() {
+        guard !multiSelectionController.hasMultipleSelections, let range = selection,
+              let pair = EnclosingPairs.unwrapTarget(for: range, pairs: enclosingPairs(around: range)),
+              let contents = text(in: pair.contents) else { return }
+        let newSelection = range == pair.full
+            ? NSRange(location: pair.open, length: pair.contents.length)
+            : NSRange(location: range.location - 1, length: range.length)
+        timedUndoManager.beginIsolatedUndoGrouping()
+        replaceText(in: pair.full, with: contents, selectedRangeAfterUndo: range, undoActionName: "Unwrap", updateSelection: false)
+        timedUndoManager.endUndoGrouping()
+        applySelectedRanges([newSelection], notifyDelegate: false)
+        delegate?.textInputViewDidChange(self)
+    }
+
     func reverseSelectedLines() {
         reorderSelectedLines(actionName: "Reverse Lines") { service, rows in service.reverseOperation(forRows: rows) }
     }

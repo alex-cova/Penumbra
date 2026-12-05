@@ -13,7 +13,7 @@ public extension CommandRegistry {
         .moveStatementUp, .moveStatementDown, .joinLines, .surroundWith,
         .indentLines, .outdentLines, .reformatCode,
         .toggleComment, .toggleBlockComment, .insertLineAbove, .insertLineBelow, .startNewLine, .completeStatement, .insertLiveTemplate,
-        .sortLinesAscending, .sortLinesDescending, .reverseLines, .toggleCase,
+        .sortLinesAscending, .sortLinesDescending, .reverseLines, .selectInsidePair, .unwrapSelection, .toggleCase,
         .toggleMethodSeparators, .toggleOccurrenceHighlighting,
         .collapseRegion, .expandRegion, .collapseAllRegions, .expandAllRegions,
         .collapseRegionRecursively, .expandRegionRecursively,

@@ -103,6 +103,11 @@ public extension EditorActionID {
     static let toggleInlayHints = EditorActionID("toggleInlayHints")
     static let sortLinesAscending = EditorActionID("sortLinesAscending")
     static let reverseLines = EditorActionID("reverseLines")
+    /// Selects the contents of the innermost brackets or quotes around each selection; again, the pair with its
+    /// delimiters; again, the next pair out.
+    static let selectInsidePair = EditorActionID("selectInsidePair")
+    /// Removes the innermost brackets or quotes around the selection, keeping what they enclose.
+    static let unwrapSelection = EditorActionID("unwrapSelection")
     static let sortLinesDescending = EditorActionID("sortLinesDescending")
     /// Cycles selected text (or the word at each caret) lower → UPPER → Title. Bound to ⌘⇧U.
     static let toggleCase = EditorActionID("toggleCase")
@@ -286,6 +291,8 @@ public extension EditorActionID {
         .sortLinesAscending: "Sort Lines Ascending",
         .sortLinesDescending: "Sort Lines Descending",
         .reverseLines: "Reverse Lines",
+        .selectInsidePair: "Select Inside Brackets or Quotes",
+        .unwrapSelection: "Unwrap Brackets or Quotes",
         .toggleCase: "Toggle Case",
         .toggleMethodSeparators: "Method Separators",
         .toggleOccurrenceHighlighting: "Highlight Occurrences of Selection",

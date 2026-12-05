@@ -63,6 +63,10 @@ struct IDEEditMenu: View {
             Button("Sort Lines Ascending") { workspace?.performEditorAction(.sortLinesAscending) }
             Button("Sort Lines Descending") { workspace?.performEditorAction(.sortLinesDescending) }
             Button("Reverse Lines") { workspace?.performEditorAction(.reverseLines) }
+            Divider()
+            Button("Select Inside Brackets or Quotes") { workspace?.performEditorAction(.selectInsidePair) }
+            Button("Unwrap Brackets or Quotes") { workspace?.performEditorAction(.unwrapSelection) }
+            Divider()
             Button("Toggle Case") { workspace?.performEditorAction(.toggleCase) }
         }
         IDEMenuContributions(menu: .edit, ref: ref)
