@@ -3531,6 +3531,20 @@ extension TextInputView {
         }
     }
 
+    /// With a space indent, Backspace in a line's leading spaces removes back to the previous indent stop
+    /// instead of one space. `nil` when the caret is not in leading spaces (or the indent uses tabs).
+    private func backspaceUnindentRange(forCaretAt location: Int) -> NSRange? {
+        guard case .space(let width) = indentStrategy, width > 1,
+              let position = lineManager.linePosition(at: location) else { return nil }
+        let column = position.column
+        guard column > 0, column <= 512 else { return nil }
+        let prefixRange = NSRange(location: location - column, length: column)
+        guard let prefix = stringView.substring(in: prefixRange), prefix.allSatisfy({ $0 == " " }) else { return nil }
+        let remainder = column % width
+        let count = remainder == 0 ? width : remainder
+        return NSRange(location: location - count, length: count)
+    }
+
     func deleteBackward() {
         defer {
             onTypingEvent?(.deletedBackward)
@@ -3547,8 +3561,12 @@ extension TextInputView {
             guard currentSelection.location > 0 else {
                 return
             }
-            let characterRange = stringView.rangeOfComposedCharacterSequence(at: currentSelection.location - 1)
-            deleteSelection = NSRange(location: characterRange.location, length: currentSelection.location - characterRange.location)
+            if let unindent = backspaceUnindentRange(forCaretAt: currentSelection.location) {
+                deleteSelection = unindent
+            } else {
+                let characterRange = stringView.rangeOfComposedCharacterSequence(at: currentSelection.location - 1)
+                deleteSelection = NSRange(location: characterRange.location, length: currentSelection.location - characterRange.location)
+            }
         } else {
             deleteSelection = currentSelection
         }
@@ -4414,6 +4432,10 @@ extension TextInputView {
                 continue
             }
             guard selection.location > 0 else {
+                continue
+            }
+            if let unindent = backspaceUnindentRange(forCaretAt: selection.location) {
+                deleteOperations.append((unindent, unindent.location))
                 continue
             }
             let characterRange = stringView.rangeOfComposedCharacterSequence(at: selection.location - 1)
