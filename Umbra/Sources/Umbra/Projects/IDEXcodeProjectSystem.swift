@@ -71,6 +71,10 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     @ObservationIgnored private var projectGeneration = 0
     @ObservationIgnored private var runGeneration = 0
     @ObservationIgnored private var runTask: Task<Void, Never>?
+    @ObservationIgnored private var modelTask: Task<Void, Never>?
+    /// The app turns this on so opening a folder parses the project file off the main thread.
+    /// Tests leave it off and read the model before `projectDidChange` returns.
+    static var readsOffTheMainThread = false
     @ObservationIgnored private var statusMessage: String?
 
     static var defaultTrustStoreURL: URL {
@@ -134,7 +138,11 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
             syncState = .notDetected
             return
         }
-        loadModel(root: standardized)
+        if Self.readsOffTheMainThread {
+            beginModelLoad(root: standardized)
+        } else {
+            loadModel(root: standardized)
+        }
     }
 
     func reload() {
@@ -159,6 +167,8 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
 
     func stop() {
         cancelRun()
+        modelTask?.cancel()
+        modelTask = nil
         rootURL = nil
         setModel(nil)
         definitionBaseline = nil
@@ -177,26 +187,74 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
 
     // MARK: Model
 
-    private func loadModel(root: URL) {
+    private struct ModelRead: Sendable {
+        var model: IDEXcodeProjectModel?
+        var baseline: Data?
+        var failure: String?
+    }
+
+    /// One directory listing decides whether this folder is a project. The project file itself
+    /// (a large `project.pbxproj`) is what opening used to read on the main thread.
+    private func beginModelLoad(root: URL) {
+        modelTask?.cancel()
         guard let project = IDEXcodeProjectModel.findProject(in: root) else {
             setModel(nil)
             definitionBaseline = nil
             syncState = .notDetected
             return
         }
-        do {
-            let loaded = try IDEXcodeProjectModel.load(projectURL: project)
-            definitionBaseline = try? Data(contentsOf: loaded.definitionFile)
-            setModel(loaded)
-            syncState = trustStore.decision(for: root) == false
-                ? .untrusted
-                : .synced(modules: loaded.targets.count, dependencies: loaded.packageCount)
-        } catch {
-            setModel(nil)
-            definitionBaseline = (try? Data(contentsOf: project.appendingPathComponent("project.xcproj")))
-                ?? (try? Data(contentsOf: project.appendingPathComponent("project.pbxproj")))
-            syncState = .failed(summary: error.localizedDescription)
+        setModel(nil)
+        definitionBaseline = nil
+        syncState = .syncing
+        let generation = projectGeneration
+        modelTask = Task { [weak self] in
+            let read = await Task.detached(priority: .userInitiated) {
+                Self.readModel(projectURL: project)
+            }.value
+            guard let self, self.projectGeneration == generation, !Task.isCancelled else { return }
+            self.apply(read, root: root)
         }
+    }
+
+    nonisolated private static func readModel(projectURL: URL) -> ModelRead {
+        do {
+            let loaded = try IDEXcodeProjectModel.load(projectURL: projectURL)
+            return ModelRead(
+                model: loaded,
+                baseline: try? Data(contentsOf: loaded.definitionFile),
+                failure: nil
+            )
+        } catch {
+            let baseline = (try? Data(contentsOf: projectURL.appendingPathComponent("project.xcproj")))
+                ?? (try? Data(contentsOf: projectURL.appendingPathComponent("project.pbxproj")))
+            return ModelRead(model: nil, baseline: baseline, failure: error.localizedDescription)
+        }
+    }
+
+    private func apply(_ read: ModelRead, root: URL) {
+        definitionBaseline = read.baseline
+        if let failure = read.failure {
+            setModel(nil)
+            syncState = .failed(summary: failure)
+            return
+        }
+        guard let model = read.model else { return }
+        setModel(model)
+        syncState = trustStore.decision(for: root) == false
+            ? .untrusted
+            : .synced(modules: model.targets.count, dependencies: model.packageCount)
+    }
+
+    private func loadModel(root: URL) {
+        modelTask?.cancel()
+        modelTask = nil
+        guard let project = IDEXcodeProjectModel.findProject(in: root) else {
+            setModel(nil)
+            definitionBaseline = nil
+            syncState = .notDetected
+            return
+        }
+        apply(Self.readModel(projectURL: project), root: root)
     }
 
     private func setModel(_ new: IDEXcodeProjectModel?) {

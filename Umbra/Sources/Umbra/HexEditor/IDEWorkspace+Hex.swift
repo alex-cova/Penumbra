@@ -83,7 +83,7 @@ extension IDEWorkspace {
 
     func showHexDocument(_ document: WorkbenchDocument, in pane: EditorPane, host: IDEEditorPaneHost) {
         flushTextLeaving(host, pane: pane, except: document)
-        host.diffViewer.hide()
+        host.hideDiffViewer()
         host.diagramViewer.hide()
         host.imageViewerController.hide()
         host.markdownPreviewController.closeIfNotMarkdown()

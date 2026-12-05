@@ -34,6 +34,12 @@ enum UmbraMain {
             }
         }
         #endif
+        // Opening a folder parses these on a background queue. Tests leave the flags off and read
+        // the model before `projectDidChange` returns.
+        IDESwiftPMProjectSystem.readsOffTheMainThread = true
+        IDEXcodeProjectSystem.readsOffTheMainThread = true
+        IDENpmProjectSystem.readsOffTheMainThread = true
+        IDELaunchSignposts.event("main")
         UmbraApp.main()
     }
 }

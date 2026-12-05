@@ -38,6 +38,27 @@ public struct GradleProjectModelCache: Sendable {
         GradleBuildFingerprintCollector.collect(projectRoot: projectRoot)
     }
 
+    /// How much of a cached model can be decided without walking the project. ``candidate`` still
+    /// needs the fingerprint walk and the model decode, which belong off the main thread.
+    public enum Readiness: Sendable, Equatable {
+        case absent
+        /// A file is stored, but its format cannot be applied.
+        case unusable
+        case candidate
+    }
+
+    /// Reads only `meta.json` (and checks that `model.json` is present). Does not walk the project
+    /// or decode the model.
+    public func readiness(projectRoot: URL) -> Readiness {
+        let directory = projectDirectory(for: projectRoot)
+        guard let metadata = loadMetadata(from: directory) else { return .absent }
+        guard metadata.cacheFormat == Self.cacheFormat,
+              metadata.fingerprint.scriptFormatVersion == GradleProjectModelScript.formatVersion,
+              FileManager.default.fileExists(atPath: directory.appendingPathComponent("model.json").path)
+        else { return .unusable }
+        return .candidate
+    }
+
     /// Returns a cached model when `meta.json`'s fingerprint still matches the project on disk and
     /// the bundled init script format version hasn't changed.
     public func loadIfValid(projectRoot: URL) -> JavaGradleProjectModel? {

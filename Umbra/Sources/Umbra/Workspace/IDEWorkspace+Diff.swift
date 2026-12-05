@@ -219,12 +219,12 @@ extension IDEWorkspace {
 
     func closeDiffSession(_ documentID: UUID, in pane: EditorPane) {
         if let merge = diffSessionStore.removeMerge(for: documentID) {
-            hostCache.peek(pane.id)?.diffViewer.mergeViewer.detach(merge)
+            hostCache.peek(pane.id)?.createdDiffViewer?.mergeViewer.detach(merge)
             merge.cancel()
             return
         }
         guard let session = diffSessionStore.removeSession(for: documentID) else { return }
-        hostCache.peek(pane.id)?.diffViewer.detach(session)
+        hostCache.peek(pane.id)?.createdDiffViewer?.detach(session)
         session.save()
         session.cancel()
     }

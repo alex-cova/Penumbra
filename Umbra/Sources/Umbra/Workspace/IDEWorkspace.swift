@@ -164,6 +164,9 @@ public final class IDEWorkspace {
     @ObservationIgnored var lastRecoveryRestore: IDERecoveryRestoreReport?
     /// The restore a stored session started (files reloaded, recovery copies applied).
     @ObservationIgnored var sessionRestoreTask: Task<Void, Never>?
+    /// Set while a restored session's files are still being read. File-backed tabs have empty text
+    /// until that read lands; laying them out empty and then again with the real text is the open.
+    @ObservationIgnored private var isRestoringFileBackedDocuments = false
     /// Files autosave could not write and already said so about, until they save again.
     @ObservationIgnored var autosaveReportedFailures: Set<String> = []
     /// A Build Project waiting for the saves of the last second (Settings ▸ Saving).
@@ -895,6 +898,7 @@ public final class IDEWorkspace {
     }
 
     func bootstrap() {
+        IDELaunchSignposts.event("bootstrap")
         // The blame column and the profiler's line hints share the annotation column; a file with
         // hints is theirs until the user turns them off.
         blame.yieldsAnnotations = { [weak self] url in self?.profileHintsOwnAnnotations(of: url) ?? false }
@@ -3557,7 +3561,12 @@ public final class IDEWorkspace {
     /// profile, so they go and every open Swift document gets a fresh pass.
     func swiftInspectionPreferencesChanged() {
         swiftSupport.inspections.clearIndexFindings()
-        swiftSupport.runIndexInspections(openSwiftDocuments())
+        // Only Swift files carry these findings. With none open (the window's first apply, before
+        // its session is restored) there is nothing to re-run or repaint, and the pass used to
+        // build every pane's host to say so.
+        let swiftDocuments = openSwiftDocuments()
+        guard !swiftDocuments.isEmpty else { return }
+        swiftSupport.runIndexInspections(swiftDocuments)
         for pane in workbench.panes {
             host(for: pane.id).intelligenceController?.refreshDiagnostics()
         }
@@ -4008,6 +4017,7 @@ public final class IDEWorkspace {
                     databaseSupport.bindConsole(workbenchID: document.id, documentID: document.documentID, binding: binding)
                 }
             }
+            isRestoringFileBackedDocuments = true
             sessionRestoreTask = Task {
                 try? await workbench.reloadFileBackedDocuments(
                     languageResolver: IDELanguageSupport.fileBackedLanguageResolver,
@@ -4015,6 +4025,8 @@ public final class IDEWorkspace {
                 )
                 // The unsaved text of the previous run goes back over what the files hold.
                 await restoreRecoveredDocuments()
+                isRestoringFileBackedDocuments = false
+                IDELaunchSignposts.event("sessionFilesRestored")
                 rebuildLayoutHosts()
                 refreshPresentation()
                 // Tabs whose files vanished while Umbra was closed reload to empty buffers with
@@ -5677,6 +5689,7 @@ public final class IDEWorkspace {
     }
 
     private func applyProjectRoot(_ requested: URL?) {
+        IDELaunchSignposts.event("applyProjectRoot")
         // Git reports paths under the work tree's resolved spelling, so a project opened through a
         // symlink (`~/work` → `/Volumes/Data/work`) has the real folder as its root: every lookup
         // the Explorer, the gutter and the Changes list make then agrees with git's paths. Recents,
@@ -6468,7 +6481,7 @@ public final class IDEWorkspace {
         }
         host.hexViewer.hide()
         if document.contentKind == .image {
-            host.diffViewer.hide()
+            host.hideDiffViewer()
             host.diagramViewer.hide()
             showImageDocument(document, in: pane, host: host)
             return
@@ -6479,11 +6492,11 @@ public final class IDEWorkspace {
             return
         }
         if document.contentKind == .diagram {
-            host.diffViewer.hide()
+            host.hideDiffViewer()
             showDiagramDocument(document, in: pane, host: host)
             return
         }
-        host.diffViewer.hide()
+        host.hideDiffViewer()
         host.imageViewerController.hide()
         host.textView.languageIdentifier = document.intelligenceLanguageIdentifier
         host.markdownPreviewController.documentBaseURL = document.url
@@ -6537,6 +6550,11 @@ public final class IDEWorkspace {
                 in: pane,
                 host: host
             )
+            return
+        }
+        // A restored tab's bytes are still on their way. Applying the empty stand-in here builds a
+        // text state the reload throws away, and it competes with that read.
+        if isRestoringFileBackedDocuments, document.isFileBacked, document.pendingState == nil {
             return
         }
         let generation = host.applyGate.bump()
@@ -6636,7 +6654,7 @@ public final class IDEWorkspace {
         host.hideJSONDiagram(hidingViewer: false)
         host.hideCSVTable()
         host.imageViewerController.hide()
-        host.diffViewer.hide()
+        host.hideDiffViewer()
         host.diagramViewer.show(session)
         host.loadedDocumentID = document.id
         host.loadedGeneration = document.contentGeneration

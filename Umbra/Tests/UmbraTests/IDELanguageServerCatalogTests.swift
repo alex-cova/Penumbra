@@ -90,6 +90,24 @@ final class IDELanguageServerCatalogTests: XCTestCase {
 
     // MARK: Relevance
 
+    func testASharedListingCacheAgreesWithAFreshProbe() throws {
+        let rust = IDELanguageServerCatalog.spec(id: "rust-analyzer")!
+        let lua = IDELanguageServerCatalog.spec(id: "lua-language-server")!
+        try touch("crates/Cargo.toml")
+        try touch("scripts/x.lua")
+        let listings = IDEServerProjectProbe.Listings()
+        let cached = IDEServerProjectProbe.$listings.withValue(listings) {
+            (
+                IDEServerProjectProbe.isRelevant(rust, root: root),
+                IDEServerProjectProbe.isRelevant(lua, root: root)
+            )
+        }
+        XCTAssertTrue(cached.0)
+        XCTAssertTrue(cached.1)
+        XCTAssertEqual(cached.0, IDEServerProjectProbe.isRelevant(rust, root: root))
+        XCTAssertEqual(cached.1, IDEServerProjectProbe.isRelevant(lua, root: root))
+    }
+
     func testMarkersAtTheRootAndInADirectChildFolderMakeAServerRelevant() throws {
         let rust = IDELanguageServerCatalog.spec(id: "rust-analyzer")!
         XCTAssertFalse(IDEServerProjectProbe.isRelevant(rust, root: root))

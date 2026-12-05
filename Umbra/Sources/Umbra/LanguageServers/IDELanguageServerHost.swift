@@ -60,6 +60,9 @@ final class IDELanguageServerHost {
     private let trustDirectory: URL
     private var sessions: [String: Session] = [:]
     private var generation = 0
+    /// Relevance for the open folder. The probes read the disk, so this runs off the main actor
+    /// and a newer folder cancels it.
+    private var relevanceTask: Task<Void, Never>?
     private var currentRoot: URL?
     /// Identifies one launched process, so the exit of a replaced one (Restart) never clears its successor.
     private var nextSerial = 0
@@ -84,14 +87,29 @@ final class IDELanguageServerHost {
     }
 
     /// Starts every module's server for `root` when the global switch is on and the folder is trusted.
+    /// Which servers apply is decided off the main actor: each probe used to walk the folder on the
+    /// thread that was opening the window.
     func projectDidChange(root: URL?, connections: [String: LSPConnectionBox]) {
         stop()
         currentRoot = root
         guard let root, isEnabled else { return }
         let definitions = IDELanguageModules.all.flatMap(\.languageServers)
-        for definition in definitions {
-            guard definition.isRelevantToProject(root), let box = connections[definition.id] else { continue }
-            Task { await self.launch(definition, connection: box, root: root, attempt: 0) }
+        let token = generation
+        relevanceTask = Task { [weak self] in
+            let matches = await Task.detached(priority: .utility) {
+                let listings = IDEServerProjectProbe.Listings()
+                return IDEServerProjectProbe.$listings.withValue(listings) {
+                    definitions.filter { $0.isRelevantToProject(root) }
+                }
+            }.value
+            guard let self, !Task.isCancelled, self.generation == token else { return }
+            for definition in matches {
+                guard let box = connections[definition.id] else { continue }
+                Task { [weak self] in
+                    guard let self, self.generation == token, self.currentRoot == root else { return }
+                    await self.launch(definition, connection: box, root: root, attempt: 0, relevanceChecked: true)
+                }
+            }
         }
     }
 
@@ -131,6 +149,8 @@ final class IDELanguageServerHost {
 
     /// Terminates every server. A later exit does not restart.
     func stop() {
+        relevanceTask?.cancel()
+        relevanceTask = nil
         generation += 1
         for session in sessions.values {
             session.featuresTask?.cancel()
@@ -147,9 +167,16 @@ final class IDELanguageServerHost {
     }
 
     private func launch(
-        _ definition: IDELanguageServerDefinition, connection: LSPConnectionBox, root: URL, attempt: Int
+        _ definition: IDELanguageServerDefinition, connection: LSPConnectionBox, root: URL, attempt: Int,
+        relevanceChecked: Bool = false
     ) async {
-        guard definition.isRelevantToProject(root) else { return }
+        // A folder open already decided this off the main actor. Checking again would walk the
+        // project on the main thread, which is the cost that open was avoiding.
+        if relevanceChecked {
+            guard currentRoot == root else { return }
+        } else {
+            guard definition.isRelevantToProject(root) else { return }
+        }
         let token = generation
         nextSerial += 1
         let serial = nextSerial

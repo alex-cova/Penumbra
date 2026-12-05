@@ -153,6 +153,11 @@ final class IDEProjectModelRefreshOrderTests: XCTestCase {
                 at: root.appendingPathComponent("dir\(index)"), withIntermediateDirectories: false
             )
         }
+        // `setRoot` fills anything past its budget on a detached task. That task would take the
+        // first refresh sequence, which this test is about to hold. Build the whole tree here.
+        let previous = IDEProjectModel.maxSyncBuildDirectories
+        IDEProjectModel.maxSyncBuildDirectories = .max
+        defer { IDEProjectModel.maxSyncBuildDirectories = previous }
         let model = IDEProjectModel()
         model.setRoot(root)
         let everything = Set((0 ..< 205).map { root.appendingPathComponent("dir\($0)").path })

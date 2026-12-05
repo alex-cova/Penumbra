@@ -26,3 +26,6 @@ docs/**/*PLAN.md
 Umbra/Sources/Umbra/Tools/JaCoCo/build/
 # Python bytecode cache (e.g. Tools/JavaReceiverOracle/__pycache__/)
 __pycache__/
+
+# Launch profiles (Scripts/profile-launch.sh)
+/build/launch-traces/

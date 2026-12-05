@@ -1083,7 +1083,7 @@ extension IDEWorkspace {
             debugRunSession = session
             let breakpoints = breakpointStore.breakpoints(forProject: root)
             let muted = breakpointsMuted
-            Task { [self] in
+            Task { [self, session] in
                 guard let jdk = await javaRun.resolveRunJDK(for: configuration) else { return }
                 showBottomTab(.debug)
                 do {
@@ -1101,7 +1101,7 @@ extension IDEWorkspace {
                     breakpoints: breakpoints,
                     muted: muted,
                     sourceRoots: debugSourceRoots(),
-                    gradleIsRunning: { [weak session] in session?.isActive ?? false }
+                    gradleIsRunning: { [weak session = session] in session?.isActive ?? false }
                 )
             }
         case .gradleTest:
@@ -1162,8 +1162,6 @@ extension IDEWorkspace {
         case .mavenTest:
             guard let scope = configuration.mavenTestScope else { return }
             debugTests(scope: scope, title: configuration.displayName, recording: configuration)
-        default:
-            reportRunProblem("“\(configuration.displayName)” can't be debugged yet.")
         }
     }
 

@@ -32,11 +32,18 @@ enum IDEAppUpdater {
         // A UI-test launch must not raise Sparkle's update UI over the window the test is driving.
         guard !IDEACPUITestLaunch.isEnabled else { return }
         guard isEnabled, controller == nil else { return }
-        controller = SPUStandardUpdaterController(
-            startingUpdater: true,
-            updaterDelegate: nil,
-            userDriverDelegate: nil
-        )
+        // Sparkle reads its state and may talk to the feed as soon as it starts. That work used to
+        // sit in `applicationDidFinishLaunching`, ahead of the window. The check still happens on
+        // this launch; it waits until the window has had the CPU.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard !IDEACPUITestLaunch.isEnabled, controller == nil, isEnabled else { return }
+            controller = SPUStandardUpdaterController(
+                startingUpdater: true,
+                updaterDelegate: nil,
+                userDriverDelegate: nil
+            )
+        }
     }
 
     static func checkForUpdates(_ sender: Any?) {

@@ -74,6 +74,10 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     @ObservationIgnored private var runGeneration = 0
     @ObservationIgnored private var runTask: Task<Void, Never>?
     @ObservationIgnored private var refineTask: Task<Void, Never>?
+    @ObservationIgnored private var manifestTask: Task<Void, Never>?
+    /// The app turns this on so opening a folder parses `Package.swift` off the main thread.
+    /// Tests leave it off and read the manifest before `projectDidChange` returns.
+    static var readsOffTheMainThread = false
     /// Whether ``filesDidChange(_:)`` compares the manifest: it existed when the project loaded or reloaded.
     @ObservationIgnored private var watchesManifest = false
     @ObservationIgnored private var statusMessage: String?
@@ -137,6 +141,8 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         runTask = nil
         refineTask?.cancel()
         refineTask = nil
+        manifestTask?.cancel()
+        manifestTask = nil
         isRunningTasks = false
         runningTasks = []
         watchesManifest = false
@@ -150,10 +156,33 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
             syncState = .notDetected
             return
         }
-        applyManifest(at: standardized)
-        if FileManager.default.fileExists(atPath: standardized.appendingPathComponent("Package.swift").path) {
-            watchesManifest = true
+        let manifestFile = standardized.appendingPathComponent("Package.swift")
+        guard FileManager.default.fileExists(atPath: manifestFile.path) else {
+            applyManifest(at: standardized)
+            return
         }
+        watchesManifest = true
+        if Self.readsOffTheMainThread {
+            // Recognized now, so this turn's readers see a package. The grammar parse of
+            // Package.swift happens off the main thread; a large manifest is most of this open.
+            setManifest(nil, root: standardized)
+            manifestBaseline = nil
+            syncState = .syncing
+            let generation = projectGeneration
+            manifestTask?.cancel()
+            manifestTask = Task { [weak self] in
+                let read = await Task.detached(priority: .userInitiated) {
+                    Self.readManifest(at: standardized)
+                }.value
+                guard let self, self.projectGeneration == generation, !Task.isCancelled else { return }
+                self.install(read, root: standardized)
+                if self.manifest != nil, self.trustStore.decision(for: standardized) == true {
+                    self.refineManifest(root: standardized)
+                }
+            }
+            return
+        }
+        applyManifest(at: standardized)
         // A folder the user trusted before is evaluated for the exact model, as a trusted Gradle project syncs.
         if manifest != nil, trustStore.decision(for: standardized) == true {
             refineManifest(root: standardized)
@@ -216,6 +245,8 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         isRunningTasks = false
         runningTasks = []
         watchesManifest = false
+        manifestTask?.cancel()
+        manifestTask = nil
         rootURL = nil
         setManifest(nil, root: nil)
         manifestBaseline = nil
@@ -347,6 +378,26 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
 
     // MARK: Manifest
 
+    private struct ManifestRead: Sendable {
+        var baseline: Data?
+        var manifest: IDESwiftPMManifest?
+        var unreadable: Bool
+    }
+
+    /// `Package.swift` is already known to exist. A missing read or a parse that finds no package
+    /// call is unreadable.
+    nonisolated private static func readManifest(at root: URL) -> ManifestRead {
+        let file = root.appendingPathComponent("Package.swift")
+        guard let data = try? Data(contentsOf: file) else {
+            return ManifestRead(baseline: nil, manifest: nil, unreadable: true)
+        }
+        guard let source = String(data: data, encoding: .utf8),
+              let parsed = IDESwiftPMManifest.parse(source: source, folderName: root.lastPathComponent) else {
+            return ManifestRead(baseline: data, manifest: nil, unreadable: true)
+        }
+        return ManifestRead(baseline: data, manifest: parsed, unreadable: false)
+    }
+
     private func applyManifest(at root: URL) {
         let file = root.appendingPathComponent("Package.swift")
         guard FileManager.default.fileExists(atPath: file.path) else {
@@ -355,10 +406,12 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
             syncState = .notDetected
             return
         }
-        let data = try? Data(contentsOf: file)
-        manifestBaseline = data
-        guard let data, let source = String(data: data, encoding: .utf8),
-              let parsed = IDESwiftPMManifest.parse(source: source, folderName: root.lastPathComponent) else {
+        install(Self.readManifest(at: root), root: root)
+    }
+
+    private func install(_ read: ManifestRead, root: URL) {
+        manifestBaseline = read.baseline
+        guard let parsed = read.manifest else {
             setManifest(nil, root: root)
             syncState = .failed(summary: "Couldn't read Package.swift")
             return

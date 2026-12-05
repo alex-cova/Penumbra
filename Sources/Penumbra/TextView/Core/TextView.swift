@@ -390,7 +390,7 @@ public struct DocumentTextExport: Sendable {
             }
             minimapView.applyTheme()
             scrollerOverlay.applyTheme()
-            findPanelController.panelView.apply(theme: newValue)
+            createdFindPanelController?.panelView.apply(theme: newValue)
         }
     }
     /// Returns the undo manager used by the text view.
@@ -1199,7 +1199,7 @@ public struct DocumentTextExport: Sendable {
     }
     /// Whether the built-in find panel is visible.
     public var isFindPanelVisible: Bool {
-        findPanelController.isVisible
+        createdFindPanelController?.isVisible ?? false
     }
     /// Diagnostic ranges rendered as squiggly underlines in the text view.
     public var diagnostics: [TextViewDiagnostic] {
@@ -1844,12 +1844,20 @@ public struct DocumentTextExport: Sendable {
     private let highlightNavigationController = HighlightNavigationController()
     private let distractionFreeController = DistractionFreeController()
     private var distractionFreeTrackingArea: NSTrackingArea?
-    private lazy var findPanelController: FindPanelController = {
+    /// The find panel is built on first use: its bar (search field, replace field, segmented
+    /// control) cost about 80 ms per text view at launch, and most never open it. Code that only
+    /// reads or lays out the panel goes through `createdFindPanelController`, which does not build it.
+    private var findPanelControllerStorage: FindPanelController?
+    private var createdFindPanelController: FindPanelController? { findPanelControllerStorage }
+    private var findPanelController: FindPanelController {
+        if let findPanelControllerStorage { return findPanelControllerStorage }
         let controller = FindPanelController(target: self)
         controller.emphasisManager = textInputView.emphasisManager
+        controller.panelView.apply(theme: theme)
         addFixedOverlaySubview(controller.panelView)
+        findPanelControllerStorage = controller
         return controller
-    }()
+    }
     private var findPanelTopInset: CGFloat = 0
 
     // MARK: - Code vision
@@ -2106,7 +2114,6 @@ public struct DocumentTextExport: Sendable {
                 observer()
             }
         }
-        _ = findPanelController.panelView
         tapGestureRecognizer.addTarget(self, action: #selector(handleTap(_:)))
         addGestureRecognizer(tapGestureRecognizer)
         installNonEditableInteraction()
@@ -2216,11 +2223,13 @@ public struct DocumentTextExport: Sendable {
             errorStripeController.view.isHidden = true
         }
         scrollerOverlay.layout(in: self)
-        let panelHeight = findPanelController.isVisible ? findPanelController.panelHeight : 0
-        findPanelController.panelView.frame = CGRect(x: 0,
-                                                     y: 0,
-                                                     width: bounds.width - reservedMinimapWidth,
-                                                     height: panelHeight)
+        if let findPanel = createdFindPanelController {
+            let panelHeight = findPanel.isVisible ? findPanel.panelHeight : 0
+            findPanel.panelView.frame = CGRect(x: 0,
+                                               y: 0,
+                                               width: bounds.width - reservedMinimapWidth,
+                                               height: panelHeight)
+        }
         if shouldReanchorAfterLayout {
             reanchorTypewriterCaretIfNeeded()
         }
@@ -3440,12 +3449,12 @@ private extension TextView {
         // Distraction Free itself is on.
         if distractionFreePreference {
             let alpha: CGFloat = isVisible ? 1 : 0
-            let chromeViews: [NSView] = [
-                textInputView.gutterContainerView,
-                minimapView,
-                findPanelController.panelView,
+            let chromeViews = [
+                textInputView.gutterContainerView as NSView?,
+                minimapView as NSView?,
+                createdFindPanelController?.panelView,
                 stickyLinesController.view
-            ]
+            ].compactMap { $0 }
             if duration > 0 {
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = duration
@@ -3660,7 +3669,7 @@ extension TextView: TextInputViewDelegate {
         if isMinimapShown {
             minimapView.setNeedsDisplayForContentChange()
         }
-        findPanelController.refreshIfVisible()
+        createdFindPanelController?.refreshIfVisible()
         if let selection = textInputView.selection {
             highlightProviderCoordinator?.applyEdit(in: selection, delta: 0)
         }

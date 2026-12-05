@@ -99,11 +99,12 @@ final class IDEProjectModel {
         return !name.hasPrefix(".") || visibleHiddenNames.contains(name)
     }
 
-    /// Directories walked synchronously by `setRoot` before first paint. Small projects build
-    /// fully on the spot (no behavior change); past this the rest completes detached, so opening
-    /// a big repo no longer blocks the main actor on a whole-tree walk. Tests lower it to force
-    /// the detached fill.
-    nonisolated(unsafe) static var maxSyncBuildDirectories = 200
+    /// Directories walked synchronously by `setRoot` before first paint. The root listing is
+    /// always included, so the sidebar's top level is there immediately; past this budget the
+    /// rest completes detached. A handful of levels covers a small tree in one turn. A large
+    /// repo used to spend the open on a couple of hundred listings. Tests lower it to force
+    /// the detached fill, and raise it when they need the whole tree before `setRoot` returns.
+    nonisolated(unsafe) static var maxSyncBuildDirectories = 12
 
     func setRoot(_ url: URL?) {
         rootURL = url

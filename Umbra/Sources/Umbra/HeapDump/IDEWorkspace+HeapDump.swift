@@ -189,7 +189,7 @@ extension IDEWorkspace {
         host.hideJSONDiagram(hidingViewer: false)
         host.hideCSVTable()
         host.imageViewerController.hide()
-        host.diffViewer.hide()
+        host.hideDiffViewer()
         host.diagramViewer.hide()
         host.hexViewer.hide()
         host.profileViewer.hide()

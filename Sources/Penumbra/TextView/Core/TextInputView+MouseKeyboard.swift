@@ -927,7 +927,7 @@ extension TextInputView {
         var newGoals: [Int: CGFloat] = [:]
         if extending {
             if isMultiCursorActive {
-                extendAllSelections { [self] active in
+                extendAllSelections { active in
                     let result = target(from: active, goalX: goals[active])
                     newGoals[result.location] = result.x
                     return result.location

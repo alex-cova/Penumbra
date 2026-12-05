@@ -1408,6 +1408,11 @@ extension IDEJavaSupport: IDEJavaModelConsumer {
         await applyGradleModel(model, previousModel: previous, generation: projectGeneration, logToConsole: logToConsole)
     }
 
+    func javaCachedModelUnavailable() {
+        guard let url = projectRootURL, gradle.isActive, projectModel == nil else { return }
+        indexWholeTree(at: url, generation: projectGeneration)
+    }
+
     func javaModelRemoved() {
         clearSourceSetClasspath()
         // Without a model the dependency jars are unknown again.

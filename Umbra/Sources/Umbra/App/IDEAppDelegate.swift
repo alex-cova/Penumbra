@@ -20,11 +20,16 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationWillFinishLaunching(_ notification: Notification) {
+        IDELaunchSignposts.event("willFinishLaunching")
         NSApp.setActivationPolicy(.regular)
         Self.installApplicationIconIfNeeded()
+        // The session file is what the first window restores. Reading it here overlaps the
+        // workspace's construction; `loadAll` waits only for whatever is still left.
+        IDESessionLaunchCache.start()
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        IDELaunchSignposts.event("didFinishLaunching")
         NSApp.appearance = NSAppearance(named: .darkAqua)
         IDEAppUpdater.startIfNeeded()
         IDESecondaryShortcutMonitor.install()

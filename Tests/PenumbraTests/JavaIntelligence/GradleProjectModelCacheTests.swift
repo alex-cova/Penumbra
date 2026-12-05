@@ -23,8 +23,10 @@ final class GradleProjectModelCacheTests: XCTestCase {
         let model = try JSONDecoder().decode(JavaGradleProjectModel.self, from: GradleFixtures.modelData("single-module"))
         let cache = GradleProjectModelCache(cacheRoot: cacheRoot)
 
+        XCTAssertEqual(cache.readiness(projectRoot: projectRoot), .absent)
         XCTAssertNil(cache.loadIfValid(projectRoot: projectRoot))
         cache.store(projectRoot: projectRoot, model: model)
+        XCTAssertEqual(cache.readiness(projectRoot: projectRoot), .candidate)
 
         let loaded = try XCTUnwrap(cache.loadIfValid(projectRoot: projectRoot))
         XCTAssertEqual(loaded.formatVersion, model.formatVersion)

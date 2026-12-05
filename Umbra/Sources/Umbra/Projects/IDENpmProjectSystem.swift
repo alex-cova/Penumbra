@@ -56,6 +56,10 @@ final class IDENpmProjectSystem: IDEProjectSystem {
     @ObservationIgnored private var projectGeneration = 0
     @ObservationIgnored private var runGeneration = 0
     @ObservationIgnored private var runTask: Task<Void, Never>?
+    @ObservationIgnored private var manifestTask: Task<Void, Never>?
+    /// The app turns this on so opening a folder reads `package.json` and the root listing off
+    /// the main thread. Tests leave it off and read the manifest before `projectDidChange` returns.
+    static var readsOffTheMainThread = false
     /// Whether ``filesDidChange(_:)`` compares the manifest: it existed when the project loaded or reloaded.
     @ObservationIgnored private var watchesManifest = false
     @ObservationIgnored private var statusMessage: String?
@@ -144,6 +148,8 @@ final class IDENpmProjectSystem: IDEProjectSystem {
         runGeneration += 1
         runTask?.cancel()
         runTask = nil
+        manifestTask?.cancel()
+        manifestTask = nil
         isRunningTasks = false
         runningTasks = []
         watchesManifest = false
@@ -154,14 +160,36 @@ final class IDENpmProjectSystem: IDEProjectSystem {
         guard let standardized else {
             manifest = nil
             manifestBaseline = nil
+            clearFacts()
             tasks = []
             syncState = .notDetected
             return
         }
-        applyManifest(at: standardized)
-        if FileManager.default.fileExists(atPath: standardized.appendingPathComponent("package.json").path) {
-            watchesManifest = true
+        let manifestFile = standardized.appendingPathComponent("package.json")
+        guard FileManager.default.fileExists(atPath: manifestFile.path) else {
+            applyManifest(at: standardized)
+            return
         }
+        watchesManifest = true
+        if Self.readsOffTheMainThread {
+            // Recognized now. Reading package.json and listing the project root used to happen
+            // here, on the thread that was opening the window.
+            manifest = nil
+            manifestBaseline = nil
+            clearFacts()
+            tasks = []
+            syncState = .syncing
+            let generation = projectGeneration
+            manifestTask = Task { [weak self] in
+                let read = await Task.detached(priority: .userInitiated) {
+                    Self.readManifest(at: standardized)
+                }.value
+                guard let self, self.projectGeneration == generation, !Task.isCancelled else { return }
+                self.install(read, root: standardized)
+            }
+            return
+        }
+        applyManifest(at: standardized)
     }
 
     func reload() {
@@ -302,6 +330,8 @@ final class IDENpmProjectSystem: IDEProjectSystem {
         runGeneration += 1
         runTask?.cancel()
         runTask = nil
+        manifestTask?.cancel()
+        manifestTask = nil
         isRunningTasks = false
         runningTasks = []
         watchesManifest = false
@@ -379,6 +409,29 @@ final class IDENpmProjectSystem: IDEProjectSystem {
 
     // MARK: - Manifest
 
+    private struct ManifestRead: Sendable {
+        var baseline: Data?
+        var manifest: IDENpmManifest?
+        var facts: IDENpmProjectFacts?
+    }
+
+    nonisolated private static func readManifest(at root: URL) -> ManifestRead {
+        let file = root.appendingPathComponent("package.json")
+        guard let data = try? Data(contentsOf: file) else {
+            return ManifestRead(baseline: nil, manifest: nil, facts: nil)
+        }
+        guard let parsed = IDENpmManifest.parse(data: data, folderName: root.lastPathComponent) else {
+            return ManifestRead(baseline: data, manifest: nil, facts: nil)
+        }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)).map(Set.init) ?? []
+        let pnpm = try? String(contentsOf: root.appendingPathComponent("pnpm-workspace.yaml"), encoding: .utf8)
+        let tsconfig = try? Data(contentsOf: root.appendingPathComponent("tsconfig.json"))
+        let facts = IDENpmProjectFacts.read(
+            packageJSON: data, siblingFileNames: names, pnpmWorkspace: pnpm, tsconfig: tsconfig
+        )
+        return ManifestRead(baseline: data, manifest: parsed, facts: facts)
+    }
+
     private func applyManifest(at root: URL) {
         let file = root.appendingPathComponent("package.json")
         guard FileManager.default.fileExists(atPath: file.path) else {
@@ -389,10 +442,12 @@ final class IDENpmProjectSystem: IDEProjectSystem {
             syncState = .notDetected
             return
         }
-        let data = try? Data(contentsOf: file)
-        manifestBaseline = data
-        guard let data,
-              let parsed = IDENpmManifest.parse(data: data, folderName: root.lastPathComponent) else {
+        install(Self.readManifest(at: root), root: root)
+    }
+
+    private func install(_ read: ManifestRead, root: URL) {
+        manifestBaseline = read.baseline
+        guard let parsed = read.manifest else {
             manifest = nil
             clearFacts()
             tasks = []
@@ -400,7 +455,15 @@ final class IDENpmProjectSystem: IDEProjectSystem {
             return
         }
         manifest = parsed
-        applyFacts(packageJSON: data, root: root)
+        if let facts = read.facts {
+            packageManager = facts.packageManager
+            workspaceGlobs = facts.workspaceGlobs
+            testRunner = facts.testRunner
+            tsconfigBaseURL = facts.baseURL
+            tsconfigPaths = facts.paths
+        } else {
+            clearFacts()
+        }
         tasks = parsed.scripts.map {
             IDEProjectTask(path: $0.name, name: $0.name, module: ":", group: "scripts", summary: $0.command)
         }
@@ -474,20 +537,6 @@ final class IDENpmProjectSystem: IDEProjectSystem {
         testRunner = nil
         tsconfigBaseURL = nil
         tsconfigPaths = [:]
-    }
-
-    private func applyFacts(packageJSON: Data, root: URL) {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)).map(Set.init) ?? []
-        let pnpm = try? String(contentsOf: root.appendingPathComponent("pnpm-workspace.yaml"), encoding: .utf8)
-        let tsconfig = try? Data(contentsOf: root.appendingPathComponent("tsconfig.json"))
-        guard let facts = IDENpmProjectFacts.read(
-            packageJSON: packageJSON, siblingFileNames: names, pnpmWorkspace: pnpm, tsconfig: tsconfig
-        ) else { return }
-        packageManager = facts.packageManager
-        workspaceGlobs = facts.workspaceGlobs
-        testRunner = facts.testRunner
-        tsconfigBaseURL = facts.baseURL
-        tsconfigPaths = facts.paths
     }
 
     /// The first executable of `name` on PATH. The lookup uses `launchEnvironment` when tests set it.

@@ -536,7 +536,7 @@ struct IDESessionWriteError: Error, LocalizedError {
 enum IDEWindowSessionStore {
     /// Every window to restore, most recently key first.
     static func loadAll() -> [IDEWindowSession] {
-        IDESessionFiles.standard.loadWindows()
+        IDESessionLaunchCache.windows() ?? IDESessionFiles.standard.loadWindows()
     }
 
     /// The window restored first: its layout is also what a new blank window opens at.
@@ -547,18 +547,88 @@ enum IDEWindowSessionStore {
     /// Stores one window's session under its `windowID`.
     @MainActor
     static func save(_ session: IDEWindowSession) {
+        IDESessionLaunchCache.invalidate()
         IDESessionWriteReporter.shared.record { try IDESessionFiles.standard.upsertWindow(session) }
     }
 
     @MainActor
     static func remove(windowID: UUID) {
+        IDESessionLaunchCache.invalidate()
         IDESessionWriteReporter.shared.record { try IDESessionFiles.standard.removeWindow(id: windowID) }
     }
 
     /// Replaces the whole list: at quit (every open window) and when the last window closes (just that one).
     @MainActor
     static func replaceAll(_ sessions: [IDEWindowSession]) {
+        IDESessionLaunchCache.invalidate()
         IDESessionWriteReporter.shared.record { try IDESessionFiles.standard.saveWindows(sessions) }
+    }
+}
+
+/// The first window reads `windows.json` twice (the root view's panel widths, then bootstrap).
+/// Launch starts the read before the workspace exists, and every load until the next save shares it.
+enum IDESessionLaunchCache {
+    private final class State: @unchecked Sendable {
+        let condition = NSCondition()
+        var generation = 0
+        var started = false
+        var ready = false
+        var windows: [IDEWindowSession]?
+    }
+
+    private static let state = State()
+
+    /// Begins the read. The file's directory is resolved on the caller (the main thread) so the
+    /// static store is initialized there; the decode itself is not.
+    static func start() {
+        state.condition.lock()
+        guard !state.started else {
+            state.condition.unlock()
+            return
+        }
+        state.started = true
+        state.ready = false
+        let token = state.generation
+        state.condition.unlock()
+        let files = IDESessionFiles.standard
+        DispatchQueue.global(qos: .userInitiated).async {
+            let loaded = files.loadWindows()
+            state.condition.lock()
+            if token == state.generation {
+                state.windows = loaded
+                state.ready = true
+            }
+            state.condition.broadcast()
+            state.condition.unlock()
+        }
+    }
+
+    /// Drops a read that a save has since made stale.
+    static func invalidate() {
+        state.condition.lock()
+        state.generation += 1
+        state.windows = nil
+        state.ready = false
+        state.started = false
+        state.condition.broadcast()
+        state.condition.unlock()
+    }
+
+    /// The launch read, once it exists. Nil when launch did not start one (tests): the caller reads
+    /// the file itself. Waits when the read is still in flight, which is the remainder after it
+    /// overlapped the workspace coming up.
+    static func windows() -> [IDEWindowSession]? {
+        state.condition.lock()
+        guard state.started else {
+            state.condition.unlock()
+            return nil
+        }
+        while state.started, !state.ready {
+            state.condition.wait()
+        }
+        let windows = state.windows
+        state.condition.unlock()
+        return windows
     }
 }
 

@@ -11,8 +11,29 @@ final class IDEEditorPaneHost: NSView {
     let textView: TextView
     let markdownPreviewController: MarkdownPreviewController
     let imageViewerController: ImageViewerController
-    /// Laid over the editor while a diff tab is selected.
-    let diffViewer = IDEDiffViewerView()
+    /// Laid over the editor while a diff tab is selected. Built on first use: it holds a hosted
+    /// toolbar, a merge viewer and two text views, about 100 ms per pane at launch, and a pane that
+    /// never shows a diff should not pay it. Code that only hides or detaches goes through
+    /// `createdDiffViewer`, which does not build it.
+    private var diffViewerStorage: IDEDiffViewerView?
+    var createdDiffViewer: IDEDiffViewerView? { diffViewerStorage }
+    var diffViewer: IDEDiffViewerView {
+        if let diffViewerStorage { return diffViewerStorage }
+        let viewer = IDEDiffViewerView()
+        viewer.translatesAutoresizingMaskIntoConstraints = false
+        // Same place in the stack as when it was built with the pane: above the editor, below the
+        // other viewers.
+        addSubview(viewer, positioned: .below, relativeTo: diagramViewer)
+        NSLayoutConstraint.activate([
+            viewer.topAnchor.constraint(equalTo: topAnchor),
+            viewer.leadingAnchor.constraint(equalTo: leadingAnchor),
+            viewer.trailingAnchor.constraint(equalTo: trailingAnchor),
+            viewer.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        diffViewerStorage = viewer
+        return viewer
+    }
+    func hideDiffViewer() { diffViewerStorage?.hide() }
     /// Laid over the editor while a class or dependency diagram tab is selected, and while a JSON
     /// file's diagram preview is showing.
     let diagramViewer = IDEDiagramViewerView()
@@ -83,14 +104,6 @@ final class IDEEditorPaneHost: NSView {
             container.leadingAnchor.constraint(equalTo: leadingAnchor),
             container.trailingAnchor.constraint(equalTo: trailingAnchor),
             container.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
-        diffViewer.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(diffViewer)
-        NSLayoutConstraint.activate([
-            diffViewer.topAnchor.constraint(equalTo: topAnchor),
-            diffViewer.leadingAnchor.constraint(equalTo: leadingAnchor),
-            diffViewer.trailingAnchor.constraint(equalTo: trailingAnchor),
-            diffViewer.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         diagramViewer.translatesAutoresizingMaskIntoConstraints = false
         addSubview(diagramViewer)

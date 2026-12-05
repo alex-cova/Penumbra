@@ -14,6 +14,9 @@ protocol IDEJavaModelConsumer: AnyObject {
     /// A sync (or the cached model) produced `model`: index its source sets and dependencies. Called
     /// before the sync state becomes `.synced`.
     func javaModelApplied(_ model: JavaGradleProjectModel, previous: JavaGradleProjectModel?, logToConsole: Bool) async
+    /// A cache file looked usable, so the whole-tree index was skipped, and the fingerprint then
+    /// rejected it. Index sources the ordinary way.
+    func javaCachedModelUnavailable()
     /// A sync failed or the folder changed: drop what was derived from the model.
     func javaModelRemoved()
     /// A build ended with exit code 0; annotation processors may have written generated sources.
@@ -78,8 +81,9 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
     private var isDrainingTask = false
     @ObservationIgnored private var taskCancelledAt: Date?
     private(set) var runningTasks: [String] = []
-    /// The cached model is being applied instead of the whole-tree index: the project is trusted and
-    /// auto-sync is on, so the sources come from its modules.
+    /// A cached model is being read or applied instead of the whole-tree index. Set before
+    /// `languages.projectDidChange` returns, cleared once the model is installed or the cache misses,
+    /// so the stand-in index does not start and then get thrown away.
     @ObservationIgnored private(set) var isLoadingCachedModel = false
 
     @ObservationIgnored weak var consumer: (any IDEJavaModelConsumer)?
@@ -91,6 +95,9 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
     @ObservationIgnored private let runner: GradleCommandRunner
     @ObservationIgnored private let extractor: GradleProjectModelExtractor
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    /// The fingerprint walk and model decode for a reopen. Cancelled when the folder changes, so a
+    /// stale cache cannot publish over the next project.
+    @ObservationIgnored private var cacheLoadTask: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
     @ObservationIgnored private var projectRootURL: URL?
     /// Bumped on every `projectDidChange` so an in-flight sync for the previous folder cannot publish
@@ -227,6 +234,8 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         rememberedGradleFeatureVersion = nil
         rememberedGradleKey = nil
         syncTask?.cancel()
+        cacheLoadTask?.cancel()
+        cacheLoadTask = nil
         runTask?.cancel()
         stopBuildFileWatcher()
         syncInFlight = false
@@ -246,16 +255,41 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         startBuildFileWatcher(root: url)
 
         let canUseCache = IDEPreferences.shared.javaGradleAutoSync && trustStore.isTrusted(url)
-        if canUseCache, let cachedModel = modelCache.loadIfValid(projectRoot: url) {
+        // The fingerprint walk and the model decode used to run here, on the main thread, before the
+        // window could paint. `readiness` is one small file. A candidate skips the whole-tree index
+        // (the flag is what Java reads on this same turn) and finishes off the main actor.
+        if canUseCache, modelCache.readiness(projectRoot: url) == .candidate {
             isLoadingCachedModel = true
-            syncGradleProject(
-                url,
-                forcePrompt: false,
-                generation: generation,
-                silent: true,
-                invalidateCacheBeforeSync: false,
-                bootstrapModel: cachedModel
-            )
+            let cache = modelCache
+            cacheLoadTask = Task { [weak self] in
+                let cached = await Task.detached(priority: .userInitiated) {
+                    cache.loadIfValid(projectRoot: url)
+                }.value
+                guard let self, self.isCurrent(generation), !Task.isCancelled else { return }
+                if let cached {
+                    self.syncGradleProject(
+                        url,
+                        forcePrompt: false,
+                        generation: generation,
+                        silent: true,
+                        invalidateCacheBeforeSync: false,
+                        bootstrapModel: cached
+                    )
+                } else {
+                    self.isLoadingCachedModel = false
+                    self.consumer?.javaCachedModelUnavailable()
+                    if IDEPreferences.shared.javaGradleAutoSync {
+                        self.syncGradleProject(
+                            url,
+                            forcePrompt: false,
+                            generation: generation,
+                            silent: false,
+                            invalidateCacheBeforeSync: false,
+                            bootstrapModel: nil
+                        )
+                    }
+                }
+            }
             return
         }
 
@@ -278,6 +312,9 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         projectGeneration += 1
         syncTask?.cancel()
         syncTask = nil
+        cacheLoadTask?.cancel()
+        cacheLoadTask = nil
+        isLoadingCachedModel = false
         runTask?.cancel()
         syncInFlight = false
         stopBuildFileWatcher()
@@ -435,6 +472,10 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                     dependencies: bootstrapModel.classpathJars.count
                 )
                 await consumer?.javaModelApplied(bootstrapModel, previous: nil, logToConsole: false)
+                // Java skipped the whole-tree index because this flag was set. It stays set through
+                // the apply, then drops: a model that is already installed is not "about to replace"
+                // the index, which is what the agent reads it as.
+                if isCurrent(generation) { isLoadingCachedModel = false }
                 guard isCurrent(generation) else { return }
             }
 
