@@ -12,18 +12,28 @@ public enum TextEditApplicator {
     ///
     /// `actionName` names the undo group (Edit ▸ Undo <name>), which is also how a host recognises the group as the one
     /// a refactoring made.
-    public static func apply(_ edits: [EditorIntelligence.TextEdit], in textView: TextView, actionName: String? = nil) {
+    ///
+    /// While an input method holds marked text (``TextView/isComposingText``) nothing is applied and the result is
+    /// `false`: the edits' offsets were computed before the composition changed the text, and replacing text under
+    /// the composition would corrupt or commit it. The caller may retry once composition ends.
+    @discardableResult
+    public static func apply(_ edits: [EditorIntelligence.TextEdit], in textView: TextView, actionName: String? = nil) -> Bool {
         guard !edits.isEmpty else {
-            return
+            return true
         }
-        apply(replacements: edits.map { (nsRange(for: $0.range, in: textView), $0.replacement) }, in: textView, actionName: actionName)
+        return apply(replacements: edits.map { (nsRange(for: $0.range, in: textView), $0.replacement) }, in: textView, actionName: actionName)
     }
 
     /// Applies replacements given as UTF-16 ranges of the text as it is now, last to first, as one
     /// undo step, with the selections following as in ``apply(_:in:)``. The ranges must not overlap.
-    public static func apply(replacements: [(range: NSRange, text: String)], in textView: TextView, actionName: String? = nil) {
+    /// Refused (returns `false`) while an input method is composing; see ``apply(_:in:actionName:)``.
+    @discardableResult
+    public static func apply(replacements: [(range: NSRange, text: String)], in textView: TextView, actionName: String? = nil) -> Bool {
         guard !replacements.isEmpty else {
-            return
+            return true
+        }
+        guard !textView.isComposingText else {
+            return false
         }
         let originalSelections = textView.selectedRanges
         let sorted = replacements.sorted { $0.range.location > $1.range.location }
@@ -60,6 +70,7 @@ public enum TextEditApplicator {
         if adjustedSelections != originalSelections || adjustedSelections.count > 1 {
             textView.selectedRanges = adjustedSelections
         }
+        return true
     }
 
     /// `range` after `edits`, which are in the text's original UTF-16 coordinates and do not overlap.
