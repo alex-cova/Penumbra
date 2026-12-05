@@ -789,6 +789,9 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         for frame in spec.methodSeparatorFrames where frame.width > 0 && frame.height > 0 {
             updated.append(solid(frame, spec.methodSeparatorColor))
         }
+        for frame in spec.indentGuideFrames where frame.width > 0 && frame.height > 0 {
+            updated.append(solid(frame, spec.indentGuideColor))
+        }
         guard updated != canvasUnderlaySolids else {
             return
         }

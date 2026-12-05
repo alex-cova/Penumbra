@@ -1665,6 +1665,7 @@ public final class IDEPreferences {
         textView.insertsClosingBraceOnEnter = configuration.insertsClosingBraceOnEnter
         textView.continuesLineCommentsOnEnter = configuration.continuesLineCommentsOnEnter
         textView.reindentsPastedText = true
+        textView.showsIndentGuides = true
         textView.continuesMarkdownListsOnEnter = configuration.continuesMarkdownListsOnEnter
         textView.tagAutoClosing = configuration.tagAutoClosing
         textView.voidTagNames = configuration.voidTagNames

@@ -2684,6 +2684,13 @@ public struct DocumentTextExport: Sendable {
 
     /// Draw a hairline separator above each method/function (and type) declaration, IntelliJ-style.
     /// Uses ``languageConfiguration`` to decide what a declaration is. Off by default.
+    /// Draws a vertical guide at each indentation level of the visible lines (one level is the indent width).
+    /// Blank lines continue the guides of the block they sit in. Defaults to `false`.
+    public var showsIndentGuides: Bool {
+        get { textInputView.showIndentGuides }
+        set { textInputView.showIndentGuides = newValue }
+    }
+
     public var showMethodSeparators: Bool {
         get {
             textInputView.showMethodSeparators

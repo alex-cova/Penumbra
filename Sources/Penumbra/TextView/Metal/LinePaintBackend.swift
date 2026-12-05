@@ -37,6 +37,9 @@ struct CanvasPaintSpec {
     /// Horizontal hairlines in content space, painted with the page-guide hairline.
     var methodSeparatorFrames: [CGRect]
     var methodSeparatorColor: NSColor
+    /// Vertical indentation guides in content space (``TextView/showsIndentGuides``).
+    var indentGuideFrames: [CGRect] = []
+    var indentGuideColor: NSColor = .clear
     var appearance: NSAppearance?
     var colorSpace: NSColorSpace
 }

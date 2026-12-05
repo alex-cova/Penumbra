@@ -550,6 +550,7 @@ final class TextInputView: EditorView {
         didSet {
             if indentStrategy != oldValue {
                 indentController.indentStrategy = indentStrategy
+                refreshIndentGuides()
                 layoutManager.setNeedsLayout()
                 setNeedsLayout()
                 // Do not call layoutIfNeeded() here — SwiftUI updateNSView often
@@ -644,6 +645,7 @@ final class TextInputView: EditorView {
             if kern != oldValue {
                 invalidateLines()
                 pageGuideController.kern = kern
+                refreshIndentGuides()
                 contentSizeService.invalidateContentSize()
                 layoutManager.setNeedsLayout()
                 setNeedsLayout()
@@ -1265,6 +1267,22 @@ final class TextInputView: EditorView {
             )
         }
     }
+    /// Vertical guides at each indentation level of the visible lines.
+    var showIndentGuides: Bool {
+        get { layoutManager.showIndentGuides }
+        set {
+            layoutManager.showIndentGuides = newValue
+            refreshIndentGuides()
+        }
+    }
+
+    func refreshIndentGuides() {
+        let columns = max(pageGuideController.column, 1)
+        layoutManager.configureIndentGuides(tabWidth: indentStrategy.tabLength,
+                                            characterWidth: pageGuideController.columnOffset / CGFloat(columns),
+                                            color: theme.pageGuideHairlineColor.withAlphaComponent(pageGuideHairlineOpacity))
+    }
+
     var showMethodSeparators: Bool {
         get {
             layoutManager.showMethodSeparators
@@ -2256,6 +2274,7 @@ private extension TextInputView {
         applyEstimatedLineHeight()
         indentController.indentFont = theme.font
         pageGuideController.font = theme.font
+        refreshIndentGuides()
         pageGuideController.guideView.hairlineWidth = theme.pageGuideHairlineWidth
         pageGuideController.guideView.hairlineColor = theme.pageGuideHairlineColor.withAlphaComponent(pageGuideHairlineOpacity)
         pageGuideController.guideView.backgroundColor = theme.pageGuideBackgroundColor

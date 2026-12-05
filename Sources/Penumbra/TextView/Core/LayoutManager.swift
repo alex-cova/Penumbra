@@ -33,6 +33,8 @@ final class LayoutManager {
                 // `setState` replaces the line manager. The separator view holds it weakly, so
                 // without this the y positions go nil and no hairline is ever produced.
                 methodSeparatorView.lineManager = lineManager
+                indentGuideView.lineManager = lineManager
+                indentGuideView.needsDisplay = true
                 methodSeparatorView.needsDisplay = true
                 lineBackgroundView.lineManager = lineManager
                 lineBackgroundView.needsDisplay = true
@@ -732,6 +734,21 @@ final class LayoutManager {
     }
     let methodSeparatorView = MethodSeparatorView()
     let lineBackgroundView = LineBackgroundView()
+    let indentGuideView = IndentGuideView()
+    var showIndentGuides = false {
+        didSet {
+            if showIndentGuides != oldValue {
+                updateShownViews()
+                setNeedsLayout()
+            }
+        }
+    }
+    /// Columns per indentation level, and the width of one column, for the guides.
+    func configureIndentGuides(tabWidth: Int, characterWidth: CGFloat, color: NSColor) {
+        indentGuideView.tabWidth = max(tabWidth, 1)
+        indentGuideView.levelWidth = characterWidth * CGFloat(max(tabWidth, 1))
+        indentGuideView.guideColor = color
+    }
     /// Measured width of ``pageGuideColumn`` characters; used to cap method separators at the margin.
     var pageGuideColumnOffset: CGFloat = 0
     var showMethodSeparators = false {
@@ -857,6 +874,7 @@ final class LayoutManager {
         self.gutterAnnotationView.lineManager = lineManager
         self.changeStripeView.lineManager = lineManager
         self.methodSeparatorView.lineManager = lineManager
+        self.indentGuideView.lineManager = lineManager
         self.lineBackgroundView.lineManager = lineManager
         // Property default assignment skips didSet — paint chrome colors now so the
         // gutter never appears unstyled (or DefaultTheme near-black) on first layout.
@@ -1713,6 +1731,12 @@ extension LayoutManager {
             lineBackgroundView.textContainerInsetTop = textContainerInset.top
             lineBackgroundView.frame = CGRect(x: 0, y: 0, width: max(contentSize.width, scrollViewWidth), height: contentSize.height)
         }
+        if showIndentGuides {
+            if indentGuideView.stringView !== stringView { indentGuideView.stringView = stringView }
+            indentGuideView.textContainerInsetTop = textContainerInset.top
+            indentGuideView.originX = leadingLineSpacing
+            indentGuideView.frame = CGRect(x: 0, y: 0, width: max(contentSize.width, scrollViewWidth), height: contentSize.height)
+        }
         if showMethodSeparators {
             let separatorWidth = max(contentSize.width, scrollViewWidth)
             methodSeparatorView.textContainerInsetTop = textContainerInset.top
@@ -1832,6 +1856,8 @@ extension LayoutManager {
             lineBackgroundFills: lineBackgroundView.store.isEmpty ? [] : lineBackgroundView.fills(clip: canvasFrame),
             methodSeparatorFrames: methodSeparatorFrames(in: canvasFrame),
             methodSeparatorColor: methodSeparatorView.separatorColor,
+            indentGuideFrames: showIndentGuides ? indentGuideView.guideFrames(clip: canvasFrame) : [],
+            indentGuideColor: indentGuideView.guideColor,
             appearance: textInputView?.effectiveAppearance,
             colorSpace: metalCanvasView.effectiveColorSpace
         ))
@@ -1983,6 +2009,7 @@ extension LayoutManager {
         lineSelectionBackgroundView.removeFromSuperview()
         lineBackgroundView.removeFromSuperview()
         methodSeparatorView.removeFromSuperview()
+        indentGuideView.removeFromSuperview()
         metalCanvasView?.removeFromSuperview()
         linesContainerView.removeFromSuperview()
         gutterContainerView.removeFromSuperview()
@@ -2004,6 +2031,7 @@ extension LayoutManager {
         textInputView?.addSubview(lineBackgroundView)
         // Behind the glyph canvas (and its selection overlay), in front of the line-selection band.
         textInputView?.addSubview(methodSeparatorView)
+        textInputView?.addSubview(indentGuideView)
         if isMetalRenderingActive {
             textInputView?.addSubview(linesContainerView)
             addMetalCanvasOverlay()
@@ -2056,6 +2084,7 @@ extension LayoutManager {
         changeStripeView.isHidden = !showsGutterChangeStripe
         // Metal paints the hairline on the canvas. The AppKit view would sit under that opaque layer.
         methodSeparatorView.isHidden = !showMethodSeparators || isMetalRenderingActive
+        indentGuideView.isHidden = !showIndentGuides || isMetalRenderingActive
         lineBackgroundView.isHidden = lineBackgroundView.store.isEmpty || isMetalRenderingActive
         gutterSelectionBackgroundView.isHidden = !lineSelectionDisplayType.shouldShowLineSelection || !showLineNumbers || !isEditing
         lineSelectionBackgroundView.isHidden = !lineSelectionDisplayType.shouldShowLineSelection || !isEditing || selectedLength > 0
