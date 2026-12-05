@@ -1564,9 +1564,28 @@ final class TextInputView: EditorView {
             return
         }
         if let selectedTextRange = selectedTextRange {
-            let preparedText = prepareTextForInsertion(string)
+            var preparedText = prepareTextForInsertion(string)
+            if reindentsPastedText, let selection = selection, let indent = reindentTarget(forPasteAt: selection.location) {
+                preparedText = PasteReindenter.reindent(preparedText, targetIndent: indent,
+                                                        tabWidth: indentStrategy.tabLength, lineBreak: lineEndings.symbol)
+            }
             replace(selectedTextRange, withText: preparedText)
         }
+    }
+
+    /// Re-indent multi-line pastes to the caret's line (off by default; Umbra turns it on).
+    var reindentsPastedText = false
+
+    /// The indentation to give a pasted block when everything before `location` on its line is whitespace and
+    /// the position is not inside a string or comment; `nil` otherwise.
+    private func reindentTarget(forPasteAt location: Int) -> String? {
+        guard let position = lineManager.linePosition(at: location), position.column <= 512 else { return nil }
+        let prefixRange = NSRange(location: location - position.column, length: position.column)
+        guard let prefix = stringView.substring(in: prefixRange),
+              prefix.allSatisfy({ $0 == " " || $0 == "\t" }) else { return nil }
+        let nodes = languageMode.enclosingSyntaxNodes(at: position)
+        if nodes.contains(where: { $0.type.contains("string") || $0.type.contains("comment") }) { return nil }
+        return prefix
     }
 
     @objc func cut(_ sender: Any?) {

@@ -695,6 +695,12 @@ public struct DocumentTextExport: Sendable {
         get { textInputView.continuesMarkdownListsOnEnter }
         set { textInputView.continuesMarkdownListsOnEnter = newValue }
     }
+    /// Pasting several lines at the start of an indented line re-indents them to that line (the block's own
+    /// indentation is replaced by the caret's). Not applied inside strings or comments. Defaults to `false`.
+    public var reindentsPastedText: Bool {
+        get { textInputView.reindentsPastedText }
+        set { textInputView.reindentsPastedText = newValue }
+    }
     /// Tag-closing conveniences for markup: completing a start tag inserts its end tag, and `</`
     /// completes the innermost open element. Defaults to none. Set it for markup languages only.
     public var tagAutoClosing: TagAutoClosingOptions = []
