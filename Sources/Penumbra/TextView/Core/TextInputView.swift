@@ -1334,6 +1334,7 @@ final class TextInputView: EditorView {
     /// still match `selectedRanges`.
     var multiSelectionEnds: [SelectionEnds] = []
     var isMouseSelecting = false
+    var dragAutoscrollTimer: Timer?
     /// An Option-click's point, held until `mouseDragged`/`mouseUp` resolve whether it was a
     /// click (add a caret) or a drag (start a block/column selection). See
     /// `TextInputView+MouseKeyboard.swift`.

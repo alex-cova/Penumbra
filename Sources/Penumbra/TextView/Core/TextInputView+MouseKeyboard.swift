@@ -113,6 +113,12 @@ extension TextInputView {
             extendBlockSelection(to: point)
             return
         }
+        extendDragSelection(to: point)
+        updateDragAutoscroll(pointerY: point.y)
+    }
+
+    /// Extends the block or linear selection being dragged to `point`.
+    private func extendDragSelection(to point: CGPoint) {
         if blockSelectionController.isActive {
             extendBlockSelection(to: point)
             return
@@ -124,8 +130,51 @@ extension TextInputView {
         }
     }
 
+    /// Starts the autoscroll timer while the pointer is past the viewport's top or bottom, stops it otherwise.
+    private func updateDragAutoscroll(pointerY: CGFloat) {
+        let delta = DragAutoscroll.delta(pointerY: pointerY, minY: viewport.minY, maxY: viewport.maxY)
+        guard delta != 0 else {
+            stopDragAutoscroll()
+            return
+        }
+        guard dragAutoscrollTimer == nil else { return }
+        let timer = Timer(timeInterval: DragAutoscroll.interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dragAutoscrollTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        dragAutoscrollTimer = timer
+    }
+
+    func stopDragAutoscroll() {
+        dragAutoscrollTimer?.invalidate()
+        dragAutoscrollTimer = nil
+    }
+
+    /// One autoscroll step: scroll, then extend the selection to what is now under the pointer.
+    /// `pointer` reads the pointer in this view's coordinates (the window's mouse location by default).
+    func dragAutoscrollTick(pointer: (() -> CGPoint)? = nil) {
+        let readPointer = pointer ?? { [weak self] in
+            guard let self, let window = self.window else { return .zero }
+            return self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        }
+        guard isMouseSelecting, pointer != nil || window != nil else {
+            stopDragAutoscroll()
+            return
+        }
+        var point = readPointer()
+        let delta = DragAutoscroll.delta(pointerY: point.y, minY: viewport.minY, maxY: viewport.maxY)
+        guard delta != 0 else {
+            stopDragAutoscroll()
+            return
+        }
+        delegate?.textInputView(self, didRequestScrollBy: delta)
+        point = readPointer()
+        extendDragSelection(to: point)
+    }
+
     override func mouseUp(with event: NSEvent) {
         isMouseSelecting = false
+        stopDragAutoscroll()
         if pendingTextDragOrigin != nil {
             let point = convert(event.locationInWindow, from: nil)
             pendingTextDragOrigin = nil
