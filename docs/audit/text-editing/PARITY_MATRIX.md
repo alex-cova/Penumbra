@@ -72,3 +72,34 @@ Test names are existing suites unless marked *(new)*.
 | .editorconfig | | yes | yes | Unverified | `EditorConfig.swift:51-75` | EditorConfigTests | | |
 | Command ids / palette / keybinding | stable id, palette, rebindable | yes | yes | Partially implemented | `EditorActionID`, `CommandRegistry`; ~148 Umbra commands use ad-hoc ids | KeymapTests, IDEMenuShortcutsTests | | no runtime conflict check; `keybindings.json` ids not validated |
 | Large documents (100 MB) | | | | Unverified | CE-24, `docs/PERFORMANCE_AUDIT.md` | LargeFileOpenTests | | |
+
+## Status update after Phases 1–3 (HEAD `98771015`)
+
+"Tested" means an automated test I ran passes; none of these has been exercised in the running app, and no IME or
+VoiceOver check has been performed. IntelliJ/Zed behaviour is taken from their documentation, not from running them.
+Rows above that are not listed here are unchanged.
+
+| Feature | Final | Implementation | Tests | Limitations |
+| --- | --- | --- | --- | --- |
+| Page Up / Down | Tested | `movePage` in `TextInputView+MouseKeyboard.swift`; scrolls through `didRequestScrollBy` | PageMovementScenarioTests | wrapped lines land on the first fragment |
+| Vertical move, goal column | Tested | `LineMovementController.beginVerticalMoves` | VerticalMovementScenarioTests | UTF-16 column in the fragment, not x: tabs and wide glyphs do not align |
+| Select inside quotes / brackets | Tested | `EnclosingPairs`, `selectInsidePair` | PairSelectionScenarioTests | quotes pair within one line; bounded 4 KB window |
+| Unwrap | Tested | `unwrapSelection` | PairSelectionScenarioTests | single selection only |
+| Select previous occurrence | Tested | `selectPreviousOccurrence` | OccurrenceScenarioTests | |
+| Split selection into lines | Tested | `splitSelectionIntoLines` | SplitSelectionScenarioTests | |
+| Carets at line ends | Tested (D10 fixed) | `addCaretsToLineEnds` | MultiCaretAndTabScenarioTests | |
+| Multi-caret undo | Tested | `TextInputView+CoalescedUndo.swift` | UndoSelectionRestoreTests, EditingFuzzTests | |
+| Typing coalescing, nested groups | Tested (D2, D3 fixed) | `TimedUndoManager.performUndoStep` | UndoGroupingDefectTests | byte accounting (D1) only characterized |
+| Copy / cut with no selection | Tested | `TextInputView+LineClipboard.swift` | LineClipboardScenarioTests | |
+| Reverse lines | Tested | `LineSortService.reverseOperation` | ReverseLinesScenarioTests | |
+| Enter continues `//`, `#`, `--` comments | Tested | `LineCommentEnterHandler` | EnterContinuationScenarioTests | only when the line starts with the marker; trailing comments after code are not continued |
+| Enter continues Markdown lists, checkboxes, quotes | Tested | `MarkdownListEnterHandler` | EnterContinuationScenarioTests | later numbers are not renumbered; empty nested item loses its marker instead of outdenting |
+| Smart Backspace | Tested | `backspaceUnindentRange` | BackspaceScenarioTests | space indents only; tab indents delete one tab |
+| Paste re-indent | Tested | `PasteReindenter` | PasteReindenterTests, PasteReindentScenarioTests | first line without indent: over-indents blocks copied from an indented line start |
+| Tab with a selection indents | Tested (D8 fixed) | | TabPrecedenceTests | |
+| Keybinding validation | Tested | `Keymap.applyOverrides` | KeymapOverrideTests, IDEKeybindingFileTests | no settings UI shows the issues yet |
+| Programmatic edits during IME composition | Tested with simulated marked text only | `TextEditApplicator.apply` refuses | CompositionGuardTests | a refused edit is dropped, not retried; real IME unverified |
+
+Still missing or unchanged: drag-select autoscroll, indentation guides, find-bar options (whole word, in selection),
+transpose words, shuffle and reflow, paste as plain text, rectangular paste, per-caret clipboard fragments,
+structural bracket highlight.
