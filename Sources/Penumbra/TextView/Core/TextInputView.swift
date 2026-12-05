@@ -1336,6 +1336,9 @@ final class TextInputView: EditorView {
     var multiSelectionEnds: [SelectionEnds] = []
     var isMouseSelecting = false
     var dragAutoscrollTimer: Timer?
+    /// The selection undo restores for the delete in progress, when it differs from what is selected while it runs
+    /// (`deleteWord` selects the word so `deleteBackward` removes it).
+    var deleteUndoSelectionOverride: NSRange?
     /// An Option-click's point, held until `mouseDragged`/`mouseUp` resolve whether it was a
     /// click (add a caret) or a drag (start a block/column selection). See
     /// `TextInputView+MouseKeyboard.swift`.
@@ -3639,8 +3642,9 @@ extension TextInputView {
         } else {
             // Undo puts back the selection that existed before the delete: a caret stays a caret (also after a
             // cluster of several UTF-16 units), a selection stays the selection.
-            selectedRangeAfterUndo = currentSelection
+            selectedRangeAfterUndo = deleteUndoSelectionOverride ?? currentSelection
         }
+        deleteUndoSelectionOverride = nil
         let isDeletingMultipleCharacters = deleteSelection.length > 1
         if isDeletingMultipleCharacters {
             timedUndoManager.endUndoGrouping()
@@ -3693,9 +3697,13 @@ extension TextInputView {
         guard deleteRange.length > 0 else {
             return
         }
+        // The range is selected so `deleteBackward` removes it, but undo must bring back the caret the user had.
+        deleteUndoSelectionOverride = currentRange
         selection = deleteRange
         deleteBackward()
+        deleteUndoSelectionOverride = nil
     }
+
 
     func replace(_ range: EditorTextRange, withText text: String) {
         let preparedText = prepareTextForInsertion(text)

@@ -68,18 +68,29 @@ final class IndentController {
         for (lineIndex, line) in lines.enumerated() {
             let lineRange = NSRange(location: line.location, length: line.data.totalLength)
             let lineString = stringView.substring(in: lineRange) ?? ""
-            guard lineString.hasPrefix(indentString) else {
+            // A full indent unit comes off; a line indented by less (or by the other kind of whitespace) loses what is
+            // there, up to one unit, as IntelliJ's Unindent does.
+            let removed: Int
+            if lineString.hasPrefix(indentString) {
+                removed = utf8IndentLength
+            } else if lineString.hasPrefix("\t") {
+                removed = 1
+            } else {
+                removed = min(lineString.prefix { $0 == " " }.count, indentStrategy.tabLength)
+            }
+            guard removed > 0 else {
                 replacementString = (replacementString ?? "") + lineString
                 continue
             }
-            let startIndex = lineString.index(lineString.startIndex, offsetBy: utf8IndentLength)
+            let utf16Removed = removed == utf8IndentLength ? utf16IndentLength : removed
+            let startIndex = lineString.index(lineString.startIndex, offsetBy: removed)
             let endIndex = lineString.endIndex
             replacementString = (replacementString ?? "") + lineString[startIndex ..< endIndex]
             if lineIndex == 0 {
                 // We don't want the selection to move to the previous line when we can't shift left anymore.
                 // Therefore we keep it to the minimum location, which is the location the line starts on.
                 // If we try to exceed that, we need to adjust the length of the selected range.
-                let preferredLocation = newSelectedRange.location - utf16IndentLength
+                let preferredLocation = newSelectedRange.location - utf16Removed
                 let newLocation = max(preferredLocation, originalRange.location)
                 newSelectedRange.location = newLocation
                 if newLocation > preferredLocation {
@@ -87,7 +98,7 @@ final class IndentController {
                     newSelectedRange.length = max(preferredLength, 0)
                 }
             } else {
-                newSelectedRange.length -= utf16IndentLength
+                newSelectedRange.length -= utf16Removed
             }
         }
         if let replacementString = replacementString {

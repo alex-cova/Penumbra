@@ -149,3 +149,17 @@ word selection, vertical movement, Enter indent, comment toggle, bracket highlig
 `setState`. All pass, so the bracket controller was the only miss among those; the list is not exhaustive.
 
 Not verified in the running app.
+
+## Defects found while writing the differential scenarios (Phase 6)
+
+**D19 — Outdent ignored a line indented by less than one unit (fixed).** With a 4-space indent, ⇧Tab on `  a` (2 spaces) did
+nothing; IntelliJ's Unindent removes what is there, up to one level. `IndentController.shiftLeft` now removes a full unit, a
+single tab, or up to one unit of spaces. Test: `DifferentialScenarioTests.testOutdentAPartiallyIndentedLineRemovesWhatIsThere`.
+
+**D20 — Undo after Option+Delete left the deleted word selected (fixed).** `deleteWord` selected the word and called
+`deleteBackward`, so the "selection before the edit" that undo restores was the word, not the caret. Undo now puts the caret
+back (`deleteUndoSelectionOverride`). Test: `testDeleteToPreviousWordStart`, `testDeleteToNextWordEnd`.
+
+Other mismatches between my first expectations and Umbra turned out to be my mistakes, not defects: Delete Line keeps the caret
+column on the line that moves up; Join Lines leaves the caret at the last join; Toggle Comment keeps the selection on the same
+text; Toggle Case cycles lower → UPPER → Title by design.
