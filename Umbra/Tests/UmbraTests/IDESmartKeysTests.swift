@@ -118,6 +118,57 @@ final class IDESmartKeysPreferenceTests: XCTestCase {
         XCTAssertTrue(decoded.autoCloseTagOnSlash)
     }
 
+    func testTheEditingConveniencesFollowTheirSwitches() {
+        let textView = TextView(frame: CGRect(x: 0, y: 0, width: 200, height: 80))
+        textView.languageIdentifier = "markdown"
+        let preferences = IDEPreferences.shared
+        let saved = (preferences.continuesCommentsOnEnter, preferences.continuesMarkdownListsOnEnter,
+                     preferences.reindentsPastedText, preferences.showsIndentGuides)
+        defer {
+            (preferences.continuesCommentsOnEnter, preferences.continuesMarkdownListsOnEnter,
+             preferences.reindentsPastedText, preferences.showsIndentGuides) = saved
+        }
+        preferences.continuesCommentsOnEnter = true
+        preferences.continuesMarkdownListsOnEnter = true
+        preferences.reindentsPastedText = true
+        preferences.showsIndentGuides = true
+        preferences.apply(to: textView)
+        XCTAssertTrue(textView.continuesLineCommentsOnEnter)
+        XCTAssertTrue(textView.continuesMarkdownListsOnEnter)
+        XCTAssertTrue(textView.reindentsPastedText)
+        XCTAssertTrue(textView.showsIndentGuides)
+
+        preferences.continuesCommentsOnEnter = false
+        preferences.continuesMarkdownListsOnEnter = false
+        preferences.reindentsPastedText = false
+        preferences.showsIndentGuides = false
+        preferences.apply(to: textView)
+        XCTAssertFalse(textView.continuesLineCommentsOnEnter)
+        XCTAssertFalse(textView.continuesMarkdownListsOnEnter)
+        XCTAssertFalse(textView.reindentsPastedText)
+        XCTAssertFalse(textView.showsIndentGuides)
+    }
+
+    func testTheConfigurationHonoursTheContinuationSwitches() {
+        var switches = IDESmartKeysConfiguration.Switches()
+        XCTAssertTrue(IDESmartKeysConfiguration.make(language: "markdown", switches: switches).continuesMarkdownListsOnEnter)
+        switches.continuesMarkdownListsOnEnter = false
+        switches.continuesCommentsOnEnter = false
+        let configuration = IDESmartKeysConfiguration.make(language: "markdown", switches: switches)
+        XCTAssertFalse(configuration.continuesMarkdownListsOnEnter)
+        XCTAssertFalse(configuration.continuesLineCommentsOnEnter)
+    }
+
+    func testOlderSnapshotsKeepTheNewConveniencesOn() throws {
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(try XCTUnwrap(original))) as? [String: Any]
+        for key in ["continuesCommentsOnEnter", "continuesMarkdownListsOnEnter", "reindentsPastedText", "showsIndentGuides"] {
+            object?.removeValue(forKey: key)
+        }
+        let decoded = try JSONDecoder().decode(IDEPreferencesSnapshot.self, from: JSONSerialization.data(withJSONObject: try XCTUnwrap(object)))
+        XCTAssertTrue(decoded.continuesCommentsOnEnter && decoded.continuesMarkdownListsOnEnter)
+        XCTAssertTrue(decoded.reindentsPastedText && decoded.showsIndentGuides)
+    }
+
     func testTurningTheSwitchesOffEmptiesThePairs() {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 200, height: 80))
         textView.languageIdentifier = "java"

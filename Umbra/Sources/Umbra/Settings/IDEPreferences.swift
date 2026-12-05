@@ -66,6 +66,10 @@ public final class IDEPreferences {
         static let insertClosingBraceOnEnter = "com.umbra.editor.insertClosingBraceOnEnter"
         static let insertClosingTagOnTagCompletion = "com.umbra.editor.insertClosingTagOnTagCompletion"
         static let autoCloseTagOnSlash = "com.umbra.editor.autoCloseTagOnSlash"
+        static let continuesCommentsOnEnter = "com.umbra.editor.continuesCommentsOnEnter"
+        static let continuesMarkdownListsOnEnter = "com.umbra.editor.continuesMarkdownListsOnEnter"
+        static let reindentsPastedText = "com.umbra.editor.reindentsPastedText"
+        static let showsIndentGuides = "com.umbra.editor.showsIndentGuides"
         static let markModifiedTabs = "com.umbra.editor.markModifiedTabs"
         static let saveOnFocusLoss = "com.umbra.editor.saveOnFocusLoss"
         static let saveWhenIdle = "com.umbra.editor.saveWhenIdle"
@@ -460,6 +464,22 @@ public final class IDEPreferences {
     /// HTML and XML: typing `</` completes the innermost open tag.
     var autoCloseTagOnSlash: Bool {
         didSet { UserDefaults.standard.set(autoCloseTagOnSlash, forKey: Keys.autoCloseTagOnSlash) }
+    }
+
+    var continuesCommentsOnEnter: Bool {
+        didSet { UserDefaults.standard.set(continuesCommentsOnEnter, forKey: Keys.continuesCommentsOnEnter) }
+    }
+
+    var continuesMarkdownListsOnEnter: Bool {
+        didSet { UserDefaults.standard.set(continuesMarkdownListsOnEnter, forKey: Keys.continuesMarkdownListsOnEnter) }
+    }
+
+    var reindentsPastedText: Bool {
+        didSet { UserDefaults.standard.set(reindentsPastedText, forKey: Keys.reindentsPastedText) }
+    }
+
+    var showsIndentGuides: Bool {
+        didSet { UserDefaults.standard.set(showsIndentGuides, forKey: Keys.showsIndentGuides) }
     }
 
     /// Marks a tab, the Explorer row and the window's close button while the file has unsaved
@@ -1390,6 +1410,10 @@ public final class IDEPreferences {
         insertClosingBraceOnEnter = defaults.object(forKey: Keys.insertClosingBraceOnEnter) as? Bool ?? true
         insertClosingTagOnTagCompletion = defaults.object(forKey: Keys.insertClosingTagOnTagCompletion) as? Bool ?? true
         autoCloseTagOnSlash = defaults.object(forKey: Keys.autoCloseTagOnSlash) as? Bool ?? true
+        continuesCommentsOnEnter = defaults.object(forKey: Keys.continuesCommentsOnEnter) as? Bool ?? true
+        continuesMarkdownListsOnEnter = defaults.object(forKey: Keys.continuesMarkdownListsOnEnter) as? Bool ?? true
+        reindentsPastedText = defaults.object(forKey: Keys.reindentsPastedText) as? Bool ?? true
+        showsIndentGuides = defaults.object(forKey: Keys.showsIndentGuides) as? Bool ?? true
         markModifiedTabs = defaults.object(forKey: Keys.markModifiedTabs) as? Bool ?? true
         saveOnFocusLoss = defaults.object(forKey: Keys.saveOnFocusLoss) as? Bool ?? true
         saveWhenIdle = defaults.object(forKey: Keys.saveWhenIdle) as? Bool ?? true
@@ -1654,7 +1678,9 @@ public final class IDEPreferences {
                 insertPairedQuotes: insertPairedQuotes,
                 insertClosingBraceOnEnter: insertClosingBraceOnEnter,
                 insertClosingTagOnTagCompletion: insertClosingTagOnTagCompletion,
-                autoCloseTagOnSlash: autoCloseTagOnSlash
+                autoCloseTagOnSlash: autoCloseTagOnSlash,
+                continuesCommentsOnEnter: continuesCommentsOnEnter,
+                continuesMarkdownListsOnEnter: continuesMarkdownListsOnEnter
             )
         )
         if textView.characterPairs.count != configuration.characterPairs.count
@@ -1664,8 +1690,8 @@ public final class IDEPreferences {
         textView.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
         textView.insertsClosingBraceOnEnter = configuration.insertsClosingBraceOnEnter
         textView.continuesLineCommentsOnEnter = configuration.continuesLineCommentsOnEnter
-        textView.reindentsPastedText = true
-        textView.showsIndentGuides = true
+        textView.reindentsPastedText = reindentsPastedText
+        textView.showsIndentGuides = showsIndentGuides
         textView.continuesMarkdownListsOnEnter = configuration.continuesMarkdownListsOnEnter
         textView.tagAutoClosing = configuration.tagAutoClosing
         textView.voidTagNames = configuration.voidTagNames
@@ -1781,6 +1807,10 @@ public final class IDEPreferences {
             insertClosingBraceOnEnter: insertClosingBraceOnEnter,
             insertClosingTagOnTagCompletion: insertClosingTagOnTagCompletion,
             autoCloseTagOnSlash: autoCloseTagOnSlash,
+            continuesCommentsOnEnter: continuesCommentsOnEnter,
+            continuesMarkdownListsOnEnter: continuesMarkdownListsOnEnter,
+            reindentsPastedText: reindentsPastedText,
+            showsIndentGuides: showsIndentGuides,
             markModifiedTabs: markModifiedTabs,
             saveOnFocusLoss: saveOnFocusLoss,
             saveWhenIdle: saveWhenIdle,
@@ -1841,6 +1871,10 @@ public final class IDEPreferences {
         insertClosingBraceOnEnter = snapshot.insertClosingBraceOnEnter
         insertClosingTagOnTagCompletion = snapshot.insertClosingTagOnTagCompletion
         autoCloseTagOnSlash = snapshot.autoCloseTagOnSlash
+        continuesCommentsOnEnter = snapshot.continuesCommentsOnEnter
+        continuesMarkdownListsOnEnter = snapshot.continuesMarkdownListsOnEnter
+        reindentsPastedText = snapshot.reindentsPastedText
+        showsIndentGuides = snapshot.showsIndentGuides
         markModifiedTabs = snapshot.markModifiedTabs
         saveOnFocusLoss = snapshot.saveOnFocusLoss
         saveWhenIdle = snapshot.saveWhenIdle
@@ -1899,6 +1933,10 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
     var insertClosingBraceOnEnter: Bool
     var insertClosingTagOnTagCompletion: Bool
     var autoCloseTagOnSlash: Bool
+    var continuesCommentsOnEnter: Bool
+    var continuesMarkdownListsOnEnter: Bool
+    var reindentsPastedText: Bool
+    var showsIndentGuides: Bool
     var markModifiedTabs: Bool
     var saveOnFocusLoss: Bool
     var saveWhenIdle: Bool
@@ -1957,6 +1995,10 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         insertClosingBraceOnEnter: Bool = true,
         insertClosingTagOnTagCompletion: Bool = true,
         autoCloseTagOnSlash: Bool = true,
+        continuesCommentsOnEnter: Bool = true,
+        continuesMarkdownListsOnEnter: Bool = true,
+        reindentsPastedText: Bool = true,
+        showsIndentGuides: Bool = true,
         markModifiedTabs: Bool = true,
         saveOnFocusLoss: Bool = true,
         saveWhenIdle: Bool = true,
@@ -2012,6 +2054,10 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         self.insertClosingBraceOnEnter = insertClosingBraceOnEnter
         self.insertClosingTagOnTagCompletion = insertClosingTagOnTagCompletion
         self.autoCloseTagOnSlash = autoCloseTagOnSlash
+        self.continuesCommentsOnEnter = continuesCommentsOnEnter
+        self.continuesMarkdownListsOnEnter = continuesMarkdownListsOnEnter
+        self.reindentsPastedText = reindentsPastedText
+        self.showsIndentGuides = showsIndentGuides
         self.markModifiedTabs = markModifiedTabs
         self.saveOnFocusLoss = saveOnFocusLoss
         self.saveWhenIdle = saveWhenIdle
@@ -2074,6 +2120,10 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         insertClosingBraceOnEnter = try container.decodeIfPresent(Bool.self, forKey: .insertClosingBraceOnEnter) ?? true
         insertClosingTagOnTagCompletion = try container.decodeIfPresent(Bool.self, forKey: .insertClosingTagOnTagCompletion) ?? true
         autoCloseTagOnSlash = try container.decodeIfPresent(Bool.self, forKey: .autoCloseTagOnSlash) ?? true
+        continuesCommentsOnEnter = try container.decodeIfPresent(Bool.self, forKey: .continuesCommentsOnEnter) ?? true
+        continuesMarkdownListsOnEnter = try container.decodeIfPresent(Bool.self, forKey: .continuesMarkdownListsOnEnter) ?? true
+        reindentsPastedText = try container.decodeIfPresent(Bool.self, forKey: .reindentsPastedText) ?? true
+        showsIndentGuides = try container.decodeIfPresent(Bool.self, forKey: .showsIndentGuides) ?? true
         markModifiedTabs = try container.decodeIfPresent(Bool.self, forKey: .markModifiedTabs) ?? true
         saveOnFocusLoss = try container.decodeIfPresent(Bool.self, forKey: .saveOnFocusLoss) ?? true
         saveWhenIdle = try container.decodeIfPresent(Bool.self, forKey: .saveWhenIdle) ?? true

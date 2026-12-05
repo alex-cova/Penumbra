@@ -23,8 +23,9 @@ What is not done, not measured or not verified, as of HEAD. Nothing here has bee
 - Smart Backspace applies to space indents; tab indents delete one tab.
 - A programmatic edit refused during IME composition is dropped, not retried.
 - Undo payload accounting (`TimedUndoManager.retainedPayloadBytes`) can drift after undo/redo (D1): characterized, not fixed.
-- No settings screen: indentation guides, paste re-indent and comment/list continuation are on in Umbra with no switch, and
-  `keybindings.json` problems are logged and held in `IDEKeybindingFile.lastIssues` with no UI.
+- Indentation guides, paste re-indent, comment continuation and Markdown list continuation have switches in Settings > Editor
+  (default on; tested by `IDESmartKeysTests`, not looked at on screen). `keybindings.json` problems are still only logged and held
+  in `IDEKeybindingFile.lastIssues`, with no UI.
 - Not built: transpose words, shuffle and reflow, paste as plain text, rectangular paste, per-caret clipboard pieces, an
   active-scope highlight for the guides, Core Graphics/Metal pixel-parity tests for the guides.
 

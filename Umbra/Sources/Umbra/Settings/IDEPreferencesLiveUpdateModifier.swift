@@ -24,6 +24,10 @@ struct IDEPreferencesLiveUpdateModifier: ViewModifier {
             .onChange(of: preferences.insertClosingBraceOnEnter) { applyLivePreferences() }
             .onChange(of: preferences.insertClosingTagOnTagCompletion) { applyLivePreferences() }
             .onChange(of: preferences.autoCloseTagOnSlash) { applyLivePreferences() }
+            .onChange(of: preferences.continuesCommentsOnEnter) { applyLivePreferences() }
+            .onChange(of: preferences.continuesMarkdownListsOnEnter) { applyLivePreferences() }
+            .onChange(of: preferences.reindentsPastedText) { applyLivePreferences() }
+            .onChange(of: preferences.showsIndentGuides) { applyLivePreferences() }
     }
 
     private func appearanceChanges(_ view: some View) -> some View {

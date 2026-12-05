@@ -176,6 +176,21 @@ struct IDEPreferencesEditorPane: View {
             )
             IDESettingsToggle("Insert Closing Tag on Tag Completion", isOn: $preferences.insertClosingTagOnTagCompletion)
             IDESettingsToggle("Auto-Close Tag on Typing \"</\"", isOn: $preferences.autoCloseTagOnSlash)
+            IDESettingsToggle(
+                "Continue Comments on Enter",
+                isOn: $preferences.continuesCommentsOnEnter,
+                detail: "Enter inside a // or # comment starts the next line with the same marker."
+            )
+            IDESettingsToggle(
+                "Continue Markdown Lists on Enter",
+                isOn: $preferences.continuesMarkdownListsOnEnter,
+                detail: "Enter on a list item, checkbox or quote continues it; Enter on an empty item ends the list."
+            )
+            IDESettingsToggle(
+                "Re-indent Pasted Code",
+                isOn: $preferences.reindentsPastedText,
+                detail: "A pasted block of several lines is moved to the indentation of the line it lands on. Not inside strings or comments."
+            )
         }
 
         IDESettingsSection(
@@ -185,6 +200,7 @@ struct IDEPreferencesEditorPane: View {
             IDESettingsToggle("Line Numbers", isOn: $preferences.showLineNumbers)
             IDESettingsToggle("Code Folding", isOn: $preferences.isLineFoldingEnabled)
             IDESettingsToggle("Word Wrap", isOn: $preferences.wrapLines)
+            IDESettingsToggle("Indentation Guides", isOn: $preferences.showsIndentGuides)
             IDESettingsToggle("Minimap", isOn: $preferences.showMinimap)
             IDESettingsToggle("Scrollbars", isOn: $preferences.showScrollbars)
             IDESettingsToggle("Code Preview on Scrollbar Hover", isOn: $preferences.showEditorFragmentPreview)

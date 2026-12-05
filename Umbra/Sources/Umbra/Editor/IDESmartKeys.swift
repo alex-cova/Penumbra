@@ -21,6 +21,8 @@ struct IDESmartKeysConfiguration: Equatable {
         var insertClosingBraceOnEnter = true
         var insertClosingTagOnTagCompletion = true
         var autoCloseTagOnSlash = true
+        var continuesCommentsOnEnter = true
+        var continuesMarkdownListsOnEnter = true
     }
 
     /// Languages with no pairing at all: prose, tabular data and diffs.
@@ -46,8 +48,8 @@ struct IDESmartKeysConfiguration: Equatable {
             return IDESmartKeysConfiguration()
         }
         var configuration = IDESmartKeysConfiguration()
-        configuration.continuesLineCommentsOnEnter = true
-        configuration.continuesMarkdownListsOnEnter = language == "markdown"
+        configuration.continuesLineCommentsOnEnter = switches.continuesCommentsOnEnter
+        configuration.continuesMarkdownListsOnEnter = switches.continuesMarkdownListsOnEnter && language == "markdown"
         let isMarkup = language == "html" || language == "xml"
 
         if switches.insertPairedBrackets {
