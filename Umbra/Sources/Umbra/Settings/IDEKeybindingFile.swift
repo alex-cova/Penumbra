@@ -37,6 +37,35 @@ enum IDEKeybindingFile {
         apply(entries.map { ($0.key, $0.command) }, to: &map)
     }
 
+    /// What Settings shows: nothing wrong, or one line per problem.
+    struct Report: Equatable {
+        var fileExists: Bool
+        var lines: [String]
+        var isClean: Bool { lines.isEmpty }
+    }
+
+    /// Reads the file again against `preset` and reports what is wrong with it, without changing any live keymap.
+    static func check(against preset: Keymap) -> Report {
+        var scratch = preset
+        apply(to: &scratch)
+        let exists = url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        return report(fileExists: exists, fileProblem: lastFileProblem, issues: lastIssues)
+    }
+
+    static func report(fileExists: Bool, fileProblem: String?, issues: [KeymapOverrideIssue]) -> Report {
+        Report(fileExists: fileExists, lines: [fileProblem].compactMap { $0 } + issues.map(\.message))
+    }
+
+    /// Creates `keybindings.json` with an empty list when there is none, and returns its location.
+    static func createIfMissing() -> URL? {
+        guard let url else { return nil }
+        if !FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data("[\n]\n".utf8).write(to: url)
+        }
+        return url
+    }
+
     /// The same, for entries already read (tests, and a future settings editor).
     static func apply(_ entries: [(key: String, command: String)], to map: inout Keymap) {
         let issues = map.applyOverrides(entries)

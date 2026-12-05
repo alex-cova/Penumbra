@@ -373,6 +373,8 @@ struct IDEPreferencesEditorPane: View {
             }
         }
 
+        IDEKeybindingProblemsSection(preset: preferences.keymapPreset.keymap)
+
         IDEPreferencesFocusPane(preferences: preferences)
     }
 

@@ -24,8 +24,8 @@ What is not done, not measured or not verified, as of HEAD. Nothing here has bee
 - A programmatic edit refused during IME composition is dropped, not retried.
 - Undo payload accounting (`TimedUndoManager.retainedPayloadBytes`) can drift after undo/redo (D1): characterized, not fixed.
 - Indentation guides, paste re-indent, comment continuation and Markdown list continuation have switches in Settings > Editor
-  (default on; tested by `IDESmartKeysTests`, not looked at on screen). `keybindings.json` problems are still only logged and held
-  in `IDEKeybindingFile.lastIssues`, with no UI.
+  (default on; tested by `IDESmartKeysTests`, not looked at on screen). `keybindings.json` problems are listed in Settings > Editor >
+  Custom Keybindings (not looked at on screen; the report text is tested, the view is not).
 - Not built: transpose words, shuffle and reflow, paste as plain text, rectangular paste, per-caret clipboard pieces, an
   active-scope highlight for the guides, Core Graphics/Metal pixel-parity tests for the guides.
 
