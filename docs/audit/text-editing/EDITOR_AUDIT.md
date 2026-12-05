@@ -144,4 +144,8 @@ depth counting. The highlight is also structural now: a bracket inside a string 
 bracket (plain scan first; a second scan skipping non-code brackets runs only when the plain partner is not code).
 Regression tests: `StructuralBracketHighlightTests` (8).
 
+Follow-up: `SetStateControllerProbeTests` exercises seven controllers that read the text on their own (occurrence highlight,
+word selection, vertical movement, Enter indent, comment toggle, bracket highlight, find) on a view opened through
+`setState`. All pass, so the bracket controller was the only miss among those; the list is not exhaustive.
+
 Not verified in the running app.
