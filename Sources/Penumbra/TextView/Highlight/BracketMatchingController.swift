@@ -9,6 +9,10 @@ final class BracketMatchingController {
     weak var emphasisManager: EmphasisManager?
 
     private let searchLimit = 4096
+    /// Whether the bracket at a document offset is code (not inside a string or comment). `nil` treats every
+    /// bracket as code. When the bracket at the caret is code, its partner must be code too: the plain scan runs
+    /// first and a second scan that skips non-code brackets runs only if the partner it found is not code.
+    var isStructural: ((Int) -> Bool)?
 
     init(stringView: StringView) {
         self.stringView = stringView
@@ -42,7 +46,8 @@ final class BracketMatchingController {
 private extension BracketMatchingController {
     private func emphasizeForward(open: String, close: String, caretLocation: Int, style: BracketPairEmphasis) {
         let limit = min(caretLocation + searchLimit, stringView.length)
-        guard let matchLocation = findClosingPair(close: close, open: open, from: caretLocation, limit: limit, reverse: false) else {
+        guard let matchLocation = structuralMatch(sourceLocation: caretLocation - 1, close: close, open: open,
+                                                  from: caretLocation, limit: limit, reverse: false) else {
             return
         }
         var emphases: [Emphasis] = [emphasis(for: matchLocation, style: style, flashOppositeOnly: style == .flash)]
@@ -54,7 +59,8 @@ private extension BracketMatchingController {
 
     private func emphasizeBackward(open: String, close: String, caretLocation: Int, style: BracketPairEmphasis) {
         let limit = max(caretLocation - 1 - searchLimit, 0)
-        guard let matchLocation = findClosingPair(close: close, open: open, from: caretLocation - 1, limit: limit, reverse: true) else {
+        guard let matchLocation = structuralMatch(sourceLocation: caretLocation - 1, close: close, open: open,
+                                                  from: caretLocation - 1, limit: limit, reverse: true) else {
             return
         }
         var emphases: [Emphasis] = [emphasis(for: matchLocation, style: style, flashOppositeOnly: style == .flash)]
@@ -85,28 +91,42 @@ private extension BracketMatchingController {
         }
     }
 
-    private func findClosingPair(close: String, open: String, from: Int, limit: Int, reverse: Bool) -> Int? {
+    private func structuralMatch(sourceLocation: Int, close: String, open: String, from: Int, limit: Int, reverse: Bool) -> Int? {
+        let plain = findClosingPair(close: close, open: open, from: from, limit: limit, reverse: reverse, counts: nil)
+        guard let isStructural, isStructural(sourceLocation) else { return plain }
+        if let plain, isStructural(plain) { return plain }
+        return findClosingPair(close: close, open: open, from: from, limit: limit, reverse: reverse, counts: isStructural)
+    }
+
+    /// The partner of the bracket next to the caret. Forward, `from` is the first unit after the opener and the
+    /// partner is the `close` that balances it; in reverse, `from` is the closer itself (not scanned) and the
+    /// partner is the `open` that balances it. Brackets for which `counts` is false are ignored.
+    private func findClosingPair(close: String, open: String, from: Int, limit: Int, reverse: Bool,
+                                 counts: ((Int) -> Bool)?) -> Int? {
         var options: NSString.EnumerationOptions = .byComposedCharacterSequences
         if reverse {
             options.insert(.reverse)
         }
         let searchRange = reverse
-            ? NSRange(location: limit, length: from - limit + 1)
+            ? NSRange(location: limit, length: from - limit)
             : NSRange(location: from, length: limit - from)
         guard searchRange.length > 0 else {
             return nil
         }
-        var closeCount = 0
+        let nested = reverse ? close : open
+        let target = reverse ? open : close
+        var depth = 0
         var matchLocation: Int?
         stringView.enumerateSubstrings(in: searchRange, options: options) { substring, range, _, stop in
-            if substring == close {
-                closeCount += 1
-            } else if substring == open {
-                closeCount -= 1
-            }
-            if closeCount < 0 {
+            guard substring == nested || substring == target else { return }
+            if let counts, !counts(range.location) { return }
+            if substring == nested {
+                depth += 1
+            } else if depth == 0 {
                 matchLocation = range.location
                 stop.pointee = true
+            } else {
+                depth -= 1
             }
         }
         return matchLocation

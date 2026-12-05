@@ -1050,6 +1050,7 @@ final class TextInputView: EditorView {
                 foldingModel.stringView = stringView
                 focusModeController.stringView = stringView
                 occurrenceHighlightController.stringView = stringView
+                bracketMatchingController.stringView = stringView
             }
         }
     }
@@ -1427,6 +1428,7 @@ final class TextInputView: EditorView {
             self?.selection = range
         }
         bracketMatchingController.emphasisManager = emphasisManager
+        bracketMatchingController.isStructural = { [weak self] in self?.isStructuralBracket(at: $0) ?? true }
         diagnosticEmphasisController.emphasisManager = emphasisManager
         occurrenceHighlightController.emphasisManager = emphasisManager
         occurrenceHighlightController.tokenizer = tokenizer

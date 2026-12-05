@@ -129,3 +129,19 @@ detection and command-ID validation in `keybindings.json` (conflict tests exist,
 suites already synthesize `NSEvent`s, and six suites each carry their own `|` caret-marker parser
 (`StartNewLineTests`, `SmartCharacterPairTests`, `JavaEnterHandlingTests`, `ClosingBraceOnEnterTests`,
 `TagAutoCloserTests`, `JavaCompletionControllerTests`).
+
+## Defects found during Phase 4
+
+**D17 — matching-bracket highlight never worked on a document opened with `setState` (fixed).**
+`BracketMatchingController` kept the `StringView` it was created with; `TextInputView` forwarded the new one to every
+other controller on `setState` but not to this one (`TextInputView.swift`, the list that ends with
+`occurrenceHighlightController.stringView`). Every document Umbra opens goes through `setState`, so the highlight read an
+empty buffer and drew nothing. Found by writing the structural-highlight tests, whose plain-code case failed first.
+
+**D18 — the partner search was inverted (fixed).** Forward, it returned the next *opening* bracket (caret after the `(`
+in `f(a, (b))` marked column 5, not 8); in reverse it started on the caret's own bracket. Hidden by D17. Rewritten as
+depth counting. The highlight is also structural now: a bracket inside a string or comment is not the partner of a code
+bracket (plain scan first; a second scan skipping non-code brackets runs only when the plain partner is not code).
+Regression tests: `StructuralBracketHighlightTests` (8).
+
+Not verified in the running app.
