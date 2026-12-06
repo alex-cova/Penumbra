@@ -859,7 +859,7 @@ enum IDEAuditProbe {
         guard let row = titles.firstIndex(of: wanted) else {
             view.isHidden = true
             return ["ok": false, "error": "action not offered", "titles": titles,
-                    "problems": workspace.problems.files.flatMap(\.rows).map { "\($0.url.lastPathComponent):\($0.diagnostic.range.start.line + 1):\($0.diagnostic.range.start.column) \($0.diagnostic.source ?? "")/\($0.diagnostic.code ?? "-"): \($0.diagnostic.message.prefix(60))" }]
+                    "problems": workspace.problems.files.flatMap(\.rows).map { "\($0.url.lastPathComponent):\($0.diagnostic.range.start.line + 1):\($0.diagnostic.range.start.column) \($0.diagnostic.source)/\($0.diagnostic.code ?? "-"): \($0.diagnostic.message.prefix(60))" }]
         }
         let textBefore = host.textView.text
         view.selectRow(row)

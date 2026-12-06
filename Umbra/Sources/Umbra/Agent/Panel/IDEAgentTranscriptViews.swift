@@ -148,37 +148,47 @@ struct IDEAgentEmptyState: View {
     private var chooser: IDEACPAgentChooser { IDEACPAgentChooser(agent: agent, openSettings: openSettings) }
     private var isNative: Bool { agent.selected.resolvedACPAgentID == nil }
 
+    /// The scroll view's height, so content shorter than it stays centred.
+    @State private var viewportHeight: CGFloat = 0
+
     var body: some View {
-        VStack(spacing: IDEAppearance.Spacing.sm) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 22))
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
-            Text("Ask about this project")
-                .font(IDEAppearance.Typography.sectionHeader)
-                .foregroundStyle(IDEAppearance.ColorToken.foreground)
-            Text("The agent reads and searches the project, edits files, runs builds and tests, and checks problems. Edits apply right away and Revert Run undoes a whole run; every command asks you first.")
-                .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
-                .multilineTextAlignment(.center)
-            // An external agent's chat never asks about API keys. A native chat offers the agents installed on
-            // this Mac first; the API-key path (and its Keychain lookups) is only for a chat that stays native.
-            if isNative {
-                let suggestions = chooser.suggestions
-                if suggestions.isEmpty {
-                    if let hint = settings.setupHint {
-                        Text(hint)
-                            .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(IDEAppearance.ColorToken.error)
-                            .multilineTextAlignment(.center)
-                        Button("Agent Settings…", action: openSettings)
-                            .controlSize(.small)
+        // Scrolls when the panel is shorter than its content (a short window, a long suggestion
+        // list) instead of growing the layout.
+        ScrollView(.vertical) {
+            VStack(spacing: IDEAppearance.Spacing.sm) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 22))
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                Text("Ask about this project")
+                    .font(IDEAppearance.Typography.sectionHeader)
+                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                Text("The agent reads and searches the project, edits files, runs builds and tests, and checks problems. Edits apply right away and Revert Run undoes a whole run; every command asks you first.")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .multilineTextAlignment(.center)
+                // An external agent's chat never asks about API keys. A native chat offers the agents installed on
+                // this Mac first; the API-key path (and its Keychain lookups) is only for a chat that stays native.
+                if isNative {
+                    let suggestions = chooser.suggestions
+                    if suggestions.isEmpty {
+                        if let hint = settings.setupHint {
+                            Text(hint)
+                                .font(IDEAppearance.Typography.caption)
+                                .foregroundStyle(IDEAppearance.ColorToken.error)
+                                .multilineTextAlignment(.center)
+                            Button("Agent Settings…", action: openSettings)
+                                .controlSize(.small)
+                        }
+                    } else {
+                        IDEACPSuggestionList(suggestions: suggestions, use: chooser.use, openSettings: openSettings)
                     }
-                } else {
-                    IDEACPSuggestionList(suggestions: suggestions, use: chooser.use, openSettings: openSettings)
                 }
             }
+            .padding(IDEAppearance.Spacing.lg)
+            .frame(maxWidth: .infinity, minHeight: viewportHeight)
         }
-        .padding(IDEAppearance.Spacing.lg)
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { viewportHeight = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

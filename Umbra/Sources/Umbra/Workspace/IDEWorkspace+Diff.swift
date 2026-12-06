@@ -80,41 +80,36 @@ extension IDEWorkspace {
         openDiff(.clipboard(clipboard, path: path, text: text, name: document.displayName))
     }
 
-    /// Editor context-menu items: Compare with Clipboard, and for a file in the repository its
-    /// diff with HEAD.
+    /// Editor context-menu items: Compare with Clipboard, and for a file in the repository a
+    /// Git submenu holding its diff, history, blame, rollback and web-link actions.
     func diffContextMenuItems(url: URL?) -> [NSMenuItem] {
         var items: [NSMenuItem] = [.separator()]
-        if let url, gitStatus.repositoryRelativePath(for: url.standardizedFileURL.path) != nil {
-            items.append(IDEClosureMenuItem(title: "Show Diff with HEAD") { [weak self] in
-                self?.openWorkingTreeDiff(against: .head, title: "HEAD")
-            })
-        }
         items.append(IDEClosureMenuItem(title: "Compare with Clipboard") { [weak self] in
             self?.compareActiveFileWithClipboard()
         })
-        if let url, gitStatus.repositoryRelativePath(for: url.standardizedFileURL.path) != nil {
-            items.append(IDEClosureMenuItem(title: "Show History for Selection") { [weak self] in
-                self?.showSelectionHistory()
-            })
-            items.append(IDEClosureMenuItem(title: "Show History for Method") { [weak self] in
-                self?.showDeclarationHistory(.method)
-            })
-            items.append(IDEClosureMenuItem(title: "Show History for Class") { [weak self] in
-                self?.showDeclarationHistory(.type)
-            })
-            items.append(IDEClosureMenuItem(title: blame.isEnabled(for: url) ? "Close Annotations" : "Annotate with Git Blame") { [weak self] in
-                self?.toggleGitBlame()
-            })
-            items.append(IDEClosureMenuItem(title: "Rollback Change at Caret") { [weak self] in
-                self?.rollbackChangeAtCaret()
-            })
-            items.append(IDEClosureMenuItem(title: "Open on Web") { [weak self] in
-                self?.openActiveFileOnWeb()
-            })
-            items.append(IDEClosureMenuItem(title: "Copy Web Link") { [weak self] in
-                self?.openActiveFileOnWeb(copy: true)
+        guard let url, gitStatus.repositoryRelativePath(for: url.standardizedFileURL.path) != nil else {
+            return items
+        }
+        let git = NSMenu(title: "Git")
+        func add(_ title: String, _ action: @escaping (IDEWorkspace) -> Void) {
+            git.addItem(IDEClosureMenuItem(title: title) { [weak self] in
+                if let self { action(self) }
             })
         }
+        add("Show Diff with HEAD") { $0.openWorkingTreeDiff(against: .head, title: "HEAD") }
+        git.addItem(.separator())
+        add("Show History for Selection") { $0.showSelectionHistory() }
+        add("Show History for Method") { $0.showDeclarationHistory(.method) }
+        add("Show History for Class") { $0.showDeclarationHistory(.type) }
+        git.addItem(.separator())
+        add(blame.isEnabled(for: url) ? "Close Annotations" : "Annotate with Git Blame") { $0.toggleGitBlame() }
+        add("Rollback Change at Caret") { $0.rollbackChangeAtCaret() }
+        git.addItem(.separator())
+        add("Open on Web") { $0.openActiveFileOnWeb() }
+        add("Copy Web Link") { $0.openActiveFileOnWeb(copy: true) }
+        let parent = NSMenuItem(title: "Git", action: nil, keyEquivalent: "")
+        parent.submenu = git
+        items.append(parent)
         return items
     }
 

@@ -8,10 +8,25 @@ struct IDEGitCommitPlaceholder: View {
     var message = "Pick one in the list to see the files it changed and its diff."
 
     var body: some View {
+        // The illustration goes first when the panel is short (the bottom panel can be 120 pt
+        // high), and the rest is clipped rather than letting it grow the layout.
+        ViewThatFits(in: .vertical) {
+            content(showsIllustration: true)
+            content(showsIllustration: false)
+        }
+        .padding(IDEAppearance.Spacing.lg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func content(showsIllustration: Bool) -> some View {
         VStack(spacing: IDEAppearance.Spacing.md) {
-            IDEGitCommitIllustration()
-                .frame(width: IDEGitCommitIllustration.size.width, height: IDEGitCommitIllustration.size.height)
-                .accessibilityHidden(true)
+            if showsIllustration {
+                IDEGitCommitIllustration()
+                    .frame(width: IDEGitCommitIllustration.size.width, height: IDEGitCommitIllustration.size.height)
+                    .accessibilityHidden(true)
+            }
             VStack(spacing: IDEAppearance.Spacing.xs) {
                 Text(title)
                     .font(IDEAppearance.Typography.sectionHeader)
@@ -24,9 +39,6 @@ struct IDEGitCommitPlaceholder: View {
             }
             .frame(maxWidth: 260)
         }
-        .padding(IDEAppearance.Spacing.lg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
     }
 }
 

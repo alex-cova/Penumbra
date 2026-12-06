@@ -49,8 +49,25 @@ struct IDEEmptyEditorView: View {
     }
 
     var body: some View {
+        // The content has a height of its own, so a short editor area (the bottom panel open)
+        // would let it spill over the titlebar: it sheds the recent files, then the header, as
+        // room runs out, and what is left is clipped to the area.
+        ViewThatFits(in: .vertical) {
+            content(showsHeader: true, showsRecent: true)
+            content(showsHeader: true, showsRecent: false)
+            content(showsHeader: false, showsRecent: false)
+        }
+        .frame(width: IDEAppearance.Spacing.emptyEditorWidth)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(IDEAppearance.ColorToken.editor)
+        .clipped()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("No file open")
+    }
+
+    private func content(showsHeader: Bool, showsRecent: Bool) -> some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.lg) {
-            if let root = workspace.project.rootURL {
+            if showsHeader, let root = workspace.project.rootURL {
                 header(root)
             }
             VStack(spacing: IDEAppearance.Spacing.xxs) {
@@ -58,7 +75,7 @@ struct IDEEmptyEditorView: View {
                 IDEEmptyEditorHint(title: "Find in Files…", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
                 IDEEmptyEditorHint(title: "New File", shortcut: "⌘N", action: workspace.newFile)
             }
-            if !recentFiles.isEmpty {
+            if showsRecent, !recentFiles.isEmpty {
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                     Text("Recent")
                         .font(IDEAppearance.Typography.sidebarHeader)
@@ -73,11 +90,6 @@ struct IDEEmptyEditorView: View {
                 }
             }
         }
-        .frame(width: IDEAppearance.Spacing.emptyEditorWidth)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(IDEAppearance.ColorToken.editor)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("No file open")
     }
 
     private func header(_ root: URL) -> some View {
