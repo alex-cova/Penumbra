@@ -767,6 +767,15 @@ final class IDEWindowConfiguratorView: NSView {
                 }
             }
         }
+        // AppKit also re-places the buttons during its own layout passes (a toast or the bell's
+        // badge changing the titlebar's content is enough), after the notifications above have
+        // fired, which left the zoom button higher than its neighbours. `didUpdate` runs once per
+        // window update; `centerTrafficLights` only writes a frame that is actually off.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.didUpdateNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.centerTrafficLights() }
+        })
         updateFullScreen()
         // ...and it moves the buttons itself after those notifications, so follow their frames too.
         if let titlebar = window.standardWindowButton(.closeButton)?.superview {
