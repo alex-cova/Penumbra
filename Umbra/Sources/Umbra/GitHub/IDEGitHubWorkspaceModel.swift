@@ -16,7 +16,8 @@ final class IDEGitHubWorkspaceModel {
     private(set) var discovering = false
     private(set) var metadata: GitHubRepositoryMetadata?
     private(set) var loading = false
-    private(set) var failure: String?
+    private(set) var failure: GitHubFailure?
+    private(set) var access: GitHubAppAccess?
     private(set) var selectedRemote: String?
     private var selectedAccount: Int64?
     private(set) var requestRevision: Int?
@@ -93,13 +94,31 @@ final class IDEGitHubWorkspaceModel {
             defer {
                 if !Task.isCancelled { self?.loading = false }
             }
+            @MainActor func isCurrent() -> Bool { !Task.isCancelled && accounts.revision == revision }
+            @MainActor func appAccess() async -> GitHubAppAccess {
+                (try? await client.appAccess(to: remote.repository, userID: account, accounts: service)) ?? .unconfirmed
+            }
             do {
                 let value = try await client.repository(remote.repository, userID: account, accounts: service)
-                try Task.checkCancellation()
-                guard accounts.revision == revision else { return }
+                guard isCurrent() else { return }
                 self?.metadata = value
+                self?.loading = false
+                let access = await appAccess()
+                guard isCurrent() else { return }
+                self?.access = access
             } catch {
-                if !Task.isCancelled, accounts.revision == revision { self?.failure = IDEGitHubMessage.describe(error) }
+                var failure = GitHubFailure(error)
+                guard isCurrent(), failure != .cancelled else { return }
+                // A private repository the app cannot see answers 404, so ask why.
+                if failure == .notFoundOrHidden || failure == .insufficientPermission {
+                    switch await appAccess() {
+                    case .installationRequired(let owner): failure = .installationRequired(owner: owner)
+                    case .repositoryNotSelected(let installation): failure = .repositoryNotSelected(installation)
+                    case .covered, .unconfirmed: break
+                    }
+                    guard isCurrent() else { return }
+                }
+                self?.failure = failure
             }
         }
         metadataTask = operation
@@ -147,6 +166,7 @@ final class IDEGitHubWorkspaceModel {
         loading = false
         metadata = nil
         failure = nil
+        access = nil
         requestRevision = nil
     }
 

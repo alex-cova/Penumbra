@@ -79,15 +79,8 @@ enum IDEGitHubMessage {
         case GitHubAuthorizationError.denied: "GitHub sign-in was declined."
         case GitHubAuthorizationError.expired: "The sign-in code expired. Start again to get a new code."
         case GitHubAuthorizationError.unavailable: "Device sign-in is disabled for this GitHub App."
-        case GitHubAuthorizationError.reauthorizationRequired, GitHubAccountError.signedOut,
-             GitHubTransportError.httpStatus(401): "Sign in again in GitHub settings."
         case GitHubAccountError.identityChanged: "The browser authorized a different GitHub account."
-        case GitHubTransportError.httpStatus(403), GitHubTransportError.httpStatus(404):
-            "GitHub couldn’t grant access. Check the repository and the account’s GitHub App installation."
-        case GitHubTransportError.rateLimited, GitHubTransportError.httpStatus(429): "GitHub is limiting requests. Try again later."
-        case GitHubTransportError.connectionFailed: "Umbra couldn’t reach GitHub. Check your connection and try again."
-        case is GitHubCredentialError: "Umbra couldn’t access your GitHub account in Keychain."
-        default: "GitHub couldn’t complete the request. Try again."
+        default: GitHubFailure(error).message
         }
     }
 }

@@ -93,13 +93,35 @@ struct IDEGitHubToolWindow: View {
         if model.loading {
             ProgressView("Loading repository details…")
         } else if let failure = model.failure {
-            Text(failure).foregroundStyle(IDEAppearance.ColorToken.muted)
-            Button("Open GitHub Settings…", action: workspace.showGitHubSettings)
+            explanation(failure)
         } else if let metadata = model.metadata {
             LabeledContent("Name", value: metadata.fullName)
             LabeledContent("Default branch", value: metadata.defaultBranch)
             LabeledContent("Visibility", value: metadata.visibility.capitalized)
             if metadata.archived { Label("Archived", systemImage: "archivebox") }
+            appAccess
+        }
+    }
+
+    @ViewBuilder private var appAccess: some View {
+        switch model.access {
+        case nil: ProgressView("Checking app access…")
+        case .covered: LabeledContent("App access", value: "Installed")
+        case .unconfirmed: LabeledContent("App access", value: "Couldn’t confirm")
+        case .installationRequired(let owner): explanation(.installationRequired(owner: owner))
+        case .repositoryNotSelected(let installation): explanation(.repositoryNotSelected(installation))
+        }
+    }
+
+    @ViewBuilder private func explanation(_ failure: GitHubFailure) -> some View {
+        Text(failure.message).foregroundStyle(IDEAppearance.ColorToken.muted)
+        switch failure.recovery {
+        case .openSettings: Button("Open GitHub Settings…", action: workspace.showGitHubSettings)
+        case .installApp:
+            if let url = accounts.installationURL { Link("Install GitHub App…", destination: url) }
+        case .configureInstallation(let url): Link("Configure Installation…", destination: url)
+        case .retry: Button("Try Again") { reload += 1 }
+        case .none: EmptyView()
         }
     }
 }
