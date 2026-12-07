@@ -11,11 +11,14 @@ public struct JavaInlayHintOptions: Sendable, Equatable {
     public var lambdaParameterTypes: Bool
     public var methodChainTypes: Bool
     public var excludedSymbols: [String]
+    /// `f(n → long)`: the boxing, unboxing or primitive widening javac applies to an argument.
+    public var implicitConversions: Bool
 
     public init(
         parameterNames: Bool = true, variableTypes: Bool = false, lambdaParameterTypes: Bool = false,
-        methodChainTypes: Bool = false, excludedSymbols: [String] = []
+        methodChainTypes: Bool = false, excludedSymbols: [String] = [], implicitConversions: Bool = false
     ) {
+        self.implicitConversions = implicitConversions
         self.parameterNames = parameterNames
         self.variableTypes = variableTypes
         self.lambdaParameterTypes = lambdaParameterTypes
@@ -25,7 +28,7 @@ public struct JavaInlayHintOptions: Sendable, Equatable {
 
     /// Whether any kind of hint is on.
     public var isAnyEnabled: Bool {
-        parameterNames || variableTypes || lambdaParameterTypes || methodChainTypes
+        parameterNames || variableTypes || lambdaParameterTypes || methodChainTypes || implicitConversions
     }
 }
 
@@ -168,16 +171,16 @@ enum JavaInlayHints {
     ) async -> [InlayHint] {
         guard !Task.isCancelled else { return [] }
         var hints: [InlayHint] = []
-        if options.parameterNames || options.methodChainTypes {
+        if options.parameterNames || options.methodChainTypes || options.implicitConversions {
             var calls: [SyntaxNode] = []
             collectCalls(tree.rootNode, within: bytes, into: &calls)
             for call in calls.prefix(JavaInlayHintProvider.maxCalls) {
                 if Task.isCancelled { return [] }
-                if options.parameterNames {
+                if options.parameterNames || options.implicitConversions {
                     hints.append(contentsOf: await self.hints(
                         for: call, source: source, tree: tree, fileStubs: fileStubs, url: fileURL,
                         index: index, cacheRoot: cacheRoot, openBuffer: openBuffer,
-                        exclusions: options.excludedSymbols
+                        exclusions: options.excludedSymbols, names: options.parameterNames, conversions: options.implicitConversions
                     ))
                 }
                 if options.methodChainTypes, let hint = await chainHint(
@@ -217,7 +220,8 @@ enum JavaInlayHints {
 
     private static func hints(
         for call: SyntaxNode, source: String, tree: JavaSyntaxTree, fileStubs: JavaSourceFileStubs, url: URL?,
-        index: JavaIndex, cacheRoot: URL, openBuffer: (@Sendable (URL) async -> String?)?, exclusions: [String]
+        index: JavaIndex, cacheRoot: URL, openBuffer: (@Sendable (URL) async -> String?)?, exclusions: [String],
+        names: Bool, conversions: Bool
     ) async -> [InlayHint] {
         guard let arguments = call.child(byFieldName: "arguments") else { return [] }
         let argumentNodes = arguments.namedChildren.filter { $0.type != "line_comment" && $0.type != "block_comment" }
@@ -261,7 +265,63 @@ enum JavaInlayHints {
         let owner = candidates[0].owner
         let symbol = owner + "." + method.name
         guard !exclusions.contains(where: { matchesExclusion($0, symbol: symbol) }) else { return [] }
-        return hints(arguments: argumentNodes, method: method, source: source, symbol: symbol)
+        var result = names ? hints(arguments: argumentNodes, method: method, source: source, symbol: symbol) : []
+        if conversions {
+            result += await conversionHints(
+                arguments: argumentNodes, method: method, call: call, tree: tree, source: source, symbol: symbol,
+                session: session, index: index
+            )
+        }
+        return result
+    }
+
+    /// `→ long` after an argument javac converts to its parameter's type: boxing (`→ Integer`), unboxing
+    /// and primitive widening (`→ int`, `→ long`). Reference widening is not a conversion worth a chip.
+    /// Fixed parameters only; the elements of a variable-arity tail are left alone.
+    private static func conversionHints(
+        arguments: [SyntaxNode], method: JavaMethodStub, call: SyntaxNode, tree: JavaSyntaxTree, source: String, symbol: String,
+        session: JavaNavigationSession, index: JavaIndex
+    ) async -> [InlayHint] {
+        let fixed = method.parameters.count - (method.modifiers.contains(.varargs) ? 1 : 0)
+        let candidates = arguments.prefix(fixed).enumerated().filter {
+            !["lambda_expression", "method_reference", "null_literal"].contains($0.element.type)
+        }
+        guard !candidates.isEmpty else { return [] }
+        let locals = await JavaExpressionTyper.resolvingVarLocals(
+            tree.visibleLocals(atByteOffset: call.startByte), context: session.context, index: index
+        )
+        let assignability = JavaAssignability(index: index, context: session.context)
+        var hints: [InlayHint] = []
+        for (position, argument) in candidates {
+            if Task.isCancelled { return [] }
+            guard let typed = await JavaExpressionTyper.typed(argument, locals: locals, context: session.context, index: index) else { continue }
+            let parameter = await assignability.resolve(method.parameters[position].type)
+            guard let label = conversionLabel(from: typed.type, to: parameter) else { continue }
+            hints.append(InlayHint(
+                utf16Offset: JavaNavigationText.utf16Offset(forByte: argument.endByte, in: source),
+                label: label, kind: .other, providerID: "java", symbol: symbol, tooltip: "Implicit conversion applied by javac",
+                affinity: .afterInsertion, paddingLeft: true
+            ))
+        }
+        return hints
+    }
+
+    /// The chip for converting `argument` to `parameter` (JLS 5.3), or nil when none applies.
+    static func conversionLabel(from argument: JavaTypeRef, to parameter: JavaTypeRef) -> String? {
+        switch (argument, parameter) {
+        case (.primitive(let from), .primitive(let to)):
+            return from == to ? nil : "→ \(to.rawValue)"
+        case (.primitive, .classType):
+            // Boxing, then possibly widening to `Number`, `Object`, ...: the box is what the value becomes.
+            return "→ \(JavaExpressionTyper.boxed(argument).simpleDisplayName)"
+        case (.classType(let name, _, _), .primitive(let to)):
+            for candidate in JavaPrimitive.allCases where JavaExpressionTyper.boxed(.primitive(candidate)).erasedQualifiedName == name {
+                return "→ \(to.rawValue)"
+            }
+            return nil
+        default:
+            return nil
+        }
     }
 
     /// The one overload javac would bind the call to, or nil when that cannot be said for certain:

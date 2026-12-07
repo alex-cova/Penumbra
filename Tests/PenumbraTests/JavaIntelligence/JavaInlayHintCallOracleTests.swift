@@ -253,6 +253,91 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
     }
 
+    private static let conversionSource = """
+    class Conv {
+        static void take(long a, double b, Integer c, int d, Object e) {}
+    }
+    class ConvCaller {
+        void m(int i, long l, float f, Integer boxed, Long lboxed, double dd) {
+            Conv.take(i, i, i, boxed, i); // call
+            Conv.take(l, f, boxed, boxed, l); // call
+            Conv.take(lboxed, i, boxed, i, boxed); // call
+            Conv.take(boxed, dd, 5, 6, "s"); // call
+        }
+    }
+    """
+
+    /// (A call whose arguments are all constants is not a sample: javac folds `take(1, 2, ...)` into `ldc2_w 1L`,
+    /// so the bytecode shows no conversion although the language applies one.)
+    ///
+    /// What javac's bytecode says each call converts, as the labels the provider uses, sorted. An unboxing
+    /// that is immediately widened (`Integer` to `long`) is one conversion, to the wider type.
+    private static func conversionsInBytecode(_ code: String) -> [[String]] {
+        let widenings = ["i2l": "long", "i2f": "float", "i2d": "double", "l2f": "float", "l2d": "double", "f2d": "double"]
+        let unboxes = ["java/lang/Integer.intValue": "int", "java/lang/Long.longValue": "long"]
+        var calls: [[String]] = []
+        var current: [String] = []
+        var pendingUnbox = false
+        for line in code.split(separator: "\n") {
+            let text = String(line).trimmingCharacters(in: .whitespaces)
+            guard let colon = text.firstIndex(of: ":"), Int(text[..<colon]) != nil else { continue }
+            let instruction = text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            let mnemonic = instruction.split(separator: " ").first.map(String.init) ?? ""
+            if let wide = widenings[mnemonic] {
+                if pendingUnbox { current.removeLast() }
+                current.append("→ \(wide)")
+                pendingUnbox = false
+                continue
+            }
+            pendingUnbox = false
+            if mnemonic == "invokestatic", instruction.contains("Conv.take") {
+                calls.append(current.sorted())
+                current = []
+            } else if mnemonic == "invokestatic", let range = instruction.range(of: #"java/lang/(\w+)\.valueOf"#, options: .regularExpression) {
+                let box = instruction[range].dropFirst("java/lang/".count).dropLast(".valueOf".count)
+                current.append("→ \(box)")
+            } else if mnemonic == "invokevirtual", let unbox = unboxes.first(where: { instruction.contains($0.key) }) {
+                current.append("→ \(unbox.value)")
+                pendingUnbox = true
+            }
+        }
+        return calls
+    }
+
+    func testImplicitConversionHintsMatchTheConversionsJavacEmits() async throws {
+        let jdk = try ParityTestSupport.requireJDK()
+        guard jdk.hasCtSym, let javac = jdk.javac else { throw XCTSkip("No JDK with ct.sym and javac") }
+        let javap = javac.deletingLastPathComponent().appendingPathComponent("javap")
+        guard FileManager.default.isExecutableFile(atPath: javap.path) else { throw XCTSkip("No javap next to javac") }
+        let scratch = try Self.makeScratch()
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let source = Self.conversionSource
+        let directory = scratch.appendingPathComponent("classes", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("Conv.java")
+        try source.write(to: file, atomically: true, encoding: .utf8)
+        let compiled = try Self.run(javac, ["-proc:none", "-Xlint:none", "-d", directory.path, file.path])
+        XCTAssertEqual(compiled.status, 0, "the sample must compile: \(compiled.error)")
+        let code = try Self.run(javap, ["-c", "-p", "-cp", directory.path, "ConvCaller"]).output
+        let expected = Self.conversionsInBytecode(code)
+
+        let provider = try await Self.provider(source: source, jdk: jdk, scratch: scratch)
+        await provider.setOptions(JavaInlayHintOptions(parameterNames: false, variableTypes: false, implicitConversions: true))
+        let hints = await Self.hints(for: source, provider: provider, in: scratch).filter { $0.kind == .other }
+        let lineStarts = Self.lineStarts(of: source)
+        let callLines = source.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+            .filter { $0.element.hasSuffix("// call") }
+        XCTAssertEqual(expected.count, callLines.count, "one invocation per call line: \(expected)")
+        var failures: [String] = []
+        for ((lineIndex, line), want) in zip(callLines, expected) {
+            let start = lineStarts[lineIndex]
+            let end = lineIndex + 1 < lineStarts.count ? lineStarts[lineIndex + 1] : (source as NSString).length
+            let actual = hints.filter { $0.utf16Offset >= start && $0.utf16Offset < end }.map(\.label).sorted()
+            if actual != want { failures.append("\(line.trimmingCharacters(in: .whitespaces)): javac converts \(want), hints \(actual)") }
+        }
+        XCTAssertEqual(failures, [], failures.joined(separator: "\n"))
+    }
+
     /// The number of top-level arguments in the first call on a line.
     private static func argumentCount(of line: String) -> Int {
         guard let open = line.firstIndex(of: "(") else { return 0 }

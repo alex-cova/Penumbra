@@ -89,6 +89,7 @@ struct IDEPreferencesLiveUpdateModifier: ViewModifier {
             .onChange(of: preferences.javaInlayVariableTypes) { applyLivePreferences() }
             .onChange(of: preferences.javaInlayLambdaTypes) { applyLivePreferences() }
             .onChange(of: preferences.javaInlayChainTypes) { applyLivePreferences() }
+            .onChange(of: preferences.javaInlayConversions) { applyLivePreferences() }
             .onChange(of: preferences.javaInlayExclusions) { applyLivePreferences() }
     }
 

@@ -62,6 +62,17 @@ final class IDEInlayHintPreferenceTests: XCTestCase {
         )
     }
 
+    func testImplicitConversionHintsAreOffByDefaultAndFollowTheirSetting() {
+        let preferences = IDEPreferences.shared
+        let saved = preferences.javaInlayConversions
+        defer { preferences.javaInlayConversions = saved }
+        preferences.javaInlayConversions = true
+        XCTAssertTrue(IDEPreferences.currentJavaInlayHintOptions().implicitConversions)
+        preferences.restoreInlayHintDefaults()
+        XCTAssertFalse(preferences.javaInlayConversions)
+        XCTAssertFalse(IDEPreferences.currentJavaInlayHintOptions().implicitConversions)
+    }
+
     func testCodeVisionLabelsHaveTheirOwnSettings() {
         let preferences = IDEPreferences.shared
         preferences.javaCodeVisionUsages = false

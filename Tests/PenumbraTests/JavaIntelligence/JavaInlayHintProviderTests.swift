@@ -210,6 +210,20 @@ final class JavaInlayHintProviderTests: XCTestCase {
         XCTAssertEqual(switched.map(\.label), [": Double", ": List<Double>"])
     }
 
+    func testImplicitConversionsAreOffUntilAskedFor() async throws {
+        // No JDK in this index: `Object` and `Integer` stay unresolved names, so only primitive widening is
+        // exercised here (boxing and unboxing are checked against javac's bytecode in the call oracle).
+        let extra = "class Conv { static void wide(long total, int widened, int same) {} }"
+        let source = "class T { void m(int a, short c, int d) { Conv.wide(a, c, d); } }"
+        let off = try await hints(source, options: JavaInlayHintOptions(parameterNames: false), extraLibrary: extra)
+        XCTAssertEqual(off, [])
+        let on = try await hints(
+            source, options: JavaInlayHintOptions(parameterNames: false, implicitConversions: true), extraLibrary: extra
+        )
+        XCTAssertEqual(on.sorted { $0.utf16Offset < $1.utf16Offset }.map(\.label), ["→ long", "→ int"])
+        XCTAssertTrue(on.allSatisfy { $0.kind == .other })
+    }
+
     func testLabelsLiteralArgumentsOfAMethodCall() async throws {
         let source = "class T { void m() { Lib.area(3, 4); } }"
         let result = try await hints(source)

@@ -29,6 +29,7 @@ struct IDEPreferencesInlayHintsPane: View {
             IDESettingsToggle("Inferred Variable Types", isOn: $preferences.javaInlayVariableTypes)
             IDESettingsToggle("Lambda Parameter Types", isOn: $preferences.javaInlayLambdaTypes)
             IDESettingsToggle("Multiline Method Chain Types", isOn: $preferences.javaInlayChainTypes)
+            IDESettingsToggle("Implicit Argument Conversions", isOn: $preferences.javaInlayConversions)
             TextField("Excluded Java symbols", text: $preferences.javaInlayExclusions, axis: .vertical)
                 .lineLimit(2...6)
                 .font(.body.monospaced())

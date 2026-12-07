@@ -103,6 +103,7 @@ public final class IDEPreferences {
         static let lspCodeLensEnabled = "com.umbra.editor.lspCodeLensEnabled"
         static let jdkConfigurationHintsEnabled = "com.umbra.editor.jdkConfigurationHintsEnabled"
         static let javaInlayChainTypes = "com.umbra.editor.javaInlayChainTypes"
+        static let javaInlayConversions = "com.umbra.editor.javaInlayConversions"
         static let javaInlayExclusions = "com.umbra.editor.javaInlayExclusions"
         static let javaInlayHints = "com.umbra.editor.javaInlayHints"
         static let javaInlayVariableTypes = "com.umbra.editor.javaInlayVariableTypes"
@@ -924,6 +925,10 @@ public final class IDEPreferences {
         didSet { UserDefaults.standard.set(javaInlayChainTypes, forKey: Keys.javaInlayChainTypes) }
     }
 
+    var javaInlayConversions: Bool {
+        didSet { UserDefaults.standard.set(javaInlayConversions, forKey: Keys.javaInlayConversions) }
+    }
+
     var javaInlayExclusions: String {
         didSet { UserDefaults.standard.set(javaInlayExclusions, forKey: Keys.javaInlayExclusions) }
     }
@@ -937,6 +942,7 @@ public final class IDEPreferences {
         javaInlayVariableTypes = true
         javaInlayLambdaTypes = true
         javaInlayChainTypes = false
+        javaInlayConversions = false
         javaInlayExclusions = ""
         javaCodeVisionUsages = false
         javaCodeVisionImplementations = false
@@ -947,7 +953,7 @@ public final class IDEPreferences {
 
     /// Whether any kind of inlay hint is on, which is when the editor asks for hints at all.
     var areInlayHintsEnabled: Bool {
-        javaInlayHints || javaInlayVariableTypes || javaInlayLambdaTypes || javaInlayChainTypes
+        javaInlayHints || javaInlayVariableTypes || javaInlayLambdaTypes || javaInlayChainTypes || javaInlayConversions
     }
 
     /// One level of indentation as the editor is set up (`tabWidth` spaces, or a tab), for the language
@@ -1018,7 +1024,8 @@ public final class IDEPreferences {
             methodChainTypes: defaults.bool(forKey: Keys.javaInlayChainTypes),
             excludedSymbols: (defaults.string(forKey: Keys.javaInlayExclusions) ?? "")
                 .prefix(16_384).split(whereSeparator: \.isNewline).prefix(128)
-                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
+            implicitConversions: defaults.bool(forKey: Keys.javaInlayConversions)
         )
     }
 
@@ -1477,6 +1484,7 @@ public final class IDEPreferences {
         lspCodeLensEnabled = defaults.bool(forKey: Keys.lspCodeLensEnabled)
         jdkConfigurationHintsEnabled = defaults.object(forKey: Keys.jdkConfigurationHintsEnabled) as? Bool ?? true
         javaInlayChainTypes = defaults.bool(forKey: Keys.javaInlayChainTypes)
+        javaInlayConversions = defaults.bool(forKey: Keys.javaInlayConversions)
         javaInlayExclusions = defaults.string(forKey: Keys.javaInlayExclusions) ?? ""
         javaInlayHints = defaults.object(forKey: Keys.javaInlayHints) as? Bool ?? true
         javaInlayVariableTypes = defaults.object(forKey: Keys.javaInlayVariableTypes) as? Bool ?? true
