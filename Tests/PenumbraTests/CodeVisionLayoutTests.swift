@@ -189,4 +189,43 @@ final class CodeVisionLayoutTests: XCTestCase {
         let text = textView.stickyLinesInput.yPosition(ofRow: 3) + rowHeight(textView)
         XCTAssertEqual(bar.minY, text, accuracy: 0.5)
     }
+
+    /// An edit refreshes the room of only the lines it touched; every other loaded line must still be right.
+    func testEveryLoadedLineHasTheRoomOfItsRowThroughRandomEdits() {
+        struct Random: RandomNumberGenerator {
+            var state: UInt64
+            mutating func next() -> UInt64 {
+                state &+= 0x9E37_79B9_7F4A_7C15
+                var z = state
+                z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+                z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+                return z ^ (z >> 31)
+            }
+        }
+        let pieces = ["\n", "x", "\n\n", "a\nb", "line\n", "\nline", ""]
+        for seed in 1 ... 12 {
+            var random = Random(state: UInt64(seed))
+            let textView = makeFocusedTextView(text: (0 ..< 40).map { "void m\($0)() {}" }.joined(separator: "\n"))
+            textView.codeVisionLenses = (0 ..< 40).filter { $0 % 3 != 1 }.map {
+                CodeVisionLens(utf16Offset: textView.stickyLinesInput.lineManager.location(ofRow: $0) + 5)
+            }
+            textView.layoutIfNeeded()
+            let input = textView.stickyLinesInput
+            for step in 0 ..< 60 {
+                let length = textView.documentLength
+                let line = Int.random(in: 0 ..< input.lineManager.lineCount, using: &random)
+                // Line starts are where a lens can move to a different line object, so aim there often.
+                let location = Bool.random(using: &random)
+                    ? input.lineManager.location(ofRow: line)
+                    : Int.random(in: 0 ... length, using: &random)
+                let removed = min(Int.random(in: 0 ... 3, using: &random) == 0 ? Int.random(in: 1 ... 30, using: &random) : 0, length - location)
+                let piece = pieces.randomElement(using: &random)!
+                textView.replace(NSRange(location: location, length: removed), withText: piece)
+                textView.layoutIfNeeded()
+                let wrong = input.layoutManagerForTesting.codeVisionInsetMismatchesForTesting
+                XCTAssertEqual(wrong, [], "seed \(seed) step \(step): replaced \(removed) at \(location) with \(piece.debugDescription)")
+                if !wrong.isEmpty { return }
+            }
+        }
+    }
 }

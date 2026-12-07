@@ -264,9 +264,26 @@ final class LayoutManager {
     /// Moves the lenses through an edit; see ``CodeVisionStore/applyEdit(_:)``.
     func applyCodeVisionEdit(_ edit: GutterLineMarkerEdit) {
         if codeVisionStore.applyEdit(edit) {
-            refreshCodeVisionInsetsOnLoadedLines()
+            // A line that only moved took its lens with it, so only the lines the edit wrote (and the one
+            // after, which a break at a line start hands the declaration to) can have gained or lost one.
+            // Looking them up by row keeps this the size of the edit, not of the lines loaded.
+            let first = max(0, edit.startRow)
+            let last = min(lineManager.lineCount - 1, first + max(0, edit.insertedRows) + 1)
+            if first <= last {
+                refreshCodeVisionInsets(on: (first ... last).lazy.compactMap { row in
+                    self.lineControllerStorage[self.lineManager.lineID(atRow: row)]
+                })
+            }
             onCodeVisionChanged?()
         }
+    }
+
+    /// Loaded lines whose lens room does not match their row (tests).
+    var codeVisionInsetMismatchesForTesting: [Int] {
+        lineControllerStorage.compactMap { controller in
+            let row = controller.line.index
+            return controller.topInset == codeVisionStore.inset(forRow: row) ? nil : row
+        }.sorted()
     }
 
     /// The caret row's inline completion room: extra ghost lines drawn under it.
@@ -313,8 +330,12 @@ final class LayoutManager {
     /// Gives every loaded line the room its row needs: lines that gained a lens grow, lines that lost
     /// one shrink, and each is laid out again.
     private func refreshCodeVisionInsetsOnLoadedLines() {
+        refreshCodeVisionInsets(on: lineControllerStorage)
+    }
+
+    private func refreshCodeVisionInsets(on controllers: some Sequence<LineController>) {
         var changedLineIDs: Set<DocumentLineNodeID> = []
-        for lineController in lineControllerStorage {
+        for lineController in controllers {
             let line = lineController.line
             let inset = codeVisionStore.inset(forRow: line.index)
             if inset != lineController.topInset {

@@ -335,8 +335,10 @@ enum EnterSessionProfile {
                 }
                 offset = range.upperBound
             }
-            textView.codeVisionLenses = lenses
-            warn("  Code vision lenses: \(lenses.count)")
+            // Umbra's providers stop at 400 lenses a file; PENUMBRA_CODE_VISION_LIMIT stresses past that.
+            let limit = Int(ProcessInfo.processInfo.environment["PENUMBRA_CODE_VISION_LIMIT"] ?? "") ?? 400
+            textView.codeVisionLenses = Array(lenses.prefix(limit))
+            warn("  Code vision lenses: \(min(lenses.count, limit)) of \(lenses.count)")
         }
         if ProcessInfo.processInfo.environment["PENUMBRA_INLINE_GHOST"] != nil {
             // A multi-line ghost on the first line, as full-line completion would show:
