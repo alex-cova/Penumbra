@@ -4,6 +4,7 @@ import EditorIntelligenceLSP
 import JavaIntelligence
 import SwiftIntelligence
 import Observation
+import os
 import Penumbra
 import SwiftUI
 import PenumbraLanguages
@@ -12,6 +13,7 @@ import PenumbraMarkdownLanguage
 @MainActor
 @Observable
 public final class IDEWorkspace {
+    private static let signposter = OSSignposter(subsystem: "Umbra", category: "Performance")
     static let languageProvider = BundledLanguageProvider()
 
     let workbench = EditorWorkbench()
@@ -4364,6 +4366,8 @@ public final class IDEWorkspace {
     }
 
     func openDocument(from url: URL, selecting range: NSRange? = nil, inRightSplit: Bool = false, asHex: Bool = false) async {
+        // The start of "time to first hint" and its like; read with Instruments or `log stream --signpost`.
+        Self.signposter.emitEvent("openDocument")
         // A Flight Recorder file is only useful through the profiler. Reopen as Hex reaches the bytes
         // through `loadDocument(openAsHex:)`, which this does not intercept.
         if !asHex, IDEWorkspace.isFlightRecording(url) {

@@ -51,6 +51,8 @@ final class SharedProviderResults<Coverage: Sendable, Value: Sendable>: @uncheck
         let coverage: Coverage
         let task: Task<Value, Never>
         var waiters: Int
+        /// Invalidated while running: nobody new joins it and its result is not kept.
+        var isStale = false
     }
 
     private let lock = NSLock()
@@ -68,8 +70,8 @@ final class SharedProviderResults<Coverage: Sendable, Value: Sendable>: @uncheck
     func invalidate() {
         lock.withLock {
             entries.removeAll()
-            // Running requests keep running for who already waits; nobody new joins them and nothing they return is kept.
-            flights.removeAll()
+            // Running requests stay listed: whoever waits on one can still give it up, and that has to cancel it.
+            for index in flights.indices { flights[index].isStale = true }
         }
     }
 
@@ -85,40 +87,42 @@ final class SharedProviderResults<Coverage: Sendable, Value: Sendable>: @uncheck
         keep: @escaping @Sendable (Value) -> Bool,
         compute: @escaping @Sendable () async -> Value
     ) async -> Value {
-        let (cached, flightID, task) = lock.withLock { () -> (Value?, UUID?, Task<Value, Never>?) in
+        let (cached, joined) = lock.withLock { () -> (Value?, Flight?) in
             noteContent(of: key)
             let now = ContinuousClock.now
             entries.removeAll { $0.stored.duration(to: now) > lifetime }
             for entry in entries.reversed() where entry.key == key {
-                if let value = serves(entry.coverage, entry.value) { return (value, nil, nil) }
+                if let value = serves(entry.coverage, entry.value) { return (value, nil) }
             }
-            if let index = flights.firstIndex(where: { $0.key == key && joins($0.coverage) }) {
+            if let index = flights.firstIndex(where: { !$0.isStale && $0.key == key && joins($0.coverage) }) {
                 flights[index].waiters += 1
-                return (nil, flights[index].id, flights[index].task)
+                return (nil, flights[index])
             }
             let flight = Flight(id: UUID(), key: key, coverage: coverage, task: Task { await compute() }, waiters: 1)
             flights.append(flight)
-            return (nil, flight.id, flight.task)
+            return (nil, flight)
         }
         if let cached { return cached }
-        guard let flightID, let task else { return await compute() }
+        guard let joined else { return await compute() }
+        let flightID = joined.id
+        let task = joined.task
         let result = await withTaskCancellationHandler {
             await task.value
         } onCancel: {
             self.abandon(flightID, task)
         }
-        // A joined request may cover more than was asked.
-        let coverageComputed = lock.withLock { () -> Coverage? in
-            guard let index = flights.firstIndex(where: { $0.id == flightID }) else { return nil }
+        // The first to resume files the result; the flight may be gone for the others.
+        lock.withLock {
+            guard let index = flights.firstIndex(where: { $0.id == flightID }) else { return }
             let flight = flights.remove(at: index)
-            if keep(result), !flight.task.isCancelled {
+            if keep(result), !flight.isStale, !flight.task.isCancelled {
                 entries.removeAll { $0.key == flight.key && joins($0.coverage) }
                 entries.append(Entry(key: flight.key, coverage: flight.coverage, value: result, stored: .now))
                 if entries.count > capacity { entries.removeFirst(entries.count - capacity) }
             }
-            return flight.coverage
         }
-        return coverageComputed.flatMap { serves($0, result) } ?? result
+        // A joined request may cover more than was asked.
+        return serves(joined.coverage, result) ?? result
     }
 
     private func abandon(_ flightID: UUID, _ task: Task<Value, Never>) {

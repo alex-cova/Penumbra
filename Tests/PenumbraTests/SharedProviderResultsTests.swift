@@ -164,6 +164,51 @@ final class SharedProviderResultsTests: XCTestCase {
         XCTAssertEqual(provider.calls, 2)
     }
 
+    /// A host invalidates and then asks again, which cancels the request it had running. Forgetting that
+    /// request must not stop the cancellation from reaching the provider, or the old work competes with the new.
+    func testAnInvalidatedRequestIsStillCancelledWhenItsEditorGivesUp() async throws {
+        provider.hold(true)
+        let hints = registry.inlayHints
+        let document = document()
+        let whole = range(0, 30)
+        let stale = Task { await hints.inlayHints(for: document, in: whole) }
+        try await waitUntil { self.provider.calls == 1 }
+        hints.invalidateSharedInlayHints()
+        let fresh = Task { await hints.inlayHints(for: document, in: whole) }
+        try await waitUntil { self.provider.calls == 2 }
+        stale.cancel()
+        try await waitUntil { self.provider.cancelled == 1 }
+        provider.hold(false)
+        _ = await stale.value
+        let received = await fresh.value
+        XCTAssertEqual(received.count, 3)
+        XCTAssertEqual(provider.cancelled, 1, "only the stale request")
+    }
+
+    /// Both editors waiting on one request get their own range of it, whichever resumes first.
+    func testEveryEditorSharingARequestGetsItsOwnRange() async throws {
+        for _ in 0..<10 {
+            registry.inlayHints.invalidateSharedInlayHints()
+            provider.hold(true)
+            let hints = registry.inlayHints
+            let document = document()
+            let whole = range(0, 30)
+            let part = range(10, 30)
+            let calls = provider.calls
+            let first = Task { await hints.inlayHints(for: document, in: whole) }
+            try await waitUntil { self.provider.calls == calls + 1 }
+            let second = Task { await hints.inlayHints(for: document, in: part) }
+            let third = Task { await hints.inlayHints(for: document, in: part) }
+            try await Task.sleep(nanoseconds: 20_000_000)
+            provider.hold(false)
+            let (a, b, c) = (await first.value, await second.value, await third.value)
+            XCTAssertEqual(a.map(\.utf16Offset), [2, 12, 22])
+            XCTAssertEqual(b.map(\.utf16Offset), [12, 22])
+            XCTAssertEqual(c.map(\.utf16Offset), [12, 22])
+            XCTAssertEqual(provider.calls, calls + 1)
+        }
+    }
+
     func testCodeVisionLabelsAreShared() async {
         let first = await registry.codeVision.codeVision(for: document(), anchors: [2, 12, 22])
         let second = await registry.codeVision.codeVision(for: document(version: 4), anchors: [12])

@@ -16,7 +16,7 @@ The implemented slice spans the editor, native Java, LSP, Code Vision, project J
 | 5 · Code Vision | Partially verified | gopls returned a real Code Lens and its command ran. The click path and the opt-in preference have tests. Open: rust-analyzer returned no lens for the probe project. |
 | 6 · JDK configuration | Partially verified | Project-root version declarations and a Temurin installer, run once against Adoptium. Open: its confirmation sheet and lens entry by hand, module configuration, sibling-buffer conflicts and other build-file formats. |
 | 7 · Settings and interaction | Partially verified | Added a searchable Editor subpage, preview, global and workspace visibility, provider controls, Java category controls, theme-derived appearance, exclusions, defaults, context actions and palette commands. Fine-grained appearance controls, configurable shortcut bindings, inline VoiceOver actions and hover activation remain open. |
-| 8 · Performance | Partially verified | Native Java and Enter gates pass, with hints and Code Vision rows. A retain cycle that kept closed editors alive is fixed. Open: multi-module, time to first hint, Instruments, and the cost of the hover and rotor code. |
+| 8 · Performance | Partially verified | Native Java and Enter gates pass, with hints and Code Vision rows. A retain cycle that kept closed editors alive is fixed. Time to first hint is measured (below); it has no budget. Open: multi-module, Instruments, and the cost of the hover and rotor code. |
 | 9 · Verification | Partially verified | Root suite passes. The Umbra suite has one failure outside this feature (see below). The manual checklist is unchecked. |
 
 ## Architecture and review
@@ -77,6 +77,20 @@ The Umbra failure is `IDESQLiteSourceTests.testChartAggregationRunsInNewConsoleA
 The growth was a retain cycle: `SelectionOverlayController` held its `TextInputView` strongly, so no closed editor was ever freed. It predates the inlay work. `TextViewReleaseTests` covers it. `leaks` reported nothing for it, so a clean `leaks` run is not evidence of release.
 
 Umbra also refreshed hints with invalidation whenever it loaded a document into a pane, which would have defeated the shared cache for a new split. It now passes `reusingSharedResults: true` there.
+
+### Time to first hint in the app
+
+`Scripts/measure-first-hint.py` against a Release Umbra, a plain-folder Java project, warm index caches. Median of four launches (the first left out):
+
+| File | Open request to first hint | Launch to first hint |
+| --- | ---: | ---: |
+| 100 lines | 0.51 s | 1.14 s |
+| 2,500 lines | 0.68 s | 1.31 s |
+| 25,000 lines | 2.84 s | 3.48 s |
+
+About 0.3 s of each passes before the request that answers is made: Umbra asks for hints several times while a window and its index settle, and each ask restarts the 80 ms pause. For the 25,000-line file the rest is one provider request of about 2.4 s; what it spends that on was not profiled. A launch with no Java index cache was not measured.
+
+The measurement found a bug in the shared result cache, now fixed. When the JDK index finished publishing just after a request had started, the invalidated request could no longer be cancelled and ran beside its replacement: 6.0 s instead of 2.8 s on the large file.
 
 ### Performance (Release, Metal)
 
@@ -199,7 +213,7 @@ The 0.5 ms added-p95 budget is met at every size on the rebuilt binary. Only `en
 - The manual smoke checklist below: every item is unchecked. Computer-use tools were not available in the session.
 - By eye, in Metal and Core Graphics at 1x and 2x: line-start chips and ghost text, the empty-line ghost overlay, linked parts and their underline, right-to-left lines, hover tooltips, Code Vision and Code Lens rows, the appearance settings. The VoiceOver announcement has not been heard.
 - The JDK installer's confirmation sheet and lens entry.
-- Multi-module performance, time to first hint in the app, Instruments traces, the cost of the hover and rotor code, and a Release timing for the Code Vision labels.
+- Multi-module performance, time to first hint without an index cache, Instruments traces, the cost of the hover and rotor code, and a Release timing for the Code Vision labels.
 - The three earlier intermittent failures: the full TSan run was not repeated.
 
 **Failing**

@@ -1,6 +1,7 @@
 @preconcurrency import AppKit
 import EditorIntelligence
 import Foundation
+import os
 
 /// Owns inlay-hint state and refresh for one ``EditorIntelligenceController``.
 ///
@@ -31,6 +32,9 @@ final class InlayHintController {
     private var publishedBuffer: ObjectIdentifier?
     /// Vertical range of content the last hint request covered.
     private var requestedYRange: ClosedRange<CGFloat>?
+    /// The buffer whose time to first hint is being (or has been) measured, and the open signpost interval.
+    private var timedBuffer: ObjectIdentifier?
+    private var firstHintInterval: OSSignpostIntervalState?
 
     init(textView: TextView?, provider: (any InlayHintProviding)?) {
         self.textView = textView
@@ -48,6 +52,7 @@ final class InlayHintController {
             if !textView.inlayHints.isEmpty { textView.inlayHints = [] }
             return
         }
+        beginTimingFirstHint(for: textView.stringViewObjectIdentifier)
         task = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
             guard !Task.isCancelled else { return }
@@ -72,7 +77,9 @@ final class InlayHintController {
             guard let (range, generation, bufferIdentity) = request,
                   let document = await self?.makeDocument(),
                   !Task.isCancelled else { return }
+            let providing = PenumbraSignposts.performance.beginInterval("InlayHints.provide")
             let provided = await provider.inlayHints(for: document, in: range)
+            PenumbraSignposts.performance.endInterval("InlayHints.provide", providing, "hints \(provided.count, privacy: .public)")
             guard !Task.isCancelled else { return }
             let hints = Self.validated(provided, in: range)
             await MainActor.run {
@@ -81,8 +88,25 @@ final class InlayHintController {
                 self.publishedGeneration = generation
                 self.publishedBuffer = bufferIdentity
                 textView.inlayHints = hints.filter { textView.isCharacterBoundary(at: $0.utf16Offset) }
+                if !textView.inlayHints.isEmpty { self.endTimingFirstHint() }
             }
         }
+    }
+
+    /// `InlayHints.firstPublish` runs from the first request about a newly loaded buffer to the first hints
+    /// shown in it. It stays open across empty answers, so what the user waits through (an index still being
+    /// built, a server still starting) is inside it.
+    private func beginTimingFirstHint(for buffer: ObjectIdentifier) {
+        guard timedBuffer != buffer else { return }
+        endTimingFirstHint()
+        timedBuffer = buffer
+        firstHintInterval = PenumbraSignposts.performance.beginInterval("InlayHints.firstPublish")
+    }
+
+    private func endTimingFirstHint() {
+        guard let state = firstHintInterval else { return }
+        firstHintInterval = nil
+        PenumbraSignposts.performance.endInterval("InlayHints.firstPublish", state)
     }
 
     /// Hints are requested for the viewport plus a screen above and below. Scrolling past that asks
