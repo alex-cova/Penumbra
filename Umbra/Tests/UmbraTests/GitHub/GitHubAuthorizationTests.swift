@@ -237,7 +237,7 @@ struct Authorization {
         let accounts = GitHubAccounts(
             transport: transport, clientID: "test", clock: ContinuousClock(), store: try GitHubFixtures.activeAccounts()
         )
-        let client = GitHubMetadataClient(transport: transport)
+        let client = GitHubReadClient(transport: transport)
         let remote = try #require(GitHubRemote(fetchURL: "https://github.com/octocat/example"))
         let first = try await client.repository(remote, userID: 42, accounts: accounts)
         let second = try await client.repository(remote, userID: 42, accounts: accounts)

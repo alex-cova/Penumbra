@@ -58,4 +58,11 @@ struct GitHubRepositoryMetadata: Decodable, Equatable, Sendable {
         case fullName = "full_name"
         case defaultBranch = "default_branch"
     }
+
+    func validated() throws -> GitHubRepositoryMetadata {
+        guard id > 0, (1...256).contains(fullName.utf8.count),
+              defaultBranch.utf8.count <= 1024, visibility.utf8.count <= 32
+        else { throw GitHubTransportError.invalidPayload }
+        return self
+    }
 }

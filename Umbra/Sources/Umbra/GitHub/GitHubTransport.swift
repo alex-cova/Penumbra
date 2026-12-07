@@ -8,6 +8,17 @@ enum GitHubTransportError: Error, Equatable {
     case httpStatus(Int)
     case invalidPayload
     case rateLimited(until: Date)
+    case invalidRequest
+    /// Too many reads are already queued for the account.
+    case busy
+}
+
+/// One successful read: the bounded body and what is needed to revalidate or continue it.
+struct GitHubPage: Sendable {
+    let body: Data
+    let etag: String?
+    let nextPage: Int?
+    let truncated: Bool
 }
 
 struct GitHubIdentity: Codable, Equatable, Sendable {
@@ -36,7 +47,7 @@ struct GitHubTransport: Sendable {
 
     @concurrent
     func identity(accessToken: String) async throws -> GitHubIdentity {
-        let request = try authenticatedGET(path: "/user", accessToken: accessToken)
+        let request = try authenticatedGET(URL(string: "https://api.github.com/user")!, accessToken: accessToken)
         let identity = try await send(request, decoding: GitHubIdentity.self)
         guard identity.id > 0, !identity.login.isEmpty else { throw GitHubTransportError.invalidPayload }
         return identity
@@ -44,40 +55,29 @@ struct GitHubTransport: Sendable {
 
     @concurrent
     func repository(_ remote: GitHubRemote, accessToken: String) async throws -> GitHubRepositoryMetadata {
-        try await repository(remote, accessToken: accessToken, cached: nil).metadata
+        let page = try await page(.repository(remote), accessToken: accessToken)
+        return try decode(GitHubRepositoryMetadata.self, from: page.body).validated()
     }
 
-    struct RepositoryResponse: Sendable {
-        let metadata: GitHubRepositoryMetadata
-        let etag: String?
-    }
-
+    /// A conditional GET of a reviewed route. A 304 returns `cached`; without it a 304 is an error.
     @concurrent
-    func repository(
-        _ remote: GitHubRemote, accessToken: String, cached: RepositoryResponse?
-    ) async throws -> RepositoryResponse {
-        var request = try authenticatedGET(path: "/repos/\(remote.owner)/\(remote.repository)", accessToken: accessToken)
+    func page(_ route: GitHubRoute, accessToken: String, cached: GitHubPage? = nil) async throws -> GitHubPage {
+        var request = try authenticatedGET(route.url(), accessToken: accessToken)
         request.setValue(cached?.etag, forHTTPHeaderField: "If-None-Match")
         let response = try await receive(request, allowsNotModified: cached?.etag != nil)
         if response.status == 304, let cached { return cached }
-        let metadata = try decode(GitHubRepositoryMetadata.self, from: response.body)
-        guard metadata.id > 0, (1...256).contains(metadata.fullName.utf8.count),
-              metadata.defaultBranch.utf8.count <= 1024, metadata.visibility.utf8.count <= 32
-        else { throw GitHubTransportError.invalidPayload }
-        let etag = response.etag.flatMap { $0.utf8.count <= 512 ? $0 : nil }
-        return RepositoryResponse(metadata: metadata, etag: etag)
+        let next = route.nextPage(linkHeader: response.link)
+        return GitHubPage(
+            body: response.body, etag: response.etag.flatMap { $0.utf8.count <= 512 ? $0 : nil },
+            nextPage: next.page, truncated: next.truncated
+        )
     }
 
-    private func authenticatedGET(path: String, accessToken: String) throws -> URLRequest {
+    private func authenticatedGET(_ url: URL, accessToken: String) throws -> URLRequest {
         guard (1...1024).contains(accessToken.utf8.count),
               accessToken.utf8.allSatisfy({ (33...126).contains($0) })
         else { throw GitHubTransportError.invalidCredential }
 
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = "api.github.com"
-        components.path = path
-        guard let url = components.url else { throw GitHubTransportError.invalidResponse }
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue(Self.apiVersion, forHTTPHeaderField: "X-GitHub-Api-Version")
@@ -151,6 +151,7 @@ struct GitHubTransport: Sendable {
         let body: Data
         let status: Int
         let etag: String?
+        var link: String?
     }
 
     private func receive(_ request: URLRequest, allowsNotModified: Bool = false) async throws -> ResponseBody {
@@ -186,7 +187,10 @@ struct GitHubTransport: Sendable {
                 body.append(byte)
             }
             try Task.checkCancellation()
-            return ResponseBody(body: body, status: status, etag: response.value(forHTTPHeaderField: "ETag"))
+            return ResponseBody(
+                body: body, status: status, etag: response.value(forHTTPHeaderField: "ETag"),
+                link: response.value(forHTTPHeaderField: "Link")
+            )
         } catch let error as GitHubTransportError {
             try Task.checkCancellation()
             throw error

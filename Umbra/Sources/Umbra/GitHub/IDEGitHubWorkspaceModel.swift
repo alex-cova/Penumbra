@@ -83,7 +83,7 @@ final class IDEGitHubWorkspaceModel {
         guard
               let remote = remotes.first(where: { $0.name == selectedRemote }),
               let account = accountID(accounts.identities),
-              let service = accounts.service, let client = accounts.metadataClient
+              let service = accounts.service, let client = accounts.readClient
         else { return }
 
         loading = true

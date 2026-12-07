@@ -89,9 +89,19 @@ final class GitHubStubProtocol: URLProtocol, @unchecked Sendable {
         var responses: [Response]
         var requests: [URLRequest] = []
         var stoppedRequests = 0
+        var held: [(GitHubStubProtocol, Response)] = []
     }
 
     private static let state = Mutex(State(responses: []))
+
+    /// Completes every suspended request that has not been cancelled.
+    static func release() {
+        let held = state.withLock { state in
+            defer { state.held = [] }
+            return state.held
+        }
+        for (loader, response) in held { loader.deliver(response) }
+    }
 
     static func prepare(_ responses: [Response]) {
         state.withLock { $0 = State(responses: responses) }
@@ -109,22 +119,36 @@ final class GitHubStubProtocol: URLProtocol, @unchecked Sendable {
             state.requests.append(request)
             return state.responses.isEmpty ? nil : state.responses.removeFirst()
         }
-        guard let next, let url = request.url,
+        guard let next else {
+            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        guard !next.suspended else {
+            Self.state.withLock { $0.held.append((self, next)) }
+            return
+        }
+        deliver(next)
+    }
+
+    private func deliver(_ next: Response) {
+        guard let url = request.url,
               let response = HTTPURLResponse(
                   url: url, statusCode: next.status, httpVersion: "HTTP/1.1", headerFields: next.headers
               )
         else {
-            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
-        guard !next.suspended else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: next.body)
         client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {
-        Self.state.withLock { $0.stoppedRequests += 1 }
+        Self.state.withLock { state in
+            state.stoppedRequests += 1
+            state.held.removeAll { $0.0 === self }
+        }
     }
 }
 

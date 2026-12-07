@@ -30,7 +30,7 @@ final class IDEGitHubAccounts {
     }
 
     let service: Service?
-    let metadataClient: GitHubMetadataClient?
+    let readClient: GitHubReadClient?
     let installationURL: URL?
     private(set) var identities: [GitHubIdentity] = []
     private(set) var revision = 0
@@ -38,7 +38,7 @@ final class IDEGitHubAccounts {
 
     init(service: Service?, transport: GitHubTransport? = nil, installationSlug: String? = nil) {
         self.service = service
-        metadataClient = transport.map { GitHubMetadataClient(transport: $0) }
+        readClient = transport.map { GitHubReadClient(transport: $0) }
         installationURL = installationSlug.flatMap { URL(string: "https://github.com/apps/\($0)/installations/new") }
     }
 
@@ -60,7 +60,7 @@ final class IDEGitHubAccounts {
     }
 
     func didSignIn(_ identity: GitHubIdentity) async {
-        await metadataClient?.invalidate(userID: identity.id)
+        await readClient?.invalidate(userID: identity.id)
         identities = (identities.filter { $0.id != identity.id } + [identity]).sorted { $0.id < $1.id }
         revision += 1
     }
@@ -69,7 +69,7 @@ final class IDEGitHubAccounts {
         try await service?.signOut(userID: id)
         identities.removeAll { $0.id == id }
         revision += 1
-        await metadataClient?.invalidate(userID: id)
+        await readClient?.invalidate(userID: id)
     }
 }
 
