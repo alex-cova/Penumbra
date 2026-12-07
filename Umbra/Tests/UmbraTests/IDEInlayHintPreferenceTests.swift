@@ -31,6 +31,20 @@ final class IDEInlayHintPreferenceTests: XCTestCase {
         super.tearDown()
     }
 
+    /// Server code lenses add rows above lines, so they are asked for, never assumed.
+    func testLanguageServerCodeLensesAreOptInAndPersist() {
+        let preferences = IDEPreferences.shared
+        let key = "com.umbra.editor.lspCodeLensEnabled"
+        let previous = preferences.lspCodeLensEnabled
+        defer { preferences.lspCodeLensEnabled = previous }
+
+        preferences.lspCodeLensEnabled = true
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: key))
+        preferences.restoreInlayHintDefaults()
+        XCTAssertFalse(preferences.lspCodeLensEnabled)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: key))
+    }
+
     func testHintsAreRequestedWhenAnyKindIsOn() {
         let preferences = IDEPreferences.shared
         preferences.javaInlayHints = false

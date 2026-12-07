@@ -129,4 +129,51 @@ final class CodeVisionControllerTests: XCTestCase {
         textView.codeVisionHandler?(CodeVisionEntry(id: "custom", text: "x"), 42)
         XCTAssertEqual(forwarded, ["custom"])
     }
+
+    private struct ServerLensProvider: CodeVisionProviding {
+        func codeVisionAnchors(for document: Document) async -> [Int] { [] }
+        func codeVision(for document: Document, anchors: [Int]) async -> [CodeVisionLens] { [] }
+        func activateCodeVisionEntry(_ entry: CodeVisionEntry, atAnchor anchor: Int, in document: Document) async -> CodeVisionActivation {
+            switch entry.id {
+            case "lsp:1": return .showReferences(offset: 6)
+            case "lsp:2": return .showImplementations(offset: 9)
+            case "lsp:3": return .handled
+            default: return .unhandled
+            }
+        }
+    }
+
+    /// A click on a language server's lens does what its provider says it means.
+    func testClickingAServerLensNavigatesWhereItsCommandPoints() async throws {
+        let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        textView.text = source
+        let controller = CodeVisionRefreshController(textView: textView, provider: ServerLensProvider())
+        let zero = TextPosition(line: 0, column: 0, utf16Offset: 0)
+        let document = Document(
+            url: nil, displayName: "a", contentSnapshot: TextSnapshot(version: 1, text: source),
+            selection: Selection(range: EditorIntelligence.TextRange(start: zero, end: zero)), cursor: Cursor(position: zero),
+            viewport: Viewport(x: 0, y: 0, width: 100, height: 100), languageIdentifier: "x"
+        )
+        controller.makeDocument = { document }
+        var navigations: [String] = []
+        controller.navigate = { kind, offset in
+            navigations.append("\(kind) \(offset)")
+            return true
+        }
+        var toHost: [String] = []
+        controller.onUnknownClick = { entry, _ in toHost.append(entry.id) }
+        controller.isEnabled = true
+        let click = try XCTUnwrap(textView.codeVisionHandler)
+
+        click(CodeVisionEntry(id: "lsp:1", text: "2 references"), 0)
+        try await wait { navigations.count == 1 }
+        click(CodeVisionEntry(id: "lsp:2", text: "1 implementation"), 0)
+        try await wait { navigations.count == 2 }
+        click(CodeVisionEntry(id: "lsp:3", text: "run test"), 0)
+        click(CodeVisionEntry(id: "lsp:4", text: "unknown"), 0)
+        try await wait { toHost.count == 1 }
+
+        XCTAssertEqual(navigations, ["\(NavigationKind.references) 6", "\(NavigationKind.implementation) 9"])
+        XCTAssertEqual(toHost, ["lsp:4"], "a command the provider ran does not reach the host")
+    }
 }
