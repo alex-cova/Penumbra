@@ -1777,6 +1777,8 @@ public struct DocumentTextExport: Sendable {
     }
 
     private let textInputView: TextInputView
+    /// For tests that check the editor is released.
+    var textInputViewForTesting: AnyObject { textInputView }
     private let writeLock = DocumentWriteLock()
     private let minimapView = MinimapView(frame: .zero)
     #if DEBUG

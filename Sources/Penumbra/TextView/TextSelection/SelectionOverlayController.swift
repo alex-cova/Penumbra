@@ -3,7 +3,8 @@ import Foundation
 
 @MainActor
 final class SelectionOverlayController {
-    private let textInputView: TextInputView
+    /// The view owns this controller. A strong reference back kept every closed editor alive.
+    private unowned let textInputView: TextInputView
     private let caretRectService: CaretRectService
     private let selectionRectService: SelectionRectService
     private let caretView = CaretView()
