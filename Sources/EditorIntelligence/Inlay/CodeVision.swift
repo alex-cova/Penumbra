@@ -56,9 +56,13 @@ public protocol CodeVisionProviding: Sendable {
     /// A click on `entry`, one of the entries this provider returned for the lens at `anchor`, that
     /// the editor has no built-in action for. Runs only for an explicit click.
     func activateCodeVisionEntry(_ entry: CodeVisionEntry, atAnchor anchor: Int, in document: Document) async -> CodeVisionActivation
+    /// Forget results shared between editors: something other than the text they came from has changed.
+    func invalidateSharedCodeVision()
 }
 
 public extension CodeVisionProviding {
+    func invalidateSharedCodeVision() {}
+
     func activateCodeVisionEntry(_ entry: CodeVisionEntry, atAnchor anchor: Int, in document: Document) async -> CodeVisionActivation {
         .unhandled
     }

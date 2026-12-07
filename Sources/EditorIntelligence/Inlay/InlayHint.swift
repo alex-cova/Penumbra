@@ -115,9 +115,13 @@ public protocol InlayHintProviding: Sendable {
     func resolveInlayEdits(for hint: InlayHint, in document: Document) async -> [TextEdit]
     /// A ⌘-click on a label part that carries a token. Runs only for an explicit click.
     func activateInlayHintPart(_ part: InlayHintLabelPart, of hint: InlayHint, in document: Document) async -> InlayHintActivation
+    /// Forget results shared between editors: something other than the text they came from has changed.
+    func invalidateSharedInlayHints()
 }
 
 public extension InlayHintProviding {
+    func invalidateSharedInlayHints() {}
+
     func resolveInlayTooltip(for hint: InlayHint, in document: Document) async -> String? {
         hint.tooltip
     }

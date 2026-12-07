@@ -24,6 +24,8 @@ import Foundation
 public struct LanguageServiceRegistry: Sendable {
     public let services: [any LanguageService]
     private let byIdentifier: [String: [any LanguageService]]
+    /// What the routed inlay hint and code vision providers answered, for editors showing the same text.
+    let shared = SharedLanguageResults()
 
     public init(services: [any LanguageService]) {
         self.services = services

@@ -26,6 +26,10 @@ final class IDEJDKConfigurationCodeVision: CodeVisionProviding {
             && url.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL
     }
 
+    nonisolated func invalidateSharedCodeVision() {
+        native.invalidateSharedCodeVision()
+    }
+
     func codeVisionAnchors(for document: Document) async -> [Int] {
         guard Self.supports(document.url, in: jdk.projectRoot) else {
             return await native.codeVisionAnchors(for: document)

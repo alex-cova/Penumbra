@@ -1780,6 +1780,8 @@ public final class EditorIntelligenceController {
     }
 
     public func refreshInlayHints(delay: TimeInterval = 0.08) {
+        // A host asks again when something besides the text changed, so a shared answer will not do.
+        inlayHints.invalidateSharedResults()
         inlayHints.refresh(delay: delay)
     }
 
@@ -1794,6 +1796,7 @@ public final class EditorIntelligenceController {
     /// text does not move when numbers arrive), then the labels for the declarations on screen (a
     /// viewport above and below included). The work lives in ``CodeVisionRefreshController``.
     public func refreshCodeVision(delay: TimeInterval = 0.4) {
+        codeVision.invalidateSharedResults()
         codeVision.refresh(delay: delay)
     }
 
@@ -2007,8 +2010,8 @@ public final class EditorIntelligenceController {
         case .documentChanged, .documentEdited:
             refreshDiagnostics()
             refreshOutline()
-            refreshInlayHints()
-            refreshCodeVision()
+            inlayHints.refresh()
+            codeVision.refresh()
             scheduleIntentionBulb()
         case .cursorMoved, .selectionChanged:
             inlineController.noteCaretMoved()
@@ -2020,8 +2023,8 @@ public final class EditorIntelligenceController {
             refreshDiagnostics()
             refreshOutline()
             refreshBreadcrumbs()
-            refreshInlayHints()
-            refreshCodeVision()
+            inlayHints.refresh()
+            codeVision.refresh()
         default:
             break
         }

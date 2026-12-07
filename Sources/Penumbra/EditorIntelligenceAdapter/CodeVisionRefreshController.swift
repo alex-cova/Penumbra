@@ -22,7 +22,10 @@ final class CodeVisionRefreshController {
     /// asks for them again, since `isEnabled` alone does not notice.
     var configuration = "" {
         didSet {
-            if configuration != oldValue, isEnabled { refresh(delay: 0.1) }
+            if configuration != oldValue, isEnabled {
+                invalidateSharedResults()
+                refresh(delay: 0.1)
+            }
         }
     }
     /// Called when a lens label is clicked and this controller has no action of its own for it.
@@ -102,6 +105,10 @@ final class CodeVisionRefreshController {
                 }
             }
         }
+    }
+
+    func invalidateSharedResults() {
+        provider?.invalidateSharedCodeVision()
     }
 
     /// Labels are computed for the viewport plus a screen above and below. Scrolling past that asks

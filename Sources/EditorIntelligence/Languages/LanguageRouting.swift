@@ -136,7 +136,20 @@ struct RoutedInlayHints: InlayHintProviding {
 
     func inlayHints(for document: Document, in range: TextRange) async -> [InlayHint] {
         guard let provider = registry.owner(of: document.languageIdentifier, feature: .inlayHints, \.inlayHints) else { return [] }
-        return await provider.inlayHints(for: document, in: range)
+        guard let key = SharedContentKey(document) else { return await provider.inlayHints(for: document, in: range) }
+        let asked = SharedHintCoverage(lower: range.start.utf16Offset, upper: range.end.utf16Offset)
+        return await registry.shared.inlayHints.value(
+            for: key,
+            coverage: asked,
+            serves: { $0.serve(asked, from: $1) },
+            joins: { $0.contains(asked) },
+            keep: { !$0.isEmpty },
+            compute: { await provider.inlayHints(for: document, in: range) }
+        )
+    }
+
+    func invalidateSharedInlayHints() {
+        registry.shared.inlayHints.invalidate()
     }
 
     func resolveInlayTooltip(for hint: InlayHint, in document: Document) async -> String? {
@@ -165,7 +178,23 @@ struct RoutedCodeVision: CodeVisionProviding {
 
     func codeVision(for document: Document, anchors: [Int]) async -> [CodeVisionLens] {
         guard let provider = registry.owner(of: document.languageIdentifier, feature: .codeVision, \.codeVision) else { return [] }
-        return await provider.codeVision(for: document, anchors: anchors)
+        guard let key = SharedContentKey(document) else { return await provider.codeVision(for: document, anchors: anchors) }
+        let asked = Set(anchors)
+        return await registry.shared.codeVision.value(
+            for: key,
+            coverage: anchors,
+            serves: { covered, lenses in
+                asked.isSubset(of: covered) ? lenses.filter { asked.contains($0.utf16Offset) } : nil
+            },
+            joins: { asked.isSubset(of: $0) },
+            // Labels still being counted come back empty; those are asked for again.
+            keep: { !$0.isEmpty && $0.allSatisfy { !$0.entries.isEmpty } },
+            compute: { await provider.codeVision(for: document, anchors: anchors) }
+        )
+    }
+
+    func invalidateSharedCodeVision() {
+        registry.shared.codeVision.invalidate()
     }
 
     func activateCodeVisionEntry(_ entry: CodeVisionEntry, atAnchor anchor: Int, in document: Document) async -> CodeVisionActivation {

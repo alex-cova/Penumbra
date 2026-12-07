@@ -97,6 +97,10 @@ final class InlayHintController {
         refresh(delay: 0.15)
     }
 
+    /// The next requests, from every editor, ask the provider again instead of reusing a shared answer.
+    func invalidateSharedResults() {
+        provider?.invalidateSharedInlayHints()
+    }
 
     func accept(_ hint: InlayHint) -> Bool {
         apply(hint.edits, for: hint)
