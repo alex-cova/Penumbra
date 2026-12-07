@@ -283,7 +283,7 @@ enum JavaInlayHints {
                 types.append(nil)
                 continue
             }
-            guard let typed = await JavaExpressionTyper.typed(argument, locals: locals, context: session.context, index: index) else {
+            guard let typed = await JavaExpressionTyper.typedForApplicability(argument, locals: locals, context: session.context, index: index) else {
                 return nil
             }
             types.append(typed.type)

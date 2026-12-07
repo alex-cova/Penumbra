@@ -874,6 +874,24 @@ public enum JavaExpressionTyper {
         return .value(withoutInferenceMarkers(returnType))
     }
 
+    /// The type of the argument `node` as overload applicability sees it. A generic method call that
+    /// is an argument is a poly expression: variables only its target could settle (`List<T#>` from
+    /// `Collections.emptyList()`) stay open instead of defaulting to their bound, so the call fits
+    /// `List<String>` and not `Set<String>`, as javac decides. Everything else is typed as usual.
+    static func typedForApplicability(
+        _ node: SyntaxNode, locals: [JavaLocalVariable], context: JavaResolutionContext, index: JavaIndex
+    ) async -> Typed? {
+        guard node.type == "method_invocation",
+              let inference = await inferInvocation(
+                  node, locals: locals, context: context, index: index, target: nil, callTarget: nil, excludingArgument: nil, limit: 1
+              ).first, !inference.method.typeParameters.isEmpty else {
+            return await typed(node, locals: locals, context: context, index: index)
+        }
+        let open = substitute(inference.method.returnType, inference.bindings)
+        let names = Set(inference.method.typeParameters.map(\.name))
+        return .value(mentions(open, anyOf: names) ? open : withoutInferenceMarkers(open))
+    }
+
     // MARK: - Invocation inference
 
     /// What inferring one call settled on: the chosen overload (its type parameters renamed apart,

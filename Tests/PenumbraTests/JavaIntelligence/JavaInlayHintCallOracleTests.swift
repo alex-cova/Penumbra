@@ -56,6 +56,10 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         static void prim(String text) {}
         static void both(String first, Integer count) {}
         static void both(Object left, Object right) {}
+        static void maybe(java.util.Optional<String> opt) {}
+        static void maybe(java.util.List<String> list) {}
+        static void pour(java.util.List<Integer> numbers, int times) {}
+        static void pour(java.util.Set<Integer> uniques, int times) {}
     }
     """
 
@@ -94,6 +98,10 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         Declaration(params: ["text"]),
         Declaration(params: ["first", "count"]),
         Declaration(params: ["left", "right"]),
+        Declaration(params: ["opt"]),
+        Declaration(params: ["list"]),
+        Declaration(params: ["numbers", "times"]),
+        Declaration(params: ["uniques", "times"]),
     ]
 
     /// Each call is one line ending in `// call`, in the order javac emits the invocations.
@@ -136,14 +144,16 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         Api.both(null, null); // call
         Api.both("s", null); // call
         Api.both(null, "s"); // call
+        Api.maybe(java.util.Optional.empty()); // call
+        Api.maybe(java.util.List.of()); // call
+        Api.pour(java.util.List.of(), 2); // call
+        Api.pour(java.util.Set.of(), 2); // call
+        Api.pour(java.util.Collections.emptySet(), 3); // call
     """
 
     /// Calls the provider may leave without hints, by the text of the call's line. Anything else that
     /// shows nothing fails the test.
     private static let knownGaps: Set<String> = [
-        // A generic method call as an argument is a poly expression: its type depends on the overload chosen, so the
-        // provider does not type it and shows nothing.
-        "Api.listy(java.util.Collections.emptyList()); // call",
     ]
 
     func testParameterNameHintsFollowTheOverloadJavacChooses() async throws {
