@@ -54,7 +54,7 @@ The source and commands are documented in [Performance baseline](PERFORMANCE_BAS
 
 ## Resume run, 2026-11-27 (tree at `42e05c45` plus uncommitted work, no commits)
 
-The handoff's "original plan" link is stale. The plan is `IMPLEMENTATION_PLAN.md` in this directory.
+See the [implementation plan](IMPLEMENTATION_PLAN.md) for the original scope.
 
 Changes verified in this run: native Java reuses Umbra's existing document syntax cache (`DocumentParseCache`) for files over the memo cap, Java Code Vision batches candidate-file resolution, Metal reuses decoration geometry when lines move vertically, and LSP supports selector globs (`LSPDocumentGlob.swift`) and lazy edits on explicit acceptance.
 
