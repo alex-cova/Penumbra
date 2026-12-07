@@ -348,6 +348,50 @@ final class InlayHintTests: XCTestCase {
         let end = line(kerning: 10, text: "call(1, 2);")
         XCTAssertEqual(InlayChipGeometry.chipEnd(forLocalOffset: 11, in: end), 11 * advance + kern, accuracy: 0.01)
     }
+
+    /// The room for a hint is the previous character's kern. Next to right-to-left text it is not in front
+    /// of the next glyph, so the chip must start where the kerned glyph's room really is: no ink of the
+    /// text may fall inside the chip's span, in any direction mix.
+    func testChipSpanIsFreeOfInkNextToRightToLeftText() throws {
+        let font = try XCTUnwrap(NSFont(name: "Menlo", size: 14))
+        let room: CGFloat = 30
+        let hebrew = "\u{05E9}\u{05DC}\u{05D5}\u{05DD}"
+        // (text, UTF-16 offset the hint sits in front of): after a Hebrew word, before one, inside one, plain.
+        let cases: [(String, Int, String)] = [
+            ("var x = \"\(hebrew)\" + y;", 14, "after the Hebrew word, before the quote"),
+            ("var x = \"\(hebrew)\" + y;", 10, "in front of the Hebrew word"),
+            ("var x = \"\(hebrew)\" + y;", 12, "inside the Hebrew word"),
+            ("var \(hebrew) = 1;", 8, "after a Hebrew identifier"),
+            ("call(1, 2);", 5, "no right-to-left text"),
+        ]
+        for (text, offset, label) in cases {
+            let string = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black])
+            string.addAttribute(.kern, value: room, range: NSRange(location: offset - 1, length: 1))
+            let line = CTTypesetterCreateLine(CTTypesetterCreateWithAttributedString(string), CFRange(location: 0, length: text.utf16.count))
+            let start = InlayChipGeometry.chipStart(forLocalOffset: offset, roomWidth: room, in: line)
+            let width = Int(ceil(CTLineGetTypographicBounds(line, nil, nil, nil))) + 4
+            let ink = try inkColumns(of: line, width: width)
+            let span = Int(floor(start)) + 1 ..< Int(ceil(start + room)) - 1
+            let inside = span.filter { $0 >= 0 && $0 < width && ink[$0] }
+            XCTAssertEqual(inside, [], "\(label): ink inside the chip span \(start)...\(start + room)")
+            XCTAssertGreaterThanOrEqual(start, -0.01, label)
+        }
+    }
+
+    /// Which pixel columns of the drawn line have any ink.
+    private func inkColumns(of line: CTLine, width: Int) throws -> [Bool] {
+        let height = 40
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.textPosition = CGPoint(x: 0, y: 12)
+        CTLineDraw(line, context)
+        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        return (0..<width).map { column in (0..<height).contains { data[$0 * width + column] < 200 } }
+    }
 }
 
 

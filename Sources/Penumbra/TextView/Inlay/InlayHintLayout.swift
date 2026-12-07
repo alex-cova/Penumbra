@@ -22,7 +22,7 @@ struct LineInlayHint: Equatable {
     func leadingX(in line: CTLine, typesetterOrigin: Int = 0) -> CGFloat {
         // At the line's first character everything sits left of the text: a chip, then ghost text.
         guard localOffset > 0 else { return -(width + followingWidth) }
-        return InlayChipGeometry.chipEnd(forLocalOffset: localOffset - typesetterOrigin, in: line) - width - followingWidth
+        return InlayChipGeometry.chipStart(forLocalOffset: localOffset - typesetterOrigin, roomWidth: width + followingWidth, in: line)
     }
     /// How the hint is painted. Part of the hint, so a theme or font change repaints (and re-typesets)
     /// the lines that have hints and nothing else.
@@ -141,6 +141,58 @@ struct InlayHintAppearance: Equatable {
 /// returns the middle of the gap, and at the end of a line the position before the gap. The glyph
 /// positions are exact, so the room is measured from the leading edge of the glyph the hint precedes.
 enum InlayChipGeometry {
+    /// X where the room for a hint in front of the character at `offset` begins. The room is the kern of
+    /// the character before the hint. Core Text puts a kern on the visual right of its glyph, in a
+    /// right-to-left run too (measured: the ink of a kerned Hebrew letter stays at the left of its advance
+    /// box and the gap follows it, which is logically in front of that letter). When both neighbors read
+    /// left to right the room ends where the next glyph begins, which is where it is. Next to right-to-left
+    /// text the next glyph is not that place, so the room is read from the glyph that carries it: the chip
+    /// then fills exactly the gap and never covers ink, but in mixed-direction text it can sit a letter
+    /// away from its logical position (a caret has two places there too). Moving the room to the visually
+    /// correct side would need the line's bidi runs before the kern is applied.
+    static func chipStart(forLocalOffset offset: Int, roomWidth: CGFloat, in line: CTLine) -> CGFloat {
+        let before = glyph(containing: offset - 1, in: line)
+        let after = glyph(containing: offset, in: line)
+        guard let before, before.isRightToLeft || after?.isRightToLeft == true else {
+            return chipEnd(forLocalOffset: offset, in: line) - roomWidth
+        }
+        return before.x + before.advance - roomWidth
+    }
+
+    private struct GlyphBox {
+        let x: CGFloat
+        let advance: CGFloat
+        let isRightToLeft: Bool
+    }
+
+    /// The glyph that draws the character at `index` (the cluster's last glyph for a ligature or a
+    /// base with marks), with its advance box, or nil when no run covers it.
+    private static func glyph(containing index: Int, in line: CTLine) -> GlyphBox? {
+        guard index >= 0 else { return nil }
+        for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
+            let count = CTRunGetGlyphCount(run)
+            let range = CTRunGetStringRange(run)
+            guard count > 0, index >= range.location, index < range.location + range.length else { continue }
+            var indices = [CFIndex](repeating: 0, count: count)
+            var positions = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
+            CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
+            CTRunGetAdvances(run, CFRange(location: 0, length: count), &advances)
+            // The glyph whose string index is the greatest not past `index`; the last such one in glyph order.
+            var best: Int?
+            for glyph in 0..<count where indices[glyph] <= index {
+                if best == nil || indices[glyph] >= indices[best!] { best = glyph }
+            }
+            guard let best else { continue }
+            return GlyphBox(
+                x: positions[best].x, advance: advances[best].width,
+                isRightToLeft: CTRunGetStatus(run).contains(.rightToLeft)
+            )
+        }
+        return nil
+    }
+
     /// X where the hint's room ends and the next character begins: the leading edge of the glyph
     /// at `offset`, or the end of the line when the hint sits after its last character.
     static func chipEnd(forLocalOffset offset: Int, in line: CTLine) -> CGFloat {
