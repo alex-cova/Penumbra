@@ -1,3 +1,4 @@
+import Penumbra
 import SwiftUI
 
 struct IDEPreferencesInlayHintsPane: View {
@@ -58,6 +59,12 @@ struct IDEPreferencesInlayHintsPane: View {
                 Text("Default").tag(1.0)
                 Text("Strong").tag(2.0)
             }
+            IDESettingsPicker("Text Color", selection: $preferences.inlayHintsForeground) {
+                Text("Theme").tag(InlayHintForeground.theme.rawValue)
+                Text("Muted").tag(InlayHintForeground.muted.rawValue)
+                Text("Accent").tag(InlayHintForeground.accent.rawValue)
+            }
+            IDESettingsToggle("Color Type Hints Apart", isOn: $preferences.inlayHintsDistinguishTypes)
             HStack(spacing: 2) {
                 Text("resize(")
                 if preferences.inlayHintsEnabled && preferences.javaInlayHints {

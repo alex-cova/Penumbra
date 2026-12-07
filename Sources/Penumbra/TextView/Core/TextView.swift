@@ -767,6 +767,18 @@ public struct DocumentTextExport: Sendable {
         set { textInputView.inlayHintsBackgroundOpacity = newValue }
     }
 
+    /// The color family of inlay chip text (the theme's, fainter, or the accent color).
+    public var inlayHintsForeground: InlayHintForeground {
+        get { textInputView.inlayHintsForeground }
+        set { textInputView.inlayHintsForeground = newValue }
+    }
+
+    /// Whether type hints (`: List<String>`) are colored apart from parameter names.
+    public var inlayHintsDistinguishTypes: Bool {
+        get { textInputView.inlayHintsDistinguishTypes }
+        set { textInputView.inlayHintsDistinguishTypes = newValue }
+    }
+
     /// Hints from a second source, shown together with ``inlayHints`` (hints at one offset are
     /// joined): a host can show, say, a debugger's variable values at line ends without replacing
     /// the parameter-name hints. They follow edits and are cleared with the document, like

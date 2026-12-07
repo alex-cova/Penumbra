@@ -74,6 +74,16 @@ struct LineInlayHint: Equatable {
     }
 }
 
+/// Which color an inlay chip's text takes, as a choice the user makes over the theme's.
+public enum InlayHintForeground: String, CaseIterable, Sendable {
+    /// The theme's hint color, or a shade of its text color.
+    case theme
+    /// Fainter than the theme's: hints recede.
+    case muted
+    /// The system accent color, softened.
+    case accent
+}
+
 /// Look and metrics of inlay hints, shared by both paint paths. One value per text view, made
 /// when the theme or the font choice changes (see ``make(theme:useEditorFont:)``).
 struct InlayHintAppearance: Equatable {
@@ -83,6 +93,8 @@ struct InlayHintAppearance: Equatable {
 
     var font: NSFont
     var textColor: NSColor
+    /// Text color of type hints when they are told apart from parameter names; nil draws them like the rest.
+    var typeTextColor: NSColor?
     var backgroundColor: NSColor
     /// Editor font at full size, for inline completion ghost text.
     var editorFont: NSFont = .monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -105,7 +117,8 @@ struct InlayHintAppearance: Equatable {
     /// `sizeAdjustment` (points, clamped to the hint font staying between 7 and 24) and `backgroundOpacity`
     /// (a multiplier of the chip background's alpha: 0 draws none, 1 is the theme's) are the user's.
     static func make(
-        theme: Theme, useEditorFont: Bool, sizeAdjustment: CGFloat = 0, backgroundOpacity: CGFloat = 1
+        theme: Theme, useEditorFont: Bool, sizeAdjustment: CGFloat = 0, backgroundOpacity: CGFloat = 1,
+        foreground: InlayHintForeground = .theme, distinguishTypes: Bool = false
     ) -> InlayHintAppearance {
         let editorFont = theme.font
         let font: NSFont
@@ -119,9 +132,19 @@ struct InlayHintAppearance: Equatable {
         if backgroundOpacity != 1 {
             background = background.withAlphaComponent(min(max(background.alphaComponent * max(backgroundOpacity, 0), 0), 1))
         }
+        let themed = theme.inlayHintTextColor ?? theme.textColor.withAlphaComponent(0.55)
+        let text: NSColor
+        switch foreground {
+        case .theme: text = themed
+        case .muted: text = theme.textColor.withAlphaComponent(0.35)
+        case .accent: text = NSColor.controlAccentColor.blended(withFraction: 0.25, of: theme.textColor) ?? .controlAccentColor
+        }
         return InlayHintAppearance(
             font: font,
-            textColor: theme.inlayHintTextColor ?? theme.textColor.withAlphaComponent(0.55),
+            textColor: text,
+            typeTextColor: distinguishTypes
+                ? (NSColor.controlAccentColor.blended(withFraction: 0.45, of: theme.textColor) ?? .controlAccentColor)
+                : nil,
             backgroundColor: background,
             editorFont: editorFont,
             inlineTextColor: theme.inlineCompletionTextColor
@@ -132,6 +155,11 @@ struct InlayHintAppearance: Equatable {
 
     func textWidth(of label: String) -> CGFloat {
         ceil((label as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    /// The text color of a chip of `kind`.
+    func textColor(for kind: InlayHint.Kind) -> NSColor {
+        kind == .type ? (typeTextColor ?? textColor) : textColor
     }
 
     func inlineTextWidth(of label: String) -> CGFloat {

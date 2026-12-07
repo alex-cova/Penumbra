@@ -374,7 +374,7 @@ private extension MetalDecorationBuilder {
             geometry.overlayGlyphs.append(contentsOf: textGlyphs(
                 hint.label,
                 font: font,
-                color: appearance.textColor,
+                color: appearance.textColor(for: hint.kind),
                 atX: pillX + InlayHintAppearance.horizontalPadding,
                 context: context,
                 atlas: atlas,
@@ -386,7 +386,7 @@ private extension MetalDecorationBuilder {
                 geometry.overlaySolids.append(SolidInstance(
                     origin: SIMD2(Float(pillX + InlayHintAppearance.horizontalPadding + span.start), Float(pillBottom - 3)),
                     size: SIMD2(Float(span.width), 1),
-                    fillColor: context.premultiplied(appearance.textColor),
+                    fillColor: context.premultiplied(appearance.textColor(for: hint.kind)),
                     strokeColor: SolidInstance.noColor,
                     cornerRadius: 0,
                     strokeWidth: 0,

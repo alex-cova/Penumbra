@@ -82,7 +82,7 @@ final class LineFragmentRenderer: @unchecked Sendable {
                 continue
             }
             let attributes: [NSAttributedString.Key: Any] = [
-                .foregroundColor: appearance.textColor,
+                .foregroundColor: appearance.textColor(for: hint.kind),
                 .font: appearance.font
             ]
             // The room sits just before the character the hint precedes.
@@ -108,7 +108,7 @@ final class LineFragmentRenderer: @unchecked Sendable {
                 withAttributes: attributes
             )
             if let range = hint.underlinedLabelRange, let span = hint.underlineSpan(for: range) {
-                context.setFillColor(appearance.textColor.cgColor)
+                context.setFillColor(appearance.textColor(for: hint.kind).cgColor)
                 context.fill(CGRect(
                     x: pillRect.minX + InlayHintAppearance.horizontalPadding + span.start,
                     y: pillRect.maxY - 3, width: span.width, height: 1

@@ -316,6 +316,20 @@ final class TextInputView: EditorView {
         }
     }
 
+    /// The color family of chip text.
+    var inlayHintsForeground: InlayHintForeground = .theme {
+        didSet {
+            if inlayHintsForeground != oldValue { updateInlayHintAppearance() }
+        }
+    }
+
+    /// Whether type hints get their own color, apart from parameter names.
+    var inlayHintsDistinguishTypes = false {
+        didSet {
+            if inlayHintsDistinguishTypes != oldValue { updateInlayHintAppearance() }
+        }
+    }
+
     var inlayHintAppearanceForTesting: InlayHintAppearance { layoutManager.inlayHintAppearance }
     var layoutManagerForTesting: LayoutManager { layoutManager }
 
@@ -329,7 +343,8 @@ final class TextInputView: EditorView {
     private func updateInlayHintAppearance() {
         layoutManager.inlayHintAppearance = InlayHintAppearance.make(
             theme: theme, useEditorFont: inlayHintsUseEditorFont,
-            sizeAdjustment: inlayHintsSizeAdjustment, backgroundOpacity: inlayHintsBackgroundOpacity
+            sizeAdjustment: inlayHintsSizeAdjustment, backgroundOpacity: inlayHintsBackgroundOpacity,
+            foreground: inlayHintsForeground, distinguishTypes: inlayHintsDistinguishTypes
         )
     }
 

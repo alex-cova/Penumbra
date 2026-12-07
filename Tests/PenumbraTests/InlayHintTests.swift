@@ -300,6 +300,23 @@ final class InlayHintTests: XCTestCase {
         XCTAssertEqual(textView.inlayHintAppearanceForTesting.backgroundColor.alphaComponent, 0)
     }
 
+    func testForegroundChoiceAndTypeColorChangeTheChipText() {
+        let textView = makeTextView("call(1, 2);")
+        let themed = textView.inlayHintAppearanceForTesting
+        XCTAssertNil(themed.typeTextColor)
+        XCTAssertEqual(themed.textColor(for: .type), themed.textColor)
+        textView.inlayHintsForeground = .muted
+        XCTAssertLessThan(textView.inlayHintAppearanceForTesting.textColor.alphaComponent, themed.textColor.alphaComponent)
+        textView.inlayHintsForeground = .accent
+        XCTAssertNotEqual(textView.inlayHintAppearanceForTesting.textColor, themed.textColor)
+        textView.inlayHintsForeground = .theme
+        XCTAssertEqual(textView.inlayHintAppearanceForTesting.textColor, themed.textColor, "back to the theme's")
+        textView.inlayHintsDistinguishTypes = true
+        let split = textView.inlayHintAppearanceForTesting
+        XCTAssertNotEqual(split.textColor(for: .type), split.textColor(for: .parameter))
+        XCTAssertEqual(split.textColor(for: .parameter), themed.textColor, "parameter names keep the family color")
+    }
+
     func testChangingTheFontRetypesetsLinesWithHints() {
         let textView = makeTextView("call(1, 2);")
         textView.inlayHints = [hint(5, "count:")]

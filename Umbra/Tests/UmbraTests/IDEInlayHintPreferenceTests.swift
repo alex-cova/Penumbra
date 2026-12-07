@@ -1,5 +1,6 @@
 import XCTest
 import JavaIntelligence
+import Penumbra
 @testable import Umbra
 
 /// Each kind of Java inlay hint has its own setting, and the provider reads them as they are now.
@@ -71,6 +72,21 @@ final class IDEInlayHintPreferenceTests: XCTestCase {
         preferences.restoreInlayHintDefaults()
         XCTAssertFalse(preferences.javaInlayConversions)
         XCTAssertFalse(IDEPreferences.currentJavaInlayHintOptions().implicitConversions)
+    }
+
+    func testChipColorSettingsReachTheTextViewAndRestoreToTheThemesLook() {
+        let preferences = IDEPreferences.shared
+        let saved = (preferences.inlayHintsForeground, preferences.inlayHintsDistinguishTypes)
+        defer { (preferences.inlayHintsForeground, preferences.inlayHintsDistinguishTypes) = saved }
+        preferences.inlayHintsForeground = InlayHintForeground.accent.rawValue
+        preferences.inlayHintsDistinguishTypes = true
+        let textView = TextView()
+        preferences.apply(to: textView)
+        XCTAssertEqual(textView.inlayHintsForeground, .accent)
+        XCTAssertTrue(textView.inlayHintsDistinguishTypes)
+        preferences.restoreInlayHintDefaults()
+        XCTAssertEqual(preferences.inlayHintsForeground, InlayHintForeground.theme.rawValue)
+        XCTAssertFalse(preferences.inlayHintsDistinguishTypes)
     }
 
     func testCodeVisionLabelsHaveTheirOwnSettings() {

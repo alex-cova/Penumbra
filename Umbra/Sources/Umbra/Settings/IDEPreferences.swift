@@ -131,6 +131,8 @@ public final class IDEPreferences {
         static let inlayHintsUseEditorFont = "com.umbra.editor.inlayHintsUseEditorFont"
         static let inlayHintsSizeAdjustment = "com.umbra.editor.inlayHintsSizeAdjustment"
         static let inlayHintsBackgroundOpacity = "com.umbra.editor.inlayHintsBackgroundOpacity"
+        static let inlayHintsForeground = "com.umbra.editor.inlayHintsForeground"
+        static let inlayHintsDistinguishTypes = "com.umbra.editor.inlayHintsDistinguishTypes"
         static let javaDisabledGutterIcons = "com.umbra.editor.javaDisabledGutterIcons"
         static let disabledMarkerDescriptors = "com.umbra.editor.disabledMarkerDescriptors"
         static let javaDisabledIntentions = "com.umbra.editor.javaDisabledIntentions"
@@ -949,6 +951,8 @@ public final class IDEPreferences {
         inlayHintsUseEditorFont = false
         inlayHintsSizeAdjustment = 0
         inlayHintsBackgroundOpacity = 1
+        inlayHintsForeground = InlayHintForeground.theme.rawValue
+        inlayHintsDistinguishTypes = false
     }
 
     /// Whether any kind of inlay hint is on, which is when the editor asks for hints at all.
@@ -1050,6 +1054,16 @@ public final class IDEPreferences {
             if clamped != inlayHintsBackgroundOpacity { inlayHintsBackgroundOpacity = clamped; return }
             UserDefaults.standard.set(inlayHintsBackgroundOpacity, forKey: Keys.inlayHintsBackgroundOpacity)
         }
+    }
+
+    /// The color family of chip text: `theme`, `muted` or `accent` (``InlayHintForeground``).
+    var inlayHintsForeground: String {
+        didSet { UserDefaults.standard.set(inlayHintsForeground, forKey: Keys.inlayHintsForeground) }
+    }
+
+    /// Whether type hints are colored apart from parameter names.
+    var inlayHintsDistinguishTypes: Bool {
+        didSet { UserDefaults.standard.set(inlayHintsDistinguishTypes, forKey: Keys.inlayHintsDistinguishTypes) }
     }
 
     var javaCompilerDiagnostics: Bool {
@@ -1512,6 +1526,8 @@ public final class IDEPreferences {
         inlayHintsUseEditorFont = defaults.bool(forKey: Keys.inlayHintsUseEditorFont)
         inlayHintsSizeAdjustment = min(max(defaults.integer(forKey: Keys.inlayHintsSizeAdjustment), -2), 3)
         inlayHintsBackgroundOpacity = defaults.object(forKey: Keys.inlayHintsBackgroundOpacity) as? Double ?? 1
+        inlayHintsForeground = defaults.string(forKey: Keys.inlayHintsForeground) ?? InlayHintForeground.theme.rawValue
+        inlayHintsDistinguishTypes = defaults.bool(forKey: Keys.inlayHintsDistinguishTypes)
         javaDisabledGutterIcons = Set((defaults.stringArray(forKey: Keys.javaDisabledGutterIcons) ?? []).compactMap(JavaLineMarkerKind.init(rawValue:)))
         disabledMarkerDescriptors = Set(defaults.stringArray(forKey: Keys.disabledMarkerDescriptors) ?? [])
         javaDisabledIntentions = Set(defaults.stringArray(forKey: Keys.javaDisabledIntentions) ?? [])
@@ -1659,6 +1675,8 @@ public final class IDEPreferences {
         textView.inlayHintsUseEditorFont = inlayHintsUseEditorFont
         textView.inlayHintsSizeAdjustment = CGFloat(inlayHintsSizeAdjustment)
         textView.inlayHintsBackgroundOpacity = CGFloat(inlayHintsBackgroundOpacity)
+        textView.inlayHintsForeground = InlayHintForeground(rawValue: inlayHintsForeground) ?? .theme
+        textView.inlayHintsDistinguishTypes = inlayHintsDistinguishTypes
         textView.caretShape = caretShape
         textView.caretBlinkingEnabled = caretBlinks
         textView.caretBlinkInterval = TimeInterval(caretBlinkIntervalMilliseconds) / 1000
