@@ -278,6 +278,13 @@ final class TextInputView: EditorView {
         return (hint, part)
     }
 
+    /// The linked label part drawn underlined while ⌘ is held over it, as the anchor of its chip and the
+    /// part's range in the label. Setting it redraws the chip's line only.
+    var hoveredInlayPart: (anchor: Int, range: NSRange)? {
+        get { layoutManager.hoveredInlayPart }
+        set { layoutManager.hoveredInlayPart = newValue }
+    }
+
     /// Redraws the caret after ``caretIsBeforeInlayHint`` changed without the selection moving.
     func inlayCaretAffinityDidChange() {
         selectionOverlayController.selectionDidChange()

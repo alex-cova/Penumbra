@@ -1954,6 +1954,18 @@ public struct DocumentTextExport: Sendable {
         textInputView.inlayHintPart(at: point)
     }
 
+    /// The linked label part drawn underlined (anchor of its chip, range in the label), or nil.
+    var hoveredInlayPart: (anchor: Int, range: NSRange)? {
+        get { textInputView.hoveredInlayPart }
+        set { textInputView.hoveredInlayPart = newValue }
+    }
+
+    /// The label part under a window location (a mouse event's `locationInWindow`), with its chip's anchor.
+    func inlayHintPart(atWindowLocation location: NSPoint) -> (anchor: Int, hint: InlayHint, part: InlayHintLabelPart)? {
+        guard let hit = textInputView.inlayHintPart(at: textInputView.convert(location, from: nil)) else { return nil }
+        return (hit.hint.utf16Offset, hit.hint, hit.part)
+    }
+
     /// Whether `location` is the start of an empty line (see ``TextInputView/isEmptyLine(atLocation:)``).
     func isEmptyLine(atLocation location: Int) -> Bool { textInputView.isEmptyLine(atLocation: location) }
 

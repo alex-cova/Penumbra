@@ -380,6 +380,19 @@ private extension MetalDecorationBuilder {
                 atlas: atlas,
                 budget: &budget
             ))
+            if let range = hint.underlinedLabelRange, let span = hint.underlineSpan(for: range) {
+                // Same rect as the Core Graphics path: 1 pt, 3 pt above the pill's bottom edge.
+                let pillBottom = context.originY + (context.height - size.height) / 2 - 1 + pillHeight
+                geometry.overlaySolids.append(SolidInstance(
+                    origin: SIMD2(Float(pillX + InlayHintAppearance.horizontalPadding + span.start), Float(pillBottom - 3)),
+                    size: SIMD2(Float(span.width), 1),
+                    fillColor: context.premultiplied(appearance.textColor),
+                    strokeColor: SolidInstance.noColor,
+                    cornerRadius: 0,
+                    strokeWidth: 0,
+                    roundedCornersMask: SolidInstance.allCornersMask
+                ))
+            }
         }
     }
 

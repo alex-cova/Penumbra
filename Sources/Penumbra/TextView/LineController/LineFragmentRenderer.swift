@@ -107,6 +107,13 @@ final class LineFragmentRenderer: @unchecked Sendable {
                 ),
                 withAttributes: attributes
             )
+            if let range = hint.underlinedLabelRange, let span = hint.underlineSpan(for: range) {
+                context.setFillColor(appearance.textColor.cgColor)
+                context.fill(CGRect(
+                    x: pillRect.minX + InlayHintAppearance.horizontalPadding + span.start,
+                    y: pillRect.maxY - 3, width: span.width, height: 1
+                ))
+            }
             context.restoreGState()
         }
     }

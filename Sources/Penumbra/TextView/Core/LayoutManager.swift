@@ -359,10 +359,29 @@ final class LayoutManager {
     }
 
     func inlayHints(forLineAt location: Int, length: Int) -> [LineInlayHint] {
-        InlayHintIndex.localHints(
+        var local = InlayHintIndex.localHints(
             in: inlayHints, lineLocation: location, lineLength: length,
             appearance: inlayHintAppearance, measure: measuredWidth(for:)
         )
+        if let hovered = hoveredInlayPart, let position = local.firstIndex(where: {
+            $0.kind != .inlineCompletion && location + $0.localOffset == hovered.anchor
+        }) {
+            local[position].underlinedLabelRange = hovered.range
+        }
+        return local
+    }
+
+    /// The linked label part under the pointer while ⌘ is held: the chip's anchor and the part's range in the
+    /// label. The part is drawn underlined; setting it redraws the lines concerned and nothing else.
+    var hoveredInlayPart: (anchor: Int, range: NSRange)? {
+        didSet {
+            guard hoveredInlayPart?.anchor != oldValue?.anchor || hoveredInlayPart?.range != oldValue?.range else { return }
+            let touched = [oldValue?.anchor, hoveredInlayPart?.anchor].compactMap { $0 }
+            guard !touched.isEmpty else { return }
+            refreshInlayHints(on: lineControllerStorage.filter { controller in
+                touched.contains { $0 >= controller.line.location && $0 <= controller.line.location + controller.line.data.length }
+            })
+        }
     }
 
     private func refreshInlayHints(on controllers: some Sequence<LineController>) {

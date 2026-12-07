@@ -16,6 +16,25 @@ struct LineInlayHint: Equatable {
     /// Width of the items drawn after this one at the same document anchor.
     var followingWidth: CGFloat = 0
     var leadingPadding: CGFloat = 0
+    /// The part of ``label`` (UTF-16 range) drawn underlined while ⌘ is held over a linked part. Painting
+    /// only: it changes no width, so a change redraws the line without typesetting it again.
+    var underlinedLabelRange: NSRange?
+
+    /// Whether `other` takes the same room: everything but the paint-only state.
+    func hasSameLayout(as other: LineInlayHint) -> Bool {
+        var lhs = self
+        lhs.underlinedLabelRange = other.underlinedLabelRange
+        return lhs == other
+    }
+
+    /// X offsets of the underline under `range` of the label, relative to the start of the label's text.
+    func underlineSpan(for range: NSRange) -> (start: CGFloat, width: CGFloat)? {
+        let text = label as NSString
+        guard range.length > 0, NSMaxRange(range) <= text.length else { return nil }
+        let start = appearance.textWidth(of: text.substring(to: range.location))
+        let end = appearance.textWidth(of: text.substring(to: NSMaxRange(range)))
+        return (start, max(end - start, 1))
+    }
 
     /// X of the hint's room in the coordinates of the text (the first character's leading edge is 0).
     /// A line-start chip sits wholly left of the text, in the fragment's leading inset.

@@ -103,6 +103,7 @@ public final class EditorIntelligenceController {
     /// The chip the pointer rests on, and the popup for it. A chip's tooltip is the hint's own text, which a
     /// provider may resolve lazily, so it has its own path next to the text hover.
     private var inlayHoverAnchor: Int?
+    private var isInlayPartCursorShown = false
     private var inlayHoverTask: Task<Void, Never>?
     private var isInlayHoverVisible = false
     /// Shows the selected completion item's documentation next to the popup, resolved through
@@ -2740,6 +2741,7 @@ public final class EditorIntelligenceController {
             return
         }
         updateInlineHover(at: textView.convert(event.locationInWindow, from: nil), in: textView)
+        updateInlayPartUnderline(for: event, in: textView)
         // On a chip with something to say, the chip's tooltip is the hover; the text under it is not.
         if updateInlayHover(atWindowLocation: event.locationInWindow, in: textView) {
             cancelMouseHover()
@@ -2774,6 +2776,21 @@ public final class EditorIntelligenceController {
             guard !Task.isCancelled else { return }
             await self?.showMouseHover(for: target, expectedRange: range)
         }
+    }
+
+    /// ⌘ over a linked part of a chip underlines it and shows the pointing hand, as ⌘ over a symbol does.
+    private func updateInlayPartUnderline(for event: NSEvent, in textView: TextView) {
+        guard event.modifierFlags.contains(.command),
+              let hit = textView.inlayHintPart(atWindowLocation: event.locationInWindow) else {
+            if textView.hoveredInlayPart != nil {
+                textView.hoveredInlayPart = nil
+                if isInlayPartCursorShown { NSCursor.arrow.set(); isInlayPartCursorShown = false }
+            }
+            return
+        }
+        textView.hoveredInlayPart = (hit.anchor, hit.part.range)
+        NSCursor.pointingHand.set()
+        isInlayPartCursorShown = true
     }
 
     /// Starts, keeps or ends the tooltip for the chip under the pointer. Returns whether the pointer is on a chip

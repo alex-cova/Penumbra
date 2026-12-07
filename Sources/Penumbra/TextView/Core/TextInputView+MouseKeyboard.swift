@@ -419,6 +419,7 @@ extension TextInputView {
     }
 
     override func flagsChanged(with event: NSEvent) {
+        if hoveredInlayPart != nil, !event.modifierFlags.contains(.command) { hoveredInlayPart = nil }
         onFlagsChanged?(event)
         if doubleShiftOpensQuickOpen, doubleShiftDetector.handleFlagsChanged(event) {
             if performKeymapAction(.quickOpenFile, isEditable: delegate?.textInputViewIsEditable(self) ?? true)

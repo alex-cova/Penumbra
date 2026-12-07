@@ -200,6 +200,28 @@ final class InlayHintCaretTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange.location, hintOffset, "it lands at the hint, as before")
     }
 
+    func testHoveringAPartMarksOnlyThatChipAndLeavesTheTypesettingAlone() throws {
+        let textView = makeLinkedTextView()
+        let layout = textView.layoutManagerForTesting
+        let length = (text as NSString).length
+        XCTAssertNil(layout.inlayHints(forLineAt: 0, length: length).first?.underlinedLabelRange)
+        let before = layout.inlayHints(forLineAt: 0, length: length)
+        textView.hoveredInlayPart = (hintOffset, NSRange(location: 2, length: 4))
+        let after = layout.inlayHints(forLineAt: 0, length: length)
+        XCTAssertEqual(after.first?.underlinedLabelRange, NSRange(location: 2, length: 4))
+        let hovered = try XCTUnwrap(after.first)
+        XCTAssertTrue(hovered.hasSameLayout(as: try XCTUnwrap(before.first)), "an underline takes no room, so the line is not typeset again")
+        XCTAssertNotEqual(hovered, before.first)
+        // Releasing ⌘ clears it.
+        let event = try XCTUnwrap(NSEvent.keyEvent(
+            with: .flagsChanged, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: textView.window?.windowNumber ?? 0,
+            context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55
+        ))
+        textView.stickyLinesInput.flagsChanged(with: event)
+        XCTAssertNil(textView.hoveredInlayPart)
+        XCTAssertNil(layout.inlayHints(forLineAt: 0, length: length).first?.underlinedLabelRange)
+    }
+
     func testTheChipUnderThePointerIsFoundFromAWindowLocation() throws {
         let textView = makeFocusedTextView(text: text)
         let hint = InlayHint(utf16Offset: hintOffset, label: "count:", tooltip: "How many")

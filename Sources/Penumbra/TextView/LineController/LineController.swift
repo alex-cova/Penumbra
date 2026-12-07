@@ -135,7 +135,7 @@ final class LineController: @unchecked Sendable {
     /// so the hint can be drawn there without touching the text. Changing them re-typesets the line.
     var inlayHints: [LineInlayHint] = [] {
         didSet {
-            if inlayHints != oldValue {
+            if inlayHints.count != oldValue.count || !zip(inlayHints, oldValue).allSatisfy({ $0.hasSameLayout(as: $1) }) {
                 isTypesetterInvalid = true
                 _lineHeight = nil
             }

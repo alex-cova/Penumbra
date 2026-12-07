@@ -212,6 +212,39 @@ final class MetalDecorationTests: XCTestCase {
         XCTAssertEqual(CGFloat(pill.origin.x), view.frame.minX, accuracy: 0.01, "the pill starts where the view does")
     }
 
+    /// The underline under a hovered linked part is one extra 1 pt solid under exactly that part of the label,
+    /// at the x the Core Graphics renderer uses (both read ``LineInlayHint/underlineSpan(for:)``).
+    func testHoveredLinkedPartIsUnderlinedUnderExactlyThatPartOfTheLabel() throws {
+        let atlas = try makeAtlas()
+        let line = makeLine("call(1, 2);")
+        let appearance = InlayHintAppearance.standard
+        let label = ": List<String>"
+        let width = appearance.width(of: label)
+        func build(underline: NSRange?) -> MetalDecorationGeometry {
+            var decorations = decorations()
+            var hint = LineInlayHint(localOffset: 5, label: label, kind: .type, width: width, appearance: appearance)
+            hint.underlinedLabelRange = underline
+            decorations.inlayHints = [hint]
+            let spec = makeSpec(line: line, frame: CGRect(x: 0, y: 0, width: 300, height: 20), decorations: decorations)
+            var budget = GlyphRasterBudget()
+            return MetalDecorationBuilder.build(spec: spec, atlas: atlas, scale: 2, budget: &budget)
+        }
+        let plain = build(underline: nil)
+        XCTAssertEqual(plain.overlaySolids.count, 1, "only the pill without a hover")
+        let range = NSRange(location: 2, length: 4)
+        let hovered = build(underline: range)
+        XCTAssertEqual(hovered.overlaySolids.count, 2)
+        let pill = hovered.overlaySolids[0]
+        let rule = hovered.overlaySolids[1]
+        let span = try XCTUnwrap(LineInlayHint(localOffset: 5, label: label, kind: .type, width: width, appearance: appearance).underlineSpan(for: range))
+        XCTAssertEqual(CGFloat(rule.origin.x), CGFloat(pill.origin.x) + InlayHintAppearance.horizontalPadding + span.start, accuracy: 0.01)
+        XCTAssertEqual(CGFloat(rule.size.x), span.width, accuracy: 0.01)
+        XCTAssertEqual(rule.size.y, 1)
+        XCTAssertEqual(CGFloat(rule.origin.y), CGFloat(pill.origin.y + pill.size.y) - 3, accuracy: 0.01, "inside the pill, near its bottom")
+        XCTAssertLessThan(CGFloat(rule.origin.x + rule.size.x), CGFloat(pill.origin.x + pill.size.x), "within the pill")
+        XCTAssertGreaterThan(span.start, 0, "the colon is not underlined")
+    }
+
     func testFoldPlaceholderChipUsesSystem11MediumNotThemeFont() throws {
         let atlas = try makeAtlas()
         let line = makeLine("collapsed")
