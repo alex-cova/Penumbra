@@ -160,7 +160,8 @@ public actor GradleCommandRunner {
         replay: GradleLaunchSnapshot? = nil,
         workingDirectory: URL? = nil,
         beforeLaunch: [JavaRunConfiguration.BeforeLaunchTask] = [],
-        instrumentation: JavaRunInstrumentation = .none
+        instrumentation: JavaRunInstrumentation = .none,
+        retryBuild: GradleTestRetryPlan.IncludedBuild? = nil
     ) async throws -> GradleCommandResult {
         guard trustStore.isTrusted(projectDirectory) else {
             throw GradleCommandError.untrusted(projectDirectory)
@@ -184,7 +185,8 @@ public actor GradleCommandRunner {
                 return try GradleLaunchSnapshot(
                     executable: executable, leadingArguments: leadingArguments, root: projectDirectory, tasks: tasks,
                     arguments: arguments, environment: environment, javaHome: javaHome, canReplay: canReplay,
-                    workingDirectory: directory, beforeLaunch: beforeLaunch, instrumentation: instrumentation
+                    workingDirectory: directory, beforeLaunch: beforeLaunch, instrumentation: instrumentation,
+                    retryBuild: retryBuild
                 )
             }, for: folder)
         }

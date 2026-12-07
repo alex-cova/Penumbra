@@ -25,6 +25,10 @@ final class IDEJavaRunProvider: IDERunProvider {
     private(set) var launchEpoch = 0
     /// When set, the finished Gradle run's XML reports are parsed into test results.
     var gradleTestLaunchPending = false
+    /// The run a rerun repeats, for a launch that goes through the ordinary launch path (a debugger,
+    /// JaCoCo or before-launch steps need it) and so cannot carry the id itself. Taken by the next
+    /// Gradle test run of the same launch epoch; Stop or any other launch drops it.
+    var gradleRerunOrigin: (id: UUID, epoch: Int)?
     var pendingTestRunRequest: JavaTestRunRequest?
     /// The coverage or profile plan of the Gradle task run that is going; consumed when it ends.
     var pendingInstrumentation: (plan: InstrumentationPlan, tasks: [String])?

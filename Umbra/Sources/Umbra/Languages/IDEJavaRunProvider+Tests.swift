@@ -150,7 +150,8 @@ extension IDEJavaRunProvider {
         gradleTestLaunchPending = true
         let epoch = launchEpoch
         var configuration = recording ?? JavaRunConfiguration.makeTestLaunch(scope: scope)
-        configuration.instrumentation = instrumentation
+        configuration.launchMode = debug ? .debug : .run
+        configuration.instrumentation = debug ? .none : instrumentation
         let selected = JavaTestRunner.executionTaskPaths(scope: scope, model: gradle.model, debug: debug)
         let tasks = debug ? selected : freshTestTasks(selected, root: url)
         var args = JavaTestRunner.gradleArguments(for: request, debug: debug)

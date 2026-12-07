@@ -190,6 +190,49 @@ final class GradleCommandRunnerTests: XCTestCase {
         XCTAssertThrowsError(try GradleLaunchSnapshot.load(from: runDirectory))
     }
 
+    func testExactReplayThroughARealCachedWrapper() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let fixture = environment["PENUMBRA_GRADLE_WRAPPER_FIXTURE"],
+              let jdk = environment["PENUMBRA_GRADLE_FIXTURE_JDK"] else {
+            throw XCTSkip("Set PENUMBRA_GRADLE_WRAPPER_FIXTURE and PENUMBRA_GRADLE_FIXTURE_JDK to use the offline Gradle fixture.")
+        }
+        let root = URL(filePath: fixture)
+        let javaHome = URL(filePath: jdk)
+        let directory = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let trust = ProjectTrustStore(storeURL: directory.appendingPathComponent("trust.json"))
+        trust.setTrusted(true, for: root)
+        let history = GradleTestHistory(directory: directory)
+        let tasks = [":composite:test", "--rerun"]
+        let arguments = ["--tests", "fixture.SameTest.includedOnly", "--offline", "--no-configuration-cache"]
+        let original = try await history.begin(root: root, tasks: tasks)
+        let wrapperHome = root.appendingPathComponent("gradle-home").path
+        let runner = GradleCommandRunner(trustStore: trust)
+        let originalDirectory = history.directory(for: original.id)
+        defer { GradleLaunchSnapshot.discard(for: originalDirectory) }
+        let originalResult = try await runner.run(
+            projectDirectory: root, tasks: tasks, arguments: arguments, javaHome: javaHome,
+            environmentOverrides: ["GRADLE_USER_HOME": wrapperHome], snapshotDirectory: originalDirectory
+        )
+        XCTAssertEqual(originalResult.exitCode, 0, originalResult.stderr)
+        let launch = try GradleLaunchSnapshot.load(from: originalDirectory)
+        XCTAssertEqual(launch.executable, root.appendingPathComponent("gradlew"))
+        XCTAssertTrue(GradleTestRetryPlan.supportsTaskRerun(launch.gradleVersion))
+
+        let retry = try await history.begin(root: root, tasks: tasks, original: original.id)
+        let session = GradleTestSession(id: retry.id, directory: history.directory(for: retry.id))
+        let result = try await runner.run(
+            projectDirectory: root, tasks: launch.tasks, arguments: launch.arguments, javaHome: nil,
+            instrumentationArguments: GradleTestSidecar.arguments(for: session), replay: launch
+        )
+        XCTAssertEqual(result.exitCode, 0, result.stderr)
+        let update = await session.seal(unfinished: .unknown)
+        let tests = update.nodes.filter(\.isTest)
+        XCTAssertEqual(tests.map(\.event.name), ["includedOnly"])
+        XCTAssertEqual(tests.map(\.event.includedBuildName), ["composite"])
+        XCTAssertEqual(tests.map(\.outcome), [.passed])
+    }
+
     // MARK: - SystemGradleProcessLauncher: real process behavior (no Gradle needed)
 
     func testSystemLauncherCapturesStdoutStderrAndExitCode() async throws {

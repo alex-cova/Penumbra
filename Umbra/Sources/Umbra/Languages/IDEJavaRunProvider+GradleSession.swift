@@ -6,16 +6,26 @@ extension IDEJavaRunProvider {
     func runGradleTestInvocation(
         root: URL, tasks: [String], arguments: [String], debug: Bool = false,
         configuration: JavaRunConfiguration? = nil, plan: InstrumentationPlan? = nil,
-        original: UUID? = nil, replay: GradleLaunchSnapshot? = nil
+        original: UUID? = nil, replay: GradleLaunchSnapshot? = nil,
+        retryBuild: GradleTestRetryPlan.IncludedBuild? = nil
     ) async -> IDEGradleRunOutcome {
+        var original = original
+        if let origin = gradleRerunOrigin {
+            // One launch only: a run that does not start must not leave it for an unrelated one.
+            gradleRerunOrigin = nil
+            if original == nil, origin.epoch == launchEpoch { original = origin.id }
+        }
         guard let host, gradle.rootURL == root, !gradle.isBusy else { return .notStarted("Gradle is busy.") }
         let presentation = host.testResults.gradle
         host.showTestResults()
         let history = GradleTestHistory.shared
         let epoch = launchEpoch
+        let needsFreshLaunch = debug || plan != nil || !(configuration?.beforeLaunch.isEmpty ?? true)
         let summary: GradleTestHistory.Summary
         do {
-            summary = try await history.begin(root: root, tasks: tasks, original: original)
+            summary = try await history.begin(
+                root: root, tasks: tasks, original: original, freshLaunch: needsFreshLaunch ? configuration : nil
+            )
         } catch {
             let reason = "Could not create the Gradle test session. \(error.localizedDescription)"
             presentation.showActionMessage(reason)
@@ -45,14 +55,24 @@ extension IDEJavaRunProvider {
         var reportSnapshot: GradleTestReports?
         var observedTasks: Set<String> = []
         var reusedTestOutputs = false
-        var discoveredHTML: [String: URL] = [:]
+        var discoveredHTML: [String: (url: URL, build: URL)] = [:]
+        var liveHTMLTasks: Set<String> = []
         func observe(_ update: GradleTestSession.Update) {
-            for node in update.nodes where node.event.build == canonicalRoot {
-                guard let task = node.event.task else { continue }
-                if node.isTest { observedTasks.insert(task) }
-                if node.event.kind == .taskFinished {
-                    if let path = node.event.report { discoveredHTML[task] = URL(fileURLWithPath: path) }
-                    if let disposition = node.event.disposition,
+            for node in update.nodes {
+                let event = node.event
+                guard let task = event.task else { continue }
+                let inRoot = event.build == canonicalRoot
+                guard inRoot || event.includedBuildName != nil else { continue }
+                let reportTask = event.includedBuildName.map { ":\($0)\(task)" } ?? task
+                if node.isTest {
+                    liveHTMLTasks.insert(reportTask)
+                    if inRoot { observedTasks.insert(task) }
+                }
+                if event.kind == .taskFinished {
+                    if let path = event.report {
+                        discoveredHTML[reportTask] = (URL(fileURLWithPath: path), URL(fileURLWithPath: event.build))
+                    }
+                    if inRoot, let disposition = event.disposition,
                        disposition == "UP-TO-DATE" || disposition == "FROM-CACHE",
                        JavaTestRunner.isSelectedTestTask(task, model: gradle.model) {
                         reusedTestOutputs = true
@@ -74,9 +94,9 @@ extension IDEJavaRunProvider {
             workingDirectory: workingDirectory,
             beforeLaunch: configuration?.beforeLaunch ?? [],
             instrumentation: configuration?.instrumentation ?? .none,
-            canReplay: !debug && plan == nil && (configuration?.beforeLaunch.isEmpty ?? true)
-                && tasks.allSatisfy { !$0.hasPrefix("-") || $0 == "--rerun" },
+            canReplay: !needsFreshLaunch && tasks.allSatisfy { !$0.hasPrefix("-") || $0 == "--rerun" },
             replay: replay,
+            retryBuild: retryBuild,
             willLaunch: {
                 reportSnapshot = await Task.detached {
                     GradleTestReports(directoriesByTask: byTask)
@@ -90,14 +110,19 @@ extension IDEJavaRunProvider {
                 let started = reportSnapshot?.started ?? summary.started
                 let snapshot = reportSnapshot
                 let liveTasks = observedTasks
+                let reportTasks = liveHTMLTasks
                 let html = discoveredHTML
                 let activity = result.command?.streamedDiagnostics?.reportProducingTasks ?? []
                 let saved = await Task.detached {
+                    var archiveBudget = 32 * 1024 * 1024
                     let reports = IDEGradleTestPresentation.SavedReports(
                         rows: result.state == .finished ? snapshot?.reconcile(excluding: liveTasks, didRun: activity) ?? [] : [],
-                        html: html.compactMap { task, path in
-                            guard liveTasks.contains(task) else { return nil }
-                            return GradleTestReports.HTMLReport(task: task, url: path, since: started)
+                        html: html.sorted { $0.key < $1.key }.compactMap { task, source in
+                            guard reportTasks.contains(task),
+                                  let report = GradleTestReports.HTMLReport(task: task, url: source.url, since: started) else {
+                                return nil
+                            }
+                            return report.retained(in: session.directory, build: source.build, remainingBytes: &archiveBudget)
                         }
                     )
                     if let data = try? JSONEncoder().encode(reports) {

@@ -33,6 +33,7 @@ public struct GradleTestEvent: Codable, Equatable, Sendable {
     public let build: String
     public let module: String?
     public let task: String?
+    public let includedBuildName: String?
     public let nodeID: String?
     public let parentID: String?
     public let name: String?

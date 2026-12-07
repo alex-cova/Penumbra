@@ -9,6 +9,7 @@ import SwiftUI
 struct JavaGutterContent {
     let fileURL: URL
     let locations: [IDERunnableLocation]
+    var testOutcomes: [Int: GradleTestEvent.Outcome] = [:]
 }
 
 /// The debugger's side of the workspace: the Java gutter (breakpoints, run buttons), breakpoint
@@ -30,7 +31,7 @@ extension IDEWorkspace {
         applyExecutionLineBackground(to: textView, shownFile: gutter.fileURL)
         let fileBreakpoints = breakpointStore.breakpoints(forFile: gutter.fileURL, project: project.rootURL)
         var decorations = fileBreakpoints.map(breakpointDecoration)
-        decorations.append(contentsOf: runDecorations(gutter.locations))
+        decorations.append(contentsOf: runDecorations(gutter.locations, testOutcomes: gutter.testOutcomes))
         textView.setGutterDecorations(decorations)
         textView.gutterDecorationHandler = { [weak self, weak textView] line in
             guard let self, let textView else { return }
@@ -77,7 +78,9 @@ extension IDEWorkspace {
 
     /// One run button per line. A breakpoint's line keeps its run button: the breakpoint is drawn
     /// in the line number and the button right of it. The first location on a line wins.
-    private func runDecorations(_ locations: [IDERunnableLocation]) -> [GutterDecoration] {
+    private func runDecorations(
+        _ locations: [IDERunnableLocation], testOutcomes: [Int: GradleTestEvent.Outcome] = [:]
+    ) -> [GutterDecoration] {
         var occupied = Set<Int>()
         let green = NSColor.systemGreen.cgColor
         var decorations: [GutterDecoration] = []
@@ -100,19 +103,30 @@ extension IDEWorkspace {
             }
             var isPreview = false
             if case .preview = location.kind { isPreview = true }
+            let outcome = location.kind == .test || location.kind == .testGroup ? testOutcomes[location.line] : nil
+            let badge: String? = switch outcome {
+            case .passed: "checkmark"
+            case .failed, .aborted: "xmark"
+            case .skipped: "minus"
+            default: nil
+            }
+            let status = outcome.map { ", previous result \($0.rawValue)" } ?? ""
             decorations.append(GutterDecoration(
-                line: location.line, symbolName: symbol, accessibilityLabel: label,
-                tintColor: isPreview ? NSColor.systemBlue.cgColor : green, placement: .lineMarkerColumn
+                line: location.line, symbolName: symbol, accessibilityLabel: label + status,
+                tintColor: isPreview ? NSColor.systemBlue.cgColor : green, badgeSymbolName: badge,
+                placement: .lineMarkerColumn
             ))
         }
         return decorations
     }
 
     /// Run buttons for a file that is not Java: no breakpoints, no line-number clicks.
-    func applyRunLocationGutter(fileURL: URL, locations: [IDERunnableLocation], to textView: TextView) {
+    func applyRunLocationGutter(
+        fileURL: URL, locations: [IDERunnableLocation], testOutcomes: [Int: GradleTestEvent.Outcome] = [:], to textView: TextView
+    ) {
         guard documentURL(shownIn: textView) == fileURL.standardizedFileURL else { return }
         let gutter = JavaGutterContent(fileURL: fileURL, locations: locations)
-        textView.setGutterDecorations(runDecorations(locations))
+        textView.setGutterDecorations(runDecorations(locations, testOutcomes: testOutcomes))
         textView.gutterDecorationHandler = { [weak self, weak textView] line in
             guard let self, let textView else { return }
             guard let location = gutter.locations.first(where: { $0.line == line }) else { return }

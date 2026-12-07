@@ -10,6 +10,15 @@ struct IDEProjectOutputLine: Equatable, Sendable {
 
     let stream: Stream
     let text: String
+    /// Where the line's text came from in the raw Gradle log. Only the disk-backed Gradle console
+    /// has it; it is what turns a selection in the rendered text into an exact byte range.
+    var source: GradleDisplayLine.Source?
+
+    init(stream: Stream, text: String, source: GradleDisplayLine.Source? = nil) {
+        self.stream = stream
+        self.text = text
+        self.source = source
+    }
 }
 
 /// The accumulated output of a project system's most recent sync or task run, rendered live by

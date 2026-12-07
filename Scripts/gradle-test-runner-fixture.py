@@ -51,7 +51,7 @@ class Fixture:
         write(self.root / "settings.gradle", """
             rootProject.name = 'fixture'
             include 'alpha', 'beta', 'platform', 'workers', 'crash', 'delay'
-            includeBuild('included')
+            includeBuild('included') { name = 'composite' }
         """)
         write(self.root / "gradle.properties", "org.gradle.workers.max=4\n")
         write(self.root / "included/settings.gradle", "rootProject.name = 'included'\n")
@@ -61,14 +61,27 @@ class Fixture:
                 dependencies { testImplementation fileTree('../lib') }
                 test { maxParallelForks = 2 }
             """)
+        write(self.root / "alpha/src/main/java/fixture/Greeter.java", """
+            package fixture;
+            public class Greeter {
+                public static String greet(boolean loud) {
+                    if (loud) {
+                        return "HELLO";
+                    }
+                    return "hello";
+                }
+                public static int unused() { return 42; }
+            }
+        """)
         for module in ("alpha", "beta", "included"):
             failure = 'fail("unexpected")' if module != "included" else ""
+            call = 'fixture.Greeter.greet(false); ' if module == "alpha" else ""
             write(self.root / module / "src/test/java/fixture/SameTest.java", f"""
                 package fixture;
                 import org.junit.Test;
                 import static org.junit.Assert.*;
                 public class SameTest {{
-                    @Test public void pass() {{ System.out.print("OUTPUT-{module}"); }}
+                    @Test public void pass() {{ {call}System.out.print("OUTPUT-{module}"); }}
                     @Test public void {module}Only() {{ {failure}; }}
                 }}
             """)
@@ -125,27 +138,46 @@ class Fixture:
             }
         """)
 
-    def invocation(self, name, tasks, instrument=True, cache=False):
+    def invocation(self, name, tasks, instrument=True, cache=False, offline=True):
         output = self.root / name
         output.mkdir()
         identifier = str(uuid.uuid4())
-        arguments = [str(self.gradle), "--offline", "--console=plain", "--parallel", "--continue",
+        arguments = [str(self.gradle), "--console=plain", "--parallel", "--continue",
                      "--configuration-cache" if cache else "--no-configuration-cache"]
+        if offline:
+            arguments.append("--offline")
         if instrument:
             arguments += ["--init-script", str(self.listener), f"-Dumbra.test.session={identifier}",
                           f"-Dumbra.test.directory={output}"]
         return output, identifier, arguments + tasks
 
-    def invoke(self, name, tasks, status=0, instrument=True, cache=False, worker_crash=False):
-        output, identifier, arguments = self.invocation(name, tasks, instrument=instrument, cache=cache)
+    def use_wrapper(self, distribution_cache):
+        cached = distribution_cache.resolve()
+        assert cached.is_dir() and cached.name.startswith("gradle-"), cached
+        bootstrap = self.root / "wrapper-bootstrap"
+        write(bootstrap / "settings.gradle", "rootProject.name = 'wrapper-bootstrap'")
+        subprocess.run([str(self.gradle), "--offline", "--console=plain", "wrapper",
+                        "--gradle-distribution-url", f"https://services.gradle.org/distributions/{cached.name}.zip"],
+                       cwd=bootstrap, env=self.environment, stdin=subprocess.DEVNULL, timeout=140, check=True)
+        shutil.copytree(cached, Path(self.environment["GRADLE_USER_HOME"]) / "wrapper/dists" / cached.name,
+                        ignore=shutil.ignore_patterns("*.lck"))
+        shutil.copytree(bootstrap / "gradle", self.root / "gradle")
+        self.gradle = self.root / "gradlew"
+        shutil.copy2(bootstrap / "gradlew", self.gradle)
+
+    def invoke(self, name, tasks, status=0, instrument=True, cache=False, worker_crash=False,
+               project=None, offline=True):
+        output, identifier, arguments = self.invocation(name, tasks, instrument=instrument, cache=cache, offline=offline)
         with (output / "gradle.log").open("w") as log:
-            process = subprocess.run(arguments, cwd=self.root, env=self.environment, stdin=subprocess.DEVNULL,
+            process = subprocess.run(arguments, cwd=project or self.root, env=self.environment, stdin=subprocess.DEVNULL,
                                      stdout=log, stderr=subprocess.STDOUT, timeout=140, check=False)
         assert process.returncode == status, (name, process.returncode, (output / "gradle.log").read_text())
         print(f"{name}: exit {status}", flush=True)
         if not instrument:
             return []
-        events = [json.loads(line) for line in (output / "events.jsonl").read_bytes().splitlines()]
+        journal = output / "events.jsonl"
+        assert journal.is_file(), (name, "No journal", (output / "gradle.log").read_text())
+        events = [json.loads(line) for line in journal.read_bytes().splitlines()]
         assert events and all(event["version"] == 1 and event["sessionID"] == identifier for event in events)
         sequences = [event["sequence"] for event in events]
         assert sequences == sorted(set(sequences))
@@ -158,10 +190,11 @@ class Fixture:
         return events
 
     def run(self):
-        matrix = self.invoke("matrix", [":alpha:test", ":beta:test", ":workers:test", ":included:test"], status=1)
+        matrix = self.invoke("matrix", [":alpha:test", ":beta:test", ":workers:test", ":composite:test"], status=1)
         tests = [item for item in matrix if item["kind"] == "testFinished"]
         assert len(tests) == 10
         assert {item["build"] for item in tests} == {str(self.root), str(self.root / "included")}
+        assert {item["includedBuildName"] for item in tests if item["build"] != str(self.root)} == {"composite"}
         failures = {(item["task"], item["name"]) for item in tests if item["outcome"] == "failed"}
         assert failures == {(":alpha:test", "alphaOnly"), (":beta:test", "betaOnly")}
         assert len({item["nodeID"] for item in tests}) == 10
@@ -177,7 +210,18 @@ class Fixture:
             assert [(item["task"], item["name"]) for item in events if item["kind"] == "testFinished"] == [
                 (f":{module}:test", f"{module}Only")
             ]
-        events = self.invoke("complete-rerun", [":included:test", "--rerun", ":workers:test", "--rerun"])
+        guard = ["-Dumbra.test.retryBuildName=composite"]
+        events = self.invoke("retry-included", guard + [f"-Dumbra.test.retryBuildPath={self.root / 'included'}",
+                             ":composite:test", "--rerun", "--tests", "fixture.SameTest.includedOnly"])
+        assert [(item["build"], item["task"], item["name"])
+                for item in events if item["kind"] == "testFinished"] == [
+            (str(self.root / "included"), ":test", "includedOnly")
+        ]
+        refused = self.invoke("retry-included-moved", guard + [f"-Dumbra.test.retryBuildPath={self.root / 'old-location'}",
+                              ":composite:test", "--rerun", "--tests", "fixture.SameTest.includedOnly"], status=1)
+        assert not any(item["kind"] == "taskStarted" for item in refused)
+        assert "Umbra could not verify the included build" in (self.root / "retry-included-moved/gradle.log").read_text()
+        events = self.invoke("complete-rerun", [":composite:test", "--rerun", ":workers:test", "--rerun"])
         assert len([item for item in events if item["kind"] == "testFinished"]) == 6
         events = self.invoke("up-to-date", [":workers:test"])
         assert not any(item["kind"] == "testStarted" for item in events)
@@ -191,6 +235,151 @@ class Fixture:
         results = [item for item in events if item["kind"] == "testFinished"]
         assert len(results) == 6 and all(item["outcome"] == "passed" for item in results)
 
+    def parameterized_selectors(self):
+        """Which `--tests` selectors run one invocation of `numbers(int)`, which has two.
+
+        Umbra confirms before a retry that may run more than the test the user chose. That stays the
+        policy unless a selector here runs exactly one of the two invocations."""
+        selectors = [
+            "fixture.PlatformTest.numbers",
+            "fixture.PlatformTest.numbers(int)",
+            "fixture.PlatformTest.numbers(int)[1]",
+            "fixture.PlatformTest.numbers[1]",
+            "fixture.PlatformTest.[1] 1",
+            "fixture.PlatformTest.numbers(int).[1] 1",
+            "fixture.PlatformTest.*[1]*",
+            "*numbers*[1]*",
+            "fixture.PlatformTest.numbers*1",
+        ]
+        results = []
+        for index, selector in enumerate(selectors):
+            output, identifier, arguments = self.invocation(f"parameterized-selector-{index}", [])
+            arguments += [":platform:integrationTest", "--rerun", "--tests", selector]
+            with (output / "gradle.log").open("w") as log:
+                process = subprocess.run(arguments, cwd=self.root, env=self.environment, stdin=subprocess.DEVNULL,
+                                         stdout=log, stderr=subprocess.STDOUT, timeout=140, check=False)
+            journal = output / "events.jsonl"
+            events = [json.loads(line) for line in journal.read_bytes().splitlines()] if journal.is_file() else []
+            ran = [item["name"] for item in events
+                   if item["kind"] == "testFinished" and "numbers" in (item.get("methodName") or item.get("name") or "")]
+            results.append((selector, process.returncode, ran))
+            print(f"selector {selector!r}: exit {process.returncode}, invocations run: {len(ran)} {ran}", flush=True)
+        isolating = [selector for selector, _, ran in results if len(ran) == 1]
+        assert any(len(ran) == 2 for _, _, ran in results), "no selector ran both invocations, so the probe is not valid"
+        if isolating:
+            print(f"FINDING: these selectors ran exactly one invocation: {isolating}", flush=True)
+            raise SystemExit(3)
+        print("no selector isolated one invocation; broader parameterized retries keep their confirmation", flush=True)
+
+    def framework_matrix(self):
+        cases = {
+            "testng": (
+                "plugins { id 'java' }",
+                "dependencies { testImplementation 'org.testng:testng:7.11.0' }; test { useTestNG() }",
+                "java/FixtureTest.java",
+                """
+                import org.testng.annotations.Test;
+                public class FixtureTest {
+                    @Test public void verifies() { org.testng.Assert.assertTrue(true); }
+                }
+                """,
+            ),
+            "spock": (
+                "plugins { id 'groovy' }",
+                """
+                dependencies {
+                    testImplementation 'org.spockframework:spock-core:2.4-groovy-4.0'
+                    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.14.1'
+                }
+                test { useJUnitPlatform() }
+                """,
+                "groovy/FixtureTest.groovy",
+                """
+                class FixtureTest extends spock.lang.Specification {
+                    def "assertions run"() { expect: true }
+                }
+                """,
+            ),
+            "spring": (
+                "plugins { id 'java' }",
+                """
+                dependencies {
+                    testImplementation 'org.springframework.boot:spring-boot-starter-test:3.2.12'
+                    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.5'
+                }
+                test { useJUnitPlatform() }
+                """,
+                "java/FixtureTest.java",
+                """
+                import org.junit.jupiter.api.Test;
+                import org.springframework.boot.SpringBootConfiguration;
+                import org.springframework.boot.test.context.SpringBootTest;
+                import org.springframework.beans.factory.annotation.Autowired;
+                import org.springframework.context.ApplicationContext;
+                import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+                @SpringBootTest(classes = FixtureTest.Application.class)
+                class FixtureTest {
+                    @SpringBootConfiguration static class Application {}
+                    @Autowired ApplicationContext context;
+                    @Test void verifies() { assertNotNull(context); }
+                }
+                """,
+            ),
+            "kotlin": (
+                "plugins { id 'org.jetbrains.kotlin.jvm' version '2.2.20' }",
+                """
+                dependencies {
+                    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+                    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+                }
+                test { useJUnitPlatform() }
+                """,
+                "kotlin/FixtureTest.kt",
+                """
+                import org.junit.jupiter.api.Test
+                import org.junit.jupiter.api.Assertions.assertEquals
+                class FixtureTest { @Test fun verifies() { assertEquals(2, 1 + 1) } }
+                """,
+            ),
+        }
+        failures = []
+        for name, (plugins, dependencies, filename, source) in cases.items():
+            project = self.root / "frameworks" / name
+            write(project / "settings.gradle", f"rootProject.name = '{name}'")
+            write(project / "build.gradle", plugins + "\nrepositories { mavenCentral() }\n" + dependencies)
+            write(project / "src/test" / filename, source)
+            try:
+                events = self.invoke(f"framework-{name}", [":test", "--rerun"], project=project, offline=False)
+                results = [item for item in events if item["kind"] == "testFinished"]
+                assert [(item["className"], item["outcome"]) for item in results] == [("FixtureTest", "passed")]
+            except (AssertionError, subprocess.TimeoutExpired) as error:
+                failures.append(name)
+                print(f"{name}: {error}", flush=True)
+        assert not failures, failures
+
+    def coverage_rerun(self, tools):
+        tools = tools.resolve()
+        script = self.root / "coverage.init.gradle"
+        source = (Path(__file__).resolve().parents[1] / "Sources/JavaIntelligence/Coverage/JavaCoverageGradleScript.swift")
+        write(script, source.read_text().split('#"""', 1)[1].split('"""#', 1)[0])
+        for name in ("coverage-first", "coverage-rerun"):
+            destination = self.root / f"{name}-exec"
+            destination.mkdir()
+            events = self.invoke(name, [
+                ":alpha:test", "--rerun", "--tests", "fixture.SameTest.pass",
+                "--init-script", str(script), "--no-build-cache",
+                f"-PumbraCoverageAgent={tools / 'jacocoagent.jar'}",
+                f"-PumbraCoverageDir={destination}", "-PumbraCoverageIncludes=fixture.*",
+            ])
+            tests = [item for item in events if item["kind"] == "testFinished"]
+            assert [(item["name"], item["outcome"]) for item in tests] == [("pass", "passed")]
+            execution_data = destination / "alpha-test.exec"
+            assert execution_data.stat().st_size > 0
+            info = subprocess.check_output([str(Path(self.environment["JAVA_HOME"]) / "bin/java"),
+                                            "-jar", str(tools / "jacococli.jar"), "execinfo", str(execution_data)],
+                                           text=True, timeout=30)
+            assert "fixture/SameTest" in info, info
 
     def edge_cases(self):
         events = self.invoke("worker-crash", [":crash:test"], status=1, worker_crash=True)
@@ -235,9 +424,21 @@ def main():
     parser.add_argument("--root", required=True, type=Path, help="New scratch directory retained with all fixture output.")
     parser.add_argument("--jar-cache", type=Path, default=Path.home() / ".gradle/caches/modules-2/files-2.1")
     parser.add_argument("--edge-cases", action="store_true", help="Also exercise a worker exit, build-cache restoration and client cancellation.")
+    parser.add_argument("--wrapper-cache", type=Path, help="Run through a generated wrapper using the given cached distribution directory.")
+    parser.add_argument("--frameworks", action="store_true", help="Also resolve pinned TestNG, Spock, Spring Boot and Kotlin fixtures over the network.")
+    parser.add_argument("--parameterized-selectors", action="store_true", help="Probe which --tests selectors isolate one parameterized invocation.")
+    parser.add_argument("--coverage-tools", type=Path, help="Verify two test launches with the bundled JaCoCo agent and CLI.")
     args = parser.parse_args()
     fixture = Fixture(args.root, args.gradle, args.java_home, args.jar_cache)
+    if args.wrapper_cache:
+        fixture.use_wrapper(args.wrapper_cache)
     fixture.run()
+    if args.frameworks:
+        fixture.framework_matrix()
+    if args.parameterized_selectors:
+        fixture.parameterized_selectors()
+    if args.coverage_tools:
+        fixture.coverage_rerun(args.coverage_tools)
     if args.edge_cases:
         fixture.edge_cases()
 

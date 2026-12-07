@@ -144,7 +144,8 @@ extension IDEWorkspace {
                 textView.alwaysShowGutterDecorationColumn = false
                 return
             }
-            applyRunLocationGutter(fileURL: fileURL, locations: locations, to: textView)
+            applyRunLocationGutter(fileURL: fileURL, locations: locations,
+                                   testOutcomes: gradleGutterOutcomes(for: kotlinTests, locations: locations), to: textView)
             return
         }
         guard isJava else {
@@ -153,15 +154,33 @@ extension IDEWorkspace {
             applyJavaGutter(JavaGutterContent(fileURL: fileURL, locations: locations), to: textView)
             return
         }
+        let testClass: JavaTestClass?
         if await javaSupport.isTestSource(file: fileURL) {
-            let testClass = await javaSupport.tests(for: fileURL)
+            testClass = await javaSupport.tests(for: fileURL)
             runEligibility.activeJavaTestClass = testClass
             runEligibility.javaFileCanTest = !(testClass?.methods.isEmpty ?? true)
         } else {
+            testClass = nil
             runEligibility.javaFileCanTest = false
             runEligibility.activeJavaTestClass = nil
         }
-        applyJavaGutter(JavaGutterContent(fileURL: fileURL, locations: locations), to: textView)
+        let outcomes = gradleGutterOutcomes(for: testClass, locations: locations)
+        applyJavaGutter(JavaGutterContent(fileURL: fileURL, locations: locations, testOutcomes: outcomes), to: textView)
+    }
+
+    private func gradleGutterOutcomes(
+        for declaration: JavaTestClass?, locations: [IDERunnableLocation]
+    ) -> [Int: GradleTestEvent.Outcome] {
+        guard gradle.isActive, let declaration, let summary = testResults.gradle.summary,
+              gradle.rootURL == summary.root else { return [:] }
+        return testResults.gradle.gutterOutcomes(for: declaration, locations: locations)
+    }
+
+    func refreshGradleResultGutter() {
+        let pane = workbench.activePane
+        guard let language = pane.selectedDocument?.languageIdentifier, language == "java" || language == "kotlin",
+              let view = hostCache.peek(pane.id)?.textView else { return }
+        refreshJavaRunAvailability(from: view)
     }
 
     /// The `main` methods in `textView`'s buffer, parsed off the main thread and reused until the

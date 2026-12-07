@@ -41,6 +41,63 @@ public struct GradleTestReports: Sendable {
         }
 
         public var isCurrent: Bool { FileVersion(url) == version }
+
+        /// Keeps generated pages and their relative assets together. Custom report locations
+        /// outside the build and oversized trees keep their original, version-checked links.
+        public func retained(in session: URL, build: URL, remainingBytes: inout Int) -> Self {
+            let sourcePath = GradleBuildIdentity.canonicalPath(url.deletingLastPathComponent())
+            let source = URL(filePath: sourcePath, directoryHint: .isDirectory)
+            let buildPath = GradleBuildIdentity.canonicalPath(build)
+            let sourcePrefix = sourcePath + "/"
+            guard url.lastPathComponent == "index.html", sourcePath.hasPrefix(buildPath + "/"),
+                  isCurrent, remainingBytes > 0 else { return self }
+
+            let manager = FileManager.default
+            let destination = session.appendingPathComponent("report-\(UUID())", isDirectory: true)
+            let keys: Set<URLResourceKey> = [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey]
+            guard let files = manager.enumerator(at: source, includingPropertiesForKeys: Array(keys),
+                                                 options: [.skipsHiddenFiles]) else { return self }
+            var budget = min(remainingBytes, 16 * 1024 * 1024)
+            let initialBudget = budget
+            do {
+                for (count, item) in files.enumerated() {
+                    guard count < 10_000, let file = item as? URL else { throw CocoaError(.fileReadTooLarge) }
+                    let values = try file.resourceValues(forKeys: keys)
+                    if values.isSymbolicLink == true {
+                        files.skipDescendants()
+                        continue
+                    }
+                    guard values.isRegularFile == true, ["html", "css", "js"].contains(file.pathExtension) else { continue }
+                    let filePath = GradleBuildIdentity.canonicalPath(file)
+                    guard filePath.hasPrefix(sourcePrefix) else { throw CocoaError(.fileReadCorruptFile) }
+                    let relative = String(filePath.dropFirst(sourcePrefix.count))
+                    let saved = destination.appendingPathComponent(relative)
+                    budget -= try autoreleasepool {
+                        guard let before = FileVersion(file), before.size <= UInt64(budget) else {
+                            throw CocoaError(.fileReadTooLarge)
+                        }
+                        let reader = try FileHandle(forReadingFrom: file)
+                        defer { try? reader.close() }
+                        let bytes = try reader.read(upToCount: Int(before.size) + 1) ?? Data()
+                        guard bytes.count == before.size, FileVersion(file) == before else {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
+                        try manager.createDirectory(at: saved.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try bytes.write(to: saved, options: .withoutOverwriting)
+                        return bytes.count
+                    }
+                }
+                let savedIndex = destination.appendingPathComponent("index.html")
+                guard isCurrent, let retained = Self(task: task, url: savedIndex, since: .distantPast) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                remainingBytes -= initialBudget - budget
+                return retained
+            } catch {
+                try? manager.removeItem(at: destination)
+                return self
+            }
+        }
     }
 
     private let owners: [String: String]

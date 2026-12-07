@@ -20,8 +20,15 @@ struct IDEGradleLogView: View {
     @State private var searchStatus: String?
     @State private var searchTask: Task<Void, Never>?
     @State private var loaded = IDEProjectConsoleLog()
+    @State private var loadedStart: UInt64?
+    @State private var openAtEnd = true
+    @State private var selection: IDEGradleLogSelection?
+    @State private var isSelecting = false
+    @State private var loadedBytes: Range<UInt64> = 0..<0
 
     private static let window: UInt64 = 16 * 1024
+    /// Decoded text above this is not put on the pasteboard; Export Selection writes the bytes instead.
+    nonisolated static let copyLimit = 32 * 1024 * 1024
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,7 +50,7 @@ struct IDEGradleLogView: View {
                 IDEIconButton(systemImage: "magnifyingglass", help: "Find Next in Full Log", action: findNext)
                     .disabled(query.isEmpty)
                 IDEIconButton(systemImage: "square.and.arrow.up", help: "Export Full Gradle Log", action: exportLog)
-                Text(searchStatus ?? "Byte \(start.formatted()) of \(end.formatted())")
+                Text(searchStatus ?? selectionStatus ?? "Byte \(start.formatted()) of \(end.formatted())")
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Spacer(minLength: 0)
             }
@@ -51,9 +58,9 @@ struct IDEGradleLogView: View {
             .ideIconButtonSize(.compact)
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             Divider()
-            IDEProjectConsoleView(log: loaded, fontName: fontName, fontSize: fontSize) {
-                if follow { follow = false }
-            }
+            IDEProjectConsoleView(log: loaded, fontName: fontName, fontSize: fontSize,
+                                  onReadEarlierOutput: pauseFollow, onScrollPastPage: scrollPastPage,
+                                  scrollToEndOnReplacement: follow || openAtEnd, byteSelection: byteSelection)
         }
         .task(id: isVisible ? ObjectIdentifier(log) : nil) {
             guard isVisible else { return }
@@ -69,6 +76,8 @@ struct IDEGradleLogView: View {
             if page.start == 0 { next.appendNotes(page.notes.prefix(3)) }
             for line in lines { next.appendProcessLine(line) }
             if page.end == end { next.appendNotes(page.notes.dropFirst(3)) }
+            loadedStart = page.start
+            loadedBytes = page.start..<page.end
             loaded = next
         }
         .onChange(of: ObjectIdentifier(log)) { _, _ in
@@ -76,6 +85,10 @@ struct IDEGradleLogView: View {
             end = 0
             follow = true
             anchoredEnd = nil
+            loadedStart = nil
+            loadedBytes = 0..<0
+            selection = nil
+            openAtEnd = true
             match = nil
             searchStatus = nil
             searchTask?.cancel()
@@ -83,6 +96,24 @@ struct IDEGradleLogView: View {
         }
         .onChange(of: follow) { _, following in anchoredEnd = following ? nil : end }
         .onDisappear { searchTask?.cancel() }
+    }
+
+    private var selectionStatus: String? {
+        selection.map { "\($0.byteCount.formatted()) bytes selected" }
+    }
+
+    private var byteSelection: IDEConsoleByteSelection {
+        IDEConsoleByteSelection(
+            current: { selection },
+            pageBytes: loadedBytes,
+            canPage: { forward in forward ? pageEnd < end : start > 0 },
+            onChange: { selection = $0; searchStatus = nil },
+            onSelectAll: { selection = .all(of: log.snapshot.bytes); searchStatus = nil },
+            onCopy: copySelection,
+            onExport: exportSelection,
+            onPage: { forward in if forward { nextPage() } else { previousPage() } },
+            onDragging: { isSelecting = $0 }
+        )
     }
 
     private var pageEnd: UInt64 { min(start + Self.window, max(anchoredEnd ?? end, start)) }
@@ -96,22 +127,38 @@ struct IDEGradleLogView: View {
             if bytes != end { end = bytes }
             if follow {
                 let tailStart = bytes > Self.window ? bytes - Self.window : 0
-                if start != tailStart { start = tailStart }
+                if start != tailStart, !isSelecting { start = tailStart }
             }
             try? await Task.sleep(for: .milliseconds(60))
         }
     }
 
     private func previousPage() {
+        guard start > 0 else { return }
         follow = false
         anchoredEnd = end
+        openAtEnd = true
         start = start > Self.window ? start - Self.window : 0
     }
 
     private func nextPage() {
+        guard pageEnd < end else { return }
         follow = false
         anchoredEnd = end
-        start = min(start + Self.window, max(end, Self.window) - Self.window)
+        openAtEnd = false
+        start = pageEnd
+    }
+
+    private func pauseFollow() {
+        guard follow else { return }
+        anchoredEnd = end
+        follow = false
+    }
+
+    private func scrollPastPage(earlier: Bool) {
+        guard loadedStart == start else { return }
+        if earlier { previousPage() }
+        else { nextPage() }
     }
 
     private func findNext() {
@@ -127,6 +174,7 @@ struct IDEGradleLogView: View {
                 if let result {
                     follow = false
                     anchoredEnd = end
+                    openAtEnd = false
                     start = result.lowerBound
                     searchStatus = "Match at byte \(result.lowerBound.formatted())"
                 } else {
@@ -156,6 +204,42 @@ struct IDEGradleLogView: View {
         }
     }
 
+    private func copySelection() {
+        guard let range = selection?.range, !range.isEmpty else { return }
+        searchStatus = "Copying…"
+        Task {
+            do {
+                let text = try await Self.decodedText(log, range)
+                guard let text else {
+                    searchStatus = "Selection is too large to copy. Use Export Selection… for its exact bytes."
+                    return
+                }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                searchStatus = "Copied \(range.count.formatted()) bytes"
+            } catch {
+                searchStatus = error.localizedDescription
+            }
+        }
+    }
+
+    private func exportSelection() {
+        guard let range = selection?.range, !range.isEmpty else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "gradle-selection.log"
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                do {
+                    try await Self.export(log, range, url)
+                    searchStatus = "Exported \(range.count.formatted()) bytes to \(url.lastPathComponent)"
+                } catch {
+                    searchStatus = error.localizedDescription
+                }
+            }
+        }
+    }
+
     private struct Page: Equatable {
         let logID: ObjectIdentifier
         let start: UInt64
@@ -164,22 +248,13 @@ struct IDEGradleLogView: View {
     }
 
     @concurrent private static func readPage(_ log: GradleSessionLog, _ page: Page) async -> [IDEProjectOutputLine] {
-        guard let chunks = try? log.read(page.start..<page.end) else {
+        do {
+            return try log.displaySourceLines(in: page.start..<page.end).map {
+                IDEProjectOutputLine(stream: $0.stream == .stdout ? .stdout : .stderr, text: $0.text, source: $0.source)
+            }
+        } catch {
             return [IDEProjectOutputLine(stream: .stderr, text: "Could not read the Gradle log.")]
         }
-        var stdout = DisplayDecoder()
-        var stderr = DisplayDecoder()
-        var lines: [IDEProjectOutputLine] = []
-        for (stream, data) in chunks {
-            let rendered: [String]
-            if stream == .stdout { rendered = stdout.append(data) } else { rendered = stderr.append(data) }
-            for line in rendered {
-                lines.append(IDEProjectOutputLine(stream: stream == .stdout ? .stdout : .stderr, text: line))
-            }
-        }
-        if let line = stdout.finish() { lines.append(IDEProjectOutputLine(stream: .stdout, text: line)) }
-        if let line = stderr.finish() { lines.append(IDEProjectOutputLine(stream: .stderr, text: line)) }
-        return lines
     }
 
     @concurrent private static func search(_ log: GradleSessionLog, _ query: String, from: UInt64) async throws -> Range<UInt64>? {
@@ -190,52 +265,18 @@ struct IDEGradleLogView: View {
         try log.export(to: url)
     }
 
-    private struct DisplayDecoder {
-        enum Escape { case none, start, csi, osc, oscEnd }
-        var escape = Escape.none
-        var line = Data()
-        var returned = false
-
-        mutating func append(_ bytes: Data) -> [String] {
-            var lines: [String] = []
-            for byte in bytes {
-                switch escape {
-                case .start:
-                    escape = byte == 0x5B ? .csi : (byte == 0x5D ? .osc : .none)
-                    continue
-                case .csi:
-                    if (0x40...0x7E).contains(byte) { escape = .none }
-                    continue
-                case .osc:
-                    if byte == 0x07 { escape = .none }
-                    if byte == 0x1B { escape = .oscEnd }
-                    continue
-                case .oscEnd:
-                    escape = byte == 0x5C ? .none : .osc
-                    continue
-                case .none:
-                    break
-                }
-                if byte == 0x1B { escape = .start; continue }
-                if byte == 0x0D { returned = true; continue }
-                if byte == 0x0A {
-                    lines.append(String(decoding: line, as: UTF8.self))
-                    line.removeAll(keepingCapacity: true)
-                } else {
-                    if returned { line.removeAll(keepingCapacity: true) }
-                    if line.count >= 4096, byte & 0xC0 != 0x80 {
-                        lines.append(String(decoding: line, as: UTF8.self))
-                        line.removeAll(keepingCapacity: true)
-                    }
-                    line.append(byte)
-                }
-                returned = false
-            }
-            return lines
-        }
-
-        func finish() -> String? { line.isEmpty ? nil : String(decoding: line, as: UTF8.self) }
+    @concurrent private static func export(_ log: GradleSessionLog, _ range: Range<UInt64>, _ url: URL) async throws {
+        try log.export(range: range, to: url)
     }
+
+    /// The decoded text of a byte range, or nil when it is longer than the copy limit.
+    @concurrent private static func decodedText(_ log: GradleSessionLog, _ range: Range<UInt64>) async throws -> String? {
+        var text = ""
+        text.reserveCapacity(Int(min(range.count, copyLimit)))
+        let truncated = try log.displayText(in: range, limit: copyLimit) { text += $0 }
+        return truncated ? nil : text
+    }
+
 }
 
 private extension IDEProjectConsoleLog {

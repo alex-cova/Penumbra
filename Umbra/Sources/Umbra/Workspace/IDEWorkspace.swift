@@ -333,6 +333,7 @@ public final class IDEWorkspace {
         documentSettle = settle
         overlays = IDEEditorOverlayController(settle: settle)
         reference.workspace = self
+        testResults.gradle.onGutterResultsChanged = { [weak self] in self?.refreshGradleResultGutter() }
         if Self.isSessionPersistenceEnabled { localHistory.enable(baseDirectory: IDELocalHistoryRecorder.defaultDirectory()) }
         agent.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.saveSession() }

@@ -17,9 +17,72 @@ private final class OriginalConsole: @unchecked Sendable {
     var count: Int { console.totalLineCount }
 }
 
+func check(_ ok: Bool, _ message: @autoclosure () -> String) {
+    if !ok { fail(message()) }
+}
+
+func fail(_ message: String) -> Never {
+    fputs("FAIL: \(message)\n", stderr)
+    exit(1)
+}
+
+/// Select all in the console: Copy decodes up to the 32 MiB cap and then refuses, Export Selection
+/// streams the exact bytes, and a page at any depth decodes from the nearest display checkpoint.
+/// The producer's line is 255 bytes and a newline, so any byte's value is known from its offset.
+func runSelection(_ log: GradleSessionLog, directory: URL, size: Int) throws {
+    let clock = ContinuousClock()
+    let total = log.snapshot.bytes
+    let limit = 32 * 1024 * 1024
+
+    var text = ""
+    text.reserveCapacity(min(Int(total), limit))
+    var started = clock.now
+    let refused = try log.displayText(in: 0..<total, limit: limit) { text += $0 }
+    print("copy all: refused=\(refused) held=\(text.utf8.count) elapsed=\(started.duration(to: clock.now))")
+    check(refused == (size > limit), "copy should be refused exactly when the log exceeds the cap")
+    if !refused { check(text.utf8.count == size, "a copy under the cap is the whole log") }
+    text = ""
+
+    func byte(_ offset: UInt64) -> UInt8 { offset % 256 == 255 ? 0x0A : 0x78 }
+    for (name, range) in [("all", 0..<total), ("middle", (total / 3)..<(total * 2 / 3)), ("tail", (total - 1000)..<total)] {
+        let destination = directory.appendingPathComponent("selection-\(name)")
+        started = clock.now
+        try log.export(range: range, to: destination)
+        let elapsed = started.duration(to: clock.now)
+        let handle = try FileHandle(forReadingFrom: destination)
+        defer { try? handle.close() }
+        var position = range.lowerBound
+        while position < range.upperBound {
+            try autoreleasepool {
+                guard let bytes = try handle.read(upToCount: 1 << 20), !bytes.isEmpty else {
+                    fail("Selection export ended early")
+                }
+                for (index, value) in bytes.enumerated() {
+                    check(value == byte(position + UInt64(index)), "wrong byte at \(position + UInt64(index))")
+                }
+                position += UInt64(bytes.count)
+            }
+        }
+        check(position == range.upperBound, "export ended at \(position), expected \(range.upperBound)")
+        print("export \(name): bytes=\(range.count) verified elapsed=\(elapsed)")
+        try FileManager.default.removeItem(at: destination)
+    }
+
+    for (name, offset) in [("start", UInt64(0)), ("middle", total / 2), ("end", total - 16 * 1024)] {
+        started = clock.now
+        let lines = try log.displaySourceLines(in: offset..<min(total, offset + 16 * 1024))
+        print("page at \(name): lines=\(lines.count) elapsed=\(started.duration(to: clock.now))")
+    }
+    started = clock.now
+    var decoded = 0
+    _ = try log.displayText(in: (total / 2)..<min(total, total / 2 + 1 << 20), limit: .max) { decoded += $0.utf8.count }
+    print("decode 1 MiB at middle: bytes=\(decoded) elapsed=\(started.duration(to: clock.now))")
+}
+
 @main
 struct LogBenchmark {
     static func main() async throws {
+        setvbuf(stdout, nil, _IONBF, 0)
         let mode = CommandLine.arguments[1]
         let size = Int(CommandLine.arguments[2])! * 1024 * 1024
         let line = String(repeating: "x", count: 255)
@@ -47,6 +110,10 @@ struct LogBenchmark {
             splitter.flush()
             print("bytes=\(log.snapshot.bytes) records=\(log.snapshot.records) elapsed=\(clock.duration(to: .now))")
             precondition(log.snapshot.bytes == UInt64(size))
+            if mode == "selection" {
+                try runSelection(log, directory: directory, size: size)
+                return
+            }
             let exported = directory.appendingPathComponent("export")
             try log.export(to: exported)
             let handle = try FileHandle(forReadingFrom: exported)
@@ -73,6 +140,8 @@ struct LogBenchmark {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", default="763fc47e", help="Git ref before disk-backed Gradle console")
+    parser.add_argument("--mode", choices=("baseline", "stream", "selection"), help="Run one mode only")
+    parser.add_argument("--sizes", type=int, nargs="+", help="Input sizes in MiB, instead of the defaults")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     os.chdir(root)
@@ -101,8 +170,11 @@ def main():
             *map(str, sorted(Path("Packages/SubprocessKit/Sources/SubprocessKit").glob("*.swift"))),
             "-o", str(binary)
         ], check=True)
-        for mode, sizes in (("baseline", (0, 1, 10, 100)), ("stream", (0, 1, 10, 100, 500, 1024))):
-            for size in sizes:
+        for mode, sizes in (("baseline", (0, 1, 10, 100)), ("stream", (0, 1, 10, 100, 500, 1024)),
+                            ("selection", (1, 10, 100, 500, 1024))):
+            if args.mode and mode != args.mode:
+                continue
+            for size in (args.sizes or sizes):
                 print(f"{mode} input: {size} MiB", flush=True)
                 subprocess.run(["/usr/bin/time", "-l", str(binary), mode, str(size)], check=True)
 

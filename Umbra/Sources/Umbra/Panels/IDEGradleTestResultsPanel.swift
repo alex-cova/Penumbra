@@ -201,7 +201,8 @@ struct IDEGradleTestResultsPanel: View {
                 tailScroll = nil
             }
             .onKeyPress(.return) {
-                guard let selection = store.primarySelection else { return .ignored }
+                guard let selection = store.primarySelection,
+                      store.detail(for: selection)?.event.className != nil else { return .ignored }
                 jumpToSource(selection)
                 return .handled
             }
@@ -232,7 +233,7 @@ struct IDEGradleTestResultsPanel: View {
             directory: store.sessionDirectory,
             status: store.status,
             issues: store.issues,
-            isRetry: store.summary?.original != nil
+            originalRun: store.summary?.original
         )
     }
 

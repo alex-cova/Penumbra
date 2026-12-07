@@ -81,6 +81,24 @@ struct GradleNativeRunnerTests {
         }
     }
 
+    @Test func logViewportResumesEscapesAcrossReopenedCheckpointsPerStream() async throws {
+        try await withDirectory { directory in
+            let log = try GradleSessionLog(directory: directory)
+            try log.append(Data([0x1B, 0x5D]), stream: .stdout)
+            try log.append(Data(repeating: 0x61, count: 32 * 1024), stream: .stdout)
+            let offset = log.snapshot.bytes
+            try log.append(Data("visible stderr\n".utf8), stream: .stderr)
+            try log.append(Data("hidden\u{7}visible stdout\n".utf8), stream: .stdout)
+            let end = log.snapshot.bytes
+            let saved = try GradleSessionLog(reading: directory)
+            for reader in [log, saved] {
+                let lines = try reader.displayLines(in: offset..<end)
+                #expect(lines.map(\.text) == ["visible stderr", "visible stdout"])
+                #expect(lines.map(\.stream) == [.stderr, .stdout])
+            }
+        }
+    }
+
     @Test func oversizedLinesKeepUTF8AndFollowingLinesIntact() {
         let receiver = TestLines()
         let splitter = GradleOutputLineSplitter(handler: receiver.append)
@@ -117,6 +135,29 @@ struct GradleNativeRunnerTests {
             let ambiguous = GradleTestReports(directoriesByTask: [":a:test": [directory], ":b:test": [directory]])
             try original.write(to: report, atomically: true, encoding: .utf8)
             #expect(ambiguous.reconcile(excluding: [], didRun: [":a:test", ":b:test"]).isEmpty)
+        }
+    }
+
+    @Test func retainedHTMLReportSurvivesTheBuildReplacingItsOutput() async throws {
+        try await withDirectory { root in
+            let source = root.appendingPathComponent("build/reports/test")
+            let history = root.appendingPathComponent("history")
+            let index = source.appendingPathComponent("index.html")
+            try FileManager.default.createDirectory(at: source.appendingPathComponent("classes"), withIntermediateDirectories: true)
+            try Data("original".utf8).write(to: index)
+            try Data("nested".utf8).write(to: source.appendingPathComponent("classes/Example.html"))
+            try FileManager.default.createSymbolicLink(at: source.appendingPathComponent("linked.html"), withDestinationURL: index)
+            let original = try #require(GradleTestReports.HTMLReport(task: ":test", url: index, since: .distantPast))
+            var budget = 64
+            let saved = original.retained(in: history, build: root, remainingBytes: &budget)
+            try Data("another run".utf8).write(to: index, options: .atomic)
+            #expect(!original.isCurrent)
+            #expect(saved.isCurrent)
+            #expect(budget == 50)
+            #expect(try String(contentsOf: saved.url, encoding: .utf8) == "original")
+            let folder = saved.url.deletingLastPathComponent()
+            #expect(try String(contentsOf: folder.appendingPathComponent("classes/Example.html"), encoding: .utf8) == "nested")
+            #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("linked.html").path))
         }
     }
 
@@ -157,16 +198,36 @@ struct GradleNativeRunnerTests {
                 [":a:test", "--rerun", ":b:test", "--rerun"])
     }
 
+    @Test func retryRetainsTheVerifiedIncludedBuildRoute() throws {
+        let composite = try #require(GradleTestRetryPlan.IncludedBuild(name: "composite", path: "/project/included"))
+        let target = GradleTestRetryPlan.Target(task: ":test", filter: "example.Duplicate", includedBuild: composite)
+        let plan = GradleTestRetryPlan.granular(targets: [target], arguments: ["--offline"])
+        let invocation = try #require(plan.first)
+        #expect(invocation.tasks == [":composite:test", "--rerun"])
+        #expect(invocation.includedBuild == composite)
+        let rerun = GradleTestRetryPlan.complete(
+            tasks: invocation.tasks, arguments: invocation.arguments, includedBuild: invocation.includedBuild
+        )
+        #expect(rerun == invocation)
+        #expect(GradleTestRetryPlan.granular(targets: [
+            target, .init(task: ":composite:test", filter: "example.Other")
+        ], arguments: []).isEmpty)
+    }
+
     @Test func restartInterruptsUnsealedHistoryAndRetentionProtectsUsers() async throws {
         try await withDirectory { directory in
             let root = directory.appendingPathComponent("project")
             let original = GradleTestHistory(directory: directory)
-            let written = try await original.begin(root: root, tasks: [":test"])
+            var configuration = JavaRunConfiguration(target: .gradleTest(taskPath: ":test", filters: [], sourceFile: nil))
+            configuration.instrumentation = .coverage
+            let written = try await original.begin(root: root, tasks: [":test"], freshLaunch: configuration)
+            #expect(await original.freshLaunch(for: written) == configuration)
             let active = try await original.begin(root: root, tasks: [":other"], original: written.id)
             #expect(await original.acquire(written.id))
             try await original.evict(days: 0, bytes: 0)
             #expect(await original.list(root: root).count == 2)
             let reopened = GradleTestHistory(directory: directory)
+            #expect(await reopened.freshLaunch(for: written) == nil)
             let history = await reopened.list(root: root)
             #expect(history.allSatisfy { $0.state == .interrupted })
             #expect(history.first { $0.id == active.id }?.original == written.id)

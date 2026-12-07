@@ -728,6 +728,7 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         let instrumentation: JavaRunInstrumentation
         let canReplay: Bool
         let replay: GradleLaunchSnapshot?
+        let retryBuild: GradleTestRetryPlan.IncludedBuild?
         let willLaunch: @MainActor () async -> Void
         let update: @MainActor (GradleTestSession.Update) -> Void
         let settle: @MainActor (IDEGradleRunOutcome, GradleTestSession.Update) async -> Void
@@ -810,7 +811,11 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
             var listenerArguments: [String] = []
             if let test {
                 if !GradleTestSidecar.configurationCacheEnabled(arguments: arguments) {
-                    listenerArguments = try GradleTestSidecar.arguments(for: test.session)
+                    listenerArguments = try GradleTestSidecar.arguments(for: test.session, retryBuild: test.retryBuild)
+                } else if test.retryBuild != nil {
+                    throw GradleLaunchSnapshot.ReplayError.unavailable(
+                        "Included build retries require Gradle's live test listener."
+                    )
                 }
                 await test.willLaunch()
                 poller = Task {
@@ -830,7 +835,8 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 timeout: limit, log: log, environmentOverrides: test?.environment ?? [:],
                 instrumentationArguments: listenerArguments, snapshotDirectory: test?.session.directory,
                 canReplay: test?.canReplay ?? false, replay: test?.replay, workingDirectory: test?.workingDirectory,
-                beforeLaunch: test?.beforeLaunch ?? [], instrumentation: test?.instrumentation ?? .none
+                beforeLaunch: test?.beforeLaunch ?? [], instrumentation: test?.instrumentation ?? .none,
+                retryBuild: test?.retryBuild
             )
             outcome = .finished(result)
         } catch is CancellationError {

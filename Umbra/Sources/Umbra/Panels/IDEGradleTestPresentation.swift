@@ -45,6 +45,9 @@ final class IDEGradleTestPresentation {
     @ObservationIgnored private var projection: Task<Void, Never>?
     @ObservationIgnored private var pinned: UUID?
     @ObservationIgnored private var restoreVersion = 0
+    @ObservationIgnored private var gutterResults: [String: GradleTestEvent.Outcome] = [:]
+    @ObservationIgnored private var gutterProjection: Task<Void, Never>?
+    @ObservationIgnored var onGutterResultsChanged: (() -> Void)?
 
     var isRunning: Bool { summary?.state == .running }
     var tabTitle: String {
@@ -96,6 +99,16 @@ final class IDEGradleTestPresentation {
             counts[status, default: 0] += 1
         }
         scheduleProjection()
+        gutterProjection?.cancel()
+        let captured = nodes
+        gutterProjection = Task { [weak self] in
+            let results = await Self.projectGutterResults(captured, root: session.root)
+            guard let self, !Task.isCancelled, self.summary?.id == session.id else { return }
+            if self.gutterResults != results {
+                self.gutterResults = results
+                self.onGutterResultsChanged?()
+            }
+        }
     }
 
     func refreshHistory(root: URL) async {
@@ -146,6 +159,18 @@ final class IDEGradleTestPresentation {
 
     func detail(for id: String) -> GradleTestSession.Node? { nodes[id] }
     func reportRow(for id: String) -> GradleTestReports.Row? { reports.rows.first { $0.id == id } }
+
+    func gutterOutcomes(for declaration: JavaTestClass, locations: [IDERunnableLocation]) -> [Int: GradleTestEvent.Outcome] {
+        let task = declaration.gradleTaskPath
+        var outcomes: [Int: GradleTestEvent.Outcome] = [:]
+        for location in locations where location.kind == .testGroup {
+            outcomes[location.line] = gutterResults[Self.gutterKey(task: task, className: declaration.qualifiedName)]
+        }
+        for method in declaration.methods {
+            outcomes[method.line] = gutterResults[Self.gutterKey(task: task, className: method.className, method: method.methodName)]
+        }
+        return outcomes
+    }
 
     func failedTests() -> [GradleTestSession.Node] { nodes.values.filter { $0.isTest && $0.outcome == .failed } }
 
@@ -221,6 +246,12 @@ final class IDEGradleTestPresentation {
     private func resetRows() {
         projection?.cancel()
         projection = nil
+        gutterProjection?.cancel()
+        gutterProjection = nil
+        if !gutterResults.isEmpty {
+            gutterResults = [:]
+            onGutterResultsChanged?()
+        }
         nodes = [:]
         reports = .empty
         rows = []
@@ -230,6 +261,32 @@ final class IDEGradleTestPresentation {
         issues = 0
         selected = []
         collapsed = []
+    }
+
+    private nonisolated static func gutterKey(task: String, className: String, method: String = "") -> String {
+        task + "\0" + className.replacingOccurrences(of: "$", with: ".") + "\0" + method
+    }
+
+    @concurrent private static func projectGutterResults(
+        _ nodes: [String: GradleTestSession.Node], root: URL
+    ) async -> [String: GradleTestEvent.Outcome] {
+        let build = GradleBuildIdentity.canonicalPath(root)
+        var results: [String: GradleTestEvent.Outcome] = [:]
+        let priority: [GradleTestEvent.Outcome: Int] = [.failed: 4, .aborted: 3, .passed: 2, .skipped: 1]
+        func include(_ outcome: GradleTestEvent.Outcome, key: String, rank: Int) {
+            if rank > (results[key].flatMap { priority[$0] } ?? 0) { results[key] = outcome }
+        }
+        for node in nodes.values {
+            if Task.isCancelled { return [:] }
+            let event = node.event
+            guard node.isTest, event.build == build, let task = event.task, let type = event.className,
+                  let rank = priority[node.outcome] else { continue }
+            include(node.outcome, key: gutterKey(task: task, className: type), rank: rank)
+            if let method = event.methodName ?? event.name {
+                include(node.outcome, key: gutterKey(task: task, className: type, method: method), rank: rank)
+            }
+        }
+        return results
     }
 
     private func scheduleProjection() {
@@ -246,7 +303,9 @@ final class IDEGradleTestPresentation {
             guard !Task.isCancelled else { return }
             if self.rows != projected {
                 self.rows = projected
-                let failures = projected.filter { !$0.hasChildren && $0.outcome == .failed }.map(\.id)
+                let failures = projected.filter {
+                    !$0.hasChildren && ($0.outcome == .failed || $0.outcome == .aborted)
+                }.map(\.id)
                 if self.failureRows != failures { self.failureRows = failures }
             }
             self.projection = nil
@@ -346,8 +405,8 @@ final class IDEGradleTestPresentation {
             } else if node.isSuite, event.failure != nil, testAllowed(node.outcome, searchable) {
                 let base = taskParent(event.build, event.module ?? ":", task)
                 add(node.id, event.name ?? "Suite", ancestors(of: node, base: base), node.outcome, event.durationMs)
-            } else if event.kind == .taskFinished, node.outcome == .failed, event.failure != nil,
-                      !input.failedOnly, input.query.isEmpty {
+            } else if event.kind == .taskFinished, event.failure != nil, node.outcome == .failed,
+                      testAllowed(node.outcome, searchable + " Task failure") {
                 let base = taskParent(event.build, event.module ?? ":", task)
                 add(node.id, "Task failure", base, node.outcome)
             }

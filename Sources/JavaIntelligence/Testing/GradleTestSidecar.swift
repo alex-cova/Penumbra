@@ -14,11 +14,18 @@ public enum GradleTestSidecar {
         return enabled
     }
 
-    public static func arguments(for session: GradleTestSession) throws -> [String] {
+    public static func arguments(
+        for session: GradleTestSession, retryBuild: GradleTestRetryPlan.IncludedBuild? = nil
+    ) throws -> [String] {
         let script = session.directory.appendingPathComponent("test-events.init.gradle")
         try Data(source.utf8).write(to: script, options: .atomic)
-        return ["--init-script", script.path, "-Dumbra.test.session=\(session.id.uuidString)",
-                "-Dumbra.test.directory=\(session.directory.path)"]
+        var arguments = ["--init-script", script.path, "-Dumbra.test.session=\(session.id.uuidString)",
+                         "-Dumbra.test.directory=\(session.directory.path)"]
+        if let retryBuild {
+            arguments += ["-Dumbra.test.retryBuildName=\(retryBuild.name)",
+                          "-Dumbra.test.retryBuildPath=\(retryBuild.path)"]
+        }
+        return arguments
     }
 
     static let source = #"""
@@ -75,11 +82,26 @@ public enum GradleTestSidecar {
     def session = System.getProperty('umbra.test.session')
     def journal = new UmbraTestJournal(directory, session)
     def build = null
+    def includedBuildName = null
     def buildNode = UUID.randomUUID().toString()
     def taskNodes = [:]
     gradle.settingsEvaluated { settings ->
         build = settings.rootDir.canonicalPath
         journal.emit(kind: 'executionStarted', build: build, nodeID: buildNode, name: settings.rootProject.name)
+    }
+    gradle.projectsLoaded {
+        def parent = gradle.parent
+        if (parent != null && parent.parent == null) {
+            includedBuildName = parent.includedBuilds.find { it.projectDir.canonicalPath == build }?.name
+        }
+        def retryName = System.getProperty('umbra.test.retryBuildName')
+        if (parent == null && retryName != null) {
+            def expectedPath = System.getProperty('umbra.test.retryBuildPath')
+            def target = gradle.includedBuilds.find { it.name == retryName }
+            if (target == null || target.projectDir.canonicalPath != expectedPath) {
+                throw new GradleException('Umbra could not verify the included build selected for this retry.')
+            }
+        }
     }
     def taskNode = { task ->
         synchronized (taskNodes) {
@@ -95,6 +117,7 @@ public enum GradleTestSidecar {
         def report = task instanceof Test && task.reports.html.required.getOrElse(false) ?
             new File(task.reports.html.outputLocation.get().asFile, 'index.html').absolutePath : null
         journal.emit(kind: 'taskFinished', build: build, module: task.project.path, task: task.path,
+                     includedBuildName: includedBuildName,
                      nodeID: taskNode(task), parentID: buildNode, name: task.name, disposition: disposition, report: report,
                      outcome: state.failure != null ? 'failed' : (state.skipped ? 'skipped' : 'passed'),
                      failure: UmbraTestJournal.failure(state.failure))
@@ -121,6 +144,7 @@ public enum GradleTestSidecar {
                         }
                     }
                     def fields = [kind: kind, build: build, module: project.path, task: task.path,
+                                  includedBuildName: includedBuildName,
                                   nodeID: node, parentID: parent, name: descriptor.name?.take(4096),
                                   className: descriptor.className, methodName: method]
                     if (result != null) {

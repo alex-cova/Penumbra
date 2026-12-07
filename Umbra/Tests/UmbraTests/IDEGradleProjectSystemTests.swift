@@ -435,7 +435,7 @@ final class IDEGradleProjectSystemTests: XCTestCase {
             var finished: GradleTestSession.Update?
             let test = IDEGradleProjectSystem.TestExecution(
                 session: session, environment: [:], javaHome: nil, workingDirectory: nil, beforeLaunch: [],
-                instrumentation: .none, canReplay: false, replay: nil, willLaunch: {},
+                instrumentation: .none, canReplay: false, replay: nil, retryBuild: nil, willLaunch: {},
                 update: { update in
                     if update.counts[.running] == 1 { sawLiveTest = true }
                 },

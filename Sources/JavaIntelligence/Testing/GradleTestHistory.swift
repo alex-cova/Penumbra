@@ -27,6 +27,7 @@ public actor GradleTestHistory {
     public nonisolated let directory: URL
     private var writers: Set<UUID> = []
     private var readers: [UUID: Int] = [:]
+    private var freshLaunches: [UUID: (root: URL, configuration: JavaRunConfiguration)] = [:]
 
     public init(directory: URL) { self.directory = directory }
 
@@ -34,13 +35,21 @@ public actor GradleTestHistory {
         directory.appendingPathComponent(id.uuidString, isDirectory: true)
     }
 
-    public func begin(root: URL, tasks: [String], original: UUID? = nil) throws -> Summary {
+    public func begin(
+        root: URL, tasks: [String], original: UUID? = nil, freshLaunch: JavaRunConfiguration? = nil
+    ) throws -> Summary {
         let summary = Summary(id: UUID(), root: root.standardizedFileURL, tasks: tasks, started: Date(), original: original, state: .running)
         let folder = directory(for: summary.id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try write(summary)
         writers.insert(summary.id)
+        if let freshLaunch { freshLaunches[summary.id] = (summary.root, freshLaunch) }
         return summary
+    }
+
+    public func freshLaunch(for summary: Summary) -> JavaRunConfiguration? {
+        guard let saved = freshLaunches[summary.id], saved.root == summary.root else { return nil }
+        return saved.configuration
     }
 
     public func finish(_ summary: Summary, state: State, exitCode: Int32?, message: String, days: Int, bytes: Int64) throws {
@@ -80,6 +89,7 @@ public actor GradleTestHistory {
             let folder = directory(for: summary.id)
             try FileManager.default.removeItem(at: folder)
             GradleLaunchSnapshot.discard(for: folder)
+            freshLaunches[summary.id] = nil
             total -= size
         }
     }
@@ -139,12 +149,14 @@ public struct GradleLaunchSnapshot: Codable, Sendable {
     public let gradleVersion: String?
     public let beforeLaunch: [JavaRunConfiguration.BeforeLaunchTask]
     public let instrumentation: JavaRunInstrumentation
+    public let retryBuild: GradleTestRetryPlan.IncludedBuild?
     private let fingerprints: [String: Data]
 
     init(
         executable: URL, leadingArguments: [String], root: URL, tasks: [String], arguments: [String],
         environment: [String: String], javaHome: URL?, canReplay: Bool, workingDirectory: URL,
-        beforeLaunch: [JavaRunConfiguration.BeforeLaunchTask], instrumentation: JavaRunInstrumentation
+        beforeLaunch: [JavaRunConfiguration.BeforeLaunchTask], instrumentation: JavaRunInstrumentation,
+        retryBuild: GradleTestRetryPlan.IncludedBuild? = nil
     ) throws {
         self.executable = executable
         self.leadingArguments = leadingArguments
@@ -157,6 +169,7 @@ public struct GradleLaunchSnapshot: Codable, Sendable {
         self.canReplay = canReplay
         self.beforeLaunch = beforeLaunch
         self.instrumentation = instrumentation
+        self.retryBuild = retryBuild
         let manager = FileManager.default
         let wrapper = root.appendingPathComponent("gradlew")
         let properties = root.appendingPathComponent("gradle/wrapper/gradle-wrapper.properties")

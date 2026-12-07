@@ -9,9 +9,10 @@ struct IDEGradleTestDetails: View {
     let directory: URL?
     let status: String?
     let issues: Int
-    let isRetry: Bool
+    let originalRun: UUID?
 
     @State private var output = ""
+    @State private var earlierResults: [TestIdentity: GradleTestEvent.Outcome] = [:]
 
     var body: some View {
         ScrollView {
@@ -28,6 +29,11 @@ struct IDEGradleTestDetails: View {
                     if let task = event.task { Text(task) }
                     Text(event.build)
                     Text(outcomeLabel(node.outcome))
+                    if let identity = TestIdentity(node),
+                       let previous = earlierResults[identity], previous != node.outcome {
+                        Text("Originally \(previous.rawValue.lowercased())")
+                            .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    }
                     if let duration = event.durationMs {
                         Text(Duration.milliseconds(duration).formatted(.units(allowed: [.seconds, .milliseconds], width: .wide)))
                     }
@@ -74,6 +80,12 @@ struct IDEGradleTestDetails: View {
             let data = await Self.readOutput(directory, references: node.output)
             if !Task.isCancelled { output = data }
         }
+        .task(id: originalRun) {
+            earlierResults = [:]
+            guard let originalRun else { return }
+            let results = await Self.loadEarlierResults(originalRun)
+            if !Task.isCancelled { earlierResults = results }
+        }
     }
 
     private func comparison(_ label: String, _ value: String) -> some View {
@@ -85,8 +97,8 @@ struct IDEGradleTestDetails: View {
     }
 
     private func outcomeLabel(_ outcome: GradleTestEvent.Outcome) -> String {
-        if isRetry, outcome == .failed { return "Failed on retry" }
-        if isRetry, outcome == .passed { return "Passed on retry" }
+        if originalRun != nil, outcome == .failed { return "Failed on retry" }
+        if originalRun != nil, outcome == .passed { return "Passed on retry" }
         return outcome.rawValue.capitalized
     }
 
@@ -94,6 +106,43 @@ struct IDEGradleTestDetails: View {
         let directory: URL?
         let id: String?
         let count: Int
+    }
+
+    private struct TestIdentity: Hashable, Sendable {
+        let build: String
+        let task: String
+        let className: String
+        let name: String
+        let method: String?
+
+        init?(_ node: GradleTestSession.Node) {
+            let event = node.event
+            guard node.isTest, let task = event.task, let className = event.className, let name = event.name else { return nil }
+            self.build = event.build
+            self.task = task
+            self.className = className
+            self.name = name
+            self.method = event.methodName
+        }
+    }
+
+    @concurrent private static func loadEarlierResults(_ id: UUID) async -> [TestIdentity: GradleTestEvent.Outcome] {
+        let history = GradleTestHistory.shared
+        guard await history.acquire(id) else { return [:] }
+        let journal = GradleTestSession(id: id, directory: history.directory(for: id))
+        let update = await journal.seal(unfinished: .unknown)
+        await history.release(id)
+        var results: [TestIdentity: GradleTestEvent.Outcome] = [:]
+        var ambiguous: Set<TestIdentity> = []
+        for node in update.nodes {
+            if Task.isCancelled { return [:] }
+            guard let identity = TestIdentity(node), !ambiguous.contains(identity) else { continue }
+            if results.updateValue(node.outcome, forKey: identity) != nil {
+                results.removeValue(forKey: identity)
+                ambiguous.insert(identity)
+            }
+        }
+        return results
     }
 
     @concurrent private static func readOutput(_ directory: URL, references: [GradleTestEvent.Output]) async -> String {
