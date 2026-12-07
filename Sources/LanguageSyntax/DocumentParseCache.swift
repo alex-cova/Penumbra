@@ -23,7 +23,9 @@ public actor DocumentParseCache {
     /// Past this many documents the least recently parsed one is re-parsed on demand.
     nonisolated(unsafe) static var maxEntries = 256
     /// Past this many cached source bytes the least recently parsed documents go, even under the entry cap.
-    nonisolated(unsafe) static var maxSourceBytes = 32 * 1024 * 1024
+    /// A native tree costs about 26x its source (19x to 30x on real Java; 41x on dense generated code),
+    /// so 16 MB of source bounds the trees near 420 MB. One document over the cap always stays.
+    nonisolated(unsafe) static var maxSourceBytes = 16 * 1024 * 1024
     private let languageIdentifier: String
     private let language: OpaquePointer
     private let entryLimit: Int

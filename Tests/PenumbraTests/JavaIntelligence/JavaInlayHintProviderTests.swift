@@ -237,11 +237,19 @@ final class JavaInlayHintProviderTests: XCTestCase {
     }
 
     func testOverloadsStayUnlabeledWhenTheArgumentsCannotChooseOne() async throws {
-        // An argument that does not type, a `null` and a lambda say nothing about which overload binds, so no
-        // call is labeled by a guess.
-        let source = "class T { void m() { Lib.over(missing, 2); Lib.over(null, 2); Lib.over(() -> 1, 2); } }"
+        // An argument that does not type and a lambda say nothing about which overload binds, so no call is
+        // labeled by a guess.
+        let source = "class T { void m() { Lib.over(missing, 2); Lib.over(() -> 1, 2); } }"
         let result = try await hints(source)
         XCTAssertTrue(result.isEmpty, "\(result.map(\.label))")
+    }
+
+    func testNullFitsOnlyReferenceParameters() async throws {
+        // `null` rules out `over(int, int)`, leaving `over(String, int)`, as javac chooses
+        // (`JavaInlayHintCallOracleTests` checks `null` against javac).
+        let source = "class T { void m() { Lib.over(null, 2); } }"
+        let result = try await hints(source)
+        XCTAssertEqual(rendered(source, result), "class T { void m() { Lib.over(s: null, b: 2); } }")
     }
 
     func testUnresolvedCallsAndStubsWithoutNamesGetNoHints() async throws {

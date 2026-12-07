@@ -266,7 +266,7 @@ enum JavaInlayHints {
 
     /// The one overload javac would bind the call to, or nil when that cannot be said for certain:
     /// an argument that is a lambda or method reference (its type depends on the choice), one that
-    /// does not type, no overload applicable, or several equally specific.
+    /// does not type (`null` aside), no overload applicable, or several equally specific.
     private static func overloadChosenByArguments(
         _ candidates: [JavaMethodStub], arguments: [SyntaxNode], call: SyntaxNode, tree: JavaSyntaxTree,
         session: JavaNavigationSession, index: JavaIndex
@@ -277,6 +277,12 @@ enum JavaInlayHints {
         )
         var types: [JavaTypeRef?] = []
         for argument in arguments {
+            // `null` has no type of its own: it fits every reference parameter and no primitive one,
+            // which is what a nil argument type means to `applicableOverloads`.
+            if argument.type == "null_literal" {
+                types.append(nil)
+                continue
+            }
             guard let typed = await JavaExpressionTyper.typed(argument, locals: locals, context: session.context, index: index) else {
                 return nil
             }

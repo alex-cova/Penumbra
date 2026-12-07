@@ -52,6 +52,10 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         static void many2(String head, int... rest) {}
         static void listy(java.util.List<String> asList) {}
         static void listy(java.util.Set<String> asSet) {}
+        static void prim(int count) {}
+        static void prim(String text) {}
+        static void both(String first, Integer count) {}
+        static void both(Object left, Object right) {}
     }
     """
 
@@ -86,6 +90,10 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         Declaration(params: ["head", "rest"], isVarargs: true),
         Declaration(params: ["asList"]),
         Declaration(params: ["asSet"]),
+        Declaration(params: ["count"]),
+        Declaration(params: ["text"]),
+        Declaration(params: ["first", "count"]),
+        Declaration(params: ["left", "right"]),
     ]
 
     /// Each call is one line ending in `// call`, in the order javac emits the invocations.
@@ -124,13 +132,15 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         Api.listy(new java.util.ArrayList<String>()); // call
         Api.listy(new java.util.HashSet<String>()); // call
         Api.listy(java.util.Collections.emptyList()); // call
+        Api.prim(null); // call
+        Api.both(null, null); // call
+        Api.both("s", null); // call
+        Api.both(null, "s"); // call
     """
 
     /// Calls the provider may leave without hints, by the text of the call's line. Anything else that
     /// shows nothing fails the test.
     private static let knownGaps: Set<String> = [
-        // `null` has no type of its own, so the provider cannot rank the overloads and shows nothing.
-        "Api.nullable(null); // call",
         // A generic method call as an argument is a poly expression: its type depends on the overload chosen, so the
         // provider does not type it and shows nothing.
         "Api.listy(java.util.Collections.emptyList()); // call",
