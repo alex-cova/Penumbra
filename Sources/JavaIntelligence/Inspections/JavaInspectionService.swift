@@ -78,6 +78,8 @@ public actor JavaInspectionService: DiagnosticProvider {
     /// text against the same sources skips scheduling whether the pass is still waiting or already
     /// running. New sources supersede it like new text does.
     private var pendingKey: [URL: AnalysisKey] = [:]
+    /// The files whose pending pass has not started: it is still waiting out `idleDelay`.
+    private var awaitingIdle: Set<URL> = []
     private var resultHandler: (@Sendable (URL, [Diagnostic]) -> Void)?
     /// The newest key asked for per file. Only a pass for it may publish: an older text, or the
     /// same text against older sources or another classpath, that finishes last is dropped.
@@ -334,9 +336,12 @@ public actor JavaInspectionService: DiagnosticProvider {
         let key = await key(for: text)
         latestKey[url] = key
         if !force, cache[url]?.key == key { return }
-        // A pass for this exact text and these sources is already waiting or running: joining it
-        // beats cancelling and restarting it.
-        if !force, pendingKey[url] == key { return }
+        // A pass for this exact text and these sources is already running: joining it beats
+        // restarting it. One still waiting for the editor to go idle is replaced, to run now.
+        if !force, pendingKey[url] == key, !awaitingIdle.contains(url), let running = pending[url] {
+            await running.value
+            return
+        }
         // The cancelled pass stops at its next boundary and, its key gone, never releases itself:
         // drop it here so nothing is left registered for a task that is finished.
         pending[url]?.cancel()
@@ -352,9 +357,11 @@ public actor JavaInspectionService: DiagnosticProvider {
         if pendingKey[url] == key { return }
         pending[url]?.cancel()
         pendingKey[url] = key
+        awaitingIdle.insert(url)
         pending[url] = Task {
             try? await Task.sleep(for: idleDelay)
             guard !Task.isCancelled else { return }
+            awaitingIdle.remove(url)
             await runAnalysis(url: url, text: text, key: key, document: document)
         }
     }

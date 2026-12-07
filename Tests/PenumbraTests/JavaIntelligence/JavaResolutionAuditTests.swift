@@ -408,6 +408,39 @@ final class JavaResolutionAuditTests: XCTestCase {
 
     // MARK: - Rapid edits
 
+    /// A save asks for the result now: a pass still waiting for the editor to go idle runs at once.
+    func testAnalyzeNowDoesNotWaitOutTheIdleDelayOfAQueuedPass() async throws {
+        let service = JavaInspectionService(index: JavaIndex(), enabledRules: [.unresolvedType], idleDelay: .seconds(60))
+        let doc = document("class T { }", url: scratch.appendingPathComponent("T.java"))
+        _ = await service.diagnostics(for: doc)
+        await service.analyzeNow(doc)
+        let fresh = await service.isFresh(doc)
+        XCTAssertTrue(fresh)
+        let passes = await service.completedPasses
+        XCTAssertEqual(passes, 1)
+    }
+
+    /// A pass already running is joined: returning means its result is there.
+    func testAnalyzeNowReturnsOnlyWhenTheRunningPassHasItsResult() async throws {
+        let service = service(JavaIndex())
+        let doc = document("class T { }", url: scratch.appendingPathComponent("T.java"))
+        let gate = Gate()
+        JavaInspectionService.analysisStartHook = { await gate.waitIfFirst() }
+        defer { JavaInspectionService.analysisStartHook = nil }
+        _ = await service.diagnostics(for: doc)
+        await gate.waitUntilHeld()
+        let asked = Task { () -> Bool in
+            await service.analyzeNow(doc)
+            return await service.isFresh(doc)
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        await gate.release()
+        let fresh = await asked.value
+        XCTAssertTrue(fresh)
+        let passes = await service.completedPasses
+        XCTAssertEqual(passes, 1)
+    }
+
     /// The user types while a pass runs and the index is replaced: ten texts, each requested, with
     /// a publish in the middle. The cache ends on the last text against the last sources, and no
     /// published result ever claims `String` is missing.

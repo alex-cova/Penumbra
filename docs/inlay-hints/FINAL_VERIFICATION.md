@@ -92,6 +92,20 @@ About 0.3 s of each passes before the request that answers is made: Umbra asks f
 
 The measurement found a bug in the shared result cache, now fixed. When the JDK index finished publishing just after a request had started, the invalidated request could no longer be cancelled and ran beside its replacement: 6.0 s instead of 2.8 s on the large file.
 
+### ThreadSanitizer and the intermittent failures
+
+| Run | Result |
+| --- | --- |
+| Library, TSan: shared cache, inlay hint, Code Vision, fake LSP, text view release and resolution audit tests | 171 tests, 1 skipped, 0 reports. 1 failure: `JavaResolutionAuditTests.testRapidEditsWhileSourcesChange`. |
+| Umbra, TSan, three runs: host edit cost, structure refresh, heap object explorer, inlay preference tests | 20 tests each, 0 reports. Run 1 passed; run 2 failed `IDEStructureRefreshTests.testAnEditRebuildsTheTreeAfterThePause`; run 3 failed `IDEHostEditCostTests.testTypingWithTheStructureTabShowing`. |
+| Same Umbra tests without TSan, three runs | 20 tests each, 0 failures. |
+| `JavaResolutionAuditTests` with TSan after the fix, five runs | 16 tests each, 0 failures, 0 reports. |
+| Library, full, after the fix | 6,554 tests, 28 skipped, 0 failures. |
+
+`testRapidEditsWhileSourcesChange` had a real cause, now fixed: `JavaInspectionService.analyzeNow` returned at once when a pass for the same text was queued or running, so the caller had no result yet. In the app, a check asked for on save also sat out the 800 ms idle delay. A queued pass now runs at once and a running one is awaited; two tests failed before the change and pass after it.
+
+The two Umbra failures each wait a fixed time for work the sanitizer slows down, and pass without it. That is the likely cause, not a proven one. `IDEHeapObjectExplorerTests` did not recur.
+
 ### Performance (Release, Metal)
 
 - `java-inlay synthetic --samples 30` with the 16 MB parse-cache cap: warm p95 8.5 ms at 20k lines and 9.4 ms at 120k (budget 20 ms).
@@ -214,7 +228,7 @@ The 0.5 ms added-p95 budget is met at every size on the rebuilt binary. Only `en
 - By eye, in Metal and Core Graphics at 1x and 2x: line-start chips and ghost text, the empty-line ghost overlay, linked parts and their underline, right-to-left lines, hover tooltips, Code Vision and Code Lens rows, the appearance settings. The VoiceOver announcement has not been heard.
 - The JDK installer's confirmation sheet and lens entry.
 - Multi-module performance, time to first hint without an index cache, Instruments traces, the cost of the hover and rotor code, and a Release timing for the Code Vision labels.
-- The three earlier intermittent failures: the full TSan run was not repeated.
+- Two Umbra tests with fixed waits can fail under ThreadSanitizer (above). The full suites were not run under it.
 
 **Failing**
 - `IDESQLiteSourceTests.testChartAggregationRunsInNewConsoleAndKeepsTheSourceResult` (outside this feature).
