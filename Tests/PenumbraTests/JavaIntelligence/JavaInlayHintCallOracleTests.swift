@@ -60,6 +60,12 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         static void maybe(java.util.List<String> list) {}
         static void pour(java.util.List<Integer> numbers, int times) {}
         static void pour(java.util.Set<Integer> uniques, int times) {}
+        static void va(String name, int... rest) {}
+        static void va(String label, int single) {}
+        static void vc(int one, String... strs) {}
+        static void vc(int uno, Object... objs) {}
+        static void vd(String key, int... spread) {}
+        static void vd(String name, int a, int b) {}
     }
     """
 
@@ -102,6 +108,12 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         Declaration(params: ["list"]),
         Declaration(params: ["numbers", "times"]),
         Declaration(params: ["uniques", "times"]),
+        Declaration(params: ["name", "rest"], isVarargs: true),
+        Declaration(params: ["label", "single"]),
+        Declaration(params: ["one", "strs"], isVarargs: true),
+        Declaration(params: ["uno", "objs"], isVarargs: true),
+        Declaration(params: ["key", "spread"], isVarargs: true),
+        Declaration(params: ["name", "a", "b"]),
     ]
 
     /// Each call is one line ending in `// call`, in the order javac emits the invocations.
@@ -149,6 +161,18 @@ final class JavaInlayHintCallOracleTests: XCTestCase {
         Api.pour(java.util.List.of(), 2); // call
         Api.pour(java.util.Set.of(), 2); // call
         Api.pour(java.util.Collections.emptySet(), 3); // call
+        int[] spread = {1, 2};
+        Api.va("x"); // call
+        Api.va("x", 1); // call
+        Api.va("x", 1, 2); // call
+        Api.va("x", spread); // call
+        Api.vc(1, "a"); // call
+        Api.vc(1, "a", "b"); // call
+        Api.vc(1, "a", 2); // call
+        Api.vc(1); // call
+        Api.vd("k", 1, 2); // call
+        Api.vd("k", 1); // call
+        Api.vd("k"); // call
     """
 
     /// Calls the provider may leave without hints, by the text of the call's line. Anything else that

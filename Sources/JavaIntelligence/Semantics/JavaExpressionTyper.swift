@@ -1685,7 +1685,10 @@ public enum JavaExpressionTyper {
         if phase == .variableArity {
             guard method.modifiers.contains(.varargs), case .array(let element)? = parameters.last,
                   arguments.count >= parameters.count - 1 else { return nil }
-            parameters = Array(parameters.dropLast()) + Array(repeating: element, count: arguments.count - (parameters.count - 1))
+            // At least one element type is kept even with no variable arguments: two variable-arity
+            // methods are told apart by it (`f(int, String...)` over `f(int, Object...)` for `f(1)`,
+            // JLS 15.12.2.5). Arguments are matched against the leading parameters only.
+            parameters = Array(parameters.dropLast()) + Array(repeating: element, count: max(arguments.count - (parameters.count - 1), 1))
         } else {
             guard parameters.count == arguments.count else { return nil }
         }
