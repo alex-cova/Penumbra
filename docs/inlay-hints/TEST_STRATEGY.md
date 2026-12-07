@@ -47,3 +47,8 @@ Exercise the public text view through geometry tests for stored text, caret affi
 - 1 × set UMBRA_PREVIEW_IOS_PROJECT, _FILE and _TARGET to preview a project of your own
 - 1 × set UMBRA_PSQL_DB to a local database to run
 - 41 × set UMBRA_UI_TESTS=1 to run tests that need a window server
+
+## Opt-in live tests
+
+- `PENUMBRA_LIVE_LSP=1` runs `LSPLiveServerTests` against the language servers on `PATH`, in `~/.cargo/bin` or under `PENUMBRA_LIVE_LSP_TOOLS` (`bin/`, `node_modules/.bin/`). It starts real processes.
+- `UMBRA_LIVE_JDK_INSTALL=1` runs `IDEJDKInstallerLiveTests`, which downloads about 200 MB from Adoptium into a temporary folder.

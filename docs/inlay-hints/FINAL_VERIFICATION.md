@@ -9,15 +9,15 @@ The implemented slice spans the editor, native Java, LSP, Code Vision, project J
 | Phase | Status | Implementation and remaining gates |
 | --- | --- | --- |
 | 0 · Repository and baseline | Verified with limitations | Read the plan and linked specifications. Audited the existing editor, language, index and JDK paths. Ran both baseline suites. Five synthetic sizes ran on a pre-existing Release harness whose exact source provenance was unavailable. |
-| 1 · Rendering | Partially verified | Shared same-anchor spacing, caret geometry and chip hit testing across Core Graphics and Metal. Added padding and grapheme-boundary validation for provider anchors. Existing Code Vision supplies above-line layout. Line-start chips are done (see the resume run below). Open: below-line hints (deferred, no provider emits them), mixed-direction geometry, ghost text at column 0, an extra caret stop at a line-start chip, and a manual Metal versus Core Graphics check at 1x and 2x. |
-| 2 · Provider lifecycle | Partially verified | Reused language routing and immutable editor snapshots. Viewport range calculation avoids typesetting overscan. Requests coalesce, validate the target buffer and generation, and bound accepted results. Java also validates the index generation. Per-provider parallel publication and a shared split-view result cache remain open. |
-| 3 · Native Java | Partially verified | Retained semantic parameter, `var` and lambda hints. Added parse memo reuse, bounded syntax traversal, synthetic-name rejection, qualified-name exclusions, compact type labels and opt-in multiline chains. A hint-specific javac matrix exists (`JavaInlayHintOracleTests`, `JavaInlayHintCallOracleTests`) and covers `var`, `for`, lambda, try-resource and record-pattern types, overloaded calls and constructors, and chains. Open: generic and target-typed calls and varargs expansion against javac, generic-record patterns, `null` arguments, generic substitution and implicit conversion annotations, and declaration links. |
-| 4 · LSP | Partially verified | Existing language-service routing owns availability. Added UTF-16 response validation, multipart display, tooltip resolution, padding, registration/unregistration handling, refresh and wire cancellation. Text edits require explicit acceptance against the publishing buffer revision. Lazy edits and selector globs are done. UTF-8/UTF-32 negotiation is decided against (UTF-16 only). Open: part-level navigation and commands on inlay label parts, and end-to-end coverage against real servers for every registered server. |
-| 5 · Code Vision | Partially verified | Reused native navigation and the above-line renderer. Java shares the parse memo and checks index readiness, avoiding a definitive zero when available readiness says the index is incomplete. The existing per-declaration lookup remains bounded. Batched file resolution, Java subclass and override labels and LSP Code Lens are done. Open: Code Lens against a real server, a test for its preference, and its click path end to end. |
-| 6 · JDK configuration | Partially verified | Added literal project-root `.sdkmanrc`, `.tool-versions` and `.java-version` annotations. Discovery uses Umbra's JDK service. The actions explicitly select an installed full JDK for this project or open the folder picker. Dedicated module configuration, an in-app download/install path, live sibling-buffer conflict resolution and other build-file formats remain open. |
+| 1 · Rendering | Partially verified | Shared same-anchor spacing, caret geometry and chip hit testing across Core Graphics and Metal. Line-start chips, ghost text at column 0, chips next to right-to-left text and the ⌘-hover underline are covered by tests. Open: below-line hints (deferred, no provider emits them) and a manual Metal versus Core Graphics check at 1x and 2x. |
+| 2 · Provider lifecycle | Verified by tests | Requests coalesce, validate the target buffer and generation, and bound accepted results. Editors on the same text now share inlay hint and Code Vision results (`SharedProviderResults`). Per-provider parallel publication was dropped: a document has exactly one hint provider. Not tried by hand in a split in the running app. |
+| 3 · Native Java | Verified by javac tests | `null` arguments, target-typed generic arguments, varargs expansion, generic-record patterns and optional implicit-conversion chips are implemented and checked against javac. `knownGaps` is empty. |
+| 4 · LSP | Partially verified | Inlay hints from real clangd, gopls, rust-analyzer and typescript-language-server (`LSPLiveServerTests`); pyright offers none. Label-part navigation and commands are tested against the scripted peer only. |
+| 5 · Code Vision | Partially verified | gopls returned a real Code Lens and its command ran. The click path and the opt-in preference have tests. Open: rust-analyzer returned no lens for the probe project, and Code Vision rows on a 120k-line file exceed the Enter budget. |
+| 6 · JDK configuration | Partially verified | Project-root version declarations and a Temurin installer, run once against Adoptium. Open: its confirmation sheet and lens entry by hand, module configuration, sibling-buffer conflicts and other build-file formats. |
 | 7 · Settings and interaction | Partially verified | Added a searchable Editor subpage, preview, global and workspace visibility, provider controls, Java category controls, theme-derived appearance, exclusions, defaults, context actions and palette commands. Fine-grained appearance controls, configurable shortcut bindings, inline VoiceOver actions and hover activation remain open. |
-| 8 · Performance | Partially verified | Added warm and cold native compute and controlled layout benchmarks. The workload and results are recorded in the performance baseline. The native 120k-line latency gate and the Enter gate on Metal are closed. Open: multi-module, split-view, open/close, Instruments and time-to-first-hint coverage, the retained-heap decision (about 398 MB for a 9.25 MB file), and Enter measured with line-start hints and Code Lens rows present. |
-| 9 · Verification | Partially verified | Ran deterministic tests and live server probes. Both full suites pass at the current state. The manual checklist is entirely unchecked, and the unresolved release gates are below. |
+| 8 · Performance | Partially verified | Native Java and Enter-with-hints gates pass. A retain cycle that kept closed editors alive is fixed. Open: the Enter budget with Code Vision rows, multi-module, time to first hint, Instruments, and the cost of the hover and rotor code. |
+| 9 · Verification | Partially verified | Root suite passes. The Umbra suite has one failure outside this feature (see below). The manual checklist is unchecked. |
 
 ## Architecture and review
 
@@ -51,6 +51,44 @@ The source and commands are documented in [Performance baseline](PERFORMANCE_BAS
 | Focused rerun | `caffeinate -u -d -i -s swift test --filter "InlayHint\|CodeVision\|LSPFakeServer\|LSPPublishedDiagnostics\|JavaVersionDeclaration"` | 86 XCTest cases, no skips or failures in that build. |
 | Integrated root milestone | `caffeinate -u -d -i -s swift test` | 5,728 XCTest cases, 26 skipped, 0 failures. Swift Testing reported 8 passes. |
 | Integrated Umbra milestone | `caffeinate -u -d -i -s swift test --package-path Umbra` | 3,585 XCTest cases, 100 skipped, 3 failures. Two ordering assertions in `IDELanguageModuleTests` and one adjacency assertion in `IDEMarkdownPreviewSettingsTests` caught the extra permanent sidebar item. Inlay Hints now opens as an Editor subpage and the test assertions are unchanged. |
+
+## Release-gate run, 2026-12-07 (branch `development`, through `388b1d3f`)
+
+### Tests
+
+| Run | Command | Result |
+| --- | --- | --- |
+| Root, full | `JAVA_HOME=<JDK 24> caffeinate -u -d -i -s swift test` | 6,549 XCTest cases, 28 skipped, 0 failures. |
+| Umbra, full | `swift build --package-path Umbra --build-tests`, then `caffeinate -u -d -i -s swift test --package-path Umbra --skip-build` | 3,817 cases, 106 skipped, 1 failure; Swift Testing 42 passed. |
+| Live language servers | `PENUMBRA_LIVE_LSP=1 PENUMBRA_LIVE_LSP_TOOLS=<prefix> swift test --filter LSPLiveServerTests` | Passed with clangd, gopls, rust-analyzer, typescript-language-server (needs TypeScript 5, not 7) and pyright. |
+| Live JDK install | `UMBRA_LIVE_JDK_INSTALL=1 swift test --package-path Umbra --filter IDEJDKInstallerLiveTests` | Temurin 21.0.13.1+2 downloaded, verified, installed into a temporary folder in 87 s. |
+
+The Umbra failure is `IDESQLiteSourceTests.testChartAggregationRunsInNewConsoleAndKeepsTheSourceResult` (line 377, no parameter prompt). It fails every time, also with the editor-release and split-view commits undone. This work touches no database code. Not investigated.
+
+### Split views and memory
+
+`PerfHarness inlay-cycles synthetic --lines 20000 --cycles 50` (Release) opens two Metal editors on one document with hints and Code Vision, scrolls both, and closes them.
+
+| | Before the fix | After |
+| --- | --- | --- |
+| Heap after 50 cycles | 485 MB, growing 9.5 MB per cycle | 8.6 MB, flat (0.007 MB per cycle) |
+| Second pane showed hints | | 50 of 50, without its own provider request |
+
+The growth was a retain cycle: `SelectionOverlayController` held its `TextInputView` strongly, so no closed editor was ever freed. It predates the inlay work. `TextViewReleaseTests` covers it. `leaks` reported nothing for it, so a clean `leaks` run is not evidence of release.
+
+Umbra also refreshed hints with invalidation whenever it loaded a document into a pane, which would have defeated the shared cache for a new split. It now passes `reusingSharedResults: true` there.
+
+### Performance (Release, Metal)
+
+- `java-inlay synthetic --samples 30` with the 16 MB parse-cache cap: warm p95 8.5 ms at 20k lines and 9.4 ms at 120k (budget 20 ms).
+- Enter, added p95 over no hints and no rows, median of three runs, worst `enter_*` metric (budget 0.5 ms), before this work (`1a9b48ed`) and after:
+
+| Lines | 180 line-start hints | Code Vision rows | Both |
+| ---: | ---: | ---: | ---: |
+| 20,000 | 0.37 / 0.34 | 0.30 / 0.33 | 0.52 / 0.63 |
+| 120,000 | 0.35 / 0.33 | 0.75 / 0.83 | 0.99 / 1.17 |
+
+Hints alone pass. Code Vision rows exceed the budget at 120k lines, and did before this work.
 
 ## Resume run, 2026-11-27 (tree at `42e05c45` plus uncommitted work, no commits)
 
@@ -149,26 +187,23 @@ The 0.5 ms added-p95 budget is met at every size on the rebuilt binary. Only `en
 ### Gates still open
 
 **Verification not done**
-- The manual smoke checklist below: every item is unchecked.
-- A visual check in Metal and Core Graphics at 1x and 2x of: line-start chips and ghost text, the empty-line ghost overlay, linked label parts, hover tooltips, Code Vision and Code Lens rows, the new size and background settings.
-- Instruments memory cycles (open, split, switch, close), split-view and multi-module performance, time to first hint in the app, Enter with Code Lens rows present, and the cost of the hover and VoiceOver code.
-- LSP Code Lens, inlay hint parts and commands against real servers (only a scripted peer, plus one clangd probe for inlay hints). The JDK installer against the real network (a 200 MB download was not made), and its confirmation sheet and lens entry were not driven. The VoiceOver announcement is posted but not observed. The chip hover tooltip is tested only as far as the chip lookup.
-- The three earlier intermittent failures (`JavaResolutionAuditTests.testRapidEditsWhileSourcesChange`, `IDEHeapObjectExplorerTests`, `IDEStructureRefreshTests` under TSan) have not recurred in later full runs, but their cause is not established and the TSan run was not repeated in full.
-- A Release timing for the new Code Vision labels (the test target does not build in Release).
+- The manual smoke checklist below: every item is unchecked. Computer-use tools were not available in the session.
+- By eye, in Metal and Core Graphics at 1x and 2x: line-start chips and ghost text, the empty-line ghost overlay, linked parts and their underline, right-to-left lines, hover tooltips, Code Vision and Code Lens rows, the appearance settings. The VoiceOver announcement has not been heard.
+- The JDK installer's confirmation sheet and lens entry.
+- Multi-module performance, time to first hint in the app, Instruments traces, the cost of the hover and rotor code, and a Release timing for the Code Vision labels.
+- The three earlier intermittent failures: the full TSan run was not repeated.
+
+**Failing**
+- Enter with Code Vision rows at 120k lines: up to 0.83 ms added p95 (budget 0.5 ms).
+- `IDESQLiteSourceTests.testChartAggregationRunsInNewConsoleAndKeepsTheSourceResult` (outside this feature).
+- rust-analyzer returns no Code Lens for the live probe project; the cause is unknown and the test does not require one.
 
 **Features not done**
 - Below-line hint placement (a decision: nothing emits it).
-- Right-to-left chip geometry (not checked).
-- Other build-file formats, module configuration and open-buffer sibling conflicts for JDK declarations (see above for why).
-- Per-provider parallel publication and a shared split-view result cache.
-- Java: target-typed generic calls and `null` arguments against javac (known gaps in the tests), generic-record patterns, implicit-conversion annotations.
-- Hover underline for linked label parts, and fine-grained theming beyond size and background.
-
-**Decisions waiting**
-- Whether to lower `DocumentParseCache.maxSourceBytes` (32 MB allows about 850 MB of trees at 26x; 16 MB would bound it near 420 MB).
+- Other build-file formats, module configuration and open-buffer sibling conflicts for JDK declarations.
 
 **Environment**
-- `swift test --package-path Umbra` without `--skip-build` fails on a stale Metal toolchain path cached under `Umbra/.build`.
+- `swift test --package-path Umbra` without `--skip-build` failed on a stale Metal toolchain path cached under `Umbra/.build`. Not rechecked.
 
 ## Files changed
 

@@ -43,3 +43,10 @@ Built with `caffeinate -u -d -i -s swift build -c release --product PerfHarness`
 The first comparison exceeded the 0.5 ms typing delta. Enter refreshed cached line controllers even when the edit only rebased their offsets. The edit path now refreshes the edited line controllers and reuses measured label widths. The first semantic fixture returned zero hints because the synthetic call had no indexed owner. The repeat fixture indexes a separate `Library` stub and reports the hint count next to each sample.
 
 Raw logs for the first comparison are `/tmp/penumbra-inlay-final-off-perf.log`, `/tmp/penumbra-inlay-final-on-perf.log` and `/tmp/penumbra-inlay-final-native-perf.log`.
+
+## Release gates, 2026-12-07
+
+Results and commands are in [Final verification](FINAL_VERIFICATION.md#release-gate-run-2026-12-07-branch-development-through-388b1d3f). Two things to know when measuring again:
+
+- `PENUMBRA_CODE_VISION` counts as on when it is set to anything, including an empty string. Unset it for a baseline.
+- `swift run -c release PerfHarness inlay-cycles synthetic --lines 20000 --cycles 50` measures heap growth and provider requests across split open and close cycles. Growth per cycle should stay near zero.
