@@ -13,10 +13,10 @@ The implemented slice spans the editor, native Java, LSP, Code Vision, project J
 | 2 · Provider lifecycle | Verified by tests | Requests coalesce, validate the target buffer and generation, and bound accepted results. Editors on the same text now share inlay hint and Code Vision results (`SharedProviderResults`). Per-provider parallel publication was dropped: a document has exactly one hint provider. Not tried by hand in a split in the running app. |
 | 3 · Native Java | Verified by javac tests | `null` arguments, target-typed generic arguments, varargs expansion, generic-record patterns and optional implicit-conversion chips are implemented and checked against javac. `knownGaps` is empty. |
 | 4 · LSP | Partially verified | Inlay hints from real clangd, gopls, rust-analyzer and typescript-language-server (`LSPLiveServerTests`); pyright offers none. Label-part navigation and commands are tested against the scripted peer only. |
-| 5 · Code Vision | Partially verified | gopls returned a real Code Lens and its command ran. The click path and the opt-in preference have tests. Open: rust-analyzer returned no lens for the probe project, and Code Vision rows on a 120k-line file exceed the Enter budget. |
+| 5 · Code Vision | Partially verified | gopls returned a real Code Lens and its command ran. The click path and the opt-in preference have tests. Open: rust-analyzer returned no lens for the probe project. |
 | 6 · JDK configuration | Partially verified | Project-root version declarations and a Temurin installer, run once against Adoptium. Open: its confirmation sheet and lens entry by hand, module configuration, sibling-buffer conflicts and other build-file formats. |
 | 7 · Settings and interaction | Partially verified | Added a searchable Editor subpage, preview, global and workspace visibility, provider controls, Java category controls, theme-derived appearance, exclusions, defaults, context actions and palette commands. Fine-grained appearance controls, configurable shortcut bindings, inline VoiceOver actions and hover activation remain open. |
-| 8 · Performance | Partially verified | Native Java and Enter-with-hints gates pass. A retain cycle that kept closed editors alive is fixed. Open: the Enter budget with Code Vision rows, multi-module, time to first hint, Instruments, and the cost of the hover and rotor code. |
+| 8 · Performance | Partially verified | Native Java and Enter gates pass, with hints and Code Vision rows. A retain cycle that kept closed editors alive is fixed. Open: multi-module, time to first hint, Instruments, and the cost of the hover and rotor code. |
 | 9 · Verification | Partially verified | Root suite passes. The Umbra suite has one failure outside this feature (see below). The manual checklist is unchecked. |
 
 ## Architecture and review
@@ -88,7 +88,16 @@ Umbra also refreshed hints with invalidation whenever it loaded a document into 
 | 20,000 | 0.37 / 0.34 | 0.30 / 0.33 | 0.52 / 0.63 |
 | 120,000 | 0.35 / 0.33 | 0.75 / 0.83 | 0.99 / 1.17 |
 
-Hints alone pass. Code Vision rows exceed the budget at 120k lines, and did before this work.
+Hints alone passed. Code Vision rows exceeded the budget at 120k lines, and did before this work.
+
+**Fixed afterwards (`1ad97ae3`).** An edit that moved lenses refreshed the lens room of every cached line; it now looks up only the lines the edit wrote. The table above also used one lens above every method (14,211 at 120k lines), while Umbra's providers stop at 400, which the harness now does by default (`PENUMBRA_CODE_VISION_LIMIT` raises it). Worst `enter_*` added p95, median of three runs:
+
+| Lines | 400 rows | 400 rows and 180 hints | A row above every method |
+| ---: | ---: | ---: | ---: |
+| 20,000 | 0.07 | 0.36 | 0.05 |
+| 120,000 | 0.09 | 0.36 | 0.16 |
+
+`CodeVisionLayoutTests` checks every loaded line's room through random edits. Root suite afterwards: 6,550 cases, 28 skipped, 0 failures. The Umbra suite was not rerun.
 
 ## Resume run, 2026-11-27 (tree at `42e05c45` plus uncommitted work, no commits)
 
@@ -194,7 +203,6 @@ The 0.5 ms added-p95 budget is met at every size on the rebuilt binary. Only `en
 - The three earlier intermittent failures: the full TSan run was not repeated.
 
 **Failing**
-- Enter with Code Vision rows at 120k lines: up to 0.83 ms added p95 (budget 0.5 ms).
 - `IDESQLiteSourceTests.testChartAggregationRunsInNewConsoleAndKeepsTheSourceResult` (outside this feature).
 - rust-analyzer returns no Code Lens for the live probe project; the cause is unknown and the test does not require one.
 
