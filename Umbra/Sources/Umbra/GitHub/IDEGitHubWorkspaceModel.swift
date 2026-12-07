@@ -14,6 +14,7 @@ final class IDEGitHubWorkspaceModel {
 
     private(set) var remotes: [Remote] = []
     private(set) var discovering = false
+    private(set) var remoteReadFailed = false
     private(set) var metadata: GitHubRepositoryMetadata?
     private(set) var loading = false
     private(set) var failure: GitHubFailure?
@@ -64,6 +65,16 @@ final class IDEGitHubWorkspaceModel {
 
     func refreshRemotes() {
         resetDiscovery()
+        discoverIfNeeded()
+    }
+
+    /// Rereads the remotes after a config write, keeping the selection and details that still apply.
+    /// A hidden pane waits until it is shown again.
+    func noteGitConfigChanged() {
+        needsDiscovery = true
+        // A read already under way may have seen the old file.
+        discoveryTask?.cancel()
+        discoveryTask = nil
         discoverIfNeeded()
     }
 
@@ -149,15 +160,28 @@ final class IDEGitHubWorkspaceModel {
         needsDiscovery = false
         discovering = true
         discoveryTask = Task { [weak self] in
-            let remotes = await repository.remoteDetails()
+            let result: [GitRemote]?
+            do { result = try await repository.remoteDetailsResult() } catch { result = nil }
             guard let self, !Task.isCancelled else { return }
-            self.remotes = remotes.compactMap { remote in
+            self.apply((result ?? []).compactMap { remote in
                 GitHubRemote(fetchURL: remote.fetchURL).map { Remote(name: remote.name, repository: $0) }
-            }
-            self.selectedRemote = self.preferredRemote
+            })
+            self.remoteReadFailed = result == nil
             self.discovering = false
             self.discoveryTask = nil
         }
+    }
+
+    private func apply(_ found: [Remote]) {
+        let previous = remotes.first { $0.name == selectedRemote }
+        remotes = found
+        if explicitlySelectedRemote, !found.contains(where: { $0.name == selectedRemote }) {
+            explicitlySelectedRemote = false
+        }
+        let selection = explicitlySelectedRemote ? selectedRemote : preferredRemote
+        // Details belong to a repository, not to a remote name.
+        if previous != found.first(where: { $0.name == selection }) { cancelMetadata() }
+        selectedRemote = selection
     }
 
     private func cancelMetadata() {
@@ -178,6 +202,7 @@ final class IDEGitHubWorkspaceModel {
         explicitlySelectedRemote = false
         selectedRemote = nil
         remotes = []
+        remoteReadFailed = false
         cancelMetadata()
     }
 }

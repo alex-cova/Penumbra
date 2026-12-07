@@ -22,8 +22,12 @@ extension GitRepository {
     }
 
     public func remoteDetails() async -> [GitRemote] {
-        guard let out = try? await readOnly(["remote", "-v"]) else { return [] }
-        return GitRemoteParser.parse(out.text)
+        (try? await remoteDetailsResult()) ?? []
+    }
+
+    /// Like ``remoteDetails()``, for callers that must tell "no remotes" from "git failed".
+    public func remoteDetailsResult() async throws -> [GitRemote] {
+        GitRemoteParser.parse(try await readOnly(["remote", "-v"]).text)
     }
 
     /// `fetch` of one remote, or of all of them when `remote` is nil. `prune` drops remote-tracking

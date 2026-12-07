@@ -55,6 +55,9 @@ final class IDEProjectWatcher {
     private var canonicalRoot = ""
     /// Canonical path of the resolved git directory when it is not already inside the project.
     private var gitDirectory = ""
+    /// A linked worktree's shared git directory, when outside the project. Only its `config` counts.
+    private var commonGitDirectory = ""
+    private var gitDirectoryInput = ""
 
     private static let coalescingDelay: Duration = .milliseconds(150)
     private static let latency: CFTimeInterval = 0.5
@@ -65,6 +68,8 @@ final class IDEProjectWatcher {
         rootPath = url?.path ?? ""
         canonicalRoot = url.map { IDEFSEventStream.canonicalPath($0.path) } ?? ""
         gitDirectory = ""
+        commonGitDirectory = ""
+        gitDirectoryInput = ""
         pending = Batch()
         flushTask?.cancel()
         flushTask = nil
@@ -76,10 +81,23 @@ final class IDEProjectWatcher {
     /// directory already inside the project is covered by the project root, so it is not added again.
     func setGitDirectory(_ url: URL?) {
         let next = url.map { IDEFSEventStream.canonicalPath($0.path) } ?? ""
-        let watched = Self.separateGitDirectory(next, projectRoot: canonicalRoot)
-        guard watched != gitDirectory else { return }
-        gitDirectory = watched
+        // Called on every git refresh: read `commondir` only when the directory changed.
+        guard next != gitDirectoryInput else { return }
+        gitDirectoryInput = next
+        gitDirectory = Self.separateGitDirectory(next, projectRoot: canonicalRoot)
+        commonGitDirectory = Self.separateGitDirectory(Self.commonDirectory(of: next), projectRoot: canonicalRoot)
         restartStream(force: false)
+    }
+
+    /// The directory named by a linked worktree's `commondir` file, or empty.
+    nonisolated private static func commonDirectory(of gitDirectory: String) -> String {
+        guard !gitDirectory.isEmpty,
+              let text = try? String(contentsOfFile: gitDirectory + "/commondir", encoding: .utf8)
+        else { return "" }
+        let target = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !target.isEmpty else { return "" }
+        let base = URL(fileURLWithPath: gitDirectory, isDirectory: true)
+        return IDEFSEventStream.canonicalPath(URL(fileURLWithPath: target, relativeTo: base).standardizedFileURL.path)
     }
 
     /// The files open in editors, by standardized path. They are reported even when they are
@@ -101,13 +119,15 @@ final class IDEProjectWatcher {
         rootPath = ""
         canonicalRoot = ""
         gitDirectory = ""
+        commonGitDirectory = ""
+        gitDirectoryInput = ""
         openFiles = [:]
         openFileInput = []
         pending = Batch()
         flushTask?.cancel()
         flushTask = nil
         replaceStream(with: nil)
-        filter.update(root: "", openFiles: [], gitDirectory: "")
+        filter.update(root: "", openFiles: [], gitDirectory: "", commonGitDirectory: "")
     }
 
     /// The directories the stream must cover: the root, plus the parent of each open file outside it.
@@ -115,6 +135,7 @@ final class IDEProjectWatcher {
         var roots: Set<String> = []
         if !canonicalRoot.isEmpty { roots.insert(canonicalRoot) }
         if !gitDirectory.isEmpty { roots.insert(gitDirectory) }
+        if !commonGitDirectory.isEmpty { roots.insert(commonGitDirectory) }
         for path in openFiles.keys where !Self.isInside(path, root: canonicalRoot) {
             roots.insert((path as NSString).deletingLastPathComponent)
         }
@@ -124,7 +145,10 @@ final class IDEProjectWatcher {
     /// Recreates the stream when the directories it must cover changed (or always with `force`).
     /// The new stream starts before the old one stops, so no change falls in between.
     private func restartStream(force: Bool) {
-        filter.update(root: canonicalRoot, openFiles: Set(openFiles.keys), gitDirectory: gitDirectory)
+        filter.update(
+            root: canonicalRoot, openFiles: Set(openFiles.keys), gitDirectory: gitDirectory,
+            commonGitDirectory: commonGitDirectory
+        )
         let roots = wantedRoots
         guard force || roots != (stream?.roots ?? []) else { return }
         guard !roots.isEmpty else {
@@ -156,6 +180,8 @@ final class IDEProjectWatcher {
     private func record(canonicalPath path: String) {
         if let tail = Self.gitTail(path, gitDirectory: gitDirectory) {
             note(tail)
+        } else if Self.gitTail(path, gitDirectory: commonGitDirectory) == "config" {
+            pending.gitConfigChanged = true
         } else if Self.isInside(path, root: canonicalRoot) {
             if let range = path.range(of: "/.git/") {
                 note(path[range.upperBound...])
@@ -249,11 +275,17 @@ final class IDEProjectWatcher {
             var root = ""
             var openFiles: Set<String> = []
             var gitDirectory = ""
+            var commonGitDirectory = ""
         }
         private let state = OSAllocatedUnfairLock(initialState: State())
 
-        func update(root: String, openFiles: Set<String>, gitDirectory: String) {
-            state.withLock { $0 = State(root: root, openFiles: openFiles, gitDirectory: gitDirectory) }
+        func update(root: String, openFiles: Set<String>, gitDirectory: String, commonGitDirectory: String) {
+            state.withLock {
+                $0 = State(
+                    root: root, openFiles: openFiles, gitDirectory: gitDirectory,
+                    commonGitDirectory: commonGitDirectory
+                )
+            }
         }
 
         func accepts(_ path: String) -> Bool {
@@ -262,6 +294,7 @@ final class IDEProjectWatcher {
                 if let tail = IDEProjectWatcher.gitTail(path, gitDirectory: state.gitDirectory) {
                     return IDEProjectWatcher.isGitDirectorySignal(tail)
                 }
+                if IDEProjectWatcher.gitTail(path, gitDirectory: state.commonGitDirectory) == "config" { return true }
                 return IDEProjectWatcher.isInside(path, root: state.root) && IDEProjectWatcher.isRelevant(path)
             }
         }

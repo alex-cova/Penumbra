@@ -53,8 +53,12 @@ struct IDEGitHubToolWindow: View {
     }
 
     @ViewBuilder private var content: some View {
-        if model.discovering {
+        if model.discovering, model.remotes.isEmpty {
             ProgressView("Looking for GitHub remotes…")
+        } else if model.remoteReadFailed {
+            Text("Umbra couldn’t read this repository’s Git remotes.")
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            Button("Try Again", action: model.refreshRemotes)
         } else if model.remotes.isEmpty {
             Text("This repository has no supported GitHub.com fetch remotes.")
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
