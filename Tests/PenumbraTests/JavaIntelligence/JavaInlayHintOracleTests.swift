@@ -144,6 +144,54 @@ final class JavaInlayHintOracleTests: XCTestCase {
             }
         }
         """),
+        Sample(name: "GenericRecordFromScrutinee", source: """
+        import java.util.List;
+        class GenericRecordFromScrutinee {
+            record Box<T>(T first, List<T> others) {}
+            void m(Box<String> box) {
+                if (box instanceof Box(var item, var all)) {
+                    all€.
+                }
+            }
+        }
+        """),
+        Sample(name: "GenericRecordExplicitArguments", source: """
+        import java.util.Map;
+        class GenericRecordExplicitArguments {
+            record Entry<K, V>(K head, Map<K, V> tail) {}
+            void m(Entry<String, Integer> entry) {
+                if (entry instanceof Entry<String, Integer>(var key, var rest)) {
+                    rest€.
+                }
+            }
+        }
+        """),
+        Sample(name: "GenericRecordNested", source: """
+        import java.util.List;
+        class GenericRecordNested {
+            record Box<T>(T first, List<T> others) {}
+            record Pair<A, B>(A left, B right) {}
+            void m(Pair<Box<Integer>, String> pair) {
+                if (pair instanceof Pair(Box(var item, var all), var right)) {
+                    all€.
+                }
+            }
+        }
+        """),
+        Sample(name: "GenericRecordSwitch", source: """
+        import java.util.List;
+        class GenericRecordSwitch {
+            record Box<T>(T first, List<T> others) {}
+            int m(Box<Double> box) {
+                switch (box) {
+                    case Box(var item, var all) -> {
+                        item€.
+                        return 1;
+                    }
+                }
+            }
+        }
+        """),
         Sample(name: "StreamToList", source: """
         import java.util.List;
         class StreamToList { void m(List<String> names) {

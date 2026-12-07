@@ -442,8 +442,9 @@ enum JavaInlayHints {
     }
 
     /// `if (o instanceof Box(var items, var count))`: each `var` takes the type of the record's
-    /// component at its position. Only a record the index knows and that has no type parameters:
-    /// substituting a generic record's parameters needs the scrutinee's type arguments.
+    /// component at its position. A generic record's component types are substituted with the type
+    /// arguments the pattern writes (`Box<String>(var x)`) or, failing that, the ones its scrutinee
+    /// has (`Box<String> b; b instanceof Box(var x)`); a raw or unknown scrutinee gets no hint.
     private static func recordPatternHints(
         source: String, tree: JavaSyntaxTree, fileStubs: JavaSourceFileStubs, url: URL?, bytes: Range<Int>,
         index: JavaIndex, cacheRoot: URL, openBuffer: (@Sendable (URL) async -> String?)?
@@ -451,33 +452,175 @@ enum JavaInlayHints {
         var variables: [RecordPatternVariable] = []
         collectRecordPatternVariables(tree.rootNode, within: bytes, into: &variables)
         var hints: [InlayHint] = []
-        var componentsByPattern: [Int: [JavaFieldStub]?] = [:]
+        let components = RecordPatternComponents(
+            source: source, tree: tree, fileStubs: fileStubs, url: url, index: index, cacheRoot: cacheRoot, openBuffer: openBuffer
+        )
         for variable in variables.prefix(JavaInlayHintProvider.maxTypedDeclarations) {
             if Task.isCancelled { return [] }
-            let components: [JavaFieldStub]?
-            if let cached = componentsByPattern[variable.pattern.startByte] {
-                components = cached
-            } else {
-                let session = JavaNavigationSession(
-                    source: source, fileURL: url, tree: tree, byteOffset: variable.pattern.startByte, fileStubs: fileStubs,
-                    index: index, jdkHome: nil, cacheRoot: cacheRoot, openBuffer: openBuffer,
-                    decompile: JavaDecompileGate(policy: .denied)
-                )
-                let symbols = await session.resolveSymbols(.type(variable.typeName))
-                if symbols.count == 1, case .type(let stub) = symbols[0], stub.kind == .recordKind, stub.typeParameters.isEmpty {
-                    // A record's instance fields are its components, in declaration order.
-                    components = stub.fields.filter { !$0.modifiers.contains(.staticFlag) }
-                } else {
-                    components = nil
-                }
-                componentsByPattern[variable.pattern.startByte] = components
-            }
-            guard let components, components.indices.contains(variable.componentIndex) else { continue }
-            let type = components[variable.componentIndex].type
+            guard let types = await components.types(of: variable.pattern, typeName: variable.typeName),
+                  types.indices.contains(variable.componentIndex) else { continue }
+            let type = types[variable.componentIndex]
             guard isInformative(type) else { continue }
             hints.append(typeHint(type, offset: JavaNavigationText.utf16Offset(forByte: variable.name.endByte, in: source)))
         }
         return hints
+    }
+
+    /// The component types of record patterns, memoized by pattern: a nested pattern reads its
+    /// parent's component as its scrutinee type.
+    private final class RecordPatternComponents {
+        private let source: String
+        private let tree: JavaSyntaxTree
+        private let fileStubs: JavaSourceFileStubs
+        private let url: URL?
+        private let index: JavaIndex
+        private let cacheRoot: URL
+        private let openBuffer: (@Sendable (URL) async -> String?)?
+        private var resolved: [Int: Resolved?] = [:]
+
+        private struct Resolved {
+            let stub: JavaClassStub
+            let componentTypes: [JavaTypeRef]
+        }
+
+        init(
+            source: String, tree: JavaSyntaxTree, fileStubs: JavaSourceFileStubs, url: URL?, index: JavaIndex,
+            cacheRoot: URL, openBuffer: (@Sendable (URL) async -> String?)?
+        ) {
+            self.source = source
+            self.tree = tree
+            self.fileStubs = fileStubs
+            self.url = url
+            self.index = index
+            self.cacheRoot = cacheRoot
+            self.openBuffer = openBuffer
+        }
+
+        func types(of pattern: SyntaxNode, typeName: SyntaxNode) async -> [JavaTypeRef]? {
+            await resolve(pattern, typeName: typeName)?.componentTypes
+        }
+
+        private func session(at byteOffset: Int) -> JavaNavigationSession {
+            JavaNavigationSession(
+                source: source, fileURL: url, tree: tree, byteOffset: byteOffset, fileStubs: fileStubs,
+                index: index, jdkHome: nil, cacheRoot: cacheRoot, openBuffer: openBuffer,
+                decompile: JavaDecompileGate(policy: .denied)
+            )
+        }
+
+        private func resolve(_ pattern: SyntaxNode, typeName: SyntaxNode) async -> Resolved? {
+            if let cached = resolved[pattern.startByte] { return cached }
+            let result = await compute(pattern, typeName: typeName)
+            resolved[pattern.startByte] = .some(result)
+            return result
+        }
+
+        private func compute(_ pattern: SyntaxNode, typeName: SyntaxNode) async -> Resolved? {
+            let session = session(at: pattern.startByte)
+            let symbols = await session.resolveSymbols(.type(typeName))
+            guard symbols.count == 1, case .type(let stub) = symbols[0], stub.kind == .recordKind else { return nil }
+            // A record's instance fields are its components, in declaration order.
+            let fields = stub.fields.filter { !$0.modifiers.contains(.staticFlag) }
+            guard !stub.typeParameters.isEmpty else { return Resolved(stub: stub, componentTypes: fields.map(\.type)) }
+            guard let arguments = await typeArguments(of: pattern, stub: stub, session: session),
+                  arguments.count == stub.typeParameters.count else { return nil }
+            var map: [String: JavaTypeRef] = [:]
+            for (parameter, argument) in zip(stub.typeParameters, arguments) { map[parameter.name] = argument }
+            return Resolved(stub: stub, componentTypes: fields.map { JavaTypeSystem.substitute($0.type, using: map) })
+        }
+
+        /// The record's type arguments: the ones the pattern writes, else its scrutinee's. Wildcards
+        /// would need capture conversion, so they give none.
+        private func typeArguments(of pattern: SyntaxNode, stub: JavaClassStub, session: JavaNavigationSession) async -> [JavaTypeRef]? {
+            if let typeNode = pattern.namedChild(at: 0), typeNode.type == "generic_type" {
+                guard case let written = JavaTypeNodeConverter.convert(typeNode),
+                      let arguments = Self.plainArguments(written) else { return nil }
+                var resolvedArguments: [JavaTypeRef] = []
+                for argument in arguments {
+                    resolvedArguments.append(await JavaTypeResolver.resolve(argument, context: session.context, index: index))
+                }
+                return resolvedArguments
+            }
+            guard let scrutinee = await scrutineeType(of: pattern, session: session),
+                  Self.names(scrutinee, stub: stub) else { return nil }
+            return Self.plainArguments(scrutinee)
+        }
+
+        private static func plainArguments(_ type: JavaTypeRef) -> [JavaTypeRef]? {
+            let arguments: [JavaTypeArgument]
+            switch type {
+            case .classType(_, let list, _), .unresolved(_, let list): arguments = list
+            default: return nil
+            }
+            guard !arguments.isEmpty else { return nil }
+            var plain: [JavaTypeRef] = []
+            for argument in arguments {
+                guard case .type(let type) = argument else { return nil }
+                plain.append(type)
+            }
+            return plain
+        }
+
+        /// Whether `type` is the record itself. A component type read from another file is written
+        /// as a simple name there, so that is compared too.
+        private static func names(_ type: JavaTypeRef, stub: JavaClassStub) -> Bool {
+            switch type {
+            case .classType(let name, _, _): return name == stub.qualifiedName
+            case .unresolved(let name, _): return name == stub.simpleName
+            default: return false
+            }
+        }
+
+        /// What the pattern is matched against: the operand of `instanceof`, the selector of the
+        /// `switch` whose label holds it, or the component of the record pattern it is nested in.
+        private func scrutineeType(of pattern: SyntaxNode, session: JavaNavigationSession) async -> JavaTypeRef? {
+            var node = pattern
+            while let parent = node.parent, parent.type == "pattern" { node = parent }
+            guard let parent = node.parent else { return nil }
+            switch parent.type {
+            case "record_pattern_body", "record_pattern_component":
+                // A nested pattern sits in the body directly or under a component node.
+                let body = parent.type == "record_pattern_body" ? parent : parent.parent
+                guard let body, body.type == "record_pattern_body", let outer = body.parent,
+                      outer.type == "record_pattern", let outerName = Self.typeName(of: outer),
+                      let position = body.namedChildren.firstIndex(where: { $0.startByte == parent.startByte || $0.startByte == node.startByte }),
+                      let parentComponents = await types(of: outer, typeName: outerName),
+                      parentComponents.indices.contains(position) else { return nil }
+                return parentComponents[position]
+            case "instanceof_expression":
+                guard let operand = parent.namedChild(at: 0), operand.startByte != node.startByte else { return nil }
+                return await typeOfExpression(operand)
+            default:
+                var current: SyntaxNode? = parent
+                while let candidate = current, candidate.type != "switch_expression", candidate.type != "switch_statement" {
+                    current = candidate.parent
+                }
+                guard let switchNode = current, let condition = switchNode.child(byFieldName: "condition") else { return nil }
+                let selector = condition.type == "parenthesized_expression" ? (condition.namedChild(at: 0) ?? condition) : condition
+                return await typeOfExpression(selector)
+            }
+        }
+
+        private func typeOfExpression(_ node: SyntaxNode) async -> JavaTypeRef? {
+            let session = session(at: node.startByte)
+            let locals = await JavaExpressionTyper.resolvingVarLocals(
+                tree.visibleLocals(atByteOffset: node.startByte), context: session.context, index: index
+            )
+            return await JavaExpressionTyper.typed(node, locals: locals, context: session.context, index: index)?.type
+        }
+
+        static func typeName(of pattern: SyntaxNode) -> SyntaxNode? {
+            JavaInlayHints.recordPatternTypeName(pattern)
+        }
+    }
+
+    /// `Box`, `pkg.Box` (its last identifier) or `Box<String>` (the generic's own name).
+    fileprivate static func recordPatternTypeName(_ pattern: SyntaxNode) -> SyntaxNode? {
+        guard var typeName = pattern.namedChild(at: 0) else { return nil }
+        if typeName.type == "generic_type", let inner = typeName.namedChild(at: 0) { typeName = inner }
+        if typeName.type == "scoped_type_identifier" || typeName.type == "scoped_identifier",
+           let last = typeName.namedChildren.last { typeName = last }
+        return typeName.type == "identifier" || typeName.type == "type_identifier" ? typeName : nil
     }
 
     private static func collectRecordPatternVariables(
@@ -485,14 +628,9 @@ enum JavaInlayHints {
     ) {
         guard variables.count < JavaInlayHintProvider.maxTypedDeclarations, !Task.isCancelled,
               node.endByte >= bytes.lowerBound, node.startByte <= bytes.upperBound else { return }
-        if node.type == "record_pattern", let typeNode = node.namedChild(at: 0),
+        if node.type == "record_pattern",
            let body = node.namedChildren.first(where: { $0.type == "record_pattern_body" }) {
-            // `Box`, `pkg.Box` (its last identifier) or `Box<String>` (the generic's own name).
-            var typeName = typeNode
-            if typeName.type == "generic_type", let inner = typeName.namedChild(at: 0) { typeName = inner }
-            if typeName.type == "scoped_type_identifier" || typeName.type == "scoped_identifier",
-               let last = typeName.namedChildren.last { typeName = last }
-            if typeName.type == "identifier" || typeName.type == "type_identifier" {
+            if let typeName = recordPatternTypeName(node) {
                 for (position, component) in body.namedChildren.enumerated() where component.type == "record_pattern_component" {
                     guard component.namedChildren.first?.text == "var",
                           let name = component.namedChildren.first(where: { $0.type == "identifier" }),

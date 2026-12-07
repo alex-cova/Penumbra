@@ -89,6 +89,7 @@ final class JavaInlayHintProviderTests: XCTestCase {
     record Item(String name, int quantity) {}
     record Order(Item first, java.util.List<String> notes) {}
     record Pair<A, B>(A left, B right) {}
+    record Box<T>(T item, java.util.List<T> all) {}
     """
 
     func testATypeHintLinksTheClassNameToItsDeclarationWhenTheClassIsTheProjects() async throws {
@@ -163,6 +164,14 @@ final class JavaInlayHintProviderTests: XCTestCase {
             options: options, extraLibrary: records
         )
         XCTAssertEqual(generic, [], "a generic record needs the scrutinee's type arguments")
+        let raw = try await hints(
+            "class T { boolean m(Box b) { return b instanceof Box(var item, var all); } }", options: options, extraLibrary: records
+        )
+        XCTAssertEqual(raw, [], "a raw scrutinee has no type arguments")
+        let wildcard = try await hints(
+            "class T { boolean m(Box<?> b) { return b instanceof Box(var item, var all); } }", options: options, extraLibrary: records
+        )
+        XCTAssertEqual(wildcard, [], "a wildcard argument would need capture conversion")
         let unknown = try await hints(
             "class T { boolean m(Object o) { return o instanceof Missing(var x); } }", options: options, extraLibrary: records
         )
@@ -177,6 +186,28 @@ final class JavaInlayHintProviderTests: XCTestCase {
             options: JavaInlayHintOptions(parameterNames: false, variableTypes: false), extraLibrary: records
         )
         XCTAssertEqual(off, [])
+    }
+
+    func testGenericRecordComponentsTakeTheScrutineesTypeArguments() async throws {
+        let options = JavaInlayHintOptions(parameterNames: false, variableTypes: true)
+        let source = "class T { boolean m(Box<String> b) { return b instanceof Box(var item, var all); } }"
+        let result = try await hints(source, options: options, extraLibrary: records)
+        XCTAssertEqual(result.map(\.label), [": String", ": List<String>"])
+        let explicit = try await hints(
+            "class T { boolean m(Pair<String, Integer> p) { return p instanceof Pair<String, Integer>(var left, var right); } }",
+            options: options, extraLibrary: records
+        )
+        XCTAssertEqual(explicit.map(\.label), [": String", ": Integer"])
+        let nested = try await hints(
+            "class T { boolean m(Pair<Box<Integer>, String> p) { return p instanceof Pair(Box(var item, var all), var right); } }",
+            options: options, extraLibrary: records
+        )
+        XCTAssertEqual(nested.sorted { $0.utf16Offset < $1.utf16Offset }.map(\.label), [": Integer", ": List<Integer>", ": String"])
+        let switched = try await hints(
+            "class T { int m(Box<Double> b) { switch (b) { case Box(var item, var all) -> { return 1; } } } }",
+            options: options, extraLibrary: records
+        )
+        XCTAssertEqual(switched.map(\.label), [": Double", ": List<Double>"])
     }
 
     func testLabelsLiteralArgumentsOfAMethodCall() async throws {
