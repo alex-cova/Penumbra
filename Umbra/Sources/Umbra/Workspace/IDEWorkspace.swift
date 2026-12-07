@@ -6758,8 +6758,8 @@ public final class IDEWorkspace {
         host.loadedBufferGeneration = host.textView.contentGeneration
         if let controller = host.intelligenceController {
             configureAnnotations(on: controller, for: document)
-            controller.refreshInlayHints()
-            controller.refreshCodeVision()
+            controller.refreshInlayHints(reusingSharedResults: true)
+            controller.refreshCodeVision(reusingSharedResults: true)
         }
         host.textView.layoutSubtreeIfNeeded()
         if let pending = host.pendingReveal, pending.documentID == document.id {

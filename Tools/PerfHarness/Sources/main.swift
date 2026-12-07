@@ -125,7 +125,7 @@ let options = Commands.Options(
 )
 
 let allowsSyntheticPath = command == "scroll-frames" || command == "metal-waits" || command == "typeset-long" || command == "index-parse" || command == "snapshot-metal" || command == "java-completion" || command == "java-inspections" || command == "java-reinspection" || command == "java-analysis-server" || command == "java-scope-tree" || command == "java-goto-definition" || command == "swift-syntax-parse"
-    || command == "java-inlay" || command == "java-profile-import" || command == "java-coverage-bands" || command == "java-platform-release"
+    || command == "inlay-cycles" || command == "java-inlay" || command == "java-profile-import" || command == "java-coverage-bands" || command == "java-platform-release"
     || command == "enter-session" || command == "multicaret" || command == "markdown-preview" || command == "java-name-index" || command == "java-xref" || command == "java-inheritors" || command == "java-stub-reuse" || command == "java-parse-edit" || command == "java-allocations" || command == "java-anonymous"
     || command == "spring" || command == "spring-endpoints" || command == "swift-index" || command == "swift-completion" || command == "ts-index" || command == "ts-completion"
 let usesSynthetic = allowsSyntheticPath && (path == "synthetic" || path == "-")
@@ -258,6 +258,12 @@ do {
             lines: Int(flagValue("--lines", in: rest) ?? "") ?? 2_000,
             samples: Int(flagValue("--samples", in: rest) ?? "") ?? 9
         )
+    case "inlay-cycles":
+        let lines = Int(flagValue("--lines", in: rest) ?? "") ?? 20_000
+        let cycles = Int(flagValue("--cycles", in: rest) ?? "") ?? 50
+        MainActor.assumeIsolated {
+            InlayCyclesProfile.run(lines: lines, cycles: max(cycles, 2))
+        }
     case "java-inlay":
         JavaInlayProfile.run(
             lines: Int(flagValue("--lines", in: rest) ?? "") ?? 5_000,

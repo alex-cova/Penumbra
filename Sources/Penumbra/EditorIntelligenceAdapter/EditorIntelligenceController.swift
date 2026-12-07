@@ -1779,9 +1779,10 @@ public final class EditorIntelligenceController {
         await inlayHints.tooltip(for: hint)
     }
 
-    public func refreshInlayHints(delay: TimeInterval = 0.08) {
-        // A host asks again when something besides the text changed, so a shared answer will not do.
-        inlayHints.invalidateSharedResults()
+    public func refreshInlayHints(delay: TimeInterval = 0.08, reusingSharedResults: Bool = false) {
+        // A host usually asks again because something besides the text changed, so a shared answer will not
+        // do. One that only shows a document in a view says so, and gets what another view of it was told.
+        if !reusingSharedResults { inlayHints.invalidateSharedResults() }
         inlayHints.refresh(delay: delay)
     }
 
@@ -1795,8 +1796,8 @@ public final class EditorIntelligenceController {
     /// Shows the lenses above declarations in two steps: first the room for every declaration (so the
     /// text does not move when numbers arrive), then the labels for the declarations on screen (a
     /// viewport above and below included). The work lives in ``CodeVisionRefreshController``.
-    public func refreshCodeVision(delay: TimeInterval = 0.4) {
-        codeVision.invalidateSharedResults()
+    public func refreshCodeVision(delay: TimeInterval = 0.4, reusingSharedResults: Bool = false) {
+        if !reusingSharedResults { codeVision.invalidateSharedResults() }
         codeVision.refresh(delay: delay)
     }
 
