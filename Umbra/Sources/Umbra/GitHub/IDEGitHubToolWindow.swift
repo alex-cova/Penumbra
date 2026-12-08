@@ -34,6 +34,7 @@ struct IDEGitHubToolWindow: View {
                     .labelStyle(.iconOnly)
                 }
                 content
+                Button("Browse GitHub…", action: workspace.browseGitHub)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(IDEAppearance.Spacing.md)

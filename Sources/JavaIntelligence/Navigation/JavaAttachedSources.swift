@@ -10,12 +10,13 @@ public enum JavaAttachedSources {
     }
 
     /// Whether `url` is a copy Umbra made under its cache, as opposed to a file of the user's: a
-    /// dependency's source or class (`attached-sources`), or a file as it was in a past commit that
-    /// the host wrote for reading (`git-revisions`, Annotate Revision). Both are shown read-only
-    /// and never analysed.
+    /// dependency's source or class (`attached-sources`), or a file the host wrote for reading: as
+    /// it was in a past commit (`git-revisions`, Annotate Revision) or as read from a hosting
+    /// service (`github-blobs`). All are shown read-only and never analysed.
     public static func isInCache(_ url: URL) -> Bool {
         let components = url.standardizedFileURL.pathComponents
         return components.contains("attached-sources") || components.contains("git-revisions")
+            || components.contains("github-blobs")
     }
 
     /// `jdkHome` is the JDK whose `lib/src.zip` matches a `.jdkModule` origin. `jar` is the binary

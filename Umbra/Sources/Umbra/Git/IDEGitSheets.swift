@@ -17,6 +17,7 @@ enum IDEGitSheet: Identifiable {
     case rebase(IDEGitRebaseRequest)
     case commitChecks(IDEGitCommitChecksRequest)
     case clone(IDEGitCloneRequest)
+    case githubBrowse(IDEGitHubBrowseRequest)
 
     var id: String {
         switch self {
@@ -32,6 +33,7 @@ enum IDEGitSheet: Identifiable {
         case .rebase(let value): "rebase-\(value.id)"
         case .commitChecks(let value): "checks-\(value.id)"
         case .clone(let value): "clone-\(value.id)"
+        case .githubBrowse(let value): "github-browse-\(value.id)"
         }
     }
 }
@@ -80,6 +82,7 @@ final class IDEGitSheetQueue {
         switch sheet {
         case .credential(let request): request.resolve(.cancel)
         case .confirm(let confirmation): confirmation.onCancel?()
+        case .githubBrowse(let request): request.model.stop()
         default: break
         }
     }
@@ -161,6 +164,11 @@ struct IDEGitConfirmation: Identifiable {
 struct IDEGitCloneRequest: Identifiable {
     let id = UUID()
     let model: IDEGitCloneModel
+}
+
+struct IDEGitHubBrowseRequest: Identifiable {
+    let id = UUID()
+    let model: IDEGitHubBrowseModel
 }
 
 struct IDEGitCommitChecksRequest: Identifiable {

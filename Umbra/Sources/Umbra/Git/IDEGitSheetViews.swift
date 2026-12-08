@@ -21,6 +21,7 @@ struct IDEGitSheetHost: View {
             case .rebase(let request): IDEGitRebaseSheet(request: request, sheetID: sheet.id)
             case .commitChecks(let request): IDEGitCommitChecksSheet(request: request, sheetID: sheet.id)
             case .clone(let request): IDEGitCloneSheet(model: request.model, sheetID: sheet.id)
+            case .githubBrowse(let request): IDEGitHubBrowseSheet(model: request.model, sheetID: sheet.id)
             }
         }
         .padding(IDEAppearance.Spacing.lg)

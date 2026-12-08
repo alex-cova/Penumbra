@@ -37,6 +37,8 @@ struct IDEFileMenu: View {
         .menuShortcut(.openFolder, in: preset)
         Button("Clone Repository…", systemImage: "arrow.down.circle") { workspace?.promptClone() }
             .disabled(workspace == nil)
+        Button("Clone from GitHub…", systemImage: "arrow.down.circle.dotted") { workspace?.browseGitHub() }
+            .disabled(workspace == nil)
         IDEOpenRecentMenu(origin: origin)
         Button("Close Project", systemImage: "folder.badge.minus") { workspace?.closeFolder() }
             .disabled(!(workspace?.hasOpenProject ?? false))

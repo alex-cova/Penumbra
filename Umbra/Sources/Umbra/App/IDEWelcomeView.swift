@@ -102,7 +102,8 @@ struct IDEWelcomeView: View {
                 IDEWelcomeActionList(
                     openFile: workspace.openFile,
                     openFolder: workspace.openFolder,
-                    cloneRepository: workspace.promptClone,
+                    cloneRepository: { workspace.promptClone() },
+                    cloneFromGitHub: workspace.browseGitHub,
                     newFile: workspace.newFile,
                     newProject: workspace.showNewProject,
                     openAIMode: { workspace.showAIMode() }
@@ -281,6 +282,7 @@ private struct IDEWelcomeActionList: View {
     let openFile: () -> Void
     let openFolder: () -> Void
     let cloneRepository: () -> Void
+    let cloneFromGitHub: () -> Void
     let newFile: () -> Void
     let newProject: () -> Void
     let openAIMode: () -> Void
@@ -292,6 +294,7 @@ private struct IDEWelcomeActionList: View {
             IDEWelcomeActionRow(title: "Open File…", systemImage: "doc", shortcut: "⌘O", action: openFile)
             IDEWelcomeActionRow(title: "Open Folder…", systemImage: "folder", shortcut: "⌘⇧O", action: openFolder)
             IDEWelcomeActionRow(title: "Clone Repository…", systemImage: "arrow.down.circle", shortcut: nil, action: cloneRepository)
+            IDEWelcomeActionRow(title: "Clone from GitHub…", systemImage: "arrow.down.circle.dotted", shortcut: nil, action: cloneFromGitHub)
             IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: newFile)
         }
     }

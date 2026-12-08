@@ -23,6 +23,7 @@ final class IDEGitHubWorkspaceModel {
     private var selectedAccount: Int64?
     private(set) var requestRevision: Int?
 
+    @ObservationIgnored var hints = GitHubAccountHints()
     @ObservationIgnored private var repository: GitRepository?
     @ObservationIgnored private var upstream: String?
     @ObservationIgnored private var active = false
@@ -144,7 +145,12 @@ final class IDEGitHubWorkspaceModel {
         if let selectedAccount {
             return identities.contains(where: { $0.id == selectedAccount }) ? selectedAccount : nil
         }
-        return identities.count == 1 ? identities.first?.id : nil
+        if identities.count == 1 { return identities.first?.id }
+        // The account the repository was cloned with, while it is still signed in.
+        guard let remote = remotes.first(where: { $0.name == selectedRemote }),
+              let hint = hints.account(for: remote.repository)
+        else { return nil }
+        return identities.contains(where: { $0.id == hint }) ? hint : nil
     }
 
     private var preferredRemote: String? {

@@ -38,10 +38,15 @@ struct GitHubInstallationRepositoriesPage: GitHubListPayload, Sendable {
     struct Repository: Decodable, Equatable, Sendable {
         let id: Int64
         let fullName: String
+        var description: String?
+        var isPrivate: Bool?
+        var defaultBranch: String?
 
         enum CodingKeys: String, CodingKey {
-            case id
+            case id, description
             case fullName = "full_name"
+            case isPrivate = "private"
+            case defaultBranch = "default_branch"
         }
     }
 

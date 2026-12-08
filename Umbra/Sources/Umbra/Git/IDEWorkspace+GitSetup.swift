@@ -5,12 +5,12 @@ import GitIntelligence
 /// Starting a repository: Clone Repository…, Create Git Repository…, and adding files to an
 /// ignore file.
 extension IDEWorkspace {
-    /// File ▸ Clone Repository…. The address is taken from the clipboard when it holds one.
-    func promptClone() {
+    /// File ▸ Clone Repository…. The address is `url`, else the clipboard's when it holds one.
+    func promptClone(url: String? = nil) {
         gitStatus.registerAskPass(active: true)
         let model = IDEGitCloneModel(
             networkSession: gitStatus.askPassSession,
-            clipboard: NSPasteboard.general.string(forType: .string))
+            clipboard: url ?? NSPasteboard.general.string(forType: .string))
         let windowID = windowID
         let sheets = gitStatus.sheets
         let request = IDEGitCloneRequest(model: model)
