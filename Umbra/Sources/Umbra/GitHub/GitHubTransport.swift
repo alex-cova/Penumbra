@@ -73,6 +73,31 @@ struct GitHubTransport: Sendable {
         )
     }
 
+    /// The one resource write. It is sent once: after a lost response the caller reads to find out
+    /// what happened.
+    @concurrent
+    func createRepository(
+        _ repository: GitHubNewRepository, accessToken: String
+    ) async throws -> GitHubRepositoryMetadata {
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "api.github.com"
+        if let organization = repository.organization {
+            guard organization.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }),
+                  !organization.isEmpty
+            else { throw GitHubTransportError.invalidRequest }
+            components.path = "/orgs/\(organization)/repos"
+        } else {
+            components.path = "/user/repos"
+        }
+        guard let url = components.url else { throw GitHubTransportError.invalidRequest }
+        var request = try authenticatedGET(url, accessToken: accessToken)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(repository)
+        return try await send(request, decoding: GitHubRepositoryMetadata.self).validated()
+    }
+
     private func authenticatedGET(_ url: URL, accessToken: String) throws -> URLRequest {
         guard (1...1024).contains(accessToken.utf8.count),
               accessToken.utf8.allSatisfy({ (33...126).contains($0) })

@@ -30,6 +30,7 @@ final class IDEGitHubAccounts {
     }
 
     let service: Service?
+    let transport: GitHubTransport?
     let readClient: GitHubReadClient?
     let installationURL: URL?
     private(set) var identities: [GitHubIdentity] = []
@@ -38,6 +39,7 @@ final class IDEGitHubAccounts {
 
     init(service: Service?, transport: GitHubTransport? = nil, installationSlug: String? = nil) {
         self.service = service
+        self.transport = transport
         readClient = transport.map { GitHubReadClient(transport: $0) }
         installationURL = installationSlug.flatMap { URL(string: "https://github.com/apps/\($0)/installations/new") }
     }

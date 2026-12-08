@@ -30,6 +30,14 @@ extension GitRepository {
         GitRemoteParser.parse(try await readOnly(["remote", "-v"]).text)
     }
 
+    /// `git remote add`. Fails when the name is taken; an existing remote is never rewritten.
+    public func addRemote(name: String, url: String) async throws {
+        guard !name.isEmpty, !url.isEmpty, !name.hasPrefix("-"), !url.hasPrefix("-") else {
+            throw GitError.invalidRequest("A remote needs a name and an address that do not start with a dash.")
+        }
+        _ = try await mutate(["remote", "add", "--", name, url])
+    }
+
     /// `fetch` of one remote, or of all of them when `remote` is nil. `prune` drops remote-tracking
     /// branches that no longer exist on the remote.
     @discardableResult

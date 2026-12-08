@@ -1104,9 +1104,15 @@ final class IDEGitStatusModel {
         credentials: Bool = false,
         activity: String? = nil,
         onSuccess: (@MainActor () -> Void)? = nil,
-        onFailure: (@MainActor (String) -> Void)? = nil
+        onFailure: (@MainActor (String) -> Void)? = nil,
+        // Runs instead of the other two when the action is cancelled or its project went away,
+        // for a caller that is waiting on the outcome.
+        onCancel: (@MainActor () -> Void)? = nil
     ) {
-        guard let rootURL else { return }
+        guard let rootURL else {
+            onCancel?()
+            return
+        }
         if network {
             networkBusyCount += 1
             isNetworkBusy = true
@@ -1127,7 +1133,10 @@ final class IDEGitStatusModel {
         }
         let taskID = UUID()
         let task = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                onCancel?()
+                return
+            }
             defer {
                 self.mutationTasks[taskID] = nil
                 self.networkTasks[taskID] = nil
@@ -1166,7 +1175,10 @@ final class IDEGitStatusModel {
                     }
                     reported = try await lane.value
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    onCancel?()
+                    return
+                }
                 self.repository = repo
                 self.noteRefsChanged()
                 let line = IDEGitSupport.statusLine(reported)
@@ -1181,10 +1193,12 @@ final class IDEGitStatusModel {
                 self.refresh()
             } catch is CancellationError {
                 self.noteNetworkCancelled(network: network, activity: activityCaption, root: rootURL)
+                onCancel?()
                 return
             } catch {
                 guard !Task.isCancelled else {
                     self.noteNetworkCancelled(network: network, activity: activityCaption, root: rootURL)
+                    onCancel?()
                     return
                 }
                 // A rebase or merge that stopped on a conflict moved refs and left state behind.

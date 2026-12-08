@@ -85,3 +85,17 @@ The configured Debug app was packaged, signed with Developer ID, verified with `
 | Full Umbra selection after Phase 2, stopped by the user before finishing | 1,390 | 0 | 6 |
 
 The root package builds. Editor-cost fixtures recorded zero main-thread buffer copies. Typing medians were 1.45–1.50 ms with Structure hidden and 1.59–1.61 ms visible; commit `5a6e8b62`, built and measured on the same machine, gave 1.47 and 1.54 ms. The older 1.23 and 1.31 ms figures are not comparable with this checkout. These are Debug fixture timings. The editor-cost run predates browse and clone, which add nothing to editing paths. A complete full-suite run is still owed.
+
+## 2026-12-07: publish
+
+The user reported that the App now has Administration read and write and Contents read and write. Umbra's API calls use Contents only for reading; the push goes through Git's own credentials.
+
+GitHub sidebar ▸ Publish to GitHub… (also in the palette) creates a repository for the user or an installed organization, adds a remote and pushes the current branch with its upstream. The repository trust question comes before anything is sent. Each press of Publish or Resume approves what is on screen once, for two minutes; a changed account, branch or commit voids it. The creation request is sent once. After a lost response or a taken name, a repository is used only if it is empty and has the chosen owner, name and visibility. A different visibility stops before any push. Completed steps are kept for Resume while the sheet is open. Publishing never commits, rewrites a remote or deletes a repository.
+
+| Verification (fixtures and a local bare repository, no live GitHub requests) | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| GitHub suites | 48 | 0 | 0 |
+| Publish workspace, Git status, trust, commit, watcher, clone and editor-cost XCTests | 114 | 0 | 0 |
+| GitIntelligence | 8 | 0 | 0 |
+
+Zero main-thread buffer copies. Typing medians were 1.56 and 1.62 ms in this larger run, against the 1.47 and 1.54 ms baseline. A complete full-suite run and the live smoke test are still owed. Unverified live: user-token repository creation, and whether an installation limited to selected repositories can read a repository Umbra just created.

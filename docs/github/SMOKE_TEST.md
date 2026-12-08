@@ -41,6 +41,17 @@ Needs **Contents: read** on the App, approved on each installation.
 - Open an empty repository: it says so, and Clone still works.
 - Clone over HTTPS and over SSH. The new window starts on the account used to browse.
 
+## Publish
+
+Needs **Administration: read and write** on the App. Use disposable names and delete the repositories on GitHub afterwards.
+
+- Publish a local repository with commits to the test user, private. Check the visibility on GitHub, the pushed branch and its upstream, over HTTPS and over SSH.
+- Publish to an organization, public.
+- Repeat with an installation limited to selected repositories, and note what the sidebar says about the new repository.
+- Use the name of an existing non-empty repository: nothing is pushed.
+- Turn the network off after the repository appears and before the push ends, then **Resume**. No second repository is created.
+- A repository with a hook asks for trust first; declining creates nothing on GitHub.
+
 ## Accessibility and appearance
 
 12. With VoiceOver, walk Settings ▸ GitHub, the sign-in sheet and the sidebar. Every control has a name; progress and errors are announced.

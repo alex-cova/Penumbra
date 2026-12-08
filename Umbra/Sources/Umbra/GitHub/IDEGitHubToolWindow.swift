@@ -63,6 +63,7 @@ struct IDEGitHubToolWindow: View {
         } else if model.remotes.isEmpty {
             Text("This repository has no supported GitHub.com fetch remotes.")
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
+            Button("Publish to GitHub…", action: workspace.publishToGitHub)
         } else {
             Picker("Remote", selection: Binding(get: { model.selectedRemote }, set: model.selectRemote)) {
                 Text("Choose a remote").tag(nil as String?)

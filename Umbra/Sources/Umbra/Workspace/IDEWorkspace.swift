@@ -5559,6 +5559,8 @@ public final class IDEWorkspace {
                           action: { [weak self] in self?.showGitHubSettings() }),
             EditorCommand(id: "app.github.clone", title: "GitHub: Browse and Clone…", group: "Git",
                           action: { [weak self] in self?.browseGitHub() }),
+            EditorCommand(id: "app.github.publish", title: "GitHub: Publish Repository…", group: "Git",
+                          action: { [weak self] in self?.publishToGitHub() }),
             EditorCommand(id: "app.github.repository", title: "GitHub: Show Repository", group: "Git",
                           action: { [weak self] in
                               guard let self, self.isSidebarTabAvailable(.github) else { return }

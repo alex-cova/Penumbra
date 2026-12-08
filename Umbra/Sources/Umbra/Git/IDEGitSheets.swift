@@ -18,6 +18,7 @@ enum IDEGitSheet: Identifiable {
     case commitChecks(IDEGitCommitChecksRequest)
     case clone(IDEGitCloneRequest)
     case githubBrowse(IDEGitHubBrowseRequest)
+    case githubPublish(IDEGitHubPublishRequest)
 
     var id: String {
         switch self {
@@ -34,6 +35,7 @@ enum IDEGitSheet: Identifiable {
         case .commitChecks(let value): "checks-\(value.id)"
         case .clone(let value): "clone-\(value.id)"
         case .githubBrowse(let value): "github-browse-\(value.id)"
+        case .githubPublish(let value): "github-publish-\(value.id)"
         }
     }
 }
@@ -46,6 +48,10 @@ final class IDEGitSheetQueue {
 
     func present(_ sheet: IDEGitSheet) {
         if current == nil {
+            current = sheet
+        } else if case .confirm = sheet, case .githubPublish? = current {
+            // Publishing is waiting for the answer (the trust question), as git does for credentials.
+            pending.insert(current!, at: 0)
             current = sheet
         } else if case .credential = sheet {
             // A git command is blocked on this answer, and it may be the one a sheet underneath
@@ -83,6 +89,7 @@ final class IDEGitSheetQueue {
         case .credential(let request): request.resolve(.cancel)
         case .confirm(let confirmation): confirmation.onCancel?()
         case .githubBrowse(let request): request.model.stop()
+        case .githubPublish(let request): request.model.cancel()
         default: break
         }
     }
@@ -164,6 +171,11 @@ struct IDEGitConfirmation: Identifiable {
 struct IDEGitCloneRequest: Identifiable {
     let id = UUID()
     let model: IDEGitCloneModel
+}
+
+struct IDEGitHubPublishRequest: Identifiable {
+    let id = UUID()
+    let model: IDEGitHubPublishModel
 }
 
 struct IDEGitHubBrowseRequest: Identifiable {
