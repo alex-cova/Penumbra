@@ -64,3 +64,24 @@ An isolated Developer ID signing probe got `errSecMissingEntitlement` from the d
 The shared Xcode scheme returned “Scheme Umbra is not currently configured for the build action.” The existing SwiftPM app packaging script takes the same two public settings as environment variables, allowing the configured debug app to be built through Umbra's distribution path.
 
 The configured Debug app was packaged, signed with Developer ID, verified with `codesign --verify --deep --strict`, and launched locally. Both public registration values matched the built Info.plist. The GitHub fixture suite passed 14, failed 0 and skipped 0. The user reported that the manual smoke test succeeded in the configured build. The report did not specify whether a private repository was used or whether credentials were restored after restart.
+
+## 2026-12-07: Phase 2 closed in code, browse and clone
+
+| Slice | Current state |
+| --- | --- |
+| Reads | Typed routes only. `Link` headers supply just a page number, and `/repositories/{id}/…` links are accepted for `/repos/{owner}/{repo}/…` requests. One app-wide client coalesces identical reads, runs one request per account with 32 queued, and caches at most 16 MiB for revalidation. |
+| Failures and access | Typed failures with one recovery action each. The sidebar reports App installation access, and explains a 404 by a missing or narrow installation. |
+| Discovery | Config writes keep the chosen remote and unchanged details. A linked worktree's shared `config` is watched. A failed remote read is shown as such. |
+| Browse and clone (Phase 3) | File ▸ Clone from GitHub…, the Welcome page, the palette and the sidebar open a picker: account, owner, repository, branch, folders. Files up to 1 MiB open read-only from a `github-blobs` cache. Clone hands a locally built HTTPS or SSH address to the existing clone sheet; no token goes to Git. The cloning account is remembered by repository name. |
+| Open | Publish (needs Administration write on the App), live checks in [the smoke test](SMOKE_TEST.md). Browsing needs Contents read on the App. |
+
+| Verification (fixtures only, no live GitHub requests) | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| GitHub suites | 39 | 0 | 0 |
+| Clone setup, revision files and related Umbra XCTests | 14 | 0 | 0 |
+| Project watcher and FSEvents suites, after the watcher change | 9 | 0 | 0 |
+| GitIntelligence | 7 | 0 | 0 |
+| Editor cost | 4 | 0 | 0 |
+| Full Umbra selection after Phase 2, stopped by the user before finishing | 1,390 | 0 | 6 |
+
+The root package builds. Editor-cost fixtures recorded zero main-thread buffer copies. Typing medians were 1.45–1.50 ms with Structure hidden and 1.59–1.61 ms visible; commit `5a6e8b62`, built and measured on the same machine, gave 1.47 and 1.54 ms. The older 1.23 and 1.31 ms figures are not comparable with this checkout. These are Debug fixture timings. The editor-cost run predates browse and clone, which add nothing to editing paths. A complete full-suite run is still owed.
