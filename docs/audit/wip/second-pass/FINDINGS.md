@@ -134,6 +134,10 @@ not executed. *Carried*: taken from the first pass and not re-checked.
 
 ## SP-05 · P2 · Excluded folders can be silently lost
 
+> **Fixed after the audit (2026-12-09).** A damaged file is set aside as a copy before anything is written, and
+> a damaged read or failed save is reported as a notification. Tests: `IDEExcludedFoldersTests`. The description
+> below records the defect.
+
 - **Source:** `Umbra/Sources/Umbra/Explorer/IDEExcludedFolderStore.swift`: `update` uses `try?` for encode,
   directory creation and write; `load` returns nil for a damaged file, which becomes `[:]`.
 - **Evidence:** probe `testACorruptExclusionFileIsNotOverwritten`: one mark in project B on a damaged file

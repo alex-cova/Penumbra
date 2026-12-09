@@ -61,6 +61,75 @@ final class IDEExcludedFoldersTests: XCTestCase {
         XCTAssertEqual(store.folders(project: root), ["generated-not", "out2", "out2/deep"])
     }
 
+    // MARK: - Store failures
+
+    private var storeURL: URL { base.appendingPathComponent("excluded-folders.json") }
+
+    private func reportingStore(_ reports: Reports) -> IDEExcludedFolderStore {
+        IDEExcludedFolderStore(storeURL: storeURL) { title, _ in reports.titles.append(title) }
+    }
+
+    private final class Reports { var titles: [String] = [] }
+
+    private func keptCopies() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: base.path)
+            .filter { $0.hasPrefix("excluded-folders.damaged") }
+            .sorted()
+            .map { try String(contentsOf: base.appendingPathComponent($0), encoding: .utf8) }
+    }
+
+    func testADamagedFileIsKeptBeforeAnythingIsWrittenOverIt() throws {
+        let damaged = #"{"/other/project":["gen"]} <<<<<<< conflict"#
+        try damaged.write(to: storeURL, atomically: true, encoding: .utf8)
+        let reports = Reports()
+        let store = reportingStore(reports)
+
+        XCTAssertEqual(store.folders(project: root), [])
+        XCTAssertEqual(try String(contentsOf: storeURL, encoding: .utf8), damaged, "reading changes nothing")
+        store.setExcluded(true, folder: url("generated"), project: root)
+
+        XCTAssertEqual(try keptCopies(), [damaged])
+        XCTAssertEqual(makeStore().folders(project: root), ["generated"])
+        XCTAssertEqual(reports.titles, ["Excluded Folders Could Not Be Read"])
+    }
+
+    func testAFileDamagedWhileOpenKeepsTheMarksInMemory() throws {
+        let reports = Reports()
+        let store = reportingStore(reports)
+        store.setExcluded(true, folder: url("generated"), project: root)
+        try "not json".write(to: storeURL, atomically: true, encoding: .utf8)
+
+        XCTAssertEqual(store.folders(project: root), ["generated"])
+        store.setExcluded(true, folder: url("src"), project: root)
+
+        XCTAssertEqual(makeStore().folders(project: root), ["generated", "src"])
+        XCTAssertEqual(try keptCopies(), ["not json"])
+        XCTAssertEqual(reports.titles.count, 1)
+    }
+
+    func testAFailedSaveIsReportedOnceAndSavedWhenItCanBe() throws {
+        let reports = Reports()
+        let store = reportingStore(reports)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: base.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: base.path) }
+
+        store.setExcluded(true, folder: url("generated"), project: root)
+        store.setExcluded(true, folder: url("src"), project: root)
+        XCTAssertEqual(store.folders(project: root), ["generated", "src"], "the marks hold for this session")
+        XCTAssertEqual(reports.titles, ["Excluded Folders Not Saved"])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: base.path)
+        store.setExcluded(true, folder: url("generated-not"), project: root)
+        XCTAssertEqual(makeStore().folders(project: root), ["generated", "generated-not", "src"])
+        XCTAssertEqual(reports.titles.count, 1)
+    }
+
+    func testAMissingFileIsNotAFailure() {
+        let reports = Reports()
+        XCTAssertEqual(reportingStore(reports).folders(project: root), [])
+        XCTAssertEqual(reports.titles, [])
+    }
+
     // MARK: - Explorer
 
     func testMarkedFoldersAreDimmedOrHiddenAndNeverCompactedAway() {
