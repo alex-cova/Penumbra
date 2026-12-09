@@ -30,6 +30,22 @@ extension GitRepository {
         GitRemoteParser.parse(try await readOnly(["remote", "-v"]).text)
     }
 
+    /// Every address `git push <name>` would send to: each `pushurl` (or the `url`), after
+    /// `url.*.insteadOf` and `pushInsteadOf` rewriting.
+    public func pushURLs(remote name: String) async throws -> [String] {
+        guard !name.isEmpty, !name.hasPrefix("-") else { throw GitError.invalidRequest("Enter a valid remote name.") }
+        let out = try await readOnly(["remote", "get-url", "--push", "--all", name])
+        return out.text.split(separator: "\n").map(String.init)
+    }
+
+    /// Makes `branch` track the branch of the same name on `remote`, which must have been fetched
+    /// or pushed.
+    public func setUpstream(branch: String, remote: String) async throws {
+        let branch = try validatedBranchName(branch)
+        guard !remote.isEmpty, !remote.hasPrefix("-") else { throw GitError.invalidRequest("Enter a valid remote name.") }
+        _ = try await mutate(["branch", "--set-upstream-to=\(remote)/\(branch)", branch])
+    }
+
     /// `git remote add`. Fails when the name is taken; an existing remote is never rewritten.
     public func addRemote(name: String, url: String) async throws {
         guard !name.isEmpty, !url.isEmpty, !name.hasPrefix("-"), !url.hasPrefix("-") else {

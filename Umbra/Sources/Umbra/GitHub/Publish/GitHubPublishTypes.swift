@@ -55,6 +55,7 @@ enum GitHubPublishError: Error, Equatable {
     case nameTaken
     case visibilityDiffers
     case remoteTaken(String)
+    case pushesElsewhere(String)
     case git(String)
     case github(GitHubFailure)
 
@@ -69,6 +70,9 @@ enum GitHubPublishError: Error, Equatable {
         case .visibilityDiffers:
             "The repository on GitHub doesn’t have the visibility you chose, so nothing was pushed. Check it on GitHub."
         case .remoteTaken(let name): "The remote “\(name)” already points somewhere else. Choose another remote name."
+        case .pushesElsewhere(let name):
+            "Git would push “\(name)” somewhere other than this repository, so nothing was pushed. A pushurl or "
+                + "url.*.pushInsteadOf setting does this; check `git remote get-url --push --all \(name)`."
         case .git(let message): message
         case .github(let failure): failure.message
         }
@@ -91,6 +95,10 @@ protocol GitHubPublishWorkspace: AnyObject {
     func remotes() async throws -> [GitRemote]
     func confirmTrusted() async -> Bool
     func addRemote(name: String, url: String) async throws
-    func push(remote: String, branch: String) async throws
+    /// Every address a push to `remote` would go to, as git rewrites them.
+    func pushURLs(remote: String) async throws -> [String]
+    /// Pushes `commit` to `branch` on `remote` and tracks it, only while the remote still pushes to
+    /// exactly `destinations`.
+    func push(remote: String, branch: String, commit: String, destinations: [String]) async throws
     func cancel()
 }

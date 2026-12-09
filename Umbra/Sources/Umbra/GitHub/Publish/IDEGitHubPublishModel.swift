@@ -130,8 +130,11 @@ final class IDEGitHubPublishModel {
             try await requireUnchanged(intent)
             try await create(intent)
             try await addRemote(intent)
+            let destinations = try await pushDestinations(intent)
             try await requireUnchanged(intent)
-            try await workspace.push(remote: intent.remoteName, branch: intent.branch)
+            try await workspace.push(
+                remote: intent.remoteName, branch: intent.branch, commit: intent.commit, destinations: destinations
+            )
             step = .pushed
         } catch is CancellationError {
         } catch let error as GitHubPublishError {
@@ -244,11 +247,29 @@ final class IDEGitHubPublishModel {
         case .ssh: "git@github.com:\(fullName).git"
         }
         if let existing = try await workspace.remotes().first(where: { $0.name == intent.remoteName }) {
-            guard existing.fetchURL == url else { throw GitHubPublishError.remoteTaken(intent.remoteName) }
+            // By repository, not by spelling: `url.*.insteadOf` rewrites what git reports.
+            guard names(existing.fetchURL, fullName) else {
+                throw GitHubPublishError.remoteTaken(intent.remoteName)
+            }
         } else {
             try await workspace.addRemote(name: intent.remoteName, url: url)
         }
         step = .remoteAdded
+    }
+
+    /// Where the push would go. All of it must be the repository the person confirmed.
+    private func pushDestinations(_ intent: GitHubPublishIntent) async throws -> [String] {
+        try Task.checkCancellation()
+        let destinations = try await workspace.pushURLs(remote: intent.remoteName)
+        guard let fullName, !destinations.isEmpty, destinations.allSatisfy({ names($0, fullName) }) else {
+            throw GitHubPublishError.pushesElsewhere(intent.remoteName)
+        }
+        return destinations
+    }
+
+    private func names(_ address: String, _ fullName: String) -> Bool {
+        let expected = GitHubRemote(fetchURL: "https://github.com/\(fullName)")
+        return expected != nil && GitHubRemote(fetchURL: address) == expected
     }
 
     private func target(_ owner: String, _ name: String) -> GitHubRemote? {

@@ -12,6 +12,8 @@ private final class FakePublishWorkspace: GitHubPublishWorkspace {
     var configured: [GitRemote] = []
     var trusted = true
     var pushFailure: GitHubPublishError?
+    /// What git reports for a push, when configuration makes it differ from the remote's address.
+    var rewrittenPushURLs: [String]?
     private(set) var added: [String] = []
     private(set) var pushes: [String] = []
 
@@ -24,9 +26,13 @@ private final class FakePublishWorkspace: GitHubPublishWorkspace {
         configured.append(GitRemote(name: name, fetchURL: url, pushURL: url))
     }
 
-    func push(remote: String, branch: String) async throws {
+    func pushURLs(remote: String) async throws -> [String] {
+        rewrittenPushURLs ?? configured.filter { $0.name == remote }.map(\.pushURL)
+    }
+
+    func push(remote: String, branch: String, commit: String, destinations: [String]) async throws {
         if let pushFailure { throw pushFailure }
-        pushes.append("\(remote) \(branch)")
+        pushes.append("\(remote) \(commit):\(branch)")
     }
 
     func cancel() {}
@@ -70,7 +76,7 @@ extension GitHubTests {
             #expect(model.failure == nil)
             #expect(model.step == .pushed)
             #expect(workspace.added == ["origin https://github.com/Octocat/Example.git"])
-            #expect(workspace.pushes == ["origin main"])
+            #expect(workspace.pushes == ["origin abc:main"])
             let post = try #require(posts.first)
             #expect(post.url?.absoluteString == "https://api.github.com/user/repos")
             #expect(GitHubFixtures.body(post)?.contains(#""private":true"#) == true)
@@ -113,6 +119,31 @@ extension GitHubTests {
             #expect(posts.isEmpty)
             #expect(workspace.added.isEmpty)
             #expect(workspace.pushes.isEmpty)
+        }
+
+        @Test(arguments: [
+            ["git@elsewhere.example:other/repo.git"],
+            ["https://github.com/someone/else.git"],
+            ["https://github.com/Octocat/Example.git", "https://example.test/mirror.git"],
+            [],
+        ])
+        func nothingIsPushedWhenGitWouldSendItElsewhere(_ destinations: [String]) async throws {
+            let workspace = FakePublishWorkspace()
+            workspace.rewrittenPushURLs = destinations
+            let model = try await model([.init(Self.repository(), status: 201)], workspace: workspace)
+            await model.publish(try #require(model.approve()))
+            #expect(model.failure == .pushesElsewhere("origin"))
+            #expect(workspace.pushes.isEmpty)
+            #expect(model.step == .remoteAdded)
+        }
+
+        @Test func anAddressRewrittenToTheSameRepositoryIsPushed() async throws {
+            let workspace = FakePublishWorkspace()
+            workspace.rewrittenPushURLs = ["git@github.com:octocat/example.git"]
+            let model = try await model([.init(Self.repository(), status: 201)], workspace: workspace)
+            await model.publish(try #require(model.approve()))
+            #expect(model.failure == nil)
+            #expect(workspace.pushes == ["origin abc:main"])
         }
 
         @Test func anApprovalWorksOnce() async throws {

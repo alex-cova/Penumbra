@@ -39,12 +39,24 @@ final class IDEGitHubPublishWorkspace: GitHubPublishWorkspace {
         }
     }
 
-    func push(remote: String, branch: String) async throws {
+    func pushURLs(remote: String) async throws -> [String] {
+        guard let repository = status?.repository else { throw CancellationError() }
+        return try await repository.pushURLs(remote: remote)
+    }
+
+    func push(remote: String, branch: String, commit: String, destinations: [String]) async throws {
         pushing = true
         defer { pushing = false }
-        let options = GitPushOptions(remote: remote, source: branch, targetBranch: branch, setUpstream: true)
+        // The commit, not the branch name: the branch may move while this waits.
+        let options = GitPushOptions(remote: remote, source: commit, targetBranch: branch)
         try await run(network: true) { repository in
-            IDEGitSupport.pushSummary(try await repository.push(options))
+            guard try await repository.pushURLs(remote: remote) == destinations else {
+                throw GitError.invalidRequest("The push address of “\(remote)” changed, so nothing was pushed.")
+            }
+            let summary = IDEGitSupport.pushSummary(try await repository.push(options))
+            // `push --set-upstream` records nothing when the source is a commit.
+            try await repository.setUpstream(branch: branch, remote: remote)
+            return summary
         }
     }
 
