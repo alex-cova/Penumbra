@@ -175,6 +175,9 @@ identifies the writer. Do not close it on repeated passes. Complexity M.
 
 ## SP-09 · P2 · Project replace planning is not cancelled
 
+> **Fixed after the audit (2026-12-09).** Planning runs through `runDetached` and stops between files once
+> cancelled. Test: `IDEWorkspaceFindInFilesPlanTests`.
+
 `Umbra/Sources/Umbra/Workspace/IDEWorkspace+FindInFiles.swift`: the planner is an awaited `Task.detached`
 with no cancellation check. The WIP's generation guard stops stale results being shown, but the reads still
 run. Use `runDetached`, as `docs/PERFORMANCE_RULES.md` §4 requires. Complexity S.
@@ -204,6 +207,8 @@ materialised copy per document version. Complexity M.
 
 ## SP-15 · P3 · Documentation
 
+> **Fixed after the audit (2026-12-09):** the three statements below.
+
 - `Umbra/README.md` "System requirements" says macOS 12.0; `Info.plist` and the package require 26.0.
 - `Umbra/README.md` says only `last-window.json` is restored; the code restores every window from `windows.json`.
 - `Umbra/Sources/Umbra/Run/CLAUDE.md` says Swift tests cannot be debugged; the WIP adds that.
@@ -227,6 +232,10 @@ materialised copy per document version. Complexity M.
 - **Complexity:** M. **Accept when:** ten paired HEAD-against-HEAD runs all pass.
 
 ## SP-18 · P3 · Swift launch settings are not reachable
+
+> **Fixed after the audit (2026-12-09).** Run ▸ Edit Launch Settings… (also in the palette) saves them per
+> package, and Run, Debug and Profile use them. Debug and Profile had ignored them as well. The dialog itself
+> has not been seen on screen.
 
 `Umbra/Sources/Umbra/Languages/IDESwiftRunProvider.swift:52` stores arguments and a working directory per
 executable. The only caller of `setLaunchSettings` is `Umbra/Sources/Umbra/Audit/IDEAuditProbe.swift:2777`, so a

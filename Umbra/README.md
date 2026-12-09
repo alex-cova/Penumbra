@@ -36,7 +36,7 @@ Release builds check for updates automatically (Application menu ▸ Check for U
 - Split editors (horizontal/vertical), tabbed panes
 - Command palette (⌘⇧P), go to line (⌘G)
 - Multiple windows, one project each, optionally merged into native macOS tabs
-- Session restore: tabs, splits, caret, and the project folder of the window you used last
+- Session restore: tabs, splits, caret, and the project folder of every window
 
 ## Keyboard shortcuts
 
@@ -185,13 +185,14 @@ Preferences (⌘,) persist font size, tab width, wrap, line numbers, folding, mi
 Editor state is saved under `~/Library/Application Support/com.umbra.editor/`:
 
 - `app.json` — preferences and the recent files and projects, shared by every window.
-- `last-window.json` — the project, tabs and panel layout of the window you used last; it is the one window restored at launch.
+- `windows.json` — the project, tabs and panel layout of every window; all of them are restored at launch.
+- `last-window.json` — written by older versions; read once when `windows.json` does not exist.
 - `session.json` — the single file older versions wrote. It is migrated once on first launch and then left untouched.
 
 ## System requirements
 
-- macOS 12.0 or later
-- Xcode command-line tools (for `swift build` and `actool` when building the app icon)
+- macOS 26.0 or later
+- Xcode 26 or later to build from source
 
 ## License
 

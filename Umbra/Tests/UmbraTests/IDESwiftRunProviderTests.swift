@@ -267,6 +267,91 @@ final class IDESwiftRunProviderTests: XCTestCase {
         XCTAssertEqual(fixture.workspace.runs.sessions.last?.title, "App")
     }
 
+    func testLaunchSettingsReachRunAndAreKeptForThePackage() async throws {
+        let script = """
+        if [ "$1" = package ]; then exit 1; fi
+        if [ "$1" = run ]; then echo "cwd=$(pwd)"; fi
+        exit 0
+        """
+        let fixture = try makeFixture(swiftScript: script)
+        defer { tearDown(fixture) }
+        let suite = "umbra-launch-settings-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let data = fixture.root.appendingPathComponent("data", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        func provider() -> IDESwiftRunProvider {
+            IDESwiftRunProvider(swiftPM: fixture.system, workspace: fixture.workspace, defaults: defaults)
+        }
+        let settings = IDESwiftLaunchSettings(arguments: "--name \"two words\"", workingDirectory: "data")
+        provider().setLaunchSettings(settings, for: "App")
+        XCTAssertEqual(provider().launchSettings(for: "App"), settings, "a new window reads them")
+        XCTAssertEqual(provider().launchSettings(for: "Other"), IDESwiftLaunchSettings())
+        XCTAssertEqual(settings.programArguments, ["--name", "two words"])
+
+        let running = provider()
+        running.run(try document(fixture.mainFile), mode: .run)
+        let finished = await waitUntil {
+            guard let session = fixture.workspace.runs.sessions.last else { return false }
+            return !session.isActive
+        }
+        XCTAssertTrue(finished)
+        let log = try String(contentsOf: fixture.argumentLog, encoding: .utf8)
+        XCTAssertTrue(log.contains("--skip-build App --name two words"), log)
+        XCTAssertTrue(log.contains("run --package-path"), "a directory other than the package names the package: \(log)")
+
+        provider().setLaunchSettings(IDESwiftLaunchSettings(), for: "App")
+        XCTAssertEqual(provider().launchSettings(for: "App"), IDESwiftLaunchSettings())
+    }
+
+    /// A real build and a real `lldb-dap`: Debug must start the program as Run would.
+    func testLaunchSettingsReachDebug() async throws {
+        guard ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP"] == "1" else {
+            throw XCTSkip("Set UMBRA_LLDB_DAP=1 to run the lldb-dap session")
+        }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("umbra-swift-debug-\(UUID().uuidString)", isDirectory: true)
+        let root = directory.appendingPathComponent("pkg", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Sources/App"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("data"), withIntermediateDirectories: true)
+        try """
+        // swift-tools-version: 5.9
+        import PackageDescription
+        let package = Package(name: "App", targets: [.executableTarget(name: "App")])
+        """.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
+        let out = directory.appendingPathComponent("seen.txt")
+        let main = root.appendingPathComponent("Sources/App/main.swift")
+        try """
+        import Foundation
+        let seen = CommandLine.arguments.dropFirst().joined(separator: "|") + "\\n"
+            + URL(fileURLWithPath: FileManager.default.currentDirectoryPath).lastPathComponent
+        try seen.write(toFile: "\(out.path)", atomically: true, encoding: .utf8)
+        """.write(to: main, atomically: true, encoding: .utf8)
+        let trust = ProjectTrustStore(storeURL: directory.appendingPathComponent("trust.json"))
+        trust.setTrusted(true, for: root)
+        let system = IDESwiftPMProjectSystem(status: IDEProjectStatus(), trustStore: trust)
+        let workspace = IDEWorkspace()
+        defer {
+            workspace.dapDebugSession.stop()
+            system.stop()
+            workspace.teardown()
+        }
+        let suite = "umbra-launch-debug-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let provider = IDESwiftRunProvider(swiftPM: system, workspace: workspace, defaults: defaults)
+        system.projectDidChange(root: root)
+        let loaded = await waitUntil(seconds: 90) { system.manifest != nil }
+        XCTAssertTrue(loaded)
+        provider.setLaunchSettings(IDESwiftLaunchSettings(arguments: "one two", workingDirectory: "data"), for: "App")
+
+        provider.run(try document(main), mode: .debug)
+        let ran = await waitUntil(seconds: 180) { FileManager.default.fileExists(atPath: out.path) }
+        XCTAssertTrue(ran, "\(workspace.dapDebugSession.state)")
+        XCTAssertEqual(try String(contentsOf: out, encoding: .utf8), "one|two\ndata")
+    }
+
     func testAFailedBuildDoesNotStartTheProgram() async throws {
         let script = """
         if [ "$1" = package ]; then exit 1; fi

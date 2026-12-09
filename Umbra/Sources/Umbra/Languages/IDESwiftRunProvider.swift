@@ -1,13 +1,22 @@
-import Foundation
+import AppKit
 import JavaIntelligence
 import SubprocessKit
 import SwiftIntelligence
 
-/// Arguments and a working directory for one SwiftPM executable. An empty arguments string and no
-/// directory leave the launch as `swift run --skip-build`.
+/// Arguments and a working directory for one SwiftPM executable, used by Run, Debug and Profile.
+/// An empty arguments string and no directory leave the launch as `swift run --skip-build`.
 struct IDESwiftLaunchSettings: Equatable, Sendable {
     var arguments: String = ""
     var workingDirectory: String?
+
+    var programArguments: [String] { JavaCommandLine.split(arguments) }
+
+    /// A relative directory is inside the package. An absolute one is used as given. Empty stays the package.
+    func directory(package root: URL) -> URL {
+        guard let workingDirectory, !workingDirectory.isEmpty else { return root }
+        if workingDirectory.hasPrefix("/") { return URL(fileURLWithPath: workingDirectory).standardizedFileURL }
+        return root.appendingPathComponent(workingDirectory, isDirectory: true).standardizedFileURL
+    }
 }
 
 /// Run, Run in Context and the gutter's play buttons for Swift files in a SwiftPM package.
@@ -26,9 +35,9 @@ final class IDESwiftRunProvider: IDERunProvider {
 
     /// One identity per program, so a rerun takes over the tab of the last run of it.
     private var configurationIDs: [String: UUID] = [:]
-    /// Arguments and working directory for one executable, for this window. Empty arguments and no
-    /// directory leave the launch as `swift run --skip-build`.
-    private var launchSettingsByExecutable: [String: IDESwiftLaunchSettings] = [:]
+    /// Where launch settings are kept: `[package path#executable: [arguments, directory]]`.
+    private let defaults: UserDefaults
+    static let launchSettingsKey = "umbra.swift.launchSettings"
     private var lastTest: TestRun?
 
     private struct TestRun {
@@ -38,18 +47,80 @@ final class IDESwiftRunProvider: IDERunProvider {
         var coverage = false
     }
 
-    init(swiftPM: IDESwiftPMProjectSystem, workspace: IDEWorkspace) {
+    init(swiftPM: IDESwiftPMProjectSystem, workspace: IDEWorkspace, defaults: UserDefaults = .standard) {
         self.swiftPM = swiftPM
         self.workspace = workspace
+        self.defaults = defaults
     }
 
     /// What Run uses for `executable` when the user has set arguments or a working directory.
     func setLaunchSettings(_ settings: IDESwiftLaunchSettings, for executable: String) {
-        launchSettingsByExecutable[executable] = settings
+        guard let key = launchKey(executable) else { return }
+        var all = defaults.dictionary(forKey: Self.launchSettingsKey) ?? [:]
+        var entry: [String: String] = [:]
+        if !settings.arguments.isEmpty { entry["arguments"] = settings.arguments }
+        if let directory = settings.workingDirectory, !directory.isEmpty { entry["directory"] = directory }
+        all[key] = entry.isEmpty ? nil : entry
+        defaults.set(all, forKey: Self.launchSettingsKey)
     }
 
     func launchSettings(for executable: String) -> IDESwiftLaunchSettings {
-        launchSettingsByExecutable[executable] ?? IDESwiftLaunchSettings()
+        guard let key = launchKey(executable),
+              let entry = defaults.dictionary(forKey: Self.launchSettingsKey)?[key] as? [String: String]
+        else { return IDESwiftLaunchSettings() }
+        return IDESwiftLaunchSettings(arguments: entry["arguments"] ?? "", workingDirectory: entry["directory"])
+    }
+
+    private func launchKey(_ executable: String) -> String? {
+        swiftPM.rootURL.map { $0.standardizedFileURL.path + "#" + executable }
+    }
+
+    /// Run ▸ Edit Launch Settings…: for the program Run would start from `fileURL`.
+    func editLaunchSettings(fileURL: URL?) {
+        guard let workspace else { return }
+        var program: String?
+        if case .executable(let name)? = context(for: fileURL) {
+            program = name
+        } else if case .executable(let name)? = context(for: nil) {
+            program = name
+        }
+        guard let program else {
+            workspace.reportRunProblem("This package has no program to configure.")
+            return
+        }
+        let current = launchSettings(for: program)
+        func field(_ value: String, _ placeholder: String) -> NSTextField {
+            let field = NSTextField(string: value)
+            field.placeholderString = placeholder
+            field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            field.setAccessibilityLabel(placeholder)
+            return field
+        }
+        let arguments = field(current.arguments, "Program arguments")
+        let directory = field(current.workingDirectory ?? "", "Working directory (package folder)")
+        let stack = NSStackView(views: [
+            NSTextField(labelWithString: "Program arguments"), arguments,
+            NSTextField(labelWithString: "Working directory, absolute or inside the package"), directory
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.frame = NSRect(x: 0, y: 0, width: 380, height: 104)
+        arguments.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        directory.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        var alert = IDEAlert(
+            title: "Launch Settings for “\(program)”",
+            detail: "Used by Run, Debug and Profile on this Mac.",
+            buttons: [.init(title: "Save"), .init(title: "Cancel")]
+        )
+        alert.accessory = stack
+        alert.initialFirstResponder = arguments
+        Task {
+            guard await alert.present(in: workspace.window) == 0 else { return }
+            setLaunchSettings(IDESwiftLaunchSettings(
+                arguments: arguments.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                workingDirectory: directory.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            ), for: program)
+        }
     }
 
     // MARK: Availability
@@ -258,8 +329,8 @@ final class IDESwiftRunProvider: IDERunProvider {
                     return
                 }
                 let settings = self.launchSettings(for: name)
-                let programArguments = JavaCommandLine.split(settings.arguments)
-                let directory = Self.workingDirectory(settings.workingDirectory, package: root)
+                let programArguments = settings.programArguments
+                let directory = settings.directory(package: root)
                 var launchArguments = ["run"]
                 if directory.path != root.standardizedFileURL.path {
                     launchArguments += ["--package-path", root.path]
@@ -276,13 +347,6 @@ final class IDESwiftRunProvider: IDERunProvider {
             }
         ))
         workspace.showRunTab()
-    }
-
-    /// A relative directory is inside the package. An absolute one is used as given. Empty stays the package.
-    private static func workingDirectory(_ raw: String?, package root: URL) -> URL {
-        guard let raw, !raw.isEmpty else { return root }
-        if raw.hasPrefix("/") { return URL(fileURLWithPath: raw).standardizedFileURL }
-        return root.appendingPathComponent(raw, isDirectory: true).standardizedFileURL
     }
 
     /// Builds the executable and attaches `lldb-dap`. The binary is the product in `swift build --show-bin-path`.
@@ -315,6 +379,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             }
             let lines = workspace.enabledLineBreakpointsByPath()
             let root = self.swiftPM.rootURL ?? binary.deletingLastPathComponent()
+            let settings = self.launchSettings(for: name)
             let userPath = UserDefaults.standard.string(forKey: "umbra.lldbDapPath")
                 ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
             Task {
@@ -323,7 +388,8 @@ final class IDESwiftRunProvider: IDERunProvider {
                     return
                 }
                 await workspace.dapDebugSession.launch(
-                    adapterPath: adapter, program: binary, workingDirectory: root, lineBreakpoints: lines
+                    adapterPath: adapter, program: binary, workingDirectory: settings.directory(package: root),
+                    lineBreakpoints: lines, arguments: settings.programArguments
                 )
             }
         }

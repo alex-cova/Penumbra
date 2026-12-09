@@ -58,6 +58,10 @@ struct IDESwiftModule: IDELanguageModule {
                 action: { [weak workspace] in workspace?.performRefactoring(.addExplicitType) }
             ),
             EditorCommand(
+                id: "swift.editLaunchSettings", title: "Swift: Edit Launch Settings…", group: "Swift",
+                action: { [weak workspace] in workspace?.editSwiftLaunchSettings() }
+            ),
+            EditorCommand(
                 id: "swift.runWithCoverage", title: "Swift: Run Tests with Coverage", group: "Swift",
                 action: { [weak workspace] in workspace?.runTestsInstrumented(.coverage) }
             ),
@@ -189,6 +193,15 @@ extension IDEWorkspace {
         ))
     }
 
+    /// SwiftPM programs only: an Xcode scheme keeps its own arguments.
+    fileprivate func editSwiftLaunchSettings() {
+        guard let provider = runProviders.provider(IDESwiftRunProvider.self) else {
+            notifications.post("Launch settings are for SwiftPM packages.", category: .general)
+            return
+        }
+        provider.editLaunchSettings(fileURL: runEligibility.runFileURL)
+    }
+
     fileprivate func showSwiftPMTargets() {
         guard swiftPM.isActive else {
             notifications.post("This folder has no Package.swift.", category: .general)
@@ -262,6 +275,7 @@ private struct IDESwiftRunItems: View {
     private var workspace: IDEWorkspace? { ref.workspace }
 
     var body: some View {
+        Button("Edit Launch Settings…", action: { workspace?.editSwiftLaunchSettings() })
         Button("Run Tests with Coverage", action: { workspace?.runTestsInstrumented(.coverage) })
         Button("Profile (Time Profiler)", action: { workspace?.runInstrumented(.profile) })
     }

@@ -201,10 +201,13 @@ extension IDESwiftRunProvider {
                     self?.workspace?.openSwiftProfile(trace: trace, title: "Profile: \(name)", root: root)
                     Self.pruneProfiles(in: Self.profileFolder(for: root), keeping: folder.lastPathComponent)
                 }
+                let settings = self?.launchSettings(for: name) ?? IDESwiftLaunchSettings()
                 session.start(IDEProcessLaunch(
                     executable: xcrun,
-                    arguments: SwiftProfileCommand.recordArguments(trace: trace, executable: binary),
-                    workingDirectory: root, environment: environment,
+                    arguments: SwiftProfileCommand.recordArguments(
+                        trace: trace, executable: binary, arguments: settings.programArguments
+                    ),
+                    workingDirectory: settings.directory(package: root), environment: environment,
                     displayCommand: "xctrace record --template '\(SwiftProfileCommand.template)' --launch -- \(binary.lastPathComponent)"
                 ))
             }

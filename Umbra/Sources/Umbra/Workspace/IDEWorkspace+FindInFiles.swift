@@ -169,18 +169,13 @@ extension IDEWorkspace {
                 if let text = openBufferText(for: url) { live[url] = text }
             }
             // Captured by value: `urls` and `live` are vars, which a detached task must not share.
-            let planned = await Task.detached(priority: .userInitiated) { [urls, live, query, replacement] () -> (entries: [WorkspaceEditPlanEntry], unreadable: Int) in
-                var entries: [WorkspaceEditPlanEntry] = []
-                var unreadable = 0
-                for url in urls {
-                    guard let text = live[url] ?? (try? String(contentsOf: url, encoding: .utf8)) else {
-                        unreadable += 1
-                        continue
-                    }
-                    entries.append(contentsOf: ProjectReplacePlanner.entries(for: query, replacement: replacement, in: text, url: url))
-                }
-                return (entries, unreadable)
-            }.value
+            let planned = await runDetached(priority: .userInitiated) { [urls, live, query, replacement] in
+                Self.plannedReplacements(for: query, replacement: replacement, in: urls, live: live)
+            }
+            guard !Task.isCancelled else {
+                findInFiles.noteCancelledSearch()
+                return
+            }
             guard findInFiles.searchGeneration == generation else { return }
             guard !planned.entries.isEmpty else {
                 findInFiles.status = "Nothing to replace"
@@ -218,6 +213,24 @@ extension IDEWorkspace {
                 return await self.applyReplacement(edit, plan: plan)
             }
         }
+    }
+
+    /// The edits for every match in `urls`, reading open files from `live`. Stops between files
+    /// once the task is cancelled; what it returns then is incomplete and must be dropped.
+    nonisolated static func plannedReplacements(
+        for query: WorkspaceSearchQuery, replacement: String, in urls: [URL], live: [URL: String]
+    ) -> (entries: [WorkspaceEditPlanEntry], unreadable: Int) {
+        var entries: [WorkspaceEditPlanEntry] = []
+        var unreadable = 0
+        for url in urls {
+            if Task.isCancelled { break }
+            guard let text = live[url] ?? (try? String(contentsOf: url, encoding: .utf8)) else {
+                unreadable += 1
+                continue
+            }
+            entries.append(contentsOf: ProjectReplacePlanner.entries(for: query, replacement: replacement, in: text, url: url))
+        }
+        return (entries, unreadable)
     }
 
     private func applyReplacement(_ edit: WorkspaceEdit, plan: WorkspaceEditPlan) async -> WorkspaceEditApplyResult {
