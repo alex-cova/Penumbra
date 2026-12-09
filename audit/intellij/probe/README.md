@@ -7,6 +7,18 @@ Phase 0 of the IntelliJ parity plan: drive the real Umbra window, not the librar
 python3 -I audit/intellij/probe/run_probe.py                    # Debug build: behaviour only
 python3 -I audit/intellij/probe/run_probe.py --release          # Release build with the probe: timings count
 python3 -I audit/intellij/probe/run_probe.py --no-build --scenario background-tab
+python3 -I audit/intellij/probe/run_probe.py --no-build --scenario project-replace
+python3 -I audit/intellij/probe/run_probe.py --no-build --scenario palette
+python3 -I audit/intellij/probe/run_probe.py --no-build --scenario editor-basics
+python3 -I audit/intellij/probe/run_probe.py --no-build --scenario editor-highlighting
+python3 -I audit/intellij/probe/run_probe.py --scenario java-navigation
+python3 -I audit/intellij/probe/run_probe.py --scenario editor-appearance
+python3 -I audit/intellij/probe/run_probe.py --scenario extract
+python3 -I audit/intellij/probe/run_probe.py --scenario completion-context
+python3 -I audit/intellij/probe/run_probe.py --scenario index-follow
+python3 -I audit/intellij/probe/run_probe.py --scenario completion-chain
+python3 -I audit/intellij/probe/run_probe.py --scenario keybinding
+python3 -I audit/intellij/probe/run_probe.py --scenario symbols
 ```
 
 `--release` builds into `Umbra/.build-audit` with `-Xswiftc -DUMBRA_AUDIT_PROBE`, so the shipped release
@@ -28,12 +40,83 @@ build is untouched. Logs and JSON reports go to `audit/intellij/logs/probe-*`.
 | --- | --- | --- |
 | `quickFix` | `TextView.perform(.showContextActions)` (Alt+Enter), retried until the named row is offered, then the panel's own `onSelectAction` | the key event, the popup's paint, mouse selection |
 | `type`, `typeTimed` | `TextView.insertText`, the path after the input method | key events, the input method, key repeat |
-| `completion` | `insertText` of the trigger, then the controller's own `CompletionLatencyTrace` up to `panelDraw` | the window server putting the frame on screen |
+| `completion` | `insertText` of the trigger, or `triggerCompletion` when `text` is empty, then `CompletionLatencyTrace` up to `panelDraw`. With `expect`, it keeps reading the popup until those labels are present | the window server putting the frame on screen |
 | `action` | `TextView.perform(EditorActionID)`, what a keymap binding calls | the menu item and the shortcut |
 | `rename` | `perform(.rename)` → controller → `IDEWorkspace.applyRefactoring`; the name prompt is answered by wrapping `onRequestRename` | the prompt sheet and the preview sheet |
 | `undoRefactoring` | `IDEWorkspace.undoRefactoring`, the Edit menu's action | the menu item and ⌘Z |
 | `gutterClick` | a left mouse-down at the middle of the line-marker column on a line, through `NSWindow.sendEvent` (the window's own hit test and `GutterLineMarkerView.mouseDown`) when the window is key, else delivered to the view that hit test returns (the report says which: `path`, `windowWasKey`); the menu is taken by `IDERunGutterMenu.auditPresenter` instead of blocking, then an item is chosen with `performActionForItem` | the pop-up's tracking and drawing; the mouse-up is sent but the menu is not tracked |
 | `problems`, `clickProblem` | what `IDEProblemsStore.files` lists, and `IDEWorkspace.openProblem(_:)`, which the panel's row click calls | the SwiftUI row and its hit test |
+| `findInFiles`, `replaceInFiles` | opens the drawer and runs the workspace search, replacement preview, and Apply action. The fixture checks matching an unsaved buffer, editing a closed file, and restoring both through workspace undo. | keyboard and mouse interaction with the drawer and preview |
+| `palette` | presents Find Action, Go to File, or Search Everywhere, inserts the query in the live AppKit field editor, and sends its Return command. | macOS shortcut dispatch and mouse selection |
+| `editor-basics` | asserts multi-caret and selection edits, selection restoration through undo, redo, bracket navigation, automatic pairing and indentation, and line and block comment toggles in the live editor. | external shortcut dispatch, mouse, IME, and visual bracket highlighting |
+| `editor-highlighting` | reads typeset foreground colours in Java, Swift, and TypeScript before and after the semantic-highlighting preference, and reads bracket-emphasis ranges with automatic insertion on and off. | other languages, pixels, shortcuts, and the mouse |
+| `java-navigation` | in a two-file Java folder, completes a field and a method after `.`, completes after a local `var`, then goes to the implementation, the type declaration, and the usages panel. | other languages, members across modules, lambda parameters, overloaded methods, generics, shortcuts, and the mouse |
+| `editor-appearance` | changes the editor font, line height, zoom, and theme through the settings apply path, then reads the typeset font, line height, and keyword colour. | a second window, other themes, pixels, shortcuts, and the mouse |
+| `extract` | extracts a Java and a Swift variable, then a Java and a Swift method, through the editor action. The probe answers the name prompt. | mutated locals, side effects, a following compile, shortcuts, and the mouse |
+| `completion-context` | completes a local in a statement and a field after `.` in Java, Swift, and TypeScript, then accepts an unimported Java class. | Python, private members, a following compile, shortcuts, and the mouse |
+| `index-follow` | opens a plain Java folder, then writes and rewrites a class outside the editor and waits for the index. | Gradle modules, TypeScript, a renamed file path, shortcuts, and the mouse |
+| `index-rename` | renames a Java file and a TypeScript file outside the editor, then writes and rewrites a TypeScript class. | a second module, shortcuts, and the mouse |
+| `swift-quick-fix` | applies Safe delete and Use 'contains(where:)' through the context-actions panel, then `swift build`s the package. | the remaining Swift inspections, the toolbar button, and the mouse |
+| `typescript-diagnostics` | opens a TypeScript file with a syntax error, clicks the Problems row, then types the missing character and reads the panel again. | an LSP server, shortcuts, and the mouse |
+| `explorer-link` | expands a symlinked folder in the live project tree, lists a nested file, refuses New File, rename, duplicate, trash, and move through the link, and sees a file added outside after expanding again. | the disclosure triangle's hit test and the error modal |
+| `excluded-folder` | marks a folder excluded and checks that the Explorer hides it, Go to File drops its file, and Find in Files skips it. | the context menu click and Show Excluded Files in the UI |
+| `swift-build-error` | builds a package that does not compile and opens the compiler error from Problems. | the toolbar button and the mouse |
+| `swift-package` | runs `swift build` and `swift test` on a package with a library target and a test target. | the toolbar button and a failing test |
+| `swift-manifest` | opens a package with two executable products and a test target, then reloads after `Package.swift` gains another executable. | the reload banner's button click |
+| `swift-modules` | opens a library target and an executable that imports it, then runs `swift build` and checks the executable product exists. | the toolbar button |
+| `swift-stream` | runs an executable that prints to stdout, waits, then writes stderr, and checks both lines arrive in the SwiftPM console while the command is still running. | the toolbar button |
+| `swift-cancel` | cancels SwiftPM import while the manifest is still parsing, reloads, then stops `swift run` after the program prints `started`. | the Stop button click |
+| `swift-diagram` | opens a package that depends on a local package that depends on another, then runs SwiftPM: Show Package Dependencies from Find Action and reads the diagram tab. | a click on the drawn boxes |
+| `swift-conflict` | resolves a package that requires version 2 of a local git package tagged 1.0.0, opens the Problems row, then resolves again after the requirement becomes 1.0.0. | the Problems row click is `openProblem` |
+| `swift-launch` | runs two SwiftPM executables with different arguments and working directories and reads what each process printed. | the Run button |
+| `swift-toolchain` | selects a stand-in `swift`, then checks that package sync and `swift build` both invoke it. | the Settings field |
+| `terminal-pty` | opens the integrated terminal, reads `tty` and `stty size`, resizes the pane, and reads `stty size` again. | the Terminal menu click |
+| `terminal-sessions` | opens two terminal tabs, sets a different shell variable in each, switches between them, and closes one. | the tab click |
+| `terminal-colors` | prints 16-color, 256-color, and truecolor samples and reads the colors the terminal paints. | the Terminal menu click |
+| `terminal-unicode` | prints CJK, a combining character, and an emoji, checks their columns, then copies and pastes them. | the mouse selection |
+| `run-config` | saves Application, Java File, Gradle, JUnit, and Maven configurations, stores the Java file one in the project, and runs it. | the dialog buttons |
+| `run-config-gradle` | launches saved Gradle run, Application, and JUnit configurations after a Gradle sync. | the dialog buttons |
+| `run-config-maven` | launches a saved Maven package configuration. | the dialog buttons |
+| `gradle-modules` | syncs a two-module Gradle build, reads its tasks and module link, runs `:app:probeSlow`, then cancels a second run. | the sidebar and the Stop button |
+| `gradle-run-config` | saves a Gradle run configuration for `:app`'s `probeApp` task and launches it. | the Edit Configurations fields and buttons |
+| `gradle-toolchain` | opens a Gradle 8.14 wrapper, which cannot start on the newest JDK. | the Gradle console |
+| `gradle-dependencies` | opens the Gradle library diagram for a module whose dependency asks for an older slf4j than the one Gradle selects. | the sidebar button |
+| `maven-reactor` | reads a two-module Maven reactor, opens its library diagram, runs the exec plugin on `app`, then cancels a second run. | the sidebar and the Stop button |
+| `maven-error` | compiles a Maven project whose source does not type-check, then opens the compiler error. | the Problems row |
+| `maven-toolchain` | opens a Maven project whose toolchain is JDK 8 and a file that uses `HttpClient`. | the Problems list |
+| `jdk-lambda` | waits for the JDK index, completes a lambda parameter, then jumps to `List.size`. | the completion list and the opened declaration |
+| `rename-modules` | renames a method declared in `:lib` and called from `:app`, then compiles `:app`. | both files and the Gradle compile |
+| `test-discovery` | opens a Java test and a Swift test and reads the gutter run buttons. | the gutter labels |
+| `test-one` | runs one XCTest from the gutter menu and leaves the other test unrun. | Test Results and the SwiftPM command |
+| `test-suite` | runs an XCTest class from the gutter menu so both methods run. | Test Results and the SwiftPM command |
+| `java-suite` | runs one JUnit class from the gutter menu and leaves the other class unrun. | Test Results |
+| `test-failure` | runs a failing XCTest from the gutter and opens the assertion line. | the editor line |
+| `java-failure` | runs a failing JUnit method and opens the assertion from its stack frame. | the editor line |
+| `xcode-failure` | creates a macOS app, fails one XCTest, and opens the assertion. | the editor line |
+| `git-workflow` | stages, unstages, commits, amends, fetches, merges, pushes, checks out a remote branch, and opens one file's history. | Changes and History |
+| `git-diff` | edits a committed file, reads the gutter change stripe, and opens the diff side by side and unified. | the stripe and both diff layouts |
+| `nav-access` | goes to a Swift function and a TypeScript function, and reads the editor text area. | the declaration lines and the text area |
+| `swift-debug` | debugs a Swift executable from the gutter through a breakpoint, step into, step over, and step out. | the Debug tool window |
+| `js-debug` | debugs a JavaScript file under node: breakpoint, step over, into, and out. | the Debug tool window |
+| `lsp-swift` | trusts SourceKit-LSP, lists its diagnostic, and goes to a definition in another file. | Problems and the editor |
+| `python-completion` | trusts pylsp and completes a member on a typed instance. | the completion popup |
+| `inline-completion` | enables the installed local model and shows its ghost text after a Java expression. | the editor |
+| `inline-fim` | shows ghost text from a model that fills the hole before a suffix. | the editor |
+| `agent-chat` | sends one message through the agent composer to the installed local model. | the agent transcript |
+| `agent-context` | sends from two projects and checks each prompt carries only that project's open file. | the agent transcript |
+| `agent-approval` | asks the local model to run one command and approves that card. | the agent transcript |
+| `cancel-chain` | cancels an index walk, a superseded search, a completion request, and a running command. | the editor, Find in Files, and the run console |
+| `java-test-debug` | debugs one JUnit method from the gutter and stops inside it. | the Debug tool window |
+| `maven-test-debug` | debugs one Maven Surefire test from the gutter and stops inside it. | the Debug tool window |
+| `swift-test-debug` | debugs one SwiftPM test from the gutter and reads the stop. | the Debug tool window |
+| `swift-live` | runs an XCTest class and reads Test Results while a later test is still going. | the Test Results tab |
+| `xcode-live` | runs an Xcode test class and reads Test Results while a later test is still going. | the Test Results tab |
+| `completion-chain` | at `int n = `, asks for completion and reads `box.value` and `inner().value` from the popup. A second file types `al` and records whether `alpha` is listed before `alpine`. | a second hop such as `box.inner().value()`, String chains, a second Ctrl+Space, quality scores, shortcuts, and the mouse |
+| `keybinding` | writes `keybindings.json` in the disposable home, then calls the Settings Reload path and reads the open editor's keymap. | the Settings button, menu key equivalents, shortcuts, and the mouse |
+| `menu-keybinding` | writes `menu.find` in `keybindings.json` and reads the shortcut the Find menu item uses, then restores the preset. | the Settings button, the other menu items, and the mouse |
+| `symbols` | waits until a Java class, a Swift function, and a TypeScript function are indexed, then Go to Symbol opens each declaration. | Python, menu shortcuts, and the mouse |
+| `unsaved-definition` | types a method into an open Java buffer without saving, then Go to Definition from the call. | a JDK library class, other languages, shortcuts, and the mouse |
+| `rename-languages` | renames a Swift function and a TypeScript export that each have a use in a second file, then undoes both. | a second module, a following compile, shortcuts, and the mouse |
 | `buildGradle` | the Build Project toolbar action (`buildGradleProject()`), waiting for Gradle to go idle | the toolbar button |
 | `gutterClick` with `action: lineNumber` | the same mouse-down on the line-number column; a plain click toggles a breakpoint. When the app is not the active one the window ignores the click, and the op calls `gutterLineClickHandler` instead (the report's `path` says so) | the mouse event itself, in that case |
 | `waitDebugStop`, `debugStep`, `debugEvaluate`, `stopDebug` | `JavaDebugSession` as the Debug tool window's buttons call it (`resume`, `stepOver`, `stepInto`, `stepOut`, `evaluate`), and `IDEWorkspace.stopDebugging()`; the report reads the session, the frames and variables the panel lists, the editors' `lineBackgrounds` (execution line) and `supplementaryInlayHints` (inline values), and whether the Debug tab is selected | the SwiftUI panel's drawing and its buttons' hit tests |

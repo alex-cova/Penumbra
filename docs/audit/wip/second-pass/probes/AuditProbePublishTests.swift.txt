@@ -1,0 +1,47 @@
+import Foundation
+import GitIntelligence
+import Testing
+@testable import Umbra
+
+@MainActor
+private final class ProbeWorkspace: GitHubPublishWorkspace {
+    var repositoryID: GitRepositoryID? = GitRepositoryID(
+        workTree: URL(fileURLWithPath: "/tmp/project"), gitDirectory: URL(fileURLWithPath: "/tmp/project/.git")
+    )
+    var configured: [GitRemote] = []
+    private(set) var pushes: [String] = []
+    func head() async -> GitHubPublishHead? { GitHubPublishHead(branch: "main", commit: "abc", commitCount: 1) }
+    func remotes() async throws -> [GitRemote] { configured }
+    func confirmTrusted() async -> Bool { true }
+    func addRemote(name: String, url: String) async throws {
+        // What `url.<elsewhere>.pushInsteadOf` or a configured `pushurl` does.
+        configured.append(GitRemote(name: name, fetchURL: url, pushURL: "git@elsewhere.example:other/repo.git"))
+    }
+    func push(remote: String, branch: String) async throws {
+        pushes.append(configured.first { $0.name == remote }?.pushURL ?? "?")
+    }
+    func cancel() {}
+}
+
+extension GitHubTests {
+    @MainActor struct AuditProbePublish {
+        @Test func publishStopsWhenThePushDestinationIsNotTheApprovedRepository() async throws {
+            let created = #"{"id":9,"full_name":"Octocat/Example","default_branch":"main","visibility":"private","archived":false}"#
+            GitHubStubProtocol.prepare([.init(#"{"installations":[]}"#), .init(created, status: 201)])
+            let transport = GitHubTransport(protocolClasses: [GitHubStubProtocol.self])
+            let service = GitHubAccounts(
+                transport: transport, clientID: "test", clock: ContinuousClock(),
+                store: try GitHubFixtures.activeAccounts()
+            )
+            let accounts = IDEGitHubAccounts(service: service, transport: transport)
+            await accounts.reload()
+            let workspace = ProbeWorkspace()
+            let model = IDEGitHubPublishModel(accounts: accounts, workspace: workspace, folderName: "Example", now: { Date() })
+            await model.load()
+            await model.selectAccount(42)
+            await model.publish(try #require(model.approve()))
+            print("PROBE publish pushed to \(workspace.pushes), failure=\(String(describing: model.failure))")
+            #expect(workspace.pushes.isEmpty)
+        }
+    }
+}

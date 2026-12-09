@@ -1,0 +1,176 @@
+import Foundation
+import GitIntelligence
+import XCTest
+@testable import Umbra
+
+/// Second-pass audit probes. Each asserts the CORRECT behaviour, so a failure reproduces a defect.
+/// This file lives only in the scratchpad copy of the tree.
+@MainActor
+final class AuditProbeTests: XCTestCase {
+    private var base: URL!
+    private let runner = SystemGitRunner()
+
+    override func setUp() async throws {
+        IDEWorkspace.isSessionPersistenceEnabled = false
+        base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("audit-probe-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        IDEWorkspace.isSessionPersistenceEnabled = true
+        if let base { try? FileManager.default.removeItem(at: base) }
+    }
+
+    private func write(_ text: String, _ url: URL) throws {
+        try text.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    private func read(_ url: URL) -> String { (try? String(contentsOf: url, encoding: .utf8)) ?? "<unreadable>" }
+
+    private func waitUntil(_ what: String, seconds: Double = 15, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !condition() {
+            if Date() > deadline { XCTFail("Timed out waiting for \(what)"); return }
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+    }
+
+    // MARK: Git actions on a tracked symlink
+
+    private func symlinkRepository() async throws -> (root: URL, link: URL, notes: URL, workspace: IDEWorkspace) {
+        let root = base.appendingPathComponent("repo", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"],
+                     ["config", "commit.gpgsign", "false"]] {
+            _ = try await runner.run(args, in: root)
+        }
+        let real = root.appendingPathComponent("real.txt")
+        let notes = root.appendingPathComponent("notes.txt")
+        let link = root.appendingPathComponent("link.txt")
+        try write("real\n", real)
+        try write("committed notes\n", notes)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "real.txt")
+        _ = try await runner.run(["add", "."], in: root)
+        _ = try await runner.run(["commit", "-qm", "base"], in: root)
+        // The user repoints the link and, separately, has uncommitted work in notes.txt.
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "notes.txt")
+        try write("committed notes\nUNSAVED WORK\n", notes)
+        let workspace = IDEWorkspace()
+        workspace.bootstrap()
+        workspace.openProjectFolder(root)
+        try await waitUntil("git changes") { workspace.gitStatus.changes.count == 2 }
+        return (root, link, notes, workspace)
+    }
+
+    func testDiscardingASymlinkLeavesTheTargetsUncommittedWorkAlone() async throws {
+        let fixture = try await symlinkRepository()
+        defer { fixture.workspace.windowWillClose() }
+        let change = try XCTUnwrap(fixture.workspace.gitStatus.changes.first { $0.relativePath == "link.txt" })
+        var finished = false
+        fixture.workspace.gitStatus.revert(path: change.path, then: { finished = true }, onFailure: { _ in finished = true })
+        try await waitUntil("revert") { finished }
+        let destination = try FileManager.default.destinationOfSymbolicLink(atPath: fixture.link.path)
+        print("PROBE discard link.txt -> link now points at \(destination); notes.txt = \(read(fixture.notes).debugDescription)")
+        XCTAssertEqual(read(fixture.notes), "committed notes\nUNSAVED WORK\n", "discarding link.txt destroyed notes.txt")
+        XCTAssertEqual(destination, "real.txt", "link.txt itself was not restored")
+    }
+
+    func testStagingASymlinkStagesTheLinkNotItsTarget() async throws {
+        let fixture = try await symlinkRepository()
+        defer { fixture.workspace.windowWillClose() }
+        let change = try XCTUnwrap(fixture.workspace.gitStatus.changes.first { $0.relativePath == "link.txt" })
+        fixture.workspace.gitStatus.stage(paths: [change.path])
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        let staged = try await runner.run(["diff", "--cached", "--name-only"], in: fixture.root).text
+        print("PROBE stage link.txt -> index holds \(staged.debugDescription)")
+        XCTAssertEqual(staged.trimmingCharacters(in: .whitespacesAndNewlines), "link.txt")
+    }
+
+    // MARK: Exclusion store
+
+    func testACorruptExclusionFileIsNotOverwritten() throws {
+        let storeURL = base.appendingPathComponent("excluded-folders.json")
+        let a = base.appendingPathComponent("a"), b = base.appendingPathComponent("b")
+        let store = IDEExcludedFolderStore(storeURL: storeURL)
+        store.setExcluded(true, folder: a.appendingPathComponent("gen"), project: a)
+        let damaged = read(storeURL) + "<<<<<<< damaged"
+        try write(damaged, storeURL)
+        let next = IDEExcludedFolderStore(storeURL: storeURL)
+        next.setExcluded(true, folder: b.appendingPathComponent("out"), project: b)
+        print("PROBE exclusion file after one mark on a damaged store: \(read(storeURL))")
+        XCTAssertTrue(read(storeURL).contains("gen"), "project a's exclusion was erased")
+    }
+
+    // MARK: lldb-dap breakpoint spellings
+
+    private func adapter() async throws -> String {
+        guard let path = await LLDBDAPSpike.discover(userPath: nil) else { throw XCTSkip("lldb-dap was not found") }
+        return path
+    }
+
+    private func realPath(_ url: URL) -> String {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        guard realpath(url.path, &buffer) != nil else { return url.path }
+        return String(cString: buffer)
+    }
+
+    private static let program = """
+    let a = 1
+    let b = a + 1
+    let c = b + 1
+    print(c)
+    """
+
+    private func stops(_ session: DAPDebugSession, at line: Int) async throws -> Bool {
+        for _ in 0..<150 {
+            if session.isStopped, session.frames.first?.line == line { return true }
+            if case .terminated = session.state { return false }
+            if case .failed = session.state { return false }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
+    /// The compiler records the realpath (as `swift build` does); the editor holds the `/var` spelling.
+    func testABreakpointAddedWhileStoppedIsHit() async throws {
+        let lldb = try await adapter()
+        let source = base.appendingPathComponent("main.swift")
+        try write(Self.program, source)
+        let binary = base.appendingPathComponent("probe")
+        try await LLDBDAPSpike.compileExecutable(source: URL(fileURLWithPath: realPath(source)), binary: binary)
+        XCTAssertNotEqual(realPath(source), source.path, "the fixture needs two spellings")
+        let session = DAPDebugSession()
+        defer { session.stop() }
+        await session.launch(adapterPath: lldb, program: binary, workingDirectory: base, lineBreakpoints: [source.path: [2]])
+        let first = try await stops(session, at: 2)
+        XCTAssertTrue(first, "initial breakpoint: \(session.state)")
+        await session.setLineBreakpoints([source.path: [2, 4]])
+        session.resume()
+        let second = try await stops(session, at: 4)
+        print("PROBE breakpoint added mid-session: initial=\(first) added=\(second) state=\(session.state)")
+        XCTAssertTrue(second, "the breakpoint added while stopped never bound")
+    }
+
+    /// `Sources/Probe` is a symlink out of the package, so the compiler records the in-package spelling.
+    func testABreakpointInASymlinkedSourceFolderIsHit() async throws {
+        let lldb = try await adapter()
+        let root = URL(fileURLWithPath: realPath(base))
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        let sources = root.appendingPathComponent("pkg/Sources", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: sources.appendingPathComponent("Probe"), withDestinationURL: outside)
+        try write(Self.program, outside.appendingPathComponent("main.swift"))
+        let inPackage = sources.path + "/Probe/main.swift"
+        let binary = root.appendingPathComponent("probe")
+        try await LLDBDAPSpike.compileExecutable(source: URL(fileURLWithPath: inPackage), binary: binary)
+        let session = DAPDebugSession()
+        defer { session.stop() }
+        await session.launch(adapterPath: lldb, program: binary, workingDirectory: root, lineBreakpoints: [inPackage: [2]])
+        let hit = try await stops(session, at: 2)
+        print("PROBE breakpoint through symlinked source folder: hit=\(hit) state=\(session.state)")
+        XCTAssertTrue(hit)
+    }
+}

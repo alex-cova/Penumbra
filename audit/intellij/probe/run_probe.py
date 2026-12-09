@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 import uuid
+import zipfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 JAVA = "com/umbra/audit"
@@ -404,6 +405,1228 @@ def evaluate_gutter_run_plain(report, project, release):
          f"command {state.get('sessionCommand', '')[:200]}")
 
 
+def steps_test_discovery(project):
+    """The gutter's run buttons for a Java test and a Swift test."""
+    root = f"{project}/test-discovery"
+    java = f"{root}/src/test/java/probe/ProbeTest.java"
+    swift = f"{root}/MathTests.swift"
+    os.makedirs(os.path.dirname(java))
+    with open(java, "w") as file:
+        file.write("package probe;\npublic class ProbeTest {\n    @Test public void probeAdds() {}\n}\n")
+    with open(swift, "w") as file:
+        file.write("import XCTest\nfinal class MathTests: XCTestCase {\n    func testAdd() {}\n}\n"
+                    "@Suite struct ParserTests {\n    @Test func parses() {}\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "open", "path": java, "label": "open-java"},
+        {"op": "runnables", "expect": ["probeAdds()", "ProbeTest"], "seconds": 8, "label": "java"},
+        {"op": "open", "path": swift, "label": "open-swift"},
+        {"op": "runnables", "expect": ["testAdd()", "MathTests", "parses()", "ParserTests"], "seconds": 4, "label": "swift"},
+    ]
+
+
+def evaluate_test_discovery(report, project, release):
+    for label, names in (("java", ["probeAdds()", "ProbeTest"]), ("swift", ["testAdd()", "MathTests", "parses()", "ParserTests"])):
+        step = by_label(report)[label]
+        labels = step.get("labels") or []
+        check(f"the {label} gutter offers each discovered test",
+              step.get("ok") is True and all(any(name in item for item in labels) for name in names),
+              f"{labels}")
+
+
+def steps_test_one(project):
+    """Run one XCTest from the gutter and leave the other test unrun."""
+    root = f"{project}/test-one"
+    os.makedirs(f"{root}/Tests/ProbePkgTests")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"ProbePkg\", targets: [\n"
+                    "    .testTarget(name: \"ProbePkgTests\"),\n"
+                    "])\n")
+    test = f"{root}/Tests/ProbePkgTests/AddTests.swift"
+    with open(test, "w") as file:
+        file.write("import XCTest\nfinal class AddTests: XCTestCase {\n"
+                    "    func testAdd() { XCTAssertEqual(2 + 3, 5) }\n"
+                    "    func testOther() { XCTAssertTrue(false) }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "swiftpm", "seconds": 15, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["testAdd()", "testOther()", "AddTests"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "func testAdd", "name": "Run \u2018testAdd()\u2019", "seconds": 2, "label": "click"},
+        {"op": "testResults", "expect": ["testAdd", "passed"], "text": "testOther", "count": 1, "seconds": 180, "label": "results"},
+    ]
+
+
+def evaluate_test_one(report, project, release):
+    steps = by_label(report)
+    imported = steps["imported"]
+    check("the package lists the test target",
+          imported.get("ok") is True and "ProbePkgTests" in (imported.get("targets") or []),
+          f"targets {imported.get('targets')!r}")
+    gutter = steps["gutter"]
+    check("the gutter offers both tests",
+          gutter.get("ok") is True, f"labels {gutter.get('labels')!r}")
+    click = steps["click"]
+    check("the gutter menu runs testAdd",
+          click.get("ok") is True and str(click.get("chose", "")).startswith("Run"),
+          f"chose {click.get('chose')!r} error {click.get('error')!r} menu {click.get('menuItems')!r}")
+    results = steps["results"]
+    cases = results.get("cases") or []
+    command = results.get("command") or ""
+    check("Test Results lists only testAdd as passed",
+          results.get("ok") is True and results.get("passed") == 1 and results.get("failed") == 0
+          and any("testAdd" in item and item.endswith("passed") for item in cases)
+          and all("testOther" not in item for item in cases)
+          and "testAdd" in command and "testOther" not in command,
+          f"summary {results.get('summary')!r} cases {cases!r} command {command!r} console {(results.get('console') or '')[-400:]!r}")
+
+
+def steps_test_suite(project):
+    """Run the XCTest class from the gutter so both methods run."""
+    root = f"{project}/test-suite"
+    os.makedirs(f"{root}/Tests/ProbePkgTests")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"ProbePkg\", targets: [\n"
+                    "    .testTarget(name: \"ProbePkgTests\"),\n"
+                    "])\n")
+    test = f"{root}/Tests/ProbePkgTests/AddTests.swift"
+    with open(test, "w") as file:
+        file.write("import XCTest\nfinal class AddTests: XCTestCase {\n"
+                    "    func testAdd() { XCTAssertEqual(2 + 3, 5) }\n"
+                    "    func testOther() { XCTAssertEqual(1, 1) }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "swiftpm", "seconds": 15, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["testAdd()", "testOther()", "AddTests"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "final class AddTests", "name": "Run \u2018AddTests\u2019", "seconds": 2, "label": "click"},
+        {"op": "testResults", "expect": ["testAdd", "testOther", "passed"], "count": 2, "seconds": 180, "label": "results"},
+    ]
+
+
+def evaluate_test_suite(report, project, release):
+    steps = by_label(report)
+    click = steps["click"]
+    check("the gutter menu runs the AddTests class",
+          click.get("ok") is True and click.get("chose") == "Run \u2018AddTests\u2019",
+          f"chose {click.get('chose')!r} menu {click.get('menuItems')!r} error {click.get('error')!r}")
+    results = steps["results"]
+    cases = results.get("cases") or []
+    command = results.get("command") or ""
+    check("Test Results lists both methods as passed",
+          results.get("ok") is True and results.get("passed") == 2 and results.get("failed") == 0
+          and any("testAdd" in item and item.endswith("passed") for item in cases)
+          and any("testOther" in item and item.endswith("passed") for item in cases)
+          and command.endswith("ProbePkgTests.AddTests") and "/test" not in command,
+          f"summary {results.get('summary')!r} cases {cases!r} command {command!r}")
+
+
+def steps_java_suite(project):
+    """Run one JUnit class from the gutter and leave the other class unrun."""
+    root = f"{project}/java-suite"
+    os.makedirs(f"{root}/src/test/java/probe")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\n")
+    with open(f"{root}/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n"
+                    "repositories { mavenCentral() }\n"
+                    "dependencies { testImplementation 'junit:junit:4.13.2' }\n")
+    probe = f"{root}/src/test/java/probe/ProbeTest.java"
+    with open(probe, "w") as file:
+        file.write("package probe;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\n"
+                    "public class ProbeTest {\n"
+                    "    @Test public void probeAdds() { assertEquals(5, 2 + 3); }\n"
+                    "    @Test public void probeKeeps() { assertEquals(1, 1); }\n}\n")
+    with open(f"{root}/src/test/java/probe/OtherTest.java", "w") as file:
+        file.write("package probe;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\n"
+                    "public class OtherTest {\n"
+                    "    @Test public void probeSkipped() { assertTrue(false); }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+        {"op": "open", "path": probe, "label": "open-test"},
+        {"op": "runnables", "expect": ["probeAdds()", "probeKeeps()", "ProbeTest"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "public class ProbeTest", "name": "Run \u2018ProbeTest\u2019", "seconds": 2, "label": "click"},
+        {"op": "testResults", "expect": ["probeAdds", "probeKeeps", "passed"], "text": "probeSkipped", "seconds": 180, "label": "results"},
+    ]
+
+
+def evaluate_java_suite(report, project, release):
+    steps = by_label(report)
+    click = steps["click"]
+    check("the gutter menu runs the ProbeTest class",
+          click.get("ok") is True and click.get("chose") == "Run \u2018ProbeTest\u2019",
+          f"chose {click.get('chose')!r} menu {click.get('menuItems')!r} error {click.get('error')!r}")
+    results = steps["results"]
+    cases = results.get("cases") or []
+    console = results.get("console") or ""
+    check("Test Results lists both ProbeTest methods and not the other class",
+          results.get("ok") is True and results.get("failed") == 0
+          and any("probeAdds" in item and "passed" in item for item in cases)
+          and any("probeKeeps" in item and "passed" in item for item in cases)
+          and all("probeSkipped" not in item for item in cases)
+          and "probeSkipped" not in console,
+          f"summary {results.get('summary')!r} passed {results.get('passed')!r} cases {cases!r} "
+          f"command {results.get('command')!r} console {console[-500:]!r}")
+
+
+def steps_test_failure(project):
+    """Run a failing XCTest from the gutter and open its assertion line."""
+    root = f"{project}/test-failure"
+    os.makedirs(f"{root}/Tests/ProbePkgTests")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"ProbePkg\", targets: [\n"
+                    "    .testTarget(name: \"ProbePkgTests\"),\n"
+                    "])\n")
+    test = f"{root}/Tests/ProbePkgTests/AddTests.swift"
+    with open(test, "w") as file:
+        file.write("import XCTest\nfinal class AddTests: XCTestCase {\n"
+                    "    func testAdd() {\n        XCTAssertEqual(2 + 3, 4)\n    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "swiftpm", "seconds": 15, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["testAdd()", "AddTests"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "func testAdd", "name": "Run \u2018testAdd()\u2019", "seconds": 2, "label": "click"},
+        {"op": "testResults", "expect": ["testAdd", "failed"], "seconds": 180, "label": "results"},
+        {"op": "openFailure", "count": 4, "seconds": 4, "label": "opened"},
+    ]
+
+
+def evaluate_test_failure(report, project, release):
+    steps = by_label(report)
+    results = steps["results"]
+    cases = results.get("cases") or []
+    check("Test Results lists the failed assertion",
+          any("testAdd" in item and item.endswith("failed") for item in cases),
+          f"summary {results.get('summary')!r} cases {cases!r}")
+    opened = steps["opened"]
+    check("opening the failure lands on the assertion line",
+          opened.get("ok") is True and opened.get("file") == "AddTests.swift" and opened.get("line") == 4
+          and opened.get("sourceLine") == 4,
+          f"opened {opened}")
+
+
+def steps_java_failure(project):
+    """Run a failing JUnit method and open the assertion from its stack frame."""
+    root = f"{project}/java-failure"
+    os.makedirs(f"{root}/src/test/java/probe")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\n")
+    with open(f"{root}/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n"
+                    "repositories { mavenCentral() }\n"
+                    "dependencies { testImplementation 'junit:junit:4.13.2' }\n")
+    test = f"{root}/src/test/java/probe/ProbeTest.java"
+    with open(test, "w") as file:
+        file.write("package probe;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\n"
+                    "public class ProbeTest {\n"
+                    "    @Test public void probeAdds() {\n"
+                    "        assertEquals(4, 2 + 3);\n"
+                    "    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["probeAdds()", "ProbeTest"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "void probeAdds", "name": "Run \u2018probeAdds()\u2019", "seconds": 2, "label": "click"},
+        {"op": "openGradleFailure", "name": "probeAdds", "text": "ProbeTest.java", "count": 6, "seconds": 180, "label": "opened"},
+    ]
+
+
+def evaluate_java_failure(report, project, release):
+    steps = by_label(report)
+    click = steps["click"]
+    check("the gutter menu runs the failing method",
+          click.get("ok") is True and str(click.get("chose", "")).startswith("Run"),
+          f"chose {click.get('chose')!r} error {click.get('error')!r}")
+    opened = steps["opened"]
+    check("the stack frame opens the assertion",
+          opened.get("ok") is True and opened.get("file") == "ProbeTest.java" and opened.get("line") == 6,
+          f"opened {opened}")
+
+
+def steps_xcode_failure(project):
+    """Create a macOS app, fail one XCTest, and open the assertion from Test Results."""
+    parent = f"{project}/xcode-failure"
+    os.makedirs(parent)
+    root = f"{parent}/FlowApp"
+    test = f"{root}/Tests/FlowAppTests.swift"
+    source = "import XCTest\nfinal class FlowAppTests: XCTestCase {\n    func testExample() {\n        XCTFail(\"audit assertion\")\n    }\n}\n"
+    return [
+        {"op": "createProject", "path": parent, "name": "FlowApp", "text": "swift.xcode.macos-app", "label": "created"},
+        {"op": "writeFile", "path": test, "text": source, "label": "failing-test"},
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "xcode", "action": "trust", "seconds": 8, "label": "trusted"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["testExample()", "FlowAppTests"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "func testExample", "name": "Run \u2018testExample()\u2019", "seconds": 2, "label": "click"},
+        {"op": "testResults", "expect": ["testExample", "failed"], "seconds": 480, "label": "results"},
+        {"op": "openFailure", "count": 4, "seconds": 4, "label": "opened"},
+    ]
+
+
+def evaluate_xcode_failure(report, project, release):
+    steps = by_label(report)
+    created = steps["created"]
+    check("the macOS app project is created", created.get("ok") is True, f"created {created}")
+    trusted = steps["trusted"]
+    check("the Xcode project lists a test target",
+          trusted.get("ok") is True and any(name.endswith("Tests") for name in (trusted.get("targets") or [])),
+          f"targets {trusted.get('targets')!r} error {trusted.get('error')!r}")
+    results = steps["results"]
+    cases = results.get("cases") or []
+    check("Test Results lists the failed Xcode test",
+          any("testExample" in item and item.endswith("failed") for item in cases),
+          f"summary {results.get('summary')!r} cases {cases!r} command {results.get('command')!r} "
+          f"console {(results.get('console') or '')[-500:]!r}")
+    opened = steps["opened"]
+    check("opening the Xcode failure lands on the assertion",
+          opened.get("ok") is True and opened.get("file") == "FlowAppTests.swift" and opened.get("line") == 4
+          and "audit assertion" in (opened.get("message") or ""),
+          f"opened {opened}")
+
+
+def git_run(args, cwd):
+    subprocess.run(["/usr/bin/git", *args], cwd=cwd, check=True, stdout=subprocess.DEVNULL)
+
+
+def steps_git_workflow(project):
+    """Stage, commit, amend, fetch, merge, push, check out a remote branch, and open file history."""
+    root = f"{project}/git-workflow"
+    remote = f"{project}/git-remote"
+    clone = f"{project}/git-clone"
+    os.makedirs(root)
+    git_run(["init", "-q", "-b", "main"], root)
+    for args in (
+        ["config", "user.name", "Probe"],
+        ["config", "user.email", "probe@example.com"],
+        ["config", "commit.gpgsign", "false"],
+    ):
+        git_run(args, root)
+    note = f"{root}/note.txt"
+    with open(note, "w", encoding="utf-8") as handle:
+        handle.write("base\n")
+    git_run(["add", "note.txt"], root)
+    git_run(["commit", "-q", "-m", "base"], root)
+    os.makedirs(remote)
+    git_run(["init", "-q", "--bare", "-b", "main", remote], project)
+    git_run(["remote", "add", "origin", remote], root)
+    git_run(["push", "-q", "-u", "origin", "main"], root)
+    git_run(["clone", "-q", remote, clone], project)
+    for args in (
+        ["config", "user.name", "Mate"],
+        ["config", "user.email", "mate@example.com"],
+        ["config", "commit.gpgsign", "false"],
+    ):
+        git_run(args, clone)
+    git_run(["switch", "-q", "-c", "topic"], clone)
+    with open(f"{clone}/t.txt", "w", encoding="utf-8") as handle:
+        handle.write("topic\n")
+    git_run(["add", "t.txt"], clone)
+    git_run(["commit", "-q", "-m", "topic work"], clone)
+    git_run(["push", "-q", "-u", "origin", "topic"], clone)
+    git_run(["switch", "-q", "main"], clone)
+    with open(f"{clone}/remote.txt", "w", encoding="utf-8") as handle:
+        handle.write("remote\n")
+    git_run(["add", "remote.txt"], clone)
+    git_run(["commit", "-q", "-m", "remote work"], clone)
+    git_run(["push", "-q"], clone)
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "git", "action": "ready", "name": "main", "expect": ["base"], "seconds": 20, "label": "ready"},
+        {"op": "writeFile", "path": note, "text": "edited\n", "label": "edited"},
+        {"op": "git", "action": "refresh", "name": "note.txt", "seconds": 15, "label": "dirty"},
+        {"op": "git", "action": "stage", "name": "note.txt", "seconds": 15, "label": "staged"},
+        {"op": "git", "action": "unstage", "name": "note.txt", "seconds": 15, "label": "unstaged"},
+        {"op": "git", "action": "stage", "name": "note.txt", "seconds": 15, "label": "restaged"},
+        {"op": "git", "action": "commit", "text": "window commit", "seconds": 20, "label": "committed"},
+        {"op": "git", "action": "amend", "name": "window commit", "text": "window amended", "path": "signoff", "seconds": 20, "label": "amended"},
+        {"op": "git", "action": "fetch", "name": "main", "text": "Fetched", "count": 1, "seconds": 30, "label": "fetched"},
+        {"op": "git", "action": "update", "path": f"{root}/remote.txt", "seconds": 30, "label": "merged"},
+        {"op": "git", "action": "history", "name": "note.txt", "expect": ["window amended", "base"], "seconds": 20, "label": "history"},
+        {"op": "git", "action": "select", "text": "edited", "seconds": 15, "label": "diff"},
+        {"op": "git", "action": "push", "name": "main", "seconds": 30, "label": "pushed"},
+        {"op": "git", "action": "checkout", "name": "origin/topic", "seconds": 20, "label": "checked-out"},
+    ]
+
+
+def evaluate_git_workflow(report, project, release):
+    steps = by_label(report)
+    ready = steps["ready"]
+    check("the repository opens on main", ready.get("ok") is True and ready.get("branch") == "main", f"ready {ready}")
+    fetched = steps["fetched"]
+    check("fetch counts the teammate's commit as behind",
+          fetched.get("ok") is True and fetched.get("behind") == 1 and "Fetched" in (fetched.get("action") or ""),
+          f"fetched {fetched}")
+    merged = steps["merged"]
+    check("Update Project merges the remote commit",
+          merged.get("ok") is True and merged.get("parents") == 2 and "Merge" in (merged.get("action") or ""),
+          f"merged {merged}")
+    staged = steps["staged"]
+    check("Stage moves the selected file into the index",
+          staged.get("ok") is True and "note.txt:staged/-" in (staged.get("changes") or []),
+          f"staged {staged}")
+    unstaged = steps["unstaged"]
+    check("Unstage moves the selected file back out",
+          unstaged.get("ok") is True and "note.txt:-/unstaged" in (unstaged.get("changes") or []),
+          f"unstaged {unstaged}")
+    committed = steps["committed"]
+    check("Commit records the message",
+          committed.get("ok") is True and (committed.get("commits") or [None])[0] == "window commit",
+          f"committed {committed}")
+    amended = steps["amended"]
+    check("Amend rewrites the last commit and turns itself off",
+          amended.get("ok") is True and (amended.get("commits") or [None])[0] == "window amended"
+          and amended.get("amend") is False,
+          f"amended {amended}")
+    message = subprocess.run(
+        ["/usr/bin/git", "log", "main", "--format=%B"],
+        cwd=f"{project}/git-workflow", check=True, capture_output=True, text=True,
+    ).stdout
+    check("the amended commit carries the sign-off", "Signed-off-by: Probe <probe@example.com>" in message, message)
+    history = steps["history"]
+    check("file history lists only that file's commits",
+          history.get("ok") is True and history.get("commits") == ["window amended", "base"],
+          f"history {history}")
+    diff = steps["diff"]
+    check("the selected commit's diff shows the edit",
+          diff.get("ok") is True and "edited" in (diff.get("detail") or ""),
+          f"diff {diff}")
+    pushed = steps["pushed"]
+    remote_log = subprocess.run(
+        ["/usr/bin/git", "--git-dir", f"{project}/git-remote", "log", "--format=%s", "main"],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    check("Push sends the commit to the remote",
+          pushed.get("ok") is True and "->" in (pushed.get("action") or "") and "window amended" in remote_log,
+          f"pushed {pushed} remote {remote_log!r}")
+    checked = steps["checked-out"]
+    check("checking out the remote branch creates a tracking branch",
+          checked.get("ok") is True and checked.get("branch") == "topic" and checked.get("upstream") == "origin/topic"
+          and os.path.isfile(f"{project}/git-workflow/t.txt"),
+          f"checked out {checked}")
+
+
+def steps_git_diff(project):
+    """Edit a committed file, read the gutter change stripe, and open both diff layouts."""
+    root = f"{project}/git-diff"
+    os.makedirs(root)
+    git_run(["init", "-q", "-b", "main"], root)
+    for args in (
+        ["config", "user.name", "Probe"],
+        ["config", "user.email", "probe@example.com"],
+        ["config", "commit.gpgsign", "false"],
+    ):
+        git_run(args, root)
+    note = f"{root}/note.txt"
+    with open(note, "w", encoding="utf-8") as handle:
+        handle.write("alpha\nbeta\n")
+    git_run(["add", "note.txt"], root)
+    git_run(["commit", "-q", "-m", "base"], root)
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "git", "action": "ready", "name": "main", "expect": ["base"], "seconds": 20, "label": "ready"},
+        {"op": "open", "path": note, "label": "open-note"},
+        {"op": "type", "after": "alpha", "text": " changed", "action": "singleInsertion", "label": "typed"},
+        {"op": "diff", "action": "markers", "name": "modified", "seconds": 8, "label": "markers"},
+        {"op": "diff", "action": "open", "name": "note.txt", "seconds": 15, "label": "side"},
+        {"op": "diff", "action": "layout", "name": "unified", "label": "unified"},
+    ]
+
+
+def evaluate_git_diff(report, project, release):
+    steps = by_label(report)
+    markers = steps["markers"]
+    marks = markers.get("marks") or []
+    check("the gutter stripe marks the edited line",
+          markers.get("ok") is True and markers.get("stripe") is True and any(item.startswith("1:modified") for item in marks),
+          f"markers {markers}")
+    side = steps["side"]
+    check("the diff opens side by side",
+          side.get("ok") is True and side.get("layout") == "sideBySide"
+          and side.get("leftHidden") is False and side.get("rightHidden") is False and side.get("unifiedHidden") is True
+          and "alpha\n" in (side.get("left") or "") and "changed" not in (side.get("left") or "")
+          and "alpha changed" in (side.get("right") or ""),
+          f"side {side}")
+    unified = steps["unified"]
+    check("the unified diff interleaves the old line and the new line",
+          unified.get("ok") is True and unified.get("layout") == "unified"
+          and unified.get("unifiedHidden") is False and unified.get("leftHidden") is True
+          and "alpha\n" in (unified.get("unified") or "") and "alpha changed" in (unified.get("unified") or ""),
+          f"unified {unified}")
+
+
+def steps_nav_access(project):
+    """Go to definition of a Swift function and a TypeScript function, then read the text area."""
+    root = f"{project}/nav-access"
+    os.makedirs(root)
+    swift = f"{root}/Probe.swift"
+    typescript = f"{root}/Probe.ts"
+    with open(swift, "w", encoding="utf-8") as handle:
+        handle.write("func probeValue() -> Int {\n    return 1\n}\n\nlet answer = probeValue()\n")
+    with open(typescript, "w", encoding="utf-8") as handle:
+        handle.write("function probeValue(): number {\n    return 1\n}\n\nconst answer = probeValue()\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "open", "path": swift, "label": "open-swift"},
+        {"op": "select", "after": "let answer = probeValue", "label": "swift-caret"},
+        {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "swift-definition"},
+        {"op": "access", "label": "access"},
+        {"op": "open", "path": typescript, "label": "open-typescript"},
+        {"op": "select", "after": "const answer = probeValue", "label": "typescript-caret"},
+        {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "typescript-definition"},
+    ]
+
+
+def evaluate_nav_access(report, project, release):
+    steps = by_label(report)
+    swift = steps["swift-definition"]
+    check("Swift go to definition opens the function",
+          swift.get("moved") is True and swift.get("line") == 1 and "func probeValue" in (swift.get("lineText") or "")
+          and swift.get("file", "").endswith("Probe.swift"),
+          f"swift {swift}")
+    access = steps["access"]
+    check("the editor text area reports its role, name, and selection",
+          access.get("ok") is True and access.get("role") == "AXTextArea" and access.get("scrollRole") == "AXScrollArea"
+          and access.get("editor") == "Probe.swift, editor" and access.get("selected") == "func"
+          and access.get("insertionLine") == 0 and "func probeValue" in (access.get("line") or ""),
+          f"access {access}")
+    typescript = steps["typescript-definition"]
+    check("TypeScript go to definition opens the function",
+          typescript.get("moved") is True and typescript.get("line") == 1
+          and "function probeValue" in (typescript.get("lineText") or "")
+          and typescript.get("file", "").endswith("Probe.ts"),
+          f"typescript {typescript}")
+
+
+def steps_swift_debug(project):
+    """Debug a Swift executable from the gutter: breakpoint, stop, step into, over, and out."""
+    root = f"{project}/swift-debug"
+    os.makedirs(f"{root}/Sources/ProbeDebug")
+    with open(f"{root}/Package.swift", "w", encoding="utf-8") as handle:
+        handle.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                     "let package = Package(name: \"ProbeDebug\", targets: [\n"
+                     "    .executableTarget(name: \"ProbeDebug\"),\n"
+                     "])\n")
+    source = f"{root}/Sources/ProbeDebug/main.swift"
+    with open(source, "w", encoding="utf-8") as handle:
+        handle.write("func adjust(_ input: Int) -> Int {\n"
+                     "    let shifted = input + 1\n"
+                     "    return shifted\n"
+                     "}\n"
+                     "\n"
+                     "print(\"probe-out\")\n"
+                     "let value = 21\n"
+                     "let doubled = adjust(value)\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "swiftpm", "seconds": 20, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "open", "path": source, "label": "open-main"},
+        {"op": "waitSheet", "seconds": 15, "label": "lsp-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust-lsp"},
+        {"op": "runnables", "expect": ["main"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "let value = 21", "label": "breakpoint"},
+        {"op": "gutterClick", "before": "func adjust", "name": "Debug", "seconds": 5, "label": "click-debug"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 180, "label": "stopped"},
+        {"op": "debugStep", "action": "stepOver", "seconds": 20, "label": "step-over"},
+        {"op": "debugStep", "action": "stepInto", "seconds": 20, "label": "step-into"},
+        {"op": "debugStep", "action": "stepOut", "seconds": 20, "label": "step-out"},
+        {"op": "stopDebug", "label": "ended"},
+    ]
+
+
+def evaluate_swift_debug(report, project, release):
+    steps = by_label(report)
+    imported = steps["imported"]
+    check("the package lists the executable",
+          imported.get("ok") is True and "ProbeDebug" in (imported.get("targets") or []),
+          f"targets {imported.get('targets')!r}")
+    sheet = steps["lsp-sheet"]
+    check("opening the file asks to trust SourceKit-LSP",
+          sheet.get("ok") is True and any("SourceKit-LSP" in str(line) for line in (sheet.get("sheet") or [])),
+          f"sheet {sheet.get('sheet')!r}")
+    trusted = steps["trust-lsp"]
+    check("Trust Project dismisses the language-server sheet",
+          trusted.get("ok") is True, f"ok {trusted.get('ok')!r}")
+    gutter = steps["gutter"]
+    check("the gutter offers main", gutter.get("ok") is True, f"labels {gutter.get('labels')!r}")
+    bp = steps["breakpoint"]
+    check("a line-number click sets a breakpoint",
+          bp.get("line") in (bp.get("breakpointLines") or []),
+          f"line {bp.get('line')} breakpoints {bp.get('breakpointLines')!r}")
+    click = steps["click-debug"]
+    check("the gutter menu offers Debug",
+          any(str(item).startswith("Debug") for item in (click.get("menuItems") or [])),
+          f"menu {click.get('menuItems')!r} error {click.get('error')!r}")
+    stop = steps["stopped"]
+    check("the executable stops at the breakpoint",
+          stop.get("debugState") == "stopped" and stop.get("stopLine") == bp.get("line")
+          and stop.get("stopFile") == "main.swift",
+          f"state {stop.get('debugState')!r} line {stop.get('stopLine')} file {stop.get('stopFile')!r} "
+          f"failure {stop.get('debugFailure')!r} frames {stop.get('frames')!r}")
+    check("the stop lists the caller and the console printed probe-out",
+          any("main" in str(frame) for frame in (stop.get("frames") or []))
+          and "probe-out" in (stop.get("debugConsole") or ""),
+          f"frames {stop.get('frames')!r} console {stop.get('debugConsole')!r}")
+    over = steps["step-over"]
+    check("step over leaves the breakpoint line",
+          over.get("debugState") == "stopped" and over.get("stopLine") != bp.get("line"),
+          f"line {over.get('stopLine')} frames {over.get('frames')!r} variables {over.get('variables')!r}")
+    into = steps["step-into"]
+    check("step into stops inside adjust with its argument",
+          into.get("debugState") == "stopped"
+          and any("adjust" in str(frame) for frame in (into.get("frames") or []))
+          and any("input" in str(item) for item in (into.get("variables") or [])),
+          f"line {into.get('stopLine')} frames {into.get('frames')!r} variables {into.get('variables')!r}")
+    out = steps["step-out"]
+    check("step out returns to the caller",
+          out.get("debugState") == "stopped"
+          and not any(str(frame).split(":")[0].endswith("adjust") for frame in (out.get("frames") or [])),
+          f"line {out.get('stopLine')} frames {out.get('frames')!r}")
+    ended = steps["ended"]
+    check("Stop ends the session", ended.get("debugActive") is False, f"state {ended.get('debugState')!r}")
+
+
+def steps_swift_live(project):
+    """Run two XCTest methods and read Test Results while the second is still going."""
+    root = f"{project}/swift-live"
+    os.makedirs(f"{root}/Tests/ProbePkgTests")
+    with open(f"{root}/Package.swift", "w", encoding="utf-8") as handle:
+        handle.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                     "let package = Package(name: \"ProbePkg\", targets: [\n"
+                     "    .testTarget(name: \"ProbePkgTests\"),\n"
+                     "])\n")
+    test = f"{root}/Tests/ProbePkgTests/AddTests.swift"
+    with open(test, "w", encoding="utf-8") as handle:
+        handle.write("import XCTest\nfinal class AddTests: XCTestCase {\n"
+                     "    func testAdd() { XCTAssertEqual(2 + 3, 5) }\n"
+                     "    func testSlow() { Thread.sleep(forTimeInterval: 4); XCTAssertTrue(true) }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "swiftpm", "seconds": 15, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "waitSheet", "seconds": 15, "label": "lsp-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust-lsp"},
+        {"op": "runnables", "expect": ["AddTests"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "class AddTests", "name": "Run \u2018AddTests\u2019", "seconds": 2, "label": "click"},
+        {"op": "testResults", "action": "live", "expect": ["testAdd", "passed"], "text": "testSlow", "seconds": 180, "label": "live"},
+        {"op": "testResults", "expect": ["testAdd", "testSlow", "passed"], "count": 2, "seconds": 30, "label": "finished"},
+    ]
+
+
+def evaluate_swift_live(report, project, release):
+    steps = by_label(report)
+    click = steps["click"]
+    check("the gutter menu runs AddTests",
+          click.get("ok") is True and str(click.get("chose", "")).startswith("Run"),
+          f"chose {click.get('chose')!r} menu {click.get('menuItems')!r}")
+    live = steps["live"]
+    cases = live.get("cases") or []
+    check("Test Results lists testAdd while the run is still going",
+          live.get("ok") is True and live.get("running") is True
+          and any("testAdd" in item and "passed" in item for item in cases)
+          and all("testSlow" not in item for item in cases),
+          f"running {live.get('running')!r} summary {live.get('summary')!r} cases {cases!r}")
+    finished = steps["finished"]
+    done = finished.get("cases") or []
+    check("both tests are listed once the run finishes",
+          finished.get("ok") is True and finished.get("passed") == 2
+          and any("testSlow" in item and "passed" in item for item in done),
+          f"summary {finished.get('summary')!r} cases {done!r}")
+
+
+def steps_xcode_live(project):
+    """Run two Xcode tests and read Test Results while the second is still going."""
+    parent = f"{project}/xcode-live"
+    os.makedirs(parent)
+    root = f"{parent}/FlowApp"
+    test = f"{root}/Tests/FlowAppTests.swift"
+    source = ("import XCTest\nfinal class FlowAppTests: XCTestCase {\n"
+              "    func testAdd() { XCTAssertEqual(2 + 3, 5) }\n"
+              "    func testSlow() { Thread.sleep(forTimeInterval: 4); XCTAssertTrue(true) }\n}\n")
+    return [
+        {"op": "createProject", "path": parent, "name": "FlowApp", "text": "swift.xcode.macos-app", "label": "created"},
+        {"op": "writeFile", "path": test, "text": source, "label": "tests"},
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "xcode", "action": "trust", "seconds": 8, "label": "trusted"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["FlowAppTests", "testAdd()", "testSlow()"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "before": "class FlowAppTests", "name": "Run \u2018FlowAppTests\u2019", "seconds": 2, "label": "click"},
+        {"op": "testResults", "action": "live", "expect": ["testAdd", "passed"], "text": "testSlow", "seconds": 420, "label": "live"},
+        {"op": "testResults", "expect": ["testAdd", "testSlow", "passed"], "count": 2, "seconds": 60, "label": "finished"},
+    ]
+
+
+def evaluate_xcode_live(report, project, release):
+    steps = by_label(report)
+    created = steps["created"]
+    check("the macOS app project is created", created.get("ok") is True, f"created {created}")
+    click = steps["click"]
+    check("the gutter menu runs FlowAppTests",
+          click.get("ok") is True and str(click.get("chose", "")).startswith("Run"),
+          f"chose {click.get('chose')!r} menu {click.get('menuItems')!r}")
+    live = steps["live"]
+    cases = live.get("cases") or []
+    check("Test Results lists testAdd while xcodebuild is still running",
+          live.get("ok") is True and live.get("running") is True
+          and any("testAdd" in item and "passed" in item for item in cases)
+          and all("testSlow" not in item for item in cases),
+          f"running {live.get('running')!r} summary {live.get('summary')!r} cases {cases!r} "
+          f"console {(live.get('console') or '')[-400:]!r}")
+    finished = steps["finished"]
+    done = finished.get("cases") or []
+    check("both Xcode tests are listed once the run finishes",
+          finished.get("ok") is True and finished.get("passed") == 2
+          and any("testSlow" in item and "passed" in item for item in done),
+          f"summary {finished.get('summary')!r} cases {done!r}")
+
+
+def steps_swift_test_debug(project):
+    """Debug one SwiftPM XCTest method from the gutter and stop inside it."""
+    root = f"{project}/swift-test-debug"
+    os.makedirs(f"{root}/Tests/ProbePkgTests")
+    with open(f"{root}/Package.swift", "w", encoding="utf-8") as handle:
+        handle.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                     "let package = Package(name: \"ProbePkg\", targets: [\n"
+                     "    .testTarget(name: \"ProbePkgTests\"),\n"
+                     "])\n")
+    test = f"{root}/Tests/ProbePkgTests/AddTests.swift"
+    with open(test, "w", encoding="utf-8") as handle:
+        handle.write("import XCTest\nfinal class AddTests: XCTestCase {\n"
+                     "    func testAdd() {\n"
+                     "        let value = 21\n"
+                     "        let doubled = value * 2\n"
+                     "        XCTAssertEqual(doubled, 42)\n"
+                     "    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "swiftpm", "seconds": 15, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "waitSheet", "seconds": 15, "label": "lsp-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust-lsp"},
+        {"op": "runnables", "expect": ["testAdd()"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "XCTAssertEqual", "label": "breakpoint"},
+        {"op": "gutterClick", "before": "func testAdd", "name": "Debug", "seconds": 5, "label": "click-debug"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 180, "label": "stopped"},
+        {"op": "stopDebug", "label": "ended"},
+    ]
+
+
+def evaluate_swift_test_debug(report, project, release):
+    steps = by_label(report)
+    gutter = steps["gutter"]
+    check("the gutter offers testAdd", gutter.get("ok") is True, f"labels {gutter.get('labels')!r}")
+    bp = steps["breakpoint"]
+    check("a line-number click sets a breakpoint in the test",
+          bp.get("line") in (bp.get("breakpointLines") or []),
+          f"line {bp.get('line')} breakpoints {bp.get('breakpointLines')!r}")
+    click = steps["click-debug"]
+    check("the gutter menu offers Debug for the test",
+          any(str(item).startswith("Debug") for item in (click.get("menuItems") or [])),
+          f"menu {click.get('menuItems')!r} error {click.get('error')!r}")
+    stop = steps["stopped"]
+    frames = stop.get("frames") or []
+    check("the test stops at the breakpoint",
+          stop.get("debugState") == "stopped" and stop.get("stopLine") == bp.get("line")
+          and stop.get("stopFile") == "AddTests.swift"
+          and any("testAdd" in str(frame) for frame in frames),
+          f"state {stop.get('debugState')!r} line {stop.get('stopLine')} file {stop.get('stopFile')!r} "
+          f"failure {stop.get('debugFailure')!r} frames {frames!r} console {(stop.get('debugConsole') or '')[-300:]!r}")
+    check("Variables lists the test local",
+          any(str(item).startswith("value ") for item in (stop.get("variables") or [])),
+          f"variables {stop.get('variables')!r}")
+    ended = steps["ended"]
+    check("Stop ends the test debug session", ended.get("debugActive") is False, f"state {ended.get('debugState')!r}")
+
+
+def steps_js_debug(project):
+    """Debug a JavaScript file under node: breakpoint, step over, into, and out."""
+    root = f"{project}/js-debug"
+    os.makedirs(root)
+    with open(f"{root}/package.json", "w", encoding="utf-8") as handle:
+        handle.write('{"name":"probe","scripts":{"start":"node main.js"}}\n')
+    source = f"{root}/main.js"
+    with open(source, "w", encoding="utf-8") as handle:
+        handle.write("function adjust(input) {\n"
+                     "    const shifted = input + 1\n"
+                     "    return shifted\n"
+                     "}\n"
+                     "console.log(\"probe-out\")\n"
+                     "let value = 21\n"
+                     "let doubled = adjust(value)\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "open", "path": source, "label": "open-main"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "let value = 21", "label": "breakpoint"},
+        {"op": "debugActiveFile", "label": "click-debug"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 60, "label": "stopped"},
+        {"op": "debugStep", "action": "stepOver", "seconds": 20, "label": "step-over"},
+        {"op": "debugStep", "action": "stepInto", "seconds": 20, "label": "step-into"},
+        {"op": "debugStep", "action": "stepOut", "seconds": 20, "label": "step-out"},
+        {"op": "stopDebug", "label": "ended"},
+    ]
+
+
+def evaluate_js_debug(report, project, release):
+    steps = by_label(report)
+    click = steps["click-debug"]
+    check("Debug this file is available",
+          click.get("canDebug") is True, f"help {click.get('debugHelp')!r} state {click.get('debugState')!r}")
+    bp = steps["breakpoint"]
+    check("a line-number click sets a breakpoint",
+          bp.get("line") in (bp.get("breakpointLines") or []),
+          f"line {bp.get('line')} breakpoints {bp.get('breakpointLines')!r}")
+    stop = steps["stopped"]
+    check("the program stops at the breakpoint",
+          stop.get("debugState") == "stopped" and stop.get("stopLine") == bp.get("line")
+          and stop.get("stopFile") == "main.js" and stop.get("stopReason") == "breakpoint",
+          f"state {stop.get('debugState')!r} line {stop.get('stopLine')} file {stop.get('stopFile')!r} "
+          f"reason {stop.get('stopReason')!r} failure {stop.get('debugFailure')!r} "
+          f"console {(stop.get('debugConsole') or '')[-300:]!r}")
+    over = steps["step-over"]
+    check("step over moves to the call",
+          over.get("debugState") == "stopped" and over.get("stopLine") != bp.get("line")
+          and any(str(item).startswith("value ") and "21" in str(item) for item in (over.get("variables") or [])),
+          f"line {over.get('stopLine')} variables {over.get('variables')!r}")
+    into = steps["step-into"]
+    check("step into enters adjust",
+          into.get("debugState") == "stopped"
+          and any("adjust" in str(frame) for frame in (into.get("frames") or []))
+          and any("input" in str(item) for item in (into.get("variables") or [])),
+          f"line {into.get('stopLine')} frames {into.get('frames')!r} variables {into.get('variables')!r}")
+    out = steps["step-out"]
+    check("step out returns to the caller",
+          out.get("debugState") == "stopped"
+          and not any(str(frame).split(":")[0] == "adjust" for frame in (out.get("frames") or [])),
+          f"line {out.get('stopLine')} frames {out.get('frames')!r}")
+    check("the debug console contains the program output",
+          "probe-out" in (stop.get("debugConsole") or "") or "probe-out" in (over.get("debugConsole") or "")
+          or "probe-out" in (out.get("debugConsole") or ""),
+          f"console {(out.get('debugConsole') or '')[-300:]!r}")
+    ended = steps["ended"]
+    check("Stop ends the session", ended.get("debugActive") is False, f"state {ended.get('debugState')!r}")
+
+
+def steps_lsp_swift(project):
+    """Trust SourceKit-LSP, list its diagnostic, clear it, and go to a definition in another file."""
+    root = f"{project}/lsp-swift"
+    os.makedirs(f"{root}/Sources/ProbeLSP")
+    with open(f"{root}/Package.swift", "w", encoding="utf-8") as handle:
+        handle.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                     "let package = Package(name: \"ProbeLSP\", targets: [\n"
+                     "    .executableTarget(name: \"ProbeLSP\"),\n"
+                     "])\n")
+    with open(f"{root}/Sources/ProbeLSP/Lib.swift", "w", encoding="utf-8") as handle:
+        handle.write("func probeValue() -> Int {\n    return 1\n}\n")
+    source = f"{root}/Sources/ProbeLSP/main.swift"
+    with open(source, "w", encoding="utf-8") as handle:
+        handle.write("let answer = probeValue()\nlet broken: Int = \"no\"\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "swiftpm", "seconds": 20, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "open", "path": source, "label": "open-main"},
+        {"op": "waitSheet", "seconds": 20, "label": "lsp-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust-lsp"},
+        {"op": "languageServers", "seconds": 60, "label": "server"},
+        {"op": "problems", "name": "error", "count": 1, "seconds": 60, "label": "problems"},
+        {"op": "clickProblem", "path": "main.swift", "seconds": 1, "label": "click"},
+        {"op": "select", "after": "let answer = probeValue", "label": "caret"},
+        {"op": "action", "action": "goToDefinition", "seconds": 20, "label": "definition"},
+        {"op": "open", "path": source, "label": "reopen"},
+        {"op": "select", "before": "\"no\"", "count": 4, "label": "select-bad"},
+        {"op": "type", "text": "21", "action": "singleInsertion", "label": "fix"},
+        {"op": "problems", "action": "empty", "seconds": 40, "label": "cleared"},
+    ]
+
+
+def evaluate_lsp_swift(report, project, release):
+    steps = by_label(report)
+    server = steps["server"]
+    check("SourceKit-LSP is connected",
+          "sourcekit-lsp:ready" in (server.get("statuses") or []),
+          f"statuses {server.get('statuses')!r} summary {server.get('summary')!r}")
+    rows = steps["problems"].get("rows", [])
+    lsp = [row for row in rows if row.get("file") == "main.swift" and row.get("source") == "sourcekit-lsp"]
+    check("SourceKit-LSP lists the type error", len(lsp) >= 1,
+          f"rows {rows!r} editor {steps['problems'].get('editor')!r} "
+          f"features {steps['server'].get('features')!r} "
+          f"uris {steps['problems'].get('diagnosticURIs')!r} log {(steps['problems'].get('serverLog') or '')[-400:]!r}")
+    click = steps["click"]
+    check("clicking that row opens the error",
+          click.get("ok", True) and os.path.basename(click.get("file", "")) == "main.swift"
+          and click.get("line") == click.get("expectedLine"),
+          f"click {click}")
+    definition = steps["definition"]
+    check("go to definition through the connected server opens probeValue",
+          definition.get("moved") is True and definition.get("file", "").endswith("Lib.swift")
+          and definition.get("line") == 1 and "func probeValue" in (definition.get("lineText") or ""),
+          f"definition {definition}")
+    remaining = [row for row in steps["cleared"].get("rows", []) if row.get("source") == "sourcekit-lsp"]
+    check("fixing the buffer clears the SourceKit diagnostic", not remaining, f"remaining {remaining!r}")
+
+
+def steps_python_completion(project):
+    """Complete a Python member with pylsp connected."""
+    root = f"{project}/python-completion"
+    os.makedirs(root)
+    with open(f"{root}/requirements.txt", "w", encoding="utf-8") as handle:
+        handle.write("\n")
+    source = f"{root}/box.py"
+    with open(source, "w", encoding="utf-8") as handle:
+        handle.write("class Box:\n    def radius(self):\n        return 1\n\n"
+                     "def run():\n    value = Box()\n    value\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "open", "path": source, "label": "open-box"},
+        {"op": "waitSheet", "seconds": 20, "label": "lsp-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust-lsp"},
+        {"op": "languageServers", "seconds": 60, "label": "server"},
+        {"op": "completion", "after": "value = Box()\n    value", "text": ".", "expect": ["radius"], "seconds": 25, "label": "member"},
+    ]
+
+
+def evaluate_python_completion(report, project, release):
+    steps = by_label(report)
+    server = steps["server"]
+    check("pylsp is connected",
+          "pylsp:ready" in (server.get("statuses") or []),
+          f"statuses {server.get('statuses')!r} summary {server.get('summary')!r}")
+    member = steps["member"]
+    items = member.get("items") or []
+    check("member completion offers radius",
+          member.get("ok") is True and member.get("expectedPresent") is True and any(str(item).startswith("radius") for item in items),
+          f"items {items[:12]!r}")
+
+
+def link_installed_models(root):
+    """A real Models directory whose children are the models already installed for this user."""
+    installed = os.path.expanduser("~/Library/Application Support/com.umbra.editor/Models")
+    parent = os.path.join(root, "home", "Library", "Application Support", "com.umbra.editor")
+    os.makedirs(parent, exist_ok=True)
+    link = os.path.join(parent, "Models")
+    # The catalog lists this folder with an API that does not follow a symlink, so Models
+    # itself is a real directory and each installed model is a symlink.
+    os.makedirs(link, exist_ok=True)
+    if os.path.isdir(installed):
+        for name in os.listdir(installed):
+            if name.startswith("."):
+                continue
+            source = os.path.join(installed, name)
+            dest = os.path.join(link, name)
+            if os.path.isdir(source) and not os.path.lexists(dest):
+                os.symlink(source, dest)
+    log(f"models catalog {link} -> {os.path.realpath(link) if os.path.lexists(link) else 'missing'} "
+        f"entries {os.listdir(link) if os.path.isdir(link) else []}")
+
+
+def steps_agent_chat(project):
+    """Send one message through the agent composer to the installed local model."""
+    root = f"{project}/agent-chat"
+    os.makedirs(root)
+    with open(f"{root}/note.txt", "w", encoding="utf-8") as handle:
+        handle.write("probe\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 8, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "agentSend", "name": "mlx-community/Qwen3-0.6B-8bit",
+         "text": "Reply with exactly probe-reply. Do not call any tools.", "seconds": 120, "label": "reply"},
+    ]
+
+
+def evaluate_agent_chat(report, project, release):
+    steps = by_label(report)
+    reply = steps["reply"]
+    text = (reply.get("reply") or "").strip()
+    check("the agent composer shows a local-model reply",
+          reply.get("ok") is True and reply.get("panel") is True and len(text) >= 1,
+          f"reply {text[:240]!r} status {reply.get('status')!r} couldSend {reply.get('couldSend')!r} "
+          f"models {reply.get('models')!r} rows {reply.get('rows')!r}")
+
+
+def steps_agent_context(project):
+    """Two projects: each send carries that project's open file, and not the other's."""
+    first = f"{project}/agent-context-a"
+    second = f"{project}/agent-context-b"
+    os.makedirs(first)
+    os.makedirs(second)
+    zeta = f"{first}/zeta-marker.txt"
+    beta = f"{second}/beta-marker.txt"
+    with open(zeta, "w", encoding="utf-8") as handle:
+        handle.write("zeta\n")
+    with open(beta, "w", encoding="utf-8") as handle:
+        handle.write("beta\n")
+    send = {"op": "agentSend", "name": "mlx-community/Qwen3-0.6B-8bit",
+            "text": "Which file is active?", "seconds": 90}
+    return [
+        {"op": "openFolder", "path": first, "action": "disableAutosave", "label": "open-a"},
+        {"op": "open", "path": zeta, "label": "open-zeta"},
+        {"op": "waitSheet", "seconds": 8, "label": "trust-a"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {**send, "label": "zeta"},
+        {"op": "openFolder", "path": second, "action": "replace", "label": "open-b"},
+        {"op": "open", "path": beta, "label": "open-beta"},
+        {**send, "action": "new", "label": "beta"},
+    ]
+
+
+def evaluate_agent_context(report, project, release):
+    steps = by_label(report)
+    zeta = steps["zeta"]
+    beta = steps["beta"]
+    zeta_sent = zeta.get("delivered") or ""
+    beta_sent = beta.get("delivered") or ""
+    check("the first send includes the open file and the problem counts",
+          "Active file: zeta-marker.txt" in zeta_sent and "Problems:" in zeta_sent,
+          f"delivered {zeta_sent[:400]!r} context {(zeta.get('context') or '')[:240]!r}")
+    check("a new chat in the other project does not carry the first file",
+          "Active file: beta-marker.txt" in beta_sent and "zeta-marker" not in beta_sent,
+          f"delivered {beta_sent[:400]!r} context {(beta.get('context') or '')[:240]!r}")
+
+
+def steps_agent_approval(project):
+    """The local model asks to run one command; the approval card's Run path allows it."""
+    folder = f"{project}/agent-approval"
+    os.makedirs(folder)
+    with open(f"{folder}/note.txt", "w", encoding="utf-8") as handle:
+        handle.write("probe\n")
+    return [
+        {"op": "openFolder", "path": folder, "action": "disableAutosave", "label": "open"},
+        {"op": "waitSheet", "seconds": 8, "label": "trust-wait"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "agentSend", "action": "approve", "name": "mlx-community/Qwen3-0.6B-8bit",
+         "text": "Call the run_command tool with this exact command and no other arguments: printf probe-approved",
+         "seconds": 150, "label": "approve"},
+        {"op": "agentSend", "action": "stop", "name": "mlx-community/Qwen3-0.6B-8bit",
+         "text": "Call the run_command tool with this exact command and no other arguments: printf probe-approved",
+         "seconds": 150, "label": "stop"},
+    ]
+
+
+def evaluate_agent_approval(report, project, release):
+    reply = by_label(report)["approve"]
+    command = reply.get("approvalCommand") or ""
+    outcome = reply.get("approvalOutcome") or ""
+    outputs = " ".join((row.get("output") or "") for row in reply.get("rows") or [])
+    check("the approval card asked to run the command",
+          command.strip() == "printf probe-approved" and outcome == "Approved",
+          f"command {command!r} outcome {outcome!r} status {reply.get('status')!r} rows {reply.get('rows')!r}")
+    check("approving it ran the command",
+          "probe-approved" in outputs and reply.get("running") is False,
+          f"outputs {outputs[:300]!r}")
+    stopped = by_label(report)["stop"]
+    stop_rows = stopped.get("rows") or []
+    stop_outputs = " ".join((row.get("output") or "") for row in stop_rows)
+    notices = " ".join(row.get("text") or "" for row in stop_rows if row.get("kind") == "notice")
+    check("stop ends the run before the command finishes",
+          (stopped.get("approvalCommand") or "").strip() == "printf probe-approved"
+          and stopped.get("running") is False
+          and "Stopped." in notices
+          and "exit code 0" not in stop_outputs,
+          f"command {stopped.get('approvalCommand')!r} notices {notices!r} outputs {stop_outputs[:300]!r} rows {stop_rows!r}")
+
+
+def steps_inline_completion(project):
+    """Show a local-model ghost after a Java expression."""
+    root = f"{project}/inline-completion"
+    os.makedirs(root)
+    source = f"{root}/Probe.java"
+    with open(source, "w", encoding="utf-8") as handle:
+        handle.write("class Probe {\n    int value() {\n        return 20 +\n    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "open", "path": source, "label": "open-probe"},
+        {"op": "waitSheet", "seconds": 8, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "inlineCompletion", "after": "return 20 +", "text": " ",
+         "name": "mlx-community/Qwen3-0.6B-8bit", "seconds": 150, "label": "ghost"},
+    ]
+
+
+def evaluate_inline_completion(report, project, release):
+    steps = by_label(report)
+    ghost = steps["ghost"]
+    text = (ghost.get("ghost") or "").strip()
+    check("the editor shows a local-model suggestion",
+          ghost.get("ok") is True and len(text) >= 1,
+          f"ghost {ghost.get('ghost')!r} status {ghost.get('status')!r} models {ghost.get('models')!r} "
+          f"root {ghost.get('root')!r} entries {ghost.get('entries')!r}")
+
+
+def steps_inline_fim(project):
+    """Ghost text from a model that fills the hole before the semicolon."""
+    root = f"{project}/inline-fim"
+    os.makedirs(root)
+    source = f"{root}/Probe.java"
+    with open(source, "w", encoding="utf-8") as handle:
+        handle.write("class Probe {\n    int value() {\n        return 20 + ;\n    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "open", "path": source, "label": "open-probe"},
+        {"op": "waitSheet", "seconds": 8, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "inlineCompletion", "after": "return 20 +", "text": " ",
+         "name": "mlx-community/Qwen2.5-Coder-1.5B-4bit", "seconds": 180, "label": "ghost"},
+    ]
+
+
+def evaluate_inline_fim(report, project, release):
+    ghost = by_label(report)["ghost"]
+    text = (ghost.get("ghost") or "").strip()
+    line = ghost.get("line") or ""
+    check("a fill-in-the-middle model shows a suggestion before the suffix",
+          ghost.get("ok") is True and ghost.get("fim") is True and len(text) >= 1 and ";" in line,
+          f"ghost {ghost.get('ghost')!r} fim {ghost.get('fim')} line {line!r} status {ghost.get('status')!r} "
+          f"models {ghost.get('models')!r}")
+
+
+def steps_maven_test_debug(project):
+    """Debug one Maven Surefire test from the gutter and stop inside it."""
+    root = f"{project}/maven-test-debug"
+    os.makedirs(f"{root}/src/test/java/probe")
+    with open(f"{root}/pom.xml", "w", encoding="utf-8") as handle:
+        handle.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                     "  <groupId>probe</groupId>\n  <artifactId>probe</artifactId>\n  <version>1.0</version>\n"
+                     "  <properties>\n    <maven.compiler.release>17</maven.compiler.release>\n"
+                     "    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n  </properties>\n"
+                     "  <dependencies>\n    <dependency>\n"
+                     "      <groupId>junit</groupId>\n      <artifactId>junit</artifactId>\n"
+                     "      <version>4.13.2</version>\n      <scope>test</scope>\n"
+                     "    </dependency>\n  </dependencies>\n</project>\n")
+    test = f"{root}/src/test/java/probe/ProbeTest.java"
+    with open(test, "w", encoding="utf-8") as handle:
+        handle.write("package probe;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\n"
+                     "public class ProbeTest {\n"
+                     "    @Test public void probeAdds() {\n"
+                     "        int value = 21;\n"
+                     "        int doubled = value * 2;\n"
+                     "        assertEquals(42, doubled);\n"
+                     "    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "mavenToolchain", "seconds": 60, "label": "imported"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["probeAdds()"], "seconds": 20, "label": "gutter"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "int doubled", "label": "breakpoint"},
+        {"op": "gutterClick", "before": "void probeAdds", "name": "Debug", "seconds": 8, "label": "click-debug"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 300, "label": "stopped"},
+        {"op": "stopDebug", "label": "ended"},
+    ]
+
+
+def evaluate_maven_test_debug(report, project, release):
+    steps = by_label(report)
+    imported = steps["imported"]
+    check("the Maven project was read",
+          str(imported.get("sync", "")).startswith("synced") or bool(imported.get("toolchains")),
+          f"sync {imported.get('sync')!r} toolchains {imported.get('toolchains')!r}")
+    gutter = steps["gutter"]
+    check("the gutter offers probeAdds", gutter.get("ok") is True, f"labels {gutter.get('labels')!r}")
+    bp = steps["breakpoint"]
+    check("a line-number click sets a breakpoint in the test",
+          bp.get("line") in (bp.get("breakpointLines") or []),
+          f"line {bp.get('line')} breakpoints {bp.get('breakpointLines')!r}")
+    click = steps["click-debug"]
+    check("the gutter menu offers Debug for the test",
+          any(str(item).startswith("Debug") for item in (click.get("menuItems") or [])),
+          f"menu {click.get('menuItems')!r} error {click.get('error')!r}")
+    stop = steps["stopped"]
+    frames = stop.get("frames") or []
+    check("the Maven test stops at the breakpoint",
+          stop.get("debugState") == "stopped" and stop.get("stopLine") == bp.get("line")
+          and stop.get("stopFile") == "ProbeTest.java"
+          and any("probeAdds" in str(frame) for frame in frames),
+          f"state {stop.get('debugState')!r} line {stop.get('stopLine')} file {stop.get('stopFile')!r} "
+          f"failure {stop.get('debugFailure')!r} frames {frames!r} "
+          f"console {(stop.get('debugConsole') or stop.get('gradleConsoleTail') or '')[-400:]!r}")
+    check("Variables lists the test local",
+          any(str(item).startswith("value ") for item in (stop.get("variables") or [])),
+          f"variables {stop.get('variables')!r}")
+    ended = steps["ended"]
+    check("Stop ends the Maven test debug session", ended.get("debugActive") is False, f"state {ended.get('debugState')!r}")
+
+
+def steps_java_test_debug(project):
+    """Debug one JUnit method from the gutter and stop on a line inside it."""
+    root = f"{project}/java-test-debug"
+    os.makedirs(f"{root}/src/test/java/probe")
+    with open(f"{root}/settings.gradle", "w", encoding="utf-8") as handle:
+        handle.write("rootProject.name = 'probe'\n")
+    with open(f"{root}/build.gradle", "w", encoding="utf-8") as handle:
+        handle.write("plugins { id 'java' }\n"
+                     "repositories { mavenCentral() }\n"
+                     "dependencies { testImplementation 'junit:junit:4.13.2' }\n")
+    test = f"{root}/src/test/java/probe/ProbeTest.java"
+    with open(test, "w", encoding="utf-8") as handle:
+        handle.write("package probe;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\n"
+                     "public class ProbeTest {\n"
+                     "    @Test public void probeAdds() {\n"
+                     "        int value = 21;\n"
+                     "        int doubled = value * 2;\n"
+                     "        assertEquals(42, doubled);\n"
+                     "    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 180, "label": "synced"},
+        {"op": "open", "path": test, "label": "open-test"},
+        {"op": "runnables", "expect": ["probeAdds()"], "seconds": 8, "label": "gutter"},
+        {"op": "gutterClick", "action": "lineNumber", "before": "int doubled", "label": "breakpoint"},
+        {"op": "gutterClick", "before": "void probeAdds", "name": "Debug", "seconds": 5, "label": "click-debug"},
+        {"op": "waitDebugStop", "name": "stopped", "seconds": 180, "label": "stopped"},
+        {"op": "stopDebug", "label": "ended"},
+    ]
+
+
+def evaluate_java_test_debug(report, project, release):
+    steps = by_label(report)
+    synced = steps["synced"]
+    check("the Gradle project synced",
+          str(synced.get("syncState", "")).startswith("synced"), f"state {synced.get('syncState')!r}")
+    gutter = steps["gutter"]
+    check("the gutter offers probeAdds", gutter.get("ok") is True, f"labels {gutter.get('labels')!r}")
+    bp = steps["breakpoint"]
+    check("a line-number click sets a breakpoint in the test",
+          bp.get("line") in (bp.get("breakpointLines") or []),
+          f"line {bp.get('line')} breakpoints {bp.get('breakpointLines')!r}")
+    click = steps["click-debug"]
+    check("the gutter menu offers Debug for the test",
+          any(str(item).startswith("Debug") for item in (click.get("menuItems") or [])),
+          f"menu {click.get('menuItems')!r} error {click.get('error')!r}")
+    stop = steps["stopped"]
+    frames = stop.get("frames") or []
+    check("the test stops at the breakpoint",
+          stop.get("debugState") == "stopped" and stop.get("stopLine") == bp.get("line")
+          and stop.get("stopFile") == "ProbeTest.java"
+          and any("probeAdds" in str(frame) for frame in frames),
+          f"state {stop.get('debugState')!r} line {stop.get('stopLine')} file {stop.get('stopFile')!r} "
+          f"failure {stop.get('debugFailure')!r} frames {frames!r}")
+    check("Variables lists the test local",
+          any(str(item).startswith("value ") for item in (stop.get("variables") or [])),
+          f"variables {stop.get('variables')!r}")
+    ended = steps["ended"]
+    check("Stop ends the test debug session",
+          ended.get("debugActive") is False, f"state {ended.get('debugState')!r}")
+
+
 def steps_problems(project):
     """What the Problems panel lists for a file with a syntax error and an unresolved member, and a click on each row."""
     broken = f"{project}/problems/src/main/java/com/umbra/audit/problems/Broken.java"
@@ -769,6 +1992,10 @@ def steps_debug_single_file(project):
         {"op": "gutterClick", "before": "public static void main", "name": "Debug", "seconds": 1, "label": "click-debug"},
         {"op": "waitDebugStop", "name": "stopped", "seconds": 20, "label": "stop-at-breakpoint"},
         {"op": "debugEvaluate", "text": "value * 2", "label": "evaluate"},
+        {"op": "debugStep", "action": "stepOver", "seconds": 10, "label": "step-over"},
+        {"op": "debugStep", "action": "stepInto", "seconds": 10, "label": "step-into"},
+        {"op": "debugEvaluate", "text": "input", "label": "evaluate-callee"},
+        {"op": "debugStep", "action": "stepOut", "seconds": 10, "label": "step-out"},
         {"op": "stopDebug", "label": "stop"},
     ]
 
@@ -782,7 +2009,22 @@ def evaluate_debug_single_file(report, project, release):
     info(f"debug (single file): state {stopped.get('debugState')}, frames {stopped.get('frames')}, "
          f"console {click.get('gradleConsoleTail', '')[-200:]!r}")
     check("debug (single file): a session starts and stops at the breakpoint", stopped.get("debugState") == "stopped", str(stopped.get("debugState")))
+    check("debug (single file): console directs program output to Run",
+          "The program's output is in the Run tab." in stopped.get("debugConsole", ""),
+          stopped.get("debugConsole", ""))
     info(f"debug (single file): variables {stopped.get('variables')}; evaluate `value * 2` = {steps['evaluate'].get('value')!r} {steps['evaluate'].get('error', '')}")
+    check("debug (single file): Step Over reaches the call",
+          steps["step-over"].get("stopLine") == stopped.get("stopLine", 0) + 1)
+    frames = steps["step-into"].get("frames", [])
+    check("debug (single file): Step Into stops in adjust with main below it",
+          len(frames) >= 2 and frames[0].startswith("PauseHere.adjust:") and frames[1].startswith("PauseHere.main:"),
+          str(frames[:2]))
+    check("debug (single file): callee argument is 42", steps["evaluate-callee"].get("value") == "42",
+          str(steps["evaluate-callee"].get("value")))
+    frames = steps["step-out"].get("frames", [])
+    check("debug (single file): Step Out returns to main",
+          bool(frames) and frames[0].startswith("PauseHere.main:") and not any(f.startswith("PauseHere.adjust:") for f in frames),
+          str(frames[:2]))
     end = steps["stop"]
     check("debug (single file): Stop ends the session", not end.get("debugActive"), str(end.get("debugState")))
 
@@ -1034,10 +2276,2220 @@ def evaluate_cold_launch(report, project, release):
     info(f"main-thread stalls: worst {report['stalls']['worstMs']:.0f} ms, {report['stalls']['over200']} over 200 ms")
 
 
-SCENARIO_PATH = {"real-project": os.path.dirname(shutil.which("gradle") or ""), "real-project-errors": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-more-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-rest-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or "")}
+SCENARIO_PATH = {"python-completion": os.path.expanduser("~/.local/share/umbra-test-tools/pylsp-venv/bin"), "js-debug": os.path.dirname(shutil.which("node") or ""), "maven-test-debug": os.path.dirname(shutil.which("mvn") or ""), "java-test-debug": os.path.dirname(shutil.which("gradle") or ""), "java-failure": os.path.dirname(shutil.which("gradle") or ""), "java-suite": os.path.dirname(shutil.which("gradle") or ""), "real-project": os.path.dirname(shutil.which("gradle") or ""), "real-project-errors": os.path.dirname(shutil.which("gradle") or ""), "build-errors": os.path.dirname(shutil.which("gradle") or ""), "debug-session": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-more-gradle": os.path.dirname(shutil.which("gradle") or ""), "quick-fixes-rest-gradle": os.path.dirname(shutil.which("gradle") or ""), "error-latency-gradle": os.path.dirname(shutil.which("gradle") or ""), "run-config-gradle": os.path.dirname(shutil.which("gradle") or ""), "gradle-modules": os.path.dirname(shutil.which("gradle") or ""), "gradle-dependencies": os.path.dirname(shutil.which("gradle") or ""), "gradle-run-config": os.path.dirname(shutil.which("gradle") or ""), "gradle-toolchain": os.path.dirname(shutil.which("gradle") or ""), "rename-modules": os.path.dirname(shutil.which("gradle") or ""), "run-config-maven": os.path.dirname(shutil.which("mvn") or ""), "maven-reactor": os.path.dirname(shutil.which("mvn") or ""), "maven-error": os.path.dirname(shutil.which("mvn") or ""), "maven-toolchain": os.path.dirname(shutil.which("mvn") or "")}
+
+
+def steps_project_replace(project):
+    root = f"{project}/replace-fixture"
+    os.makedirs(root)
+    opened = f"{root}/Open.txt"
+    closed = f"{root}/Closed.txt"
+    with open(opened, "w") as file:
+        file.write("open: \n")
+    with open(closed, "w") as file:
+        file.write("closed: audit_needle\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": opened},
+        {"op": "type", "after": "open: ", "text": "audit_needle"},
+        {"op": "wait", "seconds": 1.3},
+        {"op": "findInFiles", "text": "audit_needle", "label": "find"},
+        {"op": "replaceInFiles", "text": "audit_needle", "name": "replacement", "label": "replace"},
+        {"op": "readFiles", "paths": [opened, closed], "label": "after"},
+        {"op": "undoRefactoring", "label": "undo"},
+        {"op": "readFiles", "paths": [opened, closed], "label": "restored"},
+    ]
+
+
+def evaluate_project_replace(report, project, release):
+    steps = by_label(report)
+    root = f"{project}/replace-fixture"
+    opened, closed = f"{root}/Open.txt", f"{root}/Closed.txt"
+    check("search includes unsaved and closed-file matches",
+          steps["find"].get("ok") and sorted(steps["find"].get("files", [])) == ["Closed.txt", "Open.txt"],
+          str(steps["find"]))
+    check("replace preview contains and applies both matches",
+          steps["replace"].get("ok") and sorted(steps["replace"].get("files", [])) == ["Closed.txt", "Open.txt"],
+          str(steps["replace"]))
+    after = steps["after"]["files"]
+    check("replace edits the open buffer without saving it",
+          after[opened]["text"] == "open: replacement\n" and after[opened]["disk"] == "open: \n")
+    check("replace updates the closed file on disk", after[closed]["disk"] == "closed: replacement\n")
+    restored = steps["restored"]["files"]
+    check("one workspace undo restores both files",
+          steps["undo"].get("ok") and restored[opened]["text"] == "open: audit_needle\n"
+          and restored[opened]["disk"] == "open: \n" and restored[closed]["disk"] == "closed: audit_needle\n")
+
+
+def steps_palette(project):
+    root = f"{project}/palette-fixture"
+    os.makedirs(root)
+    paths = [f"{root}/{name}.txt" for name in ("Original", "PaletteUniqueFile", "EverywhereUniqueFile")]
+    for path in paths:
+        with open(path, "w") as file:
+            file.write("Palette audit fixture\n")
+    java = f"{root}/demo/PaletteUniqueType.java"
+    os.makedirs(os.path.dirname(java))
+    with open(java, "w") as file:
+        file.write("package demo;\n\npublic class PaletteUniqueType {\n\n    int computePaletteOnly() { return 42; }\n}\n")
+    return [
+        {"op": "openFolder", "path": root},
+        {"op": "open", "path": paths[0]},
+        {"op": "palette", "action": "findAction", "text": "Toggle Terminal", "label": "action"},
+        {"op": "palette", "action": "goToFile", "text": "PaletteUniqueFile", "path": paths[1], "label": "file"},
+        {"op": "palette", "action": "searchEverywhere", "text": "EverywhereUniqueFile", "path": paths[2], "label": "everywhere"},
+        {"op": "palette", "action": "searchEverywhere", "text": "Toggle Terminal", "label": "everywhere-action"},
+        {"op": "open", "path": paths[0]},
+        {"op": "closeTab"},
+        {"op": "palette", "action": "recentFiles", "text": "Original", "path": paths[0], "label": "recent"},
+        {"op": "waitIndexed", "name": "demo.PaletteUniqueType", "seconds": 20},
+        {"op": "palette", "action": "goToClass", "text": "PaletteUniqueType", "path": java, "count": 3, "label": "class"},
+        {"op": "palette", "action": "searchEverywhere", "text": "computePaletteOnly", "path": java, "count": 5, "label": "everywhere-symbol"},
+        {"op": "palette", "action": "goToSymbol", "text": "computePaletteOnly", "path": java, "count": 5, "label": "symbol"},
+    ]
+
+
+def evaluate_palette(report, project, release):
+    steps = by_label(report)
+    action = steps["action"]
+    check("Find Action query and Return toggle Terminal", action.get("ok") and action.get("terminalToggled"), str(action))
+    action = steps["everywhere-action"]
+    check("Search Everywhere query and Return activate an action", action.get("ok") and action.get("terminalToggled"), str(action))
+    for label, name in [("file", "PaletteUniqueFile.txt"), ("everywhere", "EverywhereUniqueFile.txt"), ("recent", "Original.txt")]:
+        result = steps[label]
+        check(f"{label}: query and Return opened {name}", result.get("ok") and result.get("file") == name, str(result))
+    for label, line in [("class", 3), ("everywhere-symbol", 5), ("symbol", 5)]:
+        result = steps[label]
+        check(f"{label}: opens the Java declaration on line {line}",
+              result.get("ok") and result.get("file") == "PaletteUniqueType.java" and result.get("line") == line, str(result))
+
+
+def steps_editor_basics(project):
+    root = f"{project}/editor-basics"
+    os.makedirs(root)
+    occurrences = f"{root}/Occurrences.txt"
+    java = f"{root}/EditProbe.java"
+    with open(occurrences, "w") as file:
+        file.write("needle one\nneedle two\n")
+    with open(java, "w") as file:
+        file.write("class EditProbe {\n    void run() {\n        int marker = 0;\n        String text = ;\n        ping;\n    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": occurrences},
+        {"op": "select", "before": "needle one", "count": 6},
+        {"op": "action", "action": "selectNextOccurrence", "label": "add-selection"},
+        {"op": "bufferText", "label": "selections"},
+        {"op": "type", "text": "token", "action": "singleInsertion"},
+        {"op": "bufferText", "label": "selection-edit"},
+        {"op": "editorUndo"},
+        {"op": "bufferText", "label": "undone"},
+        {"op": "editorRedo"},
+        {"op": "bufferText", "label": "redone"},
+        {"op": "select", "after": "token", "count": 0},
+        {"op": "action", "action": "addCaretBelow"},
+        {"op": "bufferText", "label": "carets"},
+        {"op": "type", "text": "!"},
+        {"op": "bufferText", "label": "caret-edit"},
+        {"op": "open", "path": java},
+        {"op": "select", "after": "void run() {"},
+        {"op": "action", "action": "goToMatchingBracket", "label": "matching-bracket"},
+        {"op": "type", "after": "ping", "text": "("},
+        {"op": "bufferText", "label": "bracket-pair"},
+        {"op": "type", "after": "String text = ", "text": "\""},
+        {"op": "bufferText", "label": "quote-pair"},
+        {"op": "select", "before": "int marker"},
+        {"op": "action", "action": "toggleComment"},
+        {"op": "bufferText", "label": "comment-line"},
+        {"op": "action", "action": "toggleComment"},
+        {"op": "select", "before": "marker", "count": 6},
+        {"op": "action", "action": "toggleBlockComment"},
+        {"op": "bufferText", "label": "comment-block"},
+        {"op": "action", "action": "toggleBlockComment"},
+        {"op": "bufferText", "label": "uncommented"},
+        {"op": "type", "after": "void run() {", "text": "\n"},
+        {"op": "type", "text": "// autoindented"},
+        {"op": "bufferText", "label": "autoindent"},
+    ]
+
+
+def evaluate_editor_basics(report, project, release):
+    steps = by_label(report)
+    def buffer(label):
+        return steps[label].get("text", "")
+    check("multiple selections edit both occurrences", steps["add-selection"].get("handled")
+          and [r["length"] for r in steps["selections"]["ranges"]] == [6, 6]
+          and buffer("selection-edit") == "token one\ntoken two\n")
+    check("undo restores both occurrences and selections", buffer("undone") == "needle one\nneedle two\n"
+          and steps["undone"]["ranges"] == steps["selections"]["ranges"], str(steps["undone"]["ranges"]))
+    check("redo restores the multi-selection edit", buffer("redone") == "token one\ntoken two\n")
+    check("multiple carets insert text on both lines", [r["length"] for r in steps["carets"]["ranges"]] == [0, 0]
+          and buffer("caret-edit") == "token! one\ntoken! two\n")
+    bracket = steps["matching-bracket"]
+    check("Go to Matching Bracket reaches the method's closer", bracket.get("handled") and bracket.get("line") == 6, str(bracket))
+    check("typing an opener inserts a bracket pair", "ping();" in buffer("bracket-pair"), buffer("bracket-pair"))
+    check("typing a quote inserts the closing quote", 'String text = "";' in buffer("quote-pair"), buffer("quote-pair"))
+    check("line commenting and uncommenting", "// int marker" in buffer("comment-line") and "// int marker" not in buffer("uncommented"))
+    check("block commenting and uncommenting", "/* marker */" in buffer("comment-block") and "int marker = 0;" in buffer("uncommented"))
+    check("Enter indents the new line inside the method", "\n        // autoindented" in buffer("autoindent"), buffer("autoindent"))
+
+
+def steps_editor_panels(project):
+    root = f"{project}/editor-panels"
+    os.makedirs(root)
+    path = f"{root}/PanelProbe.java"
+    with open(path, "w") as file:
+        file.write("class PanelProbe {\n    void run() {\n        int item12 = 1;\n"
+                   "        int item34 = 2;\n    }\n}\n// fold marker\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": path},
+        {"op": "wait", "seconds": 1},
+        {"op": "foldPosition", "text": "// fold marker", "label": "expanded-before"},
+        {"op": "action", "action": "collapseAllRegions", "label": "collapse"},
+        {"op": "foldPosition", "text": "// fold marker", "label": "collapsed"},
+        {"op": "action", "action": "expandAllRegions", "label": "expand"},
+        {"op": "foldPosition", "text": "// fold marker", "label": "expanded-after"},
+        {"op": "gutterClick", "action": "foldRibbon", "before": "void run", "label": "gutter-collapse"},
+        {"op": "foldPosition", "text": "// fold marker", "label": "gutter-collapsed"},
+        {"op": "gutterClick", "action": "foldRibbon", "before": "void run", "label": "gutter-expand"},
+        {"op": "foldPosition", "text": "// fold marker", "label": "gutter-expanded"},
+        {"op": "findPanel", "action": "show"},
+        {"op": "findPanel", "action": "Find", "text": "item"},
+        {"op": "wait", "seconds": 0.5},
+        {"op": "bufferText", "label": "literal-first"},
+        {"op": "findPanel", "action": "Next Match"},
+        {"op": "bufferText", "label": "literal-next"},
+        {"op": "findPanel", "action": "Use Regular Expression"},
+        {"op": "findPanel", "action": "Find", "text": "item([0-9]+)"},
+        {"op": "findPanel", "action": "Replace", "text": "value$1"},
+        {"op": "wait", "seconds": 0.5},
+        {"op": "bufferText", "label": "regex-match"},
+        {"op": "findPanel", "action": "All"},
+        {"op": "wait", "seconds": 0.5},
+        {"op": "bufferText", "label": "replaced"},
+        {"op": "editorUndo"},
+        {"op": "bufferText", "label": "undo-replace"},
+        {"op": "splitEditor", "action": "right"},
+        {"op": "wait", "seconds": 0.5},
+        {"op": "splitEditor", "label": "split"},
+        {"op": "select", "before": "item12", "count": 6},
+        {"op": "type", "text": "edit12", "action": "singleInsertion"},
+        {"op": "splitEditor", "label": "mirrored"},
+        {"op": "splitEditor", "action": "close", "label": "closed"},
+    ]
+
+
+def evaluate_editor_panels(report, project, release):
+    steps = by_label(report)
+    before = steps["expanded-before"]
+    collapsed = steps["collapsed"]
+    after = steps["expanded-after"]
+    original = before["text"]
+    check("folding hides and restores lines without editing text",
+          steps["collapse"]["handled"] and steps["expand"]["handled"]
+          and collapsed["y"] < before["y"] == after["y"]
+          and collapsed["text"] == after["text"] == original, str([before, collapsed, after]))
+    gutter_collapsed = steps["gutter-collapsed"]
+    gutter_expanded = steps["gutter-expanded"]
+    check("the gutter chevron toggles a single fold",
+          steps["gutter-collapse"]["ok"] and steps["gutter-expand"]["ok"]
+          and collapsed["y"] < gutter_collapsed["y"] < before["y"] == gutter_expanded["y"]
+          and gutter_collapsed["text"] == gutter_expanded["text"] == original,
+          str([steps["gutter-collapse"], steps["gutter-expand"]]))
+    literal = steps["literal-first"]["ranges"][0]
+    next_match = steps["literal-next"]["ranges"][0]
+    check("literal search selects and advances between matches",
+          literal["length"] == next_match["length"] == 4 and literal["location"] != next_match["location"])
+    regex = steps["regex-match"]["ranges"][0]
+    check("regex search selects the number suffix", regex["length"] == 6)
+    check("replace all expands captures and supports undo",
+          steps["replaced"]["text"] == original.replace("item", "value")
+          and steps["undo-replace"]["text"] == original, steps["replaced"]["text"])
+    edited = original.replace("item12", "edit12")
+    check("split editor mirrors edits and preserves the buffer when closed",
+          steps["split"]["buffers"] == [original, original]
+          and steps["mirrored"]["buffers"] == [edited, edited]
+          and steps["closed"]["buffers"] == [edited], str(steps["mirrored"]))
+
+
+# Markers are a keyword, a string, then symbols. The last symbols are chosen where the grammar
+# leaves the default text colour and the semantic pass applies one the theme actually paints:
+# a Java field use (`property`), a Swift stored property (`property`), and a TypeScript namespace
+# name (`type.class`). Locals and parameters peel to `variable`, which this theme does not colour.
+HIGHLIGHT_FIXTURES = {
+    "java": ('class Highlight {\n    void paint() {\n        int other = kept;\n    } // paint\n    String kept = "{";\n}\n',
+             "class", '"{"', "kept", "Highlight"),
+    "swift": ('struct Highlight {\n    let token = "sample"\n    func paint(input: String) -> String {\n'
+               '        return token + input\n    }\n}\n', "struct", '"sample"', "token", "input"),
+    "ts": ('namespace highlight {\n    export function paint(input: string): string {\n'
+           '        return "sample";\n    }\n}\n', "namespace", '"sample"', "highlight", "input"),
+}
+
+
+def steps_editor_highlighting(project):
+    root = f"{project}/editor-highlighting"
+    os.makedirs(root)
+    steps = [{"op": "openFolder", "path": root, "action": "disableAutosave"}]
+    for extension, (source, *markers) in HIGHLIGHT_FIXTURES.items():
+        path = f"{root}/Highlight.{extension}"
+        with open(path, "w") as file:
+            file.write(source)
+        steps.extend([
+            {"op": "highlightPreference", "action": "off"},
+            {"op": "open", "path": path},
+            {"op": "wait", "seconds": 1},
+            {"op": "highlightColors", "text": "|".join(markers), "label": f"{extension}-syntax"},
+            {"op": "highlightPreference", "action": "on"},
+            {"op": "wait", "seconds": 1},
+            {"op": "highlightColors", "text": "|".join(markers), "label": f"{extension}-semantic"},
+            {"op": "highlightPreference", "action": "off"},
+            {"op": "wait", "seconds": 0.5},
+            {"op": "highlightColors", "text": "|".join(markers), "label": f"{extension}-restored"},
+        ])
+    return steps + [
+        {"op": "open", "path": f"{root}/Highlight.java"},
+        {"op": "select", "after": "void paint() {"},
+        {"op": "bracketEmphasis", "label": "bracket-on"},
+        {"op": "bracketInsertionOff"},
+        {"op": "select", "before": "void paint"},
+        {"op": "bracketEmphasis", "label": "bracket-cleared"},
+        {"op": "select", "after": "void paint() {"},
+        {"op": "bracketEmphasis", "label": "bracket-insertion-off"},
+    ]
+
+
+def evaluate_editor_highlighting(report, project, release):
+    steps = by_label(report)
+    for extension, (_, keyword, literal, *symbols) in HIGHLIGHT_FIXTURES.items():
+        syntax = steps[f"{extension}-syntax"].get("colors", {})
+        semantic = steps[f"{extension}-semantic"].get("colors", {})
+        restored = steps[f"{extension}-restored"].get("colors", {})
+        check(f"{extension} syntax styles distinguish keyword and string",
+              len(syntax) == 4 and syntax[keyword] != syntax[literal], str(syntax))
+        check(f"{extension} semantic coloring changes identifiers and restores syntax when disabled",
+              len(semantic) == 4 and len(syntax) == 4 and syntax == restored
+              and semantic[keyword] == syntax[keyword] and semantic[literal] == syntax[literal]
+              and any(semantic[symbol] != syntax[symbol] for symbol in symbols),
+              str({"syntax": syntax, "semantic": semantic, "restored": restored}))
+    java = HIGHLIGHT_FIXTURES["java"][0]
+    expected = [java.index("{", java.index("void paint")), java.index("} // paint")]
+    check("the caret highlights the structural pair independently of automatic insertion",
+          steps["bracket-on"].get("offsets") == expected
+          and steps["bracket-cleared"].get("offsets") == []
+          and steps["bracket-insertion-off"].get("offsets") == expected,
+          str([steps[label] for label in ("bracket-on", "bracket-cleared", "bracket-insertion-off")]))
+
+
+def steps_java_navigation(project):
+    """A two-file plain folder: a field and a method on one class, an interface the method implements."""
+    root = f"{project}/java-navigation"
+    os.makedirs(f"{root}/demo")
+    shape = f"{root}/demo/Shape.java"
+    circle = f"{root}/demo/Circle.java"
+    with open(shape, "w") as file:
+        file.write("package demo;\npublic interface Shape {\n    void paint();\n}\n")
+    with open(circle, "w") as file:
+        file.write("package demo;\npublic class Circle implements Shape {\n    public int radius;\n"
+                    "    public void paint() {}\n    public void use(Circle circle) {\n"
+                    "        circle.paint();\n        int n = circle.radius;\n    }\n"
+                    "    void infer() {\n        Circle made = new Circle();\n        var seen = made;\n        seen\n    }\n"
+                    "    void again(Circle box) {\n        box\n        box.paint();\n    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitIndexed", "name": "demo.Circle", "seconds": 40, "label": "wait-circle"},
+        {"op": "waitIndexed", "name": "demo.Shape", "seconds": 5, "label": "wait-shape"},
+        {"op": "open", "path": circle, "label": "open-circle"},
+        {"op": "completion", "after": "        seen", "text": ".", "expect": ["radius"], "seconds": 4, "label": "var-members"},
+        {"op": "completion", "after": "        box", "text": ".", "expect": ["radius", "paint"], "seconds": 4, "label": "members"},
+        {"op": "open", "path": shape, "label": "open-shape"},
+        {"op": "select", "after": "void "},
+        {"op": "action", "action": "goToImplementation", "seconds": 3, "label": "implementation"},
+        {"op": "open", "path": circle, "label": "reopen-circle"},
+        {"op": "select", "after": "use("},
+        {"op": "action", "action": "goToTypeDefinition", "seconds": 3, "label": "type-definition"},
+        {"op": "select", "after": "void "},
+        {"op": "action", "action": "findUsages", "seconds": 0.3, "label": "find-usages"},
+        {"op": "usages", "seconds": 8, "count": 2, "label": "usages"},
+    ]
+
+
+def evaluate_java_navigation(report, project, release):
+    steps = by_label(report)
+    check("the plain-folder classes are indexed",
+          steps["wait-circle"].get("classResolved") is True and steps["wait-shape"].get("classResolved") is True,
+          f"circle {steps['wait-circle'].get('classResolved')} shape {steps['wait-shape'].get('classResolved')}")
+    inferred = steps["var-members"]
+    check("completion after var offers the initializer's members",
+          inferred.get("ok") and inferred.get("expectedPresent") and "radius" in inferred.get("items", []),
+          f"{inferred.get('itemCount')} items: {', '.join(inferred.get('items', [])[:12])}")
+    members = steps["members"]
+    items = members.get("items", [])
+    check("member completion lists the field and the method",
+          members.get("ok") and members.get("expectedPresent") and "radius" in items and "paint" in items,
+          f"{members.get('itemCount')} items: {', '.join(items[:12])}")
+    landed = steps["implementation"]
+    check("go to implementation opens the class that implements the interface method",
+          landed.get("handled") is True and landed.get("moved") is True
+          and landed.get("file", "").endswith("Circle.java") and "void paint" in landed.get("lineText", ""),
+          f"handled={landed.get('handled')} moved={landed.get('moved')} {landed.get('file', '')}: {landed.get('lineText', '')}")
+    typed = steps["type-definition"]
+    check("go to type definition lands on the class declaration",
+          typed.get("handled") is True and typed.get("moved") is True
+          and typed.get("file", "").endswith("Circle.java") and "class Circle" in typed.get("lineText", ""),
+          f"handled={typed.get('handled')} moved={typed.get('moved')} line {typed.get('line')}: {typed.get('lineText', '')}")
+    usages = steps["usages"]
+    texts = [row.get("text", "") for row in usages.get("rows", [])]
+    check("find usages lists both calls in the Usages panel",
+          usages.get("ok") is True and usages.get("count", 0) >= 2 and sum(".paint(" in text for text in texts) >= 2,
+          f"count {usages.get('count')} searching {usages.get('searching')}: {texts}")
+
+
+def steps_editor_appearance(project):
+    root = f"{project}/editor-appearance"
+    os.makedirs(root)
+    path = f"{root}/Paint.java"
+    with open(path, "w") as file:
+        file.write("class Paint {\n    int radius;\n}\n")
+    marker = {"text": "class"}
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": path},
+        {"op": "wait", "seconds": 0.8},
+        {"op": "appearance", "label": "baseline", **marker},
+        {"op": "appearance", "action": "font", "name": "Monaco", "seconds": 20, "label": "font", **marker},
+        {"op": "appearance", "action": "lineHeight", "seconds": 2.0, "label": "line-height", **marker},
+        {"op": "appearance", "action": "zoomIn", "label": "zoom", **marker},
+        {"op": "appearance", "action": "theme", "name": "hextech-light", "label": "theme", **marker},
+        {"op": "appearance", "action": "reset", "label": "reset", **marker},
+    ]
+
+
+def evaluate_editor_appearance(report, project, release):
+    steps = by_label(report)
+    base, font, height, zoom, theme, reset = (steps[name] for name in ("baseline", "font", "line-height", "zoom", "theme", "reset"))
+    check("the editor typesets the default font before any settings change",
+          base.get("ok") and "Menlo" in base.get("font", "") and 12 <= base.get("fontSize", 0) <= 14,
+          f"{base.get('font')} {base.get('fontSize')} theme {base.get('themeID')}")
+    check("a font setting is typeset at the chosen family and size",
+          font.get("ok") and "Monaco" in font.get("font", "") and 19 <= font.get("fontSize", 0) <= 21
+          and font.get("preferenceSize") == 20,
+          f"{font.get('font')} {font.get('fontSize')} preference {font.get('preferenceSize')}")
+    check("the line-height setting changes the typeset line at the same font size",
+          height.get("lineHeightMultiplier") == 2 and height.get("fontSize") == font.get("fontSize")
+          and height.get("lineHeight", 0) > font.get("lineHeight", 0) * 1.5,
+          f"at {font.get('fontSize')}pt, {font.get('lineHeight')} then {height.get('lineHeight')} multiplier {height.get('lineHeightMultiplier')}")
+    check("zooming scales the typeset size without changing the font setting",
+          zoom.get("zoom") == 110 and zoom.get("preferenceSize") == 20 and zoom.get("fontSize", 0) > font.get("fontSize", 0) + 1,
+          f"zoom {zoom.get('zoom')}% typeset {zoom.get('fontSize')} preference {zoom.get('preferenceSize')}")
+    check("a theme change recolors the typeset keyword",
+          theme.get("themeID") == "hextech-light" and theme.get("color") and theme.get("color") != base.get("color"),
+          f"{base.get('color')} -> {theme.get('color')}")
+    check("resetting restores the default theme, font, zoom and line height",
+          reset.get("themeID") == "armada-dark" and "Menlo" in reset.get("font", "")
+          and reset.get("zoom") == 100 and abs(reset.get("lineHeightMultiplier", 0) - 1.2) < 0.01
+          and 12 <= reset.get("fontSize", 0) <= 14,
+          f"theme {reset.get('themeID')} {reset.get('font')} {reset.get('fontSize')} zoom {reset.get('zoom')} height {reset.get('lineHeightMultiplier')}")
+
+
+def steps_index_follow(project):
+    """Open a plain Java folder, then add and rewrite a class from outside the editor."""
+    root = f"{project}/index-follow"
+    os.makedirs(f"{root}/demo")
+    first = f"{root}/demo/First.java"
+    second = f"{root}/demo/Second.java"
+    with open(first, "w") as file:
+        file.write("package demo;\npublic class First {}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitIndexed", "name": "demo.First", "seconds": 40, "label": "ready"},
+        {"op": "writeFile", "path": second, "text": "package demo;\npublic class Second {}\n", "label": "add-second"},
+        {"op": "waitIndexed", "name": "demo.Second", "seconds": 20, "label": "added"},
+        {"op": "writeFile", "path": second, "text": "package demo;\npublic class Third {}\n", "label": "rewrite-third"},
+        {"op": "waitIndexed", "name": "demo.Third", "seconds": 20, "label": "rewritten"},
+        {"op": "waitIndexed", "name": "demo.Second", "action": "absent", "seconds": 20, "label": "old-name-gone"},
+    ]
+
+
+def steps_rename_languages(project):
+    """Rename a Swift function and a TypeScript export that each have a use in a second file, then undo."""
+    root = f"{project}/rename-languages"
+    os.makedirs(root)
+    swift_decl = f"{root}/Rename.swift"
+    swift_use = f"{root}/Call.swift"
+    ts_decl = f"{root}/declared.ts"
+    ts_use = f"{root}/caller.ts"
+    with open(swift_decl, "w") as file:
+        file.write("func computeSwiftRename() {}\n")
+    with open(swift_use, "w") as file:
+        file.write("func caller() { computeSwiftRename() }\n")
+    with open(ts_decl, "w") as file:
+        file.write("export function computeTypeScriptRename(): void {}\n")
+    with open(ts_use, "w") as file:
+        file.write('import { computeTypeScriptRename } from "./declared";\nexport function caller() { computeTypeScriptRename(); }\n')
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "waitSymbol", "action": "swift", "name": "computeSwiftRename", "seconds": 20, "label": "wait-swift"},
+        {"op": "open", "path": swift_decl},
+        {"op": "rename", "before": "computeSwiftRename(", "name": "computeRenamed", "seconds": 8, "label": "swift-rename"},
+        {"op": "readFiles", "paths": [swift_decl, swift_use], "label": "swift-after"},
+        {"op": "undoRefactoring", "label": "swift-undo"},
+        {"op": "readFiles", "paths": [swift_decl, swift_use], "label": "swift-restored"},
+        {"op": "open", "path": ts_decl},
+        {"op": "rename", "before": "computeTypeScriptRename(", "name": "computeRenamedTs", "seconds": 8, "label": "ts-rename"},
+        {"op": "readFiles", "paths": [ts_decl, ts_use], "label": "ts-after"},
+        {"op": "undoRefactoring", "label": "ts-undo"},
+        {"op": "readFiles", "paths": [ts_decl, ts_use], "label": "ts-restored"},
+    ]
+
+
+def evaluate_rename_languages(report, project, release):
+    steps = by_label(report)
+    root = f"{project}/rename-languages"
+    check("the Swift function is indexed", steps["wait-swift"].get("ok") is True)
+    swift_after = steps["swift-after"].get("files", {})
+    swift_decl = swift_after.get(f"{root}/Rename.swift", {}).get("text", "")
+    swift_use = swift_after.get(f"{root}/Call.swift", {}).get("text", "") or swift_after.get(f"{root}/Call.swift", {}).get("disk", "")
+    check("Swift rename rewrites the declaration and the other file",
+          steps["swift-rename"].get("ok") and "func computeRenamed()" in swift_decl and "computeRenamed()" in swift_use
+          and "computeSwiftRename" not in swift_decl and "computeSwiftRename" not in swift_use,
+          f"rename {steps['swift-rename']} decl {swift_decl!r} use {swift_use!r}")
+    swift_back = steps["swift-restored"].get("files", {})
+    restored_decl = swift_back.get(f"{root}/Rename.swift", {}).get("text", "")
+    restored_use = swift_back.get(f"{root}/Call.swift", {}).get("text", "") or swift_back.get(f"{root}/Call.swift", {}).get("disk", "")
+    check("Swift rename undo restores both files",
+          steps["swift-undo"].get("ok") and "func computeSwiftRename()" in restored_decl and "computeSwiftRename()" in restored_use,
+          f"undo {steps['swift-undo']} decl {restored_decl!r} use {restored_use!r}")
+    ts_after = steps["ts-after"].get("files", {})
+    ts_decl = ts_after.get(f"{root}/declared.ts", {}).get("text", "")
+    ts_use = ts_after.get(f"{root}/caller.ts", {}).get("text", "") or ts_after.get(f"{root}/caller.ts", {}).get("disk", "")
+    check("TypeScript rename rewrites the export and the import",
+          steps["ts-rename"].get("ok") and "function computeRenamedTs(" in ts_decl and "computeRenamedTs" in ts_use
+          and "computeTypeScriptRename" not in ts_decl and "computeTypeScriptRename" not in ts_use,
+          f"rename {steps['ts-rename']} decl {ts_decl!r} use {ts_use!r}")
+    ts_back = steps["ts-restored"].get("files", {})
+    ts_decl_back = ts_back.get(f"{root}/declared.ts", {}).get("text", "")
+    ts_use_back = ts_back.get(f"{root}/caller.ts", {}).get("text", "") or ts_back.get(f"{root}/caller.ts", {}).get("disk", "")
+    check("TypeScript rename undo restores both files",
+          steps["ts-undo"].get("ok") and "computeTypeScriptRename" in ts_decl_back and "computeTypeScriptRename" in ts_use_back,
+          f"undo {steps['ts-undo']} decl {ts_decl_back!r} use {ts_use_back!r}")
+
+
+def steps_rename_modules(project):
+    """Rename a method declared in one Gradle module and called from another, then compile."""
+    root = f"{project}/rename-modules"
+    os.makedirs(f"{root}/app/src/main/java/app")
+    os.makedirs(f"{root}/lib/src/main/java/lib")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\ninclude 'app', 'lib'\n")
+    with open(f"{root}/lib/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n")
+    with open(f"{root}/app/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\ndependencies { implementation project(':lib') }\n")
+    lib = f"{root}/lib/src/main/java/lib/Lib.java"
+    app = f"{root}/app/src/main/java/app/App.java"
+    with open(lib, "w") as file:
+        file.write("package lib;\npublic class Lib { public static int probeValue() { return 7; } }\n")
+    with open(app, "w") as file:
+        file.write("package app;\npublic class App {\n"
+                    "    public static void main(String[] args) { System.out.println(lib.Lib.probeValue()); }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+        {"op": "waitIndexed", "name": "lib.Lib", "seconds": 40, "label": "wait-lib"},
+        {"op": "waitIndexed", "name": "app.App", "seconds": 20, "label": "wait-app"},
+        {"op": "open", "path": lib, "label": "open-lib"},
+        {"op": "rename", "before": "probeValue(", "name": "probeRenamed", "seconds": 12, "label": "rename"},
+        {"op": "readFiles", "paths": [lib, app], "label": "renamed"},
+        {"op": "gradleModuleRun", "path": ":app", "name": "compileJava", "text": "BUILD SUCCESSFUL", "seconds": 180, "label": "compile"},
+        {"op": "readFiles", "paths": [lib, app], "label": "compiled"},
+    ]
+
+
+def evaluate_rename_modules(report, project, release):
+    steps = by_label(report)
+    root = f"{project}/rename-modules"
+    lib = f"{root}/lib/src/main/java/lib/Lib.java"
+    app = f"{root}/app/src/main/java/app/App.java"
+    check("both modules are indexed",
+          steps["wait-lib"].get("classResolved") is True and steps["wait-app"].get("classResolved") is True,
+          f"lib {steps['wait-lib'].get('classResolved')} app {steps['wait-app'].get('classResolved')}")
+    renamed = steps["rename"]
+    files = renamed.get("transactionFiles") or []
+    check("rename touches the declaring module and the calling module",
+          renamed.get("ok") is True and "Lib.java" in files and "App.java" in files,
+          f"files {files!r} failure {renamed.get('renameFailure')!r}")
+    after = steps["compiled"].get("files", {})
+    lib_disk = after.get(lib, {}).get("disk", "")
+    app_disk = after.get(app, {}).get("disk", "")
+    check("both files on disk use the new name",
+          "probeRenamed()" in lib_disk and "probeRenamed()" in app_disk
+          and "probeValue" not in lib_disk and "probeValue" not in app_disk,
+          f"lib {lib_disk!r} app {app_disk!r}")
+    log = steps["compile"].get("log") or ""
+    check("compiling the calling module succeeds",
+          steps["compile"].get("ok") is True and "BUILD SUCCESSFUL" in log and ":app:compileJava" in log,
+          f"target {steps['compile'].get('target')!r} log {log[-500:]!r}")
+
+
+def steps_unsaved_definition(project):
+    """Go to definition of a method that exists only in the unsaved buffer."""
+    root = f"{project}/unsaved-definition"
+    os.makedirs(root)
+    java = f"{root}/Unsaved.java"
+    with open(java, "w") as file:
+        file.write("class Unsaved {\n    void run() {\n        fresh();\n    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": java},
+        {"op": "type", "before": "    void run", "text": "    void fresh() {}\n", "action": "singleInsertion", "label": "insert"},
+        {"op": "wait", "seconds": 0.6, "label": "settle"},
+        {"op": "readFiles", "paths": [java], "label": "files"},
+        {"op": "select", "after": "        fresh", "label": "caret"},
+        {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "definition"},
+    ]
+
+
+def evaluate_unsaved_definition(report, project, release):
+    steps = by_label(report)
+    java = f"{project}/unsaved-definition/Unsaved.java"
+    files = steps["files"].get("files", {}).get(java, {})
+    text, disk = files.get("text", ""), files.get("disk", "")
+    check("the method exists in the buffer and not on disk",
+          "void fresh()" in text and "void fresh()" not in disk, f"buffer {text!r} disk {disk!r}")
+    landed = steps["definition"]
+    check("go to definition opens the unsaved declaration",
+          landed.get("moved") and landed.get("line") == 2 and "void fresh" in str(landed.get("lineText", "")),
+          str(landed))
+
+
+def steps_symbols(project):
+    """Go to Symbol for a Java method, a Swift function, and a TypeScript function."""
+    root = f"{project}/symbols"
+    os.makedirs(f"{root}/demo")
+    java = f"{root}/demo/SymbolProbe.java"
+    swift = f"{root}/SymbolProbe.swift"
+    typescript = f"{root}/SymbolProbe.ts"
+    with open(java, "w") as file:
+        file.write("package demo;\n\npublic class SymbolProbe {\n    void computeJavaOnly() {}\n}\n")
+    with open(swift, "w") as file:
+        file.write("struct SymbolProbe {\n    func computeSwiftOnly() {}\n}\n")
+    with open(typescript, "w") as file:
+        file.write("export class SymbolProbe {\n    computeTypeScriptOnly(): void {}\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "waitIndexed", "name": "demo.SymbolProbe", "seconds": 40, "label": "wait-java"},
+        {"op": "waitSymbol", "action": "swift", "name": "computeSwiftOnly", "seconds": 20, "label": "wait-swift"},
+        {"op": "waitSymbol", "action": "typescript", "name": "computeTypeScriptOnly", "seconds": 20, "label": "wait-typescript"},
+        {"op": "palette", "action": "goToSymbol", "text": "computeJavaOnly", "path": java, "count": 4, "label": "java"},
+        {"op": "palette", "action": "goToSymbol", "text": "computeSwiftOnly", "path": swift, "count": 2, "label": "swift"},
+        {"op": "palette", "action": "goToSymbol", "text": "computeTypeScriptOnly", "path": typescript, "count": 2, "label": "typescript"},
+    ]
+
+
+def evaluate_symbols(report, project, release):
+    steps = by_label(report)
+    check("the Java type is indexed", steps["wait-java"].get("classResolved") is True,
+          f"{steps['wait-java'].get('ms', 0):.0f} ms")
+    check("the Swift function is indexed", steps["wait-swift"].get("ok") is True)
+    check("the TypeScript function is indexed", steps["wait-typescript"].get("ok") is True)
+    expected = [("java", "SymbolProbe.java", 4), ("swift", "SymbolProbe.swift", 2), ("typescript", "SymbolProbe.ts", 2)]
+    for label, filename, line in expected:
+        result = steps[label]
+        check(f"Go to Symbol opens {filename} at the declaration",
+              result.get("ok") and result.get("file") == filename and result.get("line") == line, str(result))
+
+
+def steps_keybinding(project):
+    """Writes keybindings.json in the disposable home and reloads it onto the open editor."""
+    root = f"{project}/keybinding"
+    os.makedirs(root)
+    note = f"{root}/Note.txt"
+    with open(note, "w") as file:
+        file.write("hello\n")
+    binding = '[{"key": "cmd+shift+y", "command": "selectLines"}]\n'
+    removal = '[{"key": "cmd+shift+y", "command": "-"}]\n'
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": note},
+        {"op": "keybinding", "action": "cmd+shift+y", "label": "before"},
+        {"op": "keybinding", "action": "cmd+shift+y", "text": binding, "name": "selectLines", "label": "reloaded"},
+        {"op": "keybinding", "action": "cmd+shift+y", "text": removal, "name": "-", "label": "cleared"},
+    ]
+
+
+def evaluate_keybinding(report, project, release):
+    steps = by_label(report)
+    before, reloaded, cleared = steps["before"], steps["reloaded"], steps["cleared"]
+    check("the key is free before the file is written",
+          before.get("ok") is True and before.get("action") != "selectLines",
+          f"action {before.get('action')!r}")
+    check("Reload applies a new binding to the open editor",
+          reloaded.get("ok") is True and reloaded.get("action") == "selectLines",
+          f"action {reloaded.get('action')!r} issues {reloaded.get('issues')}")
+    check("Reload removes that binding when the file says so",
+          cleared.get("ok") is True and not cleared.get("action"),
+          f"action {cleared.get('action')!r} issues {cleared.get('issues')}")
+
+
+def steps_menu_keybinding(project):
+    """Rebinds the Find menu item from keybindings.json, then restores the preset shortcut."""
+    root = f"{project}/menu-keybinding"
+    os.makedirs(root)
+    note = f"{root}/Note.txt"
+    with open(note, "w") as file:
+        file.write("hello\n")
+    binding = '[{"key": "cmd+shift+y", "command": "menu.find"}]\n'
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": note},
+        {"op": "keybinding", "action": "cmd+f", "path": "menu.find", "expect": ["cmd+f"], "label": "before"},
+        {"op": "keybinding", "action": "cmd+shift+y", "path": "menu.find", "text": binding, "expect": ["cmd+shift+y"], "label": "reloaded"},
+        {"op": "keybinding", "action": "cmd+f", "path": "menu.find", "text": "[]\n", "expect": ["cmd+f"], "label": "restored"},
+    ]
+
+
+def evaluate_menu_keybinding(report, project, release):
+    steps = by_label(report)
+    before, reloaded, restored = steps["before"], steps["reloaded"], steps["restored"]
+    check("Find starts on the preset shortcut",
+          before.get("ok") is True and before.get("menuKey") == "cmd+f",
+          f"menu {before.get('menuKey')!r} issues {before.get('issues')}")
+    check("Reload applies the file to the Find menu item",
+          reloaded.get("ok") is True and reloaded.get("menuKey") == "cmd+shift+y",
+          f"menu {reloaded.get('menuKey')!r} issues {reloaded.get('issues')}")
+    check("a file that drops the entry restores the preset shortcut",
+          restored.get("ok") is True and restored.get("menuKey") == "cmd+f",
+          f"menu {restored.get('menuKey')!r} issues {restored.get('issues')}")
+
+
+def steps_completion_chain(project):
+    """One-hop chains at an int assignment: a local's method, and a no-arg call's method."""
+    root = f"{project}/completion-chain"
+    os.makedirs(f"{root}/demo")
+    with open(f"{root}/demo/Box.java", "w") as file:
+        file.write("package demo;\npublic class Box {\n    public int value() { return 1; }\n}\n")
+    with open(f"{root}/demo/Use.java", "w") as file:
+        file.write(
+            "package demo;\npublic class Use {\n    Box inner() { return new Box(); }\n"
+            "    void run() {\n        Box box = new Box();\n        int n = \n    }\n}\n"
+        )
+    with open(f"{root}/demo/Rank.java", "w") as file:
+        file.write(
+            "package demo;\npublic class Rank {\n    void run() {\n"
+            "        int alpha = 1;\n        int alpine = 2;\n        a\n    }\n}\n"
+        )
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "waitIndexed", "name": "demo.Box", "seconds": 40, "label": "wait-box"},
+        {"op": "open", "path": f"{root}/demo/Use.java"},
+        {"op": "completion", "after": "int n = ", "text": "", "expect": ["box.value", "inner().value"],
+         "seconds": 6, "label": "chain"},
+        {"op": "open", "path": f"{root}/demo/Rank.java"},
+        {"op": "completion", "after": "        a", "text": "l", "expect": ["alpha", "alpine"],
+         "seconds": 4, "label": "rank"},
+    ]
+
+
+def evaluate_completion_chain(report, project, release):
+    steps = by_label(report)
+    check("the receiver type is indexed", steps["wait-box"].get("classResolved") is True,
+          f"{steps['wait-box'].get('ms', 0):.0f} ms")
+    chain = steps["chain"]
+    items = chain.get("items", [])
+    check("completion at an int assignment offers the local's method",
+          chain.get("ok") and any(item.startswith("box.value") for item in items),
+          f"expected {chain.get('expectedPresent')} items {items[:16]}")
+    check("the same popup offers the no-arg call chain",
+          any(item.startswith("inner().value") for item in items),
+          f"items {items[:16]}")
+    ranked = steps["rank"].get("items", [])
+    alpha = ranked.index("alpha") if "alpha" in ranked else -1
+    alpine = ranked.index("alpine") if "alpine" in ranked else -1
+    info(f"same-score locals: alpha at {alpha}, alpine at {alpine}, items {ranked[:12]}")
+
+
+def evaluate_index_follow(report, project, release):
+    steps = by_label(report)
+    check("opening the folder indexes its class", steps["ready"].get("classResolved") is True,
+          f"{steps['ready'].get('ms', 0):.0f} ms")
+    check("a class written outside the editor is indexed",
+          steps["add-second"].get("ok") is True and steps["added"].get("classResolved") is True,
+          f"resolved {steps['added'].get('classResolved')} in {steps['added'].get('ms', 0):.0f} ms")
+    check("rewriting that file replaces the indexed class",
+          steps["rewritten"].get("classResolved") is True and steps["old-name-gone"].get("ok") is True
+          and steps["old-name-gone"].get("classResolved") is False,
+          f"third {steps['rewritten'].get('classResolved')} second still {steps['old-name-gone'].get('classResolved')}")
+
+
+def steps_index_rename(project):
+    """Rename a Java file and a TypeScript file outside the editor, then add and rewrite a TypeScript class."""
+    root = f"{project}/index-rename"
+    os.makedirs(f"{root}/demo")
+    java = f"{root}/demo/First.java"
+    moved = f"{root}/demo/Moved.java"
+    ts = f"{root}/Widget.ts"
+    ts_moved = f"{root}/WidgetMoved.ts"
+    added = f"{root}/Added.ts"
+    with open(java, "w") as file:
+        file.write("package demo;\npublic class First {}\n")
+    with open(ts, "w") as file:
+        file.write("export class WidgetTs {}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "waitIndexed", "name": "demo.First", "path": java, "seconds": 40, "label": "ready-java"},
+        {"op": "waitSymbol", "action": "typescript", "name": "WidgetTs", "path": ts, "seconds": 20, "label": "ready-ts"},
+        {"op": "moveFile", "paths": [java, moved], "label": "move-java"},
+        {"op": "waitIndexed", "name": "demo.First", "path": moved, "seconds": 20, "label": "java-moved"},
+        {"op": "moveFile", "paths": [ts, ts_moved], "label": "move-ts"},
+        {"op": "waitSymbol", "action": "typescript", "name": "WidgetTs", "path": ts_moved, "seconds": 20, "label": "ts-moved"},
+        {"op": "writeFile", "path": added, "text": "export class AddedTs {}\n", "label": "add-ts"},
+        {"op": "waitSymbol", "action": "typescript", "name": "AddedTs", "path": added, "seconds": 20, "label": "ts-added"},
+        {"op": "writeFile", "path": added, "text": "export class RewrittenTs {}\n", "label": "rewrite-ts"},
+        {"op": "waitSymbol", "action": "typescript", "name": "RewrittenTs", "path": added, "seconds": 20, "label": "ts-rewritten"},
+        {"op": "waitSymbol", "action": "typescript", "name": "AddedTs", "text": "absent", "seconds": 20, "label": "ts-old-gone"},
+    ]
+
+
+def evaluate_index_rename(report, project, release):
+    steps = by_label(report)
+
+    def at(step, filename):
+        paths = [step.get("sourceFile") or ""] + list(step.get("files") or [])
+        return any(path.endswith("/" + filename) for path in paths)
+
+    ready_java, ready_ts = steps["ready-java"], steps["ready-ts"]
+    check("the Java class is indexed from its original file",
+          ready_java.get("ok") is True and at(ready_java, "First.java"),
+          f"source {ready_java.get('sourceFile')!r}")
+    check("the TypeScript class is indexed from its original file",
+          ready_ts.get("ok") is True and at(ready_ts, "Widget.ts"),
+          f"files {ready_ts.get('files')!r}")
+    moved_java = steps["java-moved"]
+    check("renaming the Java file outside the editor keeps the class and drops the old path",
+          steps["move-java"].get("ok") is True and moved_java.get("ok") is True and at(moved_java, "Moved.java"),
+          f"source {moved_java.get('sourceFile')!r}")
+    moved_ts = steps["ts-moved"]
+    check("renaming the TypeScript file outside the editor keeps the class and drops the old path",
+          steps["move-ts"].get("ok") is True and moved_ts.get("ok") is True and at(moved_ts, "WidgetMoved.ts"),
+          f"files {moved_ts.get('files')!r}")
+    added, rewritten, gone = steps["ts-added"], steps["ts-rewritten"], steps["ts-old-gone"]
+    check("a TypeScript class written outside the editor is indexed",
+          steps["add-ts"].get("ok") is True and added.get("ok") is True and at(added, "Added.ts"),
+          f"files {added.get('files')!r}")
+    check("rewriting that TypeScript file replaces the indexed class",
+          steps["rewrite-ts"].get("ok") is True and rewritten.get("ok") is True and at(rewritten, "Added.ts")
+          and gone.get("ok") is True and gone.get("found") is False,
+          f"rewritten {rewritten.get('files')!r} old {gone.get('found')}")
+
+
+def steps_swift_quick_fix(project):
+    """Apply two Swift inspection quick fixes, then compile the package with swift build."""
+    root = f"{project}/swift-quick-fix"
+    os.makedirs(f"{root}/Sources/QuickFix")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"QuickFix\", targets: [.target(name: \"QuickFix\")])\n")
+    swift = f"{root}/Sources/QuickFix/Check.swift"
+    with open(swift, "w") as file:
+        file.write("private let unusedProbe = 1\n"
+                    "func keep(_ xs: [Int]) -> Bool {\n"
+                    "    return xs.first(where: { $0 > 1 }) != nil\n"
+                    "}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": swift},
+        {"op": "select", "before": "unusedProbe", "label": "caret"},
+        {"op": "quickFix", "name": "Safe delete 'unusedProbe'", "seconds": 20, "label": "delete"},
+        {"op": "select", "before": "first(where:", "label": "caret-contains"},
+        {"op": "quickFix", "name": "Use 'contains(where:)'", "seconds": 20, "label": "contains"},
+        {"op": "swiftBuild", "seconds": 150, "label": "compile"},
+    ]
+
+
+def evaluate_swift_quick_fix(report, project, release):
+    steps = by_label(report)
+    deleted = steps["delete"]
+    text = deleted.get("text") or ""
+    check("Swift quick fix deletes the unused private declaration",
+          deleted.get("ok") is True and deleted.get("changed") is True and "unusedProbe" not in text and "func keep(" in text,
+          f"titles {deleted.get('titles')!r} problems {deleted.get('problems')!r} text {text!r}")
+    contains = steps["contains"]
+    fixed = contains.get("text") or ""
+    check("Swift quick fix replaces first(where:) != nil with contains(where:)",
+          contains.get("ok") is True and contains.get("changed") is True
+          and "xs.contains(where: { $0 > 1 })" in fixed and "first(where:" not in fixed,
+          f"titles {contains.get('titles')!r} text {fixed!r}")
+    built = steps["compile"]
+    check("swift build compiles the fixed package",
+          built.get("ok") is True and built.get("saved") is True and built.get("status") == 0,
+          f"status {built.get('status')} saved {built.get('saved')} output {(built.get('output') or '')[-300:]!r}")
+
+
+def steps_typescript_diagnostics(project):
+    """A TypeScript syntax error is listed, opened from Problems, and cleared by the edit that fixes it."""
+    root = f"{project}/ts-diagnostics"
+    os.makedirs(root)
+    path = f"{root}/Broken.ts"
+    with open(path, "w") as file:
+        file.write("export function broken( {\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": path},
+        {"op": "problems", "name": "error", "count": 1, "seconds": 12, "label": "problems"},
+        {"op": "clickProblem", "path": "Broken.ts", "name": "Syntax error", "seconds": 1, "label": "click"},
+        {"op": "type", "before": "{", "text": ")", "label": "fix"},
+        {"op": "wait", "seconds": 2, "label": "settle"},
+        {"op": "problems", "count": 0, "label": "cleared"},
+        {"op": "bufferText", "label": "buffer"},
+    ]
+
+
+def evaluate_typescript_diagnostics(report, project, release):
+    steps = by_label(report)
+    rows = steps["problems"].get("rows", [])
+    syntax = [row for row in rows if row.get("file") == "Broken.ts" and row.get("source") == "TypeScript" and row.get("message") == "Syntax error"]
+    check("a TypeScript syntax error is listed", len(syntax) >= 1, f"rows {rows!r}")
+    click = steps["click"]
+    check("clicking that row opens the error",
+          click.get("ok", True) and os.path.basename(click.get("file", "")) == "Broken.ts" and click.get("line") == click.get("expectedLine"),
+          f"click {click}")
+    cleared = [row for row in steps["cleared"].get("rows", []) if row.get("file") == "Broken.ts" and row.get("message") == "Syntax error"]
+    text = steps["buffer"].get("text") or ""
+    check("fixing the buffer clears the syntax error",
+          "broken( )" in text and not cleared,
+          f"text {text!r} remaining {cleared!r}")
+
+
+def steps_explorer_link(project):
+    """Expand a symlink in the live Explorer and refuse New File through it."""
+    base = f"{project}/explorer-link"
+    root = f"{base}/project"
+    outside = f"{base}/outside"
+    os.makedirs(f"{root}/real")
+    os.makedirs(f"{outside}/nested")
+    with open(f"{root}/real/inside.txt", "w") as file:
+        file.write("inside\n")
+    with open(f"{outside}/nested/deep.txt", "w") as file:
+        file.write("deep\n")
+    os.symlink(outside, f"{root}/linked")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "explorer", "path": "linked", "action": "read", "seconds": 8, "label": "closed"},
+        {"op": "explorer", "path": "linked", "action": "newFile", "text": "ProbeNote.txt", "label": "new-file"},
+        {"op": "explorer", "path": "linked", "action": "expand", "name": "nested", "seconds": 5, "label": "opened"},
+        {"op": "explorer", "path": "linked/nested", "action": "expand", "name": "deep.txt", "seconds": 5, "label": "nested"},
+        {"op": "explorer", "path": "linked/nested/deep.txt", "action": "rename", "text": "renamed.txt", "label": "rename"},
+        {"op": "explorer", "path": "linked/nested/deep.txt", "action": "duplicate", "label": "duplicate"},
+        {"op": "explorer", "path": "linked/nested/deep.txt", "action": "trash", "label": "trash"},
+        {"op": "explorer", "path": "real/inside.txt", "action": "move", "text": "linked/moved.txt", "label": "move"},
+        {"op": "writeFile", "path": f"{outside}/later.txt", "text": "later\n", "label": "write-later"},
+        {"op": "explorer", "path": "linked", "action": "collapse", "label": "collapse"},
+        {"op": "explorer", "path": "linked", "action": "expand", "name": "later.txt", "seconds": 5, "label": "reexpanded"},
+    ]
+
+
+def evaluate_explorer_link(report, project, release):
+    steps = by_label(report)
+    closed, opened, nested = steps["closed"], steps["opened"], steps["reexpanded"]
+    check("a linked folder is a directory and is not read until it is expanded",
+          closed.get("ok") is True and closed.get("isDirectory") is True and closed.get("isLinked") is True
+          and "nested" not in closed.get("children", []),
+          f"children {closed.get('children')!r} linked {closed.get('isLinked')}")
+    for label in ("new-file", "rename", "duplicate", "trash", "move"):
+        step = steps[label]
+        check(f"{label} through an outward link is refused",
+              step.get("ok") is True and step.get("created") == "" and "outside the project" in (step.get("error") or ""),
+              f"created {step.get('created')!r} error {step.get('error')!r}")
+    check("expanding the link lists the folder outside the project",
+          opened.get("ok") is True and "nested" in opened.get("children", []),
+          f"children {opened.get('children')!r}")
+    check("expanding a folder under the link lists its file",
+          steps["nested"].get("ok") is True and "deep.txt" in steps["nested"].get("children", []),
+          f"children {steps['nested'].get('children')!r}")
+    check("expanding the link again reads a file added outside the project",
+          nested.get("ok") is True and "later.txt" in nested.get("children", []),
+          f"children {nested.get('children')!r}")
+
+
+def steps_excluded_folder(project):
+    """Mark a folder excluded and check the Explorer, Go to File, and Find in Files."""
+    root = f"{project}/excluded-folder"
+    os.makedirs(f"{root}/kept")
+    os.makedirs(f"{root}/skip")
+    with open(f"{root}/kept/visible.txt", "w") as file:
+        file.write("visible-token\n")
+    with open(f"{root}/skip/hidden.txt", "w") as file:
+        file.write("hidden-token\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "explorer", "path": "skip", "action": "exclude", "name": "hidden.txt", "text": "visible.txt",
+         "seconds": 12, "label": "excluded"},
+        {"op": "findInFiles", "text": "hidden-token", "seconds": 8, "label": "hidden-search"},
+        {"op": "findInFiles", "text": "visible-token", "seconds": 8, "label": "visible-search"},
+    ]
+
+
+def evaluate_excluded_folder(report, project, release):
+    steps = by_label(report)
+    excluded = steps["excluded"]
+    check("Mark as Excluded dims the folder and drops it when excluded files are hidden",
+          excluded.get("ok") is True and excluded.get("marked") is True and "skip" not in excluded.get("visible", []),
+          f"marked {excluded.get('marked')} visible {excluded.get('visible')!r}")
+    check("Go to File keeps the other file and drops the excluded one",
+          any(path.startswith("kept/") for path in excluded.get("kept", []))
+          and not any(path.startswith("skip/") for path in excluded.get("hidden", [])),
+          f"kept {excluded.get('kept')!r} hidden {excluded.get('hidden')!r}")
+    check("Find in Files skips the excluded folder and still searches the rest",
+          "hidden.txt" not in steps["hidden-search"].get("files", [])
+          and "visible.txt" in steps["visible-search"].get("files", []),
+          f"hidden {steps['hidden-search'].get('files')!r} visible {steps['visible-search'].get('files')!r}")
+
+
+def steps_swift_build_error(project):
+    """Build a package that does not compile and open the error from Problems."""
+    root = f"{project}/swift-build-error"
+    os.makedirs(f"{root}/Sources/BrokenPkg")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"BrokenPkg\", targets: [.target(name: \"BrokenPkg\")])\n")
+    with open(f"{root}/Sources/BrokenPkg/Broken.swift", "w") as file:
+        file.write("func broken() -> Int {\n    return \"no\"\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "swiftBuild", "seconds": 120, "label": "build"},
+        {"op": "problems", "name": "error", "count": 1, "seconds": 5, "label": "problems"},
+        {"op": "clickProblem", "path": "Broken.swift", "name": "cannot convert", "seconds": 1, "label": "click"},
+    ]
+
+
+def evaluate_swift_build_error(report, project, release):
+    steps = by_label(report)
+    built = steps["build"]
+    check("swift build reports the type error",
+          built.get("ran") is True and built.get("status") not in (0, None, -1) and "error:" in (built.get("output") or ""),
+          f"status {built.get('status')} output {(built.get('output') or '')[-300:]!r}")
+    rows = [row for row in steps["problems"].get("rows", [])
+            if row.get("file") == "Broken.swift" and row.get("source") == "swiftc" and row.get("line") == 2]
+    check("Problems lists the compiler error on line 2", len(rows) >= 1, f"rows {steps['problems'].get('rows')!r}")
+    click = steps["click"]
+    check("clicking that row opens the error",
+          click.get("ok", True) and os.path.basename(click.get("file", "")) == "Broken.swift"
+          and click.get("line") == click.get("expectedLine") == 2,
+          f"click {click}")
+
+
+def steps_swift_package(project):
+    """Build a two-target package and run its test."""
+    root = f"{project}/swift-package"
+    os.makedirs(f"{root}/Sources/ProbePkg")
+    os.makedirs(f"{root}/Tests/ProbePkgTests")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"ProbePkg\", targets: [\n"
+                    "    .target(name: \"ProbePkg\"),\n"
+                    "    .testTarget(name: \"ProbePkgTests\", dependencies: [\"ProbePkg\"]),\n"
+                    "])\n")
+    with open(f"{root}/Sources/ProbePkg/Add.swift", "w") as file:
+        file.write("func addProbe(_ a: Int, _ b: Int) -> Int { a + b }\n")
+    with open(f"{root}/Tests/ProbePkgTests/AddTests.swift", "w") as file:
+        file.write("import Testing\n@testable import ProbePkg\n"
+                    "@Test func addProbeAdds() { #expect(addProbe(2, 3) == 5) }\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "swiftBuild", "seconds": 120, "label": "build"},
+        {"op": "swiftBuild", "action": "test", "seconds": 180, "label": "test"},
+    ]
+
+
+def evaluate_swift_package(report, project, release):
+    steps = by_label(report)
+    built, tested = steps["build"], steps["test"]
+    check("swift build of the package succeeds",
+          built.get("ok") is True and built.get("status") == 0 and "Build complete" in (built.get("output") or ""),
+          f"status {built.get('status')} output {(built.get('output') or '')[-200:]!r}")
+    output = tested.get("output") or ""
+    check("swift test runs the package test",
+          tested.get("ok") is True and tested.get("status") == 0 and "addProbeAdds() passed" in output,
+          f"status {tested.get('status')} output {output[-500:]!r}")
+
+
+def steps_swift_manifest(project):
+    """Import a package with two executables and a test, then reload after the manifest changes."""
+    root = f"{project}/swift-manifest"
+    os.makedirs(f"{root}/Sources/Tool")
+    os.makedirs(f"{root}/Sources/Other")
+    os.makedirs(f"{root}/Tests/ProbePkgTests")
+    def manifest(extra):
+        return (
+            "// swift-tools-version:5.9\nimport PackageDescription\n"
+            "let package = Package(\n"
+            "    name: \"ProbePkg\",\n"
+            "    products: [\n"
+            "        .executable(name: \"Tool\", targets: [\"Tool\"]),\n"
+            "        .executable(name: \"Other\", targets: [\"Other\"]),\n"
+            + extra +
+            "    ],\n"
+            "    targets: [\n"
+            "        .executableTarget(name: \"Tool\"),\n"
+            "        .executableTarget(name: \"Other\"),\n"
+            + extra.replace(".executable(name: \"Added\", targets: [\"Added\"]),\n",
+                            ".executableTarget(name: \"Added\"),\n") +
+            "        .testTarget(name: \"ProbePkgTests\", dependencies: [\"Tool\"]),\n"
+            "    ]\n)\n"
+        )
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write(manifest(""))
+    with open(f"{root}/Sources/Tool/main.swift", "w") as file:
+        file.write("print(1)\n")
+    with open(f"{root}/Sources/Other/main.swift", "w") as file:
+        file.write("print(2)\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "swiftpm", "text": "build,test,run Tool,run Other", "seconds": 8, "label": "imported"},
+        {"op": "writeFile", "path": f"{root}/Package.swift", "text": manifest(
+            "        .executable(name: \"Added\", targets: [\"Added\"]),\n")},
+        {"op": "swiftpm", "action": "changed", "seconds": 8, "label": "banner"},
+        {"op": "swiftpm", "action": "reload", "text": "run Added", "seconds": 8, "label": "reloaded"},
+    ]
+
+
+def evaluate_swift_manifest(report, project, release):
+    steps = by_label(report)
+    imported = steps["imported"]
+    tasks = imported.get("tasks") or []
+    check("opening the package lists both executables and the test",
+          imported.get("ok") is True and imported.get("modules") == 3
+          and all(name in tasks for name in ("build", "test", "run Tool", "run Other")),
+          f"modules {imported.get('modules')} tasks {tasks!r} targets {imported.get('targets')!r}")
+    check("changing Package.swift raises the reload banner",
+          steps["banner"].get("ok") is True and steps["banner"].get("changed") is True,
+          f"changed {steps['banner'].get('changed')}")
+    reloaded = steps["reloaded"]
+    check("reloading reads the added executable",
+          reloaded.get("ok") is True and reloaded.get("modules") == 4 and "run Added" in (reloaded.get("tasks") or [])
+          and "Added" in (reloaded.get("targets") or []),
+          f"modules {reloaded.get('modules')} tasks {reloaded.get('tasks')!r}")
+
+
+def steps_swift_modules(project):
+    """Open a library plus an executable that uses it, then build the executable."""
+    root = f"{project}/swift-modules"
+    os.makedirs(f"{root}/Sources/Lib")
+    os.makedirs(f"{root}/Sources/Tool")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(\n"
+                    "    name: \"Mods\",\n"
+                    "    products: [\n"
+                    "        .library(name: \"Lib\", targets: [\"Lib\"]),\n"
+                    "        .executable(name: \"Tool\", targets: [\"Tool\"]),\n"
+                    "    ],\n"
+                    "    targets: [\n"
+                    "        .target(name: \"Lib\"),\n"
+                    "        .executableTarget(name: \"Tool\", dependencies: [\"Lib\"]),\n"
+                    "    ]\n)\n")
+    with open(f"{root}/Sources/Lib/Lib.swift", "w") as file:
+        file.write("public func probeValue() -> Int { 7 }\n")
+    with open(f"{root}/Sources/Tool/main.swift", "w") as file:
+        file.write("import Lib\nprint(probeValue())\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "swiftpm", "text": "build,run Tool", "seconds": 8, "label": "imported"},
+        {"op": "swiftBuild", "seconds": 120, "label": "build"},
+    ]
+
+
+def evaluate_swift_modules(report, project, release):
+    steps = by_label(report)
+    imported = steps["imported"]
+    check("the package lists the library and the executable",
+          imported.get("ok") is True and imported.get("modules") == 2
+          and imported.get("targets") == ["Lib", "Tool"] and "run Tool" in (imported.get("tasks") or []),
+          f"modules {imported.get('modules')} targets {imported.get('targets')!r} tasks {imported.get('tasks')!r}")
+    built = steps["build"]
+    root = f"{project}/swift-modules/.build"
+    products = []
+    if os.path.isdir(root):
+        for dirpath, _, filenames in os.walk(root):
+            if "Tool" in filenames:
+                products.append(os.path.join(dirpath, "Tool"))
+    executable = next((path for path in products if os.access(path, os.X_OK) and not os.path.isdir(path)), "")
+    check("swift build produces the executable that depends on the library",
+          built.get("ok") is True and built.get("status") == 0 and "Build complete" in (built.get("output") or "")
+          and bool(executable),
+          f"status {built.get('status')} product {executable!r} output {(built.get('output') or '')[-200:]!r}")
+
+
+def steps_swift_stream(project):
+    """Run an executable that prints, waits, then writes stderr, and watch the console live."""
+    root = f"{project}/swift-stream"
+    os.makedirs(f"{root}/Sources/Tool")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"StreamPkg\", targets: [.executableTarget(name: \"Tool\")])\n")
+    with open(f"{root}/Sources/Tool/main.swift", "w") as file:
+        file.write("import Foundation\n"
+                    "print(\"stdout-early\")\n"
+                    "fflush(stdout)\n"
+                    "Thread.sleep(forTimeInterval: 1.2)\n"
+                    "fputs(\"stderr-late\\n\", stderr)\n"
+                    "fflush(stderr)\n"
+                    "Thread.sleep(forTimeInterval: 0.4)\n"
+                    "print(\"stdout-late\")\n"
+                    "fflush(stdout)\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "swiftStream", "seconds": 150, "label": "stream"},
+    ]
+
+
+def evaluate_swift_stream(report, project, release):
+    step = by_label(report)["stream"]
+    lines = step.get("lines") or []
+    stdout = [line for line in lines if line.get("text") == "stdout-early" and line.get("stream") == "stdout"]
+    stderr = [line for line in lines if line.get("text") == "stderr-late" and line.get("stream") == "stderr"]
+    check("stdout and stderr reach the console while the command is running",
+          step.get("ok") is True and step.get("status") == 0
+          and step.get("stdoutWhileRunning") is True and step.get("stderrWhileRunning") is True
+          and len(stdout) == 1 and len(stderr) == 1,
+          f"status {step.get('status')} stdout {step.get('stdoutWhileRunning')} stderr {step.get('stderrWhileRunning')} lines {lines!r} output {(step.get('output') or '')[-300:]!r}")
+
+
+def steps_cancel_chain(project):
+    """Cancel an index walk, a superseded search, a completion request, and a running command."""
+    root = f"{project}/cancel-chain"
+    os.makedirs(f"{root}/Sources/Tool")
+    with open(f"{root}/Package.swift", "w", encoding="utf-8") as handle:
+        handle.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                     "let package = Package(name: \"CancelChain\", targets: [.executableTarget(name: \"Tool\")])\n")
+    with open(f"{root}/Sources/Tool/main.swift", "w", encoding="utf-8") as handle:
+        handle.write("import Foundation\n"
+                     "struct ProbeCancelledType {\n"
+                     "    func probeMarker() {}\n"
+                     "}\n"
+                     "// early-marker\n"
+                     "print(\"started\")\n"
+                     "fflush(stdout)\n"
+                     "Thread.sleep(forTimeInterval: 30)\n"
+                     "print(\"finished\")\n"
+                     "fflush(stdout)\n"
+                     "let value = ProbeCancelledType()\n"
+                     "value\n")
+    with open(f"{root}/Sources/Tool/Late.swift", "w", encoding="utf-8") as handle:
+        handle.write("// late-marker\n")
+    opened = f"{root}/Sources/Tool/main.swift"
+    return [
+        {"op": "cancelChain", "action": "index", "path": root, "name": "ProbeCancelledType", "label": "index"},
+        {"op": "open", "path": opened, "label": "open"},
+        {"op": "cancelChain", "action": "search", "text": "late-marker", "name": "early-marker", "label": "search"},
+        {"op": "cancelChain", "action": "completion", "after": "ProbeCancelledType()\nvalue", "seconds": 2, "label": "completion"},
+        {"op": "swiftCancel", "action": "stop", "seconds": 150, "label": "run"},
+    ]
+
+
+def evaluate_cancel_chain(report, project, release):
+    steps = by_label(report)
+    indexed = steps["index"]
+    check("cancelling the index walk publishes nothing, and the next walk does",
+          indexed.get("ok") is True and "ProbeCancelledType" not in (indexed.get("dropped") or [])
+          and "ProbeCancelledType" in (indexed.get("published") or []),
+          f"dropped {indexed.get('dropped')!r} published {indexed.get('published')!r}")
+    found = steps["search"]
+    check("a superseded search stops and only the later query is shown",
+          found.get("ok") is True and found.get("cancelled") is True
+          and "main.swift" in (found.get("files") or []) and "Late.swift" not in (found.get("files") or []),
+          f"cancelled {found.get('cancelled')} files {found.get('files')!r} status {found.get('status')!r}")
+    completion = steps["completion"]
+    check("dismissing completion keeps the cancelled request off the screen",
+          completion.get("ok") is True and completion.get("drew") is False,
+          f"drew {completion.get('drew')} items {completion.get('items')!r}")
+    stopped = steps["run"]
+    check("stopping the running command keeps it from finishing",
+          stopped.get("ok") is True and stopped.get("sawStarted") is True and stopped.get("cancelled") is True
+          and stopped.get("finished") is False and stopped.get("running") is False,
+          f"started {stopped.get('sawStarted')} cancelled {stopped.get('cancelled')} finished {stopped.get('finished')} running {stopped.get('running')}")
+
+
+def steps_swift_cancel(project):
+    """Cancel the import while it is syncing, reload, then stop a command after it has printed."""
+    root = f"{project}/swift-cancel"
+    os.makedirs(f"{root}/Sources/Tool")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"CancelPkg\", targets: [.executableTarget(name: \"Tool\")])\n")
+    with open(f"{root}/Sources/Tool/main.swift", "w") as file:
+        file.write("import Foundation\n"
+                    "print(\"started\")\n"
+                    "fflush(stdout)\n"
+                    "Thread.sleep(forTimeInterval: 30)\n"
+                    "print(\"finished\")\n"
+                    "fflush(stdout)\n")
+    return [
+        {"op": "swiftCancel", "action": "import", "path": root, "label": "cancelled-import"},
+        {"op": "swiftCancel", "action": "reload", "text": "Tool", "label": "reloaded"},
+        {"op": "swiftCancel", "action": "stop", "seconds": 150, "label": "stopped"},
+    ]
+
+
+def evaluate_swift_cancel(report, project, release):
+    steps = by_label(report)
+    cancelled = steps["cancelled-import"]
+    check("cancelling the import leaves the package active and unsynced",
+          cancelled.get("ok") is True and cancelled.get("caughtSyncing") is True
+          and cancelled.get("sync") == "failed:SwiftPM sync cancelled" and cancelled.get("active") is True,
+          f"sync {cancelled.get('sync')!r} caught {cancelled.get('caughtSyncing')} active {cancelled.get('active')} offMain {cancelled.get('offMainThread')}")
+    reloaded = steps["reloaded"]
+    check("reloading after the cancelled import reads the executable",
+          reloaded.get("ok") is True and reloaded.get("modules") == 1 and reloaded.get("targets") == ["Tool"]
+          and str(reloaded.get("sync", "")).startswith("synced:"),
+          f"sync {reloaded.get('sync')!r} targets {reloaded.get('targets')!r}")
+    stopped = steps["stopped"]
+    check("stopping the running command keeps it from finishing",
+          stopped.get("ok") is True and stopped.get("sawStarted") is True and stopped.get("cancelled") is True
+          and stopped.get("finished") is False and stopped.get("running") is False,
+          f"started {stopped.get('sawStarted')} cancelled {stopped.get('cancelled')} finished {stopped.get('finished')} running {stopped.get('running')} lines {stopped.get('lines')!r}")
+
+
+def steps_swift_diagram(project):
+    """Open Package Dependencies from Find Action for a three-package local graph."""
+    root = f"{project}/swift-diagram"
+    for name, dependency in (("Root", "Middle"), ("Middle", "Leaf"), ("Leaf", "")):
+        source = f"{root}/{name}/Sources/{name}"
+        os.makedirs(source)
+        with open(f"{source}/{name}.swift", "w") as file:
+            file.write(f"public struct {name} {{}}\n")
+        packages = "" if not dependency else f'.package(path: "../{dependency}")'
+        products = "" if not dependency else f'.product(name: "{dependency}", package: "{dependency}")'
+        with open(f"{root}/{name}/Package.swift", "w") as file:
+            file.write(
+                "// swift-tools-version:5.9\nimport PackageDescription\n"
+                "let package = Package(\n"
+                f"    name: \"{name}\",\n"
+                f"    products: [.library(name: \"{name}\", targets: [\"{name}\"])],\n"
+                f"    dependencies: [{packages}],\n"
+                f"    targets: [.target(name: \"{name}\", dependencies: [{products}])]\n"
+                ")\n"
+            )
+    return [
+        {"op": "openFolder", "path": f"{root}/Root", "action": "disableAutosave"},
+        {"op": "swiftpm", "seconds": 8, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "palette", "action": "findAction", "text": "SwiftPM: Show Package Dependencies", "seconds": 3, "label": "find-action"},
+        {"op": "diagram", "seconds": 90, "label": "diagram"},
+    ]
+
+
+def evaluate_swift_diagram(report, project, release):
+    steps = by_label(report)
+    imported = steps["imported"]
+    check("the package is open before Find Action",
+          imported.get("ok") is True and imported.get("active") is True and "Root" in (imported.get("targets") or []),
+          f"active {imported.get('active')} targets {imported.get('targets')!r}")
+    opened = steps["find-action"]
+    check("Find Action runs SwiftPM: Show Package Dependencies",
+          opened.get("ok") is True and opened.get("query") == "SwiftPM: Show Package Dependencies",
+          f"query {opened.get('query')!r} error {opened.get('error')!r}")
+    diagram = steps["diagram"]
+    check("the diagram tab draws Root → Middle → Leaf",
+          diagram.get("ok") is True and diagram.get("state") == "ready"
+          and diagram.get("nodes") == ["Root", "Middle", "Leaf"]
+          and diagram.get("edges") == ["Root → Middle", "Middle → Leaf"],
+          f"state {diagram.get('state')!r} nodes {diagram.get('nodes')!r} edges {diagram.get('edges')!r} notice {diagram.get('notice')!r}")
+
+
+def steps_swift_conflict(project):
+    """Resolve a local package that requires a version its git tag does not provide, then a version it does."""
+    root = f"{project}/swift-conflict"
+    dependency = f"{root}/dependency"
+    app = f"{root}/App"
+    os.makedirs(f"{dependency}/Sources/Dependency")
+    os.makedirs(f"{app}/Sources/App")
+    with open(f"{dependency}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"dependency\", "
+                    "products: [.library(name: \"dependency\", targets: [\"Dependency\"])], "
+                    "targets: [.target(name: \"Dependency\")])\n")
+    with open(f"{dependency}/Sources/Dependency/Dependency.swift", "w") as file:
+        file.write("public struct Dependency {}\n")
+    subprocess.run(["git", "-C", dependency, "init", "-q"], check=True)
+    subprocess.run(["git", "-C", dependency, "add", "."], check=True)
+    subprocess.run(["git", "-C", dependency, "-c", "user.email=probe@example.com", "-c", "user.name=probe",
+                    "commit", "-q", "-m", "init"], check=True)
+    subprocess.run(["git", "-C", dependency, "tag", "1.0.0"], check=True)
+    def manifest(requirement):
+        return (
+            "// swift-tools-version:5.9\nimport PackageDescription\n"
+            "let package = Package(\n"
+            "    name: \"App\",\n"
+            f"    dependencies: [.package(url: \"{dependency}\", from: \"{requirement}\")],\n"
+            "    targets: [.target(name: \"App\", dependencies: [.product(name: \"dependency\", package: \"dependency\")])]\n"
+            ")\n"
+        )
+    with open(f"{app}/Package.swift", "w") as file:
+        file.write(manifest("2.0.0"))
+    with open(f"{app}/Sources/App/App.swift", "w") as file:
+        file.write("import dependency\n")
+    return [
+        {"op": "openFolder", "path": app, "action": "disableAutosave"},
+        {"op": "swiftpm", "seconds": 8, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "palette", "action": "findAction", "text": "SwiftPM: Resolve Packages", "seconds": 3, "label": "resolve"},
+        {"op": "problems", "seconds": 60, "label": "conflict"},
+        {"op": "clickProblem", "path": "Package.swift", "name": "Dependencies could not be resolved", "seconds": 1, "label": "click"},
+        {"op": "swiftpm", "action": "idle", "seconds": 30, "label": "idle"},
+        {"op": "writeFile", "path": f"{app}/Package.swift", "text": manifest("1.0.0")},
+        {"op": "palette", "action": "findAction", "text": "SwiftPM: Resolve Packages", "seconds": 3, "label": "resolve-again"},
+        {"op": "problems", "action": "empty", "seconds": 60, "label": "cleared"},
+    ]
+
+
+def evaluate_swift_conflict(report, project, release):
+    steps = by_label(report)
+    check("Find Action runs SwiftPM: Resolve Packages",
+          steps["resolve"].get("ok") is True and steps["resolve"].get("query") == "SwiftPM: Resolve Packages",
+          f"query {steps['resolve'].get('query')!r}")
+    rows = [row for row in steps["conflict"].get("rows", [])
+            if row.get("file") == "Package.swift" and row.get("source") == "SwiftPM dependency resolution"
+            and "2.0.0..<3.0.0" in (row.get("message") or "")]
+    check("Problems lists the unsatisfiable local version",
+          len(rows) == 1 and rows[0].get("line") == 1,
+          f"rows {steps['conflict'].get('rows')!r}")
+    click = steps["click"]
+    check("clicking that row opens Package.swift",
+          click.get("ok", True) and os.path.basename(click.get("file", "")) == "Package.swift"
+          and click.get("line") == click.get("expectedLine") == 1,
+          f"click {click}")
+    check("a resolvable requirement clears the conflict",
+          steps["resolve-again"].get("ok") is True and steps["cleared"].get("ok") is True
+          and steps["cleared"].get("rows") == [],
+          f"rows {steps['cleared'].get('rows')!r}")
+
+
+def steps_swift_launch(project):
+    """Run two executables with different arguments and working directories."""
+    root = f"{project}/swift-launch"
+    os.makedirs(f"{root}/Sources/Alpha")
+    os.makedirs(f"{root}/Sources/Beta")
+    os.makedirs(f"{root}/work-alpha")
+    os.makedirs(f"{root}/work-beta")
+    with open(f"{root}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"LaunchPkg\", targets: [\n"
+                    "    .executableTarget(name: \"Alpha\"),\n"
+                    "    .executableTarget(name: \"Beta\"),\n"
+                    "])\n")
+    program = ("import Foundation\n"
+                "print(\"args:\\(CommandLine.arguments.dropFirst().joined(separator: \" \"))\")\n"
+                "print(\"cwd:\\(FileManager.default.currentDirectoryPath)\")\n")
+    for name in ("Alpha", "Beta"):
+        with open(f"{root}/Sources/{name}/main.swift", "w") as file:
+            file.write(program)
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "swiftpm", "seconds": 8, "label": "imported"},
+        {"op": "swiftpm", "action": "trust", "label": "trusted"},
+        {"op": "swiftpm", "action": "idle", "seconds": 30, "label": "idle"},
+        {"op": "swiftLaunch", "action": "configure", "name": "Alpha", "text": "one two", "path": "work-alpha", "label": "alpha-settings"},
+        {"op": "swiftLaunch", "action": "run", "name": "Alpha", "seconds": 120, "label": "alpha"},
+        {"op": "swiftLaunch", "action": "configure", "name": "Beta", "text": "three four", "path": "work-beta", "label": "beta-settings"},
+        {"op": "swiftLaunch", "action": "run", "name": "Beta", "seconds": 120, "label": "beta"},
+    ]
+
+
+def evaluate_swift_launch(report, project, release):
+    steps = by_label(report)
+    def ran(label, args, directory):
+        step = steps[label]
+        log = step.get("log") or ""
+        command = step.get("command") or ""
+        check(f"{label} runs with its own arguments and directory",
+              step.get("ok") is True and f"args:{args}" in log and f"cwd:" in log and directory in log
+              and args in command and "--package-path" in command and directory in (step.get("directory") or ""),
+              f"command {command!r} directory {step.get('directory')!r} log {log!r}")
+    ran("alpha", "one two", "work-alpha")
+    ran("beta", "three four", "work-beta")
+
+
+def steps_swift_toolchain(project):
+    """Point SwiftPM at a stand-in swift and watch sync and build invoke it."""
+    root = f"{project}/swift-toolchain"
+    package = f"{root}/Pkg"
+    os.makedirs(f"{package}/Sources/Pkg")
+    os.makedirs(f"{root}/bin")
+    log = f"{root}/swift.log"
+    wrapper = f"{root}/bin/swift"
+    with open(wrapper, "w") as file:
+        file.write("#!/bin/sh\n"
+                    f"printf '%s\\n' \"$0 $*\" >> {json.dumps(log)}\n"
+                    "exec /usr/bin/swift \"$@\"\n")
+    os.chmod(wrapper, 0o755)
+    with open(f"{package}/Package.swift", "w") as file:
+        file.write("// swift-tools-version:5.9\nimport PackageDescription\n"
+                    "let package = Package(name: \"Pkg\", targets: [.target(name: \"Pkg\")])\n")
+    with open(f"{package}/Sources/Pkg/Pkg.swift", "w") as file:
+        file.write("public func probeValue() -> Int { 1 }\n")
+    return [
+        {"op": "swiftToolchain", "action": "select", "path": wrapper, "text": package, "label": "selected"},
+        {"op": "openFolder", "path": package, "action": "disableAutosave"},
+        {"op": "swiftToolchain", "action": "wait", "path": log, "text": "dump-package", "seconds": 20, "label": "sync"},
+        {"op": "swiftBuild", "seconds": 120, "label": "build"},
+    ]
+
+
+def steps_run_config_gradle(project):
+    """Launch saved Gradle run, Application, and JUnit configurations in one synced project."""
+    root = f"{project}/run-config-gradle"
+    os.makedirs(f"{root}/src/main/java/probe")
+    os.makedirs(f"{root}/src/test/java/probe")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\n")
+    with open(f"{root}/build.gradle", "w") as file:
+        file.write("plugins {\n    id 'java'\n    id 'application'\n}\n"
+                    "application { mainClass = 'probe.Main' }\n"
+                    "repositories { mavenCentral() }\n"
+                    "dependencies { testImplementation 'junit:junit:4.13.2' }\n")
+    with open(f"{root}/src/main/java/probe/Main.java", "w") as file:
+        file.write("package probe;\npublic class Main {\n"
+                    "    public static void main(String[] args) {\n"
+                    "        System.out.println(\"args:\" + String.join(\" \", args));\n"
+                    "    }\n}\n")
+    with open(f"{root}/src/test/java/probe/MainTest.java", "w") as file:
+        file.write("package probe;\nimport org.junit.Test;\nimport static org.junit.Assert.*;\n"
+                    "public class MainTest {\n"
+                    "    @Test public void probeAdds() { assertEquals(2, 1 + 1); }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+        {"op": "runConfig", "action": "gradle", "path": f"{root}/src/main/java/probe/Main.java", "seconds": 180, "label": "launched"},
+    ]
+
+
+def evaluate_run_config_gradle(report, project, release):
+    step = by_label(report)["launched"]
+    tests = " ".join(step.get("tests") or [])
+    check("Gradle run, Application, and JUnit configurations each launch",
+          step.get("ok") is True and "args:gradle-marker" in (step.get("gradle") or "")
+          and "args:classpath-marker" in (step.get("application") or "")
+          and ("probeAdds:passed" in tests or "probeAdds" in (step.get("junit") or "")),
+          f"tests {tests!r} gradle {(step.get('gradleLog') or '')[-300:]!r} "
+          f"app {(step.get('appLog') or '')[-300:]!r} junit {(step.get('junitLog') or '')[-300:]!r}")
+
+
+def steps_run_config_maven(project):
+    """Launch a saved Maven package configuration."""
+    root = f"{project}/run-config-maven"
+    os.makedirs(f"{root}/src/main/java/probe")
+    with open(f"{root}/pom.xml", "w") as file:
+        file.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                    "  <groupId>probe</groupId>\n  <artifactId>probe</artifactId>\n  <version>1.0</version>\n"
+                    "  <properties>\n    <maven.compiler.release>17</maven.compiler.release>\n"
+                    "    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>\n  </properties>\n"
+                    "</project>\n")
+    with open(f"{root}/src/main/java/probe/Main.java", "w") as file:
+        file.write("package probe;\npublic class Main {\n"
+                    "    public static void main(String[] args) {\n"
+                    "        System.out.println(\"maven-marker\");\n    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 20, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "runConfig", "action": "maven", "seconds": 240, "label": "packaged"},
+    ]
+
+
+def steps_gradle_modules(project):
+    """Sync a two-module Gradle build, run one task, and cancel a second run."""
+    root = f"{project}/gradle-modules"
+    os.makedirs(f"{root}/app/src/main/java/app")
+    os.makedirs(f"{root}/lib/src/main/java/lib")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\ninclude 'app', 'lib'\n")
+    with open(f"{root}/lib/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n")
+    with open(f"{root}/app/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n"
+                    "dependencies { implementation project(':lib') }\n"
+                    "tasks.register('probeSlow', Exec) {\n"
+                    "    commandLine '/bin/sh', '-c', 'echo UMBRA_GRADLE_A; sleep 3; echo UMBRA_GRADLE_B'\n"
+                    "}\n")
+    with open(f"{root}/lib/src/main/java/lib/Lib.java", "w") as file:
+        file.write("package lib;\npublic class Lib { public static int value() { return 1; } }\n")
+    with open(f"{root}/app/src/main/java/app/App.java", "w") as file:
+        file.write("package app;\npublic class App {\n"
+                    "    public static void main(String[] args) { System.out.println(lib.Lib.value()); }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+        {"op": "gradleProject", "name": ":app:probeSlow", "seconds": 150, "label": "inspected"},
+    ]
+
+
+def steps_gradle_run_config(project):
+    """Save a Gradle run configuration for one module's task and launch it."""
+    root = f"{project}/gradle-run-config"
+    os.makedirs(f"{root}/app/src/main/java/app")
+    os.makedirs(f"{root}/lib/src/main/java/lib")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\ninclude 'app', 'lib'\n")
+    with open(f"{root}/lib/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n"
+                    "tasks.register('probeLib', Exec) {\n"
+                    "    commandLine '/bin/sh', '-c', 'echo UMBRA_LIB_TASK'\n"
+                    "}\n")
+    with open(f"{root}/app/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n"
+                    "dependencies { implementation project(':lib') }\n"
+                    "tasks.register('probeApp', Exec) {\n"
+                    "    commandLine '/bin/sh', '-c', 'echo UMBRA_APP_TASK'\n"
+                    "}\n")
+    with open(f"{root}/lib/src/main/java/lib/Lib.java", "w") as file:
+        file.write("package lib;\npublic class Lib {}\n")
+    with open(f"{root}/app/src/main/java/app/App.java", "w") as file:
+        file.write("package app;\npublic class App {}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+        {"op": "gradleModuleRun", "path": ":app", "name": "probeApp", "text": "UMBRA_APP_TASK", "seconds": 180, "label": "launched"},
+    ]
+
+
+def evaluate_gradle_run_config(report, project, release):
+    step = by_label(report)["launched"]
+    log = step.get("log") or ""
+    check("the saved configuration names the app module and its task",
+          step.get("target") == ":app probeApp" and step.get("stored") is True,
+          f"target {step.get('target')!r} stored {step.get('stored')!r}")
+    check("launching it runs that module task and not the other module",
+          step.get("ok") is True and "UMBRA_APP_TASK" in log and ":app:probeApp" in log and "UMBRA_LIB_TASK" not in log,
+          f"task {step.get('task')!r} log {log[-400:]!r}")
+
+
+def steps_gradle_toolchain(project):
+    """Open a project whose wrapper Gradle cannot run on the newest JDK."""
+    root = f"{project}/gradle-toolchain"
+    os.makedirs(f"{root}/src/main/java")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\n")
+    with open(f"{root}/build.gradle", "w") as file:
+        file.write("plugins { id 'java' }\n")
+    gradle = shutil.which("gradle") or "/Users/alex/.sdkman/candidates/gradle/current/bin/gradle"
+    subprocess.check_call(
+        [gradle, "wrapper", "--gradle-version", "8.14", "--no-daemon"],
+        cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    # The probe home hides the real SDKMAN directory. A real directory of links is what the JDK
+    # scan treats as an installation; a single symlink is skipped. JDK 24 stays hidden, because
+    # the wrapper's cap would launch on it and never refuse the newer one.
+    source = "/Users/alex/.sdkman/candidates/java/26.0.1-amzn"
+    link = os.path.join(os.path.dirname(project), "home", ".sdkman", "candidates", "java", "26")
+    os.makedirs(link)
+    for name in os.listdir(source):
+        os.symlink(os.path.join(source, name), os.path.join(link, name))
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 400, "label": "synced"},
+    ]
+
+
+def evaluate_gradle_toolchain(report, project, release):
+    step = by_label(report)["synced"]
+    console = step.get("console") or ""
+    check("Gradle retries on a lower JDK after the automatic one is refused",
+          "retrying on JDK" in console and "Unsupported class file major version" in console,
+          f"sync {step.get('syncState')!r} console {console[-800:]!r}")
+
+
+def steps_gradle_dependencies(project):
+    """Resolve a Gradle library diagram that has to replace one requested version."""
+    root = f"{project}/gradle-dependencies"
+    os.makedirs(f"{root}/app/src/main/java/app")
+    os.makedirs(f"{root}/lib/src/main/java/lib")
+    with open(f"{root}/settings.gradle", "w") as file:
+        file.write("rootProject.name = 'probe'\ninclude 'app', 'lib'\n")
+    with open(f"{root}/build.gradle", "w") as file:
+        file.write("subprojects {\n    apply plugin: 'java-library'\n    repositories { mavenCentral() }\n}\n")
+    with open(f"{root}/lib/build.gradle", "w") as file:
+        file.write("dependencies { api 'org.slf4j:slf4j-api:1.7.36' }\n")
+    with open(f"{root}/app/build.gradle", "w") as file:
+        file.write("dependencies {\n"
+                    "    api project(':lib')\n"
+                    "    api 'org.slf4j:slf4j-api:2.0.16'\n"
+                    "}\n")
+    with open(f"{root}/lib/src/main/java/lib/Lib.java", "w") as file:
+        file.write("package lib;\npublic class Lib {}\n")
+    with open(f"{root}/app/src/main/java/app/App.java", "w") as file:
+        file.write("package app;\npublic class App {}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 30, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "waitGradleSynced", "seconds": 240, "label": "synced"},
+        {"op": "gradleDiagram", "name": ":app", "seconds": 180, "label": "diagram"},
+    ]
+
+
+def steps_maven_reactor(project):
+    """Read a two-module Maven reactor, open its library diagram, then run and cancel one goal."""
+    root = f"{project}/maven-reactor"
+    os.makedirs(f"{root}/app/src/main/java/app")
+    os.makedirs(f"{root}/lib/src/main/java/lib")
+    # The probe home is empty, so Maven cannot download these. The reader still mediates them.
+    repository = os.path.join(os.path.dirname(project), "home", ".m2", "repository")
+    for version in ("1.7.36", "2.0.16"):
+        dest = os.path.join(repository, "org", "slf4j", "slf4j-api", version)
+        os.makedirs(dest)
+        with zipfile.ZipFile(os.path.join(dest, f"slf4j-api-{version}.jar"), "w") as jar:
+            jar.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n")
+        with open(os.path.join(dest, f"slf4j-api-{version}.pom"), "w") as file:
+            file.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                        f"  <groupId>org.slf4j</groupId>\n  <artifactId>slf4j-api</artifactId>\n  <version>{version}</version>\n"
+                        "</project>\n")
+    with open(f"{root}/pom.xml", "w") as file:
+        file.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                    "  <groupId>probe</groupId>\n  <artifactId>probe</artifactId>\n  <version>1.0</version>\n"
+                    "  <packaging>pom</packaging>\n  <modules>\n    <module>lib</module>\n    <module>app</module>\n"
+                    "  </modules>\n  <build><plugins><plugin>\n"
+                    "    <groupId>org.codehaus.mojo</groupId>\n    <artifactId>exec-maven-plugin</artifactId>\n"
+                    "    <version>3.1.0</version>\n    <inherited>false</inherited>\n    <executions><execution>\n"
+                    "      <id>probe-pause</id>\n      <phase>initialize</phase>\n      <goals><goal>exec</goal></goals>\n"
+                    "      <configuration>\n        <executable>/bin/sh</executable>\n        <arguments>\n"
+                    "          <argument>-c</argument>\n"
+                    "          <argument>echo UMBRA_MAVEN_A; sleep 3; echo UMBRA_MAVEN_B</argument>\n"
+                    "        </arguments>\n      </configuration>\n"
+                    "    </execution></executions>\n  </plugin></plugins></build>\n</project>\n")
+    with open(f"{root}/lib/pom.xml", "w") as file:
+        file.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                    "  <parent>\n    <groupId>probe</groupId>\n    <artifactId>probe</artifactId>\n    <version>1.0</version>\n"
+                    "  </parent>\n  <artifactId>lib</artifactId>\n  <dependencies>\n    <dependency>\n"
+                    "      <groupId>org.slf4j</groupId>\n      <artifactId>slf4j-api</artifactId>\n"
+                    "      <version>1.7.36</version>\n    </dependency>\n  </dependencies>\n</project>\n")
+    with open(f"{root}/app/pom.xml", "w") as file:
+        file.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                    "  <parent>\n    <groupId>probe</groupId>\n    <artifactId>probe</artifactId>\n    <version>1.0</version>\n"
+                    "  </parent>\n  <artifactId>app</artifactId>\n  <dependencies>\n    <dependency>\n"
+                    "      <groupId>probe</groupId>\n      <artifactId>lib</artifactId>\n      <version>1.0</version>\n"
+                    "    </dependency>\n    <dependency>\n      <groupId>org.slf4j</groupId>\n"
+                    "      <artifactId>slf4j-api</artifactId>\n      <version>2.0.16</version>\n"
+                    "    </dependency>\n  </dependencies>\n</project>\n")
+    with open(f"{root}/lib/src/main/java/lib/Lib.java", "w") as file:
+        file.write("package lib;\npublic class Lib {}\n")
+    with open(f"{root}/app/src/main/java/app/App.java", "w") as file:
+        file.write("package app;\npublic class App {}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 15, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "mavenReactor", "name": "probe:app", "path": ":app", "text": "compile", "seconds": 240, "label": "reactor"},
+        {"op": "runConfig", "action": "maven", "path": ":app", "text": "compile", "name": "UMBRA_MAVEN_A", "seconds": 180, "label": "saved"},
+    ]
+
+
+def steps_maven_toolchain(project):
+    """A Maven toolchain of JDK 8 hides java.net.http from the editor."""
+    root = f"{project}/maven-toolchain"
+    os.makedirs(f"{root}/src/main/java/app")
+    with open(f"{root}/pom.xml", "w") as file:
+        file.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                    "  <groupId>probe</groupId>\n  <artifactId>app</artifactId>\n  <version>1.0</version>\n"
+                    "  <build><plugins><plugin>\n"
+                    "    <groupId>org.apache.maven.plugins</groupId>\n"
+                    "    <artifactId>maven-toolchains-plugin</artifactId>\n"
+                    "    <version>3.2.0</version>\n"
+                    "    <configuration><toolchains><jdk><version>8</version></jdk></toolchains></configuration>\n"
+                    "  </plugin></plugins></build>\n</project>\n")
+    with open(f"{root}/src/main/java/app/App.java", "w") as file:
+        file.write("package app;\nimport java.net.http.HttpClient;\nimport java.util.List;\n"
+                    "public class App {\n    HttpClient client;\n    List<String> names;\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "mavenToolchain", "text": "8", "seconds": 30, "label": "toolchain"},
+        {"op": "open", "path": f"{root}/src/main/java/app/App.java", "label": "open-file"},
+        {"op": "problems", "name": "error", "count": 1, "seconds": 40, "label": "problems"},
+    ]
+
+
+def evaluate_maven_toolchain(report, project, release):
+    step = by_label(report)["toolchain"]
+    check("the POM's toolchain selects JDK 8",
+          step.get("ok") is True and "8" in (step.get("releases") or []),
+          f"sync {step.get('sync')!r} toolchains {step.get('toolchains')!r} releases {step.get('releases')!r}")
+    rows = by_label(report)["problems"].get("rows") or []
+    http = [row for row in rows if "HttpClient" in (row.get("message") or "") or "java.net.http" in (row.get("message") or "")]
+    listed = [row for row in rows if "List" in (row.get("message") or "")]
+    check("the editor rejects HttpClient and still accepts List",
+          len(http) >= 1 and not listed,
+          f"rows {rows!r}")
+
+
+def steps_jdk_lambda(project):
+    """Complete a lambda parameter once the JDK is indexed, then jump to a JDK method."""
+    root = f"{project}/jdk-lambda"
+    os.makedirs(f"{root}/app")
+    path = f"{root}/app/App.java"
+    with open(path, "w") as file:
+        file.write("package app;\nimport java.util.List;\npublic class App {\n"
+                    "    void run(List<String> items) {\n"
+                    "        items.size();\n"
+                    "        items.forEach(s -> {\n"
+                    "            s\n"
+                    "        });\n"
+                    "    }\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave", "label": "open-folder"},
+        {"op": "waitIndexed", "name": "java.lang.String", "seconds": 90, "label": "wait-string"},
+        {"op": "waitIndexed", "name": "java.util.List", "seconds": 5, "label": "wait-list"},
+        {"op": "open", "path": path, "label": "open-file"},
+        {"op": "completion", "after": "            s", "text": ".", "expect": ["length"], "seconds": 8, "label": "lambda"},
+        {"op": "select", "after": "items.size", "label": "caret-size"},
+        {"op": "action", "action": "goToDefinition", "seconds": 4, "label": "jdk-method"},
+    ]
+
+
+def evaluate_jdk_lambda(report, project, release):
+    steps = by_label(report)
+    indexed = steps["wait-string"]
+    check("the JDK classes are indexed",
+          indexed.get("classResolved") is True and indexed.get("hasPlatformClasses") is True
+          and steps["wait-list"].get("classResolved") is True,
+          f"string {indexed.get('classResolved')} platform {indexed.get('hasPlatformClasses')} "
+          f"list {steps['wait-list'].get('classResolved')} source {indexed.get('sourceFile')}")
+    offered = steps["lambda"]
+    items = offered.get("items") or []
+    check("lambda parameter completion offers String.length",
+          offered.get("ok") is True and offered.get("expectedPresent") is True and any(item.startswith("length") for item in items),
+          f"{offered.get('itemCount')} items: {', '.join(items[:16])}")
+    landed = steps["jdk-method"]
+    check("go to definition opens the JDK method",
+          landed.get("handled") is True and landed.get("moved") is True
+          and not str(landed.get("file", "")).endswith("App.java") and "size" in str(landed.get("lineText", "")),
+          f"handled={landed.get('handled')} moved={landed.get('moved')} {landed.get('file')}:{landed.get('line')} {landed.get('lineText')}")
+
+
+def steps_maven_error(project):
+    """Compile a broken Maven source and open the compiler error from Problems."""
+    root = f"{project}/maven-error"
+    os.makedirs(f"{root}/src/main/java/app")
+    with open(f"{root}/pom.xml", "w") as file:
+        file.write("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                    "  <groupId>probe</groupId>\n  <artifactId>app</artifactId>\n  <version>1.0</version>\n"
+                    "</project>\n")
+    with open(f"{root}/src/main/java/app/Broken.java", "w") as file:
+        file.write("package app;\npublic class Broken {\n    UnknownType value;\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "label": "open-folder"},
+        {"op": "waitSheet", "seconds": 10, "label": "trust-sheet"},
+        {"op": "dismissSheet", "name": "Trust Project", "label": "trust"},
+        {"op": "runConfig", "action": "maven", "text": "compile", "name": "BUILD FAILURE", "seconds": 240, "label": "compile"},
+        {"op": "problems", "name": "error", "count": 1, "seconds": 20, "label": "problems"},
+        {"op": "clickProblem", "path": "Broken.java", "seconds": 1, "label": "opened"},
+    ]
+
+
+def evaluate_maven_error(report, project, release):
+    compiled = by_label(report)["compile"]
+    log = compiled.get("log") or ""
+    check("Maven compile reports the broken source",
+          compiled.get("ok") is True and "Maven exited 1" in log and "Maven exited 0" not in log,
+          f"log {log[-300:]!r}")
+    rows = by_label(report)["problems"].get("rows") or []
+    broken = [row for row in rows if row.get("file") == "Broken.java" and row.get("source") == "maven"]
+    check("Problems lists the Maven compiler error",
+          len(broken) >= 1 and broken[0].get("line") == 3,
+          f"rows {rows!r}")
+    opened = by_label(report)["opened"]
+    check("clicking the Maven error opens that line",
+          os.path.basename(opened.get("file") or "") == "Broken.java" and opened.get("line") == opened.get("expectedLine") == 3,
+          f"caret {opened.get('file')}:{opened.get('line')} wanted {opened.get('expectedLine')} message {opened.get('message')!r}")
+
+
+def evaluate_maven_reactor(report, project, release):
+    sheet = by_label(report)["trust-sheet"]
+    notes = " ".join(sheet.get("notifications") or [])
+    check("reading the POM does not ask for trust or run Maven",
+          sheet.get("ok") is False and "Maven read finished" in notes,
+          f"sheet {sheet.get('ok')!r} notes {notes!r}")
+    step = by_label(report)["reactor"]
+    modules = step.get("modules") or []
+    tasks = step.get("tasks") or []
+    nodes = step.get("nodes") or []
+    dependencies = step.get("dependencies") or []
+    check("Maven import reads both reactor modules",
+          str(step.get("sync") or "").startswith("synced:") and ":app:app" in modules and ":lib:lib" in modules,
+          f"sync {step.get('sync')!r} modules {modules!r}")
+    check("each module lists package and compile",
+          ":app:package" in tasks and ":lib:package" in tasks and ":app:compile" in tasks and ":lib:compile" in tasks,
+          f"tasks {tasks!r}")
+    check("the app module depends on the lib module",
+          ":app → :lib" in (step.get("links") or []),
+          f"links {step.get('links')!r}")
+    check("the library diagram draws lib as a project",
+          step.get("shown") is True and step.get("state") == "ready" and "project|lib|:lib" in nodes,
+          f"state {step.get('state')!r} shown {step.get('shown')!r} nodes {nodes!r}")
+    check("the dependency tree keeps the version Maven omitted",
+          any("slf4j-api:1.7.36" in row and "omitted" in row for row in dependencies),
+          f"dependencies {dependencies!r}")
+    check("the module goal prints both markers and exits 0",
+          step.get("exitedZero") is True,
+          f"log {(step.get('streamLog') or '')[-300:]!r}")
+    check("Maven output arrives while the goal is still running",
+          step.get("streamAFirst") is True and step.get("streamAWhileRunning") is True and step.get("exitedZero") is True,
+          f"first {step.get('streamAFirst')!r} a {step.get('streamAWhileRunning')!r} log {(step.get('streamLog') or '')[-240:]!r}")
+    cancel_log = step.get("cancelLog") or ""
+    check("cancelling the goal stops it before the second marker",
+          step.get("cancelSawA") is True and step.get("cancelSawB") is False
+          and (step.get("cancelNote") is True or "Maven was cancelled" in cancel_log),
+          f"sawA {step.get('cancelSawA')!r} note {step.get('cancelNote')!r} sawB {step.get('cancelSawB')!r} "
+          f"log {cancel_log[-240:]!r}")
+    saved = by_label(report)["saved"]
+    check("a saved configuration replays the app module goal",
+          saved.get("ok") is True and str(saved.get("target") or "").startswith(":app ") and saved.get("stored") is True,
+          f"target {saved.get('target')!r} stored {saved.get('stored')!r} log {(saved.get('log') or '')[-240:]!r}")
+
+
+def evaluate_gradle_dependencies(report, project, release):
+    step = by_label(report)["diagram"]
+    nodes = step.get("nodes") or []
+    edges = step.get("edges") or []
+    replaced = [node for node in nodes if node.startswith("replacedLibrary|")]
+    asked = [edge for edge in edges if "|replaced|asked " in edge]
+    check("the Gradle dependency diagram draws the resolved libraries",
+          step.get("shown") is True and step.get("state") == "ready" and any("slf4j-api" in node for node in nodes),
+          f"state {step.get('state')!r} shown {step.get('shown')!r} nodes {nodes!r} notice {step.get('notice')!r}")
+    check("a replaced library keeps the version that was asked for",
+          len(replaced) > 0 and len(asked) > 0 and any("1.7.36" in edge for edge in asked),
+          f"replaced {replaced!r} asked {asked!r}")
+
+
+def evaluate_gradle_modules(report, project, release):
+    step = by_label(report)["inspected"]
+    modules = step.get("modules") or []
+    tasks = step.get("tasks") or []
+    edges = step.get("edges") or []
+    check("Gradle sync imports app and lib",
+          str(step.get("sync") or "").startswith("synced:") and ":app" in modules and ":lib" in modules,
+          f"sync {step.get('sync')!r} modules {modules!r}")
+    check("the task list names a task in app and in lib",
+          any(task.startswith(":app:") for task in tasks) and any(task.startswith(":lib:") for task in tasks),
+          f"tasks {tasks!r} count {step.get('taskCount')!r}")
+    check("the module graph links app to lib",
+          ":app → :lib" in edges,
+          f"edges {edges!r} nodes {step.get('nodes')!r}")
+    check("running :app:probeSlow prints both markers and exits 0",
+          step.get("exitedZero") is True,
+          f"log {(step.get('streamLog') or '')[-300:]!r}")
+    check("the task output arrives while Gradle is still running",
+          step.get("streamAFirst") is True and step.get("streamAWhileRunning") is True
+          and step.get("exitedZero") is True,
+          f"first {step.get('streamAFirst')!r} a {step.get('streamAWhileRunning')!r} "
+          f"b {step.get('streamBWhileRunning')!r} log {(step.get('streamLog') or '')[-300:]!r}")
+    check("cancelling the running task stops it before the second marker",
+          step.get("cancelSawA") is True and step.get("cancelNote") is True and step.get("cancelSawB") is False,
+          f"sawA {step.get('cancelSawA')!r} note {step.get('cancelNote')!r} sawB {step.get('cancelSawB')!r} "
+          f"log {(step.get('cancelLog') or '')[-300:]!r}")
+
+
+def evaluate_run_config_maven(report, project, release):
+    step = by_label(report)["packaged"]
+    check("a saved Maven configuration runs package",
+          step.get("ok") is True and "BUILD SUCCESS" in (step.get("log") or ""),
+          f"log {(step.get('log') or '')[-400:]!r}")
+
+
+def steps_run_config(project):
+    """Save a Java file run configuration as a project file and run it with arguments."""
+    root = f"{project}/run-config"
+    os.makedirs(root)
+    with open(f"{root}/ProbeMain.java", "w") as file:
+        file.write("public class ProbeMain {\n"
+                    "    public static void main(String[] args) {\n"
+                    "        System.out.println(\"args:\" + String.join(\" \", args));\n"
+                    "    }\n"
+                    "}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "runConfig", "action": "save", "path": f"{root}/ProbeMain.java", "text": "one two", "seconds": 90, "label": "ran"},
+    ]
+
+
+def evaluate_run_config(report, project, release):
+    step = by_label(report)["ran"]
+    kinds = step.get("kinds") or []
+    check("a saved Java file configuration runs with its arguments",
+          step.get("ok") is True and "args:one two" in (step.get("log") or "")
+          and set(kinds) >= {"application", "javaFile", "gradle", "junit", "maven"},
+          f"kinds {kinds} status {step.get('status')!r} command {step.get('command')!r} "
+          f"files {step.get('files')} log {(step.get('log') or '')!r}")
+
+
+def steps_terminal_unicode(project):
+    """Print CJK, a combining character, and an emoji, then copy and paste that line."""
+    return [{"op": "terminal", "action": "unicode", "seconds": 12, "label": "unicode"}]
+
+
+def evaluate_terminal_unicode(report, project, release):
+    step = by_label(report)["unicode"]
+    check("CJK, a combining character, and an emoji keep their columns, and copy/paste returns them",
+          step.get("ok") is True and step.get("pasted") is True
+          and step.get("copied") in ("あe\u0301😀Z", "あé😀Z")
+          and "あ/wide" in (step.get("layout") or "") and "spacer" in (step.get("layout") or "")
+          and "😀/wide" in (step.get("layout") or ""),
+          f"layout {step.get('layout')!r} copied {step.get('copied')!r} pasted {step.get('pasted')} "
+          f"text {(step.get('text') or '')!r}")
+
+
+def steps_terminal_colors(project):
+    """Print 16-color, 256-color, and truecolor samples and read the painted cells."""
+    return [{"op": "terminal", "action": "colors", "seconds": 12, "label": "colors"}]
+
+
+def evaluate_terminal_colors(report, project, release):
+    step = by_label(report)["colors"]
+    check("the terminal paints 16-color red, 256-color red, and a truecolor sample",
+          step.get("ok") is True and step.get("red") == "R:204,102,102"
+          and step.get("cube") == "C:255,0,0" and step.get("truecolor") == "T:10,20,30",
+          f"red {step.get('red')!r} cube {step.get('cube')!r} true {step.get('truecolor')!r} "
+          f"text {(step.get('text') or '')!r}")
+
+
+def steps_terminal_sessions(project):
+    """Open two terminal tabs, give each shell its own variable, switch, and close one."""
+    return [{"op": "terminal", "action": "sessions", "seconds": 12, "label": "sessions"}]
+
+
+def evaluate_terminal_sessions(report, project, release):
+    step = by_label(report)["sessions"]
+    check("two shells keep their own variables, and closing one leaves the other running",
+          step.get("ok") is True and step.get("tabs") == 1 and step.get("secondGone") is True
+          and "UMBRA_BACK:one" in (step.get("firstText") or "")
+          and "UMBRA_SWITCH:two" in (step.get("secondText") or "")
+          and "UMBRA_LEFT:one" in (step.get("firstText") or ""),
+          f"tabs {step.get('tabs')} gone {step.get('secondGone')} state {step.get('secondState')!r} "
+          f"pids {step.get('firstPid')} {step.get('secondPid')} "
+          f"first {(step.get('firstText') or '')!r} second {(step.get('secondText') or '')!r}")
+
+
+def steps_terminal_pty(project):
+    """Open the integrated terminal, read its tty and size, resize the pane, and read the size again."""
+    return [{"op": "terminal", "action": "pty", "seconds": 12, "label": "pty"}]
+
+
+def evaluate_terminal_pty(report, project, release):
+    step = by_label(report)["pty"]
+    before = step.get("sizeBefore") or ""
+    after = step.get("sizeAfter") or ""
+    device = step.get("device") or ""
+    check("the shell reports a tty and a new size after the pane is resized",
+          step.get("ok") is True and device.startswith("/dev/") and before and after and before != after
+          and after == f"{step.get('rowsAfter')} {step.get('colsAfter')}",
+          f"device {device!r} before {before!r} after {after!r} "
+          f"grid {step.get('rowsBefore')}x{step.get('colsBefore')} -> {step.get('rowsAfter')}x{step.get('colsAfter')} "
+          f"text {(step.get('text') or '')!r}")
+
+
+def evaluate_swift_toolchain(report, project, release):
+    steps = by_label(report)
+    selected = steps["selected"]
+    resolved = selected.get("resolved") or ""
+    check("the selected executable is the one SwiftPM resolves",
+          selected.get("ok") is True and resolved.endswith("/bin/swift") and resolved != "/usr/bin/swift",
+          f"resolved {resolved!r}")
+    log_path = f"{project}/swift-toolchain/swift.log"
+    try:
+        log = open(log_path).read()
+    except OSError:
+        log = steps["sync"].get("log") or ""
+    built = steps["build"]
+    check("sync and build both run the selected swift",
+          steps["sync"].get("ok") is True and "dump-package" in log and resolved in log
+          and built.get("ok") is True and built.get("status") == 0
+          and f"{resolved} build" in log,
+          f"status {built.get('status')} log {log!r} output {(built.get('output') or '')[-200:]!r}")
+
+
+def steps_completion_context(project):
+    """Statement completion and member completion in Java, Swift, and TypeScript, then a Java import."""
+    root = f"{project}/completion-context"
+    os.makedirs(f"{root}/demo")
+    os.makedirs(f"{root}/app")
+    files = {
+        f"{root}/Context.java": (
+            "class Context {\n    int radius;\n    void run(Context box) {\n        int alpha = 1;\n        a\n        box\n    }\n}\n"
+        ),
+        f"{root}/Context.swift": (
+            "struct Context {\n    var radius: Int\n    func run(box: Context) {\n        let alpha = 1\n        a\n        box\n    }\n}\n"
+        ),
+        f"{root}/Context.ts": (
+            "class Context {\n    radius = 1\n    run(box: Context) {\n        const alpha = 1\n        a\n        box\n    }\n}\n"
+        ),
+        f"{root}/demo/Widget.java": "package demo;\npublic class Widget {\n    public int radius;\n}\n",
+        f"{root}/app/Use.java": "package app;\nclass Use {\n    Widget\n}\n",
+    }
+    for path, text in files.items():
+        with open(path, "w") as file:
+            file.write(text)
+    steps = [{"op": "openFolder", "path": root, "action": "disableAutosave"},
+             {"op": "waitIndexed", "name": "demo.Widget", "seconds": 40, "label": "wait-widget"}]
+    for extension in ("java", "swift", "ts"):
+        steps.extend([
+            {"op": "open", "path": f"{root}/Context.{extension}"},
+            {"op": "completion", "after": "        a", "text": "l", "expect": ["alpha"], "seconds": 4, "label": f"{extension}-statement"},
+            {"op": "completion", "after": "        box", "text": ".", "expect": ["radius"], "seconds": 4, "label": f"{extension}-member"},
+        ])
+    steps.extend([
+        {"op": "open", "path": f"{root}/app/Use.java"},
+        {"op": "completion", "action": "accept", "name": "Widget", "after": "    Widget", "text": "", "seconds": 4, "label": "accept-widget"},
+        {"op": "bufferText", "label": "imported"},
+    ])
+    return steps
+
+
+def evaluate_completion_context(report, project, release):
+    steps = by_label(report)
+    check("the class to import is indexed", steps["wait-widget"].get("classResolved") is True)
+    for extension in ("java", "swift", "ts"):
+        statement, member = steps[f"{extension}-statement"], steps[f"{extension}-member"]
+        statement_items, member_items = statement.get("items", []), member.get("items", [])
+        passed = (statement.get("ok") and statement.get("expectedPresent") and "alpha" in statement_items
+                  and member.get("ok") and member.get("expectedPresent") and "radius" in member_items
+                  and "alpha" not in member_items)
+        detail = f"statement {statement_items[:8]} member {member_items[:8]}"
+        title = {"java": "Java", "swift": "Swift", "ts": "TypeScript"}[extension]
+        check(f"{title} statement completion offers the local and member completion offers the field", passed, detail)
+    imported = steps["imported"]["text"]
+    accepted = steps["accept-widget"]
+    check("accepting an unimported class adds its import",
+          accepted.get("ok") and str(accepted.get("accepted", "")).startswith("Widget") and "import demo.Widget;" in imported,
+          f"accepted {accepted.get('accepted')!r} items {accepted.get('items', [])[:8]} text {imported!r}")
+
+
+def steps_extract(project):
+    root = f"{project}/extract"
+    os.makedirs(root)
+    java = f"{root}/Extract.java"
+    swift = f"{root}/Extract.swift"
+    with open(java, "w") as file:
+        file.write("class Extract {\n    void values() {\n        int a = 1, b = 2;\n        int x = a + b;\n    }\n"
+                    "    void call() {\n        int a = 1, b = 2;\n        int y = a + b;\n    }\n}\n")
+    with open(swift, "w") as file:
+        file.write("func scale(a: Int) {\n    print(a * 2)\n}\nfunc greet() {\n    print(\"hello\")\n}\n")
+    return [
+        {"op": "openFolder", "path": root, "action": "disableAutosave"},
+        {"op": "open", "path": java},
+        {"op": "refactor", "action": "extractVariable", "name": "total", "after": "int x = ", "count": 5, "label": "java-variable"},
+        {"op": "bufferText", "label": "java-variable-text"},
+        {"op": "refactor", "action": "extractMethod", "name": "sum", "after": "int y = ", "count": 5, "label": "java-method"},
+        {"op": "bufferText", "label": "java-method-text"},
+        {"op": "open", "path": swift},
+        {"op": "refactor", "action": "extractVariable", "name": "twice", "after": "print(", "count": 5, "label": "swift-variable"},
+        {"op": "bufferText", "label": "swift-variable-text"},
+        {"op": "refactor", "action": "extractMethod", "name": "greeting", "before": "\"hello\"", "count": 7, "label": "swift-method"},
+        {"op": "bufferText", "label": "swift-method-text"},
+    ]
+
+
+def evaluate_extract(report, project, release):
+    steps = by_label(report)
+    java_variable = steps["java-variable-text"]["text"]
+    java_method = steps["java-method-text"]["text"]
+    swift_variable = steps["swift-variable-text"]["text"]
+    swift_method = steps["swift-method-text"]["text"]
+    check("Java extract variable rewrites the selection through the editor action",
+          steps["java-variable"].get("ok") and "        final int total = a + b;\n        int x = total;" in java_variable,
+          f"prompt={steps['java-variable'].get('promptAnswered')} failure={steps['java-variable'].get('failure')!r} {java_variable!r}")
+    check("Java extract method rewrites the selection through the editor action",
+          steps["java-method"].get("ok") and "int sum(" in java_method and "int y = sum(a, b);" in java_method,
+          f"prompt={steps['java-method'].get('promptAnswered')} failure={steps['java-method'].get('failure')!r} {java_method!r}")
+    check("Swift extract variable rewrites the selection through the editor action",
+          steps["swift-variable"].get("ok") and "let twice = a * 2" in swift_variable and "print(twice)" in swift_variable,
+          f"prompt={steps['swift-variable'].get('promptAnswered')} failure={steps['swift-variable'].get('failure')!r} {swift_variable!r}")
+    check("Swift extract method rewrites the selection through the editor action",
+          steps["swift-method"].get("ok") and "func greeting()" in swift_method and "print(greeting())" in swift_method,
+          f"prompt={steps['swift-method'].get('promptAnswered')} failure={steps['swift-method'].get('failure')!r} {swift_method!r}")
 
 
 SCENARIOS = [("main", steps_main, evaluate_main), ("background-tab", steps_background_tab, evaluate_background_tab),
+             ("project-replace", steps_project_replace, evaluate_project_replace),
+             ("palette", steps_palette, evaluate_palette),
+             ("editor-highlighting", steps_editor_highlighting, evaluate_editor_highlighting),
+             ("java-navigation", steps_java_navigation, evaluate_java_navigation),
+             ("editor-appearance", steps_editor_appearance, evaluate_editor_appearance),
+             ("extract", steps_extract, evaluate_extract),
+             ("completion-context", steps_completion_context, evaluate_completion_context),
+             ("completion-chain", steps_completion_chain, evaluate_completion_chain),
+             ("keybinding", steps_keybinding, evaluate_keybinding),
+             ("menu-keybinding", steps_menu_keybinding, evaluate_menu_keybinding),
+             ("symbols", steps_symbols, evaluate_symbols),
+             ("unsaved-definition", steps_unsaved_definition, evaluate_unsaved_definition),
+             ("rename-languages", steps_rename_languages, evaluate_rename_languages),
+             ("index-follow", steps_index_follow, evaluate_index_follow),
+             ("index-rename", steps_index_rename, evaluate_index_rename),
+             ("swift-quick-fix", steps_swift_quick_fix, evaluate_swift_quick_fix),
+             ("typescript-diagnostics", steps_typescript_diagnostics, evaluate_typescript_diagnostics),
+             ("explorer-link", steps_explorer_link, evaluate_explorer_link),
+             ("excluded-folder", steps_excluded_folder, evaluate_excluded_folder),
+             ("swift-build-error", steps_swift_build_error, evaluate_swift_build_error),
+             ("swift-package", steps_swift_package, evaluate_swift_package),
+             ("swift-manifest", steps_swift_manifest, evaluate_swift_manifest),
+             ("swift-modules", steps_swift_modules, evaluate_swift_modules),
+             ("swift-stream", steps_swift_stream, evaluate_swift_stream),
+             ("swift-cancel", steps_swift_cancel, evaluate_swift_cancel),
+             ("cancel-chain", steps_cancel_chain, evaluate_cancel_chain),
+             ("swift-diagram", steps_swift_diagram, evaluate_swift_diagram),
+             ("swift-conflict", steps_swift_conflict, evaluate_swift_conflict),
+             ("swift-launch", steps_swift_launch, evaluate_swift_launch),
+             ("swift-toolchain", steps_swift_toolchain, evaluate_swift_toolchain),
+             ("terminal-pty", steps_terminal_pty, evaluate_terminal_pty),
+             ("terminal-sessions", steps_terminal_sessions, evaluate_terminal_sessions),
+             ("terminal-colors", steps_terminal_colors, evaluate_terminal_colors),
+             ("terminal-unicode", steps_terminal_unicode, evaluate_terminal_unicode),
+             ("run-config", steps_run_config, evaluate_run_config),
+             ("run-config-gradle", steps_run_config_gradle, evaluate_run_config_gradle),
+             ("run-config-maven", steps_run_config_maven, evaluate_run_config_maven),
+             ("gradle-modules", steps_gradle_modules, evaluate_gradle_modules),
+             ("gradle-run-config", steps_gradle_run_config, evaluate_gradle_run_config),
+             ("gradle-toolchain", steps_gradle_toolchain, evaluate_gradle_toolchain),
+             ("gradle-dependencies", steps_gradle_dependencies, evaluate_gradle_dependencies),
+             ("maven-reactor", steps_maven_reactor, evaluate_maven_reactor),
+             ("maven-error", steps_maven_error, evaluate_maven_error),
+             ("maven-toolchain", steps_maven_toolchain, evaluate_maven_toolchain),
+             ("jdk-lambda", steps_jdk_lambda, evaluate_jdk_lambda),
+             ("rename-modules", steps_rename_modules, evaluate_rename_modules),
+             ("test-discovery", steps_test_discovery, evaluate_test_discovery),
+             ("test-one", steps_test_one, evaluate_test_one),
+             ("test-suite", steps_test_suite, evaluate_test_suite),
+             ("java-suite", steps_java_suite, evaluate_java_suite),
+             ("test-failure", steps_test_failure, evaluate_test_failure),
+             ("java-failure", steps_java_failure, evaluate_java_failure),
+             ("xcode-failure", steps_xcode_failure, evaluate_xcode_failure),
+             ("git-workflow", steps_git_workflow, evaluate_git_workflow),
+             ("git-diff", steps_git_diff, evaluate_git_diff),
+             ("nav-access", steps_nav_access, evaluate_nav_access),
+             ("swift-debug", steps_swift_debug, evaluate_swift_debug),
+             ("java-test-debug", steps_java_test_debug, evaluate_java_test_debug),
+             ("js-debug", steps_js_debug, evaluate_js_debug),
+             ("lsp-swift", steps_lsp_swift, evaluate_lsp_swift),
+             ("python-completion", steps_python_completion, evaluate_python_completion),
+             ("inline-completion", steps_inline_completion, evaluate_inline_completion),
+             ("inline-fim", steps_inline_fim, evaluate_inline_fim),
+             ("agent-chat", steps_agent_chat, evaluate_agent_chat),
+             ("agent-context", steps_agent_context, evaluate_agent_context),
+             ("agent-approval", steps_agent_approval, evaluate_agent_approval),
+             ("maven-test-debug", steps_maven_test_debug, evaluate_maven_test_debug),
+             ("swift-test-debug", steps_swift_test_debug, evaluate_swift_test_debug),
+             ("swift-live", steps_swift_live, evaluate_swift_live),
+             ("xcode-live", steps_xcode_live, evaluate_xcode_live),
+             ("editor-panels", steps_editor_panels, evaluate_editor_panels),
+             ("editor-basics", steps_editor_basics, evaluate_editor_basics),
              ("first-open", steps_first_open, evaluate_first_open), ("no-folder", steps_no_folder, evaluate_first_open),
              ("monitor-check", steps_monitor_check, evaluate_monitor_check),
              ("gutter-run", steps_gutter_run, evaluate_gutter_run),
@@ -1068,6 +4520,8 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
     shutil.copytree(args.fixture, project, ignore=shutil.ignore_patterns(".gradle", "build", ".git"))
     for folder in ("home", "tmp", "session"):
         os.makedirs(os.path.join(root, folder))
+    if scenario in ("inline-completion", "inline-fim", "agent-chat", "agent-context", "agent-approval"):
+        link_installed_models(root)
     report_path = os.path.join(root, "report.json")
     script_path = os.path.join(root, "script.json")
     json.dump({"report": report_path, "steps": steps_fn(project), "captureSyncStacks": args.capture_sync_stacks}, open(script_path, "w"))
@@ -1082,6 +4536,8 @@ def run_scenario(scenario, steps_fn, evaluate_fn, args, bin_dir, mode):
     }
     if os.environ.get("JAVA_HOME"):
         environment["JAVA_HOME"] = os.environ["JAVA_HOME"]
+    if os.environ.get("UMBRA_JS_DEBUG_PATH"):
+        environment["UMBRA_JS_DEBUG_PATH"] = os.environ["UMBRA_JS_DEBUG_PATH"]
     if SCENARIO_PATH.get(scenario):
         # Only this scenario sees a Gradle: the others run with no build tool on PATH.
         environment["PATH"] = SCENARIO_PATH[scenario] + ":" + environment["PATH"]
@@ -1156,7 +4612,7 @@ def main():
     parser.add_argument("--capture-sync-stacks", action="store_true", help="sample overdue synced heartbeats on Apple silicon and timestamp Gradle cache storage")
     parser.add_argument("--release", action="store_true")
     parser.add_argument("--no-build", action="store_true")
-    parser.add_argument("--scenario", action="append", help="real-project, real-project-errors and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, quick-fixes-more, quick-fixes-more-gradle, quick-fixes-rest, quick-fixes-rest-gradle, error-latency, error-latency-gradle (default: all)")
+    parser.add_argument("--scenario", action="append", help="real-project, real-project-errors and cold-launch (only on request, with --fixture <gradle project>), main, background-tab, project-replace, palette, editor-highlighting, java-navigation, editor-appearance, extract, completion-context, completion-chain, keybinding, menu-keybinding, symbols, unsaved-definition, rename-languages, index-follow, index-rename, swift-quick-fix, typescript-diagnostics, explorer-link, excluded-folder, swift-build-error, swift-package, swift-manifest, swift-modules, swift-stream, swift-cancel, cancel-chain, swift-diagram, swift-conflict, swift-launch, swift-toolchain, terminal-pty, terminal-sessions, terminal-colors, terminal-unicode, run-config, run-config-gradle, run-config-maven, gradle-modules, gradle-run-config, gradle-toolchain, gradle-dependencies, maven-reactor, maven-error, maven-toolchain, jdk-lambda, rename-modules, test-discovery, test-one, test-suite, java-suite, test-failure, java-failure, xcode-failure, git-workflow, git-diff, nav-access, swift-debug, java-test-debug, js-debug, lsp-swift, python-completion, inline-completion, inline-fim, agent-chat, agent-context, agent-approval, maven-test-debug, swift-test-debug, swift-live, xcode-live, editor-panels, editor-basics, first-open, no-folder, monitor-check, gutter-run, gutter-run-plain, problems, build-errors, debug-session, debug-single-file, quick-fixes, quick-fixes-gradle, quick-fixes-more, quick-fixes-more-gradle, quick-fixes-rest, quick-fixes-rest-gradle, error-latency, error-latency-gradle (default: all)")
     parser.add_argument("--fixture", default=os.path.join(REPO, "audit/intellij/fixture-project"))
     parser.add_argument("--out", default=os.path.join(REPO, "audit/intellij/logs"))
     parser.add_argument("--timeout", type=int, default=240)
