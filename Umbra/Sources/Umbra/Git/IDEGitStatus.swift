@@ -1303,11 +1303,31 @@ final class IDEGitStatusModel {
         onActionReport?(message, true)
     }
 
+    /// The repository path of the entry `absolutePath` names, or nil outside the repository.
+    ///
+    /// Nothing inside the repository is resolved: a symlink is its own entry, and following it (or a
+    /// folder that has become a link) would make Discard or Stage act on a different file. Only the
+    /// way *to* the repository may differ in spelling (`/var` and `/private/var`, a link to the root).
     private func relativePath(for absolutePath: String) -> String? {
         guard let repositoryRoot else { return nil }
-        guard absolutePath == repositoryRoot || absolutePath.hasPrefix(repositoryRoot + "/") else { return nil }
-        if absolutePath == repositoryRoot { return "." }
-        return String(absolutePath.dropFirst(repositoryRoot.count + 1))
+        if let relative = IDEGitSupport.relativePath(for: absolutePath, repositoryRoot: repositoryRoot) {
+            return relative
+        }
+        func resolved(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
+        let root = resolved(repositoryRoot)
+        // The outermost ancestor that is the repository root; what follows it is kept as written.
+        var prefix = "/"
+        let components = (absolutePath as NSString).pathComponents.dropFirst()
+        for index in components.indices {
+            prefix = (prefix as NSString).appendingPathComponent(components[index])
+            guard resolved(prefix) == root else { continue }
+            let rest = components[components.index(after: index)...]
+            return rest.isEmpty ? "." : rest.joined(separator: "/")
+        }
+        // A link from outside into a folder of the repository: resolve the parent, never the entry.
+        let entry = (absolutePath as NSString).lastPathComponent
+        let parent = resolved((absolutePath as NSString).deletingLastPathComponent)
+        return IDEGitSupport.relativePath(for: (parent as NSString).appendingPathComponent(entry), repositoryRoot: root)
     }
 
     // MARK: - Loading
