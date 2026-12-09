@@ -1,8 +1,12 @@
 import AppKit
+import AgentKit
+import AgentKitMLX
 import EditorIntelligence
 import Foundation
+import GitIntelligence
+import JavaIntelligence
 import Observation
-import Penumbra
+@_spi(Audit) import Penumbra
 
 #if DEBUG || UMBRA_AUDIT_PROBE
 
@@ -202,6 +206,135 @@ enum IDEAuditProbe {
         init(_ description: String) { self.description = description }
     }
 
+    /// FSEvents and the indexes report `/private/var` where the probe script says `/var`.
+    private static func probePathsMatch(_ reported: String, _ expected: String) -> Bool {
+        IDEFSEventStream.canonicalPath(reported) == IDEFSEventStream.canonicalPath(expected)
+    }
+
+    private static func javaSourcePath(_ stub: JavaClassStub?) -> String {
+        guard let stub, case .source(let url, _) = stub.origin else { return "" }
+        return url.path
+    }
+
+    /// The Explorer's disclosure triangle calls ``IDEProjectModel/toggleExpanded(_:)``. `path` is
+    /// relative to the project. `expand` opens a folder and waits for `name`. `newFile` calls the
+    /// same file-operations object as New File and reports the error instead of presenting the modal.
+    private static func explorer(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        guard let relative = step.path else { return ["ok": false, "error": "explorer needs path"] }
+        let model = workspace.project
+        guard let root = model.rootURL else { return ["ok": false, "error": "no project"] }
+        // Walk by the names the tree shows. `node(at:)` compares full paths, and a symlink's id can
+        // spell `/var` while the project root spells `/private/var` (or the reverse), so the path
+        // lookup misses a row the Explorer is displaying.
+        func find() -> IDEFileNode? {
+            guard var node = model.rootNode else { return nil }
+            for part in relative.split(separator: "/") {
+                guard let child = node.children?.first(where: { $0.name == String(part) }) else { return nil }
+                node = child
+            }
+            return node
+        }
+        if let action = step.action, ["newFile", "rename", "duplicate", "trash", "move"].contains(action) {
+            guard let operations = workspace.fileOperations else { return ["ok": false, "error": "no file operations"] }
+            let url = find()?.url ?? root.appendingPathComponent(relative)
+            do {
+                let created: String
+                switch action {
+                case "newFile":
+                    created = try operations.createFile(in: url, name: step.text ?? "untitled").lastPathComponent
+                case "rename":
+                    created = try operations.rename(url, to: step.text ?? "renamed").lastPathComponent
+                case "duplicate":
+                    created = try operations.duplicate(url).lastPathComponent
+                case "trash":
+                    try operations.trash(url)
+                    created = url.lastPathComponent
+                case "move":
+                    guard let destination = step.text else { return ["ok": false, "error": "move needs text"] }
+                    let target = destination.split(separator: "/").reduce(root) { $0.appendingPathComponent(String($1)) }
+                    created = try operations.move(url, to: target).lastPathComponent
+                default:
+                    return ["ok": false, "error": "unknown explorer action"]
+                }
+                return ["ok": true, "created": created, "error": ""]
+            } catch {
+                return ["ok": true, "created": "", "error": error.localizedDescription]
+            }
+        }
+        if step.action == "exclude" {
+            // Mark as Excluded calls `setExcluded`. The tree draws that mark through
+            // `IDEExplorerPresentation`, and Go to File drops the folder when its index rebuilds.
+            let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+            var folder: IDEFileNode?
+            while folder == nil, Date() < deadline {
+                folder = find()
+                if folder == nil { try? await Task.sleep(for: .milliseconds(20)) }
+            }
+            guard let folder else { return ["ok": false, "error": "folder not in the tree"] }
+            workspace.setExcluded(true, folder: folder.url)
+            let hiddenFile = step.name
+            let keptFile = step.text
+            var visible: [String] = []
+            var marked = false
+            var hiddenPaths: [String] = []
+            var keptPaths: [String] = []
+            while Date() < deadline {
+                let children = IDEExplorerPresentation.marking(
+                    model.rootNode?.children ?? [], userExcluded: model.userExcludedPaths)
+                marked = children.first { $0.id == folder.id }?.isExcluded == true
+                visible = IDEExplorerPresentation.ordered(children, options: .init(showExcluded: false)).map(\.name)
+                if let hiddenFile {
+                    hiddenPaths = workspace.paletteFileIndex.search(hiddenFile, limit: 8).hits.map {
+                        workspace.paletteFileIndex.entries[Int($0.index)].relativePath
+                    }
+                }
+                if let keptFile {
+                    keptPaths = workspace.paletteFileIndex.search(keptFile, limit: 8).hits.map {
+                        workspace.paletteFileIndex.entries[Int($0.index)].relativePath
+                    }
+                }
+                let paletteDropped = hiddenFile == nil || hiddenPaths.allSatisfy { !$0.hasPrefix(folder.name + "/") }
+                let paletteKept = keptFile == nil || keptPaths.contains { $0.hasPrefix("kept/") || $0 == keptFile }
+                if marked, !visible.contains(folder.name), paletteDropped, paletteKept { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            let paletteDropped = hiddenFile == nil || hiddenPaths.allSatisfy { !$0.hasPrefix(folder.name + "/") }
+            let paletteKept = keptFile == nil || keptPaths.contains { $0.hasPrefix("kept/") || $0 == keptFile }
+            return ["ok": marked && !visible.contains(folder.name) && paletteDropped && paletteKept,
+                    "marked": marked, "visible": visible, "hidden": hiddenPaths, "kept": keptPaths]
+        }
+        let deadline = Date().addingTimeInterval(step.seconds ?? 5)
+        var didToggle = false
+        var children: [String] = []
+        var linked = false
+        var isDirectory = false
+        var found = false
+        var resolved = root.appendingPathComponent(relative).path
+        while Date() < deadline {
+            if let node = find() {
+                found = true
+                resolved = node.id
+                linked = node.isLinked
+                isDirectory = node.isDirectory
+                children = (node.children ?? []).map(\.name)
+                if !didToggle, step.action == "expand" || step.action == "collapse" {
+                    let expanded = model.isExpanded(node)
+                    if (step.action == "expand" && !expanded) || (step.action == "collapse" && expanded) {
+                        model.toggleExpanded(node)
+                    }
+                    didToggle = true
+                }
+                if step.name == nil || children.contains(step.name!) { break }
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        let wanted = step.name
+        let present = wanted.map { children.contains($0) } ?? true
+        return ["ok": found && present, "children": children,
+                "isLinked": linked, "isDirectory": isDirectory, "path": resolved,
+                "rootChildren": (model.rootNode?.children ?? []).map(\.name)]
+    }
+
     private static func perform(_ step: Step, in workspace: IDEWorkspace, stalls: MainThreadStallMonitor) async throws -> [String: Any] {
         switch step.op {
         case "wait":
@@ -210,23 +343,112 @@ enum IDEAuditProbe {
 
         case "openFolder":
             guard let path = step.path else { throw ProbeError("openFolder needs path") }
-            workspace.openProjectFolder(URL(fileURLWithPath: path))
-            return ["ok": true, "title": workspace.window?.title ?? ""]
+            let url = URL(fileURLWithPath: path)
+            if step.action == "replace" {
+                // The same path the window uses when another folder replaces this one: unsaved
+                // editors are confirmed, then every tab from the previous project closes.
+                workspace.replaceProject(with: url)
+            } else {
+                if step.action == "disableAutosave" { workspace.preferences.saveWhenIdle = false }
+                workspace.openProjectFolder(url)
+            }
+            return ["ok": true, "title": workspace.window?.title ?? "",
+                    "root": workspace.project.rootURL?.path ?? ""]
 
         case "waitIndexed":
-            // Ready means a class of the project (`name`, qualified) resolves in the index. `canProveAbsence`
-            // also needs a complete classpath, which only a trusted Gradle sync gives, so it is reported
-            // beside the result and never waited on.
+            // Ready means a class of the project (`name`, qualified) resolves in the index. `path`, when
+            // set, also requires the stub's source file to be that path, so a rename is visible.
+            // `canProveAbsence` also needs a complete classpath, which only a trusted Gradle sync gives,
+            // so it is reported beside the result and never waited on.
             guard let name = step.name else { throw ProbeError("waitIndexed needs name (a qualified class)") }
             let index = workspace.javaSupport.javaIndex
             let deadline = Date().addingTimeInterval(step.seconds ?? 60)
+            let absent = step.action == "absent"
+            let wantPath = step.path
             var ready = false
+            var resolved = false
+            var sourceFile = ""
             while Date() < deadline {
-                if await index.classStub(qualifiedName: name) != nil { ready = true; break }
+                let stub = await index.classStub(qualifiedName: name)
+                resolved = stub != nil
+                sourceFile = javaSourcePath(stub)
+                if absent {
+                    if !resolved { ready = true; break }
+                } else if let wantPath {
+                    if resolved, probePathsMatch(sourceFile, wantPath) { ready = true; break }
+                } else if resolved {
+                    ready = true
+                    break
+                }
                 try? await Task.sleep(for: .milliseconds(20))
             }
-            return ["ok": ready, "classResolved": ready, "hasPlatformClasses": await index.hasPlatformClasses,
+            return ["ok": ready, "classResolved": resolved, "sourceFile": sourceFile,
+                    "hasPlatformClasses": await index.hasPlatformClasses,
                     "canProveAbsence": await index.canProveAbsence]
+
+        case "waitSymbol":
+            guard let name = step.name, let language = step.action else {
+                throw ProbeError("waitSymbol needs name and action (swift or typescript)")
+            }
+            let deadline = Date().addingTimeInterval(step.seconds ?? 20)
+            let absent = step.text == "absent"
+            let wantPath = step.path
+            var found = false
+            var files: [String] = []
+            while Date() < deadline {
+                let symbols: [(name: String, path: String)]
+                switch language {
+                case "swift":
+                    symbols = await workspace.swiftSupport.index.symbols(matching: name, limit: 8).map { ($0.name, $0.url.path) }
+                case "typescript":
+                    symbols = await workspace.typescriptSupport.index.symbols(matching: name, limit: 8).map { ($0.name, $0.url.path) }
+                default:
+                    throw ProbeError("waitSymbol action must be swift or typescript")
+                }
+                let hits = symbols.filter { $0.name == name || $0.name.hasPrefix(name) }
+                files = hits.map(\.path)
+                found = !hits.isEmpty
+                if absent {
+                    if !found { break }
+                } else if let wantPath {
+                    if hits.contains(where: { probePathsMatch($0.path, wantPath) }) { break }
+                } else if found {
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            let matched = absent ? !found : (wantPath.map { expected in files.contains { probePathsMatch($0, expected) } } ?? found)
+            return ["ok": matched, "found": found, "files": files, "language": language, "name": name]
+
+        case "createProject":
+            return await createProject(step)
+
+        case "xcode":
+            return await xcodeStep(step, in: workspace)
+
+        case "git":
+            return await gitStep(step, in: workspace)
+
+        case "diff":
+            return await diffStep(step, in: workspace)
+
+        case "access":
+            return accessStep(in: workspace)
+
+        case "writeFile":
+            guard let path = step.path, let text = step.text else { throw ProbeError("writeFile needs path and text") }
+            let url = URL(fileURLWithPath: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return ["ok": true, "path": path]
+
+        case "moveFile":
+            guard let paths = step.paths, paths.count == 2 else { throw ProbeError("moveFile needs paths [from, to]") }
+            try FileManager.default.moveItem(at: URL(fileURLWithPath: paths[0]), to: URL(fileURLWithPath: paths[1]))
+            return ["ok": true, "from": paths[0], "to": paths[1]]
+
+        case "explorer":
+            return await explorer(step, in: workspace)
 
         case "open":
             guard let path = step.path else { throw ProbeError("open needs path") }
@@ -250,7 +472,8 @@ enum IDEAuditProbe {
         case "select":
             let host = workspace.host(for: workspace.workbench.activePaneID)
             guard let offset = offset(of: step, in: host.textView) else { throw ProbeError("text not found: \(step.after ?? step.before ?? "?")") }
-            host.textView.selectedRange = NSRange(location: offset, length: 0)
+            let length = min(max(0, step.count ?? 0), host.textView.documentLength - offset)
+            host.textView.selectedRange = NSRange(location: offset, length: length)
             return location(in: workspace)
 
         case "type":
@@ -259,7 +482,12 @@ enum IDEAuditProbe {
                 guard let offset = offset(of: step, in: host.textView) else { throw ProbeError("text not found") }
                 host.textView.selectedRange = NSRange(location: offset, length: 0)
             }
-            for character in step.text ?? "" { host.textView.insertText(String(character)) }
+            let text = step.text ?? ""
+            if step.action == "singleInsertion" {
+                host.textView.insertText(text)
+            } else {
+                for character in text { host.textView.insertText(String(character)) }
+            }
             return location(in: workspace)
 
         case "backspace":
@@ -293,6 +521,9 @@ enum IDEAuditProbe {
         case "completion":
             return await completion(step, in: workspace)
 
+        case "keybinding":
+            return keybinding(step, in: workspace)
+
         case "action":
             guard let action = step.action else { throw ProbeError("action needs action") }
             let host = workspace.host(for: workspace.workbench.activePaneID)
@@ -313,11 +544,76 @@ enum IDEAuditProbe {
             entry["path"] = "TextView.perform(\(action))"
             return entry
 
+        case "usages":
+            let needed = step.count ?? 1
+            let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+            while Date() < deadline {
+                if !workspace.usages.isSearching, workspace.usages.count >= needed { break }
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            let rows: [[String: Any]] = workspace.usages.files.flatMap { file in
+                file.usages.map { location in
+                    [
+                        "file": file.url.lastPathComponent,
+                        "line": (location.usage?.line ?? 0) + 1,
+                        "kind": location.usage?.kindLabel ?? "",
+                        "text": location.usage?.lineText ?? "",
+                    ]
+                }
+            }
+            let ready = !workspace.usages.isSearching && workspace.usages.count >= needed
+            return ["ok": ready, "count": workspace.usages.count, "searching": workspace.usages.isSearching, "rows": rows]
+
         case "rename":
             return await rename(step, in: workspace)
 
+        case "refactor":
+            return await refactor(step, in: workspace)
+
         case "quickFix":
             return await quickFix(step, in: workspace)
+
+        case "swiftBuild":
+            return await swiftBuild(step, in: workspace)
+
+        case "swiftpm":
+            return await swiftpm(step, in: workspace)
+
+        case "swiftStream":
+            return await swiftStream(step, in: workspace)
+
+        case "swiftCancel":
+            return await swiftCancel(step, in: workspace)
+
+        case "diagram":
+            return await diagram(step, in: workspace)
+
+        case "swiftLaunch":
+            return await swiftLaunch(step, in: workspace)
+
+        case "swiftToolchain":
+            return await swiftToolchain(step, in: workspace)
+
+        case "terminal":
+            return await terminal(step, in: workspace)
+
+        case "runConfig":
+            return await runConfig(step, in: workspace)
+
+        case "gradleModuleRun":
+            return await gradleModuleRun(step, in: workspace)
+
+        case "gradleProject":
+            return await gradleProject(step, in: workspace)
+
+        case "gradleDiagram":
+            return await gradleDiagram(step, in: workspace)
+
+        case "mavenReactor":
+            return await mavenReactor(step, in: workspace)
+
+        case "mavenToolchain":
+            return await mavenToolchain(step, in: workspace)
 
         case "editAndWait":
             return await editAndWait(step, in: workspace)
@@ -326,6 +622,85 @@ enum IDEAuditProbe {
             let undone = await workspace.undoRefactoring()
             try? await Task.sleep(for: .milliseconds(300))
             return ["ok": undone, "path": "IDEWorkspace.undoRefactoring (the Edit menu item's action)"]
+
+        case "editorUndo":
+            workspace.undoActiveEditor()
+            return location(in: workspace)
+
+        case "editorRedo":
+            workspace.redoActiveEditor()
+            return location(in: workspace)
+
+        case "cancelChain":
+            return await cancelChain(step, in: workspace)
+
+        case "findInFiles":
+            workspace.showFindInFiles()
+            workspace.findInFiles.query = step.text ?? ""
+            let version = workspace.findInFiles.resultsVersion
+            workspace.runFindInFiles()
+            await waitUntil(seconds: step.seconds ?? 10) { workspace.findInFiles.resultsVersion != version }
+            return [
+                "ok": workspace.findInFiles.resultsVersion != version,
+                "files": workspace.findInFiles.hits.map { $0.url.lastPathComponent },
+                "status": workspace.findInFiles.status
+            ]
+
+        case "palette":
+            let terminalWasVisible = workspace.isTerminalVisible
+            switch step.action {
+            case "findAction": workspace.showCommandPalette()
+            case "goToFile": workspace.showQuickOpen()
+            case "searchEverywhere": workspace.paletteController?.presentSearchEverywhere()
+            case "recentFiles": workspace.paletteController?.presentRecentFiles()
+            case "goToClass": workspace.paletteController?.presentClasses()
+            case "goToSymbol": workspace.showGoToSymbol()
+            default: throw ProbeError("palette needs a supported action")
+            }
+            guard let palette = workspace.paletteController, let window = workspace.window, let query = step.text else {
+                throw ProbeError("palette needs a window and query")
+            }
+            await waitUntil(seconds: 2) { (window.firstResponder as? NSTextView)?.isFieldEditor == true }
+            guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor else {
+                return ["ok": false, "error": "The palette query field did not get focus"]
+            }
+            editor.selectAll(nil)
+            editor.insertText(query, replacementRange: editor.selectedRange())
+            let entered = palette.paletteModel.query
+            editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            await waitUntil(seconds: step.seconds ?? 10) {
+                guard !palette.isPresented else { return false }
+                if let path = step.path {
+                    guard workspace.workbench.activePane.selectedDocument?.url?.resolvingSymlinksInPath().path
+                        == URL(fileURLWithPath: path).resolvingSymlinksInPath().path else { return false }
+                    if let line = step.count { return location(in: workspace)["line"] as? Int == line }
+                    return true
+                }
+                return workspace.isTerminalVisible != terminalWasVisible
+            }
+            let opened = workspace.workbench.activePane.selectedDocument?.url?.lastPathComponent ?? ""
+            return ["ok": entered == query && !palette.isPresented, "query": entered, "file": opened,
+                    "line": location(in: workspace)["line"] as? Int ?? 0,
+                    "terminalToggled": workspace.isTerminalVisible != terminalWasVisible]
+
+        case "closeTab":
+            workspace.closeActiveTab()
+            return ["ok": true]
+
+        case "replaceInFiles":
+            workspace.showReplaceInFiles()
+            workspace.findInFiles.query = step.text ?? ""
+            workspace.findInFiles.replacement = step.name ?? ""
+            workspace.replaceInFiles()
+            await waitUntil(seconds: step.seconds ?? 10) { workspace.workspaceEditPreview != nil }
+            guard let preview = workspace.workspaceEditPreview else {
+                return ["ok": false, "status": workspace.findInFiles.status]
+            }
+            let files = preview.plan.entries.map { $0.url.lastPathComponent }
+            let applied = await preview.apply()
+            if applied { workspace.dismissWorkspaceEditPreview() }
+            return ["ok": applied, "files": files, "status": workspace.findInFiles.status,
+                    "error": preview.errorSummary ?? ""]
 
         case "readFiles":
             // `text` is what a refactoring sees (the open buffer, else the disk); `disk` is the file itself.
@@ -372,9 +747,132 @@ enum IDEAuditProbe {
             }
             return ["ok": true, "documents": docs]
 
+        case "findPanel":
+            let view = workspace.host(for: workspace.workbench.activePaneID).textView
+            func descendants(of view: NSView) -> [NSView] {
+                [view] + view.subviews.flatMap { descendants(of: $0) }
+            }
+            switch step.action {
+            case "show":
+                view.showFindPanel(mode: .replace)
+            case "Find", "Replace":
+                guard let field = descendants(of: view).compactMap({ $0 as? NSTextField })
+                    .first(where: { ($0.placeholderString ?? $0.placeholderAttributedString?.string) == step.action }),
+                    let window = view.window,
+                    let text = step.text else { throw ProbeError("Find panel field unavailable") }
+                window.makeFirstResponder(field)
+                await waitUntil(seconds: 2) { field.currentEditor() != nil }
+                guard let editor = field.currentEditor() as? NSTextView else {
+                    throw ProbeError("Find panel field did not get focus")
+                }
+                editor.selectAll(nil)
+                editor.insertText(text, replacementRange: editor.selectedRange())
+            case "Next Match", "Use Regular Expression", "All":
+                guard let button = descendants(of: view).compactMap({ $0 as? NSButton })
+                    .first(where: { $0.accessibilityLabel() == step.action || $0.title == step.action }),
+                    button.isEnabled else { throw ProbeError("Find panel button unavailable") }
+                button.performClick(nil)
+            default:
+                throw ProbeError("Unknown find panel action")
+            }
+            return ["ok": true]
+
+        case "splitEditor":
+            if step.action == "close" {
+                workspace.closeActivePane()
+            } else if step.action == "right" {
+                workspace.splitRight()
+            }
+            let buffers = workspace.workbench.panes.map { workspace.host(for: $0.id).textView.text }
+            return ["ok": true, "buffers": buffers]
+
+        case "highlightPreference":
+            workspace.preferences.semanticHighlighting = step.action == "on"
+            workspace.semanticHighlightingPreferenceChanged()
+            return ["ok": true]
+
+        case "bracketInsertionOff":
+            workspace.preferences.insertPairedBrackets = false
+            workspace.preferences.applySmartKeys(to: workspace.host(for: workspace.workbench.activePaneID).textView)
+            return ["ok": true]
+
+        case "bracketEmphasis":
+            let view = workspace.host(for: workspace.workbench.activePaneID).textView
+            let ranges = view.emphasisManager.getEmphases(for: EmphasisGroup.brackets).map(\.range)
+            return ["ok": true, "offsets": ranges.map(\.location).sorted()]
+
+        case "highlightColors":
+            let view = workspace.host(for: workspace.workbench.activePaneID).textView
+            view.layoutIfNeeded()
+            let source = view.text as NSString
+            let markers = (step.text ?? "").components(separatedBy: "|")
+            var colors: [String: [Double]] = [:]
+            for marker in markers {
+                let range = source.range(of: marker)
+                guard range.location != NSNotFound,
+                      let color = view.displayedForegroundColor(at: range.location)?.usingColorSpace(.sRGB) else { continue }
+                colors[marker] = [color.redComponent, color.greenComponent, color.blueComponent].map(Double.init)
+            }
+            return ["ok": colors.count == markers.count, "colors": colors]
+
+        case "appearance":
+            let preferences = workspace.preferences
+            switch step.action {
+            case "font":
+                if let name = step.name, !name.isEmpty { preferences.fontName = name }
+                if let size = step.seconds { preferences.fontSize = size }
+                workspace.applyPreferencesToAllHosts()
+            case "theme":
+                if let name = step.name, !name.isEmpty { preferences.themeID = name }
+                workspace.applyPreferencesToAllHosts()
+            case "lineHeight":
+                if let value = step.seconds { preferences.lineHeightMultiplier = value }
+                workspace.applyPreferencesToAllHosts()
+            case "zoomIn":
+                workspace.zoomIn()
+            case "reset":
+                preferences.fontName = IDEEditorFonts.defaultFamilyName
+                preferences.fontSize = 13
+                preferences.themeID = ThemeCatalog.defaultDarkID
+                preferences.lineHeightMultiplier = TextView.defaultLineHeightMultiplier
+                workspace.resetZoom()
+            default:
+                break
+            }
+            let view = workspace.host(for: workspace.workbench.activePaneID).textView
+            view.layoutIfNeeded()
+            let source = view.text as NSString
+            let range = source.range(of: step.text ?? "class")
+            var color: [Double] = []
+            var font = ""
+            var fontSize = 0.0
+            var lineHeight = 0.0
+            if range.location != NSNotFound {
+                if let value = view.displayedForegroundColor(at: range.location)?.usingColorSpace(.sRGB) {
+                    color = [value.redComponent, value.greenComponent, value.blueComponent].map(Double.init)
+                }
+                if let value = view.displayedFont(at: range.location) {
+                    font = value.familyName ?? value.fontName
+                    fontSize = Double(value.pointSize)
+                }
+                lineHeight = Double(view.displayedLineHeight(at: range.location))
+            }
+            return ["ok": !color.isEmpty && fontSize > 0 && lineHeight > 0,
+                    "themeID": preferences.themeID, "preferenceFont": preferences.fontName,
+                    "preferenceSize": preferences.fontSize, "zoom": preferences.zoomPercent,
+                    "lineHeightMultiplier": preferences.lineHeightMultiplier,
+                    "color": color, "font": font, "fontSize": fontSize, "lineHeight": lineHeight]
+
+        case "foldPosition":
+            let view = workspace.host(for: workspace.workbench.activePaneID).textView
+            let marker = (view.text as NSString).range(of: step.text ?? "")
+            guard marker.location != NSNotFound else { throw ProbeError("Fold marker not found") }
+            return ["ok": true, "y": view.caretRect(at: marker.location).minY, "text": view.text]
+
         case "bufferText":
             let host = workspace.host(for: workspace.workbench.activePaneID)
-            return ["ok": true, "text": host.textView.text, "path": host.textView.documentURL?.path ?? ""]
+            return ["ok": true, "text": host.textView.text, "path": host.textView.documentURL?.path ?? "",
+                    "ranges": host.textView.selectedRanges.map { ["location": $0.location, "length": $0.length] }]
 
         case "blockMain":
             // Known answer for the stall monitors: the main thread is busy for exactly `seconds`.
@@ -398,8 +896,51 @@ enum IDEAuditProbe {
             try? await Task.sleep(for: .seconds((step.seconds ?? 1.0) + 0.3))
             return ["ok": true, "cores": cores]
 
+        case "inlineCompletion":
+            return await inlineCompletion(step, in: workspace)
+
+        case "agentSend":
+            return await agentSend(step, in: workspace)
+
         case "gutterClick":
             return await gutterClick(step, in: workspace)
+
+        case "runnables":
+            return await runnables(step, in: workspace)
+
+        case "testResults":
+            return await testResults(step, in: workspace)
+
+        case "openFailure":
+            return await openFailure(step, in: workspace)
+
+        case "openGradleFailure":
+            return await openGradleFailure(step, in: workspace)
+
+        case "languageServers":
+            // The status bar's language-server phases (`IDELanguageServerHost.statuses`).
+            let deadline = Date().addingTimeInterval(step.seconds ?? 0.2)
+            func ready() -> Bool { workspace.languageServerHost.statuses.contains { $0.phase == .ready } }
+            while Date() < deadline, !ready() { try? await Task.sleep(for: .milliseconds(50)) }
+            let statuses = workspace.languageServerHost.statuses.map { status in
+                let phase: String
+                switch status.phase {
+                case .stopped: phase = "stopped"
+                case .untrusted: phase = "untrusted"
+                case .missing: phase = "missing"
+                case .unprepared: phase = "unprepared"
+                case .starting: phase = "starting"
+                case .ready: phase = "ready"
+                case .restarting: phase = "restarting"
+                case .failed: phase = "failed"
+                }
+                return "\(status.id):\(phase)"
+            }
+            let features = workspace.languageServerConnections.map { id, box in
+                "\(id):" + (box.supportedFeatures ?? []).map { "\($0)" }.sorted().joined(separator: ",")
+            }.sorted()
+            return ["ok": ready(), "statuses": statuses, "summary": workspace.languageServerHost.summary ?? "",
+                    "features": features]
 
         case "problems":
             // What the Problems panel lists (`IDEProblemsStore.files`, all sources), waiting for at least `count` rows.
@@ -415,8 +956,16 @@ enum IDEAuditProbe {
                     }
                 }
             }
-            while Date() < deadline, rows().count < (step.count ?? 1) { try? await Task.sleep(for: .milliseconds(50)) }
-            return ["ok": true, "rows": rows()]
+            if step.action == "empty" {
+                while Date() < deadline, !rows().isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
+            } else {
+                while Date() < deadline, rows().count < (step.count ?? 1) { try? await Task.sleep(for: .milliseconds(50)) }
+            }
+            let listed = rows()
+            let editor = workspace.host(for: workspace.workbench.activePaneID).textView.diagnostics.map {
+                "\($0.source ?? "-"): \($0.message)"
+            }
+            return ["ok": step.action == "empty" ? listed.isEmpty : true, "rows": listed, "editor": editor]
 
         case "clickProblem":
             // The Problems panel's row click: `IDEWorkspace.openProblem(_:)` with the row at `count`, in the order listed.
@@ -474,9 +1023,23 @@ enum IDEAuditProbe {
             let began = DispatchTime.now().uptimeNanoseconds
             let deadline = Date().addingTimeInterval(step.seconds ?? 30)
             func reached() -> Bool {
-                if wantStop { return workspace.debugSession.isStopped }
-                if case .terminated = workspace.debugSession.state { return true }
-                return !workspace.debugSession.isActive
+                let dap = workspace.dapDebugSession
+                let java = workspace.debugSession
+                if wantStop {
+                    if dap.isStopped || java.isStopped { return true }
+                    if case .failed = dap.state { return true }
+                    if case .failed = java.state { return true }
+                    if case .terminated = dap.state { return true }
+                    if case .terminated = java.state { return true }
+                    return false
+                }
+                if dap.presentsDebugger {
+                    if case .terminated = dap.state { return true }
+                    if case .failed = dap.state { return true }
+                    return !dap.isActive
+                }
+                if case .terminated = java.state { return true }
+                return !java.isActive
             }
             while Date() < deadline, !reached() { try? await Task.sleep(for: .milliseconds(10)) }
             var state = debugState(in: workspace)
@@ -489,21 +1052,35 @@ enum IDEAuditProbe {
             return state
 
         case "debugStep":
-            // The Debug panel's toolbar buttons call these on the session.
-            let session = workspace.debugSession
-            let line = session.stackFrames.first?.line
-            switch step.action {
-            case "stepOver": session.stepOver()
-            case "stepInto": session.stepInto()
-            case "stepOut": session.stepOut()
-            case "resume": session.resume()
-            default: return ["ok": false, "error": "unknown step action"]
-            }
+            // The Debug panel's toolbar buttons call these on the session the tool window is showing.
             let began = DispatchTime.now().uptimeNanoseconds
-            // Leave the stop, then wait for the next one.
             let deadline = Date().addingTimeInterval(step.seconds ?? 15)
-            while Date() < deadline, session.isStopped, session.stackFrames.first?.line == line { try? await Task.sleep(for: .milliseconds(5)) }
-            while Date() < deadline, !session.isStopped, session.isActive { try? await Task.sleep(for: .milliseconds(5)) }
+            if workspace.dapDebugSession.presentsDebugger {
+                let session = workspace.dapDebugSession
+                let line = session.frames.first?.line
+                switch step.action {
+                case "stepOver": session.stepOver()
+                case "stepInto": session.stepInto()
+                case "stepOut": session.stepOut()
+                case "resume": session.resume()
+                default: return ["ok": false, "error": "unknown step action"]
+                }
+                while Date() < deadline, session.isStopped, session.frames.first?.line == line { try? await Task.sleep(for: .milliseconds(5)) }
+                while Date() < deadline, !session.isStopped, session.isActive { try? await Task.sleep(for: .milliseconds(5)) }
+            } else {
+                let session = workspace.debugSession
+                let line = session.stackFrames.first?.line
+                switch step.action {
+                case "stepOver": session.stepOver()
+                case "stepInto": session.stepInto()
+                case "stepOut": session.stepOut()
+                case "resume": session.resume()
+                default: return ["ok": false, "error": "unknown step action"]
+                }
+                // Leave the stop, then wait for the next one.
+                while Date() < deadline, session.isStopped, session.stackFrames.first?.line == line { try? await Task.sleep(for: .milliseconds(5)) }
+                while Date() < deadline, !session.isStopped, session.isActive { try? await Task.sleep(for: .milliseconds(5)) }
+            }
             var state = debugState(in: workspace)
             state["stepMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
             try? await Task.sleep(for: .milliseconds(400))
@@ -521,6 +1098,17 @@ enum IDEAuditProbe {
             }
             state["evaluateMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
             return state
+
+        case "debugActiveFile":
+            // The toolbar Debug button (`IDEWorkspace.debugActiveFile`).
+            let canDebug = workspace.runFileCanDebug
+            workspace.debugActiveFile()
+            try? await Task.sleep(for: .milliseconds(200))
+            var launched = debugState(in: workspace)
+            launched["ok"] = canDebug
+            launched["canDebug"] = canDebug
+            launched["debugHelp"] = workspace.debugHelp
+            return launched
 
         case "stopDebug":
             workspace.stopDebugging()
@@ -583,6 +1171,157 @@ enum IDEAuditProbe {
 
     // MARK: - Completion
 
+    /// Turns on full-line completion for the installed model named by `name`, types `text` at the caret
+    /// marker, and waits until the editor is showing ghost text.
+    private static func inlineCompletion(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let root = IDEInlineCompletionService.modelsRootPath()
+        let entries = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+        let models = IDEInlineCompletionService.installedModels().map(\.id)
+        if models.isEmpty {
+            return [
+                "ok": false, "ghost": "", "status": "Not loaded", "models": models,
+                "root": root, "entries": entries, "path": "TextView.inlineCompletion",
+            ]
+        }
+        workspace.preferences.inlineCompletionEnabled = true
+        if let id = step.name, !id.isEmpty {
+            workspace.preferences.inlineCompletionModelID = id
+        }
+        workspace.applyPreferencesToOwnHosts()
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        if let offset = offset(of: step, in: host.textView) {
+            host.textView.selectedRange = NSRange(location: offset, length: 0)
+        }
+        host.intelligenceController?.dismissCompletion()
+        if let text = step.text {
+            for character in text { host.textView.insertText(String(character)) }
+        }
+        let deadline = Date().addingTimeInterval(step.seconds ?? 90)
+        var ghost = ""
+        while Date() < deadline {
+            if let presentation = host.textView.inlineCompletion, !presentation.firstLine.trimmingCharacters(in: .whitespaces).isEmpty {
+                ghost = presentation.text
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let status = await IDEInlineCompletionService.shared.statusText()
+        let chosen = IDEInlineCompletionService.installedModels().first { $0.id == (step.name ?? "") }
+        let fim = chosen.map { MLXModelInspector.inspect(directory: $0.directory).fimFormat != nil } ?? false
+        let line = location(in: workspace)["lineText"] as? String ?? ""
+        return [
+            "ok": !ghost.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            "ghost": ghost,
+            "fim": fim,
+            "line": line,
+            "status": status,
+            "models": models,
+            "root": root,
+            "entries": entries,
+            "path": "TextView.inlineCompletion",
+        ]
+    }
+
+    /// Opens the agent panel, points it at the installed local model named by `name`, and calls
+    /// `IDEAgentConversation.send` with `text`. Waits until the run finishes or an approval card is
+    /// waiting. `action` `approve` then calls `decide` for a command that is exactly
+    /// `printf probe-approved`, and waits for that command to finish.
+    private static func agentSend(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let settings = workspace.agent.settings
+        settings.provider = .mlx
+        let modelID = step.name ?? ""
+        if !modelID.isEmpty { settings.setModel(modelID, for: .mlx) }
+        IDELocalModelsStore.shared.prepareIfNeeded()
+        let models = IDELocalModelsStore.shared.installed.map(\.id)
+        workspace.agent.showPanel()
+        if step.action == "new" || step.action == "stop" { _ = workspace.agent.addConversation() }
+        let chat = workspace.agent.selected
+        if step.action == "approve" || step.action == "stop" { chat.setMode(.acceptEdits) }
+        let context = workspace.agentEditorContext()
+        let prompt = step.text ?? ""
+        chat.draft = prompt
+        let couldSend = chat.canSend
+        chat.send()
+        let deadline = Date().addingTimeInterval(step.seconds ?? 90)
+        while Date() < deadline {
+            if chat.entries.contains(where: \.isWaitingForUser) { break }
+            if !chat.isRunning, chat.entries.contains(where: { entry in
+                if case .assistant = entry.kind { return !entry.isStreaming }
+                if case .error = entry.kind { return true }
+                return false
+            }) { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        var approvalCommand = ""
+        var approvalOutcome = ""
+        if (step.action == "approve" || step.action == "stop"),
+           let request = chat.entries.first(where: { $0.approval != nil })?.approval {
+            approvalCommand = request.command
+            let expected = request.command.trimmingCharacters(in: .whitespacesAndNewlines) == "printf probe-approved"
+            if step.action == "stop", expected {
+                chat.stop()
+            } else if step.action == "approve", expected {
+                chat.decide(callID: request.callID, .approve)
+            } else {
+                chat.decide(callID: request.callID, .deny(note: "unexpected command"))
+            }
+            let finish = Date().addingTimeInterval(step.seconds ?? 90)
+            while Date() < finish {
+                if !chat.isRunning, !chat.entries.contains(where: \.isWaitingForUser) { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            approvalOutcome = chat.entries.first { $0.callID == request.callID || $0.approval?.callID == request.callID }?.approvalOutcome
+                ?? chat.entries.first { $0.approvalOutcome != nil }?.approvalOutcome ?? ""
+        }
+        let rows: [[String: Any]] = chat.entries.map { entry in
+            let kind: String
+            switch entry.kind {
+            case .user: kind = "user"
+            case .assistant: kind = "assistant"
+            case .toolCall(let name): kind = "tool:\(name)"
+            case .notice: kind = "notice"
+            case .error: kind = "error"
+            case .changes: kind = "changes"
+            }
+            let output = entry.output?.text ?? entry.liveOutput
+            return ["kind": kind, "text": String(entry.text.prefix(500)),
+                    "output": String(output.prefix(500)), "streaming": entry.isStreaming,
+                    "outcome": entry.approvalOutcome ?? ""]
+        }
+        let reply = chat.entries.last { entry in
+            if case .assistant = entry.kind { return !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            return false
+        }?.text ?? ""
+        let snapshot = await chat.exportSnapshot()
+        let delivered = snapshot.items.reversed().compactMap { item -> String? in
+            switch item {
+            case .user(let text): return text
+            case .userParts(let parts):
+                let text = parts.compactMap { part -> String? in
+                    if case .text(let text) = part { return text }
+                    return nil
+                }.joined(separator: "\n")
+                return text.isEmpty ? nil : text
+            default: return nil
+            }
+        }.first ?? ""
+        return [
+            "ok": !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.isRunning,
+            "reply": String(reply.prefix(500)),
+            "context": context,
+            "delivered": String(delivered.prefix(1200)),
+            "couldSend": couldSend,
+            "running": chat.isRunning,
+            "approvalCommand": approvalCommand,
+            "approvalOutcome": approvalOutcome,
+            "status": chat.status ?? "",
+            "panel": workspace.agent.isPanelVisible,
+            "models": models,
+            "rows": rows,
+            "path": "IDEAgentConversation.send",
+        ]
+    }
+
     /// Types `text` after a marker through `insertText` (the keystroke path), then waits for the popup's
     /// first draw and reports the controller's own timeline (`CompletionLatencyTrace`).
     private static func completion(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
@@ -603,7 +1342,19 @@ enum IDEAuditProbe {
         let deadline = Date().addingTimeInterval(step.seconds ?? 5)
         var drawn: CompletionLatencyTrace.Event?
         while Date() < deadline {
-            if let event = CompletionLatencyTrace.events().first(where: { $0.name == "panelDraw" }) { drawn = event; break }
+            if drawn == nil, let event = CompletionLatencyTrace.events().first(where: { $0.name == "panelDraw" }) {
+                drawn = event
+            }
+            if drawn != nil {
+                // The first draw can be the fast list. When the step names labels, keep reading
+                // until the finished list includes them or the deadline passes.
+                if let expect = step.expect, !expect.isEmpty {
+                    let labels = host.intelligenceController?.visibleCompletionItems.map(\.label) ?? []
+                    if expect.allSatisfy({ name in labels.contains { $0.hasPrefix(name) } }) { break }
+                } else {
+                    break
+                }
+            }
             try? await Task.sleep(for: .milliseconds(2))
         }
         let events = CompletionLatencyTrace.events()
@@ -622,8 +1373,75 @@ enum IDEAuditProbe {
         if let drawn { entry["triggerToPanelDrawMs"] = Double(drawn.nanoseconds &- triggered) / 1e6 }
         if let presented { entry["triggerToPresentedMs"] = Double(presented.nanoseconds &- triggered) / 1e6 }
         if let expect = step.expect { entry["expectedPresent"] = expect.allSatisfy { name in items.contains { $0.hasPrefix(name) } } }
+        if step.action == "accept" {
+            let wanted = step.name ?? ""
+            if let index = items.firstIndex(where: { $0.hasPrefix(wanted) }) {
+                if index != 0 { host.intelligenceController?.moveCompletionSelection(by: index) }
+                let selected = host.intelligenceController?.selectedCompletionItem?.label ?? ""
+                host.intelligenceController?.acceptSelectedCompletion()
+                entry["accepted"] = selected
+                entry["ok"] = selected.hasPrefix(wanted)
+            } else {
+                entry["accepted"] = ""
+                entry["ok"] = false
+                host.intelligenceController?.dismissCompletion()
+            }
+            return entry
+        }
         host.intelligenceController?.dismissCompletion()
         return entry
+    }
+
+    /// Writes `keybindings.json` when `text` is set, then calls the Settings Reload path and reads the
+    /// live editor keymap. `action` is the key text (`cmd+shift+y`). `name` is the expected command,
+    /// or `-` when the key should be unbound.
+    private static func keybinding(_ step: Step, in workspace: IDEWorkspace) -> [String: Any] {
+        guard let key = step.action, let stroke = KeyStroke(binding: key) else {
+            return ["ok": false, "error": "keybinding needs action (a key such as cmd+shift+y)"]
+        }
+        if let text = step.text {
+            guard let url = IDEKeybindingFile.url else { return ["ok": false, "error": "no application support directory"] }
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            } catch {
+                return ["ok": false, "error": "\(error)"]
+            }
+            IDEKeybindingFile.reloadOpenEditors()
+        }
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        let bound = host.textView.keymap.action(for: stroke)?.rawValue ?? ""
+        let matches = step.name.map { $0 == "-" ? bound.isEmpty : bound == $0 } ?? true
+        var menuKey = ""
+        var menuMatches = true
+        if let commandID = step.path {
+            guard let command = IDEMenuCommand.command(bindingID: commandID) else {
+                return ["ok": false, "error": "unknown menu command \(commandID)"]
+            }
+            let shortcut = IDEMenuShortcuts.shortcut(
+                for: command, in: workspace.preferences.keymapPreset, goToFile: IDEPreferences.shared.goToFileShortcut
+            )
+            menuKey = IDEMenuShortcuts.bindingString(of: shortcut)
+            if let expected = step.expect?.first {
+                if expected.isEmpty {
+                    menuMatches = menuKey.isEmpty
+                } else if let want = KeyStroke(binding: expected), let got = KeyStroke(binding: menuKey) {
+                    menuMatches = want == got
+                } else {
+                    menuMatches = false
+                }
+            }
+        }
+        return [
+            "ok": matches && menuMatches,
+            "key": key,
+            "action": bound,
+            "menuCommand": step.path ?? "",
+            "menuKey": menuKey,
+            "issues": IDEKeybindingFile.lastIssues.map(\.message),
+            "file": IDEKeybindingFile.url?.path ?? "",
+            "path": "IDEKeybindingFile.reloadOpenEditors (Settings Reload)",
+        ]
     }
 
     // MARK: - Gutter
@@ -635,6 +1453,492 @@ enum IDEAuditProbe {
     }
 
     /// A left mouse-down through the window's own event dispatch on the line-marker column, at the middle of
+    /// The run buttons the gutter paints for the open file, from the same refresh the editor uses.
+    private static func runnables(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        let textView = host.textView
+        let fileURL = workspace.workbench.activePane.selectedDocument?.url
+        let isJava = fileURL?.pathExtension == "java"
+        let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+        var labels: [String] = []
+        while Date() < deadline {
+            await workspace.refreshJavaTestDecorations(from: textView, fileURL: fileURL, isJava: isJava, content: textView.text)
+            labels = textView.gutterDecorations
+                .filter { $0.placement == .lineMarkerColumn }
+                .map { "\($0.line):\($0.accessibilityLabel)" }
+            if let expect = step.expect, expect.allSatisfy({ name in labels.contains { $0.contains(name) } }) { break }
+            if step.expect == nil, !labels.isEmpty { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let present = step.expect?.allSatisfy { name in labels.contains { $0.contains(name) } } ?? !labels.isEmpty
+        return ["ok": present, "labels": labels, "expectedPresent": present]
+    }
+
+    /// The Test Results tab after a gutter Run. `expect` names must appear in the cases or the Gradle
+    /// test tree. `text`, when set, must not. `count` is the passed total. `command` is the SwiftPM note
+    /// or the Gradle line that carries `--tests`.
+    private static func testResults(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let deadline = Date().addingTimeInterval(step.seconds ?? 60)
+        func listed() -> [String] {
+            var items = workspace.testResults.cases.map { "\($0.className).\($0.name):\($0.status.rawValue)" }
+            let gradleTests = workspace.testResults.gradle
+            for row in gradleTests.rows {
+                if let outcome = row.outcome { items.append("\(row.title):\(outcome.rawValue)") }
+            }
+            for row in gradleTests.reports.rows {
+                items.append("\(row.result.className).\(row.result.name):\(row.result.status.rawValue)")
+            }
+            return items
+        }
+        func busy() -> Bool {
+            workspace.testResults.isRunning || workspace.testResults.gradle.isRunning
+                || workspace.gradle.isRunningTasks || workspace.swiftPM.isRunningTasks
+                || workspace.xcode.isRunningTasks
+        }
+        let expect = step.expect ?? []
+        let live = step.action == "live"
+        while Date() < deadline {
+            let summary = workspace.testResults.summaryMessage ?? ""
+            let cases = listed()
+            let matched = expect.allSatisfy { name in cases.contains { $0.contains(name) } }
+            let terminal = workspace.testResults.hasContent && !busy()
+                && !summary.hasPrefix("Running") && !summary.contains("Waiting for Gradle")
+            if live {
+                if matched && workspace.testResults.isRunning { break }
+                // A failed start never lists a case. Stop once the run has ended instead of waiting out the deadline.
+                if terminal { break }
+            } else if matched && !busy() {
+                break
+            }
+            if !live, terminal && !workspace.gradle.isRunningTasks && !workspace.xcode.isRunningTasks { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let cases = listed()
+        let swiftConsole = consoleText(workspace.swiftPM.console)
+        let gradleConsole = consoleText(workspace.gradle.console)
+        let xcodeConsole = consoleText(workspace.xcode.console)
+        let swiftCommand = swiftConsole.split(separator: "\n").first { $0.contains("swift test") }.map(String.init)
+        let gradleCommand = gradleConsole.split(separator: "\n").first { $0.contains("--tests") || $0.hasPrefix("Tasks:") }.map(String.init)
+        let xcodeCommand = xcodeConsole.split(separator: "\n").first { $0.contains("xcodebuild") }.map(String.init)
+        let command = swiftCommand ?? gradleCommand ?? xcodeCommand ?? ""
+        let present = expect.allSatisfy { name in cases.contains { $0.contains(name) } }
+        let forbidden = step.text ?? ""
+        let haystack = cases.joined(separator: "\n") + "\n" + command + "\n" + gradleConsole
+        let othersAbsent = forbidden.isEmpty || !haystack.contains(forbidden)
+        let passed = max(workspace.testResults.passedCount, workspace.testResults.gradle.count(for: .passed))
+        let failed = max(
+            workspace.testResults.failedCount,
+            workspace.testResults.gradle.count(for: .failed) + workspace.testResults.gradle.count(for: .aborted)
+        )
+        let summary = workspace.testResults.summaryMessage ?? ""
+        let terminal = workspace.testResults.hasContent && !busy()
+            && !summary.hasPrefix("Running") && !summary.contains("Waiting for Gradle")
+        let passedMatches = step.count.map { passed == $0 } ?? true
+        let ok = live
+            ? (workspace.testResults.isRunning && present && othersAbsent)
+            : (terminal && present && othersAbsent && passedMatches && failed == 0)
+        return [
+            "ok": ok,
+            "cases": cases,
+            "summary": summary,
+            "passed": passed,
+            "failed": failed,
+            "running": busy(),
+            "command": command,
+            "console": String(([gradleConsole, xcodeConsole, swiftConsole].first { !$0.isEmpty } ?? "").suffix(1200)),
+        ]
+    }
+
+    /// Writes a New Project template into `path` under the name `name`.
+    private static func createProject(_ step: Step) async -> [String: Any] {
+        guard let parent = step.path, let name = step.name else {
+            return ["ok": false, "error": "createProject needs a path and a name"]
+        }
+        let templateID = step.text ?? "swift.xcode.macos-app"
+        guard let template = IDEProjectTemplates.template(id: templateID) else {
+            return ["ok": false, "error": "unknown template \(templateID)"]
+        }
+        let options = IDENewProjectOptions(name: name, parentDirectory: URL(fileURLWithPath: parent, isDirectory: true))
+        do {
+            let root = try await Task.detached {
+                try IDEProjectWriter.create(template, options: options)
+            }.value
+            return ["ok": true, "root": root.path]
+        } catch {
+            return ["ok": false, "error": String(describing: error)]
+        }
+    }
+
+    /// Trusts the open Xcode project once its model is loaded. `action` is `trust`.
+    private static func xcodeStep(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        guard step.action == "trust" else { return ["ok": false, "error": "xcode action must be trust"] }
+        let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+        while workspace.xcode.model == nil, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard let root = workspace.xcode.rootURL else { return ["ok": false, "error": "no Xcode project"] }
+        IDESharedServices.shared.xcodeTrust.setTrusted(true, for: root)
+        let targets = workspace.xcode.model?.targets.map(\.name) ?? []
+        return ["ok": workspace.xcode.model != nil && targets.contains { $0.hasSuffix("Tests") }, "targets": targets, "root": root.path]
+    }
+
+    /// One Changes or History action, using the same functions the buttons call.
+    /// `action` is ready, refresh, stage, unstage, commit, amend, fetch, update, push, history, select, or checkout.
+    private static func gitStep(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let git = workspace.gitStatus
+        let deadline = Date().addingTimeInterval(step.seconds ?? 20)
+        func snapshot(_ ok: Bool) -> [String: Any] {
+            let changes = git.changes.map { change -> String in
+                let staged = change.staged == nil ? "-" : "staged"
+                let unstaged = change.unstaged == nil ? "-" : "unstaged"
+                return "\(change.relativePath):\(staged)/\(unstaged)"
+            }
+            let named = step.name.flatMap { name in git.branchInfos.first { $0.name == name } }
+            return [
+                "ok": ok,
+                "branch": git.currentBranch ?? "",
+                "action": git.actionStatus,
+                "failed": git.actionFailed,
+                "busy": git.isBusy || git.isNetworkBusy,
+                "changes": changes,
+                "commits": git.commits.map(\.subject),
+                "parents": git.commits.first?.parents.count ?? 0,
+                "message": git.commitMessage,
+                "amend": git.commitOptions.amend,
+                "behind": named?.behind ?? -1,
+                "upstream": named?.upstream ?? git.branchInfos.first { $0.isCurrent }?.upstream ?? "",
+                "history": git.historyFilePath ?? "",
+                "root": git.repositoryRootPath ?? "",
+                "detail": String((git.commitDetailText ?? "").prefix(400)),
+            ]
+        }
+        func wait(_ condition: () -> Bool) async -> Bool {
+            while Date() < deadline {
+                if condition() { return true }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            return condition()
+        }
+        func change(_ relative: String) -> IDEGitChange? {
+            git.changes.first { $0.relativePath == relative }
+        }
+        switch step.action {
+        case "ready":
+            let wanted = step.name
+            let subjects = step.expect ?? []
+            let ok = await wait {
+                guard git.isRepository, wanted == nil || git.currentBranch == wanted else { return false }
+                return subjects.isEmpty || git.commits.contains { subjects.contains($0.subject) }
+            }
+            return snapshot(ok)
+        case "refresh":
+            guard let name = step.name else { return ["ok": false, "error": "refresh needs name"] }
+            git.refresh()
+            let ok = await wait { change(name)?.unstaged != nil }
+            return snapshot(ok)
+        case "stage":
+            guard let name = step.name, let path = change(name)?.path else {
+                return snapshot(false).merging(["error": "no change to stage"]) { _, new in new }
+            }
+            git.selectChange(path)
+            workspace.stageSelectedChanges()
+            let ok = await wait { change(name)?.staged != nil && change(name)?.unstaged == nil }
+            return snapshot(ok)
+        case "unstage":
+            guard let name = step.name, let path = change(name)?.path else {
+                return snapshot(false).merging(["error": "no change to unstage"]) { _, new in new }
+            }
+            git.selectChange(path)
+            workspace.unstageSelectedChanges()
+            let ok = await wait { change(name)?.staged == nil && change(name)?.unstaged != nil }
+            return snapshot(ok)
+        case "commit":
+            git.commitMessage = step.text ?? ""
+            workspace.commitStagedChanges()
+            let subject = step.text ?? ""
+            let ok = await wait { !git.isBusy && !git.isNetworkBusy && git.commits.contains { $0.subject == subject } }
+            return snapshot(ok)
+        case "amend":
+            git.setAmend(true)
+            let previous = step.name ?? ""
+            let prefilled = await wait { git.commitMessage == previous }
+            git.commitMessage = step.text ?? ""
+            if step.path == "signoff" { git.commitOptions.signoff = true }
+            workspace.commitStagedChanges()
+            let subject = step.text ?? ""
+            let committed = await wait {
+                !git.isBusy && !git.isNetworkBusy && git.commits.first?.subject == subject && !git.commitOptions.amend
+            }
+            return snapshot(prefilled && committed)
+        case "fetch":
+            git.fetch()
+            let wanted = step.name
+            let ok = await wait {
+                !git.isBusy && !git.isNetworkBusy && git.actionStatus.contains(step.text ?? "Fetched")
+                    && (wanted == nil || git.branchInfos.first { $0.name == wanted }?.behind == (step.count ?? 1))
+            }
+            return snapshot(ok)
+        case "update":
+            git.update(strategy: .merge, autostash: true)
+            let file = step.path
+            let ok = await wait {
+                !git.isBusy && !git.isNetworkBusy && git.commits.contains { $0.parents.count == 2 }
+                    && (file == nil || FileManager.default.fileExists(atPath: file!))
+            }
+            return snapshot(ok)
+        case "push":
+            let branch = step.name ?? git.currentBranch ?? "main"
+            git.push(GitPushOptions(remote: "origin", source: branch, targetBranch: branch))
+            let ok = await wait {
+                !git.isBusy && !git.isNetworkBusy && !git.actionFailed && git.actionStatus.contains("->")
+            }
+            return snapshot(ok)
+        case "checkout":
+            guard let name = step.name, let branch = git.branchInfos.first(where: { $0.name == name }) else {
+                return snapshot(false).merging(["error": "branch not listed", "branches": git.branchInfos.map(\.name)]) { _, new in new }
+            }
+            git.checkout(branch)
+            let ok = await wait {
+                !git.isBusy && !git.isNetworkBusy && git.currentBranch == branch.shortName
+                    && git.branchInfos.first { $0.name == branch.shortName }?.upstream == name
+            }
+            return snapshot(ok)
+        case "history":
+            guard let relative = step.name ?? step.path, let root = git.repositoryRootPath else {
+                return ["ok": false, "error": "history needs a repository and a path"]
+            }
+            let path = relative.hasPrefix("/") && (relative == root || relative.hasPrefix(root + "/"))
+                ? relative
+                : URL(fileURLWithPath: root).appendingPathComponent(relative.hasPrefix("/") ? URL(fileURLWithPath: relative).lastPathComponent : relative).path
+            git.showFileHistory(path: path)
+            let wanted = step.expect ?? []
+            let ok = await wait { git.historyFilePath == path && git.commits.map(\.subject) == wanted }
+            return snapshot(ok)
+        case "select":
+            guard let hash = git.commits.first?.hash else { return snapshot(false).merging(["error": "no commit"]) { _, new in new } }
+            git.selectCommit(hash)
+            let needle = step.text ?? ""
+            let ok = await wait { git.commitDetailText?.contains(needle) == true }
+            return snapshot(ok)
+        default:
+            return ["ok": false, "error": "unknown git action"]
+        }
+    }
+
+    /// The editor's change stripe, then the diff tab in each layout. `action` is markers, open, or layout.
+    private static func diffStep(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        let deadline = Date().addingTimeInterval(step.seconds ?? 15)
+        func mark(_ change: GutterChange) -> String {
+            let kind: String
+            switch change.kind {
+            case .added: kind = "added"
+            case .modified: kind = "modified"
+            case .deleted: kind = "deleted"
+            }
+            return "\(change.line):\(kind):\(change.lineCount)"
+        }
+        func presented(_ viewer: IDEDiffViewerView) -> [String: Any] {
+            let session = viewer.session
+            let state: String
+            switch session?.state {
+            case .ready: state = "ready"
+            case .loading: state = "loading"
+            case .binary: state = "binary"
+            case .failed(let message): state = "failed \(message)"
+            case nil: state = "none"
+            }
+            return [
+                "layout": session?.settings.layout.rawValue ?? "",
+                "state": state,
+                "leftHidden": viewer.leftTextView.isHidden,
+                "rightHidden": viewer.rightTextView.isHidden,
+                "unifiedHidden": viewer.unifiedTextView.isHidden,
+                "dividerHidden": viewer.subviews.contains { $0 is IDEDiffDividerView && $0.isHidden },
+                "left": String(viewer.leftTextView.text.prefix(400)),
+                "right": String(viewer.rightTextView.text.prefix(400)),
+                "unified": String(viewer.unifiedTextView.text.prefix(400)),
+            ]
+        }
+        switch step.action {
+        case "markers":
+            let view = host.textView
+            var marks = view.gutterChanges
+            while Date() < deadline {
+                marks = view.gutterChanges
+                if view.showsGutterChangeStripe, !marks.isEmpty { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            let described = marks.map(mark)
+            let wanted = step.name
+            let matched = wanted == nil || described.contains { $0.contains(wanted!) }
+            return [
+                "ok": view.showsGutterChangeStripe && !marks.isEmpty && matched,
+                "stripe": view.showsGutterChangeStripe,
+                "marks": described,
+                "document": view.documentURL?.path ?? "",
+                "root": workspace.gitStatus.repositoryRootPath ?? "",
+            ]
+        case "open":
+            let saved = await workspace.saveActiveDocument()
+            workspace.gitStatus.refresh()
+            let name = step.name ?? ""
+            var change: IDEGitChange?
+            while Date() < deadline {
+                change = workspace.gitStatus.changes.first { $0.relativePath == name && $0.unstaged != nil }
+                if change != nil { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard let change else {
+                return ["ok": false, "saved": saved, "error": "no unstaged change",
+                        "changes": workspace.gitStatus.changes.map(\.relativePath)]
+            }
+            workspace.gitStatus.selectChange(change.path)
+            workspace.showSelectedChangeDiff()
+            var viewer = host.createdDiffViewer
+            while Date() < deadline {
+                viewer = host.createdDiffViewer
+                if viewer?.session?.state == .ready, viewer?.leftTextView.text.isEmpty == false { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard let viewer else { return ["ok": false, "saved": saved, "error": "no diff viewer"] }
+            viewer.layoutSubtreeIfNeeded()
+            var result = presented(viewer)
+            result["ok"] = viewer.session?.state == .ready && viewer.leftTextView.isHidden == false
+                && viewer.unifiedTextView.isHidden == true && !viewer.rightTextView.text.isEmpty
+            result["saved"] = saved
+            return result
+        case "layout":
+            guard let viewer = host.createdDiffViewer, let session = viewer.session else {
+                return ["ok": false, "error": "no diff viewer"]
+            }
+            switch step.name {
+            case "unified": session.settings.layout = .unified
+            case "sideBySide": session.settings.layout = .sideBySide
+            default: return ["ok": false, "error": "layout must be unified or sideBySide"]
+            }
+            viewer.layoutSubtreeIfNeeded()
+            let unified = step.name == "unified"
+            var result = presented(viewer)
+            let textsReady = unified ? !viewer.unifiedTextView.text.isEmpty : !viewer.rightTextView.text.isEmpty
+            result["ok"] = session.settings.layout.rawValue == step.name && textsReady
+                && viewer.unifiedTextView.isHidden == !unified && viewer.leftTextView.isHidden == unified
+            return result
+        default:
+            return ["ok": false, "error": "unknown diff action"]
+        }
+    }
+
+    /// The text area an assistive app finds inside the editor, and a selection set through it.
+    private static func accessStep(in workspace: IDEWorkspace) -> [String: Any] {
+        let textView = workspace.host(for: workspace.workbench.activePaneID).textView
+        let children = textView.accessibilityChildren() ?? []
+        guard let area = children.compactMap({ $0 as? NSView }).first(where: { $0.accessibilityRole() == .textArea }) else {
+            return ["ok": false, "error": "no text area", "childCount": children.count, "scrollRole": textView.accessibilityRole()?.rawValue ?? ""]
+        }
+        let before = area.accessibilitySelectedText() ?? ""
+        let lineRange = area.accessibilityRange(forLine: 0)
+        let lineText = area.accessibilityString(for: lineRange) ?? ""
+        area.setAccessibilitySelectedTextRange(NSRange(location: lineRange.location, length: min(4, lineRange.length)))
+        let selected = area.accessibilitySelectedText() ?? ""
+        let insertion = area.accessibilityInsertionPointLineNumber()
+        let value = String(((area.accessibilityValue() as? String) ?? "").prefix(120))
+        let label = area.accessibilityLabel() ?? ""
+        let role = area.accessibilityRole()?.rawValue ?? ""
+        return [
+            "ok": role == NSAccessibility.Role.textArea.rawValue && label.hasSuffix(", editor")
+                && selected == String(lineText.prefix(4)) && insertion == 0 && !value.isEmpty,
+            "role": role,
+            "scrollRole": textView.accessibilityRole()?.rawValue ?? "",
+            "editor": label,
+            "selectedBefore": before,
+            "selected": selected,
+            "insertionLine": insertion,
+            "line": String(lineText.prefix(80)),
+            "value": value,
+        ]
+    }
+
+    /// Opens the failed case the way a double-click in Test Results does (`openTestSource`).
+    private static func openFailure(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        guard let failed = workspace.testResults.cases.first(where: { $0.status == .failed || $0.status == .aborted }) else {
+            return ["ok": false, "error": "no failed case"]
+        }
+        workspace.openTestSource(failed)
+        let wanted = step.count
+        let deadline = Date().addingTimeInterval(step.seconds ?? 4)
+        while Date() < deadline {
+            let line = location(in: workspace)["line"] as? Int ?? 0
+            if let wanted, line == wanted { break }
+            if wanted == nil, line > 0 { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let place = location(in: workspace)
+        let file = workspace.workbench.activePane.selectedDocument?.url?.lastPathComponent ?? ""
+        let line = place["line"] as? Int ?? 0
+        let sourceName = failed.sourceFile?.lastPathComponent ?? ""
+        return [
+            "ok": !sourceName.isEmpty && file == sourceName && (wanted == nil || line == wanted),
+            "file": file,
+            "line": line,
+            "sourceLine": failed.line ?? 0,
+            "sourceFile": sourceName,
+            "case": failed.id,
+            "message": failed.message ?? "",
+        ]
+    }
+
+    /// Selects the failed Gradle test and opens the stack frame the details pane would open.
+    private static func openGradleFailure(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let deadline = Date().addingTimeInterval(step.seconds ?? 60)
+        let wantedName = step.name
+        var node: GradleTestSession.Node?
+        while Date() < deadline {
+            node = workspace.testResults.gradle.failedTests().first { test in
+                guard let wantedName else { return true }
+                let name = test.event.methodName ?? test.event.name ?? ""
+                return name.contains(wantedName)
+            }
+            if node?.event.failure?.stackTrace?.isEmpty == false { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard let node else {
+            let names = workspace.testResults.gradle.failedTests().map { $0.event.methodName ?? $0.event.name ?? "" }
+            return ["ok": false, "error": "no failed Gradle test", "failures": names]
+        }
+        guard let trace = node.event.failure?.stackTrace, !trace.isEmpty else {
+            return ["ok": false, "error": "the failure has no stack", "test": node.event.methodName ?? node.event.name ?? ""]
+        }
+        let frames = trace.split(separator: "\n").compactMap { IDEStackFrameReference.parse(String($0)) }
+        let wantedFile = step.text
+        guard let frame = frames.first(where: { wantedFile == nil || $0.fileName == wantedFile }) else {
+            return ["ok": false, "error": "no frame in the test file", "trace": String(trace.prefix(600))]
+        }
+        workspace.testResults.gradle.selected = [node.id]
+        workspace.openGradleStackFrame(frame, event: node.event)
+        let wantedLine = step.count ?? frame.line
+        let openedBy = Date().addingTimeInterval(4)
+        while Date() < openedBy {
+            let line = location(in: workspace)["line"] as? Int ?? 0
+            let file = workspace.workbench.activePane.selectedDocument?.url?.lastPathComponent ?? ""
+            if file == frame.fileName, line == wantedLine { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let place = location(in: workspace)
+        let file = workspace.workbench.activePane.selectedDocument?.url?.lastPathComponent ?? ""
+        let line = place["line"] as? Int ?? 0
+        return [
+            "ok": file == frame.fileName && line == wantedLine,
+            "file": file,
+            "line": line,
+            "frameLine": frame.line,
+            "frameFile": frame.fileName,
+            "className": frame.className,
+            "build": node.event.build,
+            "trace": String(trace.prefix(400)),
+        ]
+    }
+
     /// `line`'s text row. The gutter hit-tests it, the workspace builds the Run / Debug menu, and the probe
     /// takes the menu (`IDERunGutterMenu.auditPresenter`) instead of letting it block, then chooses the item
     /// whose title starts with `name` (`performActionForItem`, which fires what choosing it would).
@@ -646,7 +1950,8 @@ enum IDEAuditProbe {
             return ["ok": false, "error": "marker not found"]
         }
         let isLineNumber = step.action == "lineNumber"
-        let columnName = isLineNumber ? "LineNumberView" : "GutterLineMarkerView"
+        let isFoldRibbon = step.action == "foldRibbon"
+        let columnName = isFoldRibbon ? "FoldRibbonView" : (isLineNumber ? "LineNumberView" : "GutterLineMarkerView")
         guard let markerView = findView(named: columnName, in: textView) else {
             return ["ok": false, "error": "no \(columnName) in the editor"]
         }
@@ -660,6 +1965,14 @@ enum IDEAuditProbe {
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         }
         guard let down = mouse(.leftMouseDown), let up = mouse(.leftMouseUp) else { return ["ok": false, "error": "no event"] }
+
+        if isFoldRibbon {
+            guard hit === markerView else {
+                return ["ok": false, "error": "The click did not hit the fold ribbon"]
+            }
+            markerView.mouseDown(with: down)
+            return ["ok": true, "line": line, "path": "Hit-tested fold ribbon mouseDown"]
+        }
 
         var menu: NSMenu?
         IDERunGutterMenu.auditPresenter = { menu = $0 }
@@ -725,7 +2038,8 @@ enum IDEAuditProbe {
         let deadline = Date().addingTimeInterval(step.seconds ?? 10)
         while Date() < deadline {
             if workspace.runs.sessions.count > sessionsBefore, let session = workspace.runs.selected, !session.isActive || session.isRunning { break }
-            if workspace.window?.attachedSheet != nil || workspace.debugSession.isStopped { break }
+            if workspace.window?.attachedSheet != nil || workspace.debugSession.isStopped
+                || workspace.dapDebugSession.presentsDebugger { break }
             try? await Task.sleep(for: .milliseconds(20))
         }
         entry["menuToSessionMs"] = Double(DispatchTime.now().uptimeNanoseconds - chosen) / 1e6
@@ -737,6 +2051,9 @@ enum IDEAuditProbe {
     /// What the Debug tool window and the editor show: the session, its frames and variables, the execution-line
     /// band and the inline values in the editors, and whether the Debug tab is the one selected.
     private static func debugState(in workspace: IDEWorkspace) -> [String: Any] {
+        if workspace.dapDebugSession.presentsDebugger {
+            return dapDebugState(in: workspace)
+        }
         let session = workspace.debugSession
         var state: [String: Any] = ["debugActive": session.isActive, "debugStopped": session.isStopped]
         switch session.state {
@@ -765,6 +2082,43 @@ enum IDEAuditProbe {
         state["inlineValues"] = hints
         state["debugConsole"] = String(session.console.chunks.map(\.text).joined().suffix(400))
         state["breakpointVerification"] = session.breakpointVerification.mapValues { $0 }.map { "\($0.key.uuidString.prefix(8)): \($0.value)" }
+        return state
+    }
+
+    /// The Swift and JavaScript tool window (`DAPDebugSession`), which is what Debug shows once a
+    /// `lldb-dap` or js-debug launch has started.
+    private static func dapDebugState(in workspace: IDEWorkspace) -> [String: Any] {
+        let session = workspace.dapDebugSession
+        var state: [String: Any] = ["debugActive": session.isActive, "debugStopped": session.isStopped, "adapter": "dap"]
+        switch session.state {
+        case .idle: state["debugState"] = "idle"
+        case .launching: state["debugState"] = "launching"
+        case .running: state["debugState"] = "running"
+        case .stopped(let file, let line, let reason):
+            state["debugState"] = "stopped"
+            state["stopFile"] = file?.lastPathComponent
+            state["stopLine"] = line
+            state["stopReason"] = reason
+        case .terminated: state["debugState"] = "terminated"
+        case .failed(let message): state["debugState"] = "failed"; state["debugFailure"] = message
+        }
+        state["frames"] = session.frames.map { "\($0.name):\($0.line)" }
+        state["variables"] = session.variables.map { "\($0.name) (\($0.type)) = \($0.value)" }
+        state["debugTabSelected"] = workspace.isBottomTabSelected(.debug)
+        var bands: [[String: Any]] = []
+        var hints: [[String: Any]] = []
+        for pane in workspace.workbench.panes {
+            guard let textView = workspace.hostCache.peek(pane.id)?.textView else { continue }
+            for band in textView.lineBackgrounds { bands.append(["line": band.line, "count": band.lineCount, "pane": "\(pane.id)".suffix(4).description]) }
+            for hint in textView.supplementaryInlayHints {
+                let line = (textView.textLocation(at: hint.utf16Offset)?.lineNumber ?? -1) + 1
+                hints.append(["line": line, "label": hint.label])
+            }
+        }
+        state["executionBands"] = bands
+        state["inlineValues"] = hints
+        state["debugConsole"] = String(session.console.chunks.map(\.text).joined().suffix(400))
+        state["swiftConsole"] = String(workspace.swiftPM.console.lines.map(\.text).joined(separator: "\n").suffix(500))
         return state
     }
 
@@ -869,6 +2223,1307 @@ enum IDEAuditProbe {
         view.isHidden = true
         return ["ok": true, "titles": titles, "applied": wanted, "offeredAfterMs": firstOfferedMs ?? -1,
                 "changed": host.textView.text != textBefore, "text": host.textView.text]
+    }
+
+    /// Saves the active file and runs the SwiftPM system's `swift build`, the same command Build uses.
+    /// The disposable window's trust store is marked trusted first, so the trust sheet does not run.
+    private static func swiftBuild(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let system = workspace.swiftPM
+        guard let root = system.rootURL else { return ["ok": false, "error": "no Swift package"] }
+        IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
+        let manifestDeadline = Date().addingTimeInterval(15)
+        while system.manifest == nil, Date() < manifestDeadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard system.manifest != nil else { return ["ok": false, "error": "Swift package was not recognized"] }
+        let saved = await workspace.writeActiveDocument()
+        final class OutcomeBox: @unchecked Sendable {
+            var outcomes: [IDESwiftPMOutcome] = []
+            var done = false
+        }
+        let box = OutcomeBox()
+        let testing = step.action == "test"
+        let invocation = testing
+            ? IDESwiftPMInvocation(title: "swift test", arguments: ["test"])
+            : IDESwiftPMInvocation(title: "swift build", arguments: ["build"])
+        system.run([invocation]) { outcomes in
+            box.outcomes = outcomes
+            box.done = true
+        }
+        let deadline = Date().addingTimeInterval(step.seconds ?? 120)
+        while !box.done, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let outcome = box.outcomes.first
+        return ["ok": box.done && outcome?.succeeded == true, "saved": saved,
+                "status": Int(outcome?.status ?? -1), "ran": !box.outcomes.isEmpty,
+                "output": String((outcome?.output ?? "").suffix(testing ? 2500 : 800))]
+    }
+
+    /// The SwiftPM model the sidebar lists: targets and tasks after import, the reload banner after
+    /// `Package.swift` changes, and the model after the banner's reload.
+    private static func swiftpm(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let system = workspace.swiftPM
+        func snapshot() -> [String: Any] {
+            let modules: Int
+            if case .synced(let count, _) = system.syncState { modules = count } else { modules = -1 }
+            return [
+                "targets": system.manifest?.targets.map(\.name) ?? [],
+                "tasks": system.tasks.map(\.name),
+                "modules": modules,
+                "changed": system.hasConfigurationChanges,
+                "active": system.isActive,
+            ]
+        }
+        if step.action == "trust" {
+            guard let root = system.rootURL else { return ["ok": false, "error": "no project root"] }
+            IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
+            var trusted = snapshot()
+            trusted["ok"] = true
+            return trusted
+        }
+        if step.action == "idle" {
+            let idleDeadline = Date().addingTimeInterval(step.seconds ?? 60)
+            while system.isBusy, Date() < idleDeadline {
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            var idle = snapshot()
+            idle["ok"] = !system.isBusy
+            return idle
+        }
+        if step.action == "reload" {
+            workspace.reloadPendingProject()
+        }
+        let wanted = (step.text ?? "").split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+        var current = snapshot()
+        while Date() < deadline {
+            current = snapshot()
+            let tasks = current["tasks"] as? [String] ?? []
+            let ready: Bool
+            if step.action == "changed" {
+                ready = current["changed"] as? Bool == true
+            } else if wanted.isEmpty {
+                ready = system.manifest != nil
+            } else {
+                ready = wanted.allSatisfy { tasks.contains($0) }
+            }
+            if ready { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        let tasks = current["tasks"] as? [String] ?? []
+        let ready = step.action == "changed"
+            ? current["changed"] as? Bool == true
+            : wanted.isEmpty ? system.manifest != nil : wanted.allSatisfy { tasks.contains($0) }
+        var result = current
+        result["ok"] = ready
+        return result
+    }
+
+    /// Runs `swift run` and records whether stdout and stderr lines reach the SwiftPM console while
+    /// the command is still running.
+    private static func swiftStream(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let system = workspace.swiftPM
+        guard let root = system.rootURL else { return ["ok": false, "error": "no Swift package"] }
+        IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
+        let manifestDeadline = Date().addingTimeInterval(15)
+        while system.manifest == nil, Date() < manifestDeadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard system.manifest != nil else { return ["ok": false, "error": "Swift package was not recognized"] }
+        final class OutcomeBox: @unchecked Sendable {
+            var outcomes: [IDESwiftPMOutcome] = []
+            var done = false
+        }
+        let box = OutcomeBox()
+        system.run([IDESwiftPMInvocation(title: "swift run Tool", arguments: ["run", "Tool"])]) { outcomes in
+            box.outcomes = outcomes
+            box.done = true
+        }
+        var stdoutWhileRunning = false
+        var stderrWhileRunning = false
+        let deadline = Date().addingTimeInterval(step.seconds ?? 150)
+        while !box.done, Date() < deadline {
+            if system.isRunningTasks {
+                for line in system.console.lines {
+                    guard case .process(let output) = line else { continue }
+                    if output.stream == .stdout, output.text.contains("stdout-early") { stdoutWhileRunning = true }
+                    if output.stream == .stderr, output.text.contains("stderr-late") { stderrWhileRunning = true }
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        let outcome = box.outcomes.first
+        var streams: [[String: String]] = []
+        for line in system.console.lines {
+            guard case .process(let output) = line else { continue }
+            if output.text.contains("stdout-early") || output.text.contains("stderr-late") || output.text.contains("stdout-late") {
+                streams.append(["stream": output.stream == .stdout ? "stdout" : "stderr", "text": output.text])
+            }
+        }
+        let succeeded = box.done && outcome?.succeeded == true && stdoutWhileRunning && stderrWhileRunning
+        return ["ok": succeeded, "status": Int(outcome?.status ?? -1), "ran": !box.outcomes.isEmpty,
+                "stdoutWhileRunning": stdoutWhileRunning, "stderrWhileRunning": stderrWhileRunning,
+                "lines": streams, "output": String((outcome?.output ?? "").suffix(800))]
+    }
+
+    /// One window's cancel paths. `index` drops a Swift walk before it publishes, then lets the next
+    /// walk publish. `search` starts a find and replaces it before either scan runs. `completion`
+    /// types a member dot and dismisses the request before its task runs.
+    private static func cancelChain(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        switch step.action {
+        case "index":
+            guard let path = step.path else { return ["ok": false, "error": "index needs a path"] }
+            let root = URL(fileURLWithPath: path).standardizedFileURL
+            let name = step.name ?? "ProbeCancelledType"
+            IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
+            workspace.preferences.saveWhenIdle = false
+            workspace.openProjectFolder(root)
+            workspace.swiftSupport.cancelIndexing()
+            let dropped = await workspace.swiftSupport.index.symbols(matching: name, limit: 8).map(\.name)
+            workspace.swiftSupport.projectDidChange(root: root)
+            await workspace.swiftSupport.waitForIndex()
+            let published = await workspace.swiftSupport.index.symbols(matching: name, limit: 8).map(\.name)
+            let absent = !dropped.contains(name)
+            let present = published.contains(name)
+            return [
+                "ok": absent && present,
+                "dropped": dropped,
+                "published": published,
+                "path": "IDESwiftSupport.cancelIndexing",
+            ]
+        case "search":
+            let late = step.text ?? "late-marker"
+            let early = step.name ?? "early-marker"
+            let before = workspace.findInFiles.cancelledSearches
+            workspace.showFindInFiles()
+            workspace.findInFiles.query = late
+            workspace.runFindInFiles()
+            workspace.findInFiles.query = early
+            let version = workspace.findInFiles.resultsVersion
+            workspace.runFindInFiles()
+            await waitUntil(seconds: step.seconds ?? 10) {
+                workspace.findInFiles.resultsVersion != version && !workspace.findInFiles.status.hasPrefix("Searching")
+            }
+            let files = workspace.findInFiles.hits.map { $0.url.lastPathComponent }
+            let cancelled = workspace.findInFiles.cancelledSearches > before
+            return [
+                "ok": cancelled && files.contains("main.swift") && !files.contains("Late.swift"),
+                "cancelled": cancelled,
+                "files": files,
+                "status": workspace.findInFiles.status,
+                "path": "IDEWorkspace.runFindInFiles",
+            ]
+        case "completion":
+            let host = workspace.host(for: workspace.workbench.activePaneID)
+            guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "marker not found"] }
+            host.textView.selectedRange = NSRange(location: offset, length: 0)
+            host.intelligenceController?.dismissCompletion()
+            CompletionLatencyTrace.reset()
+            host.textView.insertText(".")
+            host.intelligenceController?.dismissCompletion()
+            await waitUntil(seconds: step.seconds ?? 2) { false }
+            // The dot was only there to start the request. Take it back before a later build reads the file.
+            workspace.undoActiveEditor()
+            let items = host.intelligenceController?.visibleCompletionItems.map(\.label) ?? []
+            let drew = CompletionLatencyTrace.events().contains { $0.name == "panelDraw" }
+            return [
+                "ok": !drew && !items.contains(where: { $0.hasPrefix("probeMarker") }),
+                "drew": drew,
+                "items": items,
+                "path": "EditorIntelligenceController.dismissCompletion",
+            ]
+        default:
+            return ["ok": false, "error": "cancelChain action must be index, search, or completion"]
+        }
+    }
+
+    /// Cancels the in-flight SwiftPM import, reloads, then stops a command that has already printed.
+    /// Import cancellation has to happen in this call: the next probe step yields, and a small
+    /// manifest finishes parsing before then.
+    private static func swiftCancel(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let system = workspace.swiftPM
+        switch step.action {
+        case "import":
+            guard let path = step.path else { return ["ok": false, "error": "import needs a path"] }
+            let root = URL(fileURLWithPath: path).standardizedFileURL
+            IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
+            workspace.openProjectFolder(root)
+            let caught = system.syncState.isSyncing
+            if caught { system.cancelSync() }
+            let summary: String
+            if case .failed(let text) = system.syncState { summary = text } else { summary = "" }
+            return [
+                "ok": caught && summary == "SwiftPM sync cancelled" && system.manifest == nil && system.isActive,
+                "caughtSyncing": caught,
+                "sync": swiftSyncLabel(system.syncState),
+                "active": system.isActive,
+                "offMainThread": IDESwiftPMProjectSystem.readsOffTheMainThread,
+            ]
+        case "reload":
+            system.reload()
+            let wanted = (step.text ?? "").split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            let names = system.manifest?.targets.map(\.name) ?? []
+            let modules: Int
+            if case .synced(let count, _) = system.syncState { modules = count } else { modules = -1 }
+            return [
+                "ok": modules > 0 && (wanted.isEmpty || names == wanted),
+                "sync": swiftSyncLabel(system.syncState),
+                "modules": modules,
+                "targets": names,
+            ]
+        case "stop":
+            guard let root = system.rootURL else { return ["ok": false, "error": "no Swift package"] }
+            IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
+            let manifestDeadline = Date().addingTimeInterval(15)
+            while system.manifest == nil, Date() < manifestDeadline {
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            guard system.manifest != nil else { return ["ok": false, "error": "Swift package was not recognized"] }
+            let deadline = Date().addingTimeInterval(step.seconds ?? 150)
+            var sawStarted = false
+            var launched = false
+            while Date() < deadline {
+                // A package graph can still be loading after the manifest is readable. `run` does
+                // nothing while that task is busy, so wait and try again instead of missing it.
+                if !launched, !system.isBusy {
+                    system.run([IDESwiftPMInvocation(title: "swift run Tool", arguments: ["run", "Tool"])], completion: nil)
+                    launched = system.isRunningTasks
+                }
+                if system.isRunningTasks, swiftConsoleLines(system).contains(where: { $0["text"] == "started" && $0["stream"] == "stdout" }) {
+                    sawStarted = true
+                    break
+                }
+                if launched, !system.isRunningTasks { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            if sawStarted { system.cancelTasks() }
+            while system.isRunningTasks, Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            let lines = swiftConsoleLines(system)
+            let cancelled = system.console.lines.contains { line in
+                if case .note(let text) = line { return text == "Cancelled" }
+                return false
+            }
+            let finished = lines.contains { $0["text"] == "finished" }
+            let notes: [String] = system.console.lines.compactMap { line in
+                if case .note(let text) = line { return text }
+                return nil
+            }
+            return [
+                "ok": sawStarted && cancelled && !finished && !system.isRunningTasks,
+                "sawStarted": sawStarted,
+                "cancelled": cancelled,
+                "finished": finished,
+                "running": system.isRunningTasks,
+                "lines": lines.map { $0["text"] ?? "" },
+                "notes": notes,
+            ]
+        default:
+            return ["ok": false, "error": "swiftCancel action must be import, reload, or stop"]
+        }
+    }
+
+    private static func swiftSyncLabel(_ state: IDEProjectSyncState) -> String {
+        switch state {
+        case .notDetected: return "notDetected"
+        case .awaitingTrust: return "awaitingTrust"
+        case .untrusted: return "untrusted"
+        case .syncing: return "syncing"
+        case .synced(let modules, let dependencies): return "synced:\(modules):\(dependencies)"
+        case .failed(let summary): return "failed:\(summary)"
+        }
+    }
+
+    private static func swiftConsoleLines(_ system: IDESwiftPMProjectSystem) -> [[String: String]] {
+        system.console.lines.compactMap { line in
+            switch line {
+            case .process(let output):
+                return ["stream": output.stream == .stdout ? "stdout" : "stderr", "text": output.text]
+            case .note(let text):
+                return ["stream": "note", "text": text]
+            }
+        }
+    }
+
+    /// The diagram tab Find Action opened: its state and the nodes and links the viewer draws.
+    private static func diagram(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let deadline = Date().addingTimeInterval(step.seconds ?? 90)
+        var session: IDEDiagramSession?
+        while Date() < deadline {
+            session = diagramSession(in: workspace)
+            if let session, !session.isLoading { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard let session else { return ["ok": false, "error": "no diagram tab"] }
+        let document = session.document
+        let titles = Dictionary(uniqueKeysWithValues: document.nodes.map { ($0.id, $0.title) })
+        let edges = document.edges.map { "\(titles[$0.sourceID] ?? "") → \(titles[$0.destinationID] ?? "")" }
+        let state: String
+        switch session.state {
+        case .loading: state = "loading"
+        case .ready: state = "ready"
+        case .empty(let message): state = "empty:\(message)"
+        case .failed(let message): state = "failed:\(message)"
+        }
+        let selected = workspace.workbench.activePane.selectedDocument
+        let nodes = document.nodes.map(\.title)
+        let shown = selected?.contentKind == .diagram && session.request.id == IDESwiftPMProjectSystem.resolvedPackagesDiagramID
+        return [
+            "ok": shown && state == "ready" && !nodes.isEmpty,
+            "state": state,
+            "title": session.title,
+            "nodes": nodes,
+            "edges": edges,
+            "selected": selected?.displayName ?? "",
+            "notice": session.notice ?? "",
+        ]
+    }
+
+    /// The JDK a Maven toolchain declaration selected, read after the POM import.
+    private static func mavenToolchain(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let deadline = Date().addingTimeInterval(step.seconds ?? 30)
+        while Date() < deadline {
+            if workspace.maven.model != nil { break }
+            if case .failed = workspace.maven.syncState { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let modules = workspace.maven.model?.modules ?? []
+        let toolchains = modules.map { module in
+            let version = module.compiler?.toolchainVersion.map(String.init) ?? "none"
+            return "\(module.path):\(version)"
+        }
+        let releases = (workspace.maven.model?.javaProjectModel.platformReleases ?? []).sorted().map(String.init)
+        let wanted = step.text ?? "8"
+        return [
+            "ok": toolchains.contains { $0.hasSuffix(":\(wanted)") } && releases.contains(wanted),
+            "sync": swiftSyncLabel(workspace.maven.syncState),
+            "toolchains": toolchains,
+            "releases": releases,
+        ]
+    }
+
+    /// Reads a Maven reactor, opens its library diagram, then runs and cancels one module goal.
+    private static func mavenReactor(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let deadline = Date().addingTimeInterval(min(step.seconds ?? 60, 60))
+        while Date() < deadline {
+            if workspace.maven.model != nil { break }
+            if case .failed = workspace.maven.syncState { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let maven = workspace.maven
+        let modules = (maven.model?.modules ?? []).map { "\($0.path):\($0.artifactId)" }.sorted()
+        let tasks = maven.tasks.map(\.path).filter { $0.hasSuffix(":package") || $0.hasSuffix(":compile") }.sorted()
+        let links = (maven.model?.modules ?? []).flatMap { module in
+            module.compileProjectDependencies.map { "\(module.path) → \($0.projectPath)" }
+        }
+        let tree = maven.model.map { IDEMavenTree.flatten(IDEMavenTree.build($0), expanded: [], filter: "slf4j") } ?? []
+        let dependencies = tree.map { "\($0.node.title)|\($0.node.detail)" }
+        let modulePath = step.path ?? ":app"
+        workspace.showMavenDependencyDiagram(modulePath: modulePath)
+        let drawn = Date().addingTimeInterval(20)
+        var session: IDEDiagramSession?
+        while Date() < drawn {
+            session = diagramSession(in: workspace)
+            if let session, !session.isLoading { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        let document = session?.document
+        let nodes = document?.nodes.map { "\($0.kind.rawValue)|\($0.title)|\($0.subtitle)" } ?? []
+        let state: String
+        switch session?.state {
+        case .ready: state = "ready"
+        case .empty(let message): state = "empty:\(message)"
+        case .failed(let message): state = "failed:\(message)"
+        case .loading, nil: state = session == nil ? "none" : "loading"
+        }
+        let shown = workspace.workbench.activePane.selectedDocument?.contentKind == .diagram
+            && session?.request.id.hasPrefix("maven:libraries:") == true
+        let goal = step.text ?? "exec:exec"
+        let selector = step.name ?? "probe:app"
+        let limit = step.seconds ?? 180
+        let stream = await watchMavenGoal(goal, module: selector, in: workspace, seconds: limit, cancel: false)
+        let cancel = await watchMavenGoal(goal, module: selector, in: workspace, seconds: limit, cancel: true)
+        return [
+            "ok": swiftSyncLabel(maven.syncState).hasPrefix("synced:") && modules.contains(":app:app") && modules.contains(":lib:lib"),
+            "sync": swiftSyncLabel(maven.syncState),
+            "modules": modules,
+            "tasks": tasks,
+            "links": links,
+            "dependencies": dependencies,
+            "state": state,
+            "shown": shown,
+            "nodes": nodes,
+            "streamAFirst": stream.sawAFirst,
+            "streamAWhileRunning": stream.sawAWhileRunning,
+            "exitedZero": stream.exitedZero,
+            "streamLog": String(stream.text.suffix(500)),
+            "cancelSawA": cancel.sawAWhileRunning,
+            "cancelNote": cancel.cancelled,
+            "cancelSawB": cancel.sawB,
+            "cancelLog": String(cancel.text.suffix(500)),
+        ]
+    }
+
+    /// Polls the Maven console. With `cancel`, stops the goal once the first marker has arrived.
+    private static func watchMavenGoal(
+        _ goal: String, module: String, in workspace: IDEWorkspace, seconds: Double, cancel: Bool
+    ) async -> (sawAFirst: Bool, sawAWhileRunning: Bool, exitedZero: Bool, cancelled: Bool, sawB: Bool, text: String) {
+        let idle = Date().addingTimeInterval(seconds)
+        while Date() < idle, workspace.maven.isBusy {
+            Self.answerTrustSheet(in: workspace)
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        workspace.maven.runGoals([goal], module: module)
+        let deadline = Date().addingTimeInterval(seconds)
+        var sawAFirst = false
+        var sawAWhileRunning = false
+        var didCancel = false
+        while Date() < deadline {
+            Self.answerTrustSheet(in: workspace)
+            let running = workspace.maven.isRunningGoals
+            let text = Self.consoleText(workspace.maven.console)
+            let hasA = text.contains("UMBRA_MAVEN_A")
+            let hasB = text.contains("UMBRA_MAVEN_B")
+            if hasA && !hasB { sawAFirst = true }
+            if hasA && running { sawAWhileRunning = true }
+            if cancel, sawAFirst, sawAWhileRunning, !didCancel {
+                workspace.maven.cancelTasks()
+                didCancel = true
+            }
+            let settled = !workspace.maven.isRunningGoals
+                && (text.contains("Maven exited") || text.contains("Goal run cancelled") || text.contains("Not run:"))
+            let failed = text.contains("Maven exited") && !text.contains("Maven exited 0")
+            if cancel, settled {
+                try? await Task.sleep(for: .milliseconds(200))
+                break
+            }
+            if !cancel, settled, failed || text.contains("Not run:") {
+                try? await Task.sleep(for: .milliseconds(200))
+                break
+            }
+            if !cancel, hasA, hasB, settled, text.contains("Maven exited 0") { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        let text = Self.consoleText(workspace.maven.console)
+        return (
+            sawAFirst, sawAWhileRunning,
+            text.contains("Maven exited 0") && text.contains("UMBRA_MAVEN_B"),
+            text.contains("Goal run cancelled"),
+            text.contains("UMBRA_MAVEN_B"),
+            text
+        )
+    }
+
+    /// The library diagram the Gradle sidebar opens, including a version Gradle replaced.
+    private static func gradleDiagram(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let project = step.name ?? ":app"
+        workspace.showGradleDependencyDiagram(projectPath: project)
+        let deadline = Date().addingTimeInterval(step.seconds ?? 180)
+        var session: IDEDiagramSession?
+        while Date() < deadline {
+            Self.answerTrustSheet(in: workspace)
+            session = diagramSession(in: workspace)
+            if let session, !session.isLoading { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard let session else { return ["ok": false, "error": "no diagram tab"] }
+        let document = session.document
+        let titles = Dictionary(uniqueKeysWithValues: document.nodes.map { ($0.id, $0.title) })
+        let nodes = document.nodes.map { "\($0.kind.rawValue)|\($0.title)|\($0.subtitle)" }
+        let edges = document.edges.map { edge in
+            "\(titles[edge.sourceID] ?? "") → \(titles[edge.destinationID] ?? "")|\(edge.kind.rawValue)|\(edge.label)"
+        }
+        let state: String
+        switch session.state {
+        case .loading: state = "loading"
+        case .ready: state = "ready"
+        case .empty(let message): state = "empty:\(message)"
+        case .failed(let message): state = "failed:\(message)"
+        }
+        let selected = workspace.workbench.activePane.selectedDocument
+        let shown = selected?.contentKind == .diagram && session.request.id.hasPrefix("gradle:libraries:")
+        let replaced = nodes.contains { $0.hasPrefix("replacedLibrary|") }
+        let asked = edges.contains { $0.contains("|replaced|asked ") }
+        return [
+            "ok": shown && state == "ready" && replaced && asked,
+            "state": state,
+            "title": session.title,
+            "shown": shown,
+            "nodes": nodes,
+            "edges": edges,
+            "notice": session.notice ?? "",
+        ]
+    }
+
+    private static func diagramSession(in workspace: IDEWorkspace) -> IDEDiagramSession? {
+        for pane in workspace.workbench.panes {
+            for document in pane.documents where document.contentKind == .diagram {
+                if let session = workspace.diagramSessionStore.session(for: document.id) { return session }
+            }
+        }
+        return nil
+    }
+
+    /// Sets a SwiftPM executable's arguments and working directory, then runs it the way Run does.
+    private static func swiftLaunch(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        guard let provider = workspace.runProviders.provider(IDESwiftRunProvider.self) else {
+            return ["ok": false, "error": "no Swift run provider"]
+        }
+        switch step.action {
+        case "configure":
+            guard let name = step.name else { return ["ok": false, "error": "configure needs a name"] }
+            provider.setLaunchSettings(
+                IDESwiftLaunchSettings(arguments: step.text ?? "", workingDirectory: step.path), for: name
+            )
+            let stored = provider.launchSettings(for: name)
+            return ["ok": stored.arguments == (step.text ?? "") && stored.workingDirectory == step.path,
+                    "arguments": stored.arguments, "directory": stored.workingDirectory ?? ""]
+        case "run":
+            guard let name = step.name else { return ["ok": false, "error": "run needs a name"] }
+            let idleDeadline = Date().addingTimeInterval(30)
+            while workspace.swiftPM.isRunningTasks, Date() < idleDeadline {
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            provider.runExecutable(name)
+            let deadline = Date().addingTimeInterval(step.seconds ?? 120)
+            var log = ""
+            var command = ""
+            var directory = ""
+            while Date() < deadline {
+                if let session = workspace.runs.sessions.last(where: { $0.title == name }) {
+                    log = session.log.plainText
+                    command = session.commandLine ?? ""
+                    directory = session.workingDirectory?.path ?? ""
+                    if log.contains("args:") && log.contains("cwd:") { break }
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            return ["ok": log.contains("args:") && log.contains("cwd:"), "command": command,
+                    "directory": directory, "log": String(log.suffix(500))]
+        default:
+            return ["ok": false, "error": "swiftLaunch action must be configure or run"]
+        }
+    }
+
+    /// Opens the integrated terminal, asks the shell for its tty and size, resizes the pane, and asks again.
+    private static func terminal(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        if step.action == "sessions" { return await terminalSessions(step, in: workspace) }
+        if step.action == "colors" { return await terminalColors(step, in: workspace) }
+        if step.action == "unicode" { return await terminalUnicode(step, in: workspace) }
+        guard step.action == "pty" else {
+            return ["ok": false, "error": "terminal action must be pty, sessions, colors, or unicode"]
+        }
+        workspace.showTerminal()
+        let opened = Date().addingTimeInterval(step.seconds ?? 8)
+        while Date() < opened {
+            if let host = workspace.activeTerminalHost(), host.isShellRunning { break }
+            workspace.window?.contentView?.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        guard let host = workspace.activeTerminalHost(), host.isShellRunning else {
+            return ["ok": false, "error": "the terminal shell did not start",
+                    "visible": workspace.isTerminalVisible]
+        }
+        await waitUntil(seconds: 3) { !(host.recentText(lines: 8) ?? "").isEmpty }
+        try? await Task.sleep(for: .milliseconds(200))
+        func screen() -> String { host.recentText(lines: 80) ?? "" }
+        func send(_ command: String, until ready: () -> Bool) async -> Bool {
+            host.sendToShell(command + "\r")
+            let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+            while Date() < deadline {
+                if ready() { return true }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            return false
+        }
+        let sawDevice = await send("printf 'UMBRA_TTY:%s\\n' \"$(/usr/bin/tty)\"") { screen().contains("UMBRA_TTY:/dev/") }
+        let sawFirst = await send("printf 'UMBRA_SIZE_A:%s\\n' \"$(/bin/stty size)\"") { size(after: "UMBRA_SIZE_A:", in: screen()) != nil }
+        let before = host.terminalGrid
+        let firstSize = size(after: "UMBRA_SIZE_A:", in: screen())
+        let taller = workspace.terminalHeight < 280
+        workspace.terminalHeight = taller ? 480 : 140
+        workspace.window?.contentView?.layoutSubtreeIfNeeded()
+        let resized = Date().addingTimeInterval(step.seconds ?? 8)
+        while Date() < resized {
+            workspace.window?.contentView?.layoutSubtreeIfNeeded()
+            if host.terminalGrid.rows != before.rows || host.terminalGrid.cols != before.cols { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        if host.terminalGrid.rows == before.rows && host.terminalGrid.cols == before.cols {
+            let next = NSSize(width: max(host.bounds.width, 200), height: taller ? 480 : 140)
+            host.setFrameSize(next)
+            host.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        let after = host.terminalGrid
+        let sawSecond = await send("printf 'UMBRA_SIZE_B:%s\\n' \"$(/bin/stty size)\"") { size(after: "UMBRA_SIZE_B:", in: screen()) != nil }
+        let secondSize = size(after: "UMBRA_SIZE_B:", in: screen())
+        let device = screen().split(separator: "\n").compactMap { line -> String? in
+            guard let range = line.range(of: "UMBRA_TTY:") else { return nil }
+            return String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
+        }.last ?? ""
+        let gridChanged = after.rows != before.rows || after.cols != before.cols
+        let shellMatches = secondSize.map { $0.rows == after.rows && $0.cols == after.cols } ?? false
+        let sizeChanged = firstSize.map { left in
+            secondSize.map { left.rows != $0.rows || left.cols != $0.cols } ?? false
+        } ?? false
+        return [
+            "ok": sawDevice && device.hasPrefix("/dev/") && sawFirst && sawSecond && gridChanged && shellMatches && sizeChanged,
+            "device": device,
+            "sizeBefore": firstSize.map { "\($0.rows) \($0.cols)" } ?? "",
+            "sizeAfter": secondSize.map { "\($0.rows) \($0.cols)" } ?? "",
+            "rowsBefore": before.rows, "colsBefore": before.cols,
+            "rowsAfter": after.rows, "colsAfter": after.cols,
+            "height": workspace.terminalHeight,
+            "text": String(screen().suffix(600)),
+        ]
+    }
+
+    /// Reads the synced Gradle model, runs one task until both markers stream, then cancels a second run.
+    private static func gradleProject(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let gradle = workspace.gradle
+        let modules = (gradle.model?.subprojects ?? []).map(\.path).sorted()
+        let tasks = gradle.tasks.map(\.path).filter { path in
+            path.hasSuffix(":compileJava") || path.hasSuffix(":classes") || path.hasSuffix(":probeSlow") || path.hasSuffix(":jar")
+        }.sorted()
+        let graph = gradle.moduleDependencyGraph
+        let nodes = (graph?.components ?? []).map(\.projectPath).sorted()
+        let edges = (graph?.edges ?? []).map { edge -> String in
+            let from = graph?.components.first { $0.key == edge.from }?.projectPath ?? edge.from
+            let to = graph?.components.first { $0.key == edge.to }?.projectPath ?? edge.to
+            return "\(from) → \(to)"
+        }
+        let task = step.name ?? ":app:probeSlow"
+        let limit = step.seconds ?? 120
+        let stream = await watchGradleTask(task, in: workspace, seconds: limit, cancel: false)
+        let cancel = await watchGradleTask(task, in: workspace, seconds: limit, cancel: true)
+        let synced = swiftSyncLabel(gradle.syncState).hasPrefix("synced:")
+        let linked = edges.contains(":app → :lib")
+        let discovered = tasks.contains(":app:probeSlow") && tasks.contains(where: { $0.hasPrefix(":lib:") })
+        let streamed = stream.sawAFirst && stream.sawAWhileRunning && stream.exitedZero
+        let stopped = cancel.sawAWhileRunning && cancel.cancelled && !cancel.sawB
+        return [
+            "ok": synced && modules.contains(":app") && modules.contains(":lib") && discovered && linked && streamed && stopped,
+            "sync": swiftSyncLabel(gradle.syncState),
+            "modules": modules,
+            "tasks": tasks,
+            "taskCount": gradle.tasks.count,
+            "nodes": nodes,
+            "edges": edges,
+            "streamAFirst": stream.sawAFirst,
+            "streamAWhileRunning": stream.sawAWhileRunning,
+            "streamBWhileRunning": stream.sawBWhileRunning,
+            "exitedZero": stream.exitedZero,
+            "streamLog": String(stream.text.suffix(500)),
+            "cancelSawA": cancel.sawAWhileRunning,
+            "cancelNote": cancel.cancelled,
+            "cancelSawB": cancel.sawB,
+            "cancelLog": String(cancel.text.suffix(500)),
+        ]
+    }
+
+    /// Polls the Gradle session log. With `cancel`, stops the task once the first marker has arrived.
+    private static func watchGradleTask(
+        _ task: String, in workspace: IDEWorkspace, seconds: Double, cancel: Bool
+    ) async -> (sawAFirst: Bool, sawAWhileRunning: Bool, sawBWhileRunning: Bool, exitedZero: Bool, cancelled: Bool, sawB: Bool, text: String) {
+        let idle = Date().addingTimeInterval(seconds)
+        while Date() < idle, workspace.gradle.isBusy {
+            Self.answerTrustSheet(in: workspace)
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        workspace.gradle.runTasks([task])
+        let deadline = Date().addingTimeInterval(seconds)
+        var sawAFirst = false
+        var sawAWhileRunning = false
+        var sawBWhileRunning = false
+        var didCancel = false
+        while Date() < deadline {
+            Self.answerTrustSheet(in: workspace)
+            let running = workspace.gradle.isRunningTasks
+            let text = Self.consoleText(workspace.gradle.console)
+            let hasA = text.contains("UMBRA_GRADLE_A")
+            let hasB = text.contains("UMBRA_GRADLE_B")
+            if hasA && !hasB { sawAFirst = true }
+            if hasA && running { sawAWhileRunning = true }
+            if hasB && running { sawBWhileRunning = true }
+            if cancel, sawAFirst, sawAWhileRunning, !didCancel {
+                workspace.gradle.cancelTasks()
+                didCancel = true
+            }
+            if !cancel, hasA, hasB, !workspace.gradle.isBusy, text.contains("Gradle exited 0") { break }
+            if cancel, didCancel, !workspace.gradle.isBusy { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        let text = Self.consoleText(workspace.gradle.console)
+        return (
+            sawAFirst, sawAWhileRunning, sawBWhileRunning,
+            text.contains("Gradle exited 0") && text.contains("UMBRA_GRADLE_B"),
+            text.contains("Task run cancelled"),
+            text.contains("UMBRA_GRADLE_B"),
+            text
+        )
+    }
+
+    /// Saves the Gradle run, Application, and JUnit configurations and launches each one.
+    private static func runGradleConfigurations(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        guard let file = step.path else { return ["ok": false, "error": "gradle needs the main source path"] }
+        workspace.editRunConfiguration()
+        guard let editor = workspace.runConfigurationsEditor else {
+            return ["ok": false, "error": "the run configuration editor did not open"]
+        }
+        var gradle = editor.add(kind: .gradle, target: .gradleRun(projectPath: ":", taskName: "run"), name: "Probe Gradle")
+        gradle.programArguments = "gradle-marker"
+        editor.selected = gradle
+        var app = editor.add(kind: .application, target: .classpathMain(className: "probe.Main", sourceFile: file), name: "Probe App")
+        app.programArguments = "classpath-marker"
+        editor.selected = app
+        editor.add(kind: .junit, target: .gradleTest(taskPath: ":test", filters: ["probe.MainTest.probeAdds"], sourceFile: file), name: "Probe JUnit")
+        workspace.applyRunConfigurationEdits(editor.changes(), select: app.id)
+        editor.markApplied()
+        workspace.dismissRunConfigurationSheet()
+        let limit = step.seconds ?? 180
+        let gradleRun = await launchNamed("Probe Gradle", in: workspace, seconds: limit) { text, _ in text.contains("args:gradle-marker") }
+        let appRun = await launchNamed("Probe App", in: workspace, seconds: limit) { _, session in session.contains("args:classpath-marker") }
+        let tests = await launchNamed("Probe JUnit", in: workspace, seconds: limit) { text, _ in
+            Self.junitPassed(in: workspace, console: text)
+        }
+        let presentation = Self.junitEvidence(in: workspace)
+        let ok = gradleRun.found && appRun.found && tests.found
+        return ["ok": ok, "gradle": gradleRun.detail, "application": appRun.detail,
+                "junit": tests.detail + "\n" + presentation,
+                "tests": Self.junitCases(in: workspace),
+                "gradleLog": String(gradleRun.detail.suffix(400)),
+                "appLog": String(appRun.detail.suffix(400)),
+                "junitLog": String((tests.detail + "\n" + presentation).suffix(500))]
+    }
+
+    /// Saves a Gradle run configuration for one module's task and launches it.
+    private static func gradleModuleRun(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let projectPath = step.path ?? ":app"
+        let taskName = step.name ?? "probeApp"
+        let marker = step.text ?? "UMBRA_APP_TASK"
+        workspace.editRunConfiguration()
+        guard let editor = workspace.runConfigurationsEditor else {
+            return ["ok": false, "error": "the run configuration editor did not open"]
+        }
+        var config = editor.add(
+            kind: .gradle, target: .gradleRun(projectPath: projectPath, taskName: taskName), name: "Probe Module"
+        )
+        config.storeAsProjectFile = true
+        editor.selected = config
+        let configID = config.id
+        workspace.applyRunConfigurationEdits(editor.changes(), select: configID)
+        editor.markApplied()
+        workspace.dismissRunConfigurationSheet()
+        let saved = workspace.runConfigurations.first { $0.id == configID }
+        let target: String
+        if case .gradleRun(let path, let task) = saved?.target {
+            target = "\(path) \(task ?? "run")"
+        } else {
+            target = ""
+        }
+        let folder = workspace.project.rootURL?.appendingPathComponent(".umbra/runConfigurations", isDirectory: true)
+        let stored = folder.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }?
+            .compactMap { name -> String? in
+                guard let folder else { return nil }
+                return try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            }.joined(separator: "\n") ?? ""
+        let taskPath = projectPath == ":" ? taskName : "\(projectPath):\(taskName)"
+        let run = await launchNamed("Probe Module", in: workspace, seconds: step.seconds ?? 180) { text, _ in
+            text.contains(marker) && text.contains(taskPath) && !workspace.gradle.isBusy
+        }
+        return [
+            "ok": run.found && target == "\(projectPath) \(taskName)" && stored.contains(projectPath) && stored.contains(taskName),
+            "target": target,
+            "task": taskPath,
+            "stored": stored.contains(projectPath) && stored.contains(taskName),
+            "log": String(run.detail.suffix(700)),
+        ]
+    }
+
+    /// A Gradle JUnit launch shows its cases in the Test Results tab, not in the Gradle console notes.
+    private static func junitPassed(in workspace: IDEWorkspace, console: String) -> Bool {
+        let gradleTests = workspace.testResults.gradle
+        let namedRow = gradleTests.rows.contains { $0.title.contains("probeAdds") && $0.outcome == .passed }
+        let namedReport = gradleTests.reports.rows.contains {
+            $0.result.name.contains("probeAdds") && $0.result.status == .passed
+        }
+        let namedCase = !workspace.testResults.isRunning
+            && workspace.testResults.cases.contains { $0.name.contains("probeAdds") && $0.status == .passed }
+        let namedLog = !workspace.gradle.isBusy && console.contains("probeAdds") && console.contains("BUILD SUCCESSFUL")
+        return namedRow || namedReport || namedCase || namedLog
+    }
+
+    private static func junitCases(in workspace: IDEWorkspace) -> [String] {
+        let fromStore = workspace.testResults.cases.map { "\($0.className).\($0.name):\($0.status.rawValue)" }
+        let fromRows = workspace.testResults.gradle.rows.compactMap { row -> String? in
+            guard let outcome = row.outcome else { return nil }
+            return "\(row.title):\(outcome.rawValue)"
+        }
+        let fromReports = workspace.testResults.gradle.reports.rows.map {
+            "\($0.result.className).\($0.result.name):\($0.result.status.rawValue)"
+        }
+        return fromStore + fromRows + fromReports
+    }
+
+    private static func junitEvidence(in workspace: IDEWorkspace) -> String {
+        let gradleTests = workspace.testResults.gradle
+        let state = gradleTests.summary?.state.rawValue ?? "none"
+        return "tests-tab:\(state) \(gradleTests.status ?? "") passed:\(gradleTests.count(for: .passed))"
+    }
+
+    /// Saves a Maven package configuration and launches it.
+    private static func runMavenConfiguration(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        workspace.editRunConfiguration()
+        guard let editor = workspace.runConfigurationsEditor else {
+            return ["ok": false, "error": "the run configuration editor did not open"]
+        }
+        let goals = step.text?.split(whereSeparator: \.isWhitespace).map(String.init) ?? []
+        let goalList = goals.isEmpty ? ["package"] : goals
+        let module = step.path.flatMap { $0.isEmpty ? nil : $0 }
+        var config = editor.add(kind: .maven, target: .mavenGoals(module: module, goals: goalList), name: "Probe Maven")
+        config.storeAsProjectFile = true
+        editor.selected = config
+        let configID = config.id
+        workspace.applyRunConfigurationEdits(editor.changes(), select: configID)
+        editor.markApplied()
+        workspace.dismissRunConfigurationSheet()
+        let marker = step.name ?? "BUILD SUCCESS"
+        let run = await launchNamed("Probe Maven", in: workspace, seconds: step.seconds ?? 180) { text, _ in
+            guard text.contains(marker), !workspace.maven.isRunningGoals else { return false }
+            if marker == "BUILD FAILURE" { return text.contains("Maven exited") && !text.contains("Maven exited 0") }
+            return marker == "BUILD SUCCESS" || text.contains("Maven exited 0")
+        }
+        let saved = workspace.runConfigurations.first { $0.id == configID }
+        let target: String
+        if case .mavenGoals(let savedModule, let savedGoals) = saved?.target {
+            target = "\(savedModule ?? "reactor") \(savedGoals.joined(separator: " "))"
+        } else {
+            target = ""
+        }
+        let folder = workspace.project.rootURL?
+            .appendingPathComponent(".umbra/runConfigurations", isDirectory: true)
+        let stored = folder.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }?
+            .compactMap { name -> String? in
+                guard let folder else { return nil }
+                return try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            }.joined(separator: "\n") ?? ""
+        return ["ok": run.found && target.contains(goalList.joined(separator: " ")),
+                "target": target, "stored": stored.contains(goalList[0]),
+                "log": String(run.detail.suffix(500))]
+    }
+
+    /// Launches the saved configuration `name` and waits until `ready` sees it in the consoles or the run log.
+    private static func launchNamed(
+        _ name: String, in workspace: IDEWorkspace, seconds: Double,
+        ready: (String, String) -> Bool
+    ) async -> (found: Bool, detail: String) {
+        guard let configuration = workspace.runConfigurations.first(where: { $0.displayName == name }) else {
+            return (false, "missing \(name)")
+        }
+        let idle = Date().addingTimeInterval(seconds)
+        while Date() < idle, workspace.gradle.isBusy || workspace.maven.isRunningGoals {
+            Self.answerTrustSheet(in: workspace)
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        workspace.launch(configuration, mode: .run)
+        let deadline = Date().addingTimeInterval(seconds)
+        var detail = ""
+        while Date() < deadline {
+            Self.answerTrustSheet(in: workspace)
+            let consoles = Self.consoleText(workspace.gradle.console) + "\n" + Self.consoleText(workspace.maven.console)
+            let session = workspace.runs.sessions.last?.log.plainText ?? ""
+            detail = consoles + "\n" + session
+            if ready(consoles, session) { return (true, detail) }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return (false, detail)
+    }
+
+    /// Maven asks whether to trust the project when the goal starts, after the folder has already opened.
+    private static func answerTrustSheet(in workspace: IDEWorkspace) {
+        guard let sheet = workspace.window?.attachedSheet, let content = sheet.contentView else { return }
+        var buttons: [NSButton] = []
+        func collect(_ view: NSView) {
+            if let button = view as? NSButton { buttons.append(button) }
+            view.subviews.forEach(collect)
+        }
+        collect(content)
+        buttons.first(where: { $0.title == "Trust Project" })?.performClick(nil)
+    }
+
+    /// Notes plus the task's own stdout and stderr, which the Gradle console keeps in its session log.
+    private static func consoleText(_ console: IDEProjectConsoleLog) -> String {
+        var text = console.lines.map(\.text).joined(separator: "\n")
+        if let log = console.sessionLog {
+            let end = log.snapshot.bytes
+            if end > 0, let lines = try? log.displayLines(in: 0..<end) {
+                text += "\n" + lines.map(\.text).joined(separator: "\n")
+            }
+        }
+        return text
+    }
+
+    /// Creates run configurations through the Edit Configurations editor, writes them the way OK does,
+    /// and runs the Java file configuration.
+    private static func runConfig(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        guard step.action == "save" || step.action == "gradle" || step.action == "maven", step.action == "save" ? step.path != nil : true else {
+            return ["ok": false, "error": "runConfig action must be save, gradle, or maven"]
+        }
+        if step.action == "gradle" { return await runGradleConfigurations(step, in: workspace) }
+        if step.action == "maven" { return await runMavenConfiguration(step, in: workspace) }
+        let file = step.path!
+        let arguments = step.text ?? ""
+        workspace.editRunConfiguration()
+        guard let editor = workspace.runConfigurationsEditor else {
+            return ["ok": false, "error": "the run configuration editor did not open"]
+        }
+        editor.add(kind: .application, target: .classpathMain(className: "ProbeMain", sourceFile: file), name: "Probe App")
+        editor.add(kind: .gradle, target: .gradleRun(projectPath: ":", taskName: "run"), name: "Probe Gradle")
+        editor.add(kind: .junit, target: .gradleTest(taskPath: ":test", filters: [], sourceFile: nil), name: "Probe JUnit")
+        editor.add(kind: .maven, target: .mavenGoals(module: nil, goals: ["package"]), name: "Probe Maven")
+        var fileConfig = editor.add(kind: .javaFile, target: .singleFile(path: file), name: "Probe File")
+        fileConfig.programArguments = arguments
+        fileConfig.storeAsProjectFile = true
+        editor.selected = fileConfig
+        let fileID = fileConfig.id
+        workspace.applyRunConfigurationEdits(editor.changes(), select: fileID)
+        editor.markApplied()
+        workspace.dismissRunConfigurationSheet()
+        guard let saved = workspace.runConfigurations.first(where: { $0.id == fileID }) else {
+            return ["ok": false, "error": "the Java file configuration was not saved",
+                    "names": workspace.runConfigurations.map(\.displayName)]
+        }
+        let folder = URL(fileURLWithPath: file).deletingLastPathComponent()
+            .appendingPathComponent(".umbra/runConfigurations", isDirectory: true)
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let stored = files.compactMap { name -> String? in
+            let url = folder.appendingPathComponent(name)
+            return try? String(contentsOf: url, encoding: .utf8)
+        }.joined(separator: "\n")
+        let kinds = Set(workspace.runConfigurations.map { $0.kind.rawValue }).sorted()
+        workspace.launch(saved, mode: .run)
+        let deadline = Date().addingTimeInterval(step.seconds ?? 90)
+        var log = ""
+        var status = ""
+        while Date() < deadline {
+            if let session = workspace.runs.sessions.last {
+                log = session.log.plainText
+                status = session.statusText
+                if log.contains("args:\(arguments)") { break }
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let ran = log.contains("args:\(arguments)")
+        return [
+            "ok": ran && stored.contains("Probe File") && stored.contains(arguments) && kinds.count == 5,
+            "kinds": kinds, "files": files, "status": status,
+            "command": workspace.runs.sessions.last?.commandLine ?? "",
+            "log": String(log.suffix(500)),
+        ]
+    }
+
+    /// Prints CJK, a combining character, and an emoji, checks column alignment, then copies and pastes them.
+    private static func terminalUnicode(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let sample = "あe\u{0301}😀Z"
+        workspace.showTerminal()
+        let opened = Date().addingTimeInterval(step.seconds ?? 8)
+        while Date() < opened {
+            if let host = workspace.activeTerminalHost(), host.isShellRunning { break }
+            workspace.window?.contentView?.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        guard let host = workspace.activeTerminalHost(), host.isShellRunning else {
+            return ["ok": false, "error": "the terminal shell did not start"]
+        }
+        await waitUntil(seconds: 3) { !(host.recentText(lines: 8) ?? "").isEmpty }
+        try? await Task.sleep(for: .milliseconds(200))
+        host.sendToShell("printf 'UMBRA_UNI:%s\\n' '\(sample)'\r")
+        let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+        var grid = host.renderedGrid()
+        var rowIndex: Int?
+        while Date() < deadline {
+            grid = host.renderedGrid()
+            rowIndex = grid.firstIndex { row in
+                let joined = row.map { String($0.split(separator: "/", maxSplits: 1).first ?? "") }.joined()
+                return joined.contains("UMBRA_UNI:") && joined.contains("😀")
+            }
+            if rowIndex != nil { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        guard let rowIndex, rowIndex < grid.count else {
+            let visible = grid.prefix(4).map { $0.prefix(20).joined(separator: " ") }.joined(separator: "\n")
+            return ["ok": false, "error": "the unicode line was not painted",
+                    "grid": visible, "text": String((host.recentText(lines: 20) ?? "").suffix(400))]
+        }
+        let row = grid[rowIndex]
+        func text(of cell: String) -> String { String(cell.split(separator: "/", maxSplits: 1).first ?? "") }
+        func width(of cell: String) -> String { String(cell.split(separator: "/", maxSplits: 1).last ?? "") }
+        guard let start = row.firstIndex(where: { text(of: $0) == "あ" }) else {
+            return ["ok": false, "error": "the CJK cell was not found", "row": row.prefix(24).joined(separator: " ")]
+        }
+        let slice = Array(row[start...].prefix(8))
+        let layout = slice.map { "\(text(of: $0))/\(width(of: $0))" }.joined(separator: " ")
+        let combining = text(of: slice[2])
+        let aligned = slice.count >= 6
+            && text(of: slice[0]) == "あ" && width(of: slice[0]) == "wide" && width(of: slice[1]) == "spacer"
+            && (combining == "e\u{0301}" || combining == "é") && width(of: slice[2]) == "narrow"
+            && text(of: slice[3]) == "😀" && width(of: slice[3]) == "wide" && width(of: slice[4]) == "spacer"
+            && text(of: slice[5]) == "Z" && width(of: slice[5]) == "narrow"
+        let copied = host.copyCells(row: rowIndex, fromCol: start, toCol: start + 5) ?? ""
+        host.sendToShell("printf 'UMBRA_PASTE:%s\\n' '")
+        host.pasteIntoShell()
+        host.sendToShell("'\r")
+        let pastedDeadline = Date().addingTimeInterval(step.seconds ?? 8)
+        var screen = ""
+        while Date() < pastedDeadline {
+            screen = host.recentText(lines: 30) ?? ""
+            if !copied.isEmpty && screen.contains("UMBRA_PASTE:\(copied)") { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        let pasted = !copied.isEmpty && screen.contains("UMBRA_PASTE:\(copied)")
+        return [
+            "ok": aligned && (copied == sample || copied == "あé😀Z") && pasted,
+            "layout": layout, "copied": copied, "pasted": pasted,
+            "text": String(screen.suffix(500)),
+        ]
+    }
+
+    /// Prints 16-color, 256-color, and truecolor samples and reads the colors the terminal paints.
+    private static func terminalColors(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        workspace.showTerminal()
+        let opened = Date().addingTimeInterval(step.seconds ?? 8)
+        while Date() < opened {
+            if let host = workspace.activeTerminalHost(), host.isShellRunning { break }
+            workspace.window?.contentView?.layoutSubtreeIfNeeded()
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        guard let host = workspace.activeTerminalHost(), host.isShellRunning else {
+            return ["ok": false, "error": "the terminal shell did not start"]
+        }
+        await waitUntil(seconds: 3) { !(host.recentText(lines: 8) ?? "").isEmpty }
+        try? await Task.sleep(for: .milliseconds(200))
+        host.sendToShell("printf '\\033[31mR\\033[0m \\033[38;5;196mC\\033[0m \\033[38;2;10;20;30mT\\033[0m\\n'\r")
+        let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+        var cells: [String] = []
+        while Date() < deadline {
+            cells = host.renderedColoredCells()
+            if cells.contains("T:10,20,30") { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        func last(_ letter: String) -> String {
+            cells.last { $0.hasPrefix(letter + ":") } ?? ""
+        }
+        let red = last("R")
+        let cube = last("C")
+        let truth = last("T")
+        return [
+            "ok": red == "R:204,102,102" && cube == "C:255,0,0" && truth == "T:10,20,30",
+            "red": red, "cube": cube, "truecolor": truth,
+            "text": String((host.recentText(lines: 12) ?? "").suffix(400)),
+        ]
+    }
+
+    /// Opens two terminal tabs, gives each shell its own variable, switches between them, and closes one.
+    private static func terminalSessions(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        func running() -> [IDETerminalHostView] { workspace.terminalHosts().filter(\.isShellRunning) }
+        func waitRunning(_ count: Int) async -> Bool {
+            let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+            while Date() < deadline {
+                workspace.window?.contentView?.layoutSubtreeIfNeeded()
+                if running().count >= count { return true }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            return false
+        }
+        func mark(_ host: IDETerminalHostView, name: String) async -> Bool {
+            host.sendToShell("UMBRA_TAB=\(name); printf 'UMBRA_MARK:%s\\n' \"$UMBRA_TAB\"\r")
+            let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+            while Date() < deadline {
+                if (host.recentText(lines: 40) ?? "").contains("UMBRA_MARK:\(name)") { return true }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            return false
+        }
+        func again(_ host: IDETerminalHostView, name: String, marker: String) async -> Bool {
+            host.sendToShell("printf '\(marker):%s\\n' \"$UMBRA_TAB\"\r")
+            let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+            while Date() < deadline {
+                if (host.recentText(lines: 40) ?? "").contains("\(marker):\(name)") { return true }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            return false
+        }
+
+        workspace.showTerminal()
+        guard await waitRunning(1), let first = workspace.activeTerminalHost() else {
+            return ["ok": false, "error": "the first shell did not start", "tabs": workspace.terminalTabs.count]
+        }
+        await waitUntil(seconds: 3) { !(first.recentText(lines: 8) ?? "").isEmpty }
+        try? await Task.sleep(for: .milliseconds(200))
+        let firstPid = first.shellPid
+        let firstMarked = await mark(first, name: "one")
+        let firstID = workspace.selectedTerminalTabID
+        workspace.addTerminalTab()
+        guard await waitRunning(2) else {
+            return ["ok": false, "error": "the second shell did not start", "running": running().count,
+                    "tabs": workspace.terminalTabs.count]
+        }
+        await waitUntil(seconds: step.seconds ?? 8) {
+            let host = workspace.activeTerminalHost()
+            return host?.isShellRunning == true && host?.shellPid != firstPid
+        }
+        guard let second = workspace.activeTerminalHost(), second.shellPid != firstPid else {
+            return ["ok": false, "error": "the second shell did not become active", "running": running().count]
+        }
+        await waitUntil(seconds: 3) { !(second.recentText(lines: 8) ?? "").isEmpty }
+        try? await Task.sleep(for: .milliseconds(200))
+        let secondPid = second.shellPid
+        let secondID = workspace.selectedTerminalTabID
+        let secondMarked = await mark(second, name: "two")
+        if let firstID { workspace.selectTerminalTab(firstID) }
+        await waitUntil(seconds: 2) { workspace.activeTerminalHost()?.shellPid == firstPid }
+        let back = await again(first, name: "one", marker: "UMBRA_BACK")
+        if let secondID { workspace.selectTerminalTab(secondID) }
+        await waitUntil(seconds: 2) { workspace.activeTerminalHost()?.shellPid == secondPid }
+        let switched = await again(second, name: "two", marker: "UMBRA_SWITCH")
+        if let secondID { workspace.closeTerminalTab(secondID) }
+        let closed = Date().addingTimeInterval(step.seconds ?? 8)
+        while Date() < closed {
+            workspace.window?.contentView?.layoutSubtreeIfNeeded()
+            workspace.window?.displayIfNeeded()
+            let state = Self.processState(secondPid)
+            if state == "gone" || state == "zombie" { break }
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        let survivor = workspace.activeTerminalHost()
+        let continued: Bool
+        if let survivor {
+            continued = await again(survivor, name: "one", marker: "UMBRA_LEFT")
+        } else {
+            continued = false
+        }
+        let secondState = Self.processState(secondPid)
+        let secondGone = secondState == "gone" || secondState == "zombie"
+        let tabs = workspace.terminalTabs.count
+        return [
+            "ok": firstMarked && secondMarked && back && switched && continued && secondGone
+                && survivor?.shellPid == firstPid && survivor?.isShellRunning == true && tabs == 1,
+            "firstPid": Int(firstPid), "secondPid": Int(secondPid),
+            "tabs": tabs, "secondGone": secondGone, "secondState": secondState,
+            "firstText": String((survivor?.recentText(lines: 30) ?? "").suffix(500)),
+            "secondText": String((second.recentText(lines: 30) ?? "").suffix(500)),
+        ]
+    }
+
+    /// `gone` when the pid is not in the process table, otherwise a short state name.
+    private static func processState(_ pid: pid_t) -> String {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        let rc = mib.withUnsafeMutableBufferPointer { buffer in
+            sysctl(buffer.baseAddress, u_int(buffer.count), &info, &size, nil, 0)
+        }
+        if rc != 0 || size < MemoryLayout<kinfo_proc>.stride { return "gone" }
+        switch Int32(info.kp_proc.p_stat) {
+        case SZOMB: return "zombie"
+        case SRUN: return "run"
+        case SSTOP: return "stop"
+        default: return "sleep"
+        }
+    }
+
+    private static func size(after marker: String, in text: String) -> (rows: Int, cols: Int)? {
+        for line in text.split(separator: "\n").reversed() {
+            guard let range = line.range(of: marker) else { continue }
+            let parts = line[range.upperBound...]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .split(separator: " ")
+                .compactMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            guard parts.count == 2 else { continue }
+            return (parts[0], parts[1])
+        }
+        return nil
+    }
+
+    /// Points SwiftPM at one `swift` executable, the same key the Swift settings field stores, and
+    /// waits until that executable's log contains `text`.
+    private static func swiftToolchain(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        switch step.action {
+        case "select":
+            guard let path = step.path else { return ["ok": false, "error": "select needs a path"] }
+            UserDefaults.standard.set(path, forKey: IDESwiftToolchain.pathKey)
+            if let package = step.text {
+                IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: URL(fileURLWithPath: package).standardizedFileURL)
+            }
+            let resolved = IDESwiftPMProjectSystem.resolveSwift(environment: workspace.swiftPM.launchEnvironment) ?? ""
+            return ["ok": resolved == path, "resolved": resolved]
+        case "wait":
+            guard let path = step.path, let needle = step.text else { return ["ok": false, "error": "wait needs a path and text"] }
+            let deadline = Date().addingTimeInterval(step.seconds ?? 20)
+            var contents = ""
+            while Date() < deadline {
+                contents = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+                if contents.contains(needle) { break }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+            return ["ok": contents.contains(needle), "log": contents]
+        default:
+            return ["ok": false, "error": "swiftToolchain action must be select or wait"]
+        }
+    }
+
+    /// Runs Extract Method or Extract Variable through the editor action. The probe answers the name
+    /// prompt and applies a preview plan the same way the rename probe does.
+    private static func refactor(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
+        let host = workspace.host(for: workspace.workbench.activePaneID)
+        guard let controller = host.intelligenceController, let action = step.action, let newName = step.name else {
+            return ["ok": false, "error": "refactor needs action and name"]
+        }
+        guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "marker not found"] }
+        let length = min(max(0, step.count ?? 0), host.textView.documentLength - offset)
+        host.textView.selectedRange = NSRange(location: offset, length: length)
+        let originalName = controller.onRequestRefactoringName
+        let originalPresent = controller.onPresentWorkspaceEditPlan
+        let originalFailed = controller.onRenameFailed
+        var promptAnswered = false
+        var previewShown = false
+        var failure: String?
+        controller.onRenameFailed = { message in
+            failure = message
+            originalFailed?(message)
+        }
+        controller.onRequestRefactoringName = { _, _, _, completion in
+            promptAnswered = true
+            completion(newName)
+        }
+        controller.onPresentWorkspaceEditPlan = { plan, apply in
+            previewShown = true
+            Task { @MainActor in
+                _ = await apply(plan.workspaceEdit())
+            }
+        }
+        defer {
+            controller.onRequestRefactoringName = originalName
+            controller.onPresentWorkspaceEditPlan = originalPresent
+            controller.onRenameFailed = originalFailed
+        }
+        let before = host.textView.text
+        _ = host.textView.perform(EditorActionID(action))
+        let deadline = Date().addingTimeInterval(step.seconds ?? 8)
+        while Date() < deadline, host.textView.text == before, failure == nil {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return [
+            "ok": host.textView.text != before && failure == nil,
+            "promptAnswered": promptAnswered,
+            "previewSheetBypassed": previewShown,
+            "failure": failure ?? "",
+            "changed": host.textView.text != before,
+            "path": "TextView.perform(\(action)); the probe answers the refactoring name prompt",
+        ]
     }
 
     /// Runs the window's own rename: the controller prepares it and plans it, the probe answers the name

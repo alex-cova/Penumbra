@@ -25,6 +25,10 @@ final class StructuralBracketHighlightTests: XCTestCase {
         XCTAssertEqual(highlighted("f(a /* ) */, b)", caret: 2), [1, 14])
     }
 
+    func testStringOpenerDoesNotPushTheMatchToALaterCodeCloser() {
+        XCTAssertEqual(highlighted(#"f(g("("), x)"#, caret: 4), [3, 7])
+    }
+
     func testPlainCodeStillMatches() {
         XCTAssertEqual(highlighted("f(a, (b))", caret: 2), [1, 8])
     }

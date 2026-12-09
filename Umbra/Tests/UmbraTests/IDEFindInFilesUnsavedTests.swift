@@ -94,4 +94,21 @@ final class IDEFindInFilesUnsavedTests: XCTestCase {
         host.textView.undoManager?.undo()
         XCTAssertEqual(host.textView.text, "unsavedneedle here\n")
     }
+
+    func testReopeningProjectClearsSearchHitsAndInvalidatesAnExistingPreview() async throws {
+        let file = directory.appendingPathComponent("replace.txt")
+        try "original needle\n".write(to: file, atomically: true, encoding: .utf8)
+        let hits = await search("needle")
+        XCTAssertEqual(hits.count, 1)
+        workspace.findInFiles.replacement = "replacement"
+        workspace.replaceInFiles()
+        await eventually("no replacement preview") { workspace.workspaceEditPreview != nil }
+        let preview = try XCTUnwrap(workspace.workspaceEditPreview)
+
+        workspace.openProjectFolder(directory)
+        XCTAssertTrue(workspace.findInFiles.hits.isEmpty)
+        let applied = await preview.apply()
+        XCTAssertFalse(applied)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "original needle\n")
+    }
 }

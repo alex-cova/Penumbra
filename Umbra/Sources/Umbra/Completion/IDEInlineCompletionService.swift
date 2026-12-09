@@ -14,14 +14,17 @@ final class IDEInlineCompletionService: InlineCompletionModel, @unchecked Sendab
     static let recommendedModelID = "mlx-community/Qwen2.5-Coder-1.5B-4bit"
 
     let runtime = LocalModelRuntime()
+    private let modelOverride: InstalledLocalModel?
 
-    init() {
+    init(model: InstalledLocalModel? = nil) {
+        modelOverride = model
         Task { [runtime] in await runtime.setIdleTimeout(.seconds(10 * 60)) }
     }
 
     /// The installed model the user picked for code completion, if it is still installed.
     /// Read from the same defaults key `IDEPreferences` writes (it is main-actor isolated).
     private var chosenModel: InstalledLocalModel? {
+        if let modelOverride { return modelOverride }
         guard let id = UserDefaults.standard.string(forKey: "com.umbra.editor.inlineCompletionModel") else { return nil }
         return Self.installedModels().first { $0.id == id }
     }
@@ -29,6 +32,11 @@ final class IDEInlineCompletionService: InlineCompletionModel, @unchecked Sendab
     static func installedModels() -> [InstalledLocalModel] {
         guard let root = try? LocalModelPaths.defaultRoot(folderName: "com.umbra.editor") else { return [] }
         return LocalModelCatalog(paths: LocalModelPaths(root: root)).installed()
+    }
+
+    /// The folder ``installedModels()`` reads, for a probe that has to show why the catalog is empty.
+    static func modelsRootPath() -> String {
+        (try? LocalModelPaths.defaultRoot(folderName: "com.umbra.editor").path) ?? ""
     }
 
     func complete(_ request: InlineCompletionRequest) -> AsyncThrowingStream<String, Error> {

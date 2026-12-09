@@ -97,18 +97,22 @@ public actor LanguageServerClient: LSPClient {
         let hint: LanguageServerProtocol.InlayHint
     }
     private let onProgress: (@Sendable ([LSPWorkProgress]) -> Void)?
+    /// The file URI and diagnostic count of a `textDocument/publishDiagnostics` the server just pushed.
+    private let onDiagnostics: (@Sendable (String, Int) -> Void)?
 
     /// `onProgress` receives the work running now each time it changes, from this client's event
-    /// loop. It is called with an empty list when the last piece ends.
+    /// loop. It is called with an empty list when the last piece ends. `onDiagnostics` receives the
+    /// file URI each time the server pushes diagnostics, including a push that clears them.
     public init(
         server: InitializingServer,
         documentURI: @escaping @Sendable (Document) -> String,
         onProgress: (@Sendable ([LSPWorkProgress]) -> Void)? = nil,
-        onInlayHintsChanged: (@Sendable () -> Void)? = nil
+        onInlayHintsChanged: (@Sendable () -> Void)? = nil,
+        onDiagnostics: (@Sendable (String, Int) -> Void)? = nil
     ) {
         self.init(
             server: server, documentURI: documentURI, onProgress: onProgress,
-            onInlayHintsChanged: onInlayHintsChanged, transport: nil
+            onInlayHintsChanged: onInlayHintsChanged, onDiagnostics: onDiagnostics, transport: nil
         )
     }
 
@@ -117,12 +121,14 @@ public actor LanguageServerClient: LSPClient {
         documentURI: @escaping @Sendable (Document) -> String,
         onProgress: (@Sendable ([LSPWorkProgress]) -> Void)?,
         onInlayHintsChanged: (@Sendable () -> Void)?,
+        onDiagnostics: (@Sendable (String, Int) -> Void)?,
         transport: LSPRequestTransport?
     ) {
         self.server = server
         self.documentURI = documentURI
         self.onProgress = onProgress
         self.onInlayHintsChanged = onInlayHintsChanged
+        self.onDiagnostics = onDiagnostics
         self.transport = transport
         Task { [weak self] in
             for await event in server.eventSequence {
@@ -142,7 +148,8 @@ public actor LanguageServerClient: LSPClient {
         workspaceRoot: URL? = nil,
         initializationOptions: Data? = nil,
         onProgress: (@Sendable ([LSPWorkProgress]) -> Void)? = nil,
-        onInlayHintsChanged: (@Sendable () -> Void)? = nil
+        onInlayHintsChanged: (@Sendable () -> Void)? = nil,
+        onDiagnostics: (@Sendable (String, Int) -> Void)? = nil
     ) -> LanguageServerClient {
         let framed = DataChannel(writeHandler: write, dataSequence: read).withMessageFraming()
         let transport = LSPRequestTransport(write: framed.writeHandler, onRefresh: onInlayHintsChanged)
@@ -174,6 +181,11 @@ public actor LanguageServerClient: LSPClient {
             var inlayHintCapabilities = InlayHintClientCapabilities(dynamicRegistration: true)
             inlayHintCapabilities.resolveSupport = .init(properties: ["tooltip", "label.tooltip", "textEdits"])
             textDocumentCapabilities.inlayHint = inlayHintCapabilities
+            // SourceKit-LSP only reports semantic errors to a client that asks for pull diagnostics.
+            // Without this it pushes an empty list and `textDocument/diagnostic` is not answered.
+            textDocumentCapabilities.diagnostic = DiagnosticClientCapabilities(
+                dynamicRegistration: false, relatedDocumentSupport: false
+            )
             textDocumentCapabilities.codeLens = CodeLensClientCapabilities(dynamicRegistration: false)
             return InitializeParams(
                 processId: Int(ProcessInfo.processInfo.processIdentifier),
@@ -204,7 +216,7 @@ public actor LanguageServerClient: LSPClient {
         }
         return LanguageServerClient(
             server: server, documentURI: documentURI, onProgress: onProgress,
-            onInlayHintsChanged: onInlayHintsChanged, transport: transport
+            onInlayHintsChanged: onInlayHintsChanged, onDiagnostics: onDiagnostics, transport: transport
         )
     }
 
@@ -979,6 +991,7 @@ public actor LanguageServerClient: LSPClient {
         switch event {
         case .notification(.textDocumentPublishDiagnostics(let params)):
             publishedDiagnostics.apply(params)
+            onDiagnostics?(params.uri, params.diagnostics.count)
         case .notification(.protocolProgress(let params)):
             if workProgress.apply(params) { onProgress?(workProgress.active) }
         case .request(_, .windowWorkDoneProgressCreate(_, let respond)):

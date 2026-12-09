@@ -838,6 +838,21 @@ final class IDEJavaSupport {
         if springModules != modules { springModules = modules }
     }
 
+    /// Reads the project's sources again, so classes from a folder that was just excluded leave the
+    /// indexes and ones from a folder that is back return.
+    func excludedFoldersDidChange() {
+        guard projectRootURL != nil, !nameIndexRoots.isEmpty else { return }
+        let generation = projectGeneration
+        // Stored usage answers were resolved against the old set of classes.
+        noteModelChanged()
+        buildNameIndex(roots: nameIndexRoots, generation: generation)
+        pendingStubRefresh.formUnion(nameIndexRoots)
+        refreshStubs(generation: generation)
+        if let projectModel { reindexTests(model: projectModel) }
+        Task { [springIndexer] in await springIndexer.rescan() }
+        onInspectionConfigurationChanged?()
+    }
+
     func filesDidChange(_ changed: [URL]) {
         // Spring re-reads Java sources and `application*` files whose size or date changed; inert without Spring.
         if changed.contains(where: { ["java", "properties", "yml", "yaml"].contains($0.pathExtension.lowercased()) }) {

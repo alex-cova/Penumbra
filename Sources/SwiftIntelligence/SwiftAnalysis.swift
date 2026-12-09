@@ -38,6 +38,7 @@ public enum SwiftAnalysis {
     /// tree after a one-edit diff. A string with no URL (the outline, colours) still uses the memo.
     public static func parse(document: Document) async -> SwiftParsed? {
         guard document.languageIdentifier == languageIdentifier else { return nil }
+        let document = materialized(document)
         guard !document.contentSnapshot.isElided else { return nil }
         let source = document.text
         let tree: LanguageSyntax.SyntaxTree?
@@ -49,6 +50,22 @@ public enum SwiftAnalysis {
         guard let tree else { return nil }
         let text = SourceTextMap(source)
         return SwiftParsed(tree: tree, text: text, model: SwiftFileModel.build(tree: tree, text: text))
+    }
+
+    /// File-backed snapshots carry a ranged reader and no `text`. Reading it here is what lets
+    /// completion see an open file; declining the snapshot made every provider return nothing.
+    private static func materialized(_ document: Document) -> Document {
+        guard document.contentSnapshot.isElided else { return document }
+        let length = document.contentSnapshot.utf16Length
+        guard length > 0 else { return document }
+        let text = document.substring(utf16Offset: 0, length: length)
+        guard !text.isEmpty else { return document }
+        return Document(
+            id: document.id, url: document.url, displayName: document.displayName,
+            contentSnapshot: TextSnapshot(version: document.version, text: text),
+            selection: document.selection, cursor: document.cursor, viewport: document.viewport,
+            languageIdentifier: document.languageIdentifier, formattingStyle: document.formattingStyle
+        )
     }
 
     private static let documentCache = DocumentParseCache(languageIdentifier: languageIdentifier, language: language)

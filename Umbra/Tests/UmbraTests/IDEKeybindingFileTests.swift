@@ -17,6 +17,27 @@ final class IDEKeybindingFileTests: XCTestCase {
         IDEKeybindingFile.apply([("cmd+shift+y", "selectLines")], to: &map)
         XCTAssertTrue(IDEKeybindingFile.lastIssues.isEmpty)
     }
+
+    func testAMenuCommandChangesThatItemAndLeavesTheEditorKeymap() {
+        var map = Keymap.default_
+        let find = map.action(for: KeyStroke(binding: "cmd+f")!)
+        defer { IDEKeybindingFile.apply([], to: &map) }
+        IDEKeybindingFile.apply([("cmd+shift+y", "menu.find")], to: &map)
+        XCTAssertEqual(IDEKeybindingFile.menuOverride(for: .find), "cmd+shift+y")
+        XCTAssertEqual(map.action(for: KeyStroke(binding: "cmd+f")!), find)
+        XCTAssertNil(map.action(for: KeyStroke(binding: "cmd+shift+y")!))
+        XCTAssertEqual(
+            IDEMenuShortcuts.bindingString(of: IDEMenuShortcuts.shortcut(for: .find, in: .sublime)),
+            "cmd+shift+y"
+        )
+        IDEKeybindingFile.apply([], to: &map)
+        XCTAssertNil(IDEKeybindingFile.menuOverride(for: .find))
+        XCTAssertEqual(
+            IDEMenuShortcuts.bindingString(of: IDEMenuShortcuts.shortcut(for: .find, in: .sublime)),
+            "cmd+f"
+        )
+        XCTAssertTrue(IDEKeybindingFile.lastIssues.isEmpty)
+    }
 }
 
 final class IDEEnterContinuationConfigurationTests: XCTestCase {

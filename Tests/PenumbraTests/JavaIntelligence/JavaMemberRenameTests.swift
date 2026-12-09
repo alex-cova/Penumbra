@@ -237,6 +237,49 @@ final class JavaMemberRenameTests: XCTestCase {
         XCTAssertTrue(plan.warnings.contains { $0.contains("already has a field named b") })
     }
 
+    /// A method declared in one module and called with its fully qualified name from a dependent
+    /// module is one rename: the caller is a source set that can see the declaration.
+    func testMethodRenameReachesADependentModule() async throws {
+        let libDir = fixture.root.appendingPathComponent("lib/src/main/java", isDirectory: true)
+        let appDir = fixture.root.appendingPathComponent("app/src/main/java", isDirectory: true)
+        try add(
+            "lib/src/main/java/lib/Lib.java",
+            "package lib;\npublic class Lib { public static int €probeValue() { return 7; } }\n"
+        )
+        try add(
+            "app/src/main/java/app/App.java",
+            "package app;\npublic class App { static void main(String[] args) { System.out.println(lib.Lib.probeValue()); } }\n"
+        )
+        let model = JavaGradleProjectModel(
+            formatVersion: 4, gradleVersion: "9.0",
+            subprojects: [
+                .init(path: ":lib", directory: fixture.root, sourceSets: [.init(name: "main", sourceDirs: [libDir])]),
+                .init(
+                    path: ":app", directory: fixture.root,
+                    sourceSets: [.init(
+                        name: "main", sourceDirs: [appDir],
+                        projectDependencies: [.init(projectPath: ":lib", sourceSetName: "main")]
+                    )]
+                ),
+            ]
+        )
+        let paths = JavaIndexPaths(root: fixture.root.appendingPathComponent("cache"))
+        let environment = try await fixture.build(gradleModel: model, indexPaths: paths)
+        let provider = JavaRenameProvider(
+            index: environment.index, indexPaths: paths, candidates: JavaTextScanCandidateSource()
+        )
+        await provider.setRoots([libDir, appDir])
+        await provider.setGradleModel(model)
+        let plan = try await provider.rename(try makeContext(file: "lib/src/main/java/lib/Lib.java"), to: "probeRenamed")
+        XCTAssertNil(plan.blockingError, plan.blockingError ?? "")
+        let described = plan.entries.map { "\($0.url.lastPathComponent) ambiguous=\($0.isAmbiguous) \($0.lineText)" }
+        let result = try apply(plan)
+        let declaration = try XCTUnwrap(result["lib/src/main/java/lib/Lib.java"])
+        let caller = try XCTUnwrap(result["app/src/main/java/app/App.java"], "entries \(described) applied \(result.keys.sorted())")
+        XCTAssertTrue(declaration.contains("probeRenamed()"), declaration)
+        XCTAssertTrue(caller.contains("lib.Lib.probeRenamed()"), caller)
+    }
+
     // MARK: - Helpers
 
     private func add(_ name: String, _ marked: String) throws {

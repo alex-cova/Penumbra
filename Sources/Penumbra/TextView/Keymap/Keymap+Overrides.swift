@@ -24,6 +24,12 @@ public struct KeymapOverrideIssue: Equatable, Sendable {
     public let command: String
     public let kind: Kind
 
+    public init(key: String, command: String, kind: Kind) {
+        self.key = key
+        self.command = command
+        self.kind = kind
+    }
+
     public var message: String {
         switch kind {
         case .invalidKey: "\"\(key)\" is not a valid keystroke."

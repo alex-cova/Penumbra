@@ -61,7 +61,7 @@ final class InlineCompletionController {
     private var task: Task<Void, Never>?
     private var generation = 0
     /// The suggestion being shown, where it is anchored, and its remaining text.
-    private(set) var current: (anchor: Int, suggestion: InlineSuggestion)?
+    private(set) var current: (anchor: Int, suggestion: InlineSuggestion, buffer: ObjectIdentifier, revision: UInt64)?
     /// The last accepted insertion, watched briefly for a delete-that-means-reject.
     private var lastAccepted: (range: NSRange, linePrefix: String, text: String, at: Date)?
 
@@ -95,6 +95,8 @@ final class InlineCompletionController {
         generation += 1
         let mine = generation
         let anchor = selection.location
+        let buffer = textView.stringViewObjectIdentifier
+        let revision = textView.contentGeneration
         let position = document.cursor.position
         var request = InlineCompletionRequest(
             filePath: document.url?.path, languageID: document.languageIdentifier,
@@ -105,13 +107,15 @@ final class InlineCompletionController {
         )
         request.prefix = InlineCompletionEngine.window(in: document, at: position).prefix
         task?.cancel()
-        task = Task { [weak self] in
+        task = Task { [weak self, weak textView] in
             let suggestion = await engine.suggest(request: request, document: document, position: position)
-            guard !Task.isCancelled, let self, mine == self.generation, let suggestion else { return }
-            await MainActor.run {
-                guard mine == self.generation else { return }
-                self.show(suggestion, at: anchor)
-            }
+            guard !Task.isCancelled, let self, mine == self.generation, let suggestion,
+                  let textView, self.host.textView() === textView,
+                  textView.stringViewObjectIdentifier == buffer, textView.contentGeneration == revision,
+                  textView.isEditable, !textView.isComposingText,
+                  self.settings.isEnabled(for: document.languageIdentifier),
+                  !self.host.popupVisible() || self.settings.syncWithPopup else { return }
+            self.show(suggestion, at: anchor)
         }
     }
 
@@ -119,7 +123,7 @@ final class InlineCompletionController {
     func show(_ suggestion: InlineSuggestion, at anchor: Int) {
         guard let textView = host.textView(),
               textView.selectedRange == NSRange(location: anchor, length: 0) else { return }
-        current = (anchor, suggestion)
+        current = (anchor, suggestion, textView.stringViewObjectIdentifier, textView.contentGeneration)
         textView.inlineCompletion = InlineCompletionPresentation(utf16Offset: anchor, text: suggestion.text)
         notifyPresentationChanged()
     }
@@ -147,7 +151,8 @@ final class InlineCompletionController {
             return
         }
         let anchor = textView.selectedRange.location
-        self.current = (anchor, InlineSuggestion(text: rest, additionalEdits: current.suggestion.additionalEdits))
+        self.current = (anchor, InlineSuggestion(text: rest, additionalEdits: current.suggestion.additionalEdits),
+                        textView.stringViewObjectIdentifier, textView.contentGeneration)
         textView.inlineCompletion = InlineCompletionPresentation(utf16Offset: anchor, text: rest)
         notifyPresentationChanged()
     }
@@ -193,7 +198,7 @@ final class InlineCompletionController {
     func acceptLine() {
         guard let text = current?.suggestion.text else { return }
         if let newline = text.firstIndex(of: "\n") {
-            accept(upTo: text.distance(from: text.startIndex, to: newline))
+            accept(upTo: text.distance(from: text.startIndex, to: text.index(after: newline)))
         } else {
             acceptWhole()
         }
@@ -203,6 +208,12 @@ final class InlineCompletionController {
     /// suggestion's additional edits, in one undo group.
     private func accept(upTo count: Int?) {
         guard let current, let textView = host.textView() else { return }
+        guard textView.stringViewObjectIdentifier == current.buffer, textView.contentGeneration == current.revision,
+              textView.isEditable, !textView.isComposingText,
+              textView.selectedRange == NSRange(location: current.anchor, length: 0) else {
+            dismiss(recordSuppression: false)
+            return
+        }
         let caret = textView.selectedRange.location
         let inserted = count.map { String(current.suggestion.text.prefix($0)) } ?? current.suggestion.text
         guard !inserted.isEmpty else { return }
@@ -222,16 +233,11 @@ final class InlineCompletionController {
         if rest.isEmpty {
             self.current = nil
             textView.inlineCompletion = nil
-            notifyPresentationChanged()
         } else {
-            // The next line of a multi-line suggestion becomes the new first ghost line.
-            let trimmed = rest.hasPrefix("\n") ? String(rest.dropFirst()) : rest
             let anchor = textView.selectedRange.location
-            self.current = (anchor, InlineSuggestion(text: trimmed, additionalEdits: []))
-            textView.inlineCompletion = trimmed.isEmpty
-                ? nil
-                : InlineCompletionPresentation(utf16Offset: anchor, text: trimmed)
-            if trimmed.isEmpty { self.current = nil }
+            self.current = (anchor, InlineSuggestion(text: rest, additionalEdits: []),
+                            textView.stringViewObjectIdentifier, textView.contentGeneration)
+            textView.inlineCompletion = InlineCompletionPresentation(utf16Offset: anchor, text: rest)
         }
         notifyPresentationChanged()
     }

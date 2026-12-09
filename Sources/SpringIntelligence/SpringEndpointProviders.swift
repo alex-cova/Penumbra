@@ -30,7 +30,7 @@ public enum SpringEndpointReferences {
         for root in roots {
             guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { continue }
             while let item = walker.nextObject() as? URL {
-                if skipped.contains(item.lastPathComponent) { walker.skipDescendants(); continue }
+                if skipped.contains(item.lastPathComponent) || ExcludedSourceFolders.shared.contains(item.path) { walker.skipDescendants(); continue }
                 let ext = item.pathExtension
                 let isHTTP = ext == "http"
                 let isTest = ext == "java" && item.path.contains("/src/test/")

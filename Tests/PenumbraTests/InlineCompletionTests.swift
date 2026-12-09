@@ -336,6 +336,17 @@ final class InlineCompletionControllerTests: XCTestCase {
         }
     }
 
+    private struct DelayedModel: InlineCompletionModel {
+        let response: AsyncThrowingStream<String, Error>
+        let started: AsyncStream<Void>.Continuation
+
+        func complete(_ request: InlineCompletionRequest) -> AsyncThrowingStream<String, Error> {
+            started.yield(())
+            started.finish()
+            return response
+        }
+    }
+
     private func makeController(_ textView: TextView, model: OneShotModel) -> EditorIntelligenceController {
         let engine = InlineCompletionEngine(model: model, debounceInterval: 0)
         let controller = EditorIntelligenceController(
@@ -368,6 +379,51 @@ final class InlineCompletionControllerTests: XCTestCase {
         while !condition(), Date() < deadline {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
+    }
+
+    func testSamePositionEditDiscardsAnInFlightSuggestion() async throws {
+        let textView = makeTextView("names.", caret: 6)
+        let position = TextPosition(line: 0, column: 6, utf16Offset: 6)
+        let document = Document(
+            displayName: "Test.java", contentSnapshot: TextSnapshot(version: 0, text: "names."),
+            selection: Selection(range: TextRange(start: position, end: position)),
+            cursor: Cursor(position: position), viewport: Viewport(x: 0, y: 0, width: 100, height: 100),
+            languageIdentifier: "java"
+        )
+        let (response, output) = AsyncThrowingStream<String, Error>.makeStream()
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let controller = InlineCompletionController(host: .init(
+            textView: { textView }, document: { document }, popupVisible: { false }
+        ))
+        controller.engine = InlineCompletionEngine(model: DelayedModel(response: response, started: signal), debounceInterval: 0)
+        controller.settings.isEnabled = true
+        controller.settings.otherLanguagesEnabled = true
+        let stalePresentation = expectation(description: "Stale completion appeared")
+        stalePresentation.isInverted = true
+        controller.onPresentationChanged = { stalePresentation.fulfill() }
+        controller.scheduleAfterTyping()
+        for await _ in started {}
+
+        textView.replace(NSRange(location: 0, length: 5), withText: "other")
+        textView.selectedRange = NSRange(location: 6, length: 0)
+        output.yield("get(0);")
+        output.finish()
+
+        await fulfillment(of: [stalePresentation], timeout: 0.25)
+        XCTAssertNil(textView.inlineCompletion)
+    }
+
+    func testSamePositionEditPreventsAcceptingVisibleSuggestion() {
+        let textView = makeTextView("names.", caret: 6)
+        let controller = InlineCompletionController(host: .init(
+            textView: { textView }, document: { nil }, popupVisible: { false }
+        ))
+        controller.show(InlineSuggestion(text: "get(0);"), at: 6)
+        textView.replace(NSRange(location: 0, length: 5), withText: "other")
+        textView.selectedRange = NSRange(location: 6, length: 0)
+        controller.acceptWhole()
+        XCTAssertEqual(textView.text, "other.")
+        XCTAssertFalse(controller.isVisible)
     }
 
     func testGhostShowsTypesThroughAndAccepts() async throws {
@@ -413,18 +469,16 @@ final class InlineCompletionControllerTests: XCTestCase {
 
         // ⌘→ accepts the current line; the next line becomes the new first ghost line.
         XCTAssertTrue(textView.perform(.acceptInlineProposalLine))
-        XCTAssertEqual(textView.text, "start;first();\nnext")
+        XCTAssertEqual(textView.text, "start;first();\n\nnext")
         XCTAssertEqual(controller.inlineSuggestionFirstLine, "second();")
 
         // Tab (here the accept action) takes the rest.
         XCTAssertTrue(textView.perform(.acceptInlineProposal))
-        XCTAssertEqual(textView.text, "start;first();second();\nthird();\nnext")
+        XCTAssertEqual(textView.text, "start;first();\nsecond();\nthird();\nnext")
         XCTAssertFalse(controller.hasInlineSuggestion)
-
-        // Clearing restored the layout.
-        textView.layoutSubtreeIfNeeded()
-        let restoredY = textView.caretRectInViewport(at: textView.text.count - 4).minY
-        XCTAssertLessThan(restoredY, nextLineYAfter, "layout restored after the ghost went")
+        XCTAssertNil(textView.inlineCompletion)
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "start;first();\n\nnext")
     }
 
     func testWordAcceptanceInsertsNextWord() async throws {

@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Darwin
 import Foundation
 
@@ -25,6 +26,7 @@ enum JavaSourceStampScan {
 
     static func javaFiles(in directory: URL) -> [(relativePath: String, stamp: JavaStamp)]? {
         let root = realPath(directory.path)
+        if ExcludedSourceFolders.shared.contains(root) { return [] }
         let rootFD = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard rootFD >= 0 else { return nil }
         var stack: [(fd: Int32, relative: String)] = [(rootFD, "")]
@@ -63,6 +65,8 @@ enum JavaSourceStampScan {
                     if entry.name.isEmpty || entry.name.hasPrefix(".") { continue }
                     if entry.type == Self.directory {
                         if SourceRoot.ignoredDirectoryNames.contains(entry.name) { continue }
+                        let path = current.relative.isEmpty ? entry.name : current.relative + "/" + entry.name
+                        if ExcludedSourceFolders.shared.contains(root + "/" + path) { continue }
                         let child = entry.name.withCString { openat(current.fd, $0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
                         guard child >= 0 else { continue }
                         let relative = current.relative.isEmpty ? entry.name : current.relative + "/" + entry.name

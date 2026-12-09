@@ -6,6 +6,19 @@ import Observation
 import SubprocessKit
 import SwiftUI
 
+/// The `swift` executable SwiftPM sync and build run. Empty settings mean the first `swift` on PATH,
+/// then `/usr/bin/swift`. The Swift settings field stores the same key.
+enum IDESwiftToolchain {
+    static let pathKey = "umbra.swift.toolchainPath"
+
+    static var selectedExecutable: String? {
+        let raw = UserDefaults.standard.string(forKey: pathKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !raw.isEmpty, FileManager.default.isExecutableFile(atPath: raw) else { return nil }
+        return raw
+    }
+}
+
 extension IDEBottomPanelTab {
     static let swiftPM = IDEBottomPanelTab("swiftpm")
 }
@@ -16,6 +29,8 @@ struct IDESwiftPMInvocation: Sendable, Equatable {
     var arguments: [String]
     /// Whether its output is read for compiler problems (build, test and run are; resolve is not).
     var collectsDiagnostics = true
+    /// A test run. The child gets a terminal so each finished case is printed before the process exits.
+    var liveOutput = false
 }
 
 struct IDESwiftPMOutcome: Sendable, Equatable {
@@ -38,6 +53,7 @@ struct IDESwiftPMOutcome: Sendable, Equatable {
 @Observable
 final class IDESwiftPMProjectSystem: IDEProjectSystem {
     static let dependenciesDiagramID = "swiftpm:dependencies"
+    static let resolvedPackagesDiagramID = "swiftpm:resolved-packages"
 
     let id = "swiftpm"
     let displayName = "SwiftPM"
@@ -53,8 +69,12 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     /// Receives the compiler problems of a finished build, test or run, per file, replacing the
     /// previous set (an empty map clears it).
     @ObservationIgnored var onBuildDiagnostics: (@MainActor ([URL: [Diagnostic]]) -> Void)?
+    @ObservationIgnored var onDependencyDiagnostics: (@MainActor ([URL: [Diagnostic]]) -> Void)?
     /// The text of an open buffer, so a compiler column lands in what the editor shows.
     @ObservationIgnored var bufferText: (@MainActor (URL) -> String?)?
+    /// Each line of a running command, after it is written to the console. A test run uses it to
+    /// list a case while the process is still going.
+    @ObservationIgnored var onProcessLine: (@MainActor (String) -> Void)?
     /// Told whenever the manifest was read: the targets, so the Swift index can tell modules apart.
     @ObservationIgnored var onModelChanged: (@MainActor (IDESwiftPMManifest?, URL?) -> Void)?
 
@@ -73,6 +93,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     @ObservationIgnored private var projectGeneration = 0
     @ObservationIgnored private var runGeneration = 0
     @ObservationIgnored private var runTask: Task<Void, Never>?
+    @ObservationIgnored private var dependencyGraphTask: Task<IDEDiagramLoad, Never>?
     @ObservationIgnored private var refineTask: Task<Void, Never>?
     @ObservationIgnored private var manifestTask: Task<Void, Never>?
     /// The app turns this on so opening a folder parses `Package.swift` off the main thread.
@@ -95,6 +116,12 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         )
     }
 
+    static func resolvedPackagesDiagramRequest() -> IDEDiagramRequest {
+        IDEDiagramRequest(
+            id: resolvedPackagesDiagramID, title: "Package Dependencies", symbolName: "shippingbox", presentation: .dependencies
+        )
+    }
+
     init(status: IDEProjectStatus, trustStore: ProjectTrustStore = IDESharedServices.shared.swiftPMTrust) {
         self.status = status
         self.trustStore = trustStore
@@ -105,7 +132,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         return rootURL != nil
     }
 
-    var isBusy: Bool { isRunningTasks }
+    var isBusy: Bool { isRunningTasks || dependencyGraphTask != nil }
 
     var sourceRootPaths: Set<String> {
         guard let manifest, let rootURL else { return [] }
@@ -139,6 +166,8 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         runGeneration += 1
         runTask?.cancel()
         runTask = nil
+        dependencyGraphTask?.cancel()
+        dependencyGraphTask = nil
         refineTask?.cancel()
         refineTask = nil
         manifestTask?.cancel()
@@ -191,6 +220,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
 
     func reload() {
         guard let root = rootURL else { return }
+        cancelSync()
         hasConfigurationChanges = false
         applyManifest(at: root)
         if manifest != nil {
@@ -227,7 +257,13 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     }
 
     func cancelSync() {
+        manifestTask?.cancel()
+        manifestTask = nil
         refineTask?.cancel()
+        refineTask = nil
+        if syncState.isSyncing {
+            syncState = .failed(summary: "SwiftPM sync cancelled")
+        }
     }
 
     func cancelTasks() {
@@ -240,6 +276,8 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         runGeneration += 1
         runTask?.cancel()
         runTask = nil
+        dependencyGraphTask?.cancel()
+        dependencyGraphTask = nil
         refineTask?.cancel()
         refineTask = nil
         isRunningTasks = false
@@ -288,7 +326,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     /// Runs the commands in order and stops after the first that fails. `completion` gets what ran
     /// (nothing when the folder was not trusted or the system was busy).
     func run(_ invocations: [IDESwiftPMInvocation], completion: (@MainActor ([IDESwiftPMOutcome]) -> Void)?) {
-        guard !isRunningTasks, let root = rootURL, manifest != nil, !invocations.isEmpty else {
+        guard !isBusy, let root = rootURL, manifest != nil, !invocations.isEmpty else {
             completion?([])
             return
         }
@@ -359,6 +397,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
                     self.console.appendNote("Cancelled")
                     break
                 }
+                self.publishDependencyDiagnostics(from: outcome, root: root)
                 self.console.appendNote(String(format: "swift exited %d in %.1fs", outcome.status, outcome.duration))
                 if outcome.status != 0 { break }
             }
@@ -374,6 +413,29 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
             lookup?(url) ?? (try? String(contentsOf: url, encoding: .utf8))
         }
         onBuildDiagnostics?(diagnostics)
+    }
+
+    private func publishDependencyDiagnostics(from outcome: IDESwiftPMOutcome, root: URL) {
+        let arguments = outcome.invocation.arguments
+        let isResolution = arguments.starts(with: ["package", "resolve"]) || arguments.starts(with: ["package", "update"])
+        let conflict = outcome.output.split(whereSeparator: \.isNewline).first { line in
+            let text = line.trimmingCharacters(in: .whitespaces).lowercased()
+            return text.hasPrefix("error: dependencies could not be resolved") ||
+                (text.hasPrefix("error:") && text.contains("version solving failed"))
+        }
+        if !outcome.succeeded, let conflict {
+            let manifest = root.appendingPathComponent("Package.swift")
+            let start = TextPosition(line: 0, column: 0, utf16Offset: 0)
+            let message = conflict.trimmingCharacters(in: .whitespaces).dropFirst("error:".count)
+                .trimmingCharacters(in: .whitespaces)
+            let diagnostic = Diagnostic(
+                severity: .error, message: message, range: TextRange(start: start, end: start),
+                source: "SwiftPM dependency resolution"
+            )
+            onDependencyDiagnostics?([manifest: [diagnostic]])
+        } else if isResolution || (outcome.succeeded && outcome.invocation.collectsDiagnostics) {
+            onDependencyDiagnostics?([:])
+        }
     }
 
     // MARK: Manifest
@@ -491,6 +553,7 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         request.environment = environment
         request.processGroup = true
         request.killGroupOnExit = true
+        request.allocateTerminal = invocation.liveOutput
         request.timeout = nil
         let buffer = IDEProjectOutputBuffer()
         let projectToken = projectGeneration
@@ -499,7 +562,10 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
             guard !lines.isEmpty else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.projectGeneration == projectToken else { return }
-                for line in lines { self.console.appendProcessLine(line) }
+                for line in lines {
+                self.console.appendProcessLine(line)
+                self.onProcessLine?(line.text)
+            }
             }
         }
         do {
@@ -511,14 +577,19 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
                     invocation: invocation, status: result.exit.status, duration: result.duration, cancelled: true, output: output
                 )
             }
-            for line in buffer.flush() { console.appendProcessLine(line) }
+            for line in buffer.flush() {
+                console.appendProcessLine(line)
+                onProcessLine?(line.text)
+            }
             return IDESwiftPMOutcome(
                 invocation: invocation, status: result.exit.status, duration: result.duration,
                 cancelled: result.cancelled || Task.isCancelled, output: output
             )
         } catch {
             await Task.yield()
-            console.appendNote("swift failed to start")
+            if projectGeneration == projectToken, !Task.isCancelled {
+                console.appendNote("swift failed to start")
+            }
             return IDESwiftPMOutcome(
                 invocation: invocation, status: 1, duration: 0, cancelled: Task.isCancelled || projectGeneration != projectToken,
                 output: ""
@@ -527,8 +598,9 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     }
 
     /// The first executable named `swift` on PATH, else `/usr/bin/swift` (the toolchain shim).
-    /// The lookup uses `launchEnvironment` when tests set it.
+    /// A toolchain chosen in Swift settings wins over both. The lookup uses `launchEnvironment` when tests set it.
     static func resolveSwift(environment: [String: String]?) -> String? {
+        if let selected = IDESwiftToolchain.selectedExecutable { return selected }
         let path = environment?["PATH"] ?? ProcessInfo.processInfo.environment["PATH"] ?? ""
         let fileManager = FileManager.default
         for directory in path.split(separator: ":") where !directory.isEmpty {
@@ -611,11 +683,65 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
     func loadDiagram(
         _ request: IDEDiagramRequest, settings _: IDEDiagramSettings, workspace _: IDEWorkspace
     ) async -> IDEDiagramLoad? {
+        if request.id == Self.resolvedPackagesDiagramID {
+            return await loadResolvedPackages(title: request.title)
+        }
         guard request.id == Self.dependenciesDiagramID else { return nil }
         guard let manifest else {
             return IDEDiagramLoad(document: .empty(title: request.title), failure: "This folder has no Package.swift.")
         }
         return IDEDiagramLoad(document: IDESwiftPMDiagram.document(manifest: manifest, title: request.title))
+    }
+
+    private func loadResolvedPackages(title: String) async -> IDEDiagramLoad {
+        let empty = IDEDiagramDocument.empty(title: title)
+        guard let root = rootURL, manifest != nil else {
+            return IDEDiagramLoad(document: empty, failure: "This folder has no Package.swift.")
+        }
+        guard !isBusy else {
+            return IDEDiagramLoad(document: empty, failure: "SwiftPM is busy. Reload after its current task finishes.")
+        }
+        let generation = projectGeneration
+        let gate = IDEProjectTrustGate(store: trustStore, prompt: trustPrompt)
+        let trusted = await gate.confirmTrust(for: root, isCurrent: { self.projectGeneration == generation && !Task.isCancelled })
+        guard trusted, projectGeneration == generation, !Task.isCancelled else {
+            return IDEDiagramLoad(document: empty, failure: "Trust this package to resolve its dependencies.")
+        }
+        guard !isBusy else {
+            return IDEDiagramLoad(document: empty, failure: "SwiftPM is busy. Reload after its current task finishes.")
+        }
+        let environment = launchEnvironment
+        guard let executable = Self.resolveSwift(environment: environment) else {
+            return IDEDiagramLoad(document: empty, failure: "No swift found on PATH.")
+        }
+        let task = Task.detached(priority: .utility) {
+            var request = SubprocessRequest(executable: executable, arguments: ["package", "show-dependencies", "--format", "json"])
+            request.workingDirectory = root
+            request.environment = environment
+            request.timeout = .seconds(120)
+            request.processGroup = true
+            request.killGroupOnExit = true
+            request.stdoutCapture = .bounded(head: 4 * 1024 * 1024, tail: 0)
+            request.stderrCapture = .bounded(head: 0, tail: 8192)
+            do {
+                let result = try await SubprocessRunner.run(request)
+                guard result.exit.succeeded, !result.cancelled else {
+                    let detail = result.stderr.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return IDEDiagramLoad(document: empty, failure: detail.isEmpty ? "SwiftPM could not resolve the dependency graph." : detail)
+                }
+                if result.stdout.omittedBytes > 0 {
+                    return IDEDiagramLoad(document: empty, failure: "The resolved dependency graph exceeds the output limit.")
+                }
+                return try IDESwiftPMDiagram.resolvedPackages(result.stdout.data, title: title)
+            } catch {
+                return IDEDiagramLoad(document: empty, failure: "Could not load the SwiftPM dependency graph: \(error.localizedDescription)")
+            }
+        }
+        dependencyGraphTask = task
+        defer {
+            if projectGeneration == generation { dependencyGraphTask = nil }
+        }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 }
 

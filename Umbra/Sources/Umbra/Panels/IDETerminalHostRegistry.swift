@@ -7,6 +7,7 @@ import Foundation
 final class IDETerminalHostRegistry {
     private struct WeakHost {
         weak var host: IDETerminalHostView?
+        var tabID: UUID
     }
 
     private var hosts: [WeakHost] = []
@@ -16,14 +17,24 @@ final class IDETerminalHostRegistry {
 
     var isEmpty: Bool { hosts.isEmpty }
 
-    func register(_ host: IDETerminalHostView) {
-        hosts.removeAll { $0.host == nil }
-        hosts.append(WeakHost(host: host))
+    func register(_ host: IDETerminalHostView, tabID: UUID = UUID()) {
+        hosts.removeAll { $0.host == nil || $0.host === host }
+        hosts.append(WeakHost(host: host, tabID: tabID))
+    }
+
+    /// The host SwiftUI created for `tabID`, if that view is still alive.
+    func host(for tabID: UUID) -> IDETerminalHostView? {
+        hosts.first { $0.tabID == tabID }?.host
     }
 
     /// The terminal shown now, if any.
     func activeHost() -> IDETerminalHostView? {
         hosts.compactMap(\.host).first { $0.isShownActive }
+    }
+
+    /// Every host still alive, including shells that are not the selected tab.
+    func allHosts() -> [IDETerminalHostView] {
+        hosts.compactMap(\.host)
     }
 
     /// Ends every shell and forgets every host.

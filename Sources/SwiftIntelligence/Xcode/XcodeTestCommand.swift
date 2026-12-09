@@ -131,6 +131,11 @@ public enum XcodeTestCommand {
     // MARK: - Results
 
     /// One test method's outcome, in the shared Test Results shape.
+    public struct TestSourceLocation: Decodable, Sendable, Equatable {
+        public let filePath: String
+        public let lineNumber: Int
+    }
+
     public struct TestRun: Sendable, Equatable {
         public enum Status: Sendable, Equatable {
             case passed
@@ -146,14 +151,19 @@ public enum XcodeTestCommand {
         public var status: Status
         public var duration: TimeInterval
         public var message: String?
+        public var failureLocation: TestSourceLocation?
 
-        public init(name: String, className: String, target: String = "", status: Status, duration: TimeInterval = 0, message: String? = nil) {
+        public init(
+            name: String, className: String, target: String = "", status: Status,
+            duration: TimeInterval = 0, message: String? = nil, failureLocation: TestSourceLocation? = nil
+        ) {
             self.name = name
             self.className = className
             self.target = target
             self.status = status
             self.duration = duration
             self.message = message
+            self.failureLocation = failureLocation
         }
     }
 
@@ -181,7 +191,8 @@ public enum XcodeTestCommand {
                 target: target ?? "",
                 status: status(of: node),
                 duration: node.seconds ?? 0,
-                message: message(of: node)
+                message: message(of: node),
+                failureLocation: failureLocation(of: node)
             ))
             return
         }
@@ -223,7 +234,17 @@ public enum XcodeTestCommand {
     private static func message(of node: TestNode) -> String? {
         if let message = node.failureMessage, !message.isEmpty { return message }
         if let message = node.message, !message.isEmpty { return message }
-        return node.failureSummaries?.compactMap { $0.message }.filter { !$0.isEmpty }.joined(separator: "\n")
+        let summaries = node.failureSummaries?.compactMap(\.message).filter { !$0.isEmpty } ?? []
+        if !summaries.isEmpty { return summaries.joined(separator: "\n") }
+        return node.children?.first { $0.nodeType == "Failure Message" }?.name
+    }
+
+    private static func failureLocation(of node: TestNode) -> TestSourceLocation? {
+        for child in node.children ?? [] where child.nodeType == "Failure Message" || child.nodeType == "Source Code Reference" {
+            if let location = child.sourceLocation, location.lineNumber > 0 { return location }
+            if let location = failureLocation(of: child) { return location }
+        }
+        return nil
     }
 
     // MARK: - JSON
@@ -240,13 +261,14 @@ public enum XcodeTestCommand {
         var failureMessage: String?
         var message: String?
         var failureSummaries: [FailureSummary]?
+        var sourceLocation: TestSourceLocation?
 
         /// Either seconds as a number or a string like `"1.234s"`.
         var seconds: TimeInterval?
 
         private enum CodingKeys: String, CodingKey {
             case nodeType, name, result, children, failureMessage, message, failureSummaries
-            case duration, durationInSeconds
+            case duration, durationInSeconds, sourceLocation
         }
 
         init(from decoder: Decoder) throws {
@@ -258,6 +280,7 @@ public enum XcodeTestCommand {
             failureMessage = try container.decodeIfPresent(String.self, forKey: .failureMessage)
             message = try container.decodeIfPresent(String.self, forKey: .message)
             failureSummaries = try container.decodeIfPresent([FailureSummary].self, forKey: .failureSummaries)
+            sourceLocation = try? container.decodeIfPresent(TestSourceLocation.self, forKey: .sourceLocation)
             let precise: Double?? = try? container.decodeIfPresent(Double.self, forKey: .durationInSeconds)
             let text: String?? = try? container.decodeIfPresent(String.self, forKey: .duration)
             let plain: Double?? = try? container.decodeIfPresent(Double.self, forKey: .duration)

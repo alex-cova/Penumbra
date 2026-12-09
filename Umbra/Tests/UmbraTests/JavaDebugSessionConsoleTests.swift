@@ -107,11 +107,16 @@ final class JavaDebugSessionConsoleTests: XCTestCase {
         XCTAssertEqual(session.console.chunks.last?.text, "Process finished with exit code 1")
     }
 
-    func testAGradleAttachSessionSaysWhereItsOutputIs() async throws {
+    func testAttachSessionsNameTheirActualOutputTab() async throws {
         let session = JavaDebugSession()
         defer { session.stop() }
-        try await session.prepareAdapter(javaHome: java.deletingLastPathComponent().deletingLastPathComponent())
-        XCTAssertEqual(session.console.chunks.map(\.text), ["The program's output is in the Gradle tab."])
-        session.stop()
+        let javaHome = java.deletingLastPathComponent().deletingLastPathComponent()
+        for (output, title): (JavaDebugSession.AttachOutput, String) in [(.gradle, "Gradle"), (.maven, "Maven"), (.run, "Run")] {
+            try await session.prepareAdapter(javaHome: javaHome, output: output)
+            XCTAssertEqual(session.attachOutput, output)
+            XCTAssertEqual(session.console.chunks.map(\.text), ["The program's output is in the \(title) tab."])
+            session.stop()
+            XCTAssertNil(session.attachOutput)
+        }
     }
 }

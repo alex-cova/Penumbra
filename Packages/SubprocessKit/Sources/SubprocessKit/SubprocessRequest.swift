@@ -34,6 +34,10 @@ public struct SubprocessRequest: Sendable {
     public var stdoutCapture: OutputCapture = .all
     public var stderrCapture: OutputCapture = .all
 
+    /// Give the child a terminal. XCTest fully buffers its case lines on a pipe and prints them
+    /// only as the process exits; a terminal makes those lines arrive as each test finishes.
+    public var allocateTerminal: Bool = false
+
     /// Start the child as the leader of its own process group, and signal the group (not just the
     /// leader) on timeout or cancellation.
     public var processGroup: Bool = false

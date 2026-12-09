@@ -81,6 +81,13 @@ struct IDESwiftModule: IDELanguageModule {
                 action: { [weak workspace] in workspace?.showSwiftPMTargets() }
             ),
             EditorCommand(
+                id: "swiftpm.showPackageDependencies", title: "SwiftPM: Show Package Dependencies", group: "Swift",
+                action: { [weak workspace] in
+                    guard let workspace, workspace.swiftPM.isActive else { return }
+                    workspace.openDiagram(IDESwiftPMProjectSystem.resolvedPackagesDiagramRequest())
+                }
+            ),
+            EditorCommand(
                 id: "swiftpm.build", title: "SwiftPM: Build", group: "Swift",
                 action: { [weak workspace] in workspace?.swiftPM.build() }
             ),

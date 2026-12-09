@@ -1,4 +1,5 @@
 import AppKit
+import Penumbra
 import SwiftUI
 
 /// Menu items whose shortcut depends on the selected ``KeymapPreset``.
@@ -9,6 +10,12 @@ import SwiftUI
 /// `.keyboardShortcut`. Editor-level actions (duplicate line, toggle comment, …) are not listed:
 /// they live in `Keymap` and are dispatched by the text view.
 enum IDEMenuCommand: CaseIterable, Hashable {
+    /// `menu.find`, the name `keybindings.json` uses for this item.
+    var bindingID: String { "menu.\(self)" }
+
+    static func command(bindingID: String) -> IDEMenuCommand? {
+        allCases.first { $0.bindingID == bindingID }
+    }
     // File
     case newFile, openFile, openFolder, save, saveAll, saveAs, reloadAllFromDisk, closeTab
     // Edit
@@ -58,8 +65,15 @@ enum IDEMenuShortcuts {
     static func shortcut(
         for command: IDEMenuCommand,
         in preset: KeymapPreset,
-        goToFile: GoToFileShortcut? = nil
+        goToFile: GoToFileShortcut? = nil,
+        fileRevision: Int = 0
     ) -> KeyboardShortcut? {
+        _ = fileRevision
+        if let override = IDEKeybindingFile.menuOverride(for: command) {
+            if override.isEmpty { return nil }
+            guard let stroke = KeyStroke(binding: override), !stroke.isChorded else { return nil }
+            return keyboardShortcut(for: stroke.chords[0])
+        }
         if command == .goToFile, goToFile == .doubleShift {
             return nil
         }
@@ -88,6 +102,29 @@ enum IDEMenuShortcuts {
             return nil
         }
         return presetShortcut
+    }
+
+    /// A single chord as a menu shortcut. A hardware key (arrows, function keys) has no menu equivalent here.
+    static func keyboardShortcut(for chord: KeyChord) -> KeyboardShortcut? {
+        var modifiers: EventModifiers = []
+        if chord.modifiers.contains(.command) { modifiers.insert(.command) }
+        if chord.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if chord.modifiers.contains(.option) { modifiers.insert(.option) }
+        if chord.modifiers.contains(.control) { modifiers.insert(.control) }
+        guard case .character(let text) = chord.key, let character = text.first else { return nil }
+        return KeyboardShortcut(KeyEquivalent(character), modifiers: modifiers)
+    }
+
+    /// `cmd+shift+y`, in the same words `keybindings.json` accepts. Empty when the item has no shortcut.
+    static func bindingString(of shortcut: KeyboardShortcut?) -> String {
+        guard let shortcut else { return "" }
+        var parts: [String] = []
+        if shortcut.modifiers.contains(.command) { parts.append("cmd") }
+        if shortcut.modifiers.contains(.shift) { parts.append("shift") }
+        if shortcut.modifiers.contains(.option) { parts.append("opt") }
+        if shortcut.modifiers.contains(.control) { parts.append("ctrl") }
+        parts.append(String(shortcut.key.character).lowercased())
+        return parts.joined(separator: "+")
     }
 
     private static func functionKey(_ code: Int, name: String) -> KeyEquivalent {
@@ -371,6 +408,11 @@ extension GoToFileShortcut {
 extension View {
     /// Applies the shortcut `command` has under `preset`, or none when the preset leaves it unbound.
     func menuShortcut(_ command: IDEMenuCommand, in preset: KeymapPreset) -> some View {
-        keyboardShortcut(IDEMenuShortcuts.shortcut(for: command, in: preset, goToFile: IDEPreferences.shared.goToFileShortcut))
+        keyboardShortcut(IDEMenuShortcuts.shortcut(
+            for: command,
+            in: preset,
+            goToFile: IDEPreferences.shared.goToFileShortcut,
+            fileRevision: IDEPreferences.shared.menuShortcutRevision
+        ))
     }
 }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import SubprocessKit
@@ -128,6 +129,61 @@ final class SpawnTests: XCTestCase {
         XCTAssertThrowsError(try SubprocessRunner.runBlocking(SubprocessRequest(executable: "/does/not/exist"))) {
             XCTAssertEqual($0 as? SubprocessError, .launchFailed(errno: ENOENT))
         }
+    }
+
+    func testATerminalMakesStandardOutputATerminal() async throws {
+        var request = shell("if [ -t 1 ]; then echo tty; else echo pipe; fi")
+        request.allocateTerminal = true
+        let result = try await SubprocessRunner.run(request)
+        XCTAssertTrue(result.exit.succeeded)
+        XCTAssertEqual(result.stdout.text.trimmingCharacters(in: .whitespacesAndNewlines), "tty")
+    }
+
+    /// setsid fails with EPERM when the child is already a process group leader. A terminal
+    /// launch relies on the session for the group instead of setting both flags.
+    func testASessionAndAProcessGroupTogetherAreRejected() {
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
+        flags |= POSIX_SPAWN_SETSID | POSIX_SPAWN_SETPGROUP
+        XCTAssertEqual(posix_spawnattr_setflags(&attributes, Int16(flags)), 0)
+        XCTAssertEqual(posix_spawnattr_setpgroup(&attributes, 0), 0)
+        var pid: pid_t = 0
+        let path = strdup("/bin/echo")
+        let argument = strdup("hi")
+        defer {
+            free(path)
+            free(argument)
+        }
+        let argv: [UnsafeMutablePointer<CChar>?] = [path, argument, nil]
+        let environment = ["PATH=/bin"]
+        let envp: [UnsafeMutablePointer<CChar>?] = environment.map { strdup($0) } + [nil]
+        defer { envp.forEach { free($0) } }
+        let status = posix_spawn(&pid, "/bin/echo", nil, &attributes, argv, envp)
+        if status == 0 { kill(pid, SIGKILL) }
+        XCTAssertEqual(status, EPERM, "posix_spawn returned \(status)")
+    }
+
+    /// SwiftPM launches ask for both: a terminal so XCTest flushes each case, and a process group
+    /// so cancelling the run signals the children `swift test` started.
+    func testATerminalAndAProcessGroupBothStart() async throws {
+        var request = shell(
+            "if [ -t 1 ]; then echo tty; else echo pipe; fi; "
+            + "pid=$$; pgid=$(ps -o pgid= -p \"$pid\"); echo \"$pid $pgid\""
+        )
+        request.allocateTerminal = true
+        request.processGroup = true
+        request.killGroupOnExit = true
+        let result = try await SubprocessRunner.run(request)
+        XCTAssertTrue(result.exit.succeeded, "\(result.exit)")
+        let lines = result.stdout.text.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        XCTAssertEqual(lines.first, "tty")
+        let ids = lines.dropFirst().first?.split(whereSeparator: \.isWhitespace) ?? []
+        XCTAssertEqual(ids.count, 2, "\(result.stdout.text)")
+        XCTAssertEqual(ids[0], ids[1], "the session leader must be its own process group")
     }
 
     func testDescriptorsAreNotLeakedAcrossRuns() async throws {

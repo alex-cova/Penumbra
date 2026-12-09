@@ -27,24 +27,41 @@ enum Subprocess {
         }
 
         do {
-            let stdout = try makePipe()
-            let stderr = request.output == .merged ? nil : try makePipe()
+            let terminal: (master: Int32, slave: Int32)?
+            if request.allocateTerminal {
+                let openedTerminal = try openTerminal()
+                opened.append(openedTerminal.master)
+                opened.append(openedTerminal.slave)
+                terminal = openedTerminal
+            } else {
+                terminal = nil
+            }
+            let stdout = try terminal.map { (read: $0.master, write: $0.slave) } ?? makePipe()
+            let stderr = terminal != nil || request.output == .merged ? nil : try makePipe()
             var stdin: (read: Int32, write: Int32)?
-            switch request.standardInput {
-            case .data, .interactive: stdin = try makePipe()
-            case .closed: break
+            if terminal == nil {
+                switch request.standardInput {
+                case .data, .interactive: stdin = try makePipe()
+                case .closed: break
+                }
             }
 
             var actions: posix_spawn_file_actions_t? = nil
             posix_spawn_file_actions_init(&actions)
             defer { posix_spawn_file_actions_destroy(&actions) }
-            if let stdin {
+            if let terminal {
+                try check(posix_spawn_file_actions_adddup2(&actions, terminal.slave, 0))
+                try check(posix_spawn_file_actions_adddup2(&actions, terminal.slave, 1))
+                try check(posix_spawn_file_actions_adddup2(&actions, terminal.slave, 2))
+            } else if let stdin {
                 try check(posix_spawn_file_actions_adddup2(&actions, stdin.read, 0))
             } else {
                 try check(posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0))
             }
-            try check(posix_spawn_file_actions_adddup2(&actions, stdout.write, 1))
-            try check(posix_spawn_file_actions_adddup2(&actions, (stderr ?? stdout).write, 2))
+            if terminal == nil {
+                try check(posix_spawn_file_actions_adddup2(&actions, stdout.write, 1))
+                try check(posix_spawn_file_actions_adddup2(&actions, (stderr ?? stdout).write, 2))
+            }
             if let directory = request.workingDirectory {
                 // `addchdir` is macOS 26. The `_np` entry point covers this package's macOS 14 deployment.
                 if #available(macOS 26, *) {
@@ -58,7 +75,14 @@ enum Subprocess {
             posix_spawnattr_init(&attributes)
             defer { posix_spawnattr_destroy(&attributes) }
             var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
-            if request.processGroup { flags |= POSIX_SPAWN_SETPGROUP }
+            // setsid fails with EPERM once the child is already a process group leader, and
+            // POSIX_SPAWN_SETPGROUP makes it one. A new session is already its own group (the
+            // child's pid), so a terminal launch skips that flag and kill(-pid) still reaches it.
+            if request.allocateTerminal {
+                flags |= POSIX_SPAWN_SETSID
+            } else if request.processGroup {
+                flags |= POSIX_SPAWN_SETPGROUP
+            }
             try check(posix_spawnattr_setflags(&attributes, Int16(flags)))
             // A child starts with default signal handling and nothing blocked, whatever this process
             // (or the thread that spawns) ignores or blocks: an inherited SIG_IGN on SIGTERM would
@@ -70,7 +94,9 @@ enum Subprocess {
             var noSignals = sigset_t()
             sigemptyset(&noSignals)
             try check(posix_spawnattr_setsigmask(&attributes, &noSignals))
-            if request.processGroup { try check(posix_spawnattr_setpgroup(&attributes, 0)) }
+            if request.processGroup, !request.allocateTerminal {
+                try check(posix_spawnattr_setpgroup(&attributes, 0))
+            }
 
             let arguments = [request.executable] + request.arguments
             let environment = (request.environment ?? ProcessInfo.processInfo.environment).map { "\($0.key)=\($0.value)" }
@@ -98,5 +124,17 @@ enum Subprocess {
 
     private static func check(_ status: Int32) throws {
         guard status == 0 else { throw SubprocessError.launchFailed(errno: status) }
+    }
+
+    /// A terminal whose master the parent reads. The slave is what the child uses for stdin,
+    /// stdout and stderr, so `isatty` is true and line-buffered writers flush each line.
+    private static func openTerminal() throws -> (master: Int32, slave: Int32) {
+        var master: Int32 = -1
+        var slave: Int32 = -1
+        guard openpty(&master, &slave, nil, nil, nil) == 0 else {
+            throw SubprocessError.pipeFailed(errno: errno)
+        }
+        for fd in [master, slave] { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
+        return (master, slave)
     }
 }

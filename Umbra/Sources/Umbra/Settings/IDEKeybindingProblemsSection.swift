@@ -10,7 +10,7 @@ struct IDEKeybindingProblemsSection: View {
     var body: some View {
         IDESettingsSection(
             "Custom Keybindings",
-            footer: "Entries in keybindings.json that are invalid are skipped; the preset's binding stays. Reload after editing the file; open windows pick up new bindings the next time the keymap is applied."
+            footer: "Entries in keybindings.json that are invalid are skipped; the preset's binding stays. Reload reads the file again and applies it to open editors."
         ) {
             if !report.fileExists {
                 Text("No keybindings.json yet.")
@@ -30,7 +30,10 @@ struct IDEKeybindingProblemsSection: View {
                     if let url = IDEKeybindingFile.createIfMissing() { NSWorkspace.shared.open(url) }
                     reload()
                 }
-                Button("Reload") { reload() }
+                Button("Reload") {
+                    reload()
+                    IDEKeybindingFile.reloadOpenEditors()
+                }
             }
         }
         .onAppear { reload() }

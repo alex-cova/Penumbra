@@ -1196,6 +1196,30 @@ public struct DocumentTextExport: Sendable {
     public var isDistractionFreeChromeVisible: Bool {
         distractionFreeController.isChromeVisible
     }
+    /// Pairs used to highlight matching delimiters. A nil value follows the insertion pairs.
+    public var bracketHighlightPairs: [CharacterPair]? {
+        get { textInputView.bracketHighlightPairs }
+        set { textInputView.bracketHighlightPairs = newValue }
+    }
+
+    /// The foreground color currently typeset for a visible character.
+    @_spi(Audit)
+    public func displayedForegroundColor(at location: Int) -> NSColor? {
+        textInputView.displayedForegroundColor(at: location)
+    }
+
+    /// The font currently typeset for a visible character.
+    @_spi(Audit)
+    public func displayedFont(at location: Int) -> NSFont? {
+        textInputView.displayedFont(at: location)
+    }
+
+    /// The height currently typeset for the line containing a visible character.
+    @_spi(Audit)
+    public func displayedLineHeight(at location: Int) -> CGFloat {
+        textInputView.displayedLineHeight(at: location)
+    }
+
     /// Manages grouped text emphases such as find matches, bracket pairs, and diagnostics.
     public var emphasisManager: EmphasisManager {
         textInputView.emphasisManager
@@ -4012,6 +4036,10 @@ extension TextView: FindPanelTarget {
 
     var findSelection: NSRange? {
         textInputView.selection
+    }
+
+    var findBufferVersion: (identity: ObjectIdentifier, generation: UInt64) {
+        (stringViewObjectIdentifier, contentGeneration)
     }
 
     var findTextSource: any FindTextSource {

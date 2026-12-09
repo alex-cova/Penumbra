@@ -171,6 +171,18 @@ final class LineController: @unchecked Sendable {
     private var isLineFragmentCacheInvalid = true
     /// Line-local range currently held in `attributedString`. The whole line when it is short.
     private var typesetWindow = NSRange(location: 0, length: 0)
+    func displayedForegroundColor(at lineOffset: Int) -> NSColor? {
+        let offset = lineOffset - typesetWindow.location
+        guard let attributedString, offset >= 0, offset < attributedString.length else { return nil }
+        return attributedString.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? NSColor
+    }
+
+    func displayedFont(at lineOffset: Int) -> NSFont? {
+        let offset = lineOffset - typesetWindow.location
+        guard let attributedString, offset >= 0, offset < attributedString.length else { return nil }
+        return attributedString.attribute(.font, at: offset, effectiveRange: nil) as? NSFont
+    }
+
     private var measuredCharsPerFragment = 0
     private var measuredFragmentHeight: CGFloat = 0
     /// `typesetter.constrainingWidth` the measurement belongs to. A resize invalidates it.

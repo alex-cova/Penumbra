@@ -141,7 +141,6 @@ public enum JUnitXMLReportParser {
             let location = JavaTestStackTraceParser.location(
                 in: testCase.stackTrace ?? testCase.message,
                 projectRoot: projectRoot,
-                className: testCase.className,
                 sourceLookup: sourceLookup
             )
             return JavaTestCaseResult(
@@ -333,16 +332,16 @@ enum JavaTestStackTraceParser {
     static func location(
         in text: String?,
         projectRoot: URL,
-        className: String,
         sourceLookup: (String) -> URL?
     ) -> Location? {
         guard let text else { return nil }
-        let pattern = #/^\s*at\s+([\w.$]+)\(([\w.$]+\.java):(\d+)\)/#
+        let pattern = #/^\s*at\s+(?:[\w.$\/@]+\/)?([\w.$]+)\.[\w$<>]+\(([\w.$]+\.(?:java|kt|groovy)):(\d+)\)/#
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
             guard let match = line.firstMatch(of: pattern) else { continue }
             let fileName = String(match.2)
-            guard let lineNumber = Int(match.3) else { continue }
-            if let fromLookup = sourceLookup(className) {
+            guard let lineNumber = Int(match.3), lineNumber > 0 else { continue }
+            let frameClass = String(match.1)
+            if let fromLookup = sourceLookup(frameClass), fromLookup.lastPathComponent == fileName {
                 return Location(file: fromLookup, line: lineNumber)
             }
             if let found = findSource(named: fileName, under: projectRoot) {

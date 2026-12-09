@@ -292,6 +292,7 @@ private extension FindPanelController {
             applyReplaceAll(options: options, in: source, replacement: replacement, to: target)
             return
         }
+        let bufferVersion = target.findBufferVersion
         scheduler.cancel()
         replaceAllTask?.cancel()
         replaceAllTask = Task { @MainActor [weak self, weak target] in
@@ -307,7 +308,9 @@ private extension FindPanelController {
             } catch {
                 return
             }
-            guard !Task.isCancelled, let self, self.isVisible, let target else {
+            // The batch ranges address the snapshot, which may predate an edit or a tab switch.
+            guard !Task.isCancelled, let self, self.isVisible, let target,
+                  target.findBufferVersion == bufferVersion else {
                 return
             }
             self.applyReplaceAll(matches, to: target)

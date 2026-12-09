@@ -149,7 +149,7 @@ extension IDEWorkspace {
     func stopRunning() {
         runProviders.stopAll()
         runs.stopAll()
-        if debugSession.isActive || dapDebugSession.isActive || gradleDebugActive {
+        if debugSession.isActive || dapDebugSession.isActive || gradleDebugActive || debugSession.attachOutput == .maven {
             stopDebugging()
         }
     }

@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 
 
@@ -87,7 +88,7 @@ public struct SwiftInspectionScope: Sendable, Equatable {
         ) else { return [] }
         var files: [URL] = []
         for case let url as URL in walker {
-            if skippedDirectories.contains(url.lastPathComponent) {
+            if skippedDirectories.contains(url.lastPathComponent) || ExcludedSourceFolders.shared.contains(url.path) {
                 walker.skipDescendants()
             } else if url.pathExtension == "swift" {
                 files.append(url)

@@ -40,7 +40,9 @@ extension TextInputView {
     }
 
     override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
-        if selector == #selector(setAccessibilityValue(_:)) { return delegate?.textInputViewIsEditable(self) ?? true }
+        if selector == #selector(setAccessibilityValue(_:)) || selector == #selector(setAccessibilitySelectedText(_:)) {
+            return delegate?.textInputViewIsEditable(self) ?? true
+        }
         return super.isAccessibilitySelectorAllowed(selector)
     }
 

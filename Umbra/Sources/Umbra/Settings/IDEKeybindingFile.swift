@@ -4,7 +4,9 @@ import Penumbra
 
 /// Bindings in `~/Library/Application Support/Umbra/keybindings.json`, applied after the chosen
 /// preset. Each entry is `{ "key": "cmd+shift+k", "command": "toggleFindPanel" }`. A command of
-/// `"-"` removes that key. A missing file leaves the preset unchanged.
+/// `"-"` removes that key. A command of `menu.find` (any ``IDEMenuCommand`` name) changes that
+/// menu item's shortcut instead of the editor keymap; a key of `"-"` removes the menu shortcut.
+/// A missing file leaves the preset unchanged.
 enum IDEKeybindingFile {
     private struct Entry: Decodable {
         var key: String
@@ -18,6 +20,8 @@ enum IDEKeybindingFile {
 
     /// Problems found by the last `apply`, for a settings screen to show. Empty when the file is absent or clean.
     nonisolated(unsafe) private(set) static var lastIssues: [KeymapOverrideIssue] = []
+    /// Menu commands named in the last `apply`, keyed by `menu.find`. An empty value removes the shortcut.
+    nonisolated(unsafe) private(set) static var menuOverrides: [String: String] = [:]
     /// Set when the file exists but is not a JSON array of `{ "key", "command" }` entries.
     nonisolated(unsafe) private(set) static var lastFileProblem: String?
 
@@ -27,9 +31,11 @@ enum IDEKeybindingFile {
         lastIssues = []
         lastFileProblem = nil
         guard let url, let data = try? Data(contentsOf: url) else {
+            menuOverrides = [:]
             return
         }
         guard let entries = try? JSONDecoder().decode([Entry].self, from: data) else {
+            menuOverrides = [:]
             lastFileProblem = "keybindings.json is not a JSON array of { \"key\", \"command\" } entries; it was ignored."
             log.warning("\(lastFileProblem ?? "", privacy: .public)")
             return
@@ -56,6 +62,23 @@ enum IDEKeybindingFile {
         Report(fileExists: fileExists, lines: [fileProblem].compactMap { $0 } + issues.map(\.message))
     }
 
+    /// Reads the file again and pushes the resulting keymap onto every open editor. Settings' Reload
+    /// button calls this; editing the file does not reach an editor until something applies the keymap.
+    @MainActor
+    static func reloadOpenEditors() {
+        // Reading the keymap applies the file, including when no editor is open yet.
+        _ = IDEPreferences.shared.keymap
+        let registry = IDEWindowRegistry.shared
+        if let workspace = registry.activeWorkspace {
+            registry.applyPreferencesToAllWindows(including: workspace)
+        } else {
+            for workspace in registry.workspaces {
+                workspace.applyPreferencesToOwnHosts()
+            }
+        }
+        IDEPreferences.shared.menuShortcutRevision += 1
+    }
+
     /// Creates `keybindings.json` with an empty list when there is none, and returns its location.
     static func createIfMissing() -> URL? {
         guard let url else { return nil }
@@ -66,9 +89,32 @@ enum IDEKeybindingFile {
         return url
     }
 
+    /// The key the file assigned to `command`, or nil when the file left that menu item on the preset.
+    static func menuOverride(for command: IDEMenuCommand) -> String? {
+        menuOverrides[command.bindingID]
+    }
+
     /// The same, for entries already read (tests, and a future settings editor).
     static func apply(_ entries: [(key: String, command: String)], to map: inout Keymap) {
-        let issues = map.applyOverrides(entries)
+        var menu: [String: String] = [:]
+        var editor: [(key: String, command: String)] = []
+        var issues: [KeymapOverrideIssue] = []
+        for entry in entries {
+            guard let command = IDEMenuCommand.command(bindingID: entry.command) else {
+                editor.append(entry)
+                continue
+            }
+            if entry.key == "-" {
+                menu[command.bindingID] = ""
+            } else if let stroke = KeyStroke(binding: entry.key), !stroke.isChorded,
+                      IDEMenuShortcuts.keyboardShortcut(for: stroke.chords[0]) != nil {
+                menu[command.bindingID] = entry.key
+            } else {
+                issues.append(KeymapOverrideIssue(key: entry.key, command: entry.command, kind: .invalidKey))
+            }
+        }
+        menuOverrides = menu
+        issues += map.applyOverrides(editor)
         lastIssues = issues
         for issue in issues {
             log.warning("keybindings.json: \(issue.message, privacy: .public)")

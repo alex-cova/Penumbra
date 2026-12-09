@@ -37,7 +37,11 @@ final class DAPDebugSession: IDEDebugSession {
     @ObservationIgnored private var parentTask: Task<Void, Never>?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var breakpointPaths: Set<String> = []
+    /// lldb matches a source path as text, so each file is sent under all its spellings.
+    @ObservationIgnored private var sendsPathSpellings = false
     @ObservationIgnored private var preferredSourcePath: String?
+    @ObservationIgnored private var stopRevision = 0
+    @ObservationIgnored private var adapterGeneration = 0
 
     var isActive: Bool {
         switch state {
@@ -78,8 +82,13 @@ final class DAPDebugSession: IDEDebugSession {
     }
 
     /// Starts `lldb-dap`, sets the line breakpoints, and continues past the entry stop.
-    func launch(adapterPath: String, program: URL, workingDirectory: URL, lineBreakpoints: [String: [Int]]) async {
+    /// `arguments` are the program's argv, such as `xctest -XCTest Class/method bundle`.
+    func launch(
+        adapterPath: String, program: URL, workingDirectory: URL, lineBreakpoints: [String: [Int]],
+        arguments: [String] = []
+    ) async {
         cancelAdapter()
+        let generation = adapterGeneration
         clearStack()
         if case .launching = state {
             console.appendNote("Launching \(program.lastPathComponent)")
@@ -97,20 +106,37 @@ final class DAPDebugSession: IDEDebugSession {
                 "program": program.path,
                 "cwd": workingDirectory.path,
                 "stopOnEntry": true,
-                "args": [String]()
+                "args": arguments
             ])
             _ = try await client.event("initialized", seconds: 15)
-            breakpointPaths = Set(lineBreakpoints.keys)
-            for (path, lines) in lineBreakpoints {
-                _ = try await client.request("setBreakpoints", [
+            guard adapterGeneration == generation else { return }
+            sendsPathSpellings = true
+            let spelled = spelledBreakpoints(lineBreakpoints)
+            breakpointPaths = Set(spelled.keys)
+            var bound: [String: Set<Int>] = [:]
+            for (path, lines) in spelled {
+                let response = try await client.request("setBreakpoints", [
                     "source": ["path": path],
                     "breakpoints": lines.map { ["line": $0] }
                 ], seconds: 10)
+                for (line, result) in zip(lines, response.body?.array("breakpoints") ?? []) where result.bool("verified") == true {
+                    bound[path, default: []].insert(line)
+                }
+            }
+            // Only one spelling is expected to bind, so a line is reported when none did.
+            for (path, lines) in lineBreakpoints {
+                let spellings = Self.sourceSpellings(path)
+                let missing = lines.filter { line in !spellings.contains { bound[$0]?.contains(line) == true } }
+                if !missing.isEmpty { console.appendNote("breakpoint \(path) lines \(missing) not bound") }
+            }
+            if lineBreakpoints.isEmpty {
+                console.appendNote("No line breakpoints")
             }
             let doneSeq = client.send(command: "configurationDone", arguments: [:])
             let entry = try await client.event("stopped", seconds: 20)
             _ = try await client.finish(doneSeq, command: "configurationDone", seconds: 10)
             _ = try await client.finish(launchSeq, command: "launch", seconds: 5)
+            guard adapterGeneration == generation else { return }
             guard let threadID = entry.body?.int("threadId") else {
                 throw LLDBDAPSpikeError.failed("entry stop had no thread id")
             }
@@ -119,6 +145,7 @@ final class DAPDebugSession: IDEDebugSession {
             startEventPump()
             _ = try await client.request("continue", ["threadId": threadID], seconds: 15)
         } catch {
+            guard adapterGeneration == generation else { return }
             noteFailure(String(describing: error))
             cancelAdapter()
         }
@@ -132,8 +159,10 @@ final class DAPDebugSession: IDEDebugSession {
         node: String, serverScript: URL, program: URL, workingDirectory: URL, lineBreakpoints: [String: [Int]]
     ) async {
         cancelAdapter()
+        let generation = adapterGeneration
         clearStack()
         preferredSourcePath = program.path
+        sendsPathSpellings = false
         if case .launching = state {
             console.appendNote("Launching \(program.lastPathComponent)")
         } else {
@@ -144,6 +173,7 @@ final class DAPDebugSession: IDEDebugSession {
         }
         do {
             let endpoint = try await startJavaScriptServer(node: node, serverScript: serverScript)
+            guard adapterGeneration == generation else { return }
             let parent = try DAPClient.connect(host: endpoint.host, port: endpoint.port)
             parentClient = parent
             try await prepare(parent, adapterID: "pwa-node")
@@ -158,6 +188,7 @@ final class DAPDebugSession: IDEDebugSession {
                 "stopOnEntry": false
             ], seconds: 20)
             let start = try await parent.reverseRequest("startDebugging", seconds: 15)
+            guard adapterGeneration == generation else { return }
             guard let command = start.string("command"), let requestSeq = start.int("seq"),
                   let configuration = start.object("arguments")?.object("configuration")?.jsonObject() as? [String: Any]
             else { throw LLDBDAPSpikeError.failed("startDebugging had no target") }
@@ -166,16 +197,51 @@ final class DAPDebugSession: IDEDebugSession {
             let child = try DAPClient.connect(host: endpoint.host, port: endpoint.port)
             client = child
             try await prepare(child, adapterID: "pwa-node")
+            guard adapterGeneration == generation else { return }
             breakpointPaths = Set(lineBreakpoints.keys)
             try await sendLineBreakpoints(child, linesByPath: lineBreakpoints)
             _ = try await child.request("configurationDone", [:], seconds: 10)
             _ = try await child.request("launch", configuration, seconds: 20)
+            guard adapterGeneration == generation else { return }
             state = .running
             startEventPump()
         } catch {
+            guard adapterGeneration == generation else { return }
             noteFailure(String(describing: error))
             cancelAdapter()
         }
+    }
+
+    /// Every spelling of the file at `path`: as written, and with each leading part replaced by its
+    /// realpath. Which one lldb needs depends on the build: `swiftc` records the path it was given,
+    /// `swift build` the package root's realpath followed by the path inside the package, links and all.
+    static func sourceSpellings(_ path: String) -> [String] {
+        var spellings = [path]
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        var prefix = path as NSString
+        var rest: [String] = []
+        while prefix.length > 1 {
+            if realpath(prefix as String, &buffer) != nil {
+                let spelling = rest.reduce(String(cString: buffer)) { ($0 as NSString).appendingPathComponent($1) }
+                if !spellings.contains(spelling) { spellings.append(spelling) }
+            }
+            rest.insert(prefix.lastPathComponent, at: 0)
+            prefix = prefix.deletingLastPathComponent as NSString
+        }
+        return spellings
+    }
+
+    private func spelledBreakpoints(_ linesByPath: [String: [Int]]) -> [String: [Int]] {
+        guard sendsPathSpellings else { return linesByPath }
+        var spelled: [String: [Int]] = [:]
+        for (path, lines) in linesByPath {
+            for spelling in Self.sourceSpellings(path) {
+                var existing = spelled[spelling] ?? []
+                for line in lines where !existing.contains(line) { existing.append(line) }
+                spelled[spelling] = existing
+            }
+        }
+        return spelled
     }
 
     func resume() { sendStepping("continue") }
@@ -235,24 +301,39 @@ final class DAPDebugSession: IDEDebugSession {
 
     func setLineBreakpoints(_ linesByPath: [String: [Int]]) async {
         guard let client else { return }
-        let paths = breakpointPaths.union(linesByPath.keys)
-        breakpointPaths = Set(linesByPath.keys)
+        let spelled = spelledBreakpoints(linesByPath)
+        let paths = breakpointPaths.union(spelled.keys)
+        breakpointPaths = Set(spelled.keys)
         for path in paths {
             _ = try? await client.request("setBreakpoints", [
                 "source": ["path": path],
-                "breakpoints": (linesByPath[path] ?? []).map { ["line": $0] }
+                "breakpoints": (spelled[path] ?? []).map { ["line": $0] }
             ], seconds: 10)
         }
     }
 
     private func sendStepping(_ command: String, running: Bool = true) {
         guard let client, let threadID = selectedThreadID else { return }
+        let previousState = state
+        let previousVariables = variables
         if running {
+            guard isStopped else { return }
+            stopRevision += 1
             state = .running
             variables = []
         }
+        let revision = stopRevision
         Task {
-            _ = try? await client.request(command, ["threadId": threadID], seconds: 30)
+            do {
+                _ = try await client.request(command, ["threadId": threadID], seconds: 30)
+            } catch {
+                guard self.client === client, stopRevision == revision, isActive else { return }
+                if running {
+                    state = previousState
+                    variables = previousVariables
+                }
+                console.appendNote("Debugger command \(command) failed: \(error)")
+            }
         }
     }
 
@@ -264,8 +345,10 @@ final class DAPDebugSession: IDEDebugSession {
                 guard let client = self.client else { return }
                 do {
                     let event = try await client.nextEvent(seconds: 30)
+                    guard !Task.isCancelled, self.client === client else { return }
                     await self.handle(event)
                 } catch LLDBDAPSpikeError.timeout {
+                    guard !Task.isCancelled, self.client === client else { return }
                     if client.adapterIsFinished {
                         if case .failed = self.state { return }
                         self.state = .terminated
@@ -305,34 +388,40 @@ final class DAPDebugSession: IDEDebugSession {
 
     private func applyStop(_ event: DAPValue) async {
         let reason = event.body?.string("reason") ?? "stopped"
-        guard let threadID = event.body?.int("threadId") else { return }
+        guard let client, let threadID = event.body?.int("threadId") else { return }
+        stopRevision += 1
+        let revision = stopRevision
         selectedThreadID = threadID
         do {
-            let listed = try await client?.request("threads", [:], seconds: 10)
-            threads = (listed?.body?.array("threads") ?? []).compactMap { thread in
+            let listed = try await client.request("threads", [:], seconds: 10)
+            guard self.client === client, stopRevision == revision else { return }
+            threads = (listed.body?.array("threads") ?? []).compactMap { thread in
                 guard let id = thread.int("id") else { return nil }
                 return IDEDebugThread(id: id, name: thread.string("name") ?? "Thread \(id)")
             }
             await reloadFrames(threadID: threadID)
-            if isFailed { return }
+            guard self.client === client, stopRevision == revision, !isFailed else { return }
             let frame = frames.first { $0.file?.path == preferredSourcePath } ?? frames.first { $0.file != nil }
             let file = frame?.file
             let line = frame?.line ?? frames.first?.line ?? 0
             state = .stopped(file: file, line: line, reason: reason)
             if let file { onStopped?(file, line) }
         } catch {
+            guard self.client === client, stopRevision == revision else { return }
             noteFailure(String(describing: error))
         }
     }
 
     private func reloadFrames(threadID: Int) async {
         guard let client else { return }
+        let revision = stopRevision
         do {
             let response = try await client.request("stackTrace", [
                 "threadId": threadID,
                 "startFrame": 0,
                 "levels": 40
             ], seconds: 15)
+            guard self.client === client, stopRevision == revision, selectedThreadID == threadID else { return }
             frames = (response.body?.array("stackFrames") ?? []).compactMap { frame in
                 guard let id = frame.int("id") else { return nil }
                 let path = frame.object("source")?.string("path")
@@ -349,20 +438,25 @@ final class DAPDebugSession: IDEDebugSession {
             selectedFrameID = selected?.id
             if let id = selected?.id { await reloadVariables(frameID: id) }
         } catch {
+            guard self.client === client, stopRevision == revision, selectedThreadID == threadID else { return }
             noteFailure(String(describing: error))
         }
     }
 
     private func reloadVariables(frameID: Int) async {
         guard let client else { return }
+        let revision = stopRevision
         do {
-            try await loadVariables(frameID: frameID, client: client)
+            let loaded = try await loadVariables(frameID: frameID, client: client)
+            guard self.client === client, stopRevision == revision, selectedFrameID == frameID else { return }
+            variables = loaded
         } catch {
+            guard self.client === client, stopRevision == revision, selectedFrameID == frameID else { return }
             noteFailure(String(describing: error))
         }
     }
 
-    private func loadVariables(frameID: Int, client: DAPClient) async throws {
+    private func loadVariables(frameID: Int, client: DAPClient) async throws -> [IDEDebugVariable] {
         let scopes = try await client.request("scopes", ["frameId": frameID], seconds: 15)
         var collected: [IDEDebugVariable] = []
         for scope in scopes.body?.array("scopes") ?? [] {
@@ -381,7 +475,7 @@ final class DAPDebugSession: IDEDebugSession {
                 ))
             }
         }
-        variables = collected
+        return collected
     }
 
     private func clearStack() {
@@ -456,6 +550,7 @@ final class DAPDebugSession: IDEDebugSession {
     }
 
     private func cancelAdapter() {
+        adapterGeneration += 1
         eventTask?.cancel()
         eventTask = nil
         parentTask?.cancel()

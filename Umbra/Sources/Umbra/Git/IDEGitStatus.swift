@@ -193,6 +193,7 @@ final class IDEGitStatusModel {
     /// a status that finishes while more refreshes were requested still publishes (and the queued
     /// pass then runs), instead of being dropped by every request that arrived meanwhile.
     private(set) var mutationEpoch: UInt64 = 0
+    @ObservationIgnored private(set) var rootGeneration: UInt64 = 0
     /// The epoch of the snapshot now showing. Older loads record ``lastDroppedRefreshEpoch`` instead.
     private(set) var lastAppliedRefreshEpoch: UInt64 = 0
     private(set) var lastDroppedRefreshEpoch: UInt64?
@@ -276,6 +277,7 @@ final class IDEGitStatusModel {
     }
 
     func setRoot(_ url: URL?) {
+        rootGeneration &+= 1
         refreshTask?.cancel()
         refreshTask = nil
         refreshToken = nil
@@ -1006,9 +1008,10 @@ final class IDEGitStatusModel {
             fail("Save unsaved changes before \(action).")
             return
         }
+        let generation = rootGeneration
         Task { [weak self] in
             let failed = await save()
-            guard let self else { return }
+            guard let self, self.rootGeneration == generation else { return }
             guard failed.isEmpty else {
                 self.fail("Couldn't save \(failed.joined(separator: ", ")) before \(action).")
                 return

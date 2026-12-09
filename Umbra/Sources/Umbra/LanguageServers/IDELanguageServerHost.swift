@@ -56,7 +56,8 @@ final class IDELanguageServerHost {
     /// window; nil starts servers that are never sent a file, which answer nothing about an edited buffer.
     var documentWorkspace: Workspace?
     @ObservationIgnored var onInlayHintsChanged: (@MainActor (Set<String>) -> Void)?
-
+    /// A server pushed diagnostics for this file URI, including a push that clears the file.
+    @ObservationIgnored var onDiagnostics: (@MainActor (String) -> Void)?
     private let trustDirectory: URL
     private var sessions: [String: Session] = [:]
     private var generation = 0
@@ -211,8 +212,13 @@ final class IDELanguageServerHost {
         let client = LanguageServerClient.make(
             write: { bridge.write($0) },
             read: stream,
-            documentURI: { document in document.url?.absoluteString ?? "untitled:\(document.id)" },
-            workspaceRoot: root,
+            // SourceKit drops diagnostics when the open file's URI and the workspace folder disagree
+            // about `/var` and `/private/var`. Both sides use the resolved path.
+            documentURI: { document in
+                guard let url = document.url else { return "untitled:\(document.id)" }
+                return url.resolvingSymlinksInPath().absoluteString
+            },
+            workspaceRoot: root.resolvingSymlinksInPath(),
             initializationOptions: definition.initializationOptions(root),
             onProgress: { [weak self] work in
                 Task { @MainActor in
@@ -227,6 +233,12 @@ final class IDELanguageServerHost {
                     guard self.generation == token, self.sessions[definition.id]?.serial == serial else { return }
                     connection.setSupportedFeatures(features)
                     self.onInlayHintsChanged?(definition.configuration.languageIdentifiers)
+                }
+            },
+            onDiagnostics: { [weak self] uri, _ in
+                Task { @MainActor in
+                    guard let self, self.generation == token, self.sessions[definition.id]?.serial == serial else { return }
+                    self.onDiagnostics?(uri)
                 }
             }
         )

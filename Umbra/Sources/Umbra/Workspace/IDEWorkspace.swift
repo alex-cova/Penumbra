@@ -185,6 +185,39 @@ public final class IDEWorkspace {
     /// The project's files as Go to File sees them; the agent's `@` list uses it too.
     var paletteFileIndex: PaletteFileIndex { fileIndexer.index }
 
+    var excludedFolderStore: IDEExcludedFolderStore { IDESharedServices.shared.excludedFolders }
+    @ObservationIgnored private let excludedOwner = UUID().uuidString
+
+    /// Marks a folder as excluded, or takes the mark off: dimmed or hidden in the Explorer, and left out
+    /// of Go to File and Find in Files.
+    func setExcluded(_ excluded: Bool, folder: URL) {
+        guard let root = project.rootURL else { return }
+        excludedFolderStore.setExcluded(excluded, folder: folder, project: root)
+        refreshExcludedFolders(in: root)
+    }
+
+    private func refreshExcludedFolders(in root: URL) {
+        let peers = IDEWindowRegistry.shared.workspaces.filter { $0 !== self && $0.project.rootURL == root }
+        let affected = [self] + peers
+        for workspace in affected {
+            workspace.applyExcludedFolders()
+        }
+        for workspace in affected {
+            workspace.languages.excludedFoldersDidChange()
+        }
+    }
+
+    private func applyExcludedFolders() {
+        let root = project.rootURL
+        let folders = root.map { excludedFolderStore.folders(project: $0) } ?? []
+        project.userExcludedPaths = Set(folders.compactMap { relative in
+            root.map { $0.appendingPathComponent(relative).path }
+        })
+        fileIndexer.setExcludedFolders(folders)
+        // Each window owns its registration so closing one leaves its peers' exclusions in force.
+        ExcludedSourceFolders.shared.set(project.userExcludedPaths, owner: excludedOwner)
+    }
+
     var javaSupport: IDEJavaSupport { intelligenceServices.javaSupport }
     /// The window's project systems: what recognizes the open folder, syncs it and runs its tasks.
     var projectSystems: IDEProjectSystems { intelligenceServices.projectSystems }
@@ -661,6 +694,9 @@ public final class IDEWorkspace {
     @ObservationIgnored private var lastAutoRevealedDocumentID: UUID?
     /// The Find and Replace in Files drawer (query, scope, hits); the search itself is in `IDEWorkspace+FindInFiles.swift`.
     let findInFiles = IDEFindInFilesModel()
+    /// The find or replace pass in flight. A newer one cancels it, so the scan stops instead of
+    /// finishing and having its hits ignored.
+    var findTask: Task<Void, Never>?
     /// The Search Structurally dialog (pattern, constraints, scope); the search itself is in `IDEWorkspace+StructuralSearch.swift`.
     let structuralSearch = IDEStructuralSearchModel()
     /// The bottom panel: visibility, size, selected tab and the shell tabs (`IDEBottomPanelModel`). The
@@ -1013,6 +1049,11 @@ public final class IDEWorkspace {
                 self.showProblems()
             }
         }
+        swiftPM.onDependencyDiagnostics = { [weak self] diagnostics in
+            guard let self else { return }
+            self.problems.setBuildDiagnostics(diagnostics, source: IDEProblemsStore.swiftPMDependencySource)
+            if !diagnostics.isEmpty { self.showProblems() }
+        }
         // Xcode: its own trust (build phases run scripts) and its own Problems source.
         xcode.trustPrompt = { [weak self] url in
             guard let self else { return false }
@@ -1037,6 +1078,9 @@ public final class IDEWorkspace {
         languageServerHost.documentWorkspace = workspaceBridge.workspace
         languageServerHost.onInlayHintsChanged = { [weak self] _ in
             self?.javaInlayHintsPreferenceChanged()
+        }
+        languageServerHost.onDiagnostics = { [weak self] uri in
+            self?.refreshEditorDiagnostics(matching: uri)
         }
         languageServerHost.requestTrust = { [weak self] definition, url in
             guard let self, self.window != nil else { return false }
@@ -1253,6 +1297,7 @@ public final class IDEWorkspace {
         github.updateRepository(nil, upstream: nil)
         gitStatus.setRoot(nil)
         fileIndexer.setRoot(nil)
+        ExcludedSourceFolders.shared.set([], owner: excludedOwner)
         runProviders.stopAll()
         swiftUIPreviewSwitchTask?.cancel()
         swiftUIPreviewSwitchTask = nil
@@ -1293,13 +1338,18 @@ public final class IDEWorkspace {
         terminalHostRegistry.activeHost()
     }
 
+    /// Every terminal host still alive, including shells that are not the selected tab.
+    func terminalHosts() -> [IDETerminalHostView] {
+        terminalHostRegistry.allHosts()
+    }
+
     func registerTerminalHost(_ host: IDETerminalHostView, tabID: UUID) {
         host.onFocus = { [weak self] in
             self?.autosaveBecauseFocusMoved()
             // A click into another pane makes its shell the selected tab.
             self?.bottomPanel.focus(tabID)
         }
-        terminalHostRegistry.register(host)
+        terminalHostRegistry.register(host, tabID: tabID)
     }
 
     private func terminateTerminals() {
@@ -2353,6 +2403,9 @@ public final class IDEWorkspace {
     }
 
     func closeTerminalTab(_ id: UUID) {
+        // End the shell here. SwiftUI dismantles the view afterwards and asks again; a tab that
+        // only waited for that left the process running until the view happened to go away.
+        terminalHostRegistry.host(for: id)?.terminateProcess()
         switch bottomPanel.closeTab(id) {
         case .notFound:
             return
@@ -3562,6 +3615,18 @@ public final class IDEWorkspace {
     /// The Swift inspection options changed (they are read when an analysis runs), so each open editor
     /// asks for its diagnostics again. The stored index findings were computed under the old
     /// profile, so they go and every open Swift document gets a fresh pass.
+    /// A language server pushed diagnostics for `uri`. The open editor that holds that file asks again,
+    /// so a push that arrives after the last keystroke still reaches the text view and the Problems panel.
+    func refreshEditorDiagnostics(matching uri: String) {
+        // Ask every open editor again. The push's URI is not always the absolute string the document
+        // was opened with, and a push for another file in the same index is what tells us the server
+        // has new diagnostics for the file on screen.
+        guard !uri.isEmpty else { return }
+        for pane in workbench.panes where host(for: pane.id).textView.documentURL != nil {
+            host(for: pane.id).intelligenceController?.refreshDiagnostics()
+        }
+    }
+
     func swiftInspectionPreferencesChanged() {
         swiftSupport.inspections.clearIndexFindings()
         // Only Swift files carry these findings. With none open (the window's first apply, before
@@ -5683,7 +5748,9 @@ public final class IDEWorkspace {
             // `isDirectory:` is stated so the initializer does not `stat` every path on the main
             // actor (measured ~3 µs each: 28 ms for a 10k-file checkout batch, 9 ms without).
             // Nothing downstream reads the flag; extension-less paths are treated as directories.
-            self.languages.filesDidChange(batch.paths.map { URL(fileURLWithPath: $0, isDirectory: false) })
+            // A change inside an excluded folder is not the indexes' business.
+            let indexed = batch.paths.filter { !ExcludedSourceFolders.shared.contains($0) }
+            self.languages.filesDidChange(indexed.map { URL(fileURLWithPath: $0, isDirectory: false) })
             self.projectSystems.filesDidChange(batch.paths)
             // A teammate's change (a pull) or a hand edit of the shared inspection profile.
             if batch.paths.contains(where: { $0.hasSuffix("/" + IDEInspectionProfiles.projectRelativePath) }),
@@ -5709,11 +5776,18 @@ public final class IDEWorkspace {
         projectAccess.begin(requested)
         inspections.setRoot(url)
         project.setRoot(url)
+        // The Swift run provider is chosen from the folder: an Xcode project tests with xcodebuild,
+        // anything else with SwiftPM. A folder opened after launch has to be able to change that.
+        runProvidersStorage?.stopAll()
+        runProvidersStorage = nil
+        findTask?.cancel()
+        findInFiles.projectDidChange(root: url)
         externalLibraries.clear()
         localHistory.setRoot(url)
         github.updateRepository(nil, upstream: nil)
         gitStatus.setRoot(url)
         fileIndexer.setRoot(url)
+        applyExcludedFolders()
         subscribeToProjectWatcher()
         if let url { recordRecentProject(url) }
         projectWatcher.setRoot(url)
@@ -6123,6 +6197,13 @@ public final class IDEWorkspace {
     func finishFileRename(from url: URL, to result: URL) {
         retargetOpenDocuments(from: url, to: result)
         project.didMove(from: url.path, to: result.path)
+        if let root = project.rootURL {
+            let before = excludedFolderStore.folders(project: root)
+            excludedFolderStore.didMove(from: url, to: result, project: root)
+            if excludedFolderStore.folders(project: root) != before {
+                refreshExcludedFolders(in: root)
+            }
+        }
         recentFiles = recentFiles.map { retargeted($0, from: url, to: result) }
         recentlyEditedFiles = recentlyEditedFiles.map { retargeted($0, from: url, to: result) }
     }

@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 
 /// A project's `.java` source tree: walks the directory for `.java` files and parses each with
@@ -42,7 +43,8 @@ public struct SourceRoot: JavaIndexableRoot {
         // on APFS, so that initializer always fails for a directory URL.
         let modificationDate = (try? directory.resourceValues(forKeys: [.contentModificationDateKey]))?
             .contentModificationDate?.timeIntervalSince1970 ?? 0
-        return JavaStamp(size: 0, modificationDate: modificationDate)
+        // 0 unless folders are excluded here, so marking or unmarking one re-reads a stored index.
+        return JavaStamp(size: ExcludedSourceFolders.shared.fingerprint(under: directory.path), modificationDate: modificationDate)
     }
 
     /// Size: how many `.java` files and how many bytes they hold. Date: the newest modification
@@ -64,7 +66,7 @@ public struct SourceRoot: JavaIndexableRoot {
         for case let url as URL in enumerator {
             let values = try? url.resourceValues(forKeys: Set(keys))
             if values?.isDirectory == true {
-                if Self.ignoredDirectoryNames.contains(url.lastPathComponent) {
+                if Self.ignoredDirectoryNames.contains(url.lastPathComponent) || ExcludedSourceFolders.shared.contains(url.path) {
                     enumerator.skipDescendants()
                 } else {
                     note(url, values)
@@ -113,6 +115,7 @@ public struct SourceRoot: JavaIndexableRoot {
     }
 
     private func enumerateJavaFiles() -> [URL]? {
+        if ExcludedSourceFolders.shared.contains(directory.path) { return [] }
         let fileManager = FileManager.default
         guard let enumerator = fileManager.enumerator(
             at: directory,
@@ -125,7 +128,7 @@ public struct SourceRoot: JavaIndexableRoot {
         for case let url as URL in enumerator {
             let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             if isDirectory {
-                if Self.ignoredDirectoryNames.contains(url.lastPathComponent) {
+                if Self.ignoredDirectoryNames.contains(url.lastPathComponent) || ExcludedSourceFolders.shared.contains(url.path) {
                     enumerator.skipDescendants()
                 }
                 continue

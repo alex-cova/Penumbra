@@ -82,6 +82,24 @@ final class IDEGitStatusRemoteTests: XCTestCase {
 
     // MARK: - Fetch, update, push
 
+    func testDeferredOperationDoesNotRunAfterReopeningTheRepository() async throws {
+        let (model, _) = try await makePublishedModel()
+        var attempted = false
+        let (saved, confirmation) = AsyncStream<Void>.makeStream()
+        model.hasUnsavedEditors = { true }
+        model.saveUnsavedEditors = {
+            model.setRoot(nil)
+            model.setRoot(self.directory)
+            confirmation.yield(())
+            confirmation.finish()
+            return []
+        }
+        model.afterSaving(before: "updating") { attempted = true }
+        for await _ in saved {}
+        model.saveUnsavedEditors = nil
+        XCTAssertFalse(attempted)
+    }
+
     func testFetchBringsInTheTeammatesCommitAndCountsItBehind() async throws {
         let (model, clone) = try await makePublishedModel()
         try await commit("b.txt", "b\n", "teammate", in: clone)

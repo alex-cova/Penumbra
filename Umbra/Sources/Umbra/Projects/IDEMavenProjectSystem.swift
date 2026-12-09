@@ -76,6 +76,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
     @ObservationIgnored private let environmentVariables: [String: String]?
     @ObservationIgnored private let profileStore: MavenProfileStore
     @ObservationIgnored private var syncTask: Task<Void, Never>?
+    @ObservationIgnored private var runGeneration = 0
     @ObservationIgnored private var runTask: Task<Void, Never>?
     @ObservationIgnored private let reread = Debouncer()
     @ObservationIgnored private var projectRootURL: URL?
@@ -232,7 +233,9 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
         syncInFlight = false
         isLoadingModel = false
         status.clear(Self.readingMessage)
-        if model == nil {
+        if let model, announced {
+            syncState = .synced(modules: model.modules.count, dependencies: model.javaProjectModel.classpathJars.count)
+        } else if model == nil {
             syncState = .failed(summary: "Maven read was cancelled")
         }
         console.appendNote("Read cancelled")
@@ -338,7 +341,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                 }
             } catch {
                 guard self.isCurrent(generation), readToken == self.readGeneration else { return }
-                await self.handleReadError(error, root: root, announce: announce)
+                await self.handleReadError(error, root: root, announce: announce, readToken: readToken)
             }
         }
     }
@@ -375,14 +378,14 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
         return current
     }
 
-    private func handleReadError(_ error: Error, root: URL, announce: Bool) async {
+    private func handleReadError(_ error: Error, root: URL, announce: Bool, readToken: Int) async {
         let summary = Self.summarize(error)
         console.appendNote(summary)
         status.set(summary)
         let snapshot = await Task.detached(priority: .utility) {
             GradleBuildFileSnapshot.capture(projectRoot: root, inputPaths: MavenBuildFiles.inputPaths(under:))
         }.value
-        guard projectRootURL == root else { return }
+        guard readGeneration == readToken, projectRootURL == root, !Task.isCancelled else { return }
         buildFileBaseline = snapshot
         if let model {
             // An announced re-read set `.syncing`. A parse error keeps the model that is already shown.
@@ -464,11 +467,6 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
     func cancelTasks() {
         guard isRunningGoals else { return }
         runTask?.cancel()
-        runTask = nil
-        isRunningGoals = false
-        runningGoals = []
-        console.appendNote("Goal run cancelled")
-        console.markFinished()
     }
 
     /// Runs `goals`. `module` is `groupId:artifactId` and becomes `-pl` / `-am`. `nil` is the reactor.
@@ -500,22 +498,41 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
         if skipTests, !arguments.contains(where: { $0 == "-DskipTests" || $0.hasPrefix("-DskipTests=") }) {
             arguments.append("-DskipTests")
         }
-        runTask?.cancel()
         let reported = names
+        let generation = projectGeneration
+        runGeneration += 1
+        let runToken = runGeneration
+        isRunningGoals = true
+        runningGoals = reported
         runTask = Task { [runner] in
-            isRunningGoals = true
-            runningGoals = reported
+            defer {
+                if projectGeneration == generation {
+                    if Task.isCancelled { console.markFinished() }
+                    runTask = nil
+                    isRunningGoals = false
+                    runningGoals = []
+                }
+            }
             await environment.prepareToRun()
+            guard isCurrent(generation) else {
+                completion?(.cancelled(partial: nil))
+                return
+            }
             console = IDEProjectConsoleLog()
             console.appendNote("Project: \(root.path)")
             console.appendNote("Goals: \(reported.joined(separator: " "))")
             let javaHome = await jdk.resolve(minimumFeatureVersion: model?.javaProjectModel.maxLanguageLevel)?.installation.home
-            if let javaHome { console.appendNote("JAVA_HOME: \(javaHome.path)") }
-            defer {
-                isRunningGoals = false
-                runningGoals = []
+            guard isCurrent(generation) else {
+                completion?(.cancelled(partial: nil))
+                return
             }
-            guard await confirmTrust(for: root) else {
+            if let javaHome { console.appendNote("JAVA_HOME: \(javaHome.path)") }
+            let trusted = await confirmTrust(for: root)
+            guard isCurrent(generation) else {
+                completion?(.cancelled(partial: nil))
+                return
+            }
+            guard trusted else {
                 console.appendNote("Not run: the project is not trusted")
                 console.markFinished()
                 completion?(.notStarted("The project is not trusted, so Maven was not run."))
@@ -532,8 +549,12 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                     settingsFile: settingsFile,
                     offline: offline,
                     timeout: customTimeout ?? goalTimeout(for: reported),
-                    output: consoleOutput(generation: projectGeneration)
+                    output: consoleOutput(generation: generation, runToken: runToken)
                 )
+                guard isCurrent(generation) else {
+                    completion?(.cancelled(partial: result))
+                    return
+                }
                 let elapsed = Date().timeIntervalSince(startedAt)
                 console.appendNote(String(format: "Maven exited %d in %.1fs", result.exitCode, elapsed))
                 console.markFinished()
@@ -543,10 +564,18 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                 ))
                 completion?(.finished(result))
             } catch is CancellationError {
+                guard projectGeneration == generation else {
+                    completion?(.cancelled(partial: nil))
+                    return
+                }
                 console.appendNote("Goal run cancelled")
                 console.markFinished()
                 completion?(.cancelled(partial: nil))
             } catch {
+                guard projectGeneration == generation else {
+                    completion?(.cancelled(partial: nil))
+                    return
+                }
                 console.appendNote(Self.summarize(error))
                 console.markFinished()
                 switch error {
@@ -579,24 +608,44 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
             return
         }
         let goal = sources ? "dependency:sources" : "dependency:resolve"
+        let generation = projectGeneration
+        runGeneration += 1
+        let runToken = runGeneration
+        isRunningGoals = true
+        runningGoals = [goal]
         runTask = Task { [runner, pomStore] in
-            isRunningGoals = true
-            runningGoals = [goal]
+            defer {
+                if projectGeneration == generation {
+                    if Task.isCancelled { console.markFinished() }
+                    runTask = nil
+                    isRunningGoals = false
+                    runningGoals = []
+                }
+            }
             await environment.prepareToRun()
+            guard isCurrent(generation) else {
+                completion?(.cancelled(partial: nil))
+                return
+            }
             console = IDEProjectConsoleLog()
             console.appendNote("Project: \(root.path)")
             console.appendNote(sources ? "Downloading sources" : "Downloading missing dependencies")
-            defer {
-                isRunningGoals = false
-                runningGoals = []
+            let trusted = await confirmTrust(for: root)
+            guard isCurrent(generation) else {
+                completion?(.cancelled(partial: nil))
+                return
             }
-            guard await confirmTrust(for: root) else {
+            guard trusted else {
                 console.appendNote("Not downloaded: the project is not trusted")
                 console.markFinished()
                 completion?(.notStarted("The project is not trusted, so Maven was not run."))
                 return
             }
             let javaHome = await jdk.resolve(minimumFeatureVersion: model.javaProjectModel.maxLanguageLevel)?.installation.home
+            guard isCurrent(generation) else {
+                completion?(.cancelled(partial: nil))
+                return
+            }
             do {
                 let result = try await MavenDependencyDownload.resolve(
                     model: model,
@@ -608,21 +657,29 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                     settingsFile: settingsFile,
                     offline: offline,
                     timeout: goalTimeout(for: [goal]),
-                    output: consoleOutput(generation: projectGeneration)
+                    output: consoleOutput(generation: generation, runToken: runToken)
                 )
-                console.appendNote("Maven exited \(result.exitCode)")
-                pomStore.invalidateProjectPOMs()
-                guard isCurrent(projectGeneration) else {
+                guard isCurrent(generation) else {
                     completion?(.cancelled(partial: result))
                     return
                 }
+                console.appendNote("Maven exited \(result.exitCode)")
+                pomStore.invalidateProjectPOMs()
                 readProject(announce: false, allowDownload: false, generation: projectGeneration)
                 completion?(.finished(result))
             } catch is CancellationError {
+                guard projectGeneration == generation else {
+                    completion?(.cancelled(partial: nil))
+                    return
+                }
                 console.appendNote("Download cancelled")
                 console.markFinished()
                 completion?(.cancelled(partial: nil))
             } catch {
+                guard projectGeneration == generation else {
+                    completion?(.cancelled(partial: nil))
+                    return
+                }
                 console.appendNote(Self.summarize(error))
                 console.markFinished()
                 completion?(.failed(Self.summarize(error)))
@@ -748,10 +805,11 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
         return .seconds(max(30, IDEPreferences.shared.javaMavenGoalTimeoutSeconds))
     }
 
-    private func consoleOutput(generation: Int) -> GradleOutputHandler {
+    private func consoleOutput(generation: Int, runToken: Int? = nil) -> GradleOutputHandler {
         { [weak self] line in
             Task { @MainActor in
                 guard let self, generation == self.projectGeneration else { return }
+                if let runToken, runToken != self.runGeneration || self.runTask?.isCancelled == true { return }
                 self.console.appendProcessLine(line)
             }
         }

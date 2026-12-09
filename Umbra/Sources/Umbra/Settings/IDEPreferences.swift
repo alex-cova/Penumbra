@@ -408,6 +408,9 @@ public final class IDEPreferences {
         didSet { UserDefaults.standard.set(keymapPreset.rawValue, forKey: Keys.keymapPreset) }
     }
 
+    /// Bumped when `keybindings.json` is applied, so menu items redraw their shortcuts.
+    var menuShortcutRevision = 0
+
     /// The key that opens Go to File. One trigger at a time: picking a key replaces the
     /// double-tap Shift trigger. Machine-local (like which folders open where), so it stays
     /// out of the exported preferences snapshot.
@@ -1671,6 +1674,7 @@ public final class IDEPreferences {
         textView.keymap = keymap
         textView.doubleShiftOpensQuickOpen = goToFileShortcut.doubleShiftEnabled
         textView.theme = IDEEditorTheme.shared.current
+        textView.bracketPairEmphasis = .bordered(color: IDEAppearance.NSToken.accent)
         textView.tooltipDelay = TimeInterval(tooltipDelayMilliseconds) / 1000
         textView.inlayHintsUseEditorFont = inlayHintsUseEditorFont
         textView.inlayHintsSizeAdjustment = CGFloat(inlayHintsSizeAdjustment)
@@ -1713,6 +1717,9 @@ public final class IDEPreferences {
             || (textView.characterPairs as? [BasicCharacterPair]) != configuration.characterPairs {
             textView.characterPairs = configuration.characterPairs
         }
+        textView.bracketHighlightPairs = IDESmartKeysConfiguration.make(
+            language: textView.languageIdentifier, switches: .init(insertPairedQuotes: false)
+        ).characterPairs
         textView.characterPairTrailingComponentDeletionMode = .immediatelyFollowingLeadingComponent
         textView.insertsClosingBraceOnEnter = configuration.insertsClosingBraceOnEnter
         textView.continuesLineCommentsOnEnter = configuration.continuesLineCommentsOnEnter

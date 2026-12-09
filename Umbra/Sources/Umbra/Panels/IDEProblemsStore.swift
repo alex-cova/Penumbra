@@ -34,6 +34,7 @@ final class IDEProblemsStore {
     static let gradleBuildSource = "gradle"
     static let mavenBuildSource = "maven"
     static let swiftPMBuildSource = "swiftpm"
+    static let swiftPMDependencySource = "swiftpm-dependencies"
     static let xcodeBuildSource = "xcode"
     /// The builds a SwiftUI preview runs: their own bucket, so a preview never replaces a package build's problems.
     static let swiftUIPreviewBuildSource = "swiftui-preview"

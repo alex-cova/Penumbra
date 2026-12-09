@@ -23,10 +23,12 @@ final class IDEFindInFilesModel {
     /// The keyboard-selected hit, kept by identity across a re-run that still contains it.
     var selectedHitID: String?
     var status = ""
-    /// Bumped on every search start so a superseded result cannot replace a newer one.
+    /// Bumped whenever a search or replacement preview is started or invalidated.
     private(set) var searchGeneration: UInt64 = 0
     /// Bumped when results or a failure land, even if the hit identities did not change.
     private(set) var resultsVersion: UInt64 = 0
+    /// Searches whose work stopped because a newer search or a project change cancelled them.
+    private(set) var cancelledSearches = 0
     /// Set when Return starts a search; the drawer consumes it when results land so the list can take focus.
     var wantsResultsFocus = false
     /// Set when Escape from the editor should land on the query field.
@@ -58,13 +60,22 @@ final class IDEFindInFilesModel {
     /// What the mask and scope describe, for both Find and Replace so they see the same files.
     /// `openFilePaths` and `changedFilePaths` are the window's open editors and git changes, which the
     /// two file-list scopes narrow to.
-    func filter(openFilePaths: Set<String>, changedFilePaths: [String]) -> ProjectSearchFilter {
+    /// `excludedFolders` (relative to `root`) apply to the project and folder scopes. Open and changed
+    /// files were asked for by name, and so was a folder that is itself excluded.
+    func filter(
+        openFilePaths: Set<String>,
+        changedFilePaths: [String],
+        excludedFolders: Set<String> = [],
+        root: URL? = nil
+    ) -> ProjectSearchFilter {
         let mask = FileMask(mask)
         switch scope {
         case .project:
-            return ProjectSearchFilter(mask: mask)
+            return ProjectSearchFilter(mask: mask, excludedDirectories: excludedFolders)
         case .directory(let url):
-            return ProjectSearchFilter(mask: mask, directory: url)
+            let scoped = root.flatMap { IDEExcludedFolderStore.relativePath(of: url, in: $0) } ?? ""
+            let excluded = excludedFolders.filter { scoped != $0 && !scoped.hasPrefix($0 + "/") }
+            return ProjectSearchFilter(mask: mask, directory: url, excludedDirectories: excluded)
         case .openFiles:
             return ProjectSearchFilter(mask: mask, onlyFiles: Set(openFilePaths.map { URL(fileURLWithPath: $0) }))
         case .changedFiles:
@@ -100,13 +111,23 @@ final class IDEFindInFilesModel {
         }
     }
 
+    /// A search task observed cancellation and did not publish.
+    func noteCancelledSearch() { cancelledSearches += 1 }
+
     /// Starts a search and returns the generation the matching `setResults` / `fail` must carry.
     @discardableResult
-    func beginSearch() -> UInt64 {
+    func beginSearch(status: String = "Searching…") -> UInt64 {
         searchGeneration += 1
         editorEscapeReturnsToDrawer = false
-        status = "Searching…"
+        self.status = status
         return searchGeneration
+    }
+
+    func projectDidChange(root: URL?) {
+        searchGeneration += 1
+        editorEscapeReturnsToDrawer = false
+        fail(root == nil ? "Open a folder to search the project" : "")
+        if let root { resetStaleScope(root: root) }
     }
 
     var selectedHit: ProjectSearchResult? {

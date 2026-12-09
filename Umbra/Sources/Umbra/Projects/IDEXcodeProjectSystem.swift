@@ -16,6 +16,8 @@ struct IDEXcodeInvocation: Sendable, Equatable {
     var arguments: [String]
     /// Whether its output is read for compiler problems.
     var collectsDiagnostics = true
+    /// Give xcodebuild a terminal so a test case line arrives when that test finishes.
+    var liveOutput = false
 }
 
 struct IDEXcodeOutcome: Sendable, Equatable {
@@ -44,6 +46,9 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
     @ObservationIgnored var trustPrompt: (@MainActor (URL) async -> Bool)?
     /// Reveals the console. Called when a command starts, including one that only explains why it did not.
     @ObservationIgnored var onActivity: (@MainActor () -> Void)?
+    /// Each line of a running command, after it is written to the console. A test run uses it to
+    /// list a case while xcodebuild is still going.
+    @ObservationIgnored var onProcessLine: (@MainActor (String) -> Void)?
     /// The child's whole environment. Nil inherits. Tests set a PATH that holds only a fake `xcodebuild`.
     @ObservationIgnored var launchEnvironment: [String: String]?
     /// The project was read, re-read or closed: its model and folder (both nil when closed).
@@ -430,6 +435,7 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
         request.environment = environment
         request.processGroup = true
         request.killGroupOnExit = true
+        request.allocateTerminal = invocation.liveOutput
         request.timeout = nil
         let buffer = IDEProjectOutputBuffer()
         let projectToken = projectGeneration
@@ -438,7 +444,10 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
             guard !lines.isEmpty else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.projectGeneration == projectToken else { return }
-                for line in lines { self.console.appendProcessLine(line) }
+                for line in lines {
+                    self.console.appendProcessLine(line)
+                    self.onProcessLine?(line.text)
+                }
             }
         }
         do {
@@ -450,7 +459,10 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
                     invocation: invocation, status: result.exit.status, duration: result.duration, cancelled: true, output: output
                 )
             }
-            for line in buffer.flush() { console.appendProcessLine(line) }
+            for line in buffer.flush() {
+                console.appendProcessLine(line)
+                onProcessLine?(line.text)
+            }
             return IDEXcodeOutcome(
                 invocation: invocation, status: result.exit.status, duration: result.duration,
                 cancelled: result.cancelled || Task.isCancelled, output: output

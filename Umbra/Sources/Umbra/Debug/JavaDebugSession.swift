@@ -144,7 +144,13 @@ final class JavaDebugSession {
     private var pending: [Int: CheckedContinuation<[String: Any], Error>] = [:]
     private let requestTimeout: Duration
     private let startAdapter: (URL) throws -> Process
-    private(set) var isGradleAttachSession = false
+    enum AttachOutput: String {
+        case gradle = "Gradle"
+        case maven = "Maven"
+        case run = "Run"
+    }
+
+    private(set) var attachOutput: AttachOutput?
     /// The breakpoints the adapter holds, as last sent.
     private var sentBreakpoints: [UUID: JavaBreakpoint] = [:]
     private var sentMuted = false
@@ -230,12 +236,12 @@ final class JavaDebugSession {
         }
     }
 
-    /// Starts the JDI adapter for a Gradle `--debug-jvm` attach session.
-    func prepareAdapter(javaHome: URL) async throws {
+    /// Starts the JDI adapter for a JVM launched by another run or build tool.
+    func prepareAdapter(javaHome: URL, output: AttachOutput = .gradle) async throws {
         stop()
         console.reset()
-        console.appendNote("The program's output is in the Gradle tab.")
-        isGradleAttachSession = true
+        console.appendNote("The program's output is in the \(output.rawValue) tab.")
+        attachOutput = output
         state = .launching
         let process = try startAdapter(javaHome)
         self.process = process
@@ -624,7 +630,7 @@ final class JavaDebugSession {
         let hadVerification = !breakpointVerification.isEmpty
         breakpointVerification = [:]
         if hadVerification { onBreakpointVerificationChanged?() }
-        isGradleAttachSession = false
+        attachOutput = nil
         // Stopping a session that never started must not make the Debug tool window appear.
         if case .failed = state { return }
         if case .idle = state { return }

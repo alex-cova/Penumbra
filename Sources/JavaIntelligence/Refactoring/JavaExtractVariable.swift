@@ -47,9 +47,12 @@ enum JavaExtractVariable {
         }
 
         let indent = JavaExtractExpression.leadingIndent(forNode: statement, in: source)
+        // The statement node starts after the line's existing indent. Inserting there would
+        // repeat that indent and leave the original statement at column zero.
+        let lineStart = max(0, statement.startByte - indent.utf8.count)
         let declaration = "\(indent)final \(typed.typeText) \(name) = \(typed.expressionText);\n"
         entries.append(JavaRefactoringText.planEntry(
-            url: url, byteRange: statement.startByte..<statement.startByte, oldText: "", newText: declaration,
+            url: url, byteRange: lineStart..<lineStart, oldText: "", newText: declaration,
             source: source, description: "Insert declaration"
         ))
         entries.append(JavaRefactoringText.planEntry(

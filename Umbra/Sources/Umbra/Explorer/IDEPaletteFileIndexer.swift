@@ -21,16 +21,22 @@ final class IDEPaletteFileIndexer {
     private var gradleModel: JavaGradleProjectModel?
     private var buildTask: Task<Void, Never>?
     private var generation = 0
+    /// Folders the user excluded, relative to the root.
+    private var excludedFolders: Set<String> = []
     private var isBuilding = false
 
     private static let rebuildDebounce: Duration = .milliseconds(300)
     /// Above this many changed paths in one batch (a checkout, a big build) skip the per-path
     /// check and just rebuild.
     private static let batchRebuildThreshold = 500
+    /// How many files and folders the index takes from behind symlinked folders, so a link to a huge tree
+    /// can't stall it. The project's own files are walked first and are never limited. Tests lower it.
+    nonisolated(unsafe) static var linkedItemLimit = 20_000
 
     func setRoot(_ url: URL?) {
         root = url
         gradleModel = nil
+        excludedFolders = []
         // Drop the previous project's files immediately instead of serving them until the walk ends.
         index = PaletteFileIndex(entries: [])
         packageIndex = IDEJavaPackageIndex.empty
@@ -44,6 +50,13 @@ final class IDEPaletteFileIndexer {
         scheduleRebuild(after: .zero)
     }
 
+    /// The folders the user marked as excluded changed.
+    func setExcludedFolders(_ folders: Set<String>) {
+        guard folders != excludedFolders else { return }
+        excludedFolders = folders
+        scheduleRebuild(after: .zero)
+    }
+
     /// Reacts to file-system changes: content edits are ignored, added or removed files rebuild.
     func handle(_ batch: IDEProjectWatcher.Batch) {
         guard let root else { return }
@@ -52,7 +65,8 @@ final class IDEPaletteFileIndexer {
             scheduleRebuild(after: Self.rebuildDebounce)
             return
         }
-        if batch.paths.count > Self.batchRebuildThreshold || Self.filesChanged(in: batch, root: root, index: index, packages: packageIndex) {
+        if batch.paths.count > Self.batchRebuildThreshold
+            || Self.filesChanged(in: batch, root: root, index: index, packages: packageIndex, excluded: excludedFolders) {
             scheduleRebuild(after: Self.rebuildDebounce)
         }
     }
@@ -70,12 +84,13 @@ final class IDEPaletteFileIndexer {
         }
         isBuilding = true
         let model = gradleModel
+        let excluded = excludedFolders
         buildTask = Task.detached(priority: .userInitiated) { [weak self] in
             if delay > .zero {
                 try? await Task.sleep(for: delay)
             }
             guard !Task.isCancelled else { return }
-            let built = Self.buildIndex(root: root, model: model)
+            let built = Self.buildIndex(root: root, model: model, excluded: excluded)
             guard !Task.isCancelled, let built else { return }
             await self?.publish(built, generation: generation)
         }
@@ -97,7 +112,8 @@ final class IDEPaletteFileIndexer {
         in batch: IDEProjectWatcher.Batch,
         root: URL,
         index: PaletteFileIndex,
-        packages: IDEJavaPackageIndex
+        packages: IDEJavaPackageIndex,
+        excluded: Set<String>
     ) -> Bool {
         let rootPrefix = root.path + "/"
         var outputCache: [String: Bool] = [:]
@@ -107,6 +123,7 @@ final class IDEPaletteFileIndexer {
             let components = relative.split(separator: "/")
             if components.contains(where: { $0.hasPrefix(".") }) { continue }
             if isInsideBuildOutput(components: components, rootPath: root.path, cache: &outputCache) { continue }
+            if excluded.contains(where: { relative == $0 || relative.hasPrefix($0 + "/") }) { continue }
 
             var isDirectory: ObjCBool = false
             let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
@@ -114,6 +131,11 @@ final class IDEPaletteFileIndexer {
             if exists {
                 // A directory's files report their own events; only a new file matters.
                 if !isDirectory.boolValue, !known { return true }
+                // A new link to a folder: nothing behind it reports an event of its own.
+                if isDirectory.boolValue, (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil,
+                   !index.hasEntries(underRelativeDirectory: relative) {
+                    return true
+                }
             } else if known || index.hasEntries(underRelativeDirectory: relative) || packages.contains(path: path) {
                 return true
             }
@@ -152,22 +174,58 @@ final class IDEPaletteFileIndexer {
         var packages: IDEJavaPackageIndex
     }
 
-    nonisolated private static func buildIndex(root: URL, model: JavaGradleProjectModel?) -> BuiltIndex? {
+    nonisolated private static func buildIndex(root: URL, model: JavaGradleProjectModel?, excluded: Set<String>) -> BuiltIndex? {
         let rootPath = root.path
+        let excludedPaths = Set(excluded.map { rootPath + "/" + $0 })
         let resolver = ModuleResolver(rootPath: rootPath, model: model)
         var entries: [PaletteFileIndex.Entry] = []
         var packages: [IDEJavaPackageIndex.Entry] = []
         var defaultPackages: Set<String> = []
+        var links: [LinkedFolder] = []
+        var remaining = linkedItemLimit
         walk(
             directory: root,
             path: rootPath,
             context: resolver.context(forDirectory: rootPath),
             rootPath: rootPath,
             resolver: resolver,
+            excluded: excludedPaths,
+            isLinked: false,
             entries: &entries,
             packages: &packages,
-            defaultPackages: &defaultPackages
+            defaultPackages: &defaultPackages,
+            links: &links,
+            remaining: &remaining
         )
+
+        // Symlinked folders come after the project's own files. Each target is walked once, and not at all
+        // when it is inside the project (already listed) or holds the project (a link to `~` or `/`).
+        let project = root.resolvingSymlinksInPath().path
+        var walked: Set<String> = []
+        while !links.isEmpty, remaining > 0, !Task.isCancelled {
+            let batch = links.sorted { $0.path < $1.path }
+            links = []
+            for link in batch {
+                let target = URL(fileURLWithPath: link.path).resolvingSymlinksInPath()
+                let isInProject = target.path == project || target.path.hasPrefix(project + "/")
+                let holdsProject = target.path == "/" || project.hasPrefix(target.path + "/")
+                guard !isInProject, !holdsProject, walked.insert(target.path).inserted else { continue }
+                walk(
+                    directory: target,
+                    path: link.path,
+                    context: link.context,
+                    rootPath: rootPath,
+                    resolver: resolver,
+                    excluded: excludedPaths,
+                    isLinked: true,
+                    entries: &entries,
+                    packages: &packages,
+                    defaultPackages: &defaultPackages,
+                    links: &links,
+                    remaining: &remaining
+                )
+            }
+        }
         guard !Task.isCancelled else { return nil }
         entries.sort { $0.relativePath < $1.relativePath }
         packages.sort { lhs, rhs in
@@ -179,15 +237,25 @@ final class IDEPaletteFileIndexer {
 
     nonisolated private static let packageSourceExtensions: Set<String> = ["java", "kt", "kts"]
 
+    /// A symlinked folder found by the walk, spelled by its path in the project.
+    private struct LinkedFolder {
+        let path: String
+        let context: ModuleResolver.Context?
+    }
+
     nonisolated private static func walk(
         directory: URL,
         path: String,
         context: ModuleResolver.Context?,
         rootPath: String,
         resolver: ModuleResolver,
+        excluded: Set<String>,
+        isLinked: Bool,
         entries: inout [PaletteFileIndex.Entry],
         packages: inout [IDEJavaPackageIndex.Entry],
-        defaultPackages: inout Set<String>
+        defaultPackages: inout Set<String>,
+        links: inout [LinkedFolder],
+        remaining: inout Int
     ) {
         guard !Task.isCancelled else { return }
         if let sourceRoot = resolver.packageSourceRoot(forDirectory: path, projectRoot: rootPath),
@@ -196,14 +264,28 @@ final class IDEPaletteFileIndexer {
         }
         guard let children = try? FileManager.default.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: [.skipsHiddenFiles]
         ) else { return }
         for child in children {
             let name = child.lastPathComponent
             if name.hasPrefix(".") { continue }
             let childPath = path + "/" + name
-            if (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+            // Only folders are ever marked, so a match is a folder or a link to one.
+            if excluded.contains(childPath) { continue }
+            if isLinked {
+                guard remaining > 0 else { return }
+                remaining -= 1
+            }
+            let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            var linkTargetIsDirectory: ObjCBool = false
+            if values?.isSymbolicLink == true,
+               FileManager.default.fileExists(atPath: child.path, isDirectory: &linkTargetIsDirectory),
+               linkTargetIsDirectory.boolValue {
+                if !IDEProjectModel.ignoredDirectoryNames.contains(name), !isBuildOutput(name: name, parentPath: path) {
+                    links.append(LinkedFolder(path: childPath, context: resolver.context(forDirectory: childPath) ?? context))
+                }
+            } else if values?.isDirectory == true {
                 if IDEProjectModel.ignoredDirectoryNames.contains(name) || isBuildOutput(name: name, parentPath: path) {
                     continue
                 }
@@ -213,12 +295,18 @@ final class IDEPaletteFileIndexer {
                     context: resolver.context(forDirectory: childPath) ?? context,
                     rootPath: rootPath,
                     resolver: resolver,
+                    excluded: excluded,
+                    isLinked: isLinked,
                     entries: &entries,
                     packages: &packages,
-                    defaultPackages: &defaultPackages
+                    defaultPackages: &defaultPackages,
+                    links: &links,
+                    remaining: &remaining
                 )
             } else {
-                entries.append(makeEntry(url: child, name: name, directoryPath: path, rootPath: rootPath, context: context))
+                // Behind a link the listing spells the real path; results open by the path in the project.
+                let url = isLinked ? URL(fileURLWithPath: childPath) : child
+                entries.append(makeEntry(url: url, name: name, directoryPath: path, rootPath: rootPath, context: context))
                 if packageSourceExtensions.contains((name as NSString).pathExtension.lowercased()),
                    let sourceRoot = resolver.packageSourceRoot(forDirectory: path, projectRoot: rootPath),
                    path == sourceRoot.path,

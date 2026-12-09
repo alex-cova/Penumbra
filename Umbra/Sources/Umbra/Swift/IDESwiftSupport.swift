@@ -93,7 +93,15 @@ final class IDESwiftSupport {
         )
     }
 
+    /// The root of the last walk, to walk again when the excluded folders change.
+    private var indexedRoot: URL?
+
+    func excludedFoldersDidChange() {
+        projectDidChange(root: indexedRoot)
+    }
+
     func projectDidChange(root: URL?) {
+        indexedRoot = root
         rebuild?.cancel()
         // Marked before the task starts: until the walk's first line runs the index looks empty, not unbuilt.
         let token = activity.begin(.swift)

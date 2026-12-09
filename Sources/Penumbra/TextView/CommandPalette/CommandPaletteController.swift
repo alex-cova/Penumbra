@@ -544,7 +544,6 @@ public final class CommandPaletteController {
     private func makeRecentProvider() -> RecentFilesPaletteProvider? {
         guard let entries = recentFileEntriesProvider else { return nil }
         if let existing = recentFilesProvider { return existing }
-        let root = workspaceRoot
         let index: @MainActor @Sendable () -> PaletteFileIndex? = { [weak self] in self?.fileIndex }
         let editedOnly: @MainActor @Sendable () -> Bool = { [weak self] in self?.recentFilesEditedOnly ?? false }
         var openInSplit: (@MainActor @Sendable (URL) -> Void)?
@@ -557,7 +556,7 @@ public final class CommandPaletteController {
         }
         let provider = RecentFilesPaletteProvider(
             entries: entries,
-            root: { root },
+            root: { [weak self] in self?.workspaceRoot },
             index: index,
             editedOnly: editedOnly,
             onOpen: { [weak self] url in self?.onOpenFile?(url) },

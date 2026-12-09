@@ -43,6 +43,12 @@ final class JavaExtractVariableTests: XCTestCase {
         let text = try XCTUnwrap(result["p/T.java"])
         XCTAssertTrue(text.contains("final int sum = a + b;"))
         XCTAssertTrue(text.contains("int x = sum;"))
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let declaration = try XCTUnwrap(lines.first { $0.contains("final int sum") })
+        let use = try XCTUnwrap(lines.first { $0.contains("int x = sum") })
+        let declarationIndent = declaration.prefix { $0 == " " }
+        XCTAssertFalse(declarationIndent.isEmpty)
+        XCTAssertEqual(use.prefix { $0 == " " }, declarationIndent)
     }
 
     func testNameConflictBlocks() async throws {

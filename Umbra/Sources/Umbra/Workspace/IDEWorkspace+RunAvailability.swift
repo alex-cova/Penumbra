@@ -154,9 +154,14 @@ extension IDEWorkspace {
             applyJavaGutter(JavaGutterContent(fileURL: fileURL, locations: locations), to: textView)
             return
         }
-        let testClass: JavaTestClass?
+        var testClass: JavaTestClass?
         if await javaSupport.isTestSource(file: fileURL) {
             testClass = await javaSupport.tests(for: fileURL)
+            // The overlay records the file a moment after it opens. Until then the gutter would
+            // have no buttons for a test that is already on screen.
+            if testClass == nil, let content {
+                testClass = await javaSupport.kotlinTests(for: fileURL, source: content)
+            }
             runEligibility.activeJavaTestClass = testClass
             runEligibility.javaFileCanTest = !(testClass?.methods.isEmpty ?? true)
         } else {

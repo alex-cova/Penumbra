@@ -76,6 +76,39 @@ final class IDETerminalHostView: NSView {
         ghosttyView.recentText(lines: lines)
     }
 
+    /// Whether the shell process is running.
+    var isShellRunning: Bool { ghosttyView.isProcessRunning }
+
+    /// The shell's process id, or 0 when none has been started.
+    var shellPid: pid_t { ghosttyView.shellPid }
+
+    /// Writes bytes to the shell, the same write a decoded keystroke uses.
+    func sendToShell(_ text: String) {
+        ghosttyView.send(Data(text.utf8))
+    }
+
+    /// Colored cells from the snapshot the terminal paints, as `text:r,g,b`.
+    func renderedColoredCells() -> [String] {
+        ghosttyView.renderedColoredCells()
+    }
+
+    /// Every viewport cell as `text/width`.
+    func renderedGrid() -> [[String]] {
+        ghosttyView.renderedGrid()
+    }
+
+    /// Selects columns on one viewport row, copies them, and returns the copied string.
+    func copyCells(row: Int, fromCol: Int, toCol: Int) -> String? {
+        ghosttyView.selectCells(row: row, fromCol: fromCol, toCol: toCol)
+        ghosttyView.copySelectionToPasteboard()
+        return ghosttyView.selectedText()
+    }
+
+    /// Pastes the general pasteboard into the shell, the same path as Paste.
+    func pasteIntoShell() {
+        ghosttyView.pasteFromPasteboard()
+    }
+
     /// The rows that fit inside the terminal view, as text (tests: what the user sees).
     func visibleText() -> String? {
         ghosttyView.visibleText()

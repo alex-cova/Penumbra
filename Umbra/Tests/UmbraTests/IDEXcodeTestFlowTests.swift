@@ -605,6 +605,25 @@ final class IDEXcodeTestFlowTests: XCTestCase {
         XCTAssertEqual(workspace.testResults.passedCount, 1)
         XCTAssertEqual(workspace.testResults.failedCount, 0)
 
+        let testSource = root.appendingPathComponent("Tests/\(testTarget).swift")
+        try """
+        import XCTest
+        final class \(testTarget): XCTestCase {
+            func testExample() { XCTFail("audit assertion") }
+        }
+        """.write(to: testSource, atomically: true, encoding: .utf8)
+        provider.runTests(title: "Failing testExample", filters: ["\(testTarget)/\(testTarget)/testExample"])
+        let importedFailure = await waitUntil(seconds: 120) {
+            workspace.testResults.failedCount == 1 && !xcode.isRunningTasks
+        }
+        XCTAssertTrue(importedFailure, workspace.testResults.summaryMessage ?? "No failing test result")
+        let failure = try XCTUnwrap(workspace.testResults.cases.first { $0.status == .failed })
+        let failureBundle = try XCTUnwrap(provider.lastResultBundle)
+        let rawFailure = await provider.testResultData(bundle: failureBundle)
+        let details = rawFailure.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        XCTAssertEqual(failure.sourceFile, testSource.resolvingSymlinksInPath(), details)
+        XCTAssertEqual(failure.line, 3, details)
+
         if ProcessInfo.processInfo.environment["XCLIST_FIXTURES"] == "1" {
             let raw = await provider.listData()
             let data = try XCTUnwrap(raw)

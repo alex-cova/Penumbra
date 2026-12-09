@@ -163,6 +163,7 @@ final class DAPClient: @unchecked Sendable {
     private var nextSeq = 1
     private var inbox: [DAPValue] = []
     private var waiters: [Waiter] = []
+    private var stopped = false
     private var stderr = Data()
     private var trace: [String] = []
 
@@ -204,6 +205,16 @@ final class DAPClient: @unchecked Sendable {
     }
 
     func stop() {
+        let pending = lock.withLock { () -> [Waiter] in
+            stopped = true
+            let pending = waiters
+            waiters.removeAll()
+            inbox.removeAll()
+            return pending
+        }
+        for waiter in pending {
+            waiter.once.resume(waiter.continuation, .failure(CancellationError()))
+        }
         transport.stop()
     }
 
@@ -403,15 +414,17 @@ final class DAPClient: @unchecked Sendable {
                     fail(once, continuation, .timeout(label))
                     return
                 }
-                let queued: DAPValue? = lock.withLock {
+                let queued: Result<DAPValue, Error>? = lock.withLock {
+                    if stopped { return .failure(CancellationError()) }
+                    if slot.isCancelled { return .failure(CancellationError()) }
                     guard let index = inbox.firstIndex(where: match) else {
                         waiters.append(Waiter(once: once, continuation: continuation, match: match))
                         return nil
                     }
-                    return inbox.remove(at: index)
+                    return .success(inbox.remove(at: index))
                 }
                 if let queued {
-                    once.resume(continuation, .success(queued))
+                    once.resume(continuation, queued)
                     return
                 }
                 Task {
@@ -442,6 +455,7 @@ final class DAPClient: @unchecked Sendable {
             return
         }
         let resumptions: [(ResumeOnce, CheckedContinuation<DAPValue, Error>, DAPValue)] = lock.withLock {
+            guard !stopped else { return [] }
             buffer.append(data)
             var resumptions: [(ResumeOnce, CheckedContinuation<DAPValue, Error>, DAPValue)] = []
             for message in takeMessages() {
@@ -568,6 +582,7 @@ private final class ContinuationSlot: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<DAPValue, Error>?
     private var cancelled = false
+    var isCancelled: Bool { lock.withLock { cancelled } }
 
     func store(_ continuation: CheckedContinuation<DAPValue, Error>) -> Bool {
         lock.withLock {

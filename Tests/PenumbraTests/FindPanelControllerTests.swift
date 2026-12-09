@@ -8,6 +8,7 @@ import AppKit
 private final class FakeFindTarget: FindPanelTarget {
     let findPanelTargetView: NSView = NSView()
     private(set) var text: NSMutableString
+    private var generation: UInt64 = 0
     var selection: NSRange?
     private(set) var scrolledRanges: [NSRange] = []
     private(set) var appliedBatches: [BatchReplaceSet] = []
@@ -17,6 +18,7 @@ private final class FakeFindTarget: FindPanelTarget {
     }
 
     var findSelection: NSRange? { selection }
+    var findBufferVersion: (identity: ObjectIdentifier, generation: UInt64) { (ObjectIdentifier(text), generation) }
     var findTextSource: any FindTextSource { StringFindTextSource(text as String) }
 
     func selectedTextForFind() -> String? {
@@ -56,6 +58,7 @@ private final class FakeFindTarget: FindPanelTarget {
 
     func replace(_ range: NSRange, withText newText: String) {
         text.replaceCharacters(in: range, with: newText)
+        generation += 1
     }
 
     func replaceText(in batchReplaceSet: BatchReplaceSet) {
@@ -197,6 +200,20 @@ final class FindPanelControllerTests: XCTestCase {
 
         controller.panelView.onReplaceAll?()
         XCTAssertEqual(target.text as String, "BAZ bar BAZ")
+    }
+
+    func testBackgroundReplaceAllDiscardsRangesAfterSameLengthEdit() async {
+        let original = "foo " + String(repeating: "x", count: FindSearchEngine.offMainCharacterThreshold)
+        let target = FakeFindTarget(text: original)
+        let controller = FindPanelController(target: target)
+        controller.show(initialQuery: "foo")
+        controller.panelView.replaceField.stringValue = "BAZ"
+        controller.panelView.onReplaceAll?()
+        target.replace(NSRange(location: 0, length: 3), withText: "bar")
+
+        await waitForDebounce()
+        XCTAssertTrue(target.appliedBatches.isEmpty)
+        XCTAssertTrue((target.text as String).hasPrefix("bar "))
     }
 
     func testReplaceAllExpandsRegexCaptureGroups() async {

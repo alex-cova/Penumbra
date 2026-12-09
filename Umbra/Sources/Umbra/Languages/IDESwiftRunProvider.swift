@@ -3,13 +3,20 @@ import JavaIntelligence
 import SubprocessKit
 import SwiftIntelligence
 
+/// Arguments and a working directory for one SwiftPM executable. An empty arguments string and no
+/// directory leave the launch as `swift run --skip-build`.
+struct IDESwiftLaunchSettings: Equatable, Sendable {
+    var arguments: String = ""
+    var workingDirectory: String?
+}
+
 /// Run, Run in Context and the gutter's play buttons for Swift files in a SwiftPM package.
 ///
 /// A program is built through the project system first, so the compiler's problems reach Problems
 /// and the SwiftPM console, and then started with `swift run --skip-build` as a Run-tab session
 /// (interactive input, Stop, Rerun). Tests run as `swift test --filter …` with an xunit file the
 /// Java report parser reads, so they land in Test Results. An executable target debugs through
-/// `lldb-dap` in the Debug tool window. Tests do not.
+/// `lldb-dap`. A test builds the test bundle and launches `xctest` under the same adapter.
 @MainActor
 final class IDESwiftRunProvider: IDERunProvider {
     let id = "swiftpm"
@@ -19,9 +26,13 @@ final class IDESwiftRunProvider: IDERunProvider {
 
     /// One identity per program, so a rerun takes over the tab of the last run of it.
     private var configurationIDs: [String: UUID] = [:]
+    /// Arguments and working directory for one executable, for this window. Empty arguments and no
+    /// directory leave the launch as `swift run --skip-build`.
+    private var launchSettingsByExecutable: [String: IDESwiftLaunchSettings] = [:]
     private var lastTest: TestRun?
 
     private struct TestRun {
+        let id = UUID()
         var title: String
         var filters: [String]
         var coverage = false
@@ -30,6 +41,15 @@ final class IDESwiftRunProvider: IDERunProvider {
     init(swiftPM: IDESwiftPMProjectSystem, workspace: IDEWorkspace) {
         self.swiftPM = swiftPM
         self.workspace = workspace
+    }
+
+    /// What Run uses for `executable` when the user has set arguments or a working directory.
+    func setLaunchSettings(_ settings: IDESwiftLaunchSettings, for executable: String) {
+        launchSettingsByExecutable[executable] = settings
+    }
+
+    func launchSettings(for executable: String) -> IDESwiftLaunchSettings {
+        launchSettingsByExecutable[executable] ?? IDESwiftLaunchSettings()
     }
 
     // MARK: Availability
@@ -65,8 +85,10 @@ final class IDESwiftRunProvider: IDERunProvider {
     }
 
     func canDebug(fileURL: URL?) -> Bool {
-        if case .executable = context(for: fileURL) { return true }
-        return false
+        switch context(for: fileURL) {
+        case .executable, .tests: return true
+        case nil: return false
+        }
     }
 
     func runHelp(fileURL: URL?) -> String {
@@ -78,8 +100,11 @@ final class IDESwiftRunProvider: IDERunProvider {
     }
 
     func debugHelp(fileURL: URL?, canRun _: Bool) -> String {
-        if case .executable(let name) = context(for: fileURL) { return "Debug \(name)" }
-        return "Debugging is not available for Swift tests"
+        switch context(for: fileURL) {
+        case .executable(let name)?: return "Debug \(name)"
+        case .tests(let target)?: return "Debug tests of \(target)"
+        case nil: return "Debug (no executable or test target in this package)"
+        }
     }
 
     // MARK: Runnable locations
@@ -142,8 +167,11 @@ final class IDESwiftRunProvider: IDERunProvider {
         case .executable(let name)?:
             if mode == .debug { debugExecutable(name) } else { runExecutable(name) }
         case .tests(let target)?:
-            guard mode == .run else { return }
-            runTests(title: target, filters: ["\(target)."])
+            if mode == .debug {
+                debugTests(title: target, filters: ["\(target)."])
+            } else {
+                runTests(title: target, filters: ["\(target)."])
+            }
         case nil: break
         }
     }
@@ -156,9 +184,12 @@ final class IDESwiftRunProvider: IDERunProvider {
                 if mode == .debug { debugExecutable(name) } else { runExecutable(name) }
             }
         case .test, .testGroup:
-            guard mode == .run else { return }
             let filter = testFilter(for: location, in: document)
-            runTests(title: location.title, filters: [filter])
+            if mode == .debug {
+                debugTests(title: location.title, filters: [filter])
+            } else {
+                runTests(title: location.title, filters: [filter])
+            }
         case .preview(let index):
             workspace?.showSwiftUIPreview(blockIndex: index)
         }
@@ -176,7 +207,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             return true
         }
         if let location = runnable.last(where: { $0.line <= caretLine }) {
-            if mode == .debug, location.kind != .entryPoint { return false }
+            if mode == .debug, case .preview = location.kind { return false }
             run(document, location: location, mode: mode)
             return true
         }
@@ -226,16 +257,32 @@ final class IDESwiftRunProvider: IDERunProvider {
                     session.fail("No swift found on PATH.")
                     return
                 }
+                let settings = self.launchSettings(for: name)
+                let programArguments = JavaCommandLine.split(settings.arguments)
+                let directory = Self.workingDirectory(settings.workingDirectory, package: root)
+                var launchArguments = ["run"]
+                if directory.path != root.standardizedFileURL.path {
+                    launchArguments += ["--package-path", root.path]
+                }
+                launchArguments += ["--skip-build", name]
+                launchArguments.append(contentsOf: programArguments)
                 session.start(IDEProcessLaunch(
                     executable: URL(fileURLWithPath: swift),
-                    arguments: ["run", "--skip-build", name],
-                    workingDirectory: root,
+                    arguments: launchArguments,
+                    workingDirectory: directory,
                     environment: environment ?? ProcessInfo.processInfo.environment,
-                    displayCommand: "swift run --skip-build \(name)"
+                    displayCommand: "swift " + launchArguments.joined(separator: " ")
                 ))
             }
         ))
         workspace.showRunTab()
+    }
+
+    /// A relative directory is inside the package. An absolute one is used as given. Empty stays the package.
+    private static func workingDirectory(_ raw: String?, package root: URL) -> URL {
+        guard let raw, !raw.isEmpty else { return root }
+        if raw.hasPrefix("/") { return URL(fileURLWithPath: raw).standardizedFileURL }
+        return root.appendingPathComponent(raw, isDirectory: true).standardizedFileURL
     }
 
     /// Builds the executable and attaches `lldb-dap`. The binary is the product in `swift build --show-bin-path`.
@@ -282,6 +329,96 @@ final class IDESwiftRunProvider: IDERunProvider {
         }
     }
 
+    /// Builds the test bundle and attaches `lldb-dap` to `xctest` with the gutter's filter.
+    /// `xctest -XCTest Class/method bundle` is what stops inside one XCTest method.
+    private func debugTests(title: String, filters: [String]) {
+        guard let workspace else { return }
+        if swiftPM.isRunningTasks {
+            workspace.reportRunProblem("SwiftPM is busy; wait for it or stop it first.")
+            return
+        }
+        let filter = filters.first ?? ""
+        workspace.configureDebugSession()
+        workspace.dapDebugSession.beginLaunch(of: title)
+        workspace.showBottomTab(.debug)
+        let build = IDESwiftPMInvocation(title: "swift build --build-tests", arguments: ["build", "--build-tests"])
+        let locate = IDESwiftPMInvocation(
+            title: "swift build --build-tests --show-bin-path",
+            arguments: ["build", "--build-tests", "--show-bin-path"],
+            collectsDiagnostics: false
+        )
+        swiftPM.run([build, locate]) { [weak self] outcomes in
+            guard let self, let workspace = self.workspace else { return }
+            guard outcomes.count == 2, outcomes[0].succeeded, outcomes[1].succeeded,
+                  let directory = Self.binDirectory(in: outcomes[1].output),
+                  let bundle = Self.testBundle(in: directory, filter: filter) else {
+                workspace.dapDebugSession.noteFailure("The debug build did not produce a test bundle.")
+                return
+            }
+            let lines = workspace.enabledLineBreakpointsByPath()
+            let root = self.swiftPM.rootURL ?? bundle.deletingLastPathComponent()
+            let userPath = UserDefaults.standard.string(forKey: "umbra.lldbDapPath")
+                ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
+            let arguments = Self.xctestArguments(filter: filter, bundle: bundle)
+            Task {
+                guard let xctest = await Self.resolveXCTest() else {
+                    workspace.dapDebugSession.noteFailure("xctest was not found.")
+                    return
+                }
+                guard let adapter = await LLDBDAPSpike.discover(userPath: userPath) else {
+                    workspace.dapDebugSession.noteFailure("lldb-dap was not found.")
+                    return
+                }
+                await workspace.dapDebugSession.launch(
+                    adapterPath: adapter, program: URL(fileURLWithPath: xctest), workingDirectory: root,
+                    lineBreakpoints: lines, arguments: arguments
+                )
+            }
+        }
+    }
+
+    /// `Class/method` for `xctest -XCTest`. A module-only filter runs every test in the bundle.
+    static func xctestIdentifier(from filter: String) -> String {
+        let trimmed = filter.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        let pieces = trimmed.split(separator: "/", maxSplits: 1).map(String.init)
+        guard let type = pieces.first, !type.isEmpty else { return "" }
+        if !type.contains("."), pieces.count == 1 { return "" }
+        let name = type.split(separator: ".").last.map(String.init) ?? type
+        if pieces.count == 2 { return "\(name)/\(pieces[1])" }
+        return type.contains(".") ? name : ""
+    }
+
+    /// Arguments after the `xctest` executable: the identifier, then the built bundle.
+    static func xctestArguments(filter: String, bundle: URL) -> [String] {
+        let identifier = xctestIdentifier(from: filter)
+        if identifier.isEmpty { return [bundle.path] }
+        return ["-XCTest", identifier, bundle.path]
+    }
+
+    /// The `.xctest` product for the filter's module, or the only bundle in the products directory.
+    static func testBundle(in directory: String, filter: String) -> URL? {
+        let root = URL(fileURLWithPath: directory, isDirectory: true)
+        guard let contents = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else {
+            return nil
+        }
+        let bundles = contents.filter { $0.pathExtension == "xctest" }
+        let module = filter.split(separator: "/").first.map(String.init)?.split(separator: ".").first.map(String.init) ?? ""
+        if let match = bundles.first(where: { $0.deletingPathExtension().lastPathComponent == module }) {
+            return match
+        }
+        return bundles.count == 1 ? bundles[0] : nil
+    }
+
+    /// `/usr/bin/xcrun --find xctest`. The developer-directory lookup does not depend on PATH.
+    static func resolveXCTest() async -> String? {
+        var request = SubprocessRequest(executable: "/usr/bin/xcrun", arguments: ["--find", "xctest"])
+        request.timeout = .seconds(20)
+        guard let result = try? await SubprocessRunner.run(request), result.exit.succeeded else { return nil }
+        let path = result.stdout.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        return path
+    }
+
     static func binDirectory(in output: String) -> String? {
         output.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -317,7 +454,9 @@ final class IDESwiftRunProvider: IDERunProvider {
             workspace.reportRunProblem("SwiftPM is busy; wait for it or stop it first.")
             return
         }
-        lastTest = TestRun(title: title, filters: filters, coverage: coverage)
+        let testRun = TestRun(title: title, filters: filters, coverage: coverage)
+        lastTest = testRun
+        let projectRoot = swiftPM.rootURL
         if coverage, IDEPreferences.shared.javaCoverageClearsOnRun { workspace.clearCoverage() }
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("umbra-swift-test-\(UUID().uuidString)", isDirectory: true)
@@ -330,10 +469,17 @@ final class IDESwiftRunProvider: IDERunProvider {
             self?.rerunTests(failedOnly: failedOnly)
         })
         workspace.showTestResults()
-        let invocation = IDESwiftPMInvocation(
+        var invocation = IDESwiftPMInvocation(
             title: (coverage ? "swift test --enable-code-coverage " : "swift test ") + filters.joined(separator: " "), arguments: arguments
         )
+        invocation.liveOutput = true
+        swiftPM.onProcessLine = { [weak self] line in
+            guard let self, let workspace = self.workspace, self.lastTest?.id == testRun.id,
+                  let result = Self.xctestCase(from: line) else { return }
+            workspace.testResults.noteRunningCase(result)
+        }
         swiftPM.run([invocation]) { [weak self] outcomes in
+            self?.swiftPM.onProcessLine = nil
             guard let self, let workspace = self.workspace else {
                 try? FileManager.default.removeItem(at: directory)
                 return
@@ -347,25 +493,136 @@ final class IDESwiftRunProvider: IDERunProvider {
             Task { @MainActor [weak self] in
                 defer { try? FileManager.default.removeItem(at: directory) }
                 guard let self, let workspace = self.workspace else { return }
-                let root = self.swiftPM.rootURL ?? directory
+                let root = projectRoot ?? directory
                 let classes = await workspace.swiftSupport.index.allTypeDeclarations()
+                guard self.lastTest?.id == testRun.id, self.swiftPM.rootURL == projectRoot else { return }
                 var files: [String: URL] = [:]
                 for ref in classes where files[ref.declaration.name] == nil { files[ref.declaration.name] = ref.url }
-                let parsed = JUnitXMLReportParser.parseReports(in: [directory], projectRoot: root) { className in
-                    files[className.split(separator: ".").last.map(String.init) ?? className]
-                }
-                if parsed.cases.isEmpty {
+                let sourceFiles = files
+                let results = await Task.detached(priority: .utility) {
+                    let parsed = JUnitXMLReportParser.parseReports(in: [directory], projectRoot: root) { className in
+                        sourceFiles[className.split(separator: ".").last.map(String.init) ?? className]
+                    }
+                    let xctest = Self.addXCTestFailures(from: outcome.output, to: parsed, root: root)
+                    let recorded = Self.addXCTestRecords(from: outcome.output, to: xctest)
+                    return Self.addSwiftTestingLocations(from: outcome.output, to: recorded, root: root)
+                }.value
+                guard self.lastTest?.id == testRun.id, self.swiftPM.rootURL == projectRoot else { return }
+                if results.cases.isEmpty {
                     let message = outcome.cancelled
                         ? "The test run was stopped."
                         : (outcome.status == 0 ? "No tests were found." : "swift test failed; see the SwiftPM console.")
                     workspace.testResults.stopRun(message: message)
                 } else {
-                    workspace.testResults.finishRun(parsed)
+                    workspace.testResults.finishRun(results)
                 }
                 workspace.showTestResults()
                 if coverage, !outcome.cancelled { self.collectCoverage(label: title) }
             }
         }
+    }
+
+    /// SwiftPM can omit the XCTest XML on failure. Its assertion output still identifies the
+    /// exact test and source location, even when Swift Testing wrote a separate XML report.
+    nonisolated private static func addXCTestFailures(
+        from output: String, to report: JavaTestRunResult, root: URL
+    ) -> JavaTestRunResult {
+        let pattern = #/^(.+\.swift):(\d+)(?::\d+)?: error: -\[([^\s\]]+) ([^\]]+)\]\s*:\s*(.*)$/#
+        let rootPath = root.resolvingSymlinksInPath().path + "/"
+        var failures: [String: JavaTestCaseResult] = [:]
+        for line in output.split(whereSeparator: \.isNewline) {
+            guard let match = line.firstMatch(of: pattern), let number = Int(match.2), number > 0 else { continue }
+            let failure = JavaTestCaseResult(
+                className: String(match.3), name: String(match.4), status: .failed, message: String(match.5)
+            )
+            let path = String(match.1)
+            let url = URL(fileURLWithPath: path, relativeTo: root).resolvingSymlinksInPath()
+            let file = url.path.hasPrefix(rootPath) && FileManager.default.fileExists(atPath: url.path) ? url : nil
+            if failures[failure.id]?.sourceFile != nil { continue }
+            failures[failure.id] = JavaTestCaseResult(
+                className: failure.className, name: failure.name, status: .failed, message: failure.message,
+                sourceFile: file, line: file == nil ? nil : number
+            )
+        }
+        guard !failures.isEmpty else { return report }
+        let cases = report.cases.map { result in
+            guard result.status == .failed, let failure = failures.removeValue(forKey: result.id) else { return result }
+            return JavaTestCaseResult(
+                className: result.className, name: result.name, status: result.status, duration: result.duration,
+                message: result.message ?? failure.message, stackTrace: result.stackTrace,
+                sourceFile: failure.sourceFile ?? result.sourceFile, line: failure.line ?? result.line, output: result.output
+            )
+        }
+        let reportedIDs = Set(cases.map(\.id))
+        return JavaTestRunResult(cases: cases + failures.values.filter { !reportedIDs.contains($0.id) }.sorted { $0.id < $1.id })
+    }
+
+    /// One finished XCTest, as the console prints it. Nil for every other line.
+    nonisolated static func xctestCase(from line: String) -> JavaTestCaseResult? {
+        let pattern = #/Test Case '-\[([^\s\]]+) ([^\]]+)\]' (passed|failed|skipped) \(([0-9.]+) seconds\)/#
+        guard let match = line.firstMatch(of: pattern) else { return nil }
+        let status: JavaTestCaseResult.Status
+        switch match.3 {
+        case "passed": status = .passed
+        case "failed": status = .failed
+        default: status = .skipped
+        }
+        return JavaTestCaseResult(
+            className: String(match.1), name: String(match.2), status: status,
+            duration: TimeInterval(match.4) ?? 0
+        )
+    }
+
+    /// A passing XCTest can finish with no XML. The console still names each case.
+    nonisolated private static func addXCTestRecords(
+        from output: String, to report: JavaTestRunResult
+    ) -> JavaTestRunResult {
+        var seen = Set(report.cases.map(\.id))
+        var extra: [JavaTestCaseResult] = []
+        for line in output.split(whereSeparator: \.isNewline) {
+            guard let result = xctestCase(from: String(line)), seen.insert(result.id).inserted else { continue }
+            extra.append(result)
+        }
+        guard !extra.isEmpty else { return report }
+        return JavaTestRunResult(cases: report.cases + extra)
+    }
+
+    /// Swift Testing's XML omits the location available in the console. Associate it only when
+    /// both the reported test name and the source basename resolve uniquely in the project.
+    nonisolated private static func addSwiftTestingLocations(
+        from output: String, to report: JavaTestRunResult, root: URL
+    ) -> JavaTestRunResult {
+        let pattern = #/Test (.+?) recorded an issue at ([^/:]+\.swift):(\d+):(\d+):/#
+        let failures = Dictionary(grouping: report.cases.filter { $0.status == .failed && $0.sourceFile == nil }, by: \.name)
+        var issues: [String: (file: String, line: Int)] = [:]
+        for line in output.split(whereSeparator: \.isNewline) {
+            guard let match = line.firstMatch(of: pattern), let number = Int(match.3), number > 0,
+                  let matches = failures[String(match.1)], matches.count == 1, let test = matches.first,
+                  issues[test.id] == nil else { continue }
+            issues[test.id] = (String(match.2), number)
+        }
+        guard !issues.isEmpty else { return report }
+
+        let names = Set(issues.values.map(\.file))
+        let root = root.resolvingSymlinksInPath()
+        guard let entries = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else { return report }
+        var paths: [String: Set<URL>] = [:]
+        for case let entry as URL in entries where names.contains(entry.lastPathComponent) {
+            guard (try? entry.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            let resolved = entry.resolvingSymlinksInPath()
+            guard resolved.path.hasPrefix(root.path + "/") else { continue }
+            paths[entry.lastPathComponent, default: []].insert(resolved)
+        }
+        return JavaTestRunResult(cases: report.cases.map { test in
+            guard let issue = issues[test.id], let files = paths[issue.file], files.count == 1,
+                  let file = files.first else { return test }
+            return JavaTestCaseResult(
+                className: test.className, name: test.name, status: test.status, duration: test.duration,
+                message: test.message, stackTrace: test.stackTrace, sourceFile: file, line: issue.line, output: test.output
+            )
+        })
     }
 
     /// Rerun from the Test Results tab: the last run, or just what failed.

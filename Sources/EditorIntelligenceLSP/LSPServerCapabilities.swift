@@ -17,7 +17,10 @@ public enum LSPServerCapabilities {
         if enabled(capabilities.documentFormattingProvider) || enabled(capabilities.documentRangeFormattingProvider) {
             features.insert(.formatting)
         }
-        if capabilities.diagnosticProvider != nil { features.insert(.diagnostics) }
+        // `diagnosticProvider` is only the pull request. SourceKit-LSP does not advertise it and
+        // pushes `textDocument/publishDiagnostics` instead, so the feature stays available either way.
+        // A server that never pushes contributes an empty list.
+        features.insert(.diagnostics)
         if capabilities.semanticTokensProvider != nil { features.insert(.semanticTokens) }
         if enabled(capabilities.inlayHintProvider) { features.insert(.inlayHints) }
         if capabilities.codeLensProvider != nil { features.insert(.codeVision) }

@@ -628,8 +628,13 @@ extension IDEWorkspace {
         openStackFrame(frame)
     }
 
-    /// Opens a test case at its method, else at the line its failure points to.
+    /// Opens a test case at the reported failure location, or at its method.
     func openTestSource(_ testCase: IDETestCaseResult) {
+        if let file = testCase.sourceFile, let line = testCase.line, line > 0,
+           FileManager.default.fileExists(atPath: file.path) {
+            revealDebugStop(file: file, line: line)
+            return
+        }
         Task { [self] in
             let classes = await javaSupport.allTestClasses()
             let methodName = String(testCase.name.prefix { $0 != "(" && $0 != "[" && $0 != " " })
@@ -1101,7 +1106,7 @@ extension IDEWorkspace {
                 guard let jdk = await javaRun.resolveRunJDK(for: configuration) else { return }
                 showBottomTab(.debug)
                 do {
-                    try await debugSession.prepareAdapter(javaHome: jdk.home)
+                    try await debugSession.prepareAdapter(javaHome: jdk.home, output: .run)
                 } catch {
                     reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
                     return
@@ -1148,12 +1153,11 @@ extension IDEWorkspace {
                 let muted = breakpointsMuted
                 showBottomTab(.debug)
                 do {
-                    try await debugSession.prepareAdapter(javaHome: jdk.home)
+                    try await debugSession.prepareAdapter(javaHome: jdk.home, output: .maven)
                 } catch {
                     reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
                     return
                 }
-                gradleDebugActive = true
                 dapDebugSession.retire()
                 configureDebugSession()
                 let roots = debugSourceRoots()

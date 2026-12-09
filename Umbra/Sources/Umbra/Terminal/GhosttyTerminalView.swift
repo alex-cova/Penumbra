@@ -191,6 +191,43 @@ final class GhosttyTerminalView: NSView {
         terminal?.recentText(lines: lines)
     }
 
+    /// Colored cells from the same snapshot `draw` paints, as `text:r,g,b`.
+    func renderedColoredCells() -> [String] {
+        guard let snapshot = terminal?.renderSnapshot() else { return [] }
+        var cells: [String] = []
+        for row in snapshot.grid {
+            for cell in row.cells {
+                guard let fg = cell.fg, !cell.text.isEmpty else { continue }
+                cells.append("\(cell.text):\(fg.r),\(fg.g),\(fg.b)")
+            }
+        }
+        return cells
+    }
+
+    /// Every viewport cell as `text/width`, from the snapshot `draw` paints.
+    func renderedGrid() -> [[String]] {
+        guard let snapshot = terminal?.renderSnapshot() else { return [] }
+        return snapshot.grid.map { row in
+            row.cells.map { cell in
+                let width: String
+                switch cell.wide {
+                case .narrow: width = "narrow"
+                case .wide: width = "wide"
+                case .spacerTail: width = "spacer"
+                case .spacerHead: width = "head"
+                }
+                return "\(cell.text)/\(width)"
+            }
+        }
+    }
+
+    /// Selects one viewport row's columns. The same ends a drag uses.
+    func selectCells(row: Int, fromCol: Int, toCol: Int) {
+        selectionAnchor = (fromCol, row)
+        selectionActive = (toCol, row)
+        needsDisplay = true
+    }
+
     /// The text of the viewport rows that fit inside the view's bounds, one line per row with trailing
     /// blanks trimmed: what the user can actually see. Rows the grid has beyond the bounds are left out.
     func visibleText() -> String? {

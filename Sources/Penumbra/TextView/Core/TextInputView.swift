@@ -870,6 +870,7 @@ final class TextInputView: EditorView {
             diagnosticEmphasisController.setDiagnostics(newValue)
         }
     }
+    var bracketHighlightPairs: [CharacterPair]?
     var bracketPairEmphasis: BracketPairEmphasis?
 
     // MARK: - Contents
@@ -1002,7 +1003,7 @@ final class TextInputView: EditorView {
                 if let location = _selectedRange?.location {
                     // `<`/`>` are comparison operators as often as generics; matching them would
                     // emphasize unrelated characters.
-                    bracketMatchingController.characterPairs = characterPairs.filter {
+                    bracketMatchingController.characterPairs = (bracketHighlightPairs ?? characterPairs).filter {
                         ($0 as? BasicCharacterPair)?.kind != .genericAngle
                     }
                     bracketMatchingController.emphasisStyle = bracketPairEmphasis
@@ -1190,6 +1191,23 @@ final class TextInputView: EditorView {
         let line = lineManager.line(atRow: row)
         return !lineControllerStorage.getOrCreateLineController(for: line).inlayHints.isEmpty
     }
+    func displayedForegroundColor(at location: Int) -> NSColor? {
+        guard let line = lineManager.line(containingCharacterAt: location) else { return nil }
+        return lineControllerStorage.getOrCreateLineController(for: line)
+            .displayedForegroundColor(at: location - line.location)
+    }
+
+    func displayedFont(at location: Int) -> NSFont? {
+        guard let line = lineManager.line(containingCharacterAt: location) else { return nil }
+        return lineControllerStorage.getOrCreateLineController(for: line)
+            .displayedFont(at: location - line.location)
+    }
+
+    func displayedLineHeight(at location: Int) -> CGFloat {
+        guard let line = lineManager.line(containingCharacterAt: location) else { return 0 }
+        return lineControllerStorage.getOrCreateLineController(for: line).lineHeight
+    }
+
     var selectionRectsForTesting: [TextSelectionRect] { selectionOverlayController.selectionRects }
     var selectionHostGeometryForTesting: (frame: CGRect, bounds: CGRect) { selectionOverlayController.hostGeometryForTesting }
     /// Test hook — fold regions (line ranges) and method separator rows the editor currently has.

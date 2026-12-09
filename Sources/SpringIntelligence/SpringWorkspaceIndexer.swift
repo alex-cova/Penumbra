@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 import JavaIntelligence
 
@@ -164,7 +165,7 @@ public actor SpringWorkspaceIndexer {
                                              options: [.skipsHiddenFiles]) else { continue }
             while let item = walker.nextObject() as? URL {
                 if Task.isCancelled || generation != scanGeneration { return }
-                guard item.pathExtension == "java" else { continue }
+                guard item.pathExtension == "java", !ExcludedSourceFolders.shared.contains(item.path) else { continue }
                 let url = item.standardizedFileURL
                 seen.insert(url)
                 let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])

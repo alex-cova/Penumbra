@@ -30,6 +30,8 @@ final class IDEXcodeRunProvider: IDERunProvider {
     }
 
     private var lastTest: TestRun?
+    /// The run whose console lines may still be arriving. A newer run ignores the previous process.
+    private var liveRunID: UUID?
     /// The test target that ran each class, from the result bundle's `Target` nodes. Rerun Failed
     /// needs it: `-only-testing` starts at the target, and a scheme can test several.
     private var lastTargets: [String: String] = [:]
@@ -285,7 +287,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
                 self?.rerunTests(failedOnly: failedOnly)
             })
             workspace.showTestResults()
-            let invocation = IDEXcodeInvocation(
+            var invocation = IDEXcodeInvocation(
                 title: "xcodebuild test -scheme \(scheme)" + (coverage ? " -enableCodeCoverage YES" : "")
                     + " " + filters.joined(separator: " "),
                 arguments: XcodeTestCommand.testArguments(
@@ -293,7 +295,16 @@ final class IDEXcodeRunProvider: IDERunProvider {
                     derivedDataPath: derivedData, resultBundlePath: bundle,
                     tests: filters, coverage: coverage)
             )
+            invocation.liveOutput = true
+            let runID = UUID()
+            self.liveRunID = runID
+            self.xcode.onProcessLine = { [weak self] line in
+                guard let self, let workspace = self.workspace, self.liveRunID == runID,
+                      let result = IDESwiftRunProvider.xctestCase(from: line) else { return }
+                workspace.testResults.noteRunningCase(result)
+            }
             self.xcode.run([invocation]) { [weak self] outcomes in
+                self?.xcode.onProcessLine = nil
                 guard let self, let workspace = self.workspace else { return }
                 guard let outcome = outcomes.first else {
                     workspace.testResults.stopRun(message: "The tests did not run.")
@@ -301,7 +312,8 @@ final class IDEXcodeRunProvider: IDERunProvider {
                 }
                 Task { @MainActor [weak self] in
                     guard let self, let workspace = self.workspace else { return }
-                    guard outcome.succeeded, FileManager.default.fileExists(atPath: bundle.path) else {
+                    guard self.xcode.rootURL == root else { return }
+                    guard !outcome.cancelled, FileManager.default.fileExists(atPath: bundle.path) else {
                         try? FileManager.default.removeItem(at: bundle)
                         let message: String
                         if outcome.cancelled {
@@ -316,7 +328,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
                     }
                     self.lastResultBundle = bundle
                     Self.pruneBundles(in: cache)
-                    await self.finishRun(bundle: bundle)
+                    await self.finishRun(bundle: bundle, root: root, buildSucceeded: outcome.succeeded)
                     if coverage, !outcome.cancelled { self.collectCoverage(label: title) }
                     workspace.showTestResults()
                 }
@@ -324,21 +336,31 @@ final class IDEXcodeRunProvider: IDERunProvider {
         }
     }
 
-    private func finishRun(bundle: URL) async {
+    private func finishRun(bundle: URL, root: URL, buildSucceeded: Bool) async {
         guard let workspace else { return }
-        guard let output = await testResults(bundle: bundle) else {
+        let output = await testResults(bundle: bundle)
+        guard lastResultBundle == bundle, xcode.rootURL == root else { return }
+        guard let output else {
             workspace.testResults.stopRun(message: "xcresulttool did not answer; see the Xcode console.")
             return
         }
         let classes = await workspace.swiftSupport.index.allTypeDeclarations()
+        guard lastResultBundle == bundle, xcode.rootURL == root else { return }
         var files: [String: URL] = [:]
         for ref in classes where files[ref.declaration.name] == nil { files[ref.declaration.name] = ref.url }
+        let projectPath = root.resolvingSymlinksInPath().path + "/"
         let cases: [JavaTestCaseResult] = output.map { run in
-            JavaTestCaseResult(
+            let failureFile = run.failureLocation.flatMap { location -> URL? in
+                let file = URL(fileURLWithPath: location.filePath, relativeTo: root).resolvingSymlinksInPath()
+                guard file.path.hasPrefix(projectPath), FileManager.default.fileExists(atPath: file.path) else { return nil }
+                return file
+            }
+            return JavaTestCaseResult(
                 className: run.className, name: run.name,
                 status: run.status == .passed ? .passed : run.status == .skipped ? .skipped : .failed,
                 duration: run.duration, message: run.message,
-                sourceFile: files[run.className], line: nil
+                sourceFile: failureFile ?? files[run.className],
+                line: failureFile == nil ? nil : run.failureLocation?.lineNumber
             )
         }
         lastTargets = Dictionary(output.map { ($0.className, $0.target) }, uniquingKeysWith: { first, _ in first })
@@ -347,7 +369,7 @@ final class IDEXcodeRunProvider: IDERunProvider {
             return $0.className < $1.className
         })
         if parsed.cases.isEmpty {
-            workspace.testResults.stopRun(message: "No tests were found.")
+            workspace.testResults.stopRun(message: buildSucceeded ? "No tests were found." : "xcodebuild failed; see the Xcode console.")
         } else {
             workspace.testResults.finishRun(parsed)
         }

@@ -82,6 +82,20 @@ final class IDETestResultsStore {
         summaryMessage = message
     }
 
+    /// One case that has already finished, while the run is still going. The final report replaces these.
+    func noteRunningCase(_ result: JavaTestCaseResult) {
+        let item = IDETestCaseResult(result)
+        guard isRunning, !cases.contains(where: { $0.id == item.id }) else { return }
+        cases.append(item)
+        switch item.status {
+        case .passed: passedCount += 1
+        case .failed, .aborted: failedCount += 1
+        case .skipped: skippedCount += 1
+        }
+        duration += item.duration
+        hasContent = true
+    }
+
     func finishRun(_ result: JavaTestRunResult) {
         isRunning = false
         cases = result.cases.map(IDETestCaseResult.init)

@@ -250,7 +250,8 @@ private final class IDEPackageMenu: NSMenu, NSMenuDelegate {
     }
 
     private func menuItems() -> [NSMenuItem] {
-        if let node {
+        // A linked folder is only read while the Explorer shows it open, so list it from disk.
+        if let node, !node.isLinked {
             let children = IDEExplorerPresentation.ordered(
                 (node.children ?? []).filter { !$0.isExcluded },
                 options: IDEExplorerPresentation.Options()

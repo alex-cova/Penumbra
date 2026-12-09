@@ -612,6 +612,23 @@ final class CommandPaletteControllerTests: XCTestCase {
         XCTAssertEqual(narrowed.map(\.title), ["ApiKeyService.java"])
     }
 
+    func testRecentFilesUseTheCurrentProjectRootAfterReopeningThePalette() async throws {
+        let textView = makeFocusedTextView(text: "x")
+        let controller = CommandPaletteController(textView: textView)
+        let file = URL(fileURLWithPath: "/workspace/project/src/Recent.swift")
+        controller.recentFileEntriesProvider = { [PaletteFileEntry(url: file)] }
+        controller.workspaceRoot = URL(fileURLWithPath: "/workspace")
+        controller.presentRecentFiles()
+        await waitForRows(controller)
+        XCTAssertEqual(controller.flatItems.first?.subtitle, "project/src")
+
+        controller.dismiss()
+        controller.workspaceRoot = URL(fileURLWithPath: "/workspace/project")
+        controller.presentRecentFiles()
+        await waitForRows(controller)
+        XCTAssertEqual(controller.flatItems.first?.subtitle, "src")
+    }
+
     func testPresentedPaletteBlocksScrollWheelFromReachingEditor() {
         let text = (1...80).map { "line \($0)" }.joined(separator: "\n")
         let textView = makeFocusedTextView(text: text)

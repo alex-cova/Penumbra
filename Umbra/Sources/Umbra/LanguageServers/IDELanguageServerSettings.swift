@@ -19,8 +19,15 @@ extension IDESwiftModule {
 private struct IDESwiftServerSettings: View {
     @AppStorage(IDELanguageServerHost.enabledDefaultsKey) private var enabled = true
     @AppStorage(IDESourceKitServer.pathKey) private var path = ""
+    @AppStorage(IDESwiftToolchain.pathKey) private var toolchain = ""
 
     var body: some View {
+        IDESettingsSection(
+            "Toolchain",
+            footer: "SwiftPM sync and build run this swift. Leave the path empty to use the first swift on PATH, then /usr/bin/swift."
+        ) {
+            IDEServerPathField(title: "swift", path: $toolchain)
+        }
         IDESettingsSection(
             "SourceKit-LSP",
             footer: "Compiler completion, navigation and diagnostics. Leave the path empty to use xcrun, then /usr/bin/sourcekit-lsp. The server starts only after you trust the folder."

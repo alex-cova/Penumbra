@@ -208,6 +208,55 @@ final class IDEMavenProjectSystemTests: XCTestCase {
         XCTAssertTrue(launches.contains { $0.arguments.contains("dependency:resolve") })
     }
 
+    func testCancelledGoalKeepsItsSlotUntilTheTaskExits() async throws {
+        _ = try makeSystem()
+        let root = try writeProject()
+        _ = await open(root)
+        trust.setTrusted(true, for: root)
+        var preparation: CheckedContinuation<Void, Never>?
+        maven.environment.prepareToRun = {
+            await withCheckedContinuation { preparation = $0 }
+        }
+        var cancelled = false
+        maven.runGoals(["compile"], module: nil) { outcome in
+            if case .cancelled = outcome { cancelled = true }
+        }
+        XCTAssertTrue(maven.isBusy)
+        let preparing = await waitUntil { preparation != nil }
+        XCTAssertTrue(preparing)
+        maven.cancelTasks()
+        var rejected = false
+        maven.runGoals(["test"], module: nil) { outcome in
+            if case .notStarted = outcome { rejected = true }
+        }
+        XCTAssertTrue(rejected)
+        preparation?.resume()
+        let finished = await waitUntil { !self.maven.isBusy }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(cancelled)
+        let commands = await launcher.commands
+        XCTAssertTrue(commands.isEmpty)
+    }
+
+    func testCancellingReloadRestoresTheLastSyncedState() async throws {
+        _ = try makeSystem()
+        let root = try writeProject()
+        let state = await open(root)
+        XCTAssertEqual(state, .synced(modules: 1, dependencies: 0))
+
+        maven.reload()
+        XCTAssertEqual(maven.syncState, .syncing)
+        maven.cancelSync()
+        XCTAssertEqual(maven.syncState, state)
+        XCTAssertFalse(maven.isBusy)
+        XCTAssertEqual(maven.model?.modules.first?.artifactId, "app")
+
+        maven.reload()
+        let settled = await waitUntil { !self.maven.isBusy }
+        XCTAssertTrue(settled)
+        XCTAssertEqual(maven.syncState, state)
+    }
+
     func testAByteChangeRereadsAndAParseErrorKeepsTheModel() async throws {
         _ = try makeSystem()
         let root = try writeProject()

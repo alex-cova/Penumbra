@@ -136,7 +136,7 @@ final class IDEGradleInstrumentedRerunTests: XCTestCase {
         guard case .stopped(let file, let stoppedLine, _) = workspace.debugSession.state else { throw CancellationError() }
         XCTAssertEqual(file.lastPathComponent, "SameTest.java")
         XCTAssertEqual(stoppedLine, line)
-        XCTAssertTrue(workspace.debugSession.isGradleAttachSession)
+        XCTAssertEqual(workspace.debugSession.attachOutput, .gradle)
         return try await debuggedWorkerPID()
     }
 

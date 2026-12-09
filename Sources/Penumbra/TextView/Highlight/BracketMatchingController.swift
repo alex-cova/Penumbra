@@ -10,8 +10,7 @@ final class BracketMatchingController {
 
     private let searchLimit = 4096
     /// Whether the bracket at a document offset is code (not inside a string or comment). `nil` treats every
-    /// bracket as code. When the bracket at the caret is code, its partner must be code too: the plain scan runs
-    /// first and a second scan that skips non-code brackets runs only if the partner it found is not code.
+    /// bracket as code. Only code brackets count toward the nesting depth of a code pair.
     var isStructural: ((Int) -> Bool)?
 
     init(stringView: StringView) {
@@ -92,10 +91,9 @@ private extension BracketMatchingController {
     }
 
     private func structuralMatch(sourceLocation: Int, close: String, open: String, from: Int, limit: Int, reverse: Bool) -> Int? {
-        let plain = findClosingPair(close: close, open: open, from: from, limit: limit, reverse: reverse, counts: nil)
-        guard let isStructural, isStructural(sourceLocation) else { return plain }
-        if let plain, isStructural(plain) { return plain }
-        return findClosingPair(close: close, open: open, from: from, limit: limit, reverse: reverse, counts: isStructural)
+        let structuralOnly = isStructural?(sourceLocation) == true
+        return findClosingPair(close: close, open: open, from: from, limit: limit, reverse: reverse,
+                               counts: structuralOnly ? isStructural : nil)
     }
 
     /// The partner of the bracket next to the caret. Forward, `from` is the first unit after the opener and the

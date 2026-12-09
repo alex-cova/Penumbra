@@ -123,7 +123,9 @@ public enum JavaStructuralSearch {
             guard let walker = FileManager.default.enumerator(
                 at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
-            for case let url as URL in walker where url.pathExtension == "java" { files.append(url.standardizedFileURL) }
+            for case let url as URL in walker where url.pathExtension == "java" && !ExcludedSourceFolders.shared.contains(url.path) {
+                files.append(url.standardizedFileURL)
+            }
         }
         return Array(Set(files)).sorted { $0.path < $1.path }
     }

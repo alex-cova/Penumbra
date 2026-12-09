@@ -40,6 +40,8 @@ final class IDESharedServices {
     let bookmarks: IDEBookmarkStore
     /// Data sources for the Database tool. Passwords stay in the Keychain.
     let databases: IDEDatabaseCatalog
+    /// Folders marked as excluded, per project.
+    let excludedFolders: IDEExcludedFolderStore
     /// One indexing run and one parsed shard per JDK and per dependency jar, for all windows.
     let shards: JavaSharedShardHub
     /// Gives back the parsed jar and JDK shards nobody is using when the system asks for memory;
@@ -63,6 +65,7 @@ final class IDESharedServices {
         )
         breakpoints = JavaBreakpointStore(storeURL: store(JavaBreakpointStore.defaultStoreURL))
         bookmarks = IDEBookmarkStore(storeURL: store(IDEBookmarkStore.defaultStoreURL))
+        excludedFolders = IDEExcludedFolderStore(storeURL: store(IDEExcludedFolderStore.defaultStoreURL))
         databases = IDEDatabaseCatalog(storeURL: store(IDEDatabaseCatalog.defaultStoreURL))
         let hub = JavaSharedShardHub()
         shards = hub

@@ -5,6 +5,7 @@ import Foundation
 protocol FindPanelTarget: AnyObject {
     var findPanelTargetView: NSView { get }
     var findSelection: NSRange? { get }
+    var findBufferVersion: (identity: ObjectIdentifier, generation: UInt64) { get }
     /// Document view for ``FindSearchEngine``. File-backed hosts return a snapshot so search
     /// never materializes UTF-16 of the whole file.
     var findTextSource: any FindTextSource { get }

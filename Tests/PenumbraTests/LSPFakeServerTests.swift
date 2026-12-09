@@ -1,6 +1,7 @@
 import EditorIntelligence
 import EditorIntelligenceLSP
 import LanguageServerProtocol
+import os
 import XCTest
 
 /// A scripted language server over pipes. No Xcode and no Node: the peer speaks Content-Length
@@ -317,11 +318,16 @@ final class LSPFakeServerTests: XCTestCase {
             reader.cancel()
         }
 
+        let publishedURI = OSAllocatedUnfairLock(initialState: "")
         let client = LanguageServerClient.make(
             write: { try clientWrite.write($0) },
             read: stream,
             documentURI: { _ in "file:///tmp/A.swift" },
-            workspaceRoot: URL(fileURLWithPath: "/tmp")
+            workspaceRoot: URL(fileURLWithPath: "/tmp"),
+            onDiagnostics: { uri, count in
+                publishedURI.withLock { $0 = uri }
+                XCTAssertEqual(count, 1)
+            }
         )
         let document = Self.document()
         _ = await client.advertisedFeatures() // runs `initialize`, as the host does; the peer publishes after `initialized`
@@ -332,6 +338,7 @@ final class LSPFakeServerTests: XCTestCase {
             if published.isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
         }
         XCTAssertEqual(published.count, 1)
+        XCTAssertEqual(publishedURI.withLock { $0 }, "file:///tmp/A.swift")
 
         // What the editor holds: the same problem under its own provider's name.
         let editorCopy = LSPDiagnostic(

@@ -149,6 +149,10 @@ public protocol LanguageService: Sendable {
     /// the host's watcher. Same rules as ``projectDidChange(root:)``. The default does nothing.
     @MainActor func filesDidChange(_ urls: [URL])
 
+    /// ``ExcludedSourceFolders`` changed for the open project: rebuild what was read from it. The default
+    /// does nothing.
+    @MainActor func excludedFoldersDidChange()
+
     /// The host calls this after a save. A semantic service refreshes pushed diagnostics here.
     @MainActor func documentsDidSave(_ urls: [URL])
 
@@ -233,6 +237,7 @@ public extension LanguageService {
     func start(environment: LanguageEnvironment) async {}
     @MainActor func projectDidChange(root: URL?) {}
     @MainActor func filesDidChange(_ urls: [URL]) {}
+    @MainActor func excludedFoldersDidChange() {}
 
     /// The host calls this after a save, on the main actor. A semantic service refreshes pushed
     /// diagnostics here. The default does nothing.

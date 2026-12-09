@@ -93,8 +93,12 @@ final class EditorAccessibilityTests: XCTestCase {
         view.isEditable = false
         let text = input(of: view)
         XCTAssertFalse(text.isAccessibilitySelectorAllowed(#selector(NSView.setAccessibilityValue(_:))))
+        XCTAssertFalse(text.isAccessibilitySelectorAllowed(#selector(NSView.setAccessibilitySelectedText(_:))))
         text.setAccessibilityValue("changed")
+        view.selectedRange = NSRange(location: 0, length: 5)
+        text.setAccessibilitySelectedText("changed")
         XCTAssertEqual(view.text, "alpha")
+        XCTAssertEqual(text.accessibilitySelectedText(), "alpha")
     }
 
     func testFramesAndPointsRoundTripThroughScreenCoordinates() {

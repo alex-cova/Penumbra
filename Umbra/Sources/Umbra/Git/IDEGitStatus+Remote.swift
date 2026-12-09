@@ -48,15 +48,18 @@ extension IDEGitStatusModel {
     }
 
     private func backgroundFetch() async {
+        let generation = rootGeneration
         guard let rootURL,
               let repo = try? await IDEGitSupport.repository(for: rootURL, existing: repository)
         else { return }
         // A repository that names programs (ssh command, credential helper) and is not trusted yet
         // is not fetched behind the user's back; a fetch they start asks first.
         if !gitTrust.isTrusted(repo.root), !(await repo.executableExposure()).isEmpty { return }
+        guard rootGeneration == generation, !Task.isCancelled else { return }
         // Batch mode: no askpass, so nothing can open a sheet while the user is doing something else.
         // A remote that never answers must not leave a fetch hanging for the life of the window.
         _ = try? await repo.withNetwork(.batchMode).fetch(timeout: .seconds(300))
+        guard rootGeneration == generation, !Task.isCancelled else { return }
         noteRefsChanged()
         refresh()
     }
@@ -75,10 +78,12 @@ extension IDEGitStatusModel {
         guard isRepository else { return }
         afterSaving(before: "updating") { [self] in
             guard sync != nil || currentBranch != nil else { return }
+            let generation = rootGeneration
             Task { [weak self] in
-                guard let self, let rootURL = self.rootURL else { return }
+                guard let self, self.rootGeneration == generation, let rootURL = self.rootURL else { return }
                 let repo = try? await IDEGitSupport.repository(for: rootURL, existing: self.repository)
                 let configured = await repo?.config("pull.rebase")
+                guard self.rootGeneration == generation else { return }
                 let strategy = IDEGitPreferences.initialUpdateStrategy(repositoryPullRebase: configured)
                 if IDEGitPreferences.asksBeforeUpdate {
                     self.sheets.present(.update(IDEGitUpdateRequest(

@@ -74,10 +74,15 @@ extension IDEWorkspace {
         let start = TextPosition(line: max(0, line - 1), column: 0, utf16Offset: 0)
         let end = TextPosition(line: max(0, line - 1), column: Int.max / 2, utf16Offset: 0)
         let nsRange = ProblemLocator.nsRange(for: EditorIntelligence.TextRange(start: start, end: end), in: text)
-        let document = workbench.allDocuments().first { $0.url?.standardizedFileURL == file.standardizedFileURL }
+        let stopped = Self.canonicalFilePath(file.path)
+        let document = workbench.allDocuments().first { document in
+            guard let path = document.url?.path else { return false }
+            return Self.canonicalFilePath(path) == stopped
+        }
+        let url = document?.url ?? file
         _ = openNavigationLocation(Location(
             documentID: document?.documentID ?? DocumentID(),
-            url: file,
+            url: url,
             range: EditorIntelligence.TextRange(
                 start: TextPosition(line: start.line, column: 0, utf16Offset: nsRange.location),
                 end: selectsLine
@@ -129,13 +134,22 @@ extension IDEWorkspace {
     }
 
     func stopDebugging() {
-        if gradleDebugActive || debugSession.isGradleAttachSession {
+        if gradleDebugActive || debugSession.attachOutput == .gradle {
             gradleDebugActive = false
             gradle.cancelTasks()
         }
+        if debugSession.attachOutput == .maven { maven.cancelTasks() }
         if dapDebugSession.isActive { dapDebugSession.stop() }
         debugSession.stop()
         debugRunSession?.stop()
         debugRunSession = nil
+    }
+
+    /// `realpath`. Foundation leaves `/var` unresolved, so a document and a compiler path for the
+    /// same file would not compare equal.
+    private static func canonicalFilePath(_ path: String) -> String {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        guard realpath(path, &buffer) != nil else { return path }
+        return String(cString: buffer)
     }
 }

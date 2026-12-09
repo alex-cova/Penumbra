@@ -119,8 +119,9 @@ final class IDESwiftRunProviderTests: XCTestCase {
         XCTAssertTrue(fixture.provider.canRun(try document(fixture.mainFile)))
         XCTAssertTrue(fixture.provider.canRun(try document(fixture.testFile)))
         XCTAssertTrue(fixture.provider.canDebug(fileURL: fixture.mainFile))
-        XCTAssertFalse(fixture.provider.canDebug(fileURL: fixture.testFile))
+        XCTAssertTrue(fixture.provider.canDebug(fileURL: fixture.testFile))
         XCTAssertEqual(fixture.provider.debugHelp(fileURL: fixture.mainFile, canRun: true), "Debug App")
+        XCTAssertEqual(fixture.provider.debugHelp(fileURL: fixture.testFile, canRun: true), "Debug tests of AppTests")
         XCTAssertEqual(fixture.provider.runHelp(fileURL: fixture.mainFile), "Run App")
         XCTAssertEqual(fixture.provider.runHelp(fileURL: fixture.testFile), "Run tests of AppTests")
         let elsewhere = IDERunDocument(url: fixture.root.appendingPathComponent("x.rs"), languageIdentifier: "rust", text: "")
@@ -182,6 +183,66 @@ final class IDESwiftRunProviderTests: XCTestCase {
         XCTAssertTrue(reran)
     }
 
+    func testXCTestPassWithoutXMLFillsTestResults() async throws {
+        let script = """
+        if [ "$1" != test ]; then exit 1; fi
+        printf '%s\\n' "Test Case '-[AppTests.MathTests testAdd]' passed (0.001 seconds)."
+        exit 0
+        """
+        let fixture = try makeFixture(swiftScript: script)
+        defer { tearDown(fixture) }
+        let doc = try document(fixture.testFile)
+        let places = await fixture.provider.runnableLocations(in: doc)
+        let add = try XCTUnwrap(places.first { $0.title == "testAdd()" })
+        fixture.provider.run(doc, location: add, mode: .run)
+
+        let finished = await waitUntil { fixture.workspace.testResults.cases.count == 1 && !fixture.system.isBusy }
+        XCTAssertTrue(finished, fixture.workspace.testResults.summaryMessage ?? "no summary")
+        XCTAssertEqual(fixture.workspace.testResults.passedCount, 1)
+        XCTAssertEqual(fixture.workspace.testResults.failedCount, 0)
+        let passed = try XCTUnwrap(fixture.workspace.testResults.cases.first)
+        XCTAssertEqual(passed.id, "AppTests.MathTests.testAdd")
+        XCTAssertEqual(passed.status, .passed)
+    }
+
+    func testXCTestAssertionIsRestoredWhenOnlySwiftTestingWritesXML() async throws {
+        let script = """
+        if [ "$1" != test ]; then exit 1; fi
+        for last; do :; done
+        cat > "${last%.xml}-swift-testing.xml" <<'XML'
+        <testsuites><testsuite name="TestResults" tests="2">
+          <testcase classname="AppTests" name="parses()" time="0.01"/>
+          <testcase classname="AppTests" name="validates()" time="0.01"><failure message="Expectation failed"/></testcase>
+        </testsuite></testsuites>
+        XML
+        printf '%s\\n' "$PWD/Tests/AppTests/MathTests.swift:5: error: -[AppTests.MathTests testAdd] : XCTAssertEqual failed"
+        printf '%s\\n' "Test validates() recorded an issue at MathTests.swift:11:5: Expectation failed"
+        exit 1
+        """
+        let fixture = try makeFixture(swiftScript: script)
+        defer { tearDown(fixture) }
+        fixture.provider.runTests(title: "Tests", filters: [])
+
+        let finished = await waitUntil { fixture.workspace.testResults.cases.count == 3 }
+        XCTAssertTrue(finished, fixture.workspace.testResults.summaryMessage ?? "no summary")
+        XCTAssertEqual(fixture.workspace.testResults.passedCount, 1)
+        let failure = try XCTUnwrap(fixture.workspace.testResults.cases.first { $0.id == "AppTests.MathTests.testAdd" })
+        XCTAssertEqual(failure.status, .failed)
+        XCTAssertEqual(failure.sourceFile, fixture.testFile.resolvingSymlinksInPath())
+        XCTAssertEqual(failure.line, 5)
+        let swiftTesting = try XCTUnwrap(fixture.workspace.testResults.cases.first { $0.id == "AppTests.validates()" })
+        XCTAssertEqual(swiftTesting.sourceFile, fixture.testFile.resolvingSymlinksInPath())
+        XCTAssertEqual(swiftTesting.line, 11)
+
+        try "import Testing\n".write(to: fixture.root.appendingPathComponent("MathTests.swift"), atomically: true, encoding: .utf8)
+        fixture.provider.runTests(title: "Tests", filters: [])
+        let secondRunFinished = await waitUntil { !fixture.workspace.testResults.isRunning }
+        XCTAssertTrue(secondRunFinished)
+        let ambiguous = try XCTUnwrap(fixture.workspace.testResults.cases.first { $0.id == "AppTests.validates()" })
+        XCTAssertNil(ambiguous.sourceFile)
+        XCTAssertNil(ambiguous.line)
+    }
+
     func testAProgramIsBuiltFirstAndThenRunInTheRunTab() async throws {
         let script = """
         if [ "$1" = package ]; then exit 1; fi
@@ -219,5 +280,27 @@ final class IDESwiftRunProviderTests: XCTestCase {
         XCTAssertTrue(done)
         try await Task.sleep(for: .milliseconds(150))
         XCTAssertTrue(fixture.workspace.runs.sessions.isEmpty)
+    }
+
+    func testXCTestIdentifierDropsTheModuleAndAModuleFilterRunsTheBundle() {
+        XCTAssertEqual(IDESwiftRunProvider.xctestIdentifier(from: "ProbePkgTests.AddTests/testAdd"), "AddTests/testAdd")
+        XCTAssertEqual(IDESwiftRunProvider.xctestIdentifier(from: "ProbePkgTests.AddTests"), "AddTests")
+        XCTAssertEqual(IDESwiftRunProvider.xctestIdentifier(from: "ProbePkgTests."), "")
+        let bundle = URL(fileURLWithPath: "/tmp/ProbePkgTests.xctest")
+        XCTAssertEqual(
+            IDESwiftRunProvider.xctestArguments(filter: "ProbePkgTests.AddTests/testAdd", bundle: bundle),
+            ["-XCTest", "AddTests/testAdd", bundle.path]
+        )
+        XCTAssertEqual(IDESwiftRunProvider.xctestArguments(filter: "ProbePkgTests.", bundle: bundle), [bundle.path])
+    }
+
+    func testTestBundlePrefersTheFilterModule() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("umbra-xctest-bundles-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("OtherTests.xctest"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("ProbePkgTests.xctest"), withIntermediateDirectories: true)
+        let match = IDESwiftRunProvider.testBundle(in: directory.path, filter: "ProbePkgTests.AddTests/testAdd")
+        XCTAssertEqual(match?.lastPathComponent, "ProbePkgTests.xctest")
     }
 }

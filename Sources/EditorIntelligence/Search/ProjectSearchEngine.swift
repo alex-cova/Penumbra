@@ -68,11 +68,23 @@ public struct ProjectSearchFilter: Sendable, Equatable {
     /// Searches exactly these files (Open Files, Changed Files) instead of walking. Files outside
     /// the search root or `directory` are dropped; the mask still applies.
     public var onlyFiles: Set<URL>?
+    /// Folders the host leaves out, relative to the search root. They don't cut an `onlyFiles` list.
+    public var excludedDirectories: Set<String>
 
-    public init(mask: FileMask = FileMask(""), directory: URL? = nil, onlyFiles: Set<URL>? = nil) {
+    public init(
+        mask: FileMask = FileMask(""),
+        directory: URL? = nil,
+        onlyFiles: Set<URL>? = nil,
+        excludedDirectories: Set<String> = []
+    ) {
         self.mask = mask
         self.directory = directory
         self.onlyFiles = onlyFiles
+        self.excludedDirectories = excludedDirectories
+    }
+
+    func excludes(relativePath: String) -> Bool {
+        excludedDirectories.contains { relativePath == $0 || relativePath.hasPrefix($0 + "/") }
     }
 
     public static let none = ProjectSearchFilter()
@@ -142,11 +154,11 @@ public actor ProjectSearchEngine {
             let scopeRelative = scopePath == rootPath ? "" : String(scopePath.dropFirst(rootPath.count + 1))
             collectVisible(
                 visible, root: root, rootPath: rootPath, scopeRelative: scopeRelative,
-                policy: policy, mask: filter.mask, into: &files)
+                policy: policy, filter: filter, into: &files)
         } else {
             let scopeRelative = scopePath == rootPath ? "" : String(scopePath.dropFirst(rootPath.count + 1))
             let start = scopeRelative.isEmpty ? root : root.appendingPathComponent(scopeRelative, isDirectory: true)
-            enumerateFiles(at: start, relativeDirectory: scopeRelative, policy: policy, mask: filter.mask, into: &files)
+            enumerateFiles(at: start, relativeDirectory: scopeRelative, policy: policy, filter: filter, into: &files)
         }
         return files.sorted { $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending }
     }
@@ -210,12 +222,13 @@ public actor ProjectSearchEngine {
         rootPath: String,
         scopeRelative: String,
         policy: FileEnumerationPolicy,
-        mask: FileMask,
+        filter: ProjectSearchFilter,
         into files: inout [URL]
     ) {
         for relative in visible {
             guard !Task.isCancelled else { return }
-            guard policy.includes(relativePath: relative), mask.matches(relativePath: relative) else { continue }
+            guard policy.includes(relativePath: relative), filter.mask.matches(relativePath: relative),
+                  !filter.excludes(relativePath: relative) else { continue }
             if !scopeRelative.isEmpty, relative != scopeRelative, !relative.hasPrefix(scopeRelative + "/") { continue }
             let url = root.appendingPathComponent(relative)
             let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
@@ -233,7 +246,7 @@ public actor ProjectSearchEngine {
         at url: URL,
         relativeDirectory: String,
         policy: FileEnumerationPolicy,
-        mask: FileMask,
+        filter: ProjectSearchFilter,
         into files: inout [URL]
     ) {
         guard !Task.isCancelled else { return }
@@ -261,9 +274,9 @@ public actor ProjectSearchEngine {
             // Built up rather than cut from `entry.path`, which FileManager may report with symlinks resolved.
             let relative = relativeDirectory.isEmpty ? name : relativeDirectory + "/" + name
             if values?.isDirectory == true {
-                if mask.isExcluded(relativePath: relative) { continue }
-                enumerateFiles(at: entry, relativeDirectory: relative, policy: policy, mask: mask, into: &files)
-            } else if mask.matches(relativePath: relative) {
+                if filter.mask.isExcluded(relativePath: relative) || filter.excludedDirectories.contains(relative) { continue }
+                enumerateFiles(at: entry, relativeDirectory: relative, policy: policy, filter: filter, into: &files)
+            } else if filter.mask.matches(relativePath: relative) {
                 files.append(entry)
             }
         }

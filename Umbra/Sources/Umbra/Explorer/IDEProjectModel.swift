@@ -13,6 +13,9 @@ struct IDEFileNode: Identifiable, Hashable {
     /// A build output (`build/`, `out/`, `target/` next to a build file, or `.gradle`). Shown dimmed,
     /// or hidden when the Explorer's "Show Excluded Files" is off.
     var isExcluded: Bool
+    /// A symlinked folder, or a folder under one. Its children are read only while it is expanded, so a
+    /// link to a huge tree or to one of its own ancestors is never walked.
+    var isLinked: Bool
 
     init(
         url: URL,
@@ -20,7 +23,8 @@ struct IDEFileNode: Identifiable, Hashable {
         children: [IDEFileNode]? = nil,
         isExpanded: Bool = false,
         displayName: String? = nil,
-        isExcluded: Bool = false
+        isExcluded: Bool = false,
+        isLinked: Bool = false
     ) {
         self.id = url.path
         self.url = url
@@ -30,6 +34,7 @@ struct IDEFileNode: Identifiable, Hashable {
         self.isExpanded = isExpanded
         self.displayName = displayName
         self.isExcluded = isExcluded
+        self.isLinked = isLinked
     }
 }
 
@@ -124,7 +129,8 @@ final class IDEProjectModel {
                 isDirectory: true,
                 remaining: &remaining,
                 truncated: &truncated,
-                isRootLevel: true
+                isRootLevel: true,
+                expanded: []
             )
             expandedPaths.insert(url.path)
             if truncated {
@@ -184,13 +190,26 @@ final class IDEProjectModel {
         ))
     }
 
+    /// Folders the user marked as excluded, as node paths. Applied when the tree is drawn, not stored in
+    /// the nodes, so marking one doesn't rebuild anything.
+    var userExcludedPaths: Set<String> = []
+
     func toggleExpanded(_ node: IDEFileNode) {
         guard node.isDirectory else { return }
         if expandedPaths.contains(node.id) {
             expandedPaths.remove(node.id)
         } else {
             expandedPaths.insert(node.id)
+            loadLinkedFolders([node.id])
         }
+    }
+
+    /// Reads linked folders among `paths` as they are expanded. Reading again on every expansion is what
+    /// keeps them current: the project watcher sees nothing outside the project.
+    private func loadLinkedFolders(_ paths: some Sequence<String>) {
+        let linked = Set(paths.filter { node(at: $0)?.isLinked == true })
+        guard !linked.isEmpty else { return }
+        Task { await refresh(directories: linked) }
     }
 
     func isExpanded(_ node: IDEFileNode) -> Bool {
@@ -260,6 +279,7 @@ final class IDEProjectModel {
         let missing = visible.filter { !expandedPaths.contains($0) }
         if !missing.isEmpty {
             expandedPaths.formUnion(missing)
+            loadLinkedFolders(missing)
         }
     }
 
@@ -311,16 +331,29 @@ final class IDEProjectModel {
         let sequence = refreshSequence
         let rootPath = rootURL.path
         let rebuildEverything = directories.count > Self.fullRebuildThreshold
-        let knownChildren = directories.reduce(into: [String: [String: Bool]]()) { result, path in
+        let knownChildren = directories.reduce(into: [String: [String: EntryKind]]()) { result, path in
             if let node = node(at: path), let children = node.children {
-                result[path] = Dictionary(uniqueKeysWithValues: children.map { ($0.id, $0.isDirectory) })
+                result[path] = Dictionary(uniqueKeysWithValues: children.map {
+                    ($0.id, EntryKind(isDirectory: $0.isDirectory, isLinked: $0.isLinked))
+                })
             }
         }
+        // A changed directory that is gone is listed as its nearest ancestor, so those count too.
+        var linkedDirectories: Set<String> = []
+        for path in directories {
+            var current = path
+            while current.count > rootPath.count {
+                if node(at: current)?.isLinked == true { linkedDirectories.insert(current) }
+                current = (current as NSString).deletingLastPathComponent
+            }
+        }
+        let linked = linkedDirectories
+        let expanded = expandedPaths
 
         let outcome = await Task.detached(priority: .utility) { () -> RefreshOutcome in
             guard FileManager.default.fileExists(atPath: rootPath) else { return .rootMissing }
             if rebuildEverything {
-                return .rebuilt(Self.buildNode(at: URL(fileURLWithPath: rootPath), isDirectory: true))
+                return .rebuilt(Self.buildNode(at: URL(fileURLWithPath: rootPath), isDirectory: true, expanded: expanded))
             }
             var listings: [DirectoryListing] = []
             var seen: Set<String> = []
@@ -328,7 +361,7 @@ final class IDEProjectModel {
                 let directory = Self.nearestExistingDirectory(from: path, root: rootPath)
                 guard seen.insert(directory).inserted else { continue }
                 let known = knownChildren[directory] ?? [:]
-                if let listing = Self.listDirectory(directory, known: known) {
+                if let listing = Self.listDirectory(directory, known: known, isLinked: linked.contains(directory), expanded: expanded) {
                     listings.append(listing)
                 }
             }
@@ -478,23 +511,42 @@ final class IDEProjectModel {
     /// first, then case-insensitive by name. `nil` when the folder can't be read.
     nonisolated static func visibleEntries(
         of directory: URL,
-        includingExcluded: Bool = false
-    ) -> [(url: URL, isDirectory: Bool, isExcluded: Bool)]? {
+        includingExcluded: Bool = false,
+        isLinked: Bool = false
+    ) -> [Entry]? {
+        // A listing does not follow a link given as the directory itself: the entries come from the
+        // target, then each row is keyed by the path the user browses. FileManager also spells one
+        // folder both `/var` and `/private/var`, so every row uses the directory's own spelling.
+        // Otherwise `node(at:)` misses the row and expanding a link never reads it.
+        let resolved = directory.resolvingSymlinksInPath()
+        let followsLink = isLinked || resolved.path != directory.path
+        let listed = followsLink ? resolved : directory
         guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            at: listed,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
             options: []
         ) else {
             return nil
         }
         let parentPath = directory.path
-        return entries.compactMap { entry -> (url: URL, isDirectory: Bool, isExcluded: Bool)? in
+        return entries.compactMap { entry -> Entry? in
             let name = entry.lastPathComponent
             guard isListed(name) else { return nil }
-            let isDirectory = (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            let isSymlink = values?.isSymbolicLink == true
+            var isDirectory = values?.isDirectory == true
+            if isSymlink {
+                var target: ObjCBool = false
+                isDirectory = FileManager.default.fileExists(atPath: entry.path, isDirectory: &target) && target.boolValue
+            }
             let excluded = isDirectory && isExcludedDirectory(name: name, parentPath: parentPath)
             if excluded, !includingExcluded { return nil }
-            return (entry, isDirectory, excluded)
+            return Entry(
+                url: directory.appendingPathComponent(name),
+                isDirectory: isDirectory,
+                isExcluded: excluded,
+                isLinked: isDirectory && (isLinked || isSymlink)
+            )
         }
         .sorted { lhs, rhs in
             if lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
@@ -502,14 +554,34 @@ final class IDEProjectModel {
         }
     }
 
+    struct Entry {
+        let url: URL
+        let isDirectory: Bool
+        let isExcluded: Bool
+        let isLinked: Bool
+    }
+
+    private struct EntryKind: Equatable, Sendable {
+        let isDirectory: Bool
+        let isLinked: Bool
+    }
+
     /// One level of `path`, filtered and sorted like `buildNode`. Children whose id and kind match
     /// `known` are returned without a node so the caller keeps its existing subtree.
-    nonisolated private static func listDirectory(_ path: String, known: [String: Bool]) -> DirectoryListing? {
-        guard let visible = visibleEntries(of: URL(fileURLWithPath: path), includingExcluded: true) else { return nil }
+    nonisolated private static func listDirectory(
+        _ path: String,
+        known: [String: EntryKind],
+        isLinked: Bool,
+        expanded: Set<String>
+    ) -> DirectoryListing? {
+        guard let visible = visibleEntries(of: URL(fileURLWithPath: path), includingExcluded: true, isLinked: isLinked) else { return nil }
         let listed = visible.map { item -> DirectoryListing.Entry in
             let id = item.url.path
-            if known[id] == item.isDirectory { return .init(id: id, node: nil) }
-            return .init(id: id, node: buildNode(at: item.url, isDirectory: item.isDirectory, isExcluded: item.isExcluded))
+            if known[id] == EntryKind(isDirectory: item.isDirectory, isLinked: item.isLinked) { return .init(id: id, node: nil) }
+            let node = buildNode(
+                at: item.url, isDirectory: item.isDirectory, isExcluded: item.isExcluded,
+                isLinked: item.isLinked, expanded: expanded)
+            return .init(id: id, node: node)
         }
         return DirectoryListing(path: path, entries: listed)
     }
@@ -548,7 +620,7 @@ final class IDEProjectModel {
     nonisolated private static func allDirectoryPaths(in node: IDEFileNode) -> Set<String> {
         var paths = Set<String>()
         func walk(_ node: IDEFileNode) {
-            guard node.isDirectory else { return }
+            guard node.isDirectory, !(node.isLinked && node.children?.isEmpty != false) else { return }
             paths.insert(node.id)
             node.children?.forEach(walk)
         }
@@ -556,7 +628,13 @@ final class IDEProjectModel {
         return paths
     }
 
-    nonisolated private static func buildNode(at url: URL, isDirectory: Bool, isExcluded: Bool = false) -> IDEFileNode? {
+    nonisolated private static func buildNode(
+        at url: URL,
+        isDirectory: Bool,
+        isExcluded: Bool = false,
+        isLinked: Bool = false,
+        expanded: Set<String>
+    ) -> IDEFileNode? {
         var remaining = Int.max
         var truncated = false
         return buildNode(
@@ -565,7 +643,8 @@ final class IDEProjectModel {
             isExcluded: isExcluded,
             remaining: &remaining,
             truncated: &truncated,
-            isRootLevel: true
+            isLinked: isLinked,
+            expanded: expanded
         )
     }
 
@@ -579,20 +658,25 @@ final class IDEProjectModel {
         isExcluded: Bool = false,
         remaining: inout Int,
         truncated: inout Bool,
-        isRootLevel: Bool = false
+        isRootLevel: Bool = false,
+        isLinked: Bool = false,
+        expanded: Set<String>
     ) -> IDEFileNode? {
         guard isDirectory else {
             return IDEFileNode(url: url, isDirectory: false)
         }
+        if isLinked, !expanded.contains(url.path) {
+            return IDEFileNode(url: url, isDirectory: true, children: [], isExcluded: isExcluded, isLinked: true)
+        }
         if !isRootLevel {
             guard remaining > 0 else {
                 truncated = true
-                return IDEFileNode(url: url, isDirectory: true, children: [], isExcluded: isExcluded)
+                return IDEFileNode(url: url, isDirectory: true, children: [], isExcluded: isExcluded, isLinked: isLinked)
             }
             remaining -= 1
         }
-        guard let entries = visibleEntries(of: url, includingExcluded: true) else {
-            return IDEFileNode(url: url, isDirectory: true, children: [], isExcluded: isExcluded)
+        guard let entries = visibleEntries(of: url, includingExcluded: true, isLinked: isLinked) else {
+            return IDEFileNode(url: url, isDirectory: true, children: [], isExcluded: isExcluded, isLinked: isLinked)
         }
         let children = entries.compactMap { entry in
             buildNode(
@@ -600,9 +684,11 @@ final class IDEProjectModel {
                 isDirectory: entry.isDirectory,
                 isExcluded: entry.isExcluded,
                 remaining: &remaining,
-                truncated: &truncated
+                truncated: &truncated,
+                isLinked: entry.isLinked,
+                expanded: expanded
             )
         }
-        return IDEFileNode(url: url, isDirectory: true, children: children, isExcluded: isExcluded)
+        return IDEFileNode(url: url, isDirectory: true, children: children, isExcluded: isExcluded, isLinked: isLinked)
     }
 }

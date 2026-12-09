@@ -99,6 +99,18 @@ enum IDEExplorerPresentation {
         var compactMiddlePackages = false
     }
 
+    /// `children` with the folders the user excluded, and whatever is under them, marked as excluded. The
+    /// prefix check is for flattened packages, which list a subpackage beside its excluded parent.
+    static func marking(_ children: [IDEFileNode], userExcluded: Set<String>) -> [IDEFileNode] {
+        guard !userExcluded.isEmpty else { return children }
+        return children.map { child in
+            guard userExcluded.contains(where: { child.id == $0 || child.id.hasPrefix($0 + "/") }) else { return child }
+            var marked = child
+            marked.isExcluded = true
+            return marked
+        }
+    }
+
     /// `children` without excluded entries (when hidden), in the requested order. Folders order by
     /// name even under Sort by Type.
     static func ordered(_ children: [IDEFileNode], options: Options) -> [IDEFileNode] {
@@ -129,7 +141,7 @@ enum IDEExplorerPresentation {
         _ node: IDEFileNode,
         children: (IDEFileNode) -> [IDEFileNode]
     ) -> IDEFileNode {
-        guard node.isDirectory else { return node }
+        guard node.isDirectory, !node.isExcluded else { return node }
         var current = node
         var name = node.displayName ?? node.name
         var merged = false

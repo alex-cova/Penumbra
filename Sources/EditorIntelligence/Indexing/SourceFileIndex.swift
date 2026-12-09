@@ -181,7 +181,7 @@ public struct SourceFileIndex<Model: Sendable> {
         while let url = enumerator.nextObject() as? URL {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
             if values?.isDirectory == true {
-                if configuration.skipDirectories.contains(url.lastPathComponent) {
+                if configuration.skipDirectories.contains(url.lastPathComponent) || ExcludedSourceFolders.shared.contains(url.path) {
                     enumerator.skipDescendants()
                 }
                 continue

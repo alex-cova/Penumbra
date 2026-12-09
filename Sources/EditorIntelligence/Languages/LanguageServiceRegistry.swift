@@ -121,6 +121,14 @@ public struct LanguageServiceRegistry: Sendable {
         }
     }
 
+    /// Tells every service that the excluded folders changed, in registration order.
+    @MainActor
+    public func excludedFoldersDidChange() {
+        for service in services {
+            service.excludedFoldersDidChange()
+        }
+    }
+
     /// Tells every service that these documents were saved, in registration order.
     @MainActor
     public func documentsDidSave(_ urls: [URL]) {

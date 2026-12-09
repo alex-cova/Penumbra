@@ -11,6 +11,8 @@ Loaded when working under `Sources/EditorIntelligence`. Feature catalog moved ou
 - `LanguageParser` / `SyntaxTree` abstraction over Tree-sitter.
 - Incremental `SymbolIndex` (Trie-backed) updated by `IndexingService` on document changes; prefix and exact lookup go straight to `SymbolIndex.search(prefix:)` / `.search(exact:)`.
 
+- `ExcludedSourceFolders.shared` is the one list of folders a host leaves out of indexing. **Any new project walk that feeds an index or a batch inspection must ask it** (`contains(path)`), and an index stored on disk must include `fingerprint(under:)` in its stamp.
+
 **Completion**
 - `CompletionEngine` runs multiple `CompletionProvider`s concurrently and ranks results (`DefaultRanker`). A provider that returns `true` from `isPrimary(for:)` (e.g. `JavaCompletionProvider` for `.java`) turns the others into fallbacks: their items only show when the primary has none, and never after a member-access `.`.
 - IntelliJ-style matching and ranking: `CompletionMatcher` (prefix, camel-hump `gN`→`getName`/`ArrLi`→`ArrayList`, word-start `Name`→`getName`, matched ranges for bold), `DefaultRanker` orders by match tier, then `CompletionItem.priority`/`preselect`, recency (`CompletionRecency`), kind, length. Providers set `priority`; they don't need to prefix-filter.

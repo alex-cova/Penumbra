@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 
 /// In-memory index of discovered JUnit tests under the project's test source roots.
@@ -77,7 +78,7 @@ public actor JavaTestIndex {
             options: [.skipsHiddenFiles]
         ) else { return }
         for case let url as URL in enumerator {
-            guard ["java", "kt"].contains(url.pathExtension),
+            guard ["java", "kt"].contains(url.pathExtension), !ExcludedSourceFolders.shared.contains(url.path),
                   let source = try? String(contentsOf: url, encoding: .utf8) else { continue }
             let key = url.standardizedFileURL
             result[key] = discover(file: key, source: source)

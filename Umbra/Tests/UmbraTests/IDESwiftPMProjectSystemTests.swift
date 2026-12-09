@@ -190,6 +190,16 @@ final class IDESwiftPMProjectSystemTests: XCTestCase {
         XCTAssertEqual(diagnostics[URL(fileURLWithPath: "/tmp/p/Sources/Demo/other.swift")]?.first?.severity, .information)
     }
 
+    func testColoredCompilerOutputStillBecomesADiagnostic() {
+        let output = "/tmp/p/Sources/Demo/main.swift:2:12: \u{001B}[1;31merror: \u{001B}[1;39mcannot convert return expression of type 'String' to return type 'Int'\u{001B}[0;0m\n"
+        let messages = SwiftBuildOutputParser.parse(output)
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertEqual(messages.first?.line, 2)
+        XCTAssertEqual(messages.first?.column, 12)
+        XCTAssertEqual(messages.first?.severity, .error)
+        XCTAssertEqual(messages.first?.message, "cannot convert return expression of type 'String' to return type 'Int'")
+    }
+
     // MARK: Project system
 
     func testOpeningReadsThePackageWithoutAskingAndListsItsTasks() throws {
@@ -244,6 +254,84 @@ final class IDESwiftPMProjectSystemTests: XCTestCase {
         XCTAssertTrue(declined)
         XCTAssertFalse(FileManager.default.fileExists(atPath: sentinel.path))
         XCTAssertNil(trust.decision(for: root))
+    }
+
+    func testResolvedPackageDiagramIncludesTransitiveDependencies() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (system, trust) = makeSystem(in: directory)
+        let workspace = IDEWorkspace()
+        defer {
+            system.stop()
+            workspace.teardown()
+        }
+        for (name, dependency) in [("Root", "Middle"), ("Middle", "Leaf"), ("Leaf", "")] {
+            let package = directory.appendingPathComponent(name)
+            let source = package.appendingPathComponent("Sources/\(name)")
+            try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+            try "public struct \(name) {}\n".write(to: source.appendingPathComponent("\(name).swift"), atomically: true, encoding: .utf8)
+            let packages = dependency.isEmpty ? "" : ".package(path: \"../\(dependency)\")"
+            let products = dependency.isEmpty ? "" : ".product(name: \"\(dependency)\", package: \"\(dependency)\")"
+            try writePackage("""
+            // swift-tools-version: 6.0
+            import PackageDescription
+            let package = Package(
+                name: "\(name)", products: [.library(name: "\(name)", targets: ["\(name)"])],
+                dependencies: [\(packages)], targets: [.target(name: "\(name)", dependencies: [\(products)])]
+            )
+            """, in: package)
+        }
+        let root = directory.appendingPathComponent("Root")
+        let request = IDESwiftPMProjectSystem.resolvedPackagesDiagramRequest()
+        system.projectDidChange(root: root)
+        system.trustPrompt = { _ in false }
+        let declined = await system.loadDiagram(request, settings: IDEDiagramSettings(), workspace: workspace)
+        XCTAssertNotNil(declined?.failure)
+        XCTAssertTrue(declined?.document.nodes.isEmpty == true)
+
+        trust.setTrusted(true, for: root)
+        let loaded = await system.loadDiagram(request, settings: IDEDiagramSettings(), workspace: workspace)
+        let graph = try XCTUnwrap(loaded)
+        XCTAssertNil(graph.failure)
+        XCTAssertEqual(graph.document.nodes.map(\.title), ["Root", "Middle", "Leaf"])
+        let titles = Dictionary(uniqueKeysWithValues: graph.document.nodes.map { ($0.id, $0.title) })
+        XCTAssertEqual(graph.document.edges.map { "\(titles[$0.sourceID] ?? "") → \(titles[$0.destinationID] ?? "")" },
+                       ["Root → Middle", "Middle → Leaf"])
+    }
+
+    func testResolvePublishesAndClearsDependencyConflictsSeparatelyFromCompilerProblems() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (system, trust) = makeSystem(in: directory)
+        defer { system.stop() }
+        try writePackage(Self.manifestSource, in: directory)
+        trust.setTrusted(true, for: directory)
+        system.launchEnvironment = try installSwift(script: """
+        if [ "$2" = resolve ]; then
+          echo "error: Dependencies could not be resolved because no versions of 'dependency' match the requirement 2.0.0..<3.0.0." >&2
+        fi
+        exit 1
+        """, in: directory)
+        var dependencyReports: [[URL: [Diagnostic]]] = []
+        var compilerReports = 0
+        system.onDependencyDiagnostics = { dependencyReports.append($0) }
+        system.onBuildDiagnostics = { _ in compilerReports += 1 }
+        system.projectDidChange(root: directory)
+        system.runTasks(["resolve"])
+        let reported = await waitUntil { !system.isBusy && !dependencyReports.isEmpty }
+        XCTAssertTrue(reported, consoleText(system))
+        let manifest = try XCTUnwrap(system.rootURL).appendingPathComponent("Package.swift")
+        let diagnostic = try XCTUnwrap(dependencyReports.last?[manifest]?.first)
+        XCTAssertEqual(diagnostic.severity, .error)
+        XCTAssertTrue(diagnostic.message.contains("2.0.0..<3.0.0"))
+        XCTAssertEqual(compilerReports, 0)
+
+        system.launchEnvironment = try installSwift(script: "exit 0", in: directory)
+        system.runTasks(["resolve"])
+        let cleared = await waitUntil { !system.isBusy && dependencyReports.count >= 2 }
+        XCTAssertTrue(cleared, consoleText(system))
+        XCTAssertTrue(dependencyReports.last?.isEmpty == true)
+        XCTAssertEqual(compilerReports, 0)
     }
 
     func testBuildErrorsReachTheProblemsHandlerAndAGoodBuildClearsThem() async throws {
@@ -305,6 +393,27 @@ final class IDESwiftPMProjectSystemTests: XCTestCase {
         XCTAssertEqual(system.manifest?.targets.map(\.name), ["Generated", "gen"])
         XCTAssertEqual(latest?.name, "Dyn")
         XCTAssertEqual(system.tasks.map(\.path), ["build", "run:gen", "resolve", "update", "clean"])
+    }
+
+    func testCancellingInitialSyncLeavesThePackageAvailableForReload() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (system, _) = makeSystem(in: directory)
+        defer { system.stop() }
+        let previous = IDESwiftPMProjectSystem.readsOffTheMainThread
+        IDESwiftPMProjectSystem.readsOffTheMainThread = true
+        defer { IDESwiftPMProjectSystem.readsOffTheMainThread = previous }
+        try writePackage(Self.manifestSource, in: directory)
+
+        system.projectDidChange(root: directory)
+        XCTAssertEqual(system.syncState, .syncing)
+        system.cancelSync()
+        XCTAssertEqual(system.syncState, .failed(summary: "SwiftPM sync cancelled"))
+        XCTAssertTrue(system.isActive)
+        XCTAssertNil(system.manifest)
+
+        system.reload()
+        XCTAssertEqual(system.syncState, .synced(modules: 3, dependencies: 2))
     }
 
     func testCancellingStopsTheCommand() async throws {

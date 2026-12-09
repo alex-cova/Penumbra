@@ -36,6 +36,10 @@ struct IDEJavaLanguageService: LanguageService {
         support?.projectDidChange(root: root)
     }
 
+    @MainActor func excludedFoldersDidChange() {
+        support?.excludedFoldersDidChange()
+    }
+
     @MainActor func filesDidChange(_ urls: [URL]) {
         support?.filesDidChange(urls)
     }

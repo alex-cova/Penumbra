@@ -829,7 +829,9 @@ public enum JavaExpressionTyper {
         guard case .unresolved = resolved else {
             return .typeReference(resolved)
         }
-        if await index.hasSubpackages(of: name) {
+        // A leaf package (`lib`, holding `lib.Lib` and nothing under it) is a package even though
+        // it has no subpackage. A longer prefix (`java` above `java.util`) is one too.
+        if await index.hasPackage(name) {
             return .package(name)
         }
         return nil

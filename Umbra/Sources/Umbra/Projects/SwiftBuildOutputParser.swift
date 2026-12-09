@@ -22,13 +22,15 @@ enum SwiftBuildOutputParser {
     private static let pattern = try? NSRegularExpression(
         pattern: #"^(.+?\.swift):(\d+):(\d+): (error|warning|note|remark): (.*)$"#
     )
+    /// `swift build` colors the severity when the environment does not ask for plain diagnostics.
+    private static let ansi = try? NSRegularExpression(pattern: "\u{001B}\\[[0-9;]*[A-Za-z]")
 
     static func parse(_ output: String) -> [SwiftBuildMessage] {
         guard let pattern else { return [] }
         var messages: [SwiftBuildMessage] = []
         var seen = Set<String>()
         for line in output.split(whereSeparator: \.isNewline) {
-            let text = String(line)
+            let text = plain(String(line))
             let range = NSRange(location: 0, length: (text as NSString).length)
             guard let match = pattern.firstMatch(in: text, range: range), match.numberOfRanges == 6 else { continue }
             let ns = text as NSString
@@ -43,6 +45,12 @@ enum SwiftBuildOutputParser {
             if seen.insert(key).inserted { messages.append(message) }
         }
         return messages
+    }
+
+    private static func plain(_ line: String) -> String {
+        guard let ansi, line.contains("\u{001B}") else { return line }
+        let range = NSRange(location: 0, length: (line as NSString).length)
+        return ansi.stringByReplacingMatches(in: line, range: range, withTemplate: "")
     }
 
     /// Diagnostics per file. `textFor` supplies the file's current text (an open buffer, else disk) so

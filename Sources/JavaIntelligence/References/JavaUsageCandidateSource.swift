@@ -1,3 +1,4 @@
+import EditorIntelligence
 import Foundation
 
 /// Narrows a project to the files that might mention an identifier, so only those are parsed and
@@ -63,7 +64,7 @@ public struct JavaTextScanCandidateSource: JavaUsageCandidateSource {
             guard let walker = FileManager.default.enumerator(
                 at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { continue }
-            for case let url as URL in walker where url.pathExtension == "java" {
+            for case let url as URL in walker where url.pathExtension == "java" && !ExcludedSourceFolders.shared.contains(url.path) {
                 files.append(url)
             }
         }

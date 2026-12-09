@@ -16,6 +16,7 @@ struct IDEFileTreeActions {
     var addToIgnoreFile: (_ url: URL, _ localOnly: Bool) -> Void
     var showClassDiagram: (URL) -> Void
     var inspectCode: (URL) -> Void
+    var setExcluded: (_ folder: URL, _ excluded: Bool) -> Void
 }
 
 struct IDEFileTreeView: View {
@@ -97,6 +98,7 @@ struct IDEFileTreeView: View {
                                     isUnsaved: unsavedPaths.contains(item.node.id),
                                     isRoot: item.depth == 0,
                                     isExcluded: item.isExcluded,
+                                    isUserExcluded: project.userExcludedPaths.contains(item.node.id),
                                     isRenaming: project.renamingPath == item.node.id,
                                     actions: actions,
                                     filterQuery: filterNeedle,
@@ -411,7 +413,7 @@ struct IDEFileTreeView: View {
     /// With Show Excluded Files off, git-ignored entries go too: they are drawn dimmed like the
     /// build outputs, so the option hides everything it would otherwise dim.
     private func shownChildren(of node: IDEFileNode) -> [IDEFileNode] {
-        let children = node.children ?? []
+        let children = IDEExplorerPresentation.marking(node.children ?? [], userExcluded: project.userExcludedPaths)
         guard !showExcludedFiles, let gitStatus else { return children }
         return children.filter { gitStatus.status(for: $0.url, isDirectory: $0.isDirectory) != .ignored }
     }
@@ -545,6 +547,7 @@ private struct IDEFileTreeRow: View {
     var isUnsaved = false
     var isRoot = false
     var isExcluded = false
+    var isUserExcluded = false
     var isRenaming = false
     var actions: IDEFileTreeActions?
     var filterQuery = ""
@@ -655,6 +658,11 @@ private struct IDEFileTreeRow: View {
             }
             if node.isDirectory {
                 Button("Find in Files Here…") { selectAndRun { actions.findInFiles(node.url) } }
+            }
+            if isUserExcluded {
+                Button("Cancel Exclusion") { selectAndRun { actions.setExcluded(node.url, false) } }
+            } else if node.isDirectory, !isRoot, !isExcluded {
+                Button("Mark as Excluded") { selectAndRun { actions.setExcluded(node.url, true) } }
             }
         }
         Button("Reveal in Finder") {

@@ -2,7 +2,8 @@ import Foundation
 
 /// File-system operations behind the Explorer's context menu. UI-free: `IDEWorkspace` wraps these
 /// with confirmation, open-tab retargeting, and tree refresh. Every target must stay inside the
-/// project root.
+/// project root once symlinks are resolved. A link itself can be renamed, moved or trashed; nothing is
+/// changed through one that leads elsewhere.
 struct IDEFileOperations {
     enum Failure: LocalizedError {
         case invalidName(String)
@@ -86,7 +87,7 @@ struct IDEFileOperations {
     func move(_ url: URL, to destinationURL: URL) throws -> URL {
         try requireInsideProject(url)
         let directory = destinationURL.deletingLastPathComponent()
-        try requireInsideProject(directory, allowingRoot: true)
+        try requireWritableDirectory(directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: destinationURL.path) {
             throw Failure.nameExists(destinationURL.lastPathComponent)
@@ -123,7 +124,7 @@ struct IDEFileOperations {
 
     private func target(in directory: URL, name: String, replacing existing: URL? = nil) throws -> URL {
         let valid = try validated(name)
-        try requireInsideProject(directory, allowingRoot: true)
+        try requireWritableDirectory(directory)
         let destination = directory.appendingPathComponent(valid)
         if FileManager.default.fileExists(atPath: destination.path) {
             // A case-only rename of the item itself "exists" on a case-insensitive volume.
@@ -133,13 +134,24 @@ struct IDEFileOperations {
         return destination
     }
 
-    private func requireInsideProject(_ url: URL, allowingRoot: Bool = false) throws {
-        let root = rootURL.standardizedFileURL.path
-        let path = url.standardizedFileURL.path
-        if path == root {
-            if allowingRoot { return }
-            throw Failure.isProjectRoot
+    /// An item to act on: the folder holding it must be in the project. The item is not resolved, so
+    /// acting on a link affects the link and not its target.
+    private func requireInsideProject(_ url: URL) throws {
+        if url.standardizedFileURL.path == rootURL.standardizedFileURL.path { throw Failure.isProjectRoot }
+        try requireWritableDirectory(url.deletingLastPathComponent())
+    }
+
+    /// A folder to write into, which must resolve to the project root or something under it. It may not
+    /// exist yet (`move` creates it), so the nearest existing ancestor is what gets resolved.
+    private func requireWritableDirectory(_ directory: URL) throws {
+        // `..` after a link means the target's parent on disk, not what the text suggests.
+        guard !directory.pathComponents.contains("..") else { throw Failure.outsideProject }
+        var existing = directory
+        while !FileManager.default.fileExists(atPath: existing.path), existing.path != "/" {
+            existing = existing.deletingLastPathComponent()
         }
-        guard path.hasPrefix(root + "/") else { throw Failure.outsideProject }
+        let resolvedRoot = rootURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolved = existing.resolvingSymlinksInPath().standardizedFileURL.path
+        guard resolved == resolvedRoot || resolved.hasPrefix(resolvedRoot + "/") else { throw Failure.outsideProject }
     }
 }

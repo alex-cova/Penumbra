@@ -16,7 +16,12 @@ extension IDEWorkspace {
 
     /// What the drawer's mask and scope describe, with this window's open files and git changes.
     var findInFilesFilter: ProjectSearchFilter {
-        findInFiles.filter(openFilePaths: openDocumentPaths, changedFilePaths: gitStatus.changes.map(\.path))
+        findInFiles.filter(
+            openFilePaths: openDocumentPaths,
+            changedFilePaths: gitStatus.changes.map(\.path),
+            excludedFolders: project.rootURL.map { excludedFolderStore.folders(project: $0) } ?? [],
+            root: project.rootURL
+        )
     }
 
     /// Limits Find in Files to `directory` (the Explorer's "Find in Files Here") and opens the drawer.
@@ -40,20 +45,23 @@ extension IDEWorkspace {
     }
 
     func runFindInFiles() {
+        findTask?.cancel()
         findInFiles.isVisible = true
-        let query = findInFiles.query
+        let query = findInFiles.searchQuery
+        let generation = findInFiles.beginSearch()
         guard let root = project.rootURL else {
             findInFiles.fail("Open a folder to search the project")
             return
         }
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard !query.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             findInFiles.fail("Enter a query and press Return")
             return
         }
         guard let intelligenceController = host(for: workbench.activePaneID).intelligenceController else {
+            findInFiles.fail("The editor is not ready to search")
             return
         }
-        if findInFiles.usesRegex, findInFiles.searchQuery.compiledRegularExpression() == nil {
+        if query.useRegularExpression, query.compiledRegularExpression() == nil {
             findInFiles.fail("Not a valid regular expression")
             return
         }
@@ -63,21 +71,32 @@ extension IDEWorkspace {
         }
         findInFiles.resetStaleScope(root: root)
         let filter = findInFilesFilter
-        let generation = findInFiles.beginSearch()
         // Unsaved edits count: a file is searched as its editor has it, not as the disk does.
         let unsaved = agentUnsavedBuffers()
-        Task {
+        findTask = Task {
+            if Task.isCancelled {
+                findInFiles.noteCancelledSearch()
+                return
+            }
             let visible = await IDEGitVisibleFiles.relativePaths(under: root)
+            guard !Task.isCancelled, findInFiles.searchGeneration == generation else {
+                if Task.isCancelled { findInFiles.noteCancelledSearch() }
+                return
+            }
             let hits = await intelligenceController.searchProject(
-                query,
+                query.text,
                 in: root,
-                isCaseSensitive: findInFiles.isCaseSensitive,
-                matchWholeWord: findInFiles.matchesWholeWord,
-                useRegularExpression: findInFiles.usesRegex,
+                isCaseSensitive: query.isCaseSensitive,
+                matchWholeWord: query.matchWholeWord,
+                useRegularExpression: query.useRegularExpression,
                 filter: filter,
                 visibleRelativePaths: visible,
                 unsavedBuffers: unsaved
             )
+            guard !Task.isCancelled, findInFiles.searchGeneration == generation else {
+                if Task.isCancelled { findInFiles.noteCancelledSearch() }
+                return
+            }
             findInFiles.setResults(hits, generation: generation)
         }
     }
@@ -87,8 +106,10 @@ extension IDEWorkspace {
     /// are rewritten on disk. Nothing is changed until Apply, and a match whose text has changed
     /// since the search is skipped rather than overwritten.
     func replaceInFiles() {
+        findTask?.cancel()
         findInFiles.isVisible = true
         findInFiles.isReplaceVisible = true
+        let generation = findInFiles.beginSearch(status: "Preparing the replacement…")
         guard let root = project.rootURL else {
             findInFiles.status = "Open a folder to replace in its files"
             return
@@ -106,15 +127,25 @@ extension IDEWorkspace {
             findInFiles.status = problem
             return
         }
-        guard let intelligenceController = host(for: workbench.activePaneID).intelligenceController else { return }
+        guard let intelligenceController = host(for: workbench.activePaneID).intelligenceController else {
+            findInFiles.status = "The editor is not ready to search"
+            return
+        }
         findInFiles.resetStaleScope(root: root)
         // The same filter as the search, so Replace changes exactly the files Find lists.
         let filter = findInFilesFilter
         let replacement = findInFiles.replacement
-        findInFiles.status = "Preparing the replacement…"
         let unsaved = agentUnsavedBuffers()
-        Task {
+        findTask = Task {
+            if Task.isCancelled {
+                findInFiles.noteCancelledSearch()
+                return
+            }
             let visible = await IDEGitVisibleFiles.relativePaths(under: root)
+            guard !Task.isCancelled, findInFiles.searchGeneration == generation else {
+                if Task.isCancelled { findInFiles.noteCancelledSearch() }
+                return
+            }
             // The search only picks the files (unsaved buffers searched as the editor has them);
             // each is then read as the editor or disk has it now.
             let hits = await intelligenceController.searchProject(
@@ -127,6 +158,7 @@ extension IDEWorkspace {
                 visibleRelativePaths: visible,
                 unsavedBuffers: unsaved
             )
+            guard findInFiles.searchGeneration == generation else { return }
             var urls: [URL] = []
             var seen = Set<String>()
             for hit in hits where seen.insert(hit.url.standardizedFileURL.path).inserted {
@@ -149,6 +181,7 @@ extension IDEWorkspace {
                 }
                 return (entries, unreadable)
             }.value
+            guard findInFiles.searchGeneration == generation else { return }
             guard !planned.entries.isEmpty else {
                 findInFiles.status = "Nothing to replace"
                 return
@@ -175,7 +208,14 @@ extension IDEWorkspace {
             let files = Set(planned.entries.map(\.url)).count
             findInFiles.status = "\(planned.entries.count) replacement\(planned.entries.count == 1 ? "" : "s") in \(files) file\(files == 1 ? "" : "s"): review and apply"
             presentWorkspaceEditPreview(plan, style: .diff) { [weak self = self] edit in
-                await self?.applyReplacement(edit, plan: plan) ?? WorkspaceEditApplyResult()
+                guard let self, self.findInFiles.searchGeneration == generation else {
+                    var result = WorkspaceEditApplyResult()
+                    for url in edit.changes.keys {
+                        result.failures[url] = "This replacement preview is no longer current. Run Replace in Files again."
+                    }
+                    return result
+                }
+                return await self.applyReplacement(edit, plan: plan)
             }
         }
     }
@@ -186,9 +226,11 @@ extension IDEWorkspace {
             texts[url] = openBufferText(for: url) ?? (try? String(contentsOf: url, encoding: .utf8))
         }
         let outcome = IDEReplaceInFilesGuard.verified(edit, against: plan, texts: texts)
-        var result = outcome.edit.changes.isEmpty
+        var verifiedEdit = outcome.edit
+        verifiedEdit.title = "Replace in Files"
+        var result = verifiedEdit.changes.isEmpty
             ? WorkspaceEditApplyResult()
-            : await historyRecordingApplier(named: "Replace in Files").apply(outcome.edit)
+            : await applyRefactoring(verifiedEdit)
         for (url, count) in outcome.staleCounts {
             let note = "\(count) replacement\(count == 1 ? "" : "s") skipped: the file changed since the search."
             result.failures[url] = result.failures[url].map { "\($0) \(note)" } ?? note
