@@ -36,6 +36,7 @@ public struct SubprocessRequest: Sendable {
 
     /// Give the child a terminal. XCTest fully buffers its case lines on a pipe and prints them
     /// only as the process exits; a terminal makes those lines arrive as each test finishes.
+    /// It is the child's stdout and stderr only; stdin stays what `standardInput` says.
     public var allocateTerminal: Bool = false
 
     /// Start the child as the leader of its own process group, and signal the group (not just the

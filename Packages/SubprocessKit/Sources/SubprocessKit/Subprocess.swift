@@ -39,29 +39,23 @@ enum Subprocess {
             let stdout = try terminal.map { (read: $0.master, write: $0.slave) } ?? makePipe()
             let stderr = terminal != nil || request.output == .merged ? nil : try makePipe()
             var stdin: (read: Int32, write: Int32)?
-            if terminal == nil {
-                switch request.standardInput {
-                case .data, .interactive: stdin = try makePipe()
-                case .closed: break
-                }
+            switch request.standardInput {
+            case .data, .interactive: stdin = try makePipe()
+            case .closed: break
             }
 
             var actions: posix_spawn_file_actions_t? = nil
             posix_spawn_file_actions_init(&actions)
             defer { posix_spawn_file_actions_destroy(&actions) }
-            if let terminal {
-                try check(posix_spawn_file_actions_adddup2(&actions, terminal.slave, 0))
-                try check(posix_spawn_file_actions_adddup2(&actions, terminal.slave, 1))
-                try check(posix_spawn_file_actions_adddup2(&actions, terminal.slave, 2))
-            } else if let stdin {
+            // A terminal carries output only. Input from it would never end, and a child that reads
+            // (a test calling `readLine`) would wait for ever.
+            if let stdin {
                 try check(posix_spawn_file_actions_adddup2(&actions, stdin.read, 0))
             } else {
                 try check(posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0))
             }
-            if terminal == nil {
-                try check(posix_spawn_file_actions_adddup2(&actions, stdout.write, 1))
-                try check(posix_spawn_file_actions_adddup2(&actions, (stderr ?? stdout).write, 2))
-            }
+            try check(posix_spawn_file_actions_adddup2(&actions, stdout.write, 1))
+            try check(posix_spawn_file_actions_adddup2(&actions, (stderr ?? stdout).write, 2))
             if let directory = request.workingDirectory {
                 // `addchdir` is macOS 26. The `_np` entry point covers this package's macOS 14 deployment.
                 if #available(macOS 26, *) {
@@ -126,8 +120,8 @@ enum Subprocess {
         guard status == 0 else { throw SubprocessError.launchFailed(errno: status) }
     }
 
-    /// A terminal whose master the parent reads. The slave is what the child uses for stdin,
-    /// stdout and stderr, so `isatty` is true and line-buffered writers flush each line.
+    /// A terminal whose master the parent reads. The slave is what the child uses for stdout and
+    /// stderr, so `isatty` is true and line-buffered writers flush each line.
     private static func openTerminal() throws -> (master: Int32, slave: Int32) {
         var master: Int32 = -1
         var slave: Int32 = -1

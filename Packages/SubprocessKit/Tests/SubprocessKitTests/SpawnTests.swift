@@ -139,6 +139,26 @@ final class SpawnTests: XCTestCase {
         XCTAssertEqual(result.stdout.text.trimmingCharacters(in: .whitespacesAndNewlines), "tty")
     }
 
+    /// A terminal is for output. A test that reads input must see its end, not wait on the terminal.
+    func testATerminalChildWithClosedInputReadsEndOfFile() async throws {
+        var request = shell("if [ -t 0 ]; then echo tty-in; fi; cat; echo done")
+        request.allocateTerminal = true
+        request.timeout = .seconds(10)
+        let result = try await SubprocessRunner.run(request)
+        XCTAssertTrue(result.exit.succeeded, "\(result.exit)")
+        XCTAssertEqual(result.stdout.text.trimmingCharacters(in: .whitespacesAndNewlines), "done")
+    }
+
+    func testATerminalChildReceivesTheInputData() async throws {
+        var request = shell("cat; if [ -t 1 ]; then echo tty; fi")
+        request.allocateTerminal = true
+        request.standardInput = .data(Data("sent\n".utf8))
+        request.timeout = .seconds(10)
+        let result = try await SubprocessRunner.run(request)
+        XCTAssertTrue(result.exit.succeeded, "\(result.exit)")
+        XCTAssertEqual(result.stdout.text.split(whereSeparator: \.isNewline).map(String.init), ["sent", "tty"])
+    }
+
     /// setsid fails with EPERM when the child is already a process group leader. A terminal
     /// launch relies on the session for the group instead of setting both flags.
     func testASessionAndAProcessGroupTogetherAreRejected() {

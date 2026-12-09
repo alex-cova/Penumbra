@@ -115,6 +115,10 @@ not executed. *Carried*: taken from the first pass and not re-checked.
 
 ## SP-04 · P2 · A terminal-mode child never sees end of input
 
+> **Fixed after the audit (2026-12-09).** The terminal now carries stdout and stderr only; stdin follows
+> `standardInput`. Checked with `swift test`: an input-reading test sees end of input and results still arrive
+> while later tests run. Tests: two cases in `SpawnTests`. The description below records the defect.
+
 - **Module:** SubprocessKit, used by SwiftPM and Xcode test runs.
 - **Source:** `Packages/SubprocessKit/Sources/SubprocessKit/Subprocess.swift:53` connects the PTY slave to
   fd 0 whatever `standardInput` says; `request.timeout` is nil for these runs.
