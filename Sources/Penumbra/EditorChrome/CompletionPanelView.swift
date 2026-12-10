@@ -60,6 +60,14 @@ public final class CompletionPanelView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Host colors for this popup; see ``PaletteChromeTheme``.
+    public var chromeTheme = PaletteChromeTheme() {
+        didSet {
+            appearance = chromeTheme.appearance
+            needsDisplay = true
+        }
+    }
+
     public override var isFlipped: Bool {
         true
     }
@@ -279,7 +287,7 @@ public final class CompletionPanelView: NSView {
     public override func draw(_ dirtyRect: NSRect) {
         CompletionLatencyTrace.noteDraw()
         super.draw(dirtyRect)
-        NSColor.controlBackgroundColor.setFill()
+        (chromeTheme.panelBackground ?? .controlBackgroundColor).setFill()
         bounds.fill()
 
         if model.items.isEmpty, let emptyText = model.emptyText {
@@ -329,7 +337,7 @@ public final class CompletionPanelView: NSView {
         drawScrollIndicator()
 
         let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
-        NSColor.separatorColor.setStroke()
+        (chromeTheme.panelBorder ?? .separatorColor).setStroke()
         border.stroke()
     }
 

@@ -19,6 +19,14 @@ public final class HoverWindowView: NSView {
     /// Called with the pressed button's action.
     public var onAction: ((HoverAction) -> Void)?
 
+    /// Host colors for this popup; see ``PaletteChromeTheme``.
+    public var chromeTheme = PaletteChromeTheme() {
+        didSet {
+            appearance = chromeTheme.appearance
+            applyLayerColors()
+        }
+    }
+
     public init(model: HoverWindowModel) {
         self.model = model
         super.init(frame: .zero)
@@ -126,9 +134,6 @@ public final class HoverWindowView: NSView {
     }
 
     private func applyLayerColors() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
-            layer?.borderColor = NSColor.separatorColor.cgColor
-        }
+        chromeTheme.applyPanelColors(to: self, background: .textBackgroundColor)
     }
 }

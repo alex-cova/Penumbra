@@ -122,6 +122,14 @@ public final class NavigationChoicesView: NSView {
         selectRow(next)
     }
 
+    /// Host colors for this popup; see ``PaletteChromeTheme``.
+    public var chromeTheme = PaletteChromeTheme() {
+        didSet {
+            appearance = chromeTheme.appearance
+            applyChromeColors()
+        }
+    }
+
     /// `layer?.backgroundColor`/`borderColor` are baked to `CGColor`, so dynamic system colors go
     /// stale if the effective appearance changes afterward.
     public override func viewDidChangeEffectiveAppearance() {
@@ -130,8 +138,7 @@ public final class NavigationChoicesView: NSView {
     }
 
     private func applyChromeColors() {
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        chromeTheme.applyPanelColors(to: self, background: .windowBackgroundColor)
     }
 
     @objc private func rowClicked() {

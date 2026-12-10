@@ -106,6 +106,21 @@ public final class EditorIntelligenceController {
         didSet { workspaceSearchPanelView.chromeTheme = workspaceSearchTheme }
     }
 
+    /// Host-provided chrome for the popups over the editor: completion and its documentation,
+    /// hover, parameter hints, navigation choices, code actions and the inline completion chip.
+    /// Assign again when the scheme changes.
+    public var popupTheme = PaletteChromeTheme() {
+        didSet {
+            completionPanelView.chromeTheme = popupTheme
+            completionDocumentationView.chromeTheme = popupTheme
+            hoverWindowView.chromeTheme = popupTheme
+            parameterHintsView.chromeTheme = popupTheme
+            navigationChoicesView.chromeTheme = popupTheme
+            codeActionView.chromeTheme = popupTheme
+            inlineChipView.chromeTheme = popupTheme
+        }
+    }
+
     private weak var textView: TextView?
     private var eventTask: Task<Void, Never>?
     private var hoverTask: Task<Void, Never>?

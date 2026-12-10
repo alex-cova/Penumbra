@@ -4036,6 +4036,7 @@ public final class IDEWorkspace {
             host.textView.backgroundColor = IDEAppearance.NSToken.editor
             host.layer?.backgroundColor = IDEAppearance.NSToken.editor.cgColor
             host.intelligenceController?.workspaceSearchTheme = chromeTheme
+            host.intelligenceController?.popupTheme = chromeTheme
         }
         paletteController?.applyPaletteChromeTheme(chromeTheme)
         // Blame tints are fixed colours chosen for the scheme.

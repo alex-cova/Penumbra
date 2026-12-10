@@ -154,6 +154,10 @@ final class FindPanelBarView: NSView, NSTextFieldDelegate {
     /// look. Called once at init and again whenever `TextView.theme` is reassigned.
     func apply(theme: Theme) {
         self.theme = theme
+        // Reassigning an equal appearance does not re-enter `viewDidChangeEffectiveAppearance`.
+        if appearance?.name != theme.findBarAppearance?.name {
+            appearance = theme.findBarAppearance
+        }
         layer?.backgroundColor = theme.findBarBackgroundColor.cgColor
         hairlineView.layer?.backgroundColor = theme.findBarHairlineColor.cgColor
         [findFieldContainer, replaceFieldContainer].forEach {

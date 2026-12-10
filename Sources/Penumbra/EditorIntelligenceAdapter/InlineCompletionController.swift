@@ -288,13 +288,29 @@ final class InlineCompletionChipView: NSView {
     private let keyButton = NSPopUpButton()
     private let moreButton = NSButton(title: "⋯", target: nil, action: nil)
 
+    /// Host colors for this popup; see ``PaletteChromeTheme``.
+    var chromeTheme = PaletteChromeTheme() {
+        didSet {
+            appearance = chromeTheme.appearance
+            applyLayerColors()
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyLayerColors()
+    }
+
+    private func applyLayerColors() {
+        chromeTheme.applyPanelColors(to: self, background: .controlBackgroundColor)
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.cornerRadius = 6
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
         layer?.borderWidth = 1
+        applyLayerColors()
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
         keyButton.controlSize = .small

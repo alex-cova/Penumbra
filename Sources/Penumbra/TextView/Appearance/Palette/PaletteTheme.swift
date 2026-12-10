@@ -74,6 +74,15 @@ public final class PaletteTheme: Theme, @unchecked Sendable {
         return ThemePalette.selectionHighlightColor(isDark: palette.isDark)
     }
 
+    // The protocol's find bar defaults are system colors, which follow macOS light/dark mode
+    // rather than the palette.
+    public var findBarBackgroundColor: NSColor { gutterBackgroundColor }
+    public var findBarFieldBackgroundColor: NSColor { backgroundColor }
+    public var findBarMutedTextColor: NSColor { textColor.withAlphaComponent(0.6) }
+    /// Opaque, unlike ``selectionColor``: it draws the focus border and the active option pills.
+    public var findBarAccentColor: NSColor { NSColor(rgb: 0x3B82F6) }
+    public var findBarAppearance: NSAppearance? { NSAppearance(named: palette.isDark ? .darkAqua : .aqua) }
+
     public func textColor(for highlightName: String) -> NSColor? {
         // Mirror Penumbra's HighlightName peeling: "string.special.key" → "string".
         var components = highlightName.split(separator: ".")

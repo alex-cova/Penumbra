@@ -74,6 +74,10 @@ public protocol Theme: AnyObject {
     /// Color of the focus ring and active toggle pills (Case/Regex/Wrap) in the find bar.
     /// Defaults to ``selectionColor``.
     var findBarAccentColor: NSColor { get }
+    /// Appearance for the find bar's native controls (mode switch, option pills, buttons). A theme
+    /// with fixed colors names the one they were designed for; `nil`, the default, inherits the
+    /// window's.
+    var findBarAppearance: NSAppearance? { get }
     /// Color of inlay hint text (``TextView/inlayHints``). `nil` uses a shade of ``textColor``.
     var inlayHintTextColor: NSColor? { get }
     /// Background of an inlay hint's rounded chip. `nil` uses a faint shade of ``textColor``.
@@ -195,6 +199,10 @@ public extension Theme {
 
     var findBarAccentColor: NSColor {
         selectionColor
+    }
+
+    var findBarAppearance: NSAppearance? {
+        nil
     }
 
     func font(for highlightName: String) -> NSFont? {

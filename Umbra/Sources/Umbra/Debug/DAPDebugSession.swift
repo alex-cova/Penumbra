@@ -222,7 +222,8 @@ final class DAPDebugSession: IDEDebugSession {
         var rest: [String] = []
         while prefix.length > 1 {
             if realpath(prefix as String, &buffer) != nil {
-                let spelling = rest.reduce(String(cString: buffer)) { ($0 as NSString).appendingPathComponent($1) }
+                let bytes = buffer.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }
+                let spelling = rest.reduce(String(decoding: bytes, as: UTF8.self)) { ($0 as NSString).appendingPathComponent($1) }
                 if !spellings.contains(spelling) { spellings.append(spelling) }
             }
             rest.insert(prefix.lastPathComponent, at: 0)

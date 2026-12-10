@@ -16,6 +16,14 @@ public final class CodeActionView: NSView, NSTableViewDataSource, NSTableViewDel
     private let previewField = NSTextField(wrappingLabelWithString: "")
     private var suppressRowClick = false
 
+    /// Host colors for this popup; see ``PaletteChromeTheme``.
+    public var chromeTheme = PaletteChromeTheme() {
+        didSet {
+            appearance = chromeTheme.appearance
+            applyLayerColors()
+        }
+    }
+
     /// The highlighted action, the one Return applies.
     public var selectedAction: CodeAction? {
         model.actions.indices.contains(tableView.selectedRow) ? model.actions[tableView.selectedRow] : nil
@@ -81,8 +89,11 @@ public final class CodeActionView: NSView, NSTableViewDataSource, NSTableViewDel
     /// dynamic system colors go stale if the effective appearance changes afterward.
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        applyLayerColors()
+    }
+
+    private func applyLayerColors() {
+        chromeTheme.applyPanelColors(to: self, background: .controlBackgroundColor)
     }
 
     /// A click applies the action. Selection alone (arrow keys, the initial highlight) does not.
@@ -142,10 +153,9 @@ public final class CodeActionView: NSView, NSTableViewDataSource, NSTableViewDel
 
     private func configure() {
         wantsLayer = true
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         layer?.cornerRadius = 6
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        applyLayerColors()
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("action"))
         tableView.addTableColumn(column)

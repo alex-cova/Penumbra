@@ -239,6 +239,7 @@ final class IDEIntelligenceServices {
             }
         }
         controller.workspaceSearchTheme = IDEAppearance.paletteChromeTheme
+        controller.popupTheme = IDEAppearance.paletteChromeTheme
         return controller
     }
 

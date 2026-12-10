@@ -150,6 +150,7 @@ let package = Package(
                 "ProjectWizard/CLAUDE.md",
                 "Run/CLAUDE.md",
                 "Saving/CLAUDE.md",
+                "StructuralSearch/CLAUDE.md",
                 "Swift/CLAUDE.md",
                 "SwiftUIPreview/CLAUDE.md",
                 "Terminal/CLAUDE.md",

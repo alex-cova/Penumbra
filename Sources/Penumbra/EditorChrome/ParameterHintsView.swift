@@ -6,6 +6,14 @@ import EditorIntelligence
 public final class ParameterHintsView: NSView {
     private var model: ParameterHintsModel
 
+    /// Host colors for this popup; see ``PaletteChromeTheme``.
+    public var chromeTheme = PaletteChromeTheme() {
+        didSet {
+            appearance = chromeTheme.appearance
+            needsDisplay = true
+        }
+    }
+
     public init(model: ParameterHintsModel) {
         self.model = model
         super.init(frame: .zero)
@@ -23,10 +31,10 @@ public final class ParameterHintsView: NSView {
 
     public override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        NSColor.controlBackgroundColor.setFill()
+        (chromeTheme.panelBackground ?? .controlBackgroundColor).setFill()
         dirtyRect.fill()
         let border = NSBezierPath(rect: bounds)
-        NSColor.separatorColor.setStroke()
+        (chromeTheme.panelBorder ?? .separatorColor).setStroke()
         border.stroke()
         guard model.signatures.indices.contains(model.activeSignature) else {
             return
