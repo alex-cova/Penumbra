@@ -192,7 +192,7 @@ Editor state is saved under `~/Library/Application Support/com.umbra.editor/`:
 ## System requirements
 
 - macOS 26.0 or later
-- Xcode 26 or later to build from source
+- Xcode 27 or later to build from source
 
 ## License
 

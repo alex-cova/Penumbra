@@ -5,11 +5,12 @@ usage() {
     cat <<'EOF'
 Push a new package version to origin.
 
-Updates VERSION, creates a "Bump to X.Y.Z." commit, tags the release, and pushes
-the branch and tag to origin. Runs swift test before releasing unless skipped.
+Updates VERSION and Umbra's Info.plist, creates a "Bump to X.Y.Z." commit, tags the
+release, and pushes the branch and tag to origin. Runs both test suites before releasing
+unless skipped (keep the display on; see docs/RELEASE_CHECKLIST.md).
 
 Usage:
-  ./scripts/push-version.sh [OPTIONS] [VERSION]
+  ./Scripts/push-version.sh [OPTIONS] [VERSION]
 
 Arguments:
   VERSION    Explicit semver (e.g. 1.0.11). Defaults to a patch bump from VERSION.
@@ -18,16 +19,16 @@ Options:
   --patch       Bump the patch component (default when VERSION is omitted)
   --minor       Bump the minor component
   --major       Bump the major component
-  --skip-tests  Do not run swift test before releasing
+  --skip-tests  Do not run the test suites before releasing
   --no-push     Commit and tag locally without pushing
   --dry-run     Print actions without changing git state
   -h, --help    Show this help message
 
 Examples:
-  ./scripts/push-version.sh              # 1.0.10 -> 1.0.11
-  ./scripts/push-version.sh 1.1.0        # release 1.1.0
-  ./scripts/push-version.sh --minor      # 1.0.10 -> 1.1.0
-  ./scripts/push-version.sh --dry-run
+  ./Scripts/push-version.sh              # 1.0.10 -> 1.0.11
+  ./Scripts/push-version.sh 1.1.0        # release 1.1.0
+  ./Scripts/push-version.sh --minor      # 1.0.10 -> 1.1.0
+  ./Scripts/push-version.sh --dry-run
 EOF
 }
 
@@ -188,6 +189,25 @@ if [[ "$DRY_RUN" == false && -n "$(git status --porcelain)" ]]; then
     die "working tree is not clean; commit or stash changes before releasing"
 fi
 
+INFO_PLIST="$ROOT/Umbra/Resources/Info.plist"
+APPCAST="$ROOT/website/appcast.xml"
+
+plist_get() {
+    /usr/libexec/PlistBuddy -c "Print :$1" "$INFO_PLIST"
+}
+
+# The three places a version lives must agree before a new one is written. The appcast is updated by
+# the release workflow after the tag, so it may trail but must never be ahead of the new version.
+for key in CFBundleShortVersionString CFBundleVersion; do
+    value="$(plist_get "$key")"
+    [[ "$value" == "$CURRENT_VERSION" ]] || die "Info.plist $key is $value but VERSION is $CURRENT_VERSION"
+done
+APPCAST_VERSION="$(xmllint --xpath 'string(/rss/channel/item[1]/*[local-name()="shortVersionString"])' "$APPCAST")"
+version_is_valid "$APPCAST_VERSION" || die "cannot read the latest version from website/appcast.xml"
+if version_gt "$APPCAST_VERSION" "$NEW_VERSION"; then
+    die "website/appcast.xml already lists $APPCAST_VERSION, newer than $NEW_VERSION"
+fi
+
 BRANCH="$(git branch --show-current)"
 if [[ "$BRANCH" != "main" ]]; then
     echo "warning: current branch is '$BRANCH', not 'main'" >&2
@@ -201,11 +221,9 @@ echo "Releasing $CURRENT_VERSION -> $NEW_VERSION"
 
 if [[ "$SKIP_TESTS" == false ]]; then
     echo "Running tests..."
-    if [[ "$DRY_RUN" == true ]]; then
-        echo "[dry-run] swift test"
-    else
-        swift test
-    fi
+    # One suite at a time: some Umbra tests count parses and fail on a saturated machine.
+    run caffeinate -u -d -i -s swift test
+    run caffeinate -u -d -i -s swift test --package-path Umbra
 else
     echo "Skipping tests (--skip-tests)"
 fi
@@ -217,7 +235,8 @@ else
 fi
 
 if [[ "$DRY_RUN" == true ]]; then
-    echo "[dry-run] git add VERSION"
+    echo "[dry-run] set CFBundleShortVersionString and CFBundleVersion to $NEW_VERSION in Umbra/Resources/Info.plist"
+    echo "[dry-run] git add VERSION Umbra/Resources/Info.plist"
     echo "[dry-run] git commit -m \"Bump to $NEW_VERSION.\""
     echo "[dry-run] git tag -a \"$NEW_VERSION\" -m \"$NEW_VERSION\""
     if [[ "$NO_PUSH" == false ]]; then
@@ -225,7 +244,10 @@ if [[ "$DRY_RUN" == true ]]; then
         echo "[dry-run] git push origin \"$NEW_VERSION\""
     fi
 else
-    git add VERSION
+    for key in CFBundleShortVersionString CFBundleVersion; do
+        /usr/libexec/PlistBuddy -c "Set :$key $NEW_VERSION" "$INFO_PLIST"
+    done
+    git add VERSION "$INFO_PLIST"
     git commit -m "Bump to $NEW_VERSION."
     git tag -a "$NEW_VERSION" -m "$NEW_VERSION"
 

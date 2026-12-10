@@ -8,6 +8,8 @@ variable refusal, Metal toolchain).
 No job uses a secret, an OpenAI or Anthropic key, or a Codex / Claude Code login. The workflow has
 `permissions: contents: read`.
 
+Cutting a release: [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
+
 ## Jobs
 
 | Job | What it runs |
