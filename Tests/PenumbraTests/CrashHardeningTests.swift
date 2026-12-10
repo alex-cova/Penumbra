@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import TestTreeSitterLanguages
 @testable import Penumbra
 
 /// Input from outside the engine (a language pack's query, a host's index or range) must not trap.
@@ -40,6 +41,27 @@ final class CrashHardeningTests: XCTestCase {
                       NSRange(location: NSNotFound, length: Int.max)] {
             XCTAssertTrue(layoutManager.firstRect(for: range).origin.y.isFinite, "\(range)")
         }
+    }
+
+    @MainActor
+    func testForeignPositionsAndRangesDoNotTrap() throws {
+        let textView = TextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        textView.text = "one\ntwo"
+        let inputView = try XCTUnwrap(textView.textInputViewForTesting as? TextInputView)
+        let position = EditorTextPosition()
+        XCTAssertEqual(inputView.caretRect(for: position), .zero)
+        XCTAssertEqual(inputView.firstRect(for: EditorTextRange()), .zero)
+        XCTAssertEqual(inputView.compare(position, to: IndexedPosition(index: 1)), .orderedSame)
+    }
+
+    func testCapturesOfAQueryThatHasNotRunAreEmpty() throws {
+        let language = try XCTUnwrap(TreeSitterLanguagePointer(tree_sitter_json()))
+        let parser = TreeSitterParser(encoding: .treeSitterUTF16)
+        parser.language = language
+        let tree = try XCTUnwrap(parser.parse("\"a\""))
+        let query = try TreeSitterQuery(source: "(string) @string", language: language)
+        let cursor = TreeSitterQueryCursor(query: query, node: tree.rootNode)
+        XCTAssertTrue(cursor.validCaptures(in: StringView(string: "\"a\"")).isEmpty)
     }
 
     @MainActor

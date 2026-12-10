@@ -1,5 +1,8 @@
 import Foundation
+import OSLog
 import TreeSitter
+
+private let cursorLog = Logger(subsystem: "Penumbra", category: "TreeSitterQuery")
 
 final class TreeSitterQueryCursor {
     /// Caps the number of in-progress matches the cursor tracks at once. Without a cap, a
@@ -42,7 +45,8 @@ final class TreeSitterQueryCursor {
 
     func validCaptures(in stringView: StringView) -> [TreeSitterCapture] {
         guard haveExecuted else {
-            fatalError("Cannot get captures of a query that has not been executed.")
+            cursorLog.error("Captures were read from a query that has not been executed.")
+            return []
         }
         var match = TSQueryMatch(id: 0, pattern_index: 0, capture_count: 0, captures: nil)
         var result: [TreeSitterCapture] = []
