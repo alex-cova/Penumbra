@@ -576,7 +576,7 @@ final class IDEXcodeTestFlowTests: XCTestCase {
         provider.selectedScheme = scheme
         provider.runTests(title: scheme, filters: [])
         let finished = await waitUntil(seconds: 600) {
-            workspace.testResults.cases.count == 2 && !xcode.isRunningTasks
+            workspace.testResults.cases.count == 2 && !xcode.isRunningTasks && !workspace.testResults.isRunning
         }
         XCTAssertTrue(finished, workspace.testResults.summaryMessage ?? "no summary")
         XCTAssertEqual(workspace.testResults.passedCount, 2)
@@ -599,7 +599,7 @@ final class IDEXcodeTestFlowTests: XCTestCase {
         // `-only-testing <target>/<class>/<method>` shape Rerun Failed relies on.
         provider.runTests(title: "testExample", filters: ["\(testTarget)/\(testTarget)/testExample"])
         let singledOut = await waitUntil(seconds: 600) {
-            workspace.testResults.cases.count == 1 && !xcode.isRunningTasks
+            workspace.testResults.cases.count == 1 && !xcode.isRunningTasks && !workspace.testResults.isRunning
         }
         XCTAssertTrue(singledOut, workspace.testResults.summaryMessage ?? "no summary")
         XCTAssertEqual(workspace.testResults.passedCount, 1)
@@ -614,7 +614,7 @@ final class IDEXcodeTestFlowTests: XCTestCase {
         """.write(to: testSource, atomically: true, encoding: .utf8)
         provider.runTests(title: "Failing testExample", filters: ["\(testTarget)/\(testTarget)/testExample"])
         let importedFailure = await waitUntil(seconds: 120) {
-            workspace.testResults.failedCount == 1 && !xcode.isRunningTasks
+            workspace.testResults.failedCount == 1 && !xcode.isRunningTasks && !workspace.testResults.isRunning
         }
         XCTAssertTrue(importedFailure, workspace.testResults.summaryMessage ?? "No failing test result")
         let failure = try XCTUnwrap(workspace.testResults.cases.first { $0.status == .failed })

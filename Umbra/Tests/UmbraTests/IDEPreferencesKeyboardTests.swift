@@ -26,6 +26,18 @@ final class IDEPreferencesKeyboardTests: XCTestCase {
         XCTAssertEqual(IDEPreferencesDomain.moving(from: .agent, in: pages, by: -1), .github)
     }
 
+    func testReturnInSearchOpensThePageNamedOverOneThatOnlyMentionsIt() {
+        let pages = IDEPreferencesDomain.ordered(with: [])
+        func target(_ query: String) -> IDEPreferencesDomain? {
+            IDEPreferencesDomain.submitTarget(for: query, in: pages.filter { $0.matches(query) })
+        }
+        XCTAssertEqual(target("Agent"), .agent)
+        XCTAssertEqual(target(" terminal "), .terminal)
+        XCTAssertEqual(target("ghostty"), .general)
+        XCTAssertEqual(target(""), .general)
+        XCTAssertNil(target("no such setting"))
+    }
+
     func testAnUnknownPageStartsFromTheFirstVisibleRow() {
         let pages = [IDEPreferencesDomain.editor, IDEPreferencesDomain.saving]
         let moved = IDEPreferencesDomain.moving(from: .agent, in: pages, by: 1)

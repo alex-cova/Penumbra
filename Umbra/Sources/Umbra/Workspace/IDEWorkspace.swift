@@ -668,6 +668,10 @@ public final class IDEWorkspace {
     /// The document the canvas was last asked to show, so a tab switch is told from any other change.
     @ObservationIgnored var swiftUIPreviewDocumentID: UUID?
     @ObservationIgnored var swiftUIPreviewSwitchTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingDiagnosticRefreshPaneIDs: Set<UUID> = []
+    @ObservationIgnored private var diagnosticRefreshCoalesceTask: Task<Void, Never>?
+    @ObservationIgnored var diagnosticRefreshCoalesceInterval: Duration = .milliseconds(50)
+    @ObservationIgnored var onEditorDiagnosticsRefreshed: ((UUID) -> Void)?
     var isJSONDiagramVisible = false
     var isCSVTableVisible = false
     var statusSelectionLength: Int {
@@ -1301,6 +1305,9 @@ public final class IDEWorkspace {
         runProviders.stopAll()
         swiftUIPreviewSwitchTask?.cancel()
         swiftUIPreviewSwitchTask = nil
+        diagnosticRefreshCoalesceTask?.cancel()
+        diagnosticRefreshCoalesceTask = nil
+        pendingDiagnosticRefreshPaneIDs.removeAll()
         swiftUIPreview?.stop()
         swiftUIPreview = nil
         projectSystems.stop()
@@ -3617,13 +3624,56 @@ public final class IDEWorkspace {
     /// profile, so they go and every open Swift document gets a fresh pass.
     /// A language server pushed diagnostics for `uri`. The open editor that holds that file asks again,
     /// so a push that arrives after the last keystroke still reaches the text view and the Problems panel.
+    /// Normalizes a file URI for matching across symlinked roots (`/var` vs `/private/var`)
+    /// and percent-encoding differences.
+    private static func canonicalDiagnosticFilePath(from uri: String) -> String? {
+        guard let url = URL(string: uri), url.isFileURL else { return nil }
+        return url.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    private static func paneDocument(
+        _ documentURL: URL,
+        matchesDiagnosticURI uri: String,
+        canonicalPath: String?
+    ) -> Bool {
+        if let canonicalPath {
+            return documentURL.standardizedFileURL.resolvingSymlinksInPath().path == canonicalPath
+        }
+        return documentURL.absoluteString == uri
+    }
+
+    /// A language server pushed diagnostics for `uri`. Only panes showing that file are marked
+    /// for refresh (compared by resolved file path so symlink spellings match), and bursts of
+    /// pushes coalesce over `diagnosticRefreshCoalesceInterval` instead of cancelling and
+    /// restarting every pane per message (SP-07).
     func refreshEditorDiagnostics(matching uri: String) {
-        // Ask every open editor again. The push's URI is not always the absolute string the document
-        // was opened with, and a push for another file in the same index is what tells us the server
-        // has new diagnostics for the file on screen.
-        guard !uri.isEmpty else { return }
-        for pane in workbench.panes where host(for: pane.id).textView.documentURL != nil {
-            host(for: pane.id).intelligenceController?.refreshDiagnostics()
+        guard !uri.isEmpty, !isTornDown else { return }
+        let canonicalPath = Self.canonicalDiagnosticFilePath(from: uri)
+        var matchedAny = false
+        for pane in workbench.panes {
+            guard pane.selectedDocument?.contentKind == .text,
+                  let host = hostCache.peek(pane.id),
+                  let documentURL = host.textView.documentURL ?? pane.selectedDocument?.url else { continue }
+            if Self.paneDocument(documentURL, matchesDiagnosticURI: uri, canonicalPath: canonicalPath) {
+                pendingDiagnosticRefreshPaneIDs.insert(pane.id)
+                matchedAny = true
+            }
+        }
+        guard matchedAny, diagnosticRefreshCoalesceTask == nil else { return }
+        let delay = diagnosticRefreshCoalesceInterval
+        diagnosticRefreshCoalesceTask = Task { [weak self] in
+            if delay > .zero {
+                try? await Task.sleep(for: delay)
+            }
+            guard !Task.isCancelled, let self, !self.isTornDown else { return }
+            self.diagnosticRefreshCoalesceTask = nil
+            let paneIDs = self.pendingDiagnosticRefreshPaneIDs
+            self.pendingDiagnosticRefreshPaneIDs.removeAll()
+            for pane in self.workbench.panes where paneIDs.contains(pane.id) {
+                guard let host = self.hostCache.peek(pane.id) else { continue }
+                host.intelligenceController?.refreshDiagnostics()
+                self.onEditorDiagnosticsRefreshed?(pane.id)
+            }
         }
     }
 

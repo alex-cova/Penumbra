@@ -22,7 +22,9 @@ struct IDEPreferencesSearchField: View {
                 .accessibilityIdentifier(IDEACPAccessibility.settingsSearch)
                 .focused($searchFocused)
                 .onSubmit {
-                    if let first = visibleDomains.first { selectedDomain = first }
+                    if let target = IDEPreferencesDomain.submitTarget(for: query, in: visibleDomains) {
+                        selectedDomain = target
+                    }
                 }
                 .onKeyPress(.downArrow) {
                     sidebarFocused = true

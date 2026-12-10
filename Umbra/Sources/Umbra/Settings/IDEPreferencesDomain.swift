@@ -83,6 +83,16 @@ struct IDEPreferencesDomain: Hashable, Identifiable {
             || searchTerms.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
+    /// The page Return in the search field opens: one whose title starts with `query` before one that
+    /// only holds a matching setting, so typing a page's name reaches that page.
+    static func submitTarget(for query: String, in domains: [IDEPreferencesDomain]) -> IDEPreferencesDomain? {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        let named = domains.first {
+            !query.isEmpty && $0.title.range(of: query, options: [.anchored, .caseInsensitive]) != nil
+        }
+        return named ?? domains.first
+    }
+
     /// Next or previous page in `domains`. Stays on the first or last rather than wrapping.
     static func moving(from current: IDEPreferencesDomain, in domains: [IDEPreferencesDomain], by delta: Int) -> IDEPreferencesDomain {
         guard !domains.isEmpty else { return current }

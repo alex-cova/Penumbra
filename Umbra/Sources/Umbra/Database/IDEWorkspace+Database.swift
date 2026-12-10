@@ -312,13 +312,34 @@ extension IDEWorkspace {
               document.contentKind == .text,
               let binding = databaseSupport.consoles[document.id],
               let connection = databaseSupport.catalog.connection(id: binding.connectionID) else { return }
-        let textView = host(for: paneID).textView
-        let selection = textView.selectedRange
-        let generation = textView.contentGeneration
+        let host = host(for: paneID)
+        let textView = host.textView
+        let isLoaded = host.loadedDocumentID == document.id
+        let selection = isLoaded ? textView.selectedRange : document.selectedRange
+        let textViewGeneration = textView.contentGeneration
+        let documentGeneration = document.contentGeneration
+        let pendingText = isLoaded ? nil : document.text
         let engine = connection.engine
+        // A freshly opened console tab (e.g. from Chart Aggregation) loads into `textView`
+        // asynchronously via `prepareAndApply`. Reading `textView` before it finishes both sees
+        // the previous tab's buffer and fails the `contentGeneration` guard as soon as `applyState`
+        // lands. When the document is still loading, use its model text and guard against edits to
+        // the document (or to `textView` once loaded) instead of the previous tab's generation.
+        func isUnchanged() -> Bool {
+            if isLoaded {
+                return host.loadedDocumentID == document.id && textView.contentGeneration == textViewGeneration
+            }
+            guard document.contentGeneration == documentGeneration else { return false }
+            return host.loadedDocumentID != document.id || textView.contentGeneration == host.loadedBufferGeneration
+        }
         Task {
-            guard let snapshot = await textView.materializedText(), snapshot.generation == generation else { return }
-            let text = snapshot.text
+            let text: String
+            if let pendingText {
+                text = pendingText
+            } else {
+                guard let snapshot = await textView.materializedText(), snapshot.generation == textViewGeneration else { return }
+                text = snapshot.text
+            }
             let statements = await runDetached {
                 let source = text as NSString
                 if !all, line == nil, let dialect = SQLDialect(engine: engine),
@@ -335,7 +356,7 @@ extension IDEWorkspace {
                 if all { return statements }
                 return SQLStatementSplitter.statement(containing: selection.location, in: statements).map { [$0] } ?? []
             }
-            guard !statements.isEmpty, textView.contentGeneration == generation,
+            guard !statements.isEmpty, isUnchanged(),
                   workbench.activePaneID == paneID,
                   workbench.activePane.selectedDocument?.id == document.id,
                   databaseSupport.consoles[document.id] == binding else { return }
@@ -344,7 +365,7 @@ extension IDEWorkspace {
                     SQLDialect(engine: engine).map { SQLParameterPlan(statement.text, dialect: $0) }
                 }
             }
-            guard textView.contentGeneration == generation, workbench.activePaneID == paneID,
+            guard isUnchanged(), workbench.activePaneID == paneID,
                   workbench.activePane.selectedDocument?.id == document.id,
                   databaseSupport.consoles[document.id] == binding, databaseParameterPrompt == nil else { return }
             let labels = plans.enumerated().flatMap { index, plan in
@@ -353,7 +374,7 @@ extension IDEWorkspace {
                 }
             }
             let launch: ([DatabaseValue]) -> Void = { [weak self = self, weak textView = textView] values in
-                guard values.count == labels.count, let self, let textView, textView.contentGeneration == generation,
+                guard values.count == labels.count, let self, let textView, isUnchanged(),
                       workbench.activePaneID == paneID, workbench.activePane.selectedDocument?.id == document.id,
                       databaseSupport.consoles[document.id] == binding else { return }
                 var offset = 0
@@ -369,7 +390,8 @@ extension IDEWorkspace {
                     let accepted = !databaseSupport.isRunning
                     if accepted { hostCache.peek(paneID)?.intelligenceController?.setTransientDiagnostic(nil) }
                     await databaseSupport.execute(preparedStatements: prepared, binding: binding, consoleID: document.id)
-                    guard accepted, textView.contentGeneration == generation,
+                    guard accepted, isUnchanged(),
+                          host.loadedDocumentID == document.id,
                           workbench.layout.findPane(id: paneID)?.selectedDocument?.id == document.id,
                           databaseSupport.consoles[document.id] == binding,
                           let error = databaseSupport.resultSet(for: document.id).result.sourceError else { return }
