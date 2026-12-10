@@ -239,7 +239,10 @@ public actor LanguageServerClient: LSPClient {
     /// and would show the same problem twice, once on the wrong line.
     public func requestDiagnostics(for document: Document) async throws -> [EditorIntelligence.LSPDiagnostic] {
         let uri = documentURI(document)
-        guard await allows(.diagnostics) else { return publishedDiagnostics.diagnostics(for: uri) }
+        guard let capabilities = await capabilities(),
+              LSPServerCapabilities.supportsPullDiagnostics(capabilities) else {
+            return publishedDiagnostics.diagnostics(for: uri)
+        }
         await ensureSynced(document)
         let syncedVersion = sent[document.id]?.version
         let params = DocumentDiagnosticParams(textDocument: TextDocumentIdentifier(uri: uri))

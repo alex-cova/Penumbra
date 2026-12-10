@@ -41,6 +41,9 @@ public enum SwiftAnalysis {
         let document = materialized(document)
         guard !document.contentSnapshot.isElided else { return nil }
         let source = document.text
+        if let cached = SwiftParseMemo.shared.cached(for: source) {
+            return cached
+        }
         let tree: LanguageSyntax.SyntaxTree?
         if document.url != nil {
             tree = await documentCache.tree(for: document)
@@ -49,16 +52,18 @@ public enum SwiftAnalysis {
         }
         guard let tree else { return nil }
         let text = SourceTextMap(source)
-        return SwiftParsed(tree: tree, text: text, model: SwiftFileModel.build(tree: tree, text: text))
+        let parsed = SwiftParsed(tree: tree, text: text, model: SwiftFileModel.build(tree: tree, text: text))
+        SwiftParseMemo.shared.store(parsed, for: source)
+        return parsed
     }
 
-    /// File-backed snapshots carry a ranged reader and no `text`. Reading it here is what lets
-    /// completion see an open file; declining the snapshot made every provider return nothing.
+    /// File-backed snapshots carry a ranged reader and no `text`. Reading it through `fullText()`
+    /// shares one materialized copy across every provider inspecting the same snapshot.
     private static func materialized(_ document: Document) -> Document {
         guard document.contentSnapshot.isElided else { return document }
         let length = document.contentSnapshot.utf16Length
         guard length > 0 else { return document }
-        let text = document.substring(utf16Offset: 0, length: length)
+        let text = document.contentSnapshot.rangeReader?.fullText() ?? document.substring(utf16Offset: 0, length: length)
         guard !text.isEmpty else { return document }
         return Document(
             id: document.id, url: document.url, displayName: document.displayName,

@@ -778,6 +778,61 @@ final class LSPFakeServerTests: XCTestCase {
         XCTAssertEqual(diagnostics.map(\.range.start.line), [1], "one diagnostic, on the line it is on now")
     }
 
+    func testPushOnlyServerReceivesNoPullDiagnosticRequestAndReturnsPublishedDiagnostics() async throws {
+        let toServer = Pipe()
+        let fromServer = Pipe()
+        let peer = ScriptedLSPPeer()
+        peer.publishesDiagnostic = true
+        peer.supportsPullDiagnostics = false
+        let server = Task.detached {
+            peer.serve(reading: toServer.fileHandleForReading, writing: fromServer.fileHandleForWriting)
+        }
+        let clientWrite = HandleWriter(toServer.fileHandleForWriting)
+        let (stream, continuation) = AsyncStream<Data>.makeStream()
+        let reader = Task.detached {
+            let handle = fromServer.fileHandleForReading
+            while true {
+                let data = handle.availableData
+                if data.isEmpty {
+                    continuation.finish()
+                    return
+                }
+                continuation.yield(data)
+            }
+        }
+        defer {
+            clientWrite.close()
+            try? fromServer.fileHandleForWriting.close()
+            server.cancel()
+            reader.cancel()
+        }
+
+        let client = LanguageServerClient.make(
+            write: { try clientWrite.write($0) },
+            read: stream,
+            documentURI: { _ in "file:///tmp/A.swift" },
+            workspaceRoot: URL(fileURLWithPath: "/tmp")
+        )
+        let document = Self.document()
+        let advertised = await client.advertisedFeatures()
+        XCTAssertTrue(advertised.contains(.diagnostics), "push-only servers still expose pushed diagnostics")
+
+        let deadline = Date().addingTimeInterval(5)
+        var diagnostics: [EditorIntelligence.LSPDiagnostic] = []
+        while diagnostics.isEmpty, Date() < deadline {
+            diagnostics = try await client.requestDiagnostics(for: document)
+            if diagnostics.isEmpty {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+        XCTAssertEqual(diagnostics.count, 1)
+        XCTAssertEqual(diagnostics.first?.source, "SourceKit")
+        XCTAssertFalse(
+            peer.methods.contains("textDocument/diagnostic"),
+            "push-only server must not receive pull diagnostic requests: \(peer.methods)"
+        )
+    }
+
     /// Semantic tokens are asked about the document the sync opened, under its file URI (the old
     /// provider sent `untitled:…`, which SourceKit-LSP refuses with -32001, so the colours froze;
     /// `Umbra/Sources/Umbra/LanguageServers/IDESourceKitServer.swift`). The text the editor has is

@@ -58,8 +58,12 @@ public enum TypeScriptAnalysis {
         let document = materialized(document)
         guard !document.contentSnapshot.isElided else { return nil }
         let source = document.text
+        let tsx = usesTSX(document.url)
+        if let cached = TypeScriptParseMemo.shared.cached(for: source, usesTSX: tsx) {
+            return cached
+        }
         let tree: LanguageSyntax.SyntaxTree?
-        if usesTSX(document.url) {
+        if tsx {
             tree = SyntaxParser(language: tsxLanguage).parse(source)
         } else if document.url != nil, document.languageIdentifier == languageIdentifier {
             tree = await cache.tree(for: document)
@@ -68,16 +72,18 @@ public enum TypeScriptAnalysis {
         }
         guard let tree else { return nil }
         let text = SourceTextMap(source)
-        return TypeScriptParsed(tree: tree, text: text, model: TypeScriptFileModel.build(tree: tree, text: text))
+        let parsed = TypeScriptParsed(tree: tree, text: text, model: TypeScriptFileModel.build(tree: tree, text: text))
+        TypeScriptParseMemo.shared.store(parsed, for: source, usesTSX: tsx)
+        return parsed
     }
 
-    /// File-backed snapshots carry a ranged reader and no `text`. Reading it here is what lets
-    /// completion see an open file; declining the snapshot made every provider return nothing.
+    /// File-backed snapshots carry a ranged reader and no `text`. Reading it through `fullText()`
+    /// shares one materialized copy across every provider inspecting the same snapshot.
     private static func materialized(_ document: Document) -> Document {
         guard document.contentSnapshot.isElided else { return document }
         let length = document.contentSnapshot.utf16Length
         guard length > 0 else { return document }
-        let text = document.substring(utf16Offset: 0, length: length)
+        let text = document.contentSnapshot.rangeReader?.fullText() ?? document.substring(utf16Offset: 0, length: length)
         guard !text.isEmpty else { return document }
         return Document(
             id: document.id, url: document.url, displayName: document.displayName,
@@ -85,5 +91,26 @@ public enum TypeScriptAnalysis {
             selection: document.selection, cursor: document.cursor, viewport: document.viewport,
             languageIdentifier: document.languageIdentifier, formattingStyle: document.formattingStyle
         )
+    }
+}
+
+/// The last two parsed TypeScript/TSX buffers, shared across providers inspecting unchanged text.
+private final class TypeScriptParseMemo: @unchecked Sendable {
+    static let shared = TypeScriptParseMemo()
+    private let lock = NSLock()
+    private var entries: [(source: String, usesTSX: Bool, parsed: TypeScriptParsed)] = []
+
+    func cached(for source: String, usesTSX: Bool) -> TypeScriptParsed? {
+        lock.lock()
+        defer { lock.unlock() }
+        return entries.first { $0.usesTSX == usesTSX && $0.source == source }?.parsed
+    }
+
+    func store(_ parsed: TypeScriptParsed, for source: String, usesTSX: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        entries.removeAll { $0.usesTSX == usesTSX && $0.source == source }
+        entries.append((source, usesTSX, parsed))
+        if entries.count > 2 { entries.removeFirst() }
     }
 }

@@ -217,6 +217,9 @@ public final class EditorIntelligenceController {
     /// selected item may be committed by `.`, `(` or `;`.
     private var isCompletionSelectionExplicit = false
     private var liveDocumentVersion = 0
+    /// Shared reader for the current `textView.contentGeneration` so consecutive intelligence
+    /// requests on unchanged piece-tree text reuse one materialized copy (SP-14).
+    private var cachedLiveRangeReader: (generation: UInt64, reader: TextRangeReader)?
     private var emptyCompletionHintTask: Task<Void, Never>?
     /// Command completion settings, shared with the registered command provider.
     public let commandCompletionSettingsBox = CommandCompletionSettingsBox()
@@ -2056,13 +2059,20 @@ public final class EditorIntelligenceController {
         let endPosition = livePosition(at: caret.upperBound, in: textView)
         liveDocumentVersion += 1
         let version = base.version &+ liveDocumentVersion
+        let generation = textView.contentGeneration
         let snapshot: TextSnapshot
-        if let piece = textView.pieceTreeContentSnapshot() {
+        if let cached = cachedLiveRangeReader, cached.generation == generation {
+            snapshot = TextSnapshot(
+                version: version, utf16Length: cached.reader.utf16Length, text: nil, rangeReader: cached.reader
+            )
+        } else if let piece = textView.pieceTreeContentSnapshot() {
             let reader = TextRangeReader(utf16Length: piece.utf16Length) { offset, length in
                 piece.substring(utf16Offset: offset, length: length)
             }
+            cachedLiveRangeReader = (generation, reader)
             snapshot = TextSnapshot(version: version, utf16Length: piece.utf16Length, text: nil, rangeReader: reader)
         } else {
+            cachedLiveRangeReader = nil
             snapshot = TextSnapshot(version: version, text: textView.text)
         }
         return Document(

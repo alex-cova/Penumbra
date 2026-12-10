@@ -53,6 +53,13 @@ public enum LSPServerCapabilities {
         features(in: capabilities).contains(feature)
     }
 
+    /// Whether the server advertised `diagnosticProvider` (LSP 3.17 pull diagnostics via
+    /// `textDocument/diagnostic`). Push-only servers omit this and deliver diagnostics through
+    /// `textDocument/publishDiagnostics` instead.
+    public static func supportsPullDiagnostics(_ capabilities: ServerCapabilities) -> Bool {
+        capabilities.diagnosticProvider != nil
+    }
+
     /// The `textDocumentSync` kind the server declared (`TextDocumentSyncOptions.change`, or the
     /// bare kind). Nil when the server said nothing: the client treats that as full sync and
     /// never sends ranges it cannot prove the server applies.
