@@ -207,3 +207,13 @@ UMBRA_UI_TESTS=1 UMBRA_LLDB_DAP=1 UMBRA_JS_DEBUG=1 caffeinate -u -d -i -s swift 
 UMBRA_PREVIEW_INTEGRATION=1 caffeinate -u -d -i -s swift test --package-path Umbra --filter 'IDESwiftUIPreviewSessionTests|IDESimulatorServiceTests'
 UMBRA_PREVIEW_INTEGRATION=1 caffeinate -u -d -i -s swift test --filter SwiftPreviewPipelineIntegrationTests
 ```
+
+## Rerun 2026-12-09
+
+Root: 6575 tests, 30 skipped, 0 failures. Umbra: 3881 tests, 110 skipped, 0 failures. The counts above
+are the earlier audit's; the full record, with performance, is in `docs/RELEASE_CHECKLIST.md`, "Latest
+evidence". The two `UMBRA_PREVIEW_INTEGRATION` simulator failures were not rerun.
+
+The root skips beyond the earlier 21 are opt-in gates (`SWIFT_QUALITY`, `PENUMBRA_LIVE_LSP`,
+`JAVA_FLOW_SWEEP`, `UMBRA_HPROF` twice, the Gradle fixture, `FUZZ_SEED`), a missing jOOL checkout, and
+one environment limit: JaCoCo 0.8.15 stops at Java 26 and this machine builds for Java 27.

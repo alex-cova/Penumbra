@@ -148,6 +148,12 @@ not executed. *Carried*: taken from the first pass and not re-checked.
 
 ## SP-06 · P2 · SQLite chart parameter prompt
 
+> **Fixed after the audit (2026-12-09).** `executeDatabaseConsole` now reads the document's model text
+> when a freshly opened console tab has not yet finished `prepareAndApply` into `textView`, and guards
+> against edits to the document (or to `textView` once loaded) instead of the previous tab's
+> `contentGeneration`. The unconditional `XCTSkip` in `IDESQLiteSourceTests` is removed and the test
+> passes 5 of 5 runs. The description below records the defect as audited.
+
 - **Source:** `Umbra/Tests/UmbraTests/IDESQLiteSourceTests.swift:353` (unconditional `XCTSkip`), `:377`.
 - **Evidence:** with the skip removed, 5 of 5 runs failed at `:377`, `XCTUnwrap` of a nil prompt. The skip
   message says "flaky"; on this machine it is deterministic. The first pass saw the same failure on clean HEAD.
@@ -156,6 +162,14 @@ not executed. *Carried*: taken from the first pass and not re-checked.
 - **Complexity:** M. **Accept when:** the skip is gone and the case passes repeatedly.
 
 ## SP-07 · P2 · Diagnostics refresh fan-out (source only)
+
+> **Fixed after the audit (2026-12-09).** `refreshEditorDiagnostics(matching:)` now matches only open
+> text panes whose resolved file path equals the pushed URI and coalesces bursts over 50 ms, cancelling
+> on teardown (`IDEDiagnosticsPushCoalescingTests`). `LanguageServerClient.requestDiagnostics` checks
+> `LSPServerCapabilities.supportsPullDiagnostics` (`diagnosticProvider != nil`) before sending
+> `textDocument/diagnostic` while keeping `.diagnostics` enabled for push-only servers
+> (`LSPFakeServerTests.testPushOnlyServerReceivesNoPullDiagnosticRequestAndReturnsPublishedDiagnostics`).
+> The description below records the defect as audited.
 
 - **Source:** `Umbra/Sources/Umbra/Workspace/IDEWorkspace.swift:3620` ignores which file was pushed and calls
   `refreshDiagnostics()` on every pane. That method has no debounce: it cancels the running pass and starts
@@ -191,6 +205,10 @@ run. Use `runDetached`, as `docs/PERFORMANCE_RULES.md` §4 requires. Complexity 
 
 ## SP-13 · P3 · Xcode failure-location test
 
+> **Fixed after the audit (2026-12-09).** `testRealTemplateTestsPassWithTheRealToolchain` now waits
+> for `!workspace.testResults.isRunning` alongside `!xcode.isRunningTasks` so result-bundle import
+> finishes before checking `sourceFile` and `line`. The description below records the defect as audited.
+
 - **Source:** `Umbra/Tests/UmbraTests/IDEXcodeTestFlowTests.swift`, the third `waitUntil`.
 - **Cause:** the WIP adds provisional rows from console lines (`noteRunningCase`, no file or line) and reads
   the result bundle in a later task. `failedCount == 1 && !isRunningTasks` is true before that task runs.
@@ -199,6 +217,13 @@ run. Use `runDetached`, as `docs/PERFORMANCE_RULES.md` §4 requires. Complexity 
 - **Fix:** that condition. XS. **This is the only failing case in either default suite.**
 
 ## SP-14 · P3 · Whole-buffer copies in Swift and TypeScript parsing (source only)
+
+> **Fixed after the audit (2026-12-09).** `TextRangeReader.fullText()` caches one materialized copy per
+> snapshot (up to 4M UTF-16 units), `EditorIntelligenceController.buildLiveDocument()` reuses the
+> reader across requests for the same `contentGeneration`, and `SwiftAnalysis.parse(document:)` and
+> `TypeScriptAnalysis.parse(document:cache:)` share that copy and memoize the last two parsed models.
+> Test: `SwiftElidedCompletionTests.testMultipleProvidersShareOneMaterializedCopyForElidedDocument`.
+> The description below records the defect as audited.
 
 `Sources/SwiftIntelligence/SwiftAnalysis.swift:57`, `Sources/TypeScriptIntelligence/TypeScriptAnalysis.swift:76`.
 The WIP fixes providers returning nothing for file-backed buffers by reading the whole text on each `parse`.
