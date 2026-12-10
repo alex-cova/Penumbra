@@ -1202,11 +1202,12 @@ final class LayoutManager {
 // MARK: - EditorTextInput
 extension LayoutManager {
     func firstRect(for range: NSRange) -> CGRect {
-        guard let line = lineManager.line(containingCharacterAt: range.location) else {
-            fatalError("Cannot find first rect.")
+        let location = min(max(range.location, 0), stringView.length)
+        guard let line = lineManager.line(containingCharacterAt: location) else {
+            return .zero
         }
         let lineController = lineControllerStorage.getOrCreateLineController(for: line)
-        let localRange = NSRange(location: range.location - line.location, length: min(range.length, line.value))
+        let localRange = NSRange(location: location - line.location, length: min(max(range.length, 0), line.value))
         let lineContentsRect = lineController.firstRect(for: localRange)
         let visibleWidth = viewport.width - gutterWidthService.gutterWidth
         let xPosition = lineContentsRect.minX + textContainerInset.left + gutterWidthService.gutterWidth

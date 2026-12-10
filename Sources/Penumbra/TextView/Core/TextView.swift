@@ -3138,7 +3138,7 @@ public struct DocumentTextExport: Sendable {
     }
 
     /// Selects the highlighed range at the specified index.
-    /// - Parameter index: Index of highlighted range to select.
+    /// - Parameter index: Index of highlighted range to select. An index outside the highlighted ranges does nothing.
     public func selectHighlightedRange(at index: Int) {
         recordNavigationCheckpoint()
         highlightNavigationController.selectRange(at: index)

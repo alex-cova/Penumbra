@@ -92,15 +92,7 @@ private extension StringSyntaxHighlighter {
     private func getMutableParagraphStyle(
         from attributedString: NSMutableAttributedString
     ) -> NSMutableParagraphStyle {
-        guard let attributeValue = attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) else {
-            return NSMutableParagraphStyle()
-        }
-        guard let paragraphStyle = attributeValue as? NSParagraphStyle else {
-            fatalError("Expected .paragraphStyle attribute to be instance of NSParagraphStyle")
-        }
-        guard let mutableParagraphStyle = paragraphStyle.mutableCopy() as? NSMutableParagraphStyle else {
-            fatalError("Expected mutableCopy() to return an instance of NSMutableParagraphStyle")
-        }
-        return mutableParagraphStyle
+        let paragraphStyle = attributedString.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        return paragraphStyle?.mutableCopy() as? NSMutableParagraphStyle ?? NSMutableParagraphStyle()
     }
 }
