@@ -1,9 +1,12 @@
 import JavaIntelligence
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// The fields of one run configuration (or one kind's template) in the Edit Configurations dialog.
 /// A field that the configuration's target does not use is hidden or disabled, with the reason.
 struct IDERunConfigurationForm: View {
+// swiftlint:disable:previous type_body_length
     @Environment(IDEWorkspace.self) private var workspace
     @Binding var configuration: JavaRunConfiguration
     let problems: [JavaRunConfigurationValidator.Problem]
@@ -38,7 +41,9 @@ struct IDERunConfigurationForm: View {
     }
 
     private func loadEnvironment() {
-        guard loadedID != configuration.id else { return }
+        guard loadedID != configuration.id else {
+            return
+        }
         loadedID = configuration.id
         environmentText = JavaRunConfiguration.environmentText(configuration.environment)
     }
@@ -48,11 +53,10 @@ struct IDERunConfigurationForm: View {
     private var identity: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
             field("Name", caption: "Shown in the run picker. Left empty, it is named after the target.", problems: []) {
-                TextField(configuration.defaultName, text: Binding(
+                IDETextField(text: Binding(
                     get: { configuration.name ?? "" },
                     set: { configuration.name = $0.isEmpty ? nil : $0 }
-                ))
-                .textFieldStyle(.roundedBorder)
+                ), placeholder: configuration.defaultName)
             }
             HStack(alignment: .top, spacing: IDEAppearance.Spacing.lg) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -65,11 +69,10 @@ struct IDERunConfigurationForm: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Folder").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
-                    TextField("None", text: Binding(
+                    IDETextField(text: Binding(
                         get: { configuration.folder ?? "" },
                         set: { configuration.folder = $0.isEmpty ? nil : $0 }
-                    ))
-                    .textFieldStyle(.roundedBorder)
+                    ), placeholder: "None", font: IDEAppearance.Typography.monoSmall)
                     .frame(width: 140)
                 }
             }
@@ -89,7 +92,8 @@ struct IDERunConfigurationForm: View {
             field("Main class", caption: "The fully qualified name, such as com.example.Main.", problems: targetProblems) {
                 monoField("com.example.Main", text: mainClass)
             }
-            field("Source file", caption: "A file of the module the class belongs to; its Gradle source set supplies the classpath.", problems: problems.filter { $0.field == .sourceFile }) {
+            field("Source file", caption: "A file of the module the class belongs to; its Gradle source set supplies "
+                + "the classpath.", problems: problems.filter { $0.field == .sourceFile }) {
                 monoField("/path/to/Main.java", text: sourceFile)
             }
         case .singleFile:
@@ -107,7 +111,8 @@ struct IDERunConfigurationForm: View {
             field("Test task", caption: "The task path, such as :test or :app:test.", problems: targetProblems) {
                 monoField(":app:test", text: testTaskPath)
             }
-            field("Test filters", caption: "One --tests pattern per line, such as app.FooTest or app.FooTest.testAdds. Empty runs every test.", problems: []) {
+            field("Test filters", caption: "One --tests pattern per line, such as app.FooTest or app.FooTest.testAdds. "
+                + "Empty runs every test.", problems: []) {
                 monoEditor(text: testFilters, height: 56)
             }
         case .mavenGoals:
@@ -141,7 +146,8 @@ struct IDERunConfigurationForm: View {
         if configuration.supportsInstrumentation {
             field(
                 "Run with",
-                caption: "Coverage paints the lines the run executed (Java agent: JaCoCo). Profile records the run with Java Flight Recorder and opens it in the profiler.",
+                caption: "Coverage paints the lines the run executed (Java agent: JaCoCo). Profile records the run with Java Flight Recorder and " +
+                    "opens it in the profiler.",
                 problems: problems.filter { $0.field == .instrumentation }
             ) {
                 Picker("Run with", selection: $configuration.instrumentation) {
@@ -180,7 +186,8 @@ struct IDERunConfigurationForm: View {
             }
         }
         if configuration.supportsWorkingDirectory {
-            field("Working directory", caption: "Relative paths in the program start here. Empty is the project folder.", problems: problems.filter { $0.field == .workingDirectory }) {
+            field("Working directory", caption: "Relative paths in the program start here. Empty is the project "
+                + "folder.", problems: problems.filter { $0.field == .workingDirectory }) {
                 HStack {
                     monoField(workspace.project.rootURL?.path ?? "Project folder", text: workingDirectory)
                     Button("Choose…") { chooseDirectory() }
@@ -191,11 +198,14 @@ struct IDERunConfigurationForm: View {
                     .onChange(of: environmentText) { _, text in
                         // Loading a configuration sets the text too. Parsing it back would trim a
                         // value's trailing spaces and mark a configuration edited that was only viewed.
-                        guard text != JavaRunConfiguration.environmentText(configuration.environment) else { return }
+                        guard text != JavaRunConfiguration.environmentText(configuration.environment) else {
+                            return
+                        }
                         configuration.environment = JavaRunConfiguration.parseEnvironment(text)
                     }
             }
-            field("Redirect input", caption: "A text file to use as the program's standard input instead of the console.", problems: problems.filter { $0.field == .redirectInput }) {
+            field("Redirect input", caption: "A text file to use as the program's standard input instead of "
+                + "the console.", problems: problems.filter { $0.field == .redirectInput }) {
                 monoField("/path/to/input.txt", text: redirectInput)
             }
         }
@@ -214,7 +224,8 @@ struct IDERunConfigurationForm: View {
                 }
             }
             if configuration.supportsBuildBeforeRun {
-                field("Shorten command line", caption: "An @argfile keeps a very long classpath off the command line (Java 9 and later).", problems: []) {
+                field("Shorten command line", caption: "An @argfile keeps a very long classpath off the command line "
+                    + "(Java 9 and later).", problems: []) {
                     Picker("Shorten command line", selection: $configuration.shortenCommandLine) {
                         Text("Automatic").tag(JavaRunConfiguration.ShortenCommandLine.auto)
                         Text("Never").tag(JavaRunConfiguration.ShortenCommandLine.none)
@@ -228,27 +239,24 @@ struct IDERunConfigurationForm: View {
     }
 
     private var beforeLaunchSection: some View {
-        field("Before launch", caption: "Steps that run first, in order. If one fails, the program is not started.", problems: problems.filter { $0.field == .beforeLaunch }) {
+        field("Before launch", caption: "Steps that run first, in order. If one fails, the program is not "
+            + "started.", problems: problems.filter { $0.field == .beforeLaunch }) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(configuration.beforeLaunch.enumerated()), id: \.offset) { index, step in
                     HStack(spacing: 6) {
                         switch step {
                         case .gradleTasks(let tasks):
                             Image(systemName: "hammer").foregroundStyle(IDEAppearance.ColorToken.muted)
-                            TextField("Gradle tasks, such as :app:generateSources", text: Binding(
+                            IDETextField(text: Binding(
                                 get: { tasks.joined(separator: " ") },
                                 set: { configuration.beforeLaunch[index] = .gradleTasks($0.split(whereSeparator: \.isWhitespace).map(String.init)) }
-                            ))
-                            .textFieldStyle(.roundedBorder)
-                            .font(IDEAppearance.Typography.monoSmall)
+                            ), placeholder: "Gradle tasks, such as :app:generateSources", font: IDEAppearance.Typography.monoSmall)
                         case .mavenGoals(let goals):
                             Image(systemName: "shippingbox").foregroundStyle(IDEAppearance.ColorToken.muted)
-                            TextField("Maven goals, such as test-compile", text: Binding(
+                            IDETextField(text: Binding(
                                 get: { goals.joined(separator: " ") },
                                 set: { configuration.beforeLaunch[index] = .mavenGoals($0.split(whereSeparator: \.isWhitespace).map(String.init)) }
-                            ))
-                            .textFieldStyle(.roundedBorder)
-                            .font(IDEAppearance.Typography.monoSmall)
+                            ), placeholder: "Maven goals, such as test-compile", font: IDEAppearance.Typography.monoSmall)
                         case .runConfiguration(let id):
                             Image(systemName: "play").foregroundStyle(IDEAppearance.ColorToken.muted)
                             Text("Run “\(otherConfigurations.first { $0.id == id }?.displayName ?? "deleted configuration")”")
@@ -289,7 +297,8 @@ struct IDERunConfigurationForm: View {
     }
 
     private var debugSection: some View {
-        field("Debug", caption: "⌃⌥D debugs the last configuration. Gradle tasks run with --debug-jvm on port \(JavaLaunchCommand.gradleDebugJdwpPort).", problems: []) {
+        field("Debug", caption: "⌃⌥D debugs the last configuration. "
+            + "Gradle tasks run with --debug-jvm on port \(JavaLaunchCommand.gradleDebugJdwpPort).", problems: []) {
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Launch in debug mode", isOn: Binding(
                     get: { configuration.launchMode == .debug },
@@ -329,9 +338,7 @@ struct IDERunConfigurationForm: View {
     }
 
     private func monoField(_ prompt: String, text: Binding<String>) -> some View {
-        TextField(prompt, text: text)
-            .textFieldStyle(.roundedBorder)
-            .font(IDEAppearance.Typography.monoSmall)
+        IDETextField(text: text, placeholder: prompt, font: IDEAppearance.Typography.monoSmall)
     }
 
     private func monoEditor(text: Binding<String>, height: Double) -> some View {
@@ -364,7 +371,9 @@ struct IDERunConfigurationForm: View {
 
     private func move(_ index: Int, by offset: Int) {
         let target = index + offset
-        guard configuration.beforeLaunch.indices.contains(target) else { return }
+        guard configuration.beforeLaunch.indices.contains(target) else {
+            return
+        }
         configuration.beforeLaunch.swapAt(index, target)
     }
 
@@ -381,14 +390,22 @@ struct IDERunConfigurationForm: View {
     private var mainClass: Binding<String> {
         Binding(
             get: { if case .classpathMain(let name, _) = configuration.target { name } else { "" } },
-            set: { if case .classpathMain(_, let source) = configuration.target { configuration.target = .classpathMain(className: $0, sourceFile: source) } }
+            set: { className in
+                if case .classpathMain(_, let source) = configuration.target {
+                    configuration.target = .classpathMain(className: className, sourceFile: source)
+                }
+            }
         )
     }
 
     private var sourceFile: Binding<String> {
         Binding(
             get: { if case .classpathMain(_, let source) = configuration.target { source } else { "" } },
-            set: { if case .classpathMain(let name, _) = configuration.target { configuration.target = .classpathMain(className: name, sourceFile: $0) } }
+            set: { newSource in
+                if case .classpathMain(let name, _) = configuration.target {
+                    configuration.target = .classpathMain(className: name, sourceFile: newSource)
+                }
+            }
         )
     }
 
@@ -421,7 +438,11 @@ struct IDERunConfigurationForm: View {
     private var testTaskPath: Binding<String> {
         Binding(
             get: { if case .gradleTest(let path, _, _) = configuration.target { path } else { "" } },
-            set: { if case .gradleTest(_, let filters, let source) = configuration.target { configuration.target = .gradleTest(taskPath: $0, filters: filters, sourceFile: source) } }
+            set: { taskPath in
+                if case let .gradleTest(_, filters, source) = configuration.target {
+                    configuration.target = .gradleTest(taskPath: taskPath, filters: filters, sourceFile: source)
+                }
+            }
         )
     }
 
@@ -441,7 +462,7 @@ struct IDERunConfigurationForm: View {
                 switch configuration.target {
                 case .mavenGoals(_, let goals):
                     configuration.target = .mavenGoals(module: stored, goals: goals)
-                case .mavenTest(_, let filters, let source):
+                case let .mavenTest(_, filters, source):
                     configuration.target = .mavenTest(module: stored, filters: filters, sourceFile: source)
                 default:
                     break
@@ -466,7 +487,7 @@ struct IDERunConfigurationForm: View {
         Binding(
             get: { if case .mavenTest(_, let filters, _) = configuration.target { filters.joined(separator: "\n") } else { "" } },
             set: { text in
-                if case .mavenTest(let module, _, let source) = configuration.target {
+                if case let .mavenTest(module, _, source) = configuration.target {
                     let filters = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                     configuration.target = .mavenTest(module: module, filters: filters, sourceFile: source)
                 }
@@ -478,7 +499,7 @@ struct IDERunConfigurationForm: View {
         Binding(
             get: { if case .gradleTest(_, let filters, _) = configuration.target { filters.joined(separator: "\n") } else { "" } },
             set: { text in
-                if case .gradleTest(let path, _, let source) = configuration.target {
+                if case let .gradleTest(path, _, source) = configuration.target {
                     let filters = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                     configuration.target = .gradleTest(taskPath: path, filters: filters, sourceFile: source)
                 }

@@ -2,8 +2,11 @@ import DatabaseKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+// swiftlint:disable file_length
+
 /// Data sources, schemas, tables and collections. Double-click a table or collection to query it.
 struct IDEDatabaseSidebar: View {
+// swiftlint:disable:previous type_body_length
     @Environment(IDEWorkspace.self) private var workspace
     @State private var selectedID: String?
     @State private var typeahead = IDETypeaheadBuffer()
@@ -68,31 +71,35 @@ struct IDEDatabaseSidebar: View {
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for provider in providers {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
+                    guard let url else {
+                        return
+                    }
                     Task { @MainActor in workspace.addSQLiteFiles([url]) }
                 }
             }
             return !providers.isEmpty
         }
         .onChange(of: rows.map(\.id), initial: true) { _, ids in
-            if let selectedID, ids.contains(selectedID) { return }
+            if let selectedID, ids.contains(selectedID) {
+                return
+            }
             selectedID = ids.first
         }
     }
 
     private var search: some View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
-            TextField("Search loaded objects", text: $query)
-                .focused($isSearchFocused)
-                .onSubmit { isListFocused = true }
-                .onKeyPress(.downArrow) {
-                    isListFocused = true
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    if query.isEmpty { isListFocused = true } else { query = "" }
-                    return .handled
-                }
+            IDESearchField(text: $query, placeholder: "Search loaded objects", focused: $isSearchFocused) {
+                isListFocused = true
+            }
+            .onKeyPress(.downArrow) {
+                isListFocused = true
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                if query.isEmpty { isListFocused = true } else { query = "" }
+                return .handled
+            }
             Picker("Object Filter", selection: $filter) {
                 ForEach(IDEDatabaseTree.Filter.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -129,7 +136,8 @@ struct IDEDatabaseSidebar: View {
             Text("No data sources")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
-            Text("Add a PostgreSQL, MySQL or MongoDB connection (the password is saved in the login Keychain), or open a SQLite file. You can drop a SQLite file here.")
+            Text("Add a PostgreSQL, MySQL or MongoDB connection (the password is saved in the login Keychain), or open a SQLite file. You can drop " +
+                "a SQLite file here.")
                 .font(IDEAppearance.Typography.monoSmall)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             HStack {
@@ -180,12 +188,15 @@ struct IDEDatabaseSidebar: View {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func handleKey(
         _ press: KeyPress,
         rows: [IDEDatabaseTree.Row],
         scroller: ScrollViewProxy
     ) -> KeyPress.Result {
-        guard !rows.isEmpty else { return .ignored }
+        guard !rows.isEmpty else {
+            return .ignored
+        }
         let current = rows.first { $0.id == selectedID }
 
         func move(_ delta: Int) {
@@ -208,12 +219,16 @@ struct IDEDatabaseSidebar: View {
             return .handled
         case .rightArrow:
             typeahead.reset()
-            guard let current, current.canDisclose, !current.isExpanded else { return .ignored }
+            guard let current, current.canDisclose, !current.isExpanded else {
+                return .ignored
+            }
             toggle(current)
             return .handled
         case .leftArrow:
             typeahead.reset()
-            guard let current else { return .ignored }
+            guard let current else {
+                return .ignored
+            }
             if current.canDisclose, current.isExpanded {
                 toggle(current)
             } else if let index = rows.firstIndex(where: { $0.id == current.id }),
@@ -224,7 +239,9 @@ struct IDEDatabaseSidebar: View {
             return .handled
         case .return:
             typeahead.reset()
-            guard let current else { return .ignored }
+            guard let current else {
+                return .ignored
+            }
             activate(current)
             return .handled
         case .escape:
@@ -232,7 +249,9 @@ struct IDEDatabaseSidebar: View {
             workspace.focusActiveEditor()
             return .handled
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let row = IDEListTypeahead.match(
                 query: typeahead.typed(character), in: rows, selected: current, title: \.title
             ) {
@@ -258,11 +277,11 @@ struct IDEDatabaseSidebar: View {
             support.selectedConnectionID = id
             support.selectedMongoDatabase = nil
             support.selectedMongoCollection = nil
-        case .mongoDatabase(let id, let name):
+        case let .mongoDatabase(id, name):
             support.selectedConnectionID = id
             support.selectedMongoDatabase = name
             support.selectedMongoCollection = nil
-        case .mongoCollection(let id, let database, let collection):
+        case let .mongoCollection(id, database, collection):
             support.selectedConnectionID = id
             support.selectedMongoDatabase = database
             support.selectedMongoCollection = collection
@@ -270,7 +289,9 @@ struct IDEDatabaseSidebar: View {
     }
 
     private func toggle(_ row: IDEDatabaseTree.Row) {
-        guard row.canDisclose else { return }
+        guard row.canDisclose else {
+            return
+        }
         if support.expanded.contains(row.id) {
             support.expanded.remove(row.id)
         } else {
@@ -293,9 +314,9 @@ struct IDEDatabaseSidebar: View {
 
     private func loadIfNeeded(_ row: IDEDatabaseTree.Row) {
         switch row.kind {
-        case .table(let id, let table):
+        case let .table(id, table):
             Task { await support.ensureColumns(connectionID: id, table: table) }
-        case .mongoDatabase(let id, let name):
+        case let .mongoDatabase(id, name):
             support.selectedMongoDatabase = name
             Task { await support.ensureCollections(connectionID: id, database: name) }
         default:
@@ -316,11 +337,15 @@ struct IDEDatabaseSidebar: View {
             toggle(row)
         case .connection(let id), .placeholder(let id):
             connect(id)
-        case .table(let id, let table):
-            guard let connection = support.catalog.connection(id: id) else { return }
+        case let .table(id, table):
+            guard let connection = support.catalog.connection(id: id) else {
+                return
+            }
             workspace.openDatabaseTable(connection, table: table)
-        case .mongoCollection(let id, let database, let collection):
-            guard let connection = support.catalog.connection(id: id) else { return }
+        case let .mongoCollection(id, database, collection):
+            guard let connection = support.catalog.connection(id: id) else {
+                return
+            }
             workspace.openDatabaseCollection(connection, database: database, collection: collection)
         case .schema, .mongoDatabase:
             toggle(row)
@@ -337,9 +362,7 @@ struct IDEDatabaseSidebar: View {
                 try await support.connect(id)
                 restoreBranches(id)
                 workspace.saveSession()
-            }
-            catch is CancellationError {}
-            catch {
+            } catch is CancellationError {} catch {
                 failedConnection = id
                 if let source = support.catalog.connection(id: id) {
                     support.banner = IDEDatabaseConnectionDiagnostics.message(error.localizedDescription, engine: source.engine)
@@ -349,6 +372,7 @@ struct IDEDatabaseSidebar: View {
     }
 
     @ViewBuilder
+    // swiftlint:disable:next cyclomatic_complexity
     private func menu(for row: IDEDatabaseTree.Row) -> some View {
         switch row.kind {
         case .group:
@@ -357,7 +381,7 @@ struct IDEDatabaseSidebar: View {
             if let connection = support.catalog.connection(id: id) {
                 connectionMenu(connection)
             }
-        case .table(let id, let table):
+        case let .table(id, table):
             if let connection = support.catalog.connection(id: id) {
                 Button("Open Data") { activate(row) }
                 Button("Open Definition") { workspace.openDatabaseDefinition(connection, table: table) }
@@ -367,12 +391,12 @@ struct IDEDatabaseSidebar: View {
                 if !row.isView { schemaActions(connection, table: table) }
                 Button("Refresh Columns") { Task { await support.ensureColumns(connectionID: id, table: table, refresh: true) } }
             }
-        case .mongoCollection(let id, let database, let collection):
+        case let .mongoCollection(id, database, collection):
             if let connection = support.catalog.connection(id: id) {
                 Button("Open Documents") { activate(row) }
                 Button("Copy Qualified Name") { workspace.copyDatabaseObjectName(connection, parts: [database, collection]) }
             }
-        case .mongoDatabase(let id, let database):
+        case let .mongoDatabase(id, database):
             if let connection = support.catalog.connection(id: id) {
                 Button("New Query Console") {
                     applySelection(row.kind)
@@ -381,7 +405,7 @@ struct IDEDatabaseSidebar: View {
                 Button("Copy Database Name") { workspace.copyDatabaseObjectName(connection, parts: [database]) }
                 Button("Refresh Collections") { Task { await support.ensureCollections(connectionID: id, database: database, refresh: true) } }
             }
-        case .column(let id, let table, let column):
+        case let .column(id, table, column):
             if let connection = support.catalog.connection(id: id) {
                 Button("Copy Qualified Name") { workspace.copyDatabaseObjectName(connection, parts: [table, column]) }
             }

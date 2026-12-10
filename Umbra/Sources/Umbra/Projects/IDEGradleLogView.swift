@@ -5,6 +5,7 @@ import SwiftUI
 /// A bounded text viewport over the disk-backed byte log. The byte position stays stable while
 /// new output arrives when auto-follow is paused.
 struct IDEGradleLogView: View {
+// swiftlint:disable:previous type_body_length
     let log: GradleSessionLog
     let notes: [String]
     let fontName: String
@@ -26,9 +27,9 @@ struct IDEGradleLogView: View {
     @State private var isSelecting = false
     @State private var loadedBytes: Range<UInt64> = 0..<0
 
-    private static let window: UInt64 = 16 * 1024
+    private static let window: UInt64 = 16 * 1_024
     /// Decoded text above this is not put on the pasteboard; Export Selection writes the bytes instead.
-    nonisolated static let copyLimit = 32 * 1024 * 1024
+    nonisolated static let copyLimit = 32 * 1_024 * 1_024
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,10 +39,8 @@ struct IDEGradleLogView: View {
                 IDEIconButton(systemImage: "chevron.right", help: "Next Log Page", action: nextPage)
                     .disabled(start + Self.window >= end)
                 Toggle("Follow Tail", isOn: $follow).toggleStyle(.checkbox)
-                TextField("Search log", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                IDESearchField(text: $query, placeholder: "Search log", font: IDEAppearance.Typography.caption, onSubmit: findNext)
                     .frame(maxWidth: 180)
-                    .onSubmit(findNext)
                     .onChange(of: query) { _, _ in
                         match = nil
                         searchStatus = nil
@@ -63,14 +62,20 @@ struct IDEGradleLogView: View {
                                   scrollToEndOnReplacement: follow || openAtEnd, byteSelection: byteSelection)
         }
         .task(id: isVisible ? ObjectIdentifier(log) : nil) {
-            guard isVisible else { return }
+            guard isVisible else {
+                return
+            }
             await followLog()
         }
         .task(id: visiblePage) {
-            guard let page = visiblePage else { return }
+            guard let page = visiblePage else {
+                return
+            }
             let old = loaded
             let lines = await Self.readPage(log, page)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             var next = old
             next.reset()
             if page.start == 0 { next.appendNotes(page.notes.prefix(3)) }
@@ -134,7 +139,9 @@ struct IDEGradleLogView: View {
     }
 
     private func previousPage() {
-        guard start > 0 else { return }
+        guard start > 0 else {
+            return
+        }
         follow = false
         anchoredEnd = end
         openAtEnd = true
@@ -142,7 +149,9 @@ struct IDEGradleLogView: View {
     }
 
     private func nextPage() {
-        guard pageEnd < end else { return }
+        guard pageEnd < end else {
+            return
+        }
         follow = false
         anchoredEnd = end
         openAtEnd = false
@@ -150,15 +159,18 @@ struct IDEGradleLogView: View {
     }
 
     private func pauseFollow() {
-        guard follow else { return }
+        guard follow else {
+            return
+        }
         anchoredEnd = end
         follow = false
     }
 
     private func scrollPastPage(earlier: Bool) {
-        guard loadedStart == start else { return }
-        if earlier { previousPage() }
-        else { nextPage() }
+        guard loadedStart == start else {
+            return
+        }
+        if earlier { previousPage() } else { nextPage() }
     }
 
     private func findNext() {
@@ -169,7 +181,9 @@ struct IDEGradleLogView: View {
         searchTask = Task {
             do {
                 let result = try await Self.search(log, request, from: from)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 match = result
                 if let result {
                     follow = false
@@ -192,7 +206,9 @@ struct IDEGradleLogView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "gradle.log"
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK, let url = panel.url else {
+                return
+            }
             Task { @MainActor in
                 do {
                     try await Self.export(log, url)
@@ -205,7 +221,9 @@ struct IDEGradleLogView: View {
     }
 
     private func copySelection() {
-        guard let range = selection?.range, !range.isEmpty else { return }
+        guard let range = selection?.range, !range.isEmpty else {
+            return
+        }
         searchStatus = "Copying…"
         Task {
             do {
@@ -224,11 +242,15 @@ struct IDEGradleLogView: View {
     }
 
     private func exportSelection() {
-        guard let range = selection?.range, !range.isEmpty else { return }
+        guard let range = selection?.range, !range.isEmpty else {
+            return
+        }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "gradle-selection.log"
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK, let url = panel.url else {
+                return
+            }
             Task { @MainActor in
                 do {
                     try await Self.export(log, range, url)
@@ -249,8 +271,8 @@ struct IDEGradleLogView: View {
 
     @concurrent private static func readPage(_ log: GradleSessionLog, _ page: Page) async -> [IDEProjectOutputLine] {
         do {
-            return try log.displaySourceLines(in: page.start..<page.end).map {
-                IDEProjectOutputLine(stream: $0.stream == .stdout ? .stdout : .stderr, text: $0.text, source: $0.source)
+            return try log.displaySourceLines(in: page.start..<page.end).map { sourceLine in
+                IDEProjectOutputLine(stream: sourceLine.stream == .stdout ? .stdout : .stderr, text: sourceLine.text, source: sourceLine.source)
             }
         } catch {
             return [IDEProjectOutputLine(stream: .stderr, text: "Could not read the Gradle log.")]

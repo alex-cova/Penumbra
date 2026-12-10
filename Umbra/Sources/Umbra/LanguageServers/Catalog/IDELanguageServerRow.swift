@@ -32,12 +32,11 @@ struct IDELanguageServerRow: View {
             }
             if enabled {
                 LabeledContent(spec.executables[0]) {
-                    TextField(found?.path ?? "Path (leave empty to search)", text: $path)
-                        .textFieldStyle(.roundedBorder)
+                    IDETextField(text: $path, placeholder: found?.path ?? "Path (leave empty to search)", font: IDEAppearance.Typography.monoSmall)
                 }
                 if let version { Text(version).font(.caption).foregroundStyle(.secondary) }
                 if let error = workspace.languageServerHost.serverErrors[spec.id] {
-                    Text(error).font(.caption.monospaced()).foregroundStyle(.red).lineLimit(6).textSelection(.enabled)
+                    Text(error).font(.caption.monospaced()).foregroundStyle(IDEAppearance.ColorToken.error).lineLimit(6).textSelection(.enabled)
                 }
                 if searched, found == nil {
                     DisclosureGroup("How to install", isExpanded: $showsInstall) {
@@ -55,25 +54,43 @@ struct IDELanguageServerRow: View {
         .padding(.vertical, IDEAppearance.Spacing.xxs)
         .task(id: path) { await refresh() }
         .onChange(of: enabled) { _, isOn in
-            guard let box = workspace.languageServerConnections[spec.id] else { return }
+            guard let box = workspace.languageServerConnections[spec.id] else {
+                return
+            }
             let definition = IDECatalogServer.definition(for: spec)
-            if isOn { workspace.languageServerHost.restart(definition, connection: box) } else { workspace.languageServerHost.stop(definition, connection: box) }
+            if isOn {
+                workspace.languageServerHost.restart(definition, connection: box)
+            } else {
+                workspace.languageServerHost.stop(definition, connection: box)
+            }
         }
     }
 
     private var statusText: String {
-        if !enabled { return "Off" }
+        if !enabled {
+            return "Off"
+        }
         switch phase {
-        case .ready: return "Running"
-        case .starting: return "Starting"
-        case .restarting: return "Restarting"
-        case .failed: return "Failed"
-        case .untrusted: return "Not trusted"
-        case .missing: return "Not installed"
-        case .unprepared: return "Project not indexed"
-        case .stopped: return "Stopped"
+        case .ready:
+            return "Running"
+        case .starting:
+            return "Starting"
+        case .restarting:
+            return "Restarting"
+        case .failed:
+            return "Failed"
+        case .untrusted:
+            return "Not trusted"
+        case .missing:
+            return "Not installed"
+        case .unprepared:
+            return "Project not indexed"
+        case .stopped:
+            return "Stopped"
         case nil:
-            guard searched else { return "" }
+            guard searched else {
+                return ""
+            }
             return found == nil ? "Not installed" : "Installed"
         }
     }

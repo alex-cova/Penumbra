@@ -38,9 +38,12 @@ struct IDEAIModelsSheet: View {
             ScrollView {
                 Group {
                     switch tab {
-                    case .ollama: IDEAIOllamaTab(settings: settings)
-                    case .onDevice: IDEAIOnDeviceTab(settings: settings)
-                    case .providers: IDEAIProvidersTab(settings: settings)
+                    case .ollama:
+                        IDEAIOllamaTab(settings: settings)
+                    case .onDevice:
+                        IDEAIOnDeviceTab(settings: settings)
+                    case .providers:
+                        IDEAIProvidersTab(settings: settings)
                     }
                 }
                 .padding(IDEAppearance.Spacing.md)
@@ -66,12 +69,12 @@ private struct IDEAIOllamaTab: View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.lg) {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text("Address").font(IDEAppearance.Typography.sectionHeader)
-                TextField("http://localhost:11434", text: Binding(
+                IDETextField(text: Binding(
                     get: { settings.baseURL(for: .ollama) },
                     set: { settings.setBaseURL($0, for: .ollama) }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { Task { await settings.refreshOllamaModels(adjustSelection: false) } }
+                ), placeholder: "http://localhost:11434", font: IDEAppearance.Typography.monoSmall) {
+                    Task { await settings.refreshOllamaModels(adjustSelection: false) }
+                }
                 Text("Ollama must be running. Models run on this Mac; nothing is sent anywhere.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -103,9 +106,7 @@ private struct IDEAIOllamaTab: View {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
                 Text("Pull a model").font(IDEAppearance.Typography.sectionHeader)
                 HStack {
-                    TextField("e.g. qwen3:8b", text: $nameDraft)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit(pull)
+                    IDETextField(text: $nameDraft, placeholder: "e.g. qwen3:8b", font: IDEAppearance.Typography.monoSmall, onSubmit: pull)
                         .disabled(store.isPulling)
                     Button("Pull", action: pull)
                         .disabled(store.isPulling || nameDraft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -235,7 +236,8 @@ private struct IDEAIProvidersTab: View {
             IDEAIProviderSection(settings: settings, provider: .anthropic, modelHint: "claude-opus-5-5")
             IDEAIProviderSection(settings: settings, provider: .meta, modelHint: "muse-spark-1.3")
             IDEAIProviderSection(settings: settings, provider: .openAIResponses, modelHint: "gpt-5")
-            Text("Keys are kept in the Keychain, one per address. The first message to an address asks before anything is sent. Endpoints that speak the OpenAI Chat Completions protocol, and external agents, are set up in Settings ▸ Agent.")
+            Text("Keys are kept in the Keychain, one per address. The first message to an address asks before anything is sent. Endpoints that " +
+                "speak the OpenAI Chat Completions protocol, and external agents, are set up in Settings ▸ Agent.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
         }
@@ -259,15 +261,17 @@ struct IDEAIProviderSection: View {
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                 }
             }
-            TextField("Model (\(modelHint))", text: Binding(
+            IDETextField(text: Binding(
                 get: { settings.model(for: provider) },
                 set: { settings.setModel($0, for: provider) }
-            ))
-            .textFieldStyle(.roundedBorder)
+            ), placeholder: "Model (\(modelHint))", font: IDEAppearance.Typography.monoSmall)
             HStack {
-                SecureField(settings.hasAPIKey(for: provider) ? "Saved in the Keychain" : "API key", text: $keyDraft)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(save)
+                IDETextField(
+                    text: $keyDraft,
+                    placeholder: settings.hasAPIKey(for: provider) ? "Saved in the Keychain" : "API key",
+                    isSecure: true,
+                    onSubmit: save
+                )
                 Button("Save", action: save).disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                 if settings.hasAPIKey(for: provider) {
                     Button("Remove") { settings.removeAPIKey(for: provider) }
@@ -284,7 +288,9 @@ struct IDEAIProviderSection: View {
 
     private func save() {
         let key = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
+        guard !key.isEmpty else {
+            return
+        }
         settings.saveAPIKey(key, for: provider)
         keyDraft = ""
     }

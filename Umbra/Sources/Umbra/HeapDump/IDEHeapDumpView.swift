@@ -1,6 +1,8 @@
 import JavaIntelligence
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// The heap dump tab: a header (mode, grouping, filter), and under it the Summary or the class
 /// Histogram. Phase 1 of `docs/HEAP_DUMP_PLAN.md`: counts and shallow sizes of every object in the
 /// file, before any reachability.
@@ -35,10 +37,12 @@ struct IDEHeapDumpView: View {
                 }
                 .labelsHidden()
                 .frame(width: 130)
-                TextField("Filter classes (a.b.*Foo for a pattern)", text: $session.filterText)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .frame(maxWidth: 280)
+                IDESearchField(
+                    text: $session.filterText,
+                    placeholder: "Filter classes (a.b.*Foo for a pattern)",
+                    font: IDEAppearance.Typography.caption
+                )
+                .frame(maxWidth: 280)
             }
             Spacer(minLength: 0)
             Menu {
@@ -129,11 +133,16 @@ struct IDEHeapDumpView: View {
         case .ready:
             if let overview = session.overview {
                 switch session.mode {
-                case .summary: IDEHeapDumpSummaryView(session: session, overview: overview)
-                case .histogram: IDEHeapDumpHistogramView(session: session)
-                case .dominators: IDEHeapDominatorsView(session: session)
-                case .reports: IDEHeapReportsView(session: session)
-                case .threads: IDEHeapThreadsView(session: session)
+                case .summary:
+                    IDEHeapDumpSummaryView(session: session, overview: overview)
+                case .histogram:
+                    IDEHeapDumpHistogramView(session: session)
+                case .dominators:
+                    IDEHeapDominatorsView(session: session)
+                case .reports:
+                    IDEHeapReportsView(session: session)
+                case .threads:
+                    IDEHeapThreadsView(session: session)
                 }
             }
         }
@@ -161,11 +170,15 @@ struct IDEHeapDumpView: View {
 }
 
 /// Once the index is open, reachable and unreachable are told apart.
-private let reachabilityNote = "Histogram counts and shallow sizes cover every object in the file. Retained sizes, the Dominators view and the Reachable line count only what a strong path from a GC root reaches. Objects only weak, soft or phantom references reach are not kept alive but are not garbage yet (caches live there): they are counted apart from the unreachable ones, which are garbage the dump was written with."
+private let reachabilityNote = "Histogram counts and shallow sizes cover every object in the file. Retained sizes, the Dominators view and the " +
+    "Reachable line count only what a strong path from a GC root reaches. Objects only weak, soft or phantom references reach are not kept alive " +
+    "but are not garbage yet (caches live there): they are counted apart from the unreachable ones, which are garbage the dump was written with."
 
 /// Before the index, every object in the file is counted, reachable or not: an out-of-memory dump
 /// is written without a collection first, and telling garbage apart needs the reference graph.
-private let unreachableNote = "Counts and sizes cover every object in the file, including unreachable ones. An out-of-memory dump is written without a garbage collection, so totals can be larger than tools that drop garbage on open (Eclipse MAT) report. Build the object index to tell live objects from garbage."
+private let unreachableNote = "Counts and sizes cover every object in the file, including unreachable ones. An out-of-memory dump is written " +
+    "without a garbage collection, so totals can be larger than tools that drop garbage on open (Eclipse MAT) report. Build the object index to " +
+    "tell live objects from garbage."
 
 // MARK: - Summary
 
@@ -194,7 +207,9 @@ struct IDEHeapDumpSummaryView: View {
                         row("Class loaders", overview.classLoaderCount.formatted())
                         if session.objects.state == .ready, let index = session.objects.index {
                             row("Reachable", "\(index.reachableCount.formatted()) · \(IDEHeapDumpView.bytes(index.reachableBytes))")
-                            row("Only weakly reachable", "\(index.weaklyReachableCount.formatted()) · \(IDEHeapDumpView.bytes(index.weaklyReachableBytes))")
+                            let weakCount = index.weaklyReachableCount.formatted()
+                            let weakBytes = IDEHeapDumpView.bytes(index.weaklyReachableBytes)
+                            row("Only weakly reachable", "\(weakCount) · \(weakBytes)")
                             row("Unreachable", "\(index.unreachableCount.formatted()) · \(IDEHeapDumpView.bytes(index.unreachableBytes))")
                         }
                     }
@@ -226,7 +241,7 @@ struct IDEHeapDumpSummaryView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(IDEAppearance.Spacing.lg)
-            .frame(maxWidth: 1100, alignment: .leading)
+            .frame(maxWidth: 1_100, alignment: .leading)
         }
     }
 
@@ -280,9 +295,10 @@ struct IDEHeapDumpSummaryView: View {
                     HStack(spacing: IDEAppearance.Spacing.sm) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(IDEAppearance.ColorToken.error)
+                        let shareText = String(format: "%.1f%%", suspect.share * 100)
                         Text(suspect.kind == .object
-                             ? "Leak suspect: one \(suspect.className) keeps \(String(format: "%.1f%%", suspect.share * 100)) of the live heap alive"
-                             : "Leak suspect: \(suspect.instanceCount.formatted()) \(suspect.className) keep \(String(format: "%.1f%%", suspect.share * 100)) of the live heap alive")
+                             ? "Leak suspect: one \(suspect.className) keeps \(shareText) of the live heap alive"
+                             : "Leak suspect: \(suspect.instanceCount.formatted()) \(suspect.className) keep \(shareText) of the live heap alive")
                             .font(IDEAppearance.Typography.caption)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -441,10 +457,12 @@ struct IDEHeapDumpHistogramView: View {
                 }
                 .width(min: 60, ideal: 80, max: 130)
                 TableColumn("Retained", value: \.retainedSortKey) { row in
+                    let retainedHelp = row.retainedBytes.map { "Kept alive by this class's instances: \($0.formatted()) bytes" }
+                        ?? "Retained sizes need the object index."
                     Text(row.retainedBytes.map { IDEHeapDumpView.bytes($0) } ?? "")
                         .font(IDEAppearance.Typography.monoSmall)
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                        .help(row.retainedBytes.map { "Kept alive by this class's instances: \($0.formatted()) bytes" } ?? "Retained sizes need the object index.")
+                        .help(retainedHelp)
                 }
                 .width(min: 60, ideal: 84, max: 130)
                 TableColumn("% of Heap", value: \.shallowBytes) { row in
@@ -478,7 +496,9 @@ struct IDEHeapDumpHistogramView: View {
                     Button("Copy \(ids.count) Rows") { copy(rows(ids)) }
                 }
             } primaryAction: { ids in
-                guard let row = row(ids.first) else { return }
+                guard let row = row(ids.first) else {
+                    return
+                }
                 if row.kind == .package {
                     session.grouping = .byClass
                     session.filterText = row.name.hasPrefix("(") ? "" : row.name + "."
@@ -510,7 +530,9 @@ struct IDEHeapDumpHistogramView: View {
     }
 
     private func row(_ id: HeapClassRow.ID?) -> HeapClassRow? {
-        guard let id else { return nil }
+        guard let id else {
+            return nil
+        }
         return session.visibleRows.first { $0.id == id }
     }
 

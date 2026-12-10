@@ -1,6 +1,8 @@
 import GitIntelligence
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// Renders the git sheet that is current in the window's `IDEGitSheetQueue`.
 struct IDEGitSheetHost: View {
     @Environment(IDEWorkspace.self) private var workspace
@@ -9,20 +11,34 @@ struct IDEGitSheetHost: View {
     var body: some View {
         Group {
             switch sheet {
-            case .credential(let request): IDEGitCredentialSheet(request: request, sheetID: sheet.id)
-            case .smartCheckout(let request): IDEGitSmartCheckoutSheet(request: request, sheetID: sheet.id)
-            case .update(let request): IDEGitUpdateSheet(request: request, sheetID: sheet.id)
-            case .push(let request): IDEGitPushSheet(request: request, sheetID: sheet.id)
-            case .textPrompt(let prompt): IDEGitTextPromptSheet(prompt: prompt, sheetID: sheet.id)
-            case .confirm(let confirmation): IDEGitConfirmationSheet(confirmation: confirmation, sheetID: sheet.id)
-            case .deleteMerged(let request): IDEGitDeleteMergedSheet(request: request, sheetID: sheet.id)
-            case .stash(let request): IDEGitStashSheet(request: request, sheetID: sheet.id)
-            case .reset(let request): IDEGitResetSheet(request: request, sheetID: sheet.id)
-            case .rebase(let request): IDEGitRebaseSheet(request: request, sheetID: sheet.id)
-            case .commitChecks(let request): IDEGitCommitChecksSheet(request: request, sheetID: sheet.id)
-            case .clone(let request): IDEGitCloneSheet(model: request.model, sheetID: sheet.id)
-            case .githubBrowse(let request): IDEGitHubBrowseSheet(model: request.model, sheetID: sheet.id)
-            case .githubPublish(let request): IDEGitHubPublishSheet(model: request.model, sheetID: sheet.id)
+            case .credential(let request):
+                IDEGitCredentialSheet(request: request, sheetID: sheet.id)
+            case .smartCheckout(let request):
+                IDEGitSmartCheckoutSheet(request: request, sheetID: sheet.id)
+            case .update(let request):
+                IDEGitUpdateSheet(request: request, sheetID: sheet.id)
+            case .push(let request):
+                IDEGitPushSheet(request: request, sheetID: sheet.id)
+            case .textPrompt(let prompt):
+                IDEGitTextPromptSheet(prompt: prompt, sheetID: sheet.id)
+            case .confirm(let confirmation):
+                IDEGitConfirmationSheet(confirmation: confirmation, sheetID: sheet.id)
+            case .deleteMerged(let request):
+                IDEGitDeleteMergedSheet(request: request, sheetID: sheet.id)
+            case .stash(let request):
+                IDEGitStashSheet(request: request, sheetID: sheet.id)
+            case .reset(let request):
+                IDEGitResetSheet(request: request, sheetID: sheet.id)
+            case .rebase(let request):
+                IDEGitRebaseSheet(request: request, sheetID: sheet.id)
+            case .commitChecks(let request):
+                IDEGitCommitChecksSheet(request: request, sheetID: sheet.id)
+            case .clone(let request):
+                IDEGitCloneSheet(model: request.model, sheetID: sheet.id)
+            case .githubBrowse(let request):
+                IDEGitHubBrowseSheet(model: request.model, sheetID: sheet.id)
+            case .githubPublish(let request):
+                IDEGitHubPublishSheet(model: request.model, sheetID: sheet.id)
             }
         }
         .padding(IDEAppearance.Spacing.lg)
@@ -72,10 +88,14 @@ struct IDEGitCredentialSheet: View {
 
     private var title: String {
         switch request.kind {
-        case .username: "Git Needs a User Name"
-        case .secret: "Git Needs a Password"
-        case .confirmation: "Confirm Connection"
-        case .text: "Git Needs an Answer"
+        case .username:
+            "Git Needs a User Name"
+        case .secret:
+            "Git Needs a Password"
+        case .confirmation:
+            "Confirm Connection"
+        case .text:
+            "Git Needs an Answer"
         }
     }
 
@@ -90,15 +110,9 @@ struct IDEGitCredentialSheet: View {
             case .confirmation:
                 EmptyView()
             case .secret:
-                SecureField("", text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focused)
-                    .onSubmit(submit)
+                IDETextField(text: $text, placeholder: "", isSecure: true, focused: $focused, onSubmit: submit)
             case .username, .text:
-                TextField("", text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focused)
-                    .onSubmit(submit)
+                IDETextField(text: $text, placeholder: "", focused: $focused, onSubmit: submit)
             }
         } buttons: {
             if request.kind == .confirmation {
@@ -159,9 +173,8 @@ struct IDEGitSmartCheckoutSheet: View {
                         title: "Discard Local Changes?",
                         message: "Your changes to \(request.files.count) \(request.files.count == 1 ? "file" : "files") will be lost.",
                         confirmTitle: "Discard and Checkout",
-                        isDestructive: true,
-                        action: { workspace.gitStatus.forceCheckout(branch: request.isRemote ? branch : branch) }
-                    )))
+                        isDestructive: true
+                    ) { workspace.gitStatus.forceCheckout(branch: request.isRemote ? branch : branch) }))
                 }
             }
             .disabled(request.isRemote)
@@ -224,9 +237,12 @@ struct IDEGitUpdateSheet: View {
 
     private var subtitle: String {
         switch (request.branch, request.upstream) {
-        case (let branch?, let upstream?): "\(branch) ← \(upstream)"
-        case (let branch?, nil): "\(branch) has no upstream branch yet"
-        default: "Fetch and integrate the remote changes"
+        case let (branch?, upstream?):
+            "\(branch) ← \(upstream)"
+        case (let branch?, nil):
+            "\(branch) has no upstream branch yet"
+        default:
+            "Fetch and integrate the remote changes"
         }
     }
 }
@@ -276,8 +292,7 @@ struct IDEGitPushSheet: View {
                     ForEach(request.remotes, id: \.self) { Text($0).tag($0) }
                 }
                 .fixedSize()
-                TextField("Branch", text: $target)
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(text: $target, placeholder: "Branch", font: IDEAppearance.Typography.monoSmall)
             }
             commitList
             HStack(spacing: IDEAppearance.Spacing.md) {
@@ -401,6 +416,7 @@ struct IDEGitPushSheet: View {
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func handleListKey(_ press: KeyPress) -> KeyPress.Result {
         let rows = keyboardRows
         switch press.key {
@@ -431,7 +447,7 @@ struct IDEGitPushSheet: View {
         case .return:
             typeahead.reset()
             switch selected {
-            case .file(let hash, let path):
+            case let .file(hash, path):
                 open(path, of: hash)
                 return .handled
             case .commit(let hash):
@@ -444,7 +460,9 @@ struct IDEGitPushSheet: View {
             typeahead.reset()
             return .ignored
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let row = IDEListTypeahead.match(
                 query: typeahead.typed(character),
                 in: rows,
@@ -472,7 +490,9 @@ struct IDEGitPushSheet: View {
 
     private func expand(_ commit: GitCommit) {
         expanded = commit.hash
-        guard files[commit.hash] == nil else { return }
+        guard files[commit.hash] == nil else {
+            return
+        }
         Task { files[commit.hash] = await gitStatus.commitFiles(hash: commit.hash) }
     }
 
@@ -540,10 +560,7 @@ struct IDEGitTextPromptSheet: View {
 
     var body: some View {
         IDEGitSheetLayout(title: prompt.title, subtitle: prompt.message.isEmpty ? nil : prompt.message, width: 380) {
-            TextField(prompt.placeholder, text: $text)
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit(confirm)
+            IDETextField(text: $text, placeholder: prompt.placeholder, focused: $focused, onSubmit: confirm)
             if let problem, !text.isEmpty {
                 Text(problem)
                     .font(IDEAppearance.Typography.caption)
@@ -560,7 +577,9 @@ struct IDEGitTextPromptSheet: View {
     }
 
     private func confirm() {
-        guard problem == nil else { return }
+        guard problem == nil else {
+            return
+        }
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         workspace.gitStatus.sheets.finish(sheetID)
         prompt.action(value)
@@ -652,10 +671,7 @@ struct IDEGitStashSheet: View {
             subtitle: request.branch.map { "Saves the changes on \($0) and restores a clean working tree." }
                 ?? "Saves the changes and restores a clean working tree."
         ) {
-            TextField("Message (optional)", text: $message)
-                .textFieldStyle(.roundedBorder)
-                .focused($focused)
-                .onSubmit(stash)
+            IDETextField(text: $message, placeholder: "Message (optional)", focused: $focused, onSubmit: stash)
             Toggle("Include untracked files", isOn: $includeUntracked)
             Toggle("Keep staged changes in the working tree", isOn: $keepIndex)
         } buttons: {
@@ -807,17 +823,15 @@ struct IDEGitRebaseSheet: View {
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             if step.action == .reword {
-                TextField("New message", text: Binding(
+                IDETextField(text: Binding(
                     get: { steps[index].message ?? "" },
                     set: { steps[index].message = $0 }
-                ))
-                .textFieldStyle(.roundedBorder)
+                ), placeholder: "New message", font: IDEAppearance.Typography.caption)
             } else if headsGroup {
-                TextField("Message of the combined commit (git's own if empty)", text: Binding(
+                IDETextField(text: Binding(
                     get: { steps[index].message ?? "" },
                     set: { steps[index].message = $0.isEmpty ? nil : $0 }
-                ))
-                .textFieldStyle(.roundedBorder)
+                ), placeholder: "Message of the combined commit (git's own if empty)", font: IDEAppearance.Typography.caption)
             }
         }
         .font(IDEAppearance.Typography.caption)
@@ -881,8 +895,8 @@ struct IDEGitCommitChecksSheet: View {
             }
             if needsAuthor {
                 VStack(spacing: IDEAppearance.Spacing.xs) {
-                    TextField("Name", text: $name).textFieldStyle(.roundedBorder)
-                    TextField("Email", text: $email).textFieldStyle(.roundedBorder)
+                    IDETextField(text: $name, placeholder: "Name")
+                    IDETextField(text: $email, placeholder: "Email", font: IDEAppearance.Typography.monoSmall)
                 }
             }
         } buttons: {
@@ -917,8 +931,7 @@ struct IDEGitCloneSheet: View {
 
     var body: some View {
         IDEGitSheetLayout(title: "Clone Repository", subtitle: "Copy a repository from a server to this Mac.", width: 520) {
-            TextField("https://github.com/owner/repo.git", text: $model.url)
-                .textFieldStyle(.roundedBorder)
+            IDETextField(text: $model.url, placeholder: "https://github.com/owner/repo.git", font: IDEAppearance.Typography.monoSmall)
                 .disabled(model.isWorking)
                 .onChange(of: model.url) { model.urlDidChange() }
             HStack(spacing: IDEAppearance.Spacing.sm) {
@@ -933,8 +946,7 @@ struct IDEGitCloneSheet: View {
             .font(IDEAppearance.Typography.caption)
             HStack(spacing: IDEAppearance.Spacing.sm) {
                 Text("Folder name").foregroundStyle(IDEAppearance.ColorToken.muted)
-                TextField("repo", text: $model.name)
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(text: $model.name, placeholder: "repo", font: IDEAppearance.Typography.monoSmall)
                     .disabled(model.isWorking)
                     .onChange(of: model.name) { model.nameDidChange() }
             }
@@ -988,4 +1000,3 @@ struct IDEGitCloneSheet: View {
         if panel.runModal() == .OK, let url = panel.url { model.parentDirectory = url }
     }
 }
-

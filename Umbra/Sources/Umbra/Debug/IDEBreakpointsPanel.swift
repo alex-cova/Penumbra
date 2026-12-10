@@ -1,9 +1,12 @@
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// The sidebar's Breakpoints tab (View Breakpoints, ⇧⌘F8): every breakpoint of the project —
 /// line breakpoints by file, then exception, method and field breakpoints — above the selected
 /// one's properties. The dot enables or disables one, a double click opens its line.
 struct IDEBreakpointsPanel: View {
+// swiftlint:disable:previous type_body_length
     @Environment(IDEWorkspace.self) private var workspace
     @State private var newBreakpointKind: IDENewBreakpointKind?
     @State private var typeahead = IDETypeaheadBuffer()
@@ -37,9 +40,27 @@ struct IDEBreakpointsPanel: View {
                 result.append(Group(id: id, title: title, subtitle: nil, systemImage: image, breakpoints: entries.sorted { $0.title < $1.title }))
             }
         }
-        kindGroup("exception", "Java Exception Breakpoints", "bolt.fill") { if case .exception = $0 { return true } else { return false } }
-        kindGroup("method", "Java Method Breakpoints", "m.square") { if case .method = $0 { return true } else { return false } }
-        kindGroup("field", "Java Field Watchpoints", "eye") { if case .field = $0 { return true } else { return false } }
+        kindGroup("exception", "Java Exception Breakpoints", "bolt.fill") { kind in
+            if case .exception = kind {
+                return true
+            } else {
+                return false
+            }
+        }
+        kindGroup("method", "Java Method Breakpoints", "m.square") { kind in
+            if case .method = kind {
+                return true
+            } else {
+                return false
+            }
+        }
+        kindGroup("field", "Java Field Watchpoints", "eye") { kind in
+            if case .field = kind {
+                return true
+            } else {
+                return false
+            }
+        }
         return result
     }
 
@@ -165,7 +186,9 @@ struct IDEBreakpointsPanel: View {
             workspace.focusActiveEditor()
             return .handled
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             let breakpoints = groups.flatMap(\.breakpoints)
             if let breakpoint = IDEListTypeahead.match(
                 query: typeahead.typed(character),
@@ -354,7 +377,9 @@ private struct IDEBreakpointRow: View {
     }
 
     private var symbol: String {
-        if breakpoint.suspendPolicy == .none { return breakpoint.isEnabled ? "diamond.fill" : "diamond" }
+        if breakpoint.suspendPolicy == .none {
+            return breakpoint.isEnabled ? "diamond.fill" : "diamond"
+        }
         return breakpoint.isEnabled ? "circle.fill" : "circle"
     }
 
@@ -384,15 +409,14 @@ private struct IDENewBreakpointSheet: View {
             if kind == .exception {
                 Toggle("Any exception", isOn: $anyException)
             }
-            TextField(kind == .exception ? "Exception class, e.g. java.lang.IllegalStateException" : "Class, e.g. com.acme.Service",
-                      text: $className)
-                .textFieldStyle(.roundedBorder)
-                .font(IDEAppearance.Typography.monoSmall)
+            IDETextField(text: $className,
+                         placeholder: kind == .exception ? "Exception class, e.g. java.lang.IllegalStateException" : "Class, e.g. com.acme.Service",
+                         font: IDEAppearance.Typography.monoSmall)
                 .disabled(kind == .exception && anyException)
             if kind != .exception {
-                TextField(kind == .method ? "Method name" : "Field name", text: $memberName)
-                    .textFieldStyle(.roundedBorder)
-                    .font(IDEAppearance.Typography.monoSmall)
+                IDETextField(text: $memberName,
+                             placeholder: kind == .method ? "Method name" : "Field name",
+                             font: IDEAppearance.Typography.monoSmall)
             }
             Text("Binary names for nested classes: com.acme.Outer$Inner.")
                 .font(IDEAppearance.Typography.caption)
@@ -415,9 +439,12 @@ private struct IDENewBreakpointSheet: View {
 
     private var title: String {
         switch kind {
-        case .exception: return "New Java Exception Breakpoint"
-        case .method: return "New Java Method Breakpoint"
-        case .field: return "New Java Field Watchpoint"
+        case .exception:
+            return "New Java Exception Breakpoint"
+        case .method:
+            return "New Java Method Breakpoint"
+        case .field:
+            return "New Java Field Watchpoint"
         }
     }
 
@@ -426,16 +453,21 @@ private struct IDENewBreakpointSheet: View {
 
     private var isComplete: Bool {
         switch kind {
-        case .exception: return anyException || !trimmedClass.isEmpty
-        case .method, .field: return !trimmedClass.isEmpty && !trimmedMember.isEmpty
+        case .exception:
+            return anyException || !trimmedClass.isEmpty
+        case .method, .field:
+            return !trimmedClass.isEmpty && !trimmedMember.isEmpty
         }
     }
 
     private var breakpoint: JavaBreakpoint {
         let breakpointKind: JavaBreakpointKind = switch kind {
-        case .exception: .exception(className: anyException ? "" : trimmedClass, caught: true, uncaught: true)
-        case .method: .method(className: trimmedClass, methodName: trimmedMember)
-        case .field: .field(className: trimmedClass, fieldName: trimmedMember, access: false, modification: true)
+        case .exception:
+            .exception(className: anyException ? "" : trimmedClass, caught: true, uncaught: true)
+        case .method:
+            .method(className: trimmedClass, methodName: trimmedMember)
+        case .field:
+            .field(className: trimmedClass, fieldName: trimmedMember, access: false, modification: true)
         }
         return JavaBreakpoint(filePath: "", line: 0, kind: breakpointKind)
     }

@@ -11,18 +11,21 @@ struct IDEPreferencesIntentionsPane: View {
 
     private var matching: [JavaIntention] {
         let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return JavaIntention.all }
-        return JavaIntention.all.filter {
-            $0.title.localizedCaseInsensitiveContains(query)
-                || $0.summary.localizedCaseInsensitiveContains(query)
-                || $0.category.title.localizedCaseInsensitiveContains(query)
+        guard !query.isEmpty else {
+            return JavaIntention.all
+        }
+        return JavaIntention.all.filter { intention in
+            intention.title.localizedCaseInsensitiveContains(query)
+                || intention.summary.localizedCaseInsensitiveContains(query)
+                || intention.category.title.localizedCaseInsensitiveContains(query)
         }
     }
 
     var body: some View {
         IDESettingsSection(
             "Intentions",
-            footer: "An intention rewrites the code at the caret. It is not a warning. Option-Return, or the bulb on the caret line, lists the ones that apply. A quick fix for an error stays in that list either way."
+            footer: "An intention rewrites the code at the caret. It is not a warning. Option-Return, or the bulb on the caret line, lists the ones " +
+                "that apply. A quick fix for an error stays in that list either way."
         ) {
             IDESettingsToggle("Show Intention Bulb", isOn: $preferences.javaShowIntentionBulb)
             IDESettingsToggle(
@@ -30,8 +33,7 @@ struct IDEPreferencesIntentionsPane: View {
                 isOn: $preferences.javaShowIntentionPreview,
                 detail: "The lines an intention would write, beside the list."
             )
-            TextField("Filter intentions", text: $query)
-                .textFieldStyle(.roundedBorder)
+            IDESearchField(text: $query, placeholder: "Filter intentions")
             groupPicker
         }
         .onAppear { focusRequested() }
@@ -89,7 +91,9 @@ struct IDEPreferencesIntentionsPane: View {
     }
 
     private func focusRequested() {
-        guard let id = workspace.focusedIntentionID, let intention = JavaIntention.named(id) else { return }
+        guard let id = workspace.focusedIntentionID, let intention = JavaIntention.named(id) else {
+            return
+        }
         workspace.focusedIntentionID = nil
         query = ""
         selectedCategory = intention.category
@@ -97,7 +101,9 @@ struct IDEPreferencesIntentionsPane: View {
 
     private func ensureVisibleSelection() {
         let intentions = matching
-        guard !intentions.contains(where: { $0.category == selectedCategory }) else { return }
+        guard !intentions.contains(where: { $0.category == selectedCategory }) else {
+            return
+        }
         if let first = JavaIntentionCategory.allCases.first(where: { category in intentions.contains { $0.category == category } }) {
             selectedCategory = first
         }

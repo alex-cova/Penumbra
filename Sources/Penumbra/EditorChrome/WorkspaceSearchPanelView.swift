@@ -6,11 +6,17 @@ import EditorIntelligence
 public final class WorkspaceSearchPanelView: NSView {
     public var onSelectResult: ((WorkspaceSearchResult) -> Void)?
 
+    /// Host-provided chrome colors (see `PaletteChromeTheme`). A `nil` slot keeps the built-in
+    /// system color; setting it re-renders the panel, so call again when the scheme changes.
+    public var chromeTheme = PaletteChromeTheme() {
+        didSet { applyChromeTheme() }
+    }
+
     private var model = WorkspaceSearchModel(query: "", results: [])
     private let scrollView = NSScrollView()
     private let tableView = NSTableView()
 
-    public override init(frame frameRect: NSRect) {
+    override public init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configure()
     }
@@ -27,18 +33,27 @@ public final class WorkspaceSearchPanelView: NSView {
 
     /// `layer?.backgroundColor`/`borderColor` in `configure()` are baked to `CGColor` once, so
     /// dynamic system colors go stale if the effective appearance changes afterward.
-    public override func viewDidChangeEffectiveAppearance() {
+    override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        rebakeLayerChrome()
+    }
+
+    /// Re-renders every themed color and reloads the rows, whose cells bake their colors.
+    public func applyChromeTheme() {
+        rebakeLayerChrome()
+        tableView.reloadData()
+    }
+
+    private func rebakeLayerChrome() {
+        layer?.backgroundColor = (chromeTheme.panelBackground ?? NSColor.controlBackgroundColor).cgColor
+        layer?.borderColor = (chromeTheme.panelBorder ?? NSColor.separatorColor).cgColor
     }
 
     private func configure() {
         wantsLayer = true
-        layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        rebakeLayerChrome()
         layer?.cornerRadius = 6
         layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.hasVerticalScroller = true
@@ -92,8 +107,10 @@ extension WorkspaceSearchPanelView: NSTableViewDataSource, NSTableViewDelegate {
         }()
         if tableColumn?.identifier.rawValue == "file" {
             cell.textField?.stringValue = "\(result.documentName):\(result.line + 1)"
+            cell.textField?.textColor = chromeTheme.text ?? .labelColor
         } else {
             cell.textField?.stringValue = result.preview
+            cell.textField?.textColor = chromeTheme.mutedText ?? .labelColor
         }
         return cell
     }

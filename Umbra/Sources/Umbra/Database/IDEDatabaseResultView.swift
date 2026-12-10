@@ -3,10 +3,13 @@ import DatabaseKit
 import EditorIntelligence
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// The active console's stored results, inspector, and bounded preview export.
 struct IDEDatabaseResultView: View {
+// swiftlint:disable:previous type_body_length
     let support: IDEDatabaseSupport
-    var consoleID: UUID? = nil
+    var consoleID: UUID?
     var runChartQuery: ((String, IDEDatabaseConsoleBinding) -> Void)?
     var runResultQuery: ((IDEDatabaseResultQuery) -> Void)?
     @State private var showsNotices = false
@@ -38,7 +41,9 @@ struct IDEDatabaseResultView: View {
         filteredStorage == result.storage ? loadedMatches : nil
     }
     private var matchesScope: Bool {
-        guard let id = result.connectionID else { return false }
+        guard let id = result.connectionID else {
+            return false
+        }
         return result.scopeRevision == support.scopeRevisions[id] && support.switchingSQLSourceID == nil
     }
 
@@ -141,7 +146,9 @@ struct IDEDatabaseResultView: View {
                     run(sql, binding)
                 }
             }) { row in
-                guard support.resultSet(for: consoleID).result.storage == source.storage else { return }
+                guard support.resultSet(for: consoleID).result.storage == source.storage else {
+                    return
+                }
                 revealRow(row)
                 visualization = nil
             }
@@ -149,9 +156,11 @@ struct IDEDatabaseResultView: View {
         .sheet(item: $editDraft) { draft in
             if let pending = result.pendingEdits {
                 let existing = pending.edits[.init(row: draft.row, column: draft.column.index)]?.replacement
-                IDEDatabaseCellEditSheet(draft: draft, existing: existing, allowsClock: pending.target.allowsExpressions, revert: existing == nil ? nil : { row in
+                let revert: ((Bool) -> Void)? = existing == nil ? nil : { row in
                     pending.revert(row: draft.row, column: row ? nil : draft.column.index)
-                }) { value in
+                }
+                IDEDatabaseCellEditSheet(draft: draft, existing: existing, allowsClock: pending.target.allowsExpressions,
+                                         revert: revert) { value in
                     try pending.stage(draft, replacement: value)
                 }
             }
@@ -167,14 +176,16 @@ struct IDEDatabaseResultView: View {
             if let pending = result.pendingEdits, let storage = result.storage,
                let id = result.connectionID, let connection = support.catalog.connection(id: id) {
                 IDEDatabaseMutationPreview(pending: pending, sourceName: connection.name, production: connection.isProduction == true,
-                    inTransaction: support.sqlTransactions[id]?.isOpen == true,
-                    submit: { try await support.submitEdits(pending, storage: storage, consoleID: consoleID) },
-                    cancelSubmission: { Task { await support.cancelRunning() } })
+                                           inTransaction: support.sqlTransactions[id]?.isOpen == true,
+                                           submit: { try await support.submitEdits(pending, storage: storage, consoleID: consoleID) },
+                                           cancelSubmission: { Task { await support.cancelRunning() } })
             }
         }
         .sheet(item: $serverFilter) { item in
             IDEDatabaseServerFilterEditor(source: item.source) { query in
-                guard support.resultSet(for: consoleID).result.storage == item.storage else { return }
+                guard support.resultSet(for: consoleID).result.storage == item.storage else {
+                    return
+                }
                 runResultQuery?(query)
             }
         }
@@ -209,12 +220,14 @@ struct IDEDatabaseResultView: View {
             rowAction = nil
         }
         let canSort = result.canSort && !support.isRunning && matchesScope && pending?.hasChanges != true
-        let staged = Set(pending?.edits.keys.map { $0 } ?? [])
+        let staged = Set(pending.map { Array($0.edits.keys) } ?? [])
         return IDEDatabaseResultGrid(storage: storage, columns: result.columns, rowCount: result.rowCount,
                                      canSort: canSort, onSort: previewSort, onInspect: inspect, reveal: reveal,
                                      engine: result.engine, onEdit: edit, onError: { actionMessage = $0 },
                                      stagedCells: staged, rowProjection: rowProjection, onPaste: paste,
-                                     deletedRows: pending?.deletedRows ?? [], onRowAction: rowAction)
+                                     deletedRows: pending?.deletedRows ?? [], onRowAction: rowAction,
+                                     themeID: IDEAppearance.scheme.id)
+
     }
 
     private struct InsertDraft: Identifiable {
@@ -223,8 +236,11 @@ struct IDEDatabaseResultView: View {
         let initial: [SQLiteInsert.Field]
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func performRowAction(_ action: IDEDatabaseResultGrid.RowAction, rows: [Int]) {
-        guard let storage = result.storage, let pending = result.pendingEdits, pending.isLocal else { return }
+        guard let storage = result.storage, let pending = result.pendingEdits, pending.isLocal else {
+            return
+        }
         let target = pending.target
         switch action {
         case .insert:
@@ -233,12 +249,16 @@ struct IDEDatabaseResultView: View {
         case .revert:
             for row in rows { pending.revert(row: row) }
         case .duplicate:
-            guard let row = rows.first else { return }
+            guard let row = rows.first else {
+                return
+            }
             Task {
                 do {
                     let columns = await storage.store.snapshot.columns
                     let values = try await storage.store.mapRows(in: row..<(row + 1)) { $0 }
-                    guard support.resultSet(for: consoleID).result.storage == storage, let first = values.first else { return }
+                    guard support.resultSet(for: consoleID).result.storage == storage, let first = values.first else {
+                        return
+                    }
                     actionMessage = nil
                     insertDraft = InsertDraft(title: "Duplicate Row \((row + 1).formatted())",
                                               initial: target.duplicate(values: first, columns: columns))
@@ -249,7 +269,9 @@ struct IDEDatabaseResultView: View {
             Task {
                 do {
                     let values = try await storage.store.mapRows(at: rows) { $0 }
-                    guard support.resultSet(for: consoleID).result.storage == storage, pending.isLocal else { return }
+                    guard support.resultSet(for: consoleID).result.storage == storage, pending.isLocal else {
+                        return
+                    }
                     let deletions = zip(rows, values).compactMap { target.deletion(row: $0, values: $1) }
                     if deletions.count < rows.count {
                         actionMessage = "\((rows.count - deletions.count).formatted()) rows have no complete key and were not staged."
@@ -284,7 +306,9 @@ struct IDEDatabaseResultView: View {
     }
 
     private func applyLoadedFilter(_ filter: IDEDatabaseLoadedFilter) {
-        guard let storage = result.storage else { return }
+        guard let storage = result.storage else {
+            return
+        }
         filterTask?.cancel()
         isFiltering = true
         actionMessage = nil
@@ -292,7 +316,9 @@ struct IDEDatabaseResultView: View {
         filterTask = Task {
             do {
                 let matches = try await runDetached { try await filter.apply(to: storage.store) }
-                guard !Task.isCancelled, support.resultSet(for: consoleID).result.storage == storage, presentation == .table else { return }
+                guard !Task.isCancelled, support.resultSet(for: consoleID).result.storage == storage, presentation == .table else {
+                    return
+                }
                 loadedFilter = filter
                 filteredStorage = storage
                 loadedMatches = matches
@@ -340,10 +366,12 @@ struct IDEDatabaseResultView: View {
         let target = pending.target
         Task {
             do {
-                let drafts = try await storage.store.mapRows(in: row..<(row + 1)) {
-                    target.draft(row: row, column: column, values: $0)
+                let drafts = try await storage.store.mapRows(in: row..<(row + 1)) { values in
+                    target.draft(row: row, column: column, values: values)
                 }
-                guard support.resultSet(for: consoleID).result.storage == storage, !support.isRunning else { return }
+                guard support.resultSet(for: consoleID).result.storage == storage, !support.isRunning else {
+                    return
+                }
                 guard let first = drafts.first, let draft = first else {
                     actionMessage = target.lockedReason(forColumn: column)
                         ?? "Identity columns, generated columns, and values without complete stored data cannot be edited."
@@ -363,7 +391,9 @@ struct IDEDatabaseResultView: View {
     }
 
     private func inspect(row: Int, column: Int) {
-        guard let storage = result.storage, result.columns.indices.contains(column) else { return }
+        guard let storage = result.storage, result.columns.indices.contains(column) else {
+            return
+        }
         inspectionTask?.cancel()
         inspectionTask = Task {
             do {
@@ -379,7 +409,9 @@ struct IDEDatabaseResultView: View {
                     inspected.columnIndex = column
                     return inspected
                 }
-                guard !Task.isCancelled, support.resultSet(for: consoleID).result.storage == storage else { return }
+                guard !Task.isCancelled, support.resultSet(for: consoleID).result.storage == storage else {
+                    return
+                }
                 inspectedValue = inspected
             } catch {
                 if !Task.isCancelled { support.banner = error.localizedDescription }
@@ -420,7 +452,9 @@ struct IDEDatabaseResultView: View {
     }
 
     private func showStoredValue() {
-        guard let current = inspectedValue, let stored = current.storedCell else { return }
+        guard let current = inspectedValue, let stored = current.storedCell else {
+            return
+        }
         var restored = IDEDatabaseInspectedValue(row: current.row, column: current.column, cell: stored)
         restored.columnIndex = current.columnIndex
         fullValueError = nil
@@ -544,7 +578,9 @@ struct IDEDatabaseResultView: View {
                     Button("Run Sorted Query") {
                         pendingSort = nil
                         Task {
-                            guard support.resultSet(for: consoleID).result.storage == request.storage else { return }
+                            guard support.resultSet(for: consoleID).result.storage == request.storage else {
+                                return
+                            }
                             await support.sort(by: request.column, consoleID: consoleID)
                         }
                     }
@@ -592,7 +628,8 @@ struct IDEDatabaseResultView: View {
             case .submitted:
                 Label("Submitted to transaction · \(pending.submittedCounts.summary) · not committed", systemImage: "arrow.triangle.branch")
                     .font(.caption).foregroundStyle(.orange)
-                    .help("Applied inside your open transaction. Commit or roll back from the console's transaction menu; the grid shows the rows as loaded.")
+                    .help("Applied inside your open transaction. Commit or roll back from the console's transaction menu; the grid shows the rows " +
+                        "as loaded.")
             case .rolledBack:
                 Label("Rolled back · \(pending.submittedCounts.summary)", systemImage: "arrow.uturn.backward.circle")
                     .font(.caption).foregroundStyle(.secondary)
@@ -600,7 +637,8 @@ struct IDEDatabaseResultView: View {
             case .indeterminate:
                 Label("Transaction ended · verify the data", systemImage: "questionmark.circle")
                     .font(.caption).foregroundStyle(.orange)
-                    .help("The transaction ended without a COMMIT or ROLLBACK Umbra ran, so it cannot say whether these changes were kept. Rerun the query to see.")
+                    .help("The transaction ended without a COMMIT or ROLLBACK Umbra ran, so it cannot say whether these changes were kept. Rerun " +
+                        "the query to see.")
             case .local:
                 if pending.hasChanges {
                     Button("Review \(pending.changeCount.formatted()) Staged") { showsMutationPreview = true }
@@ -643,7 +681,9 @@ struct IDEDatabaseResultView: View {
     }
 
     private func previewSort(_ column: String) {
-        guard let storage = result.storage, let statement = result.preparedStatement else { return }
+        guard let storage = result.storage, let statement = result.preparedStatement else {
+            return
+        }
         let ascending = result.sortColumn != column || !result.sortAscending
         do {
             let preview: String
@@ -665,23 +705,31 @@ struct IDEDatabaseResultView: View {
 
         var name: String {
             switch self {
-            case .csv: "results.csv"
-            case .tsv: "results.tsv"
-            case .json: "results.json"
+            case .csv:
+                "results.csv"
+            case .tsv:
+                "results.tsv"
+            case .json:
+                "results.json"
             }
         }
 
         func text(columns: [String], rows: [[String?]]) -> String {
             switch self {
-            case .csv: QueryExport.csv(columns: columns, rows: rows)
-            case .tsv: QueryExport.tsv(columns: columns, rows: rows)
-            case .json: QueryExport.json(columns: columns, rows: rows)
+            case .csv:
+                QueryExport.csv(columns: columns, rows: rows)
+            case .tsv:
+                QueryExport.tsv(columns: columns, rows: rows)
+            case .json:
+                QueryExport.json(columns: columns, rows: rows)
             }
         }
     }
 
     private func export(_ format: Format) {
-        guard let store = result.storage?.store else { return }
+        guard let store = result.storage?.store else {
+            return
+        }
         let count = min(result.rowCount, result.pageSize)
         let columns = result.columns
         let engine = result.engine
@@ -689,7 +737,9 @@ struct IDEDatabaseResultView: View {
             do {
                 let rows = try await store.mapRows(in: 0..<count) { row in
                     columns.indices.map { index -> String? in
-                        guard row.indices.contains(index) else { return nil }
+                        guard row.indices.contains(index) else {
+                            return nil
+                        }
                         let value = row[index]
                         return engine == .mongo && value.isNull ? "null" : value.rawText
                     }
@@ -698,7 +748,9 @@ struct IDEDatabaseResultView: View {
                 let panel = NSSavePanel()
                 panel.nameFieldStringValue = format.name
                 panel.begin { response in
-                    guard response == .OK, let url = panel.url else { return }
+                    guard response == .OK, let url = panel.url else {
+                        return
+                    }
                     Task {
                         do {
                             try await runDetached { try text.write(to: url, atomically: true, encoding: .utf8) }

@@ -1,6 +1,8 @@
 @preconcurrency import AppKit
 import EditorIntelligence
 
+// swiftlint:disable file_length
+
 /// Drives the Search Everywhere / Find Action / Recent Files / Go-to-file palette over a
 /// `TextView`. Self-contained: it installs its own overlay and chains
 /// `TextView.editorActionHandler`, so it works with or without `EditorIntelligence`.
@@ -14,6 +16,7 @@ import EditorIntelligence
 /// and ``bindActions(to:)`` retarget a shared controller at additional editors.
 @MainActor
 public final class CommandPaletteController {
+// swiftlint:disable:previous type_body_length
     public let commandRegistry = CommandRegistry()
     public let paletteModel = EditorPaletteModel()
     public let engine = SearchEverywhereEngine()
@@ -153,12 +156,18 @@ public final class CommandPaletteController {
     public var availableTabs: [PaletteTab] {
         PaletteTab.allCases.filter { tab in
             switch tab {
-            case .all, .actions: true
-            case .classes: classesProvider != nil || symbolIndex != nil
-            case .packages: packagesProvider != nil
-            case .files: fileIndex != nil || fileEntriesProvider != nil
-            case .symbols: symbolIndex != nil
-            case .text: projectSearchEngine != nil && workspaceRoot != nil
+            case .all, .actions:
+                true
+            case .classes:
+                classesProvider != nil || symbolIndex != nil
+            case .packages:
+                packagesProvider != nil
+            case .files:
+                fileIndex != nil || fileEntriesProvider != nil
+            case .symbols:
+                symbolIndex != nil
+            case .text:
+                projectSearchEngine != nil && workspaceRoot != nil
             }
         }
     }
@@ -170,7 +179,9 @@ public final class CommandPaletteController {
 
     /// Switches to `tab`, keeping the query text.
     public func selectTab(_ tab: PaletteTab) {
-        guard paletteModel.isPresented, !isStaticList, availableTabs.contains(tab) else { return }
+        guard paletteModel.isPresented, !isStaticList, availableTabs.contains(tab) else {
+            return
+        }
         paletteModel.mode = tab.mode
         paletteModel.selectedIndex = 0
         paletteView.placeholder = tab.placeholder
@@ -194,7 +205,9 @@ public final class CommandPaletteController {
     /// Points go-to-line, in-buffer search, surround-with, and dismiss-restore-focus at
     /// `textView`. Re-registers Find Action commands so they run on this editor.
     public func attach(to textView: TextView) {
-        guard self.textView !== textView else { return }
+        guard self.textView !== textView else {
+            return
+        }
         self.textView = textView
         commandRegistry.registerBuiltInActions(for: textView)
     }
@@ -203,24 +216,38 @@ public final class CommandPaletteController {
     /// for the same view. The triggering editor becomes the attached target before the action
     /// runs, so a shared controller stays aimed at the pane that invoked it.
     public func bindActions(to textView: TextView) {
-        guard !boundTextViews.contains(textView) else { return }
+        guard !boundTextViews.contains(textView) else {
+            return
+        }
         boundTextViews.add(textView)
         let previous = textView.editorActionHandler
         textView.editorActionHandler = { [weak self, weak textView] action in
-            guard let self else { return previous?(action) ?? false }
+            guard let self else {
+                return previous?(action) ?? false
+            }
             if let textView {
                 self.attach(to: textView)
             }
-            if self.handle(action) == true { return true }
+            if self.handle(action) == true {
+                return true
+            }
             return previous?(action) ?? false
         }
+    }
+
+    /// Matches the palette to the host's UI theme (see `PaletteChromeTheme`). Call again when
+    /// the scheme changes; a default-constructed theme keeps the built-in system colors.
+    public func applyPaletteChromeTheme(_ theme: PaletteChromeTheme) {
+        paletteView.chromeTheme = theme
     }
 
     /// Moves the dimmed backdrop + palette onto `container` (full bounds). No-op when the
     /// overlay is already installed there.
     public func installOverlay(in container: NSView) {
         overlayContainer = container
-        if backdrop.superview === container { return }
+        if backdrop.superview === container {
+            return
+        }
         backdrop.removeFromSuperview()
         backdrop.translatesAutoresizingMaskIntoConstraints = false
         backdrop.isHidden = !paletteModel.isPresented
@@ -265,7 +292,9 @@ public final class CommandPaletteController {
     /// ``recentLocationsProvider`` / ``onOpenFileAtLine`` is wired.
     @discardableResult
     public func presentRecentLocations() -> Bool {
-        guard recentLocationsProvider != nil, onOpenFileAtLine != nil else { return false }
+        guard recentLocationsProvider != nil, onOpenFileAtLine != nil else {
+            return false
+        }
         recentLocationsEditedOnly = false
         present(mode: .recentLocations, placeholder: Self.recentLocationsPlaceholder(editedOnly: false))
         return true
@@ -278,7 +307,9 @@ public final class CommandPaletteController {
     /// ⌘⇧E again while Recent Locations is open: switches between every visited place and only the
     /// places where text was edited.
     private func toggleRecentLocationsEditedOnly() {
-        guard recentEditedLocationsProvider != nil else { return }
+        guard recentEditedLocationsProvider != nil else {
+            return
+        }
         recentLocationsEditedOnly.toggle()
         paletteView.placeholder = Self.recentLocationsPlaceholder(editedOnly: recentLocationsEditedOnly)
         paletteModel.selectedIndex = 0
@@ -306,7 +337,9 @@ public final class CommandPaletteController {
     /// when the host supplied none.
     @discardableResult
     public func presentToolWindows() -> Bool {
-        guard toolWindowEntriesProvider != nil else { return false }
+        guard toolWindowEntriesProvider != nil else {
+            return false
+        }
         present(mode: .toolWindows, placeholder: "Go to Tool Window")
         return true
     }
@@ -315,7 +348,9 @@ public final class CommandPaletteController {
     /// Returns `false` without presenting when there is no symbol index or active document to read.
     @discardableResult
     public func presentFileSymbols() -> Bool {
-        guard fileStructureEntriesProvider != nil || (symbolIndex != nil && activeDocumentIDProvider != nil) else { return false }
+        guard fileStructureEntriesProvider != nil || (symbolIndex != nil && activeDocumentIDProvider != nil) else {
+            return false
+        }
         present(mode: .fileSymbols, placeholder: "File Structure")
         return true
     }
@@ -331,7 +366,9 @@ public final class CommandPaletteController {
     /// gets first refusal.
     @discardableResult
     public func presentProjectSearch() -> Bool {
-        guard projectSearchEngine != nil, workspaceRoot != nil else { return false }
+        guard projectSearchEngine != nil, workspaceRoot != nil else {
+            return false
+        }
         present(mode: .findInFiles, placeholder: "Find in Files")
         return true
     }
@@ -346,9 +383,8 @@ public final class CommandPaletteController {
                 title: entry.title,
                 subtitle: entry.subtitle,
                 sectionTitle: title,
-                score: items.count - index,
-                action: { onChoose(index) }
-            )
+                score: items.count - index
+            ) { onChoose(index) }
         }
         currentSections = [PaletteSection(title: title, items: paletteItems)]
         paletteModel.showLocations()
@@ -360,7 +396,9 @@ public final class CommandPaletteController {
     }
 
     public func dismiss() {
-        guard paletteModel.isPresented else { return }
+        guard paletteModel.isPresented else {
+            return
+        }
         if !isStaticList, currentTab != nil {
             lastQueries[paletteModel.mode] = paletteModel.query
         }
@@ -378,33 +416,52 @@ public final class CommandPaletteController {
 
     // MARK: - Wiring
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func handle(_ action: EditorActionID) -> Bool {
         switch action {
-        case .searchEverywhere: presentSearchEverywhere()
-        case .findAction: presentFindAction()
-        case .recentFiles: presentRecentFiles()
-        case .recentLocations: return presentRecentLocations()
-        case .quickOpenFile: presentQuickOpen()
-        case .goToSymbol: presentSymbols()
-        case .goToFileSymbol: return presentFileSymbols()
-        case .goToTool: return presentToolWindows()
-        case .surroundWith: presentSurroundWith()
-        case .goToLine: presentGoToLine()
-        case .findInFiles: return handlesFindInFilesAction && presentProjectSearch()
-        default: return false
+        case .searchEverywhere:
+            presentSearchEverywhere()
+        case .findAction:
+            presentFindAction()
+        case .recentFiles:
+            presentRecentFiles()
+        case .recentLocations:
+            return presentRecentLocations()
+        case .quickOpenFile:
+            presentQuickOpen()
+        case .goToSymbol:
+            presentSymbols()
+        case .goToFileSymbol:
+            return presentFileSymbols()
+        case .goToTool:
+            return presentToolWindows()
+        case .surroundWith:
+            presentSurroundWith()
+        case .goToLine:
+            presentGoToLine()
+        case .findInFiles:
+            return handlesFindInFilesAction && presentProjectSearch()
+        default:
+            return false
         }
         return true
     }
 
     private func presentSurroundWith() {
-        guard let textView, textView.selectedRange.length > 0 else { return }
+        guard let textView, textView.selectedRange.length > 0 else {
+            return
+        }
         let templates = textView.applicableSurroundTemplates()
-        guard !templates.isEmpty else { return }
+        guard !templates.isEmpty else {
+            return
+        }
         presentList(
             title: "Surround With",
             items: templates.map { ($0.title, nil) }
         ) { [weak textView] index in
-            guard let textView, templates.indices.contains(index) else { return }
+            guard let textView, templates.indices.contains(index) else {
+                return
+            }
             textView.surroundSelection(with: templates[index])
         }
     }
@@ -495,7 +552,9 @@ public final class CommandPaletteController {
         if backdrop.superview == nil, let container = overlayContainer {
             installOverlay(in: container)
         }
-        guard let container = backdrop.superview else { return }
+        guard let container = backdrop.superview else {
+            return
+        }
         layoutPalette(in: container)
         backdrop.isHidden = false
         backdrop.superview?.addSubview(backdrop, positioned: .above, relativeTo: nil)
@@ -512,7 +571,9 @@ public final class CommandPaletteController {
         if fileIndex != nil {
             // One long-lived provider: it reads the live `fileIndex` per query and keeps the
             // narrowing cache that makes each extra keystroke cheaper than the last.
-            if let existing = indexedFilesProvider { return existing }
+            if let existing = indexedFilesProvider {
+                return existing
+            }
             let index: @MainActor @Sendable () -> PaletteFileIndex? = { [weak self] in self?.fileIndex }
             let boosts: @MainActor @Sendable () -> [URL] = { [weak self] in self?.fileBoostsProvider?() ?? [] }
             let open: @MainActor @Sendable (URL) -> Void = { [weak self] url in self?.onOpenFile?(url) }
@@ -534,16 +595,22 @@ public final class CommandPaletteController {
             indexedFilesProvider = provider
             return provider
         }
-        guard let entries = fileEntriesProvider else { return nil }
-        let root = workspaceRoot
-        return FilesPaletteProvider(files: entries, root: { root }) { [weak self] url in
-            self?.onOpenFile?(url)
+        guard let entries = fileEntriesProvider else {
+            return nil
         }
+        let root = workspaceRoot
+        return FilesPaletteProvider(files: entries, root: { root }, onOpen: { [weak self] url in
+            self?.onOpenFile?(url)
+        })
     }
 
     private func makeRecentProvider() -> RecentFilesPaletteProvider? {
-        guard let entries = recentFileEntriesProvider else { return nil }
-        if let existing = recentFilesProvider { return existing }
+        guard let entries = recentFileEntriesProvider else {
+            return nil
+        }
+        if let existing = recentFilesProvider {
+            return existing
+        }
         let index: @MainActor @Sendable () -> PaletteFileIndex? = { [weak self] in self?.fileIndex }
         let editedOnly: @MainActor @Sendable () -> Bool = { [weak self] in self?.recentFilesEditedOnly ?? false }
         var openInSplit: (@MainActor @Sendable (URL) -> Void)?
@@ -568,25 +635,32 @@ public final class CommandPaletteController {
     }
 
     private func makeRecentLocationsProvider() -> RecentLocationsPaletteProvider? {
-        guard let all = recentLocationsProvider else { return nil }
+        guard let all = recentLocationsProvider else {
+            return nil
+        }
         let root = workspaceRoot
         let edited = recentEditedLocationsProvider
         let editedOnly: @MainActor @Sendable () -> Bool = { [weak self] in self?.recentLocationsEditedOnly ?? false }
         let entries: @MainActor @Sendable () -> [PaletteLocationEntry] = {
-            if editedOnly(), let edited { return edited() }
+            if editedOnly(), let edited {
+                return edited()
+            }
             return all()
         }
         var remove: (@MainActor @Sendable (PaletteLocationEntry) -> Void)?
         if onRemoveRecentLocation != nil {
             remove = { [weak self] entry in self?.onRemoveRecentLocation?(entry) }
         }
-        return RecentLocationsPaletteProvider(entries: entries, root: { root }, onRemove: remove) { [weak self] url, target in
+        let onOpen: @MainActor @Sendable (URL, PaletteLineTarget) -> Void = { [weak self] url, target in
             self?.onOpenFileAtLine?(url, target)
         }
+        return RecentLocationsPaletteProvider(entries: entries, root: { root }, onRemove: remove, onOpen: onOpen)
     }
 
     private func makeSymbolsProvider() -> SymbolsPaletteProvider? {
-        guard let index = symbolIndex else { return nil }
+        guard let index = symbolIndex else {
+            return nil
+        }
         return SymbolsPaletteProvider(
             index: index,
             additionalItems: symbolsAdditionalItems,
@@ -604,12 +678,16 @@ public final class CommandPaletteController {
     }
 
     private func makeToolWindowsProvider() -> ToolWindowsPaletteProvider? {
-        guard let entries = toolWindowEntriesProvider else { return nil }
+        guard let entries = toolWindowEntriesProvider else {
+            return nil
+        }
         return ToolWindowsPaletteProvider(entries: entries)
     }
 
     private func makeFileSymbolsProvider() -> FileSymbolsPaletteProvider? {
-        guard fileStructureEntriesProvider != nil || (symbolIndex != nil && activeDocumentIDProvider != nil) else { return nil }
+        guard fileStructureEntriesProvider != nil || (symbolIndex != nil && activeDocumentIDProvider != nil) else {
+            return nil
+        }
         return FileSymbolsPaletteProvider(
             index: symbolIndex,
             documentID: activeDocumentIDProvider,
@@ -620,8 +698,12 @@ public final class CommandPaletteController {
     }
 
     private func makeClassesProvider() -> SearchEverywhereProvider? {
-        if let classesProvider { return classesProvider }
-        guard let index = symbolIndex else { return nil }
+        if let classesProvider {
+            return classesProvider
+        }
+        guard let index = symbolIndex else {
+            return nil
+        }
         return SymbolsPaletteProvider(index: index, kinds: [.type], sectionTitle: "Classes", sectionOrder: 15) { [weak self] symbol in
             self?.onSelectSymbol?(symbol)
         }
@@ -637,11 +719,15 @@ public final class CommandPaletteController {
     private func makeBufferTextProvider() -> BufferTextPaletteProvider {
         BufferTextPaletteProvider(
             search: { [weak self] query, limit in
-                guard let matches = await self?.textView?.bufferTextMatches(for: query, limit: limit) else { return [] }
+                guard let matches = await self?.textView?.bufferTextMatches(for: query, limit: limit) else {
+                    return []
+                }
                 return matches.map { .init(range: $0.range, lineNumber: $0.lineNumber, preview: $0.preview) }
             },
             onSelect: { [weak self] range in
-                guard let textView = self?.textView else { return }
+                guard let textView = self?.textView else {
+                    return
+                }
                 textView.selectedRange = range
                 textView.scrollRangeToCenterIfNeeded(range)
             }
@@ -649,16 +735,20 @@ public final class CommandPaletteController {
     }
 
     private func makeProjectSearchProvider() -> ProjectSearchPaletteProvider? {
-        guard let engine = projectSearchEngine, let root = workspaceRoot else { return nil }
+        guard let engine = projectSearchEngine, let root = workspaceRoot else {
+            return nil
+        }
         return ProjectSearchPaletteProvider(
             engine: engine,
             root: root,
-            files: { [weak self] in self?.fileIndex?.urls }
-        ) { [weak self] result in
-            self?.onOpenProjectSearchResult?(result)
-        }
+            files: { [weak self] in self?.fileIndex?.urls },
+            onSelect: { [weak self] result in
+                self?.onOpenProjectSearchResult?(result)
+            }
+        )
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func providers(for mode: EditorPaletteMode) -> [SearchEverywhereProvider] {
         switch mode {
         case .commands, .textActions:
@@ -680,7 +770,13 @@ public final class CommandPaletteController {
         case .recentLocations:
             return [makeRecentLocationsProvider()].compactMap { $0 }
         case .searchEverywhere:
-            return ([makeClassesProvider(), packagesProvider, makeRecentProvider(), makeFilesProvider(), makeSymbolsProvider()] as [SearchEverywhereProvider?])
+            return ([
+                makeClassesProvider(),
+                packagesProvider,
+                makeRecentProvider(),
+                makeFilesProvider(),
+                makeSymbolsProvider()
+            ] as [SearchEverywhereProvider?])
                 .compactMap { $0 } + toolWindowsAndCommandsProviders() + extraProviders
         case .goToLine:
             return [makeGoToLineProvider()]
@@ -711,7 +807,9 @@ public final class CommandPaletteController {
     }
 
     private func runQuery(_ rawQuery: String) {
-        guard !isStaticList else { return }
+        guard !isStaticList else {
+            return
+        }
         var effectiveQuery = rawQuery
         // A leading sigil narrows the sources for this keystroke, in every mode — not just
         // Search Everywhere — so ⌘P becomes one Sublime-style Goto Anything field. Without a
@@ -737,7 +835,9 @@ public final class CommandPaletteController {
             debounceMilliseconds: debounce,
             limit: isSingleSource ? max(singleSourceLimit, perSectionLimit) : nil
         ) { [weak self] sections in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             self.paletteView.isSearching = false
             self.paletteView.emptyStateMessage = self.emptyStateMessage(for: rawQuery)
             self.currentSections = sections
@@ -753,7 +853,9 @@ public final class CommandPaletteController {
 
     /// ⌘E skips the file already in the focused editor, so ⌘E ↩ returns to the previous one.
     private func applyInitialRecentSelection(query: String) {
-        guard pendingInitialRecentSelection, paletteModel.mode == .recentFiles else { return }
+        guard pendingInitialRecentSelection, paletteModel.mode == .recentFiles else {
+            return
+        }
         pendingInitialRecentSelection = false
         let items = flatItems
         guard query.isEmpty, items.count > 1,
@@ -775,7 +877,9 @@ public final class CommandPaletteController {
 
     private func filteredDestinations(for query: String) -> [RecentFilesDestination] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return allNavigationDestinations }
+        guard !trimmed.isEmpty else {
+            return allNavigationDestinations
+        }
         return FuzzyMatcher.rankedWithMatches(
             query: trimmed,
             items: allNavigationDestinations,
@@ -787,7 +891,9 @@ public final class CommandPaletteController {
     /// ⌫ on an empty query: forgets the selected recent file (the host closes its editor), or
     /// hides the selected tool window. The row goes away in place, keeping the selection index.
     func removeSelection() {
-        guard usesNavigationChrome || paletteModel.mode == .recentLocations else { return }
+        guard usesNavigationChrome || paletteModel.mode == .recentLocations else {
+            return
+        }
         if usesNavigationChrome, paletteView.navigationPane == .destinations {
             let destinations = paletteView.navigationDestinations
             guard destinations.indices.contains(selectedDestinationIndex),
@@ -812,14 +918,22 @@ public final class CommandPaletteController {
 
     private func emptyStateMessage(for rawQuery: String) -> String {
         let trimmed = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { return "No results" }
+        if !trimmed.isEmpty {
+            return "No results"
+        }
         switch paletteModel.mode {
-        case .recentFiles: return "No recent files"
-        case .recentLocations: return "No recent locations"
-        case .packages: return "No packages"
-        case .goToLine: return "Type a line number"
-        case .findInFiles: return "Type to search"
-        default: return "No results"
+        case .recentFiles:
+            return "No recent files"
+        case .recentLocations:
+            return "No recent locations"
+        case .packages:
+            return "No packages"
+        case .goToLine:
+            return "Type a line number"
+        case .findInFiles:
+            return "Type to search"
+        default:
+            return "No results"
         }
     }
 
@@ -866,21 +980,29 @@ public final class CommandPaletteController {
         } else {
             action = item.action
         }
-        guard let action else { return }
+        guard let action else {
+            return
+        }
         dismiss()
         action()
     }
 
     private func consumePendingActivation() {
-        guard let pending = pendingActivation else { return }
+        guard let pending = pendingActivation else {
+            return
+        }
         pendingActivation = nil
-        guard paletteModel.isPresented else { return }
+        guard paletteModel.isPresented else {
+            return
+        }
         activateSelection(alternate: pending == .alternate)
     }
 
     private func activateDestination() {
         let destinations = paletteView.navigationDestinations
-        guard destinations.indices.contains(selectedDestinationIndex) else { return }
+        guard destinations.indices.contains(selectedDestinationIndex) else {
+            return
+        }
         let action = destinations[selectedDestinationIndex].action
         dismiss()
         action()
@@ -888,17 +1010,23 @@ public final class CommandPaletteController {
 
     private func moveDestinationSelection(by delta: Int) {
         let count = paletteView.navigationDestinations.count
-        guard count > 0 else { return }
+        guard count > 0 else {
+            return
+        }
         selectedDestinationIndex = min(max(selectedDestinationIndex + delta, 0), count - 1)
         paletteView.selectedDestinationIndex = selectedDestinationIndex
     }
 
     @discardableResult
     private func navigateRecentFilesPane(by delta: Int) -> Bool {
-        guard usesNavigationChrome else { return false }
+        guard usesNavigationChrome else {
+            return false
+        }
         switch paletteView.navigationPane {
         case .files where delta < 0:
-            guard !paletteView.navigationDestinations.isEmpty else { return false }
+            guard !paletteView.navigationDestinations.isEmpty else {
+                return false
+            }
             paletteView.navigationPane = .destinations
         case .destinations where delta > 0:
             paletteView.navigationPane = .files
@@ -909,9 +1037,12 @@ public final class CommandPaletteController {
         return true
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func wirePaletteView() {
         paletteView.onQueryChange = { [weak self] query in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             self.paletteModel.query = query
             self.paletteModel.selectedIndex = 0
             self.pendingInitialRecentSelection = false
@@ -925,7 +1056,9 @@ public final class CommandPaletteController {
             self.runQuery(query)
         }
         paletteView.onMoveSelection = { [weak self] delta in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             self.pendingInitialRecentSelection = false
             if self.usesNavigationChrome, self.paletteView.navigationPane == .destinations {
                 self.moveDestinationSelection(by: delta)
@@ -938,12 +1071,16 @@ public final class CommandPaletteController {
             self?.navigateRecentFilesPane(by: delta) ?? false
         }
         paletteView.onToggleEditedOnly = { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             if self.paletteModel.mode == .recentLocations {
                 self.toggleRecentLocationsEditedOnly()
                 return
             }
-            guard self.paletteModel.mode == .recentFiles else { return }
+            guard self.paletteModel.mode == .recentFiles else {
+                return
+            }
             self.recentFilesEditedOnly.toggle()
             self.paletteView.editedOnly = self.recentFilesEditedOnly
             self.pendingInitialRecentSelection = false
@@ -951,7 +1088,9 @@ public final class CommandPaletteController {
             self.runQuery(self.paletteModel.query)
         }
         paletteView.onEditedOnlyChanged = { [weak self] isOn in
-            guard let self, self.paletteModel.mode == .recentFiles else { return }
+            guard let self, self.paletteModel.mode == .recentFiles else {
+                return
+            }
             self.recentFilesEditedOnly = isOn
             self.pendingInitialRecentSelection = false
             self.paletteModel.selectedIndex = 0
@@ -959,21 +1098,27 @@ public final class CommandPaletteController {
         }
         paletteView.onConfirm = { [weak self] in self?.activateSelection() }
         paletteView.onDeleteSelection = { [weak self] in
-            guard let self, self.usesNavigationChrome || self.paletteModel.mode == .recentLocations else { return false }
+            guard let self, self.usesNavigationChrome || self.paletteModel.mode == .recentLocations else {
+                return false
+            }
             self.removeSelection()
             return true
         }
         paletteView.onConfirmAlternate = { [weak self] in self?.activateSelection(alternate: true) }
         paletteView.onSelectTab = { [weak self] tab in self?.selectTab(tab) }
         paletteView.onToggleNonProjectItems = { [weak self] isOn in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             self.includeNonProjectItems = isOn
             self.onIncludeNonProjectItemsChanged?(isOn)
             self.runQuery(self.paletteModel.query)
         }
         paletteView.onCancel = { [weak self] in self?.dismiss() }
         paletteView.onActivateItemAtIndex = { [weak self] index in
-            guard let self, self.flatItems.indices.contains(index) else { return }
+            guard let self, self.flatItems.indices.contains(index) else {
+                return
+            }
             self.paletteModel.selectedIndex = index
             self.activateSelection()
         }
@@ -1035,7 +1180,9 @@ private final class PaletteBackdropView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isHidden else { return nil }
+        guard !isHidden else {
+            return nil
+        }
         let hit = super.hitTest(point)
         if let paletteView, hit != nil, hit!.isDescendant(of: paletteView) {
             return hit

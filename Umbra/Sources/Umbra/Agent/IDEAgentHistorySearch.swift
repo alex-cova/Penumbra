@@ -8,7 +8,10 @@ enum IDEAgentHistorySearch {
     /// with `requiresMatch` a query that matches nothing gives nothing, else it is treated as no filter.
     static func rank(_ summaries: [SessionSummary], query: String, requiresMatch: Bool = false) -> [SessionSummary] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return requiresMatch ? [] : summaries }
+        guard !trimmed.isEmpty else {
+            return requiresMatch ? [] : summaries
+        }
+        // swiftlint:disable:next large_tuple
         let scored: [(offset: Int, summary: SessionSummary, score: Int)] = summaries.enumerated().compactMap { offset, summary in
             FuzzyMatcher.match(query: trimmed, in: summary.title).map { (offset, summary, $0.score) }
         }
@@ -32,10 +35,9 @@ struct IDEAgentHistoryPopover: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Search earlier chats", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .focused($isSearching)
-                .onSubmit { openSelected() }
+            IDESearchField(text: $query, placeholder: "Search earlier chats", focused: $isSearching) {
+                    openSelected()
+                }
                 .onKeyPress(.downArrow) {
                     isListFocused = true
                     if selectedID == nil { selectedID = results.first?.id }
@@ -179,7 +181,9 @@ struct IDEAgentHistoryPopover: View {
             dismiss()
             return .handled
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let id = IDEListTypeahead.match(
                 query: typeahead.typed(character),
                 in: ids,

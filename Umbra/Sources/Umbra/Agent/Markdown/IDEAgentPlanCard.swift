@@ -4,7 +4,9 @@ import SwiftUI
 extension IDEAgentEntry {
     /// The plan text of an `exit_plan_mode` call: what is waiting for a decision, else read from the call's arguments.
     var planText: String? {
-        if let plan { return plan }
+        if let plan {
+            return plan
+        }
         return (try? JSONValue(parsing: text))?.objectValue?["plan"]?.stringValue
     }
 }
@@ -64,11 +66,14 @@ struct IDEAgentPlanCard: View {
 
     @ViewBuilder private var actions: some View {
         if isRevising {
-            TextField("What should change?", text: $feedback, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
+            IDETextField(
+                text: $feedback,
+                placeholder: "What should change?",
+                font: IDEAppearance.Typography.caption,
+                axis: .vertical,
+                onSubmit: sendFeedback
+            )
                 .lineLimit(1...4)
-                .controlSize(.small)
-                .onSubmit(sendFeedback)
             HStack {
                 Button("Send Feedback", action: sendFeedback)
                     .buttonStyle(.borderedProminent)
@@ -101,12 +106,16 @@ struct IDEAgentPlanCard: View {
     }
 
     private func approve(_ mode: PermissionMode) {
-        guard let callID = entry.callID else { return }
+        guard let callID = entry.callID else {
+            return
+        }
         agent.selected.approvePlan(callID: callID, mode: mode)
     }
 
     private func sendFeedback() {
-        guard let callID = entry.callID else { return }
+        guard let callID = entry.callID else {
+            return
+        }
         agent.selected.revisePlan(callID: callID, feedback: feedback)
         isRevising = false
         feedback = ""

@@ -2,6 +2,8 @@
 import EditorIntelligence
 import os
 
+// swiftlint:disable file_length
+
 /// Debug-level completion tracing: `log stream --level debug --predicate 'subsystem == "Penumbra" && category == "Completion"'`.
 let completionLog = Logger(subsystem: "Penumbra", category: "Completion")
 
@@ -79,6 +81,7 @@ public struct EditorIntelligenceServices {
 /// workspace search from editor events.
 @MainActor
 public final class EditorIntelligenceController {
+// swiftlint:disable:previous type_body_length
     public let adapter: EditorAdapter
     public let completionEngine: CompletionEngine
     public let hoverEngine: HoverEngine
@@ -97,6 +100,12 @@ public final class EditorIntelligenceController {
     private var navigationChoices: [Location] = []
     public let workspaceSearchPanelView = WorkspaceSearchPanelView()
 
+    /// Host-provided chrome for the workspace search panel (see `PaletteChromeTheme`).
+    /// Setting it re-renders the panel, so assign again when the scheme changes.
+    public var workspaceSearchTheme = PaletteChromeTheme() {
+        didSet { workspaceSearchPanelView.chromeTheme = workspaceSearchTheme }
+    }
+
     private weak var textView: TextView?
     private var eventTask: Task<Void, Never>?
     private var hoverTask: Task<Void, Never>?
@@ -111,7 +120,9 @@ public final class EditorIntelligenceController {
     public var showsCompletionDocumentation = true
     private var completionTask: Task<Void, Never>?
     private var signatureHelpTask: Task<Void, Never>?
+    // swiftlint:disable:next implicitly_unwrapped_optional
     private var outline: OutlineController!
+    // swiftlint:disable:next implicitly_unwrapped_optional
     private var breadcrumbs: BreadcrumbController!
     private var jumpToDefinitionController: JumpToDefinitionController?
 
@@ -176,7 +187,7 @@ public final class EditorIntelligenceController {
     private var inlineChipTask: Task<Void, Never>?
     /// Full-line inline completion, owned here and driven from typing/key events.
     /// Assigned at the end of `init`, once `self` can be captured by its host closures.
-    private(set) var inlineController: InlineCompletionController!
+    private(set) var inlineController: InlineCompletionController! // swiftlint:disable:this implicitly_unwrapped_optional
     /// The popup item that mirrors the current inline suggestion (sync mode), if any.
     private var syncedInlineItemID: UUID?
     private let parameterHintsView: ParameterHintsView
@@ -249,6 +260,7 @@ public final class EditorIntelligenceController {
     private var isMouseHoverVisible = false
     private var refactoringPreviewTask: Task<Void, Never>?
     private var diagnosticsTask: Task<Void, Never>?
+    // swiftlint:disable:next large_tuple
     private var transientDiagnostic: (diagnostic: Diagnostic, generation: UInt64, documentID: DocumentID)?
     private let forwardingDelegateBox: EditorIntelligenceForwardingDelegate
 
@@ -258,6 +270,7 @@ public final class EditorIntelligenceController {
     /// already bridges documents with stable IDs. When `adapter` is nil, a per-view
     /// ``PenumbraEditorAdapter`` is created.
     public init(
+    // swiftlint:disable:previous function_body_length
         textView: TextView,
         context: EditorContext = EditorContext(),
         adapter: EditorAdapter? = nil,
@@ -319,17 +332,7 @@ public final class EditorIntelligenceController {
             popupVisible: { [weak self] in self?.isCompletionVisible ?? false }
         ))
         inlineController.engine = services.inlineCompletionEngine
-        inlineController.onPresentationChanged = { [weak self] in
-            self?.updateInlineLinesView()
-        }
-        inlayHints.makeDocument = { [weak self] in
-            guard let self, let parts = self.liveDocumentParts() else { return nil }
-            return await self.liveDocument(parts)
-        }
-        codeVision.makeDocument = inlayHints.makeDocument
-        codeVision.navigate = { [weak self] kind, offset in
-            self?.navigate(kind: kind, atUTF16Offset: offset) ?? false
-        }
+        wireInlineCallbacks()
         // Built after `self.adapter` resolves to the passed adapter or the default
         // `PenumbraEditorAdapter`, so adapter-less hosts (and tests) get the same fallback
         // the controller always had.
@@ -344,6 +347,84 @@ public final class EditorIntelligenceController {
             symbolIndex: services.symbolIndex,
             provider: services.breadcrumbProvider
         )
+        wireOutlineCallbacks()
+
+        wireTextViewObservers(textView: textView)
+        wireWindowObservers()
+        let previousActionHandler = textView.editorActionHandler
+        wireEditorActionHandler(textView: textView, previousActionHandler: previousActionHandler)
+        forwarding.attach(controller: self)
+        textView.inlayHintPartClickHandler = { [weak self] hint, part in self?.followInlayHintPart(part, of: hint) ?? false }
+        startObservingEvents()
+        wireJumpToDefinition(textView: textView)
+
+        wirePanelCallbacks(services: services)
+    }
+
+    /// Wires jump-to-definition when a navigation engine is available.
+    private func wireJumpToDefinition(textView: TextView) {
+        if let navigationEngine {
+            let jump = JumpToDefinitionController(textView: textView, adapter: self.adapter, navigationEngine: navigationEngine)
+            jump.onOpenInOtherDocument = { [weak self] location in
+                self?.onOpenLocationInOtherDocument?(location) ?? false
+            }
+            jump.onPresentChoicesAtClick = { [weak self] _, locations, identifier, name in
+                self?.showNavigationChoices(locations, anchor: identifier, name: name)
+            }
+            jump.onPresentChoices = { [weak self] kind, locations in
+                guard let self else {
+                    return
+                }
+                if let onPresentNavigationChoices = self.onPresentNavigationChoices {
+                    onPresentNavigationChoices(kind, locations)
+                } else if let first = locations.first {
+                    self.focus(first)
+                }
+            }
+            jumpToDefinitionController = jump
+        }
+    }
+
+    /// Registers command completion and wires the completion panel and hover actions.
+    private func wirePanelCallbacks(services: EditorIntelligenceServices) {
+        let commandProvider = EditorCommandCompletionProvider(
+            refactoringProvider: services.refactoringProvider,
+            codeActionProvider: services.codeActionProvider,
+            codeGenerationProvider: services.codeGenerationProvider,
+            settingsBox: commandCompletionSettingsBox
+        )
+        Task { await completionEngine.registerProvider(commandProvider) }
+
+        completionPanelView.onSelectRow = { [weak self] index in
+            self?.selectCompletionRow(index)
+        }
+        hoverWindowView.onAction = { [weak self] action in
+            self?.onHoverAction?(action)
+        }
+        completionPanelView.onAcceptRow = { [weak self] index in
+            self?.acceptCompletionRow(index)
+        }
+    }
+
+    /// Wires inline completion presentation and the document providers for inlay hints and code vision.
+    private func wireInlineCallbacks() {
+        inlineController.onPresentationChanged = { [weak self] in
+            self?.updateInlineLinesView()
+        }
+        inlayHints.makeDocument = { [weak self] in
+            guard let self, let parts = self.liveDocumentParts() else {
+                return nil
+            }
+            return await self.liveDocument(parts)
+        }
+        codeVision.makeDocument = inlayHints.makeDocument
+        codeVision.navigate = { [weak self] kind, offset in
+            self?.navigate(kind: kind, atUTF16Offset: offset) ?? false
+        }
+    }
+
+    /// Wires breadcrumb publishing and the inline chip actions.
+    private func wireOutlineCallbacks() {
         breadcrumbs.publish = { [weak self] in self?.publishBreadcrumbs($0) }
         inlineChipView.onChooseAcceptKey = { [weak self] key in
             self?.inlineController.settings.acceptKey = key
@@ -352,7 +433,10 @@ public final class EditorIntelligenceController {
         inlineChipView.onOpenSettings = { [weak self] in
             self?.onOpenInlineCompletionSettings?()
         }
+    }
 
+    /// Installs the overlay views and the key, typing, mouse, and caret observers on the text view.
+    private func wireTextViewObservers(textView: TextView) {
         installOverlayViews(on: textView)
         configureAccessoryViews()
         textView.addKeyDownInterceptor { [weak self] event in
@@ -366,9 +450,15 @@ public final class EditorIntelligenceController {
         }
         textView.onCaretRepositioningClick = { [weak self] in
             self?.hideNavigationChoices()
-            guard let self, self.isCompletionVisible || self.completionAnchor != nil else { return }
+            guard let self, self.isCompletionVisible || self.completionAnchor != nil else {
+                return
+            }
             self.dismissCompletion()
         }
+    }
+
+    /// Watches window resign and resize to dismiss the completion popup and inline suggestions.
+    private func wireWindowObservers() {
         windowObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: nil, queue: .main
         ) { [weak self] notification in
@@ -393,59 +483,27 @@ public final class EditorIntelligenceController {
                 guard let self, let resizedWindowID,
                       resizedWindowID == self.textView?.window.map(ObjectIdentifier.init),
                       self.isCompletionVisible else { return }
-                guard let frame = self.textView?.window?.frame else { return }
+                guard let frame = self.textView?.window?.frame else {
+                    return
+                }
                 // Layout during scrolling can post this without the window frame changing. Only a
                 // real frame change dismisses, whatever scrolling the resize itself caused.
-                guard frame != self.completionWindowFrame else { return }
+                guard frame != self.completionWindowFrame else {
+                    return
+                }
                 self.completionWindowFrame = frame
                 self.dismissCompletion()
             }
         }
-        let previousActionHandler = textView.editorActionHandler
+    }
+
+    /// Chains the controller’s editor actions in front of the previous handler.
+    private func wireEditorActionHandler(textView: TextView, previousActionHandler: ((EditorActionID) -> Bool)?) {
         textView.editorActionHandler = { [weak self] action in
             if self?.handleEditorAction(action) == true {
                 return true
             }
             return previousActionHandler?(action) ?? false
-        }
-        forwarding.attach(controller: self)
-        textView.inlayHintPartClickHandler = { [weak self] hint, part in self?.followInlayHintPart(part, of: hint) ?? false }
-        startObservingEvents()
-        if let navigationEngine {
-            let jump = JumpToDefinitionController(textView: textView, adapter: self.adapter, navigationEngine: navigationEngine)
-            jump.onOpenInOtherDocument = { [weak self] location in
-                self?.onOpenLocationInOtherDocument?(location) ?? false
-            }
-            jump.onPresentChoicesAtClick = { [weak self] _, locations, identifier, name in
-                self?.showNavigationChoices(locations, anchor: identifier, name: name)
-            }
-            jump.onPresentChoices = { [weak self] kind, locations in
-                guard let self else { return }
-                if let onPresentNavigationChoices = self.onPresentNavigationChoices {
-                    onPresentNavigationChoices(kind, locations)
-                } else if let first = locations.first {
-                    self.focus(first)
-                }
-            }
-            jumpToDefinitionController = jump
-        }
-
-        let commandProvider = EditorCommandCompletionProvider(
-            refactoringProvider: services.refactoringProvider,
-            codeActionProvider: services.codeActionProvider,
-            codeGenerationProvider: services.codeGenerationProvider,
-            settingsBox: commandCompletionSettingsBox
-        )
-        Task { await completionEngine.registerProvider(commandProvider) }
-
-        completionPanelView.onSelectRow = { [weak self] index in
-            self?.selectCompletionRow(index)
-        }
-        hoverWindowView.onAction = { [weak self] action in
-            self?.onHoverAction?(action)
-        }
-        completionPanelView.onAcceptRow = { [weak self] index in
-            self?.acceptCompletionRow(index)
         }
     }
 
@@ -544,7 +602,8 @@ public final class EditorIntelligenceController {
     /// ``onApplyWorkspaceEdit``, or, when that is unset, edits only the current document.
     public var onPresentRenamePlan: ((_ plan: RenamePlan, _ apply: @escaping (WorkspaceEdit) async -> WorkspaceEditApplyResult) -> Void)?
     /// Same as ``onPresentRenamePlan`` for non-rename workspace edit plans.
-    public var onPresentWorkspaceEditPlan: ((_ plan: WorkspaceEditPlan, _ apply: @escaping (WorkspaceEdit) async -> WorkspaceEditApplyResult) -> Void)?
+    public var onPresentWorkspaceEditPlan: ((_ plan: WorkspaceEditPlan,
+        _ apply: @escaping (WorkspaceEdit) async -> WorkspaceEditApplyResult) -> Void)?
     /// Applies a workspace edit that touches files beyond the current text view (open documents
     /// and files on disk). Without it, only edits to the current document are applied.
     public var onApplyWorkspaceEdit: ((WorkspaceEdit) async -> WorkspaceEditApplyResult)?
@@ -572,7 +631,9 @@ public final class EditorIntelligenceController {
 
     /// Lists refactorings available at the current selection.
     public func availableRefactorings() async -> [RefactoringDescriptor] {
-        guard let refactoringProvider, let document = liveDocument() else { return [] }
+        guard let refactoringProvider, let document = liveDocument() else {
+            return []
+        }
         let context = RefactoringContext(
             document: document,
             cursor: document.cursor,
@@ -585,12 +646,15 @@ public final class EditorIntelligenceController {
 
     /// Runs a refactoring: optional name prompt → plan preview → apply.
     @discardableResult
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     public func performRefactoring(_ id: RefactoringID) -> Bool {
         guard let refactoringProvider else {
             showTransientHint("Refactoring isn't available for this file")
             return true
         }
-        guard let document = liveDocument() else { return false }
+        guard let document = liveDocument() else {
+            return false
+        }
         let context = RefactoringContext(
             document: document,
             cursor: document.cursor,
@@ -599,7 +663,9 @@ public final class EditorIntelligenceController {
             index: symbolIndex
         )
         Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let available = await refactoringProvider.availableRefactorings(context)
             guard let descriptor = available.first(where: { $0.id == id }) else {
                 self.showTransientHint("That refactoring isn't available here")
@@ -617,7 +683,9 @@ public final class EditorIntelligenceController {
                 }
                 prompt(descriptor.title, suggested, RenameTarget.validateIdentifier) { [weak self] name in
                     self?.clearRefactoringPreview()
-                    guard let self, let name else { return }
+                    guard let self, let name else {
+                        return
+                    }
                     self.planRefactoring(
                         provider: refactoringProvider, context: context, id: id, parameters: ["name": name]
                     )
@@ -629,7 +697,9 @@ public final class EditorIntelligenceController {
                 }
                 let suggested = descriptor.suggestedParameters["targetPackage"] ?? ""
                 prompt(descriptor.title, suggested, RenameTarget.validatePackageName) { [weak self] package in
-                    guard let self else { return }
+                    guard let self else {
+                        return
+                    }
                     self.planRefactoring(
                         provider: refactoringProvider, context: context, id: id,
                         parameters: ["targetPackage": package ?? ""]
@@ -641,7 +711,9 @@ public final class EditorIntelligenceController {
                     return
                 }
                 prompt(descriptor) { [weak self] parameters in
-                    guard let self, let parameters else { return }
+                    guard let self, let parameters else {
+                        return
+                    }
                     self.planRefactoring(
                         provider: refactoringProvider, context: context, id: id, parameters: parameters
                     )
@@ -661,9 +733,13 @@ public final class EditorIntelligenceController {
             showTransientHint("Generate isn't available for this file")
             return true
         }
-        guard let document = liveDocument() else { return false }
+        guard let document = liveDocument() else {
+            return false
+        }
         Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             guard let menu = await codeGenerationProvider.generationMenu(self.refactoringContext(for: document)) else {
                 self.showTransientHint("Nothing to generate here")
                 return
@@ -673,7 +749,9 @@ public final class EditorIntelligenceController {
                 return
             }
             prompt(menu) { [weak self] choice in
-                guard let self, let choice else { return }
+                guard let self, let choice else {
+                    return
+                }
                 self.applyGeneration(choice, provider: codeGenerationProvider)
             }
         }
@@ -682,11 +760,15 @@ public final class EditorIntelligenceController {
 
     private func applyGeneration(_ choice: CodeGenerationChoice, provider: any CodeGenerationProviding) {
         // The buffer is read again: the caret and text are whatever the popup left behind.
-        guard let document = liveDocument() else { return }
+        guard let document = liveDocument() else {
+            return
+        }
         let context = refactoringContext(for: document)
         Task { [weak self] in
             let plan = await provider.generate(choice.kind, fieldNames: choice.fieldNames, context: context)
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             if let blocking = plan.blockingError {
                 self.reportRenameFailure(blocking)
                 return
@@ -721,7 +803,9 @@ public final class EditorIntelligenceController {
                 self?.reportRenameFailure(error.localizedDescription)
                 return
             }
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             if let blocking = plan.blockingError {
                 self.reportRenameFailure(blocking)
                 return
@@ -749,13 +833,17 @@ public final class EditorIntelligenceController {
 
     private func presentWorkspaceEditPlan(_ plan: WorkspaceEditPlan, appliesDirectly: Bool = false) {
         let apply: (WorkspaceEdit) async -> WorkspaceEditApplyResult = { [weak self] edit in
-            guard let self else { return WorkspaceEditApplyResult() }
+            guard let self else {
+                return WorkspaceEditApplyResult()
+            }
             return await self.applyWorkspaceEdit(edit)
         }
         if appliesDirectly, Self.needsNoJudgment(plan) {
             let edit = plan.workspaceEdit()
             Task { [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 let result = await apply(edit)
                 if !result.failures.isEmpty {
                     self.reportRenameFailure(result.failures.values.sorted().joined(separator: "\n"))
@@ -782,7 +870,9 @@ public final class EditorIntelligenceController {
 
     /// Marks `ranges` as the code a refactoring in progress will change.
     private func highlightRefactoring(_ ranges: [NSRange]) {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         textView.emphasisManager.replaceEmphases(
             ranges.map { Emphasis(range: $0, style: .outline(color: .controlAccentColor, fill: true)) },
             for: EmphasisGroup.refactoring,
@@ -800,7 +890,9 @@ public final class EditorIntelligenceController {
     /// The symbol itself is marked at once; the rest follows when the provider has planned a
     /// rename to a throwaway name.
     private func previewRename(provider: any RenameProviding, context: NavigationContext, target: RenameTarget) {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         highlightRefactoring([TextEditApplicator.nsRange(for: target.range, in: textView)])
         refactoringPreviewTask?.cancel()
         let documentURL = (textView.documentURL ?? context.document.url)?.standardizedFileURL
@@ -808,7 +900,9 @@ public final class EditorIntelligenceController {
             guard let plan = try? await provider.rename(context, to: target.currentName + "Renamed"),
                   plan.blockingError == nil, !Task.isCancelled else { return }
             await MainActor.run {
-                guard let self, let textView = self.textView, self.refactoringPreviewTask != nil else { return }
+                guard let self, let textView = self.textView, self.refactoringPreviewTask != nil else {
+                    return
+                }
                 let ranges = plan.entries
                     .filter { $0.url.standardizedFileURL == documentURL }
                     .map { TextEditApplicator.nsRange(for: $0.range, in: textView) }
@@ -822,7 +916,9 @@ public final class EditorIntelligenceController {
     /// A reference to the symbol at the caret (`pkg.Class#method(int)`), or `nil` when the
     /// language has no provider or the caret is not on a symbol.
     public func symbolReferenceAtCaret() async -> String? {
-        guard let symbolReferenceProvider, let document = liveDocument() else { return nil }
+        guard let symbolReferenceProvider, let document = liveDocument() else {
+            return nil
+        }
         return await symbolReferenceProvider.symbolReference(for: document, at: document.cursor.position)
     }
 
@@ -855,7 +951,9 @@ public final class EditorIntelligenceController {
             showTransientHint("Rename isn't available for this file")
             return true
         }
-        guard let document = liveDocument() else { return false }
+        guard let document = liveDocument() else {
+            return false
+        }
         let context = NavigationContext(
             document: document,
             cursor: document.cursor,
@@ -868,7 +966,9 @@ public final class EditorIntelligenceController {
                 self?.showTransientHint("Nothing to rename here")
                 return
             }
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             guard let onRequestRename = self.onRequestRename else {
                 self.showTransientHint("Rename isn't set up in this app")
                 return
@@ -878,7 +978,9 @@ public final class EditorIntelligenceController {
             }
             onRequestRename(target) { [weak self] newName in
                 self?.clearRefactoringPreview()
-                guard let self, let newName, newName != target.currentName else { return }
+                guard let self, let newName, newName != target.currentName else {
+                    return
+                }
                 self.planRename(provider: renameProvider, context: context, newName: newName)
             }
         }
@@ -896,7 +998,9 @@ public final class EditorIntelligenceController {
                 self?.reportRenameFailure(error.localizedDescription)
                 return
             }
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             if let blocking = plan.blockingError {
                 self.reportRenameFailure(blocking)
                 return
@@ -937,6 +1041,7 @@ public final class EditorIntelligenceController {
         return result
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func handleEditorAction(_ action: EditorActionID) -> Bool {
         switch action {
         case .reformatCode:
@@ -959,28 +1064,40 @@ public final class EditorIntelligenceController {
         case .findUsages:
             return navigate(kind: .references)
         case .acceptInlineProposal:
-            guard inlineController.isVisible else { return false }
+            guard inlineController.isVisible else {
+                return false
+            }
             inlineController.acceptWhole()
             return true
         case .acceptInlineProposalWord:
-            guard inlineController.isVisible else { return false }
+            guard inlineController.isVisible else {
+                return false
+            }
             inlineController.acceptWord()
             return true
         case .acceptInlineProposalLine:
-            guard inlineController.isVisible else { return false }
+            guard inlineController.isVisible else {
+                return false
+            }
             inlineController.acceptLine()
             return true
         case .dismissInlineProposal:
-            guard inlineController.isVisible else { return false }
+            guard inlineController.isVisible else {
+                return false
+            }
             inlineController.dismiss(recordSuppression: true)
             return true
         case .applyInlayHint:
             // The hint the caret is at (in front of or behind its chip: both are its offset).
-            guard let hint = hintAtCaret(), !hint.edits.isEmpty || hint.mayResolveEdits else { return false }
+            guard let hint = hintAtCaret(), !hint.edits.isEmpty || hint.mayResolveEdits else {
+                return false
+            }
             Task { [weak self] in await self?.resolveAndAcceptInlayHint(hint) }
             return true
         case .followInlayHintLink:
-            guard let hint = hintAtCaret(), let part = hint.parts.first else { return false }
+            guard let hint = hintAtCaret(), let part = hint.parts.first else {
+                return false
+            }
             return followInlayHintPart(part, of: hint)
         case .triggerCompletion:
             triggerCompletion()
@@ -998,15 +1115,21 @@ public final class EditorIntelligenceController {
             showErrorDescription()
             return true
         case .showParameterInfo:
-            guard signatureHelpProvider != nil else { return false }
+            guard signatureHelpProvider != nil else {
+                return false
+            }
             requestSignatureHelp(isManual: true)
             return true
         case .showContextActions:
-            guard codeActionProvider != nil else { return false }
+            guard codeActionProvider != nil else {
+                return false
+            }
             requestCodeActions()
             return true
         case .optimizeImports:
-            guard codeActionProvider != nil else { return false }
+            guard codeActionProvider != nil else {
+                return false
+            }
             Task { [weak self] in
                 if await self?.organizeImports() == false {
                     self?.showTransientHint("Nothing to optimize")
@@ -1044,16 +1167,24 @@ public final class EditorIntelligenceController {
         case .safeDelete:
             return performRefactoring(.safeDelete)
         case .findInFiles:
-            guard let onRequestProjectSearch else { return false }
+            guard let onRequestProjectSearch else {
+                return false
+            }
             return onRequestProjectSearch()
         case .typeHierarchy:
-            guard let onRequestTypeHierarchy else { return false }
+            guard let onRequestTypeHierarchy else {
+                return false
+            }
             return onRequestTypeHierarchy()
         case .methodHierarchy:
-            guard let onRequestMethodHierarchy else { return false }
+            guard let onRequestMethodHierarchy else {
+                return false
+            }
             return onRequestMethodHierarchy()
         case .callHierarchy:
-            guard let onRequestCallHierarchy else { return false }
+            guard let onRequestCallHierarchy else {
+                return false
+            }
             return onRequestCallHierarchy()
         default:
             return false
@@ -1063,6 +1194,7 @@ public final class EditorIntelligenceController {
     /// Runs the navigation engine for `kind` at `utf16Offset` (the caret when `nil`) and focuses
     /// the result. Resolving at an offset leaves the caret where it is, as a gutter marker click should.
     @discardableResult
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     public func navigate(kind: NavigationKind, atUTF16Offset utf16Offset: Int? = nil) -> Bool {
         guard let navigationEngine, let textView, let base = adapter.currentDocument else {
             return false
@@ -1090,7 +1222,9 @@ public final class EditorIntelligenceController {
         let documentURL = textView.documentURL ?? base.url
         let searchTask = Task { [weak self] in
             let text = await runDetached(priority: .userInitiated) { export.materializeUTF16Text() }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             let document = Document(
                 id: base.id,
                 url: documentURL,
@@ -1110,12 +1244,18 @@ public final class EditorIntelligenceController {
             )
             let result = await navigationEngine.navigate(context: context)
             await MainActor.run {
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 self.onNavigationSearchFinished?(kind)
-                if Task.isCancelled { return }
+                if Task.isCancelled {
+                    return
+                }
                 let kept = result?.discardingTargets(in: self.textView, changedSince: generation)
                 // An answer for text that has since changed is dropped without a "no result" hint.
-                if kept == nil, result != nil { return }
+                if kept == nil, result != nil {
+                    return
+                }
                 // A result that is the caret identifier itself shows usages instead
                 // (`NavigationSelfRedirect`): focusing it would reselect the name and push
                 // a no-op checkpoint. The rerun re-checks the generation and F24 rule.
@@ -1148,7 +1288,9 @@ public final class EditorIntelligenceController {
     }
 
     private func focus(_ location: Location) {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         if location.target != .source {
             _ = onOpenLocationInOtherDocument?(location)
             return
@@ -1195,7 +1337,9 @@ public final class EditorIntelligenceController {
     private func beginExplicitCompletion(mode: CompletionMode, filter: CompletionContext.Filter = .all) {
         // Normal completion never opens in a read-only view; only the read-only command
         // mode (typing `.`) is available there.
-        if let textView, !textView.isEditable { return }
+        if let textView, !textView.isEditable {
+            return
+        }
         let noticeable = isCompletionVisible && completionMode == mode
             && completionShownAt.map { Date().timeIntervalSince($0) >= 0.3 } == true
         if completionMode != mode {
@@ -1235,7 +1379,9 @@ public final class EditorIntelligenceController {
 
     /// The selected row of the completion popup.
     public var selectedCompletionItem: CompletionItem? {
-        guard isCompletionVisible, completionItems.indices.contains(selectedCompletionIndex) else { return nil }
+        guard isCompletionVisible, completionItems.indices.contains(selectedCompletionIndex) else {
+            return nil
+        }
         return completionItems[selectedCompletionIndex]
     }
 
@@ -1272,14 +1418,18 @@ public final class EditorIntelligenceController {
     public func requestHover(trigger: RequestTrigger = .manual) {
         hoverTask?.cancel()
         guard let parts = liveDocumentParts() else {
-            guard let document = adapter.currentDocument else { return }
+            guard let document = adapter.currentDocument else {
+                return
+            }
             startHover(for: document, trigger: trigger)
             return
         }
         // The caret is read now; the text is built off the main actor, so a hover on a large file
         // does not copy it here.
         hoverTask = Task { [weak self] in
-            guard let self, let document = await self.liveDocument(parts) else { return }
+            guard let self, let document = await self.liveDocument(parts) else {
+                return
+            }
             await self.runHover(for: document, trigger: trigger)
         }
     }
@@ -1306,9 +1456,13 @@ public final class EditorIntelligenceController {
 
     /// Show a host diagnostic tied to this exact buffer, such as a failed execution.
     public func setTransientDiagnostic(_ diagnostic: Diagnostic?, for documentID: DocumentID? = nil) {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         let previous = transientDiagnostic
-        if previous == nil, diagnostic == nil { return }
+        if previous == nil, diagnostic == nil {
+            return
+        }
         transientDiagnostic = diagnostic.flatMap { diagnostic in
             (documentID ?? adapter.currentDocument?.id).map { (diagnostic, textView.contentGeneration, $0) }
         }
@@ -1353,19 +1507,15 @@ public final class EditorIntelligenceController {
                 document = base
             }
             var report = await diagnosticEngine.diagnostics(for: document)
-            guard !Task.isCancelled, let self, let textView = self.textView else { return }
+            guard !Task.isCancelled, let self, let textView = self.textView else {
+                return
+            }
             // The text moved while the providers worked: drop the report and keep the
             // edit-shifted markers, which still cover their original text.
-            guard textView.contentGeneration == generation else { return }
-            if let transient = transientDiagnostic {
-                if transient.generation == generation, transient.documentID == report.documentID {
-                    report = DiagnosticReport(documentID: report.documentID,
-                                              diagnostics: report.diagnostics + [transient.diagnostic],
-                                              staleSources: report.staleSources)
-                } else {
-                    transientDiagnostic = nil
-                }
+            guard textView.contentGeneration == generation else {
+                return
             }
+            report = self.mergingTransientDiagnostic(into: report, generation: generation)
             let merged = Self.mergedDiagnostics(report: report, current: textView.diagnostics, in: textView)
             self.latestDiagnostics = report.diagnostics
             self.scheduleIntentionBulb()
@@ -1381,6 +1531,21 @@ public final class EditorIntelligenceController {
                 staleSources: report.staleSources
             ))
         }
+    }
+
+    /// Folds the transient diagnostic (one the providers have not seen yet) into the report
+    /// when it still belongs to this generation, and forgets it otherwise.
+    private func mergingTransientDiagnostic(into report: DiagnosticReport, generation: UInt64) -> DiagnosticReport {
+        guard let transient = transientDiagnostic else {
+            return report
+        }
+        if transient.generation == generation, transient.documentID == report.documentID {
+            return DiagnosticReport(documentID: report.documentID,
+                                    diagnostics: report.diagnostics + [transient.diagnostic],
+                                    staleSources: report.staleSources)
+        }
+        transientDiagnostic = nil
+        return report
     }
 
     /// Merge one report into the text view's (already edit-shifted) markers. Diagnostics of
@@ -1404,8 +1569,8 @@ public final class EditorIntelligenceController {
                 markers.append(marker)
                 continue
             }
-            if let match = converted.indices.first(where: {
-                !consumed.contains($0) && Self.sameProblem(current: marker, fresh: converted[$0])
+            if let match = converted.indices.first(where: { index in
+                !consumed.contains(index) && Self.sameProblem(current: marker, fresh: converted[index])
             }) {
                 markers.append(marker)
                 consumed.insert(match)
@@ -1492,7 +1657,9 @@ public final class EditorIntelligenceController {
                 diagnostics: latestDiagnostics
             )
             await MainActor.run {
-                guard let textView, textView.contentGeneration == generation else { return }
+                guard let textView, textView.contentGeneration == generation else {
+                    return
+                }
                 guard !actions.isEmpty else {
                     self.hideCodeActions()
                     self.showTransientHint("No context actions available")
@@ -1612,9 +1779,12 @@ public final class EditorIntelligenceController {
                 try? await Task.sleep(for: limit)
                 return nil
             }
-            let first = await group.next() ?? nil
+            if let first = await group.next() {
+                group.cancelAll()
+                return first
+            }
             group.cancelAll()
-            return first
+            return nil
         }
     }
 
@@ -1632,14 +1802,18 @@ public final class EditorIntelligenceController {
     }
 
     private func liveDocumentParts(caretAt overrideOffset: Int? = nil) -> LiveDocumentParts? {
-        guard let textView else { return nil }
+        guard let textView else {
+            return nil
+        }
         let baseDocument: Document?
         if let documentID = textView.intelligenceDocumentID {
             baseDocument = adapter.document(withID: documentID)
         } else {
             baseDocument = adapter.currentDocument
         }
-        guard let base = baseDocument else { return nil }
+        guard let base = baseDocument else {
+            return nil
+        }
         let length = textView.documentLength
         // Line and column come from the line index, as in `buildLiveDocument`. Counting line breaks
         // in a copy of the text before the caret made every call O(document) per position.
@@ -1740,7 +1914,9 @@ public final class EditorIntelligenceController {
 
     /// The inlay hint at the caret's offset, when the selection is a caret.
     private func hintAtCaret() -> InlayHint? {
-        guard let textView, textView.selectedRange.length == 0 else { return nil }
+        guard let textView, textView.selectedRange.length == 0 else {
+            return nil
+        }
         let location = textView.selectedRange.location
         return textView.inlayHints.first { $0.utf16Offset == location && $0.kind != .inlineCompletion }
     }
@@ -1749,13 +1925,15 @@ public final class EditorIntelligenceController {
     /// the hint say what its token means. Returns whether the click was taken.
     func followInlayHintPart(_ part: InlayHintLabelPart, of hint: InlayHint) -> Bool {
         switch part.target {
-        case .location(let uri, let range):
+        case let .location(uri, range):
             openInlayHintLocation(uri: uri, range: range)
             return true
         case .token:
             Task { [weak self] in
-                guard let self else { return }
-                if case .open(let uri, let range) = await self.inlayHints.activate(part, of: hint) {
+                guard let self else {
+                    return
+                }
+                if case let .open(uri, range) = await self.inlayHints.activate(part, of: hint) {
                     self.openInlayHintLocation(uri: uri, range: range)
                 }
             }
@@ -1764,7 +1942,9 @@ public final class EditorIntelligenceController {
     }
 
     private func openInlayHintLocation(uri: String, range: LSPRange) {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         let url = URL(string: uri)
         let location = Location(
             documentID: DocumentID(), url: url, range: textRange(from: range),
@@ -1872,7 +2052,9 @@ public final class EditorIntelligenceController {
         if breadcrumbBarView.superview !== container {
             container.addSubview(breadcrumbBarView)
         }
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         NSLayoutConstraint.activate([
             breadcrumbBarView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             breadcrumbBarView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
@@ -1942,7 +2124,10 @@ public final class EditorIntelligenceController {
         overlayContainer.isHidden = true
         textView.addFixedOverlaySubview(overlayContainer)
 
-        for view in [completionPanelView, hoverWindowView, completionDocumentationView, inlineChipView, inlineLinesView, inlineFirstLineView, parameterHintsView, codeActionView, navigationChoicesView, workspaceSearchPanelView] {
+        let overlayViews = [completionPanelView, hoverWindowView, completionDocumentationView, inlineChipView,
+                            inlineLinesView, inlineFirstLineView, parameterHintsView, codeActionView, navigationChoicesView,
+                            workspaceSearchPanelView]
+        for view in overlayViews {
             view.translatesAutoresizingMaskIntoConstraints = true
             view.isHidden = true
             overlayContainer.addSubview(view)
@@ -1951,7 +2136,9 @@ public final class EditorIntelligenceController {
         textView.addFixedOverlaySubview(intentionBulb)
         // The text view stores this closure, so it must not capture the text view (F12).
         textView.addScrollObserver { [weak self, weak textView] in
-            guard let self, let textView else { return }
+            guard let self, let textView else {
+                return
+            }
             self.repositionIntentionBulb()
             self.refreshInlayHintsIfViewportLeftRange()
             self.refreshCodeVisionIfViewportLeftRange()
@@ -1969,7 +2156,9 @@ public final class EditorIntelligenceController {
     /// Keeps caret-anchored panels attached to the text while it scrolls (typing near the
     /// bottom edge scrolls the view), and drops the hover, which is tied to the mouse.
     private func repositionAnchoredPanels() {
-        guard let textView, !overlayContainer.isHidden else { return }
+        guard let textView, !overlayContainer.isHidden else {
+            return
+        }
         if !hoverWindowView.isHidden {
             hideHover()
         }
@@ -1993,9 +2182,13 @@ public final class EditorIntelligenceController {
         // which it never does (F12). The stream is still taken when the task starts, as before, so
         // the events the adapter publishes while the controller is being built stay unseen.
         eventTask = Task { [weak self] in
-            guard let events = self?.adapter.events else { return }
+            guard let events = self?.adapter.events else {
+                return
+            }
             for await event in events {
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 await MainActor.run {
                     self.handleEditorEvent(event)
                 }
@@ -2005,7 +2198,9 @@ public final class EditorIntelligenceController {
 
     private func handleEditorEvent(_ event: EditorEvent) {
         CompletionLatencyTrace.record(0, "editorEvent")
-        guard adapterMatchesActiveTextView() else { return }
+        guard adapterMatchesActiveTextView() else {
+            return
+        }
         if completionDocumentID != nil, completionOwnerChanged() {
             CompletionLatencyTrace.record(completionGeneration, "documentSwitched")
             dismissCompletion()
@@ -2093,9 +2288,11 @@ public final class EditorIntelligenceController {
         return TextPosition(line: location?.lineNumber ?? 0, column: location?.column ?? offset, utf16Offset: offset)
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func requestCompletion(
         trigger: RequestTrigger, filter: CompletionContext.Filter = .all,
         commandMode: CompletionContext.CommandMode? = nil,
+        // swiftlint:disable:next large_tuple
         expansion: (key: PostfixExpansionKey, word: String, caret: Int)? = nil
     ) {
         let traceBegin = CompletionLatencyTrace.isEnabled ? CompletionLatencyTrace.now() : 0
@@ -2160,12 +2357,17 @@ public final class EditorIntelligenceController {
             generation, "scheduled",
             "\(trigger == .manual ? "explicit" : "automatic") \(isCompletionVisible ? "update" : "first-popup") prefix=\(context.prefix.utf16.count)"
         )
-        completionLog.debug("request \(String(describing: trigger), privacy: .public) language=\(document.languageIdentifier ?? "nil", privacy: .public) prefix='\(context.prefix, privacy: .public)' memberAccess=\(context.isMemberAccess)")
+        let triggerDescription = String(describing: trigger)
+        let languageID = document.languageIdentifier ?? "nil"
+        let requestSummary = "request \(triggerDescription) language=\(languageID) prefix='\(context.prefix)'"
+        completionLog.debug("\(requestSummary, privacy: .public) memberAccess=\(context.isMemberAccess)")
         completionTask?.cancel()
         emptyCompletionHintTask?.cancel()
         let started = Date()
         completionTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             CompletionLatencyTrace.record(generation, "taskStart")
             do {
                 for try await update in await self.completionEngine.completeUpdates(context: context) {
@@ -2183,10 +2385,13 @@ public final class EditorIntelligenceController {
     /// Whether the document the adapter now reports is not the one the popup or request was made for.
     /// Cheap enough for every editor event: it reads a cached document, and only while a session is open.
     private func completionOwnerChanged() -> Bool {
-        guard let owner = completionDocumentID, let current = adapter.currentDocument?.id else { return false }
+        guard let owner = completionDocumentID, let current = adapter.currentDocument?.id else {
+            return false
+        }
         return owner != current
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func ingestCompletion(_ update: CompletionUpdate, context: CompletionContext, generation: Int, elapsed: TimeInterval) {
         guard generation == completionGeneration else {
             CompletionLatencyTrace.record(generation, "ingest", "stale items=\(update.items.count)")
@@ -2206,7 +2411,9 @@ public final class EditorIntelligenceController {
             }
             // The expansion key already happened. Wait for the finished list, then apply the one
             // exact template, show a chooser, or insert the key itself. No empty-popup hint.
-            guard update.isFinished else { return }
+            guard update.isFinished else {
+                return
+            }
             postfixExpansionRequest = nil
             let exact = update.items.filter { $0.label == pending.word && $0.kind == .snippet }
             if exact.count == 1 {
@@ -2236,12 +2443,16 @@ public final class EditorIntelligenceController {
             "items=\(update.items.count) finished=\(update.isFinished) \(ready ? "present" : (update.items.isEmpty ? "ignore-empty" : "hold"))"
         )
         if !ready {
-            if update.items.isEmpty { return }
+            if update.items.isEmpty {
+                return
+            }
             pendingCompletionUpdate = update
             if completionHoldTask == nil {
                 completionHoldTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: 300_000_000)
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled else {
+                        return
+                    }
                     await MainActor.run {
                         guard let self, generation == self.completionGeneration, !self.completionPainted,
                               let pending = self.pendingCompletionUpdate else { return }
@@ -2272,7 +2483,9 @@ public final class EditorIntelligenceController {
             items.insert(synced, at: 0)
         }
         if items.isEmpty {
-            guard update.isFinished else { return }
+            guard update.isFinished else {
+                return
+            }
             completionPainted = true
             completionIsComputing = false
             hideCompletionPanel()
@@ -2315,27 +2528,7 @@ public final class EditorIntelligenceController {
             return
         }
         let prefix = textView.text(in: NSRange(location: anchor, length: caret - anchor)) ?? ""
-        if let frozenPrefix, prefix != frozenPrefix {
-            frozenCompletionKeys = []
-            self.frozenPrefix = nil
-        }
-        var ranked: [CompletionItem]
-        if let ranker = completionEngine.ranker as? DefaultRanker {
-            ranked = ranker.rankSynchronously(items: unfilteredCompletionItems, prefix: prefix).map(\.item)
-        } else {
-            ranked = unfilteredCompletionItems.filter { CompletionMatcher.matches(prefix, $0.matchText) }
-        }
-        // The synced inline suggestion stays first, whatever the prefix does to its label.
-        if let syncedInlineItemID, let synced = unfilteredCompletionItems.first(where: { $0.id == syncedInlineItemID }) {
-            ranked.removeAll { $0.id == syncedInlineItemID }
-            ranked.insert(synced, at: 0)
-        }
-        if !frozenCompletionKeys.isEmpty {
-            ranked = freezeCompletion(ranked)
-        } else if !ranked.isEmpty {
-            frozenCompletionKeys = ranked.map(\.identityKey)
-            frozenPrefix = prefix
-        }
+        let ranked = rankedCompletionItems(for: prefix)
         guard !ranked.isEmpty else {
             hideCompletionPanel(keepingSession: true)
             return
@@ -2359,8 +2552,37 @@ public final class EditorIntelligenceController {
         if CompletionLatencyTrace.isEnabled { traceRefilteredAt = CompletionLatencyTrace.now() }
     }
 
+    /// Ranks the session's items for the prefix, keeping the frozen order while the user is
+    /// choosing and the synced inline suggestion first whatever the prefix does to its label.
+    private func rankedCompletionItems(for prefix: String) -> [CompletionItem] {
+        if let frozenPrefix, prefix != frozenPrefix {
+            frozenCompletionKeys = []
+            self.frozenPrefix = nil
+        }
+        var ranked: [CompletionItem]
+        if let ranker = completionEngine.ranker as? DefaultRanker {
+            ranked = ranker.rankSynchronously(items: unfilteredCompletionItems, prefix: prefix).map(\.item)
+        } else {
+            ranked = unfilteredCompletionItems.filter { CompletionMatcher.matches(prefix, $0.matchText) }
+        }
+        // The synced inline suggestion stays first, whatever the prefix does to its label.
+        if let syncedInlineItemID, let synced = unfilteredCompletionItems.first(where: { $0.id == syncedInlineItemID }) {
+            ranked.removeAll { $0.id == syncedInlineItemID }
+            ranked.insert(synced, at: 0)
+        }
+        if !frozenCompletionKeys.isEmpty {
+            ranked = freezeCompletion(ranked)
+        } else if !ranked.isEmpty {
+            frozenCompletionKeys = ranked.map(\.identityKey)
+            frozenPrefix = prefix
+        }
+        return ranked
+    }
+
     private func updateCompletionPanel(prefix: String? = nil, reposition: Bool = false) {
-        guard let textView, let replacementRange = currentReplacementRange else { return }
+        guard let textView, let replacementRange = currentReplacementRange else {
+            return
+        }
         let typedPrefix = prefix ?? completionPrefix()
         let model = CompletionPanelModel(
             items: completionItems,
@@ -2374,7 +2596,8 @@ public final class EditorIntelligenceController {
         )
         completionPanelView.update(model: model)
         if reposition || completionPanelView.isHidden {
-            positionPanel(completionPanelView, near: replacementRange.start.utf16Offset, in: textView, size: CompletionPanelView.preferredSize(for: model))
+            positionPanel(completionPanelView, near: replacementRange.start.utf16Offset, in: textView,
+                          size: CompletionPanelView.preferredSize(for: model))
         }
         completionPanelView.isHidden = false
         overlayContainer.isHidden = false
@@ -2383,14 +2606,18 @@ public final class EditorIntelligenceController {
     }
 
     private func completionPrefix() -> String {
-        guard let textView, let anchor = completionAnchor else { return "" }
+        guard let textView, let anchor = completionAnchor else {
+            return ""
+        }
         let caret = textView.selectedRange.location
-        guard caret >= anchor else { return "" }
+        guard caret >= anchor else {
+            return ""
+        }
         return textView.text(in: NSRange(location: anchor, length: caret - anchor)) ?? ""
     }
 
     private func freezeCompletion(_ ranked: [CompletionItem]) -> [CompletionItem] {
-        let byKey = Dictionary(ranked.map { ($0.identityKey, $0) }, uniquingKeysWith: { first, _ in first })
+        let byKey = Dictionary(ranked.map { ($0.identityKey, $0) }) { first, _ in first }
         var used = Set<String>()
         var frozen: [CompletionItem] = []
         for key in frozenCompletionKeys {
@@ -2429,13 +2656,17 @@ public final class EditorIntelligenceController {
 
     /// Shows `text` next to the caret for a moment, in the completion panel's empty state.
     private func showTransientHint(_ text: String) {
-        guard let textView, !isCompletionVisible else { return }
+        guard let textView, !isCompletionVisible else {
+            return
+        }
         let utf16 = textView.selectedRange.location
         showEmptyCompletionHint(at: TextPosition(line: 0, column: utf16, utf16Offset: utf16), text: text)
     }
 
     private func showEmptyCompletionHint(at position: TextPosition, text: String = "No suggestions") {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         let model = CompletionPanelModel(items: [], replacementRange: EditorIntelligence.TextRange(start: position, end: position), emptyText: text)
         completionPanelView.update(model: model)
         positionPanel(completionPanelView, near: position.utf16Offset, in: textView, size: CompletionPanelView.preferredSize(for: model))
@@ -2443,9 +2674,13 @@ public final class EditorIntelligenceController {
         overlayContainer.isHidden = false
         emptyCompletionHintTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             await MainActor.run {
-                guard let self, !self.isCompletionVisible else { return }
+                guard let self, !self.isCompletionVisible else {
+                    return
+                }
                 self.completionPanelView.isHidden = true
                 self.updateOverlayVisibility()
             }
@@ -2486,9 +2721,13 @@ public final class EditorIntelligenceController {
     /// cover only the part before the caret), or `nil` without a single caret.
     /// Inside `{{ }}` the run includes `.`, so accepting `$random.uuid` replaces the whole token.
     private func liveIdentifierRange() -> NSRange? {
-        guard let textView else { return nil }
+        guard let textView else {
+            return nil
+        }
         let caret = textView.selectedRange
-        guard caret.length == 0 else { return nil }
+        guard caret.length == 0 else {
+            return nil
+        }
         let windowStart = max(0, caret.location - 256)
         let before = textView.text(in: NSRange(location: windowStart, length: caret.location - windowStart)) ?? ""
         let localStart = CompletionTokenScan.tokenStart(utf16Text: before, caret: (before as NSString).length)
@@ -2497,24 +2736,32 @@ public final class EditorIntelligenceController {
 
     /// Length of the identifier characters right after the caret (replaced by Tab).
     private func identifierSuffixLength(after offset: Int) -> Int {
-        guard let textView else { return 0 }
+        guard let textView else {
+            return 0
+        }
         let after = textView.text(in: NSRange(location: offset, length: min(256, max(0, textView.documentLength - offset)))) ?? ""
         return CompletionTokenScan.suffixLength(utf16Text: after, template: completionOpensTemplate(caret: offset))
     }
 
     /// `{{` before the token at `caret`, skipping spaces and tabs. Dots stay in the token only then.
     private func completionOpensTemplate(caret: Int) -> Bool {
-        guard let textView else { return false }
+        guard let textView else {
+            return false
+        }
         let anchor = liveIdentifierRange()?.location ?? caret
         let windowStart = max(0, anchor - 64)
         let length = anchor - windowStart
-        guard length > 0 else { return false }
+        guard length > 0 else {
+            return false
+        }
         let before = textView.text(in: NSRange(location: windowStart, length: length)) ?? ""
         return CompletionTokenScan.opensTemplate(utf16Text: before, tokenStart: (before as NSString).length)
     }
 
     private func dismissCompletionIfCaretLeftIdentifier() {
-        guard isCompletionVisible || completionAnchor != nil, let textView, let anchor = completionAnchor else { return }
+        guard isCompletionVisible || completionAnchor != nil, let textView, let anchor = completionAnchor else {
+            return
+        }
         let caret = textView.selectedRange
         guard caret.length == 0, caret.location >= anchor, let live = liveIdentifierRange(), live.location == anchor else {
             dismissCompletion()
@@ -2540,35 +2787,13 @@ public final class EditorIntelligenceController {
         let nsRange = NSRange(location: anchor, length: max(0, length))
         // Text the developer already has after the caret (`foo|(x)`, `new Foo|<T>()`, `(Foo|)`) is
         // never written a second time; see `CompletionInsertion`.
-        let nextCharacter = textView.text(in: NSRange(location: nsRange.upperBound, length: min(1, max(0, textView.documentLength - nsRange.upperBound))))
-        let following = textView.text(in: NSRange(location: nsRange.upperBound, length: min(16, max(0, textView.documentLength - nsRange.upperBound)))) ?? ""
+        let upperBound = nsRange.upperBound
+        let tailLength = max(0, textView.documentLength - upperBound)
+        let nextCharacter = textView.text(in: NSRange(location: upperBound, length: min(1, tailLength)))
+        let following = textView.text(in: NSRange(location: upperBound, length: min(16, tailLength))) ?? ""
         let insertion = CompletionInsertion.resolve(item, nextCharacter: nextCharacter, following: following)
         if insertion.isSnippet {
-            let parser = SnippetParser()
-            let nodes = parser.parse(item.insertText)
-            let expander = SnippetExpander(
-                nodes: nodes,
-                context: SnippetExpansionContext(selectedText: textView.text(in: nsRange) ?? "")
-            )
-            let expansion = expander.expand()
-            // Imports and the deleted receiver sit before the snippet. Apply them first, then
-            // insert at the range those edits moved, so one undo puts the whole template back.
-            let shifted = TextEditApplicator.shifted(nsRange, by: item.additionalEdits)
-            textView.undoManager?.beginUndoGrouping()
-            applyAdditionalEdits(item.additionalEdits, in: textView)
-            if textView.isMultiCursorActive {
-                // Multi-caret completion still collapses placeholders: there is no per-caret
-                // tab-stop session, so every site gets the default snippet text.
-                let relativeStartOffset = shifted.location - textView.selectedRange.location
-                textView.replaceAtAllSelections(
-                    relativeStartOffset: relativeStartOffset,
-                    length: shifted.length,
-                    with: expansion.text
-                )
-            } else {
-                textView.insertSnippet(expansion, replacing: shifted)
-            }
-            textView.undoManager?.endUndoGrouping()
+            insertSnippetCompletion(item, insertion: insertion, nsRange: nsRange, in: textView)
             return
         }
 
@@ -2595,10 +2820,47 @@ public final class EditorIntelligenceController {
         }
     }
 
+    /// Inserts a snippet completion: additional edits first (imports, deleted receiver), then
+    /// the snippet at the range those edits moved, so one undo puts the whole template back.
+    private func insertSnippetCompletion(
+        _ item: CompletionItem,
+        insertion: CompletionInsertion,
+        nsRange: NSRange,
+        in textView: TextView
+    ) {
+        let parser = SnippetParser()
+        let nodes = parser.parse(item.insertText)
+        let expander = SnippetExpander(
+            nodes: nodes,
+            context: SnippetExpansionContext(selectedText: textView.text(in: nsRange) ?? "")
+        )
+        let expansion = expander.expand()
+        // Imports and the deleted receiver sit before the snippet. Apply them first, then
+        // insert at the range those edits moved, so one undo puts the whole template back.
+        let shifted = TextEditApplicator.shifted(nsRange, by: item.additionalEdits)
+        textView.undoManager?.beginUndoGrouping()
+        applyAdditionalEdits(item.additionalEdits, in: textView)
+        if textView.isMultiCursorActive {
+            // Multi-caret completion still collapses placeholders: there is no per-caret
+            // tab-stop session, so every site gets the default snippet text.
+            let relativeStartOffset = shifted.location - textView.selectedRange.location
+            textView.replaceAtAllSelections(
+                relativeStartOffset: relativeStartOffset,
+                length: shifted.length,
+                with: expansion.text
+            )
+        } else {
+            textView.insertSnippet(expansion, replacing: shifted)
+        }
+        textView.undoManager?.endUndoGrouping()
+    }
+
     /// Accepts a command item: deletes the trigger dots and typed filter in one undo group,
     /// selects the item's target range if it has one, then runs the action or code action.
     private func applyCommandCompletion(_ command: CompletionCommand, item: CompletionItem) {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         completionEngine.recordAcceptance(of: item)
         let session = commandSession
         commandSession = nil
@@ -2622,7 +2884,7 @@ public final class EditorIntelligenceController {
             }
         }
         switch command {
-        case .editorAction(let id, let selecting):
+        case let .editorAction(id, selecting):
             if let selecting {
                 let nsRange = TextEditApplicator.nsRange(for: selecting, in: textView)
                 textView.selectedRange = nsRange
@@ -2635,9 +2897,11 @@ public final class EditorIntelligenceController {
 
     /// Re-filters the read-only command list against the virtual filter text.
     private func refilterReadOnlyCommands() {
-        guard let filter = readOnlyFilter else { return }
-        let ranked = unfilteredCompletionItems.filter {
-            filter.isEmpty || CompletionMatcher.matches(filter, $0.matchText)
+        guard let filter = readOnlyFilter else {
+            return
+        }
+        let ranked = unfilteredCompletionItems.filter { item in
+            filter.isEmpty || CompletionMatcher.matches(filter, item.matchText)
         }
         guard !ranked.isEmpty else {
             hideCompletionPanel(keepingSession: true)
@@ -2651,7 +2915,9 @@ public final class EditorIntelligenceController {
     }
 
     private func applyAdditionalEdits(_ edits: [EditorIntelligence.TextEdit], in textView: TextView) {
-        guard !edits.isEmpty else { return }
+        guard !edits.isEmpty else {
+            return
+        }
         TextEditApplicator.apply(edits, in: textView)
     }
 
@@ -2672,7 +2938,9 @@ public final class EditorIntelligenceController {
     /// A click on a completion row moves the selection there (mirrors arrow-key navigation)
     /// without accepting it, matching how a hover/click-to-highlight list normally behaves.
     private func selectCompletionRow(_ index: Int) {
-        guard isCompletionVisible, completionItems.indices.contains(index) else { return }
+        guard isCompletionVisible, completionItems.indices.contains(index) else {
+            return
+        }
         isCompletionSelectionExplicit = true
         selectedCompletionIndex = index
         updateCompletionPanel()
@@ -2681,7 +2949,9 @@ public final class EditorIntelligenceController {
     /// A double-click on a completion row accepts that item directly, regardless of which row is
     /// currently selected.
     private func acceptCompletionRow(_ index: Int) {
-        guard isCompletionVisible, completionItems.indices.contains(index) else { return }
+        guard isCompletionVisible, completionItems.indices.contains(index) else {
+            return
+        }
         selectedCompletionIndex = index
         acceptSelectedCompletion()
     }
@@ -2695,7 +2965,9 @@ public final class EditorIntelligenceController {
         hoverTask = Task { [weak self] in
             let delay = await MainActor.run { [weak self] in self?.tooltipDelay ?? 0.5 }
             try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self else {
+                return
+            }
             await MainActor.run {
                 self.requestHover(trigger: .idle)
             }
@@ -2787,7 +3059,9 @@ public final class EditorIntelligenceController {
         mouseHoverTask = Task { [weak self] in
             let delay = await MainActor.run { [weak self] in self?.tooltipDelay ?? 0.5 }
             try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             await self?.showMouseHover(for: target, expectedRange: range)
         }
     }
@@ -2816,13 +3090,17 @@ public final class EditorIntelligenceController {
             cancelInlayHover()
             return false
         }
-        guard hint.utf16Offset != inlayHoverAnchor else { return true }
+        guard hint.utf16Offset != inlayHoverAnchor else {
+            return true
+        }
         cancelInlayHover()
         inlayHoverAnchor = hint.utf16Offset
         inlayHoverTask = Task { [weak self] in
             let delay = await MainActor.run { [weak self] in self?.tooltipDelay ?? 0.5 }
             try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self else {
+                return
+            }
             guard let tooltip = await self.inlayHints.tooltip(for: hint), !tooltip.isEmpty, !Task.isCancelled,
                   self.inlayHoverAnchor == hint.utf16Offset else { return }
             let position = TextPosition(line: 0, column: 0, utf16Offset: hint.utf16Offset)
@@ -2862,12 +3140,16 @@ public final class EditorIntelligenceController {
         func isOnText(_ range: NSRange) -> Bool {
             // The pointer is still on what the pending or showing tooltip is about: skip the
             // layout lookups below, this runs on every mouse movement.
-            if range == mouseHoverTarget { return true }
+            if range == mouseHoverTarget {
+                return true
+            }
             // `characterIndex(at:)` snaps to the nearest character, so make sure the pointer is
             // really over the range's first line of text.
             let start = textView.caretRectInViewport(at: range.location)
             let end = textView.caretRectInViewport(at: NSMaxRange(range))
-            guard point.y >= start.minY, point.y <= start.maxY else { return false }
+            guard point.y >= start.minY, point.y <= start.maxY else {
+                return false
+            }
             return start.minY != end.minY || (point.x >= start.minX && point.x <= end.minX)
         }
         if showsDiagnosticTooltips {
@@ -2898,18 +3180,24 @@ public final class EditorIntelligenceController {
             (unit >= 48 && unit <= 57) || (unit >= 65 && unit <= 90) || (unit >= 97 && unit <= 122) || unit == 95 || unit == 36 || unit > 127
         }
         let local = index - start
-        guard local >= 0, local < slice.length, isIdentifier(slice.character(at: local)) else { return nil }
+        guard local >= 0, local < slice.length, isIdentifier(slice.character(at: local)) else {
+            return nil
+        }
         var first = local
         while first > 0, isIdentifier(slice.character(at: first - 1)) { first -= 1 }
         var last = local + 1
         while last < slice.length, isIdentifier(slice.character(at: last)) { last += 1 }
         let digit = slice.character(at: first)
-        guard !(digit >= 48 && digit <= 57) else { return nil }
+        guard !(digit >= 48 && digit <= 57) else {
+            return nil
+        }
         return NSRange(location: start + first, length: last - first)
     }
 
     private func showMouseHover(for target: MouseHoverTarget, expectedRange: NSRange) async {
-        guard mouseHoverTarget == expectedRange, let textView else { return }
+        guard mouseHoverTarget == expectedRange, let textView else {
+            return
+        }
         let anchor = hoverPosition(at: expectedRange.location, in: textView)
         let anchorRange = EditorIntelligence.TextRange(start: anchor, end: anchor)
         if !target.diagnostics.isEmpty {
@@ -2919,7 +3207,9 @@ public final class EditorIntelligenceController {
             isMouseHoverVisible = true
             return
         }
-        guard let document = liveDocument(caretAt: expectedRange.location) else { return }
+        guard let document = liveDocument(caretAt: expectedRange.location) else {
+            return
+        }
         let context = HoverContext(
             document: document,
             cursor: document.cursor,
@@ -2940,7 +3230,9 @@ public final class EditorIntelligenceController {
 
     /// Shows the message of the error or warning at the caret (IntelliJ's Show Error Description).
     public func showErrorDescription() {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         let caret = textView.selectedRange.location
         var diagnostics = textView.diagnostics(at: caret)
         if diagnostics.isEmpty, caret > 0 {
@@ -2967,10 +3259,14 @@ public final class EditorIntelligenceController {
         diagnostics.map { diagnostic in
             let label: String
             switch diagnostic.severity {
-            case .error: label = "Error"
-            case .warning: label = "Warning"
-            case .information: label = "Info"
-            case .hint: label = "Hint"
+            case .error:
+                label = "Error"
+            case .warning:
+                label = "Warning"
+            case .information:
+                label = "Info"
+            case .hint:
+                label = "Hint"
             }
             let message = diagnostic.message.isEmpty ? "No description available." : diagnostic.message
             var origin = diagnostic.source ?? ""
@@ -2989,6 +3285,7 @@ public final class EditorIntelligenceController {
     /// documentation for completion items this way, with no completion-specific resolver.
     /// The text before the anchor is unchanged, so the anchor's position holds in both.
     private func scheduleCompletionDocumentation() {
+    // swiftlint:disable:previous function_body_length
         guard showsCompletionDocumentation, isCompletionVisible, let item = selectedCompletionItem, !item.isSnippet,
               let textView else {
             hideCompletionDocumentation()
@@ -3008,23 +3305,33 @@ public final class EditorIntelligenceController {
         }
         // Checked before touching the buffer: re-filtering keeps the selection on most keystrokes.
         let key = item.identityKey
-        guard key != completionDocumentationKey else { return }
+        guard key != completionDocumentationKey else {
+            return
+        }
         completionDocumentationKey = key
         completionDocumentationTask?.cancel()
         // Main thread: only the snapshot (a piece-tree reader for large buffers, like completion's
         // own document) and positions. The text itself is assembled off the main thread.
-        guard let document = buildLiveDocument() else { return }
+        guard let document = buildLiveDocument() else {
+            return
+        }
         let caret = textView.selectedRange.location
         let anchor = liveIdentifierRange()?.location ?? caret
-        guard anchor <= caret else { return }
+        guard anchor <= caret else {
+            return
+        }
         let position = livePosition(at: anchor, in: textView)
         let engine = hoverEngine
         completionDocumentationTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 180_000_000)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             let result = await runDetached(priority: .userInitiated) { () -> HoverResult? in
                 let text = document.text as NSString
-                guard caret <= text.length else { return nil }
+                guard caret <= text.length else {
+                    return nil
+                }
                 let hypothetical = text.replacingCharacters(in: NSRange(location: anchor, length: caret - anchor), with: item.insertText)
                 // A fresh id: the hover cache is keyed by document and caret, and this text isn't the document's.
                 let preview = Document(
@@ -3034,9 +3341,12 @@ public final class EditorIntelligenceController {
                     cursor: Cursor(position: position), viewport: document.viewport,
                     languageIdentifier: document.languageIdentifier
                 )
-                return await engine.hover(context: HoverContext(document: preview, cursor: preview.cursor, selection: preview.selection, trigger: .manual))
+                return await engine.hover(context: HoverContext(document: preview, cursor: preview.cursor,
+                                                                selection: preview.selection, trigger: .manual))
             }
-            guard !Task.isCancelled, let self, self.completionDocumentationKey == key, self.isCompletionVisible else { return }
+            guard !Task.isCancelled, let self, self.completionDocumentationKey == key, self.isCompletionVisible else {
+                return
+            }
             if let result, !result.contents.isEmpty {
                 self.showCompletionDocumentation(result.contents)
             } else {
@@ -3149,11 +3459,15 @@ public final class EditorIntelligenceController {
             if !inlineChipView.isHidden { inlineChipView.isHidden = true; updateOverlayVisibility() }
             return
         }
-        guard inlineChipView.isHidden else { return }
+        guard inlineChipView.isHidden else {
+            return
+        }
         inlineChipTask?.cancel()
         inlineChipTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 400_000_000)
-            guard !Task.isCancelled, let self, self.inlineController.isVisible else { return }
+            guard !Task.isCancelled, let self, self.inlineController.isVisible else {
+                return
+            }
             self.inlineChipView.configure(acceptKey: self.inlineController.settings.acceptKey)
             self.positionPanel(
                 self.inlineChipView, near: current.anchor, in: textView,
@@ -3170,7 +3484,9 @@ public final class EditorIntelligenceController {
     /// typed. Uses the inline completion presentation, so the popup preview and a model
     /// suggestion look (and measure) the same.
     private func updateGhostText(prefix: String) {
-        guard inlineController.current == nil else { return }
+        guard inlineController.current == nil else {
+            return
+        }
         guard let item = selectedCompletionItem, !item.isSnippet, let textView,
               item.insertText.hasPrefix(prefix), item.insertText.count > prefix.count else {
             hideGhostText()
@@ -3183,7 +3499,9 @@ public final class EditorIntelligenceController {
     }
 
     private func hideGhostText() {
-        guard inlineController.current == nil, let textView else { return }
+        guard inlineController.current == nil, let textView else {
+            return
+        }
         textView.inlineCompletion = nil
     }
 
@@ -3220,9 +3538,13 @@ public final class EditorIntelligenceController {
         }
         signatureHelpTask?.cancel()
         signatureHelpTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let model = await signatureHelpProvider.signatureHelp(for: document, at: document.cursor.position)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             await MainActor.run {
                 if let model {
                     self.showParameterHints(model)
@@ -3266,7 +3588,9 @@ public final class EditorIntelligenceController {
         intentionBulbTask?.cancel()
         intentionBulbTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 150_000_000)
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self else {
+                return
+            }
             await self.refreshIntentionBulb()
         }
     }
@@ -3277,10 +3601,14 @@ public final class EditorIntelligenceController {
             return
         }
         // The text is built off the main actor; a buffer edited meanwhile has a newer bulb check coming.
-        guard let document = await liveDocument(parts) else { return }
+        guard let document = await liveDocument(parts) else {
+            return
+        }
         let offset = document.cursor.position.utf16Offset
         let kind = await codeActionProvider.bulb(for: document, at: document.cursor.position, diagnostics: latestDiagnostics)
-        guard !Task.isCancelled, textView.selectedRange.location == offset else { return }
+        guard !Task.isCancelled, textView.selectedRange.location == offset else {
+            return
+        }
         intentionBulbKind = kind
         intentionBulbOffset = offset
         repositionIntentionBulb()
@@ -3312,7 +3640,9 @@ public final class EditorIntelligenceController {
     // MARK: - Navigation Choices
 
     private func showNavigationChoices(_ locations: [Location], anchor: NSRange, name: String) {
-        guard let textView else { return }
+        guard let textView else {
+            return
+        }
         navigationChoices = locations
         let model = NavigationChoicesModel(identifier: name, locations: locations)
         navigationChoicesView.update(model: model)
@@ -3328,14 +3658,18 @@ public final class EditorIntelligenceController {
     }
 
     private func chooseNavigationChoice(_ index: Int) {
-        guard navigationChoices.indices.contains(index) else { return }
+        guard navigationChoices.indices.contains(index) else {
+            return
+        }
         let location = navigationChoices[index]
         hideNavigationChoices()
         focus(location)
     }
 
     private func hideNavigationChoices() {
-        guard !navigationChoicesView.isHidden else { return }
+        guard !navigationChoicesView.isHidden else {
+            return
+        }
         navigationChoicesView.isHidden = true
         navigationChoices = []
         updateOverlayVisibility()
@@ -3385,9 +3719,13 @@ public final class EditorIntelligenceController {
     /// caret line, at most 400 UTF-16 units, so it can run on the key itself.
     private func postfixTemplateWord(beforeCaretIn textView: TextView, keys: Set<String>) -> String? {
         let caret = textView.selectedRange
-        guard caret.length == 0, caret.location > 0 else { return nil }
+        guard caret.length == 0, caret.location > 0 else {
+            return nil
+        }
         let length = min(caret.location, 400)
-        guard let chunk = textView.text(in: NSRange(location: caret.location - length, length: length)) else { return nil }
+        guard let chunk = textView.text(in: NSRange(location: caret.location - length, length: length)) else {
+            return nil
+        }
         let ns = chunk as NSString
         var lineStart = 0
         if ns.length > 0 {
@@ -3418,16 +3756,27 @@ public final class EditorIntelligenceController {
     /// keeps the key.
     private func handlePostfixExpansionKey(_ event: NSEvent) -> Bool {
         let settings = postfixExpansionSettings
-        guard settings.isEnabled, !settings.templateKeys.isEmpty else { return false }
-        guard event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else { return false }
+        guard settings.isEnabled, !settings.templateKeys.isEmpty else {
+            return false
+        }
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) else {
+            return false
+        }
         let matches: Bool
         switch settings.key {
-        case .tab: matches = event.keyCode == 0x30
-        case .space: matches = event.keyCode == 0x31
-        case .enter: matches = event.keyCode == 0x24 || event.keyCode == 0x4C
+        case .tab:
+            matches = event.keyCode == 0x30
+        case .space:
+            matches = event.keyCode == 0x31
+        case .enter:
+            matches = event.keyCode == 0x24 || event.keyCode == 0x4C
         }
-        guard matches, let textView, !textView.hasActiveSnippetSession else { return false }
-        guard let word = postfixTemplateWord(beforeCaretIn: textView, keys: settings.templateKeys) else { return false }
+        guard matches, let textView, !textView.hasActiveSnippetSession else {
+            return false
+        }
+        guard let word = postfixTemplateWord(beforeCaretIn: textView, keys: settings.templateKeys) else {
+            return false
+        }
         completionMode = .basic
         completionInvocationCount = 1
         isCompletionSelectionExplicit = true
@@ -3438,32 +3787,92 @@ public final class EditorIntelligenceController {
         return true
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func handleKeyDown(_ event: NSEvent) -> Bool {
-        if !navigationChoicesView.isHidden {
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-            switch event.keyCode {
-            case 0x7D where modifiers.isEmpty:
-                navigationChoicesView.moveSelection(by: 1)
-                return true
-            case 0x7E where modifiers.isEmpty:
-                navigationChoicesView.moveSelection(by: -1)
-                return true
-            case 0x24 where modifiers.isEmpty, 0x4C where modifiers.isEmpty:
-                if let index = navigationChoicesView.selectedIndex {
-                    chooseNavigationChoice(index)
-                }
-                return true
-            case 0x35:
-                hideNavigationChoices()
-                return true
-            default:
-                // Any other key goes to the editor and closes the popup, like a menu.
-                hideNavigationChoices()
-            }
+        if handleNavigationChoicesKey(event) {
+            return true
         }
+        if handleLayeredEscapeKey(event) {
+            return true
+        }
+        if handleCodeActionKey(event) {
+            return true
+        }
+        if handleReadOnlyCommandKey(event) {
+            return true
+        }
+        guard isCompletionVisible else {
+            // The popup takes precedence; only with it closed do inline keys apply.
+            if inlineController.handleKeyDown(event) {
+                return true
+            }
+            if handlePostfixExpansionKey(event) {
+                return true
+            }
+            return false
+        }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
 
-        if event.keyCode == 0x35 {
-            // Layered Escape: one press dismisses only the topmost layer.
+        switch event.keyCode {
+        case 0x7D where modifiers.isEmpty:
+            moveCompletionSelection(delta: 1)
+            return true
+        case 0x7E where modifiers.isEmpty:
+            moveCompletionSelection(delta: -1)
+            return true
+        case 0x79 where modifiers.isEmpty: // Page Down
+            moveCompletionSelection(delta: CompletionPanelView.maxVisibleRows - 1, wrapping: false)
+            return true
+        case 0x74 where modifiers.isEmpty: // Page Up
+            moveCompletionSelection(delta: -(CompletionPanelView.maxVisibleRows - 1), wrapping: false)
+            return true
+        default:
+            switch event.keyCode {
+            case 0x24, 0x4C, 0x30:
+                return handleCompletionAcceptKey(event, modifiers: modifiers)
+            default:
+                break
+            }
+        guard modifiers.subtracting(.shift).isEmpty, let characters = event.characters, characters.count == 1 else {
+            return false
+        }
+        return handleCompletionCommitCharacter(characters)
+        }
+    }
+
+    /// Handles arrow/enter/escape keys while the navigation-choices popup is open.
+    private func handleNavigationChoicesKey(_ event: NSEvent) -> Bool {
+        guard !navigationChoicesView.isHidden else {
+            return false
+        }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        switch event.keyCode {
+        case 0x7D where modifiers.isEmpty:
+            navigationChoicesView.moveSelection(by: 1)
+            return true
+        case 0x7E where modifiers.isEmpty:
+            navigationChoicesView.moveSelection(by: -1)
+            return true
+        case 0x24 where modifiers.isEmpty, 0x4C where modifiers.isEmpty:
+            if let index = navigationChoicesView.selectedIndex {
+                chooseNavigationChoice(index)
+            }
+            return true
+        case 0x35:
+            hideNavigationChoices()
+            return true
+        default:
+            // Any other key goes to the editor and closes the popup, like a menu.
+            hideNavigationChoices()
+        }
+        return false
+    }
+
+    /// Dismisses the topmost layer on Escape: completion, inline, code actions, hints, search, hover.
+    private func handleLayeredEscapeKey(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 0x35 else {
+            return false
+        }
             if isCompletionVisible {
                 dismissCompletion()
                 return true
@@ -3488,9 +3897,12 @@ public final class EditorIntelligenceController {
                 hideHover()
                 return true
             }
-        }
+        return false
+    }
 
-        if !codeActionView.isHidden, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+    /// Handles arrow/enter keys while the code-action popup is open.
+    private func handleCodeActionKey(_ event: NSEvent) -> Bool {
+        if !codeActionView.isHidden, event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) {
             switch event.keyCode {
             case 0x7D:
                 codeActionView.moveSelection(by: 1)
@@ -3507,7 +3919,11 @@ public final class EditorIntelligenceController {
                 break
             }
         }
+        return false
+    }
 
+    /// Handles typing into the read-only command filter and starting a read-only command session.
+    private func handleReadOnlyCommandKey(_ event: NSEvent) -> Bool {
         if let textView, !textView.isEditable, commandCompletionSettings.isEnabled,
            commandCompletionSettings.readOnlyEnabled {
             if readOnlyFilter != nil, isCompletionVisible {
@@ -3533,28 +3949,13 @@ public final class EditorIntelligenceController {
                 return true
             }
         }
+        return false
+    }
 
-        guard isCompletionVisible else {
-            // The popup takes precedence; only with it closed do inline keys apply.
-            if inlineController.handleKeyDown(event) { return true }
-            if handlePostfixExpansionKey(event) { return true }
-            return false
-        }
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-
+    /// Handles enter, tab, and statement-finishing keys while the completion popup is open.
+    /// Only called for those keys; anything else is a programming error.
+    private func handleCompletionAcceptKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Bool {
         switch event.keyCode {
-        case 0x7D where modifiers.isEmpty:
-            moveCompletionSelection(delta: 1)
-            return true
-        case 0x7E where modifiers.isEmpty:
-            moveCompletionSelection(delta: -1)
-            return true
-        case 0x79 where modifiers.isEmpty: // Page Down
-            moveCompletionSelection(delta: CompletionPanelView.maxVisibleRows - 1, wrapping: false)
-            return true
-        case 0x74 where modifiers.isEmpty: // Page Up
-            moveCompletionSelection(delta: -(CompletionPanelView.maxVisibleRows - 1), wrapping: false)
-            return true
         case 0x24 where modifiers.isEmpty, 0x4C where modifiers.isEmpty:
             acceptSelectedCompletion(replacingIdentifier: false)
             return true
@@ -3574,12 +3975,8 @@ public final class EditorIntelligenceController {
             acceptSelectedCompletion(replacingIdentifier: true)
             return true
         default:
-            break
-        }
-        guard modifiers.subtracting(.shift).isEmpty, let characters = event.characters, characters.count == 1 else {
             return false
         }
-        return handleCompletionCommitCharacter(characters)
     }
 
     /// `.`, `(` and `;` commit the selected item, IntelliJ style, when the user chose it (manual
@@ -3614,7 +4011,9 @@ public final class EditorIntelligenceController {
         case .deletedBackward:
             if inlineController.isVisible { inlineController.dismiss(recordSuppression: false) }
             inlineController.scheduleAfterTyping()
-            guard let textView, let anchor = completionAnchor else { return }
+            guard let textView, let anchor = completionAnchor else {
+                return
+            }
             let caret = textView.selectedRange.location
             guard caret >= anchor, let live = liveIdentifierRange(), live.location == anchor else {
                 // Deleted past the start of the completed identifier.
@@ -3632,12 +4031,16 @@ public final class EditorIntelligenceController {
     }
 
     private func isIdentifierText(_ text: String) -> Bool {
-        guard !text.isEmpty else { return false }
+        guard !text.isEmpty else {
+            return false
+        }
         if text.unicodeScalars.allSatisfy(isCompletionIdentifierScalar) {
             return true
         }
         // A dot inside `{{ }}` continues `$random.uuid`. Elsewhere it starts member access.
-        guard text == ".", let textView else { return false }
+        guard text == ".", let textView else {
+            return false
+        }
         return completionOpensTemplate(caret: textView.selectedRange.location)
     }
 
@@ -3657,6 +4060,7 @@ public final class EditorIntelligenceController {
         text == "(" || text == ","
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func handleTextInsertion(_ text: String) {
         if inlineController.isVisible {
             inlineController.noteInserted(text)
@@ -3673,7 +4077,9 @@ public final class EditorIntelligenceController {
         }
 
         if isIdentifierText(text) {
-            guard let live = liveIdentifierRange() else { return }
+            guard let live = liveIdentifierRange() else {
+                return
+            }
             if completionAnchor != nil, live.location == completionAnchor {
                 refilterCompletion()
                 requestCompletion(trigger: .keystroke(text), commandMode: commandSession?.mode)
@@ -3750,7 +4156,9 @@ public final class EditorIntelligenceController {
     /// sibling Metal canvas's presented drawable (editor turns blank while a popup is up). Only
     /// reorder when the container is not already the front-most subview.
     private func raiseOverlayContainer(in textView: TextView) {
-        guard overlayContainer.superview !== textView || textView.subviews.last !== overlayContainer else { return }
+        guard overlayContainer.superview !== textView || textView.subviews.last !== overlayContainer else {
+            return
+        }
         textView.bringFixedOverlaySubviewToFront(overlayContainer)
     }
 
@@ -3768,7 +4176,9 @@ public final class EditorIntelligenceController {
         overlayContainer.isHidden = !hasVisibleChild
     }
     private func adapterMatchesActiveTextView() -> Bool {
-        guard let textView else { return false }
+        guard let textView else {
+            return false
+        }
         if let workbench = adapter as? PenumbraWorkbenchEditorAdapter {
             return workbench.textView === textView
         }

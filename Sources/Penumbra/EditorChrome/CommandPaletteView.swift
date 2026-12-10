@@ -1,11 +1,14 @@
 @preconcurrency import AppKit
 
+// swiftlint:disable file_length
+
 /// The overlay for Search Everywhere / Find Action / Recent Files / Go-to-file: an optional tab
 /// strip, a query field above a grouped, keyboard-navigable results list, and a footer showing
 /// the selected row's full path. Positioned and driven by `CommandPaletteController`; follows
 /// the same `NSView` + baked-`CGColor` idiom as `WorkspaceSearchPanelView`.
 @MainActor
 public final class CommandPaletteView: NSView {
+// swiftlint:disable:previous type_body_length
     public enum NavigationPane {
         case destinations
         case files
@@ -57,6 +60,7 @@ public final class CommandPaletteView: NSView {
     private let destinationTableView = NSTableView()
     private let sidebarSeparator = NSBox()
     private let footerLabel = NSTextField(labelWithString: "")
+    private let footerSeparator = NSBox()
     private let footerShortcutBar = PaletteFooterShortcutBar()
     private var tabHeight: NSLayoutConstraint?
     private var sidebarWidth: NSLayoutConstraint?
@@ -66,9 +70,12 @@ public final class CommandPaletteView: NSView {
     private var queryTopToRecentHeader: NSLayoutConstraint?
     private var navigationHeaderHeight: NSLayoutConstraint?
     private var tabButtons: [(tab: PaletteTab, button: PaletteTabButton)] = []
+    private var displayOptionsObserver: NSObjectProtocol?
     private var isQueryFocused = false {
         didSet {
-            guard isQueryFocused != oldValue else { return }
+            guard isQueryFocused != oldValue else {
+                return
+            }
             applyQueryBoxChrome()
         }
     }
@@ -126,7 +133,7 @@ public final class CommandPaletteView: NSView {
         didSet { refreshSearchActivity() }
     }
 
-    public override init(frame frameRect: NSRect) {
+    override public init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         configure()
     }
@@ -136,8 +143,23 @@ public final class CommandPaletteView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        if let displayOptionsObserver {
+            NotificationCenter.default.removeObserver(displayOptionsObserver)
+        }
+    }
+
     public var placeholder: String = "" {
-        didSet { queryField.placeholderString = placeholder }
+        didSet {
+            queryField.placeholderString = placeholder
+            applyQueryFieldPlaceholder()
+        }
+    }
+
+    /// Host-provided chrome colors (see `PaletteChromeTheme`). A `nil` slot keeps the built-in
+    /// system color; setting it re-renders the panel, so call again when the scheme changes.
+    public var chromeTheme = PaletteChromeTheme() {
+        didSet { applyChromeTheme() }
     }
 
     /// Dim right-aligned hint inside the query field (e.g. the sigil cheat-sheet).
@@ -177,7 +199,9 @@ public final class CommandPaletteView: NSView {
     public func focusQueryField() {
         // Defer so a menu shortcut or host handler that runs after presenting cannot steal focus.
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             self.window?.makeFirstResponder(self.queryField)
             self.isQueryFocused = true
         }
@@ -246,7 +270,9 @@ public final class CommandPaletteView: NSView {
     }
 
     public func refreshNavigationChrome() {
-        guard showsNavigationChrome else { return }
+        guard showsNavigationChrome else {
+            return
+        }
         switch navigationPane {
         case .destinations:
             tableView.deselectAll(nil)
@@ -328,19 +354,19 @@ public final class CommandPaletteView: NSView {
         return shortcuts
     }
 
-    public override func viewDidChangeEffectiveAppearance() {
+    override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyChromeColors()
         refreshTabSelection()
         refreshPanelShadow()
     }
 
-    public override func layout() {
+    override public func layout() {
         super.layout()
         resizeTableToFitRows()
     }
 
-    public override func scrollWheel(with event: NSEvent) {
+    override public func scrollWheel(with event: NSEvent) {
         let location = convert(event.locationInWindow, from: nil)
         let scrollViews: [NSScrollView] = showsNavigationChrome
             ? [destinationScrollView, scrollView]
@@ -358,9 +384,41 @@ public final class CommandPaletteView: NSView {
         applyNavigationChrome()
     }
 
+    /// Re-renders every themed color and reloads the rows, whose cells bake their colors.
+    public func applyChromeTheme() {
+        applyChromeColors()
+        footerShortcutBar.apply(shortcuts: footerShortcutBar.entries.map { entry in
+            PaletteFooterShortcut(keys: entry.keys, title: entry.title)
+        })
+        refreshTabSelection()
+        tableView.reloadData()
+        destinationTableView.reloadData()
+    }
+
     // MARK: - Layout
 
     private func configure() {
+        configurePanelChrome()
+        configureTabStrip()
+        configureNavigationHeader()
+        configureQueryBox()
+        configureQueryField()
+        configureDestinationPane()
+        configureResultsTable()
+        configureFooter()
+        let stored = configureStoredConstraints()
+        NSLayoutConstraint.activate(
+            topConstraints(tabHeight: stored.tab) + bottomConstraints(sidebarWidth: stored.sidebar)
+        )
+        navigationHeaderHeight = navigationHeader.heightAnchor.constraint(equalToConstant: 0)
+        navigationHeaderHeight?.isActive = true
+        queryTopToTabs = queryBox.topAnchor.constraint(equalTo: tabContainer.bottomAnchor, constant: 10)
+        queryTopToRecentHeader = queryBox.topAnchor.constraint(equalTo: navigationHeader.bottomAnchor, constant: 8)
+        queryTopToTabs?.isActive = true
+    }
+
+    /// Applies the panel chrome: layer, shadow, and the material background.
+    private func configurePanelChrome() {
         wantsLayer = true
         layer?.cornerRadius = PaletteChromeMetrics.panelCornerRadius
         layer?.cornerCurve = .continuous
@@ -381,7 +439,7 @@ public final class CommandPaletteView: NSView {
         addSubview(materialView)
 
         applyChromeColors()
-        NotificationCenter.default.addObserver(
+        displayOptionsObserver = NotificationCenter.default.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
             object: nil,
             queue: .main
@@ -390,7 +448,10 @@ public final class CommandPaletteView: NSView {
                 self?.applyChromeColors()
             }
         }
+    }
 
+    /// Lays out the tab strip and its non-project toggle.
+    private func configureTabStrip() {
         // Tab strip.
         tabContainer.translatesAutoresizingMaskIntoConstraints = false
         addSubview(tabContainer)
@@ -405,7 +466,10 @@ public final class CommandPaletteView: NSView {
         nonProjectToggle.isHidden = true
         nonProjectToggle.translatesAutoresizingMaskIntoConstraints = false
         tabContainer.addSubview(nonProjectToggle)
+    }
 
+    /// Lays out the navigation header: title and edited-only toggle.
+    private func configureNavigationHeader() {
         navigationHeader.translatesAutoresizingMaskIntoConstraints = false
         navigationHeader.isHidden = true
         addSubview(navigationHeader)
@@ -422,7 +486,10 @@ public final class CommandPaletteView: NSView {
         editedOnlyToggle.action = #selector(editedOnlyToggled)
         editedOnlyToggle.translatesAutoresizingMaskIntoConstraints = false
         navigationHeader.addSubview(editedOnlyToggle)
+    }
 
+    /// Lays out the query box: background, icon, and progress spinner.
+    private func configureQueryBox() {
         // Query row.
         queryBox.wantsLayer = true
         queryBox.layer?.cornerRadius = PaletteChromeMetrics.innerCornerRadius
@@ -445,7 +512,10 @@ public final class CommandPaletteView: NSView {
         searchProgress.isHidden = true
         searchProgress.translatesAutoresizingMaskIntoConstraints = false
         addSubview(searchProgress)
+    }
 
+    /// Lays out the query field and its hint label.
+    private func configureQueryField() {
         queryField.translatesAutoresizingMaskIntoConstraints = false
         queryField.font = .systemFont(ofSize: PaletteChromeMetrics.queryFontSize, weight: .regular)
         queryField.isBezeled = false
@@ -472,7 +542,10 @@ public final class CommandPaletteView: NSView {
         hintLabel.setContentHuggingPriority(.required, for: .horizontal)
         hintLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         addSubview(hintLabel)
+    }
 
+    /// Lays out the destination pane: scroll view, separator, and table.
+    private func configureDestinationPane() {
         addLayoutGuide(resultsTop)
 
         destinationScrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -505,7 +578,10 @@ public final class CommandPaletteView: NSView {
         destinationTableView.target = self
         destinationTableView.action = #selector(destinationTableClicked)
         destinationScrollView.documentView = destinationTableView
+    }
 
+    /// Lays out the results area: scroll view, empty state, and table.
+    private func configureResultsTable() {
         // Results.
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.hasVerticalScroller = true
@@ -540,9 +616,11 @@ public final class CommandPaletteView: NSView {
         tableView.action = #selector(tableViewClicked)
         tableView.refusesFirstResponder = true
         scrollView.documentView = tableView
+    }
 
+    /// Lays out the footer: separator, label, and shortcut bar.
+    private func configureFooter() {
         // Footer.
-        let footerSeparator = NSBox()
         footerSeparator.boxType = .separator
         footerSeparator.translatesAutoresizingMaskIntoConstraints = false
         addSubview(footerSeparator)
@@ -558,7 +636,11 @@ public final class CommandPaletteView: NSView {
         footerShortcutBar.setContentHuggingPriority(.required, for: .horizontal)
         footerShortcutBar.setContentCompressionResistancePriority(.required, for: .horizontal)
         addSubview(footerShortcutBar)
+    }
 
+    /// Creates the constraints toggled at runtime and keeps them for later, returning
+    /// the fixed tab height and sidebar width for the static constraint lists.
+    private func configureStoredConstraints() -> (tab: NSLayoutConstraint, sidebar: NSLayoutConstraint) {
         let tabHeight = tabContainer.heightAnchor.constraint(equalToConstant: 0)
         self.tabHeight = tabHeight
         let sidebarWidth = destinationScrollView.widthAnchor.constraint(equalToConstant: 0)
@@ -571,13 +653,16 @@ public final class CommandPaletteView: NSView {
         self.filesLeadingToSidebar = filesLeadingToSidebar
         self.filesLeadingToEdge = filesLeadingToEdge
         filesLeadingToEdge.isActive = true
+        return (tabHeight, sidebarWidth)
+    }
 
-        NSLayoutConstraint.activate([
+    /// Constraints for the always-on chrome: material, tabs, header, and query row.
+    private func topConstraints(tabHeight: NSLayoutConstraint) -> [NSLayoutConstraint] {
+        [
             materialView.leadingAnchor.constraint(equalTo: leadingAnchor),
             materialView.trailingAnchor.constraint(equalTo: trailingAnchor),
             materialView.topAnchor.constraint(equalTo: topAnchor),
             materialView.bottomAnchor.constraint(equalTo: bottomAnchor),
-
             tabContainer.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PaletteChromeMetrics.tabStripInset),
             tabContainer.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -PaletteChromeMetrics.tabStripInset),
             tabContainer.topAnchor.constraint(equalTo: topAnchor, constant: PaletteChromeMetrics.tabStripTop),
@@ -586,7 +671,6 @@ public final class CommandPaletteView: NSView {
             tabStack.centerYAnchor.constraint(equalTo: tabContainer.centerYAnchor),
             nonProjectToggle.trailingAnchor.constraint(equalTo: tabContainer.trailingAnchor),
             nonProjectToggle.centerYAnchor.constraint(equalTo: tabContainer.centerYAnchor),
-
             navigationHeader.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PaletteChromeMetrics.horizontalInset),
             navigationHeader.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -PaletteChromeMetrics.horizontalInset),
             navigationHeader.topAnchor.constraint(equalTo: tabContainer.bottomAnchor, constant: 8),
@@ -594,66 +678,55 @@ public final class CommandPaletteView: NSView {
             navigationTitle.centerYAnchor.constraint(equalTo: navigationHeader.centerYAnchor),
             editedOnlyToggle.trailingAnchor.constraint(equalTo: navigationHeader.trailingAnchor),
             editedOnlyToggle.centerYAnchor.constraint(equalTo: navigationHeader.centerYAnchor),
-
             queryBox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PaletteChromeMetrics.tabStripInset),
             queryBox.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -PaletteChromeMetrics.tabStripInset),
             queryBox.heightAnchor.constraint(
                 equalToConstant: PaletteChromeMetrics.queryFieldHeight + 2 * PaletteChromeMetrics.queryBoxVerticalPadding
             ),
-
             searchIcon.leadingAnchor.constraint(equalTo: queryBox.leadingAnchor, constant: 10),
             searchIcon.centerYAnchor.constraint(equalTo: queryField.centerYAnchor),
             searchIcon.widthAnchor.constraint(equalToConstant: PaletteChromeMetrics.searchIconSize),
             searchIcon.heightAnchor.constraint(equalToConstant: PaletteChromeMetrics.searchIconSize),
-
             searchProgress.centerXAnchor.constraint(equalTo: searchIcon.centerXAnchor),
             searchProgress.centerYAnchor.constraint(equalTo: searchIcon.centerYAnchor),
-
             queryField.leadingAnchor.constraint(equalTo: searchIcon.trailingAnchor, constant: 8),
             queryField.trailingAnchor.constraint(equalTo: hintLabel.leadingAnchor, constant: -8),
             // Intrinsic height, centred: a taller single-line field draws its text at the top.
             queryField.centerYAnchor.constraint(equalTo: queryBox.centerYAnchor),
-
             hintLabel.trailingAnchor.constraint(equalTo: queryBox.trailingAnchor, constant: -10),
             hintLabel.centerYAnchor.constraint(equalTo: queryField.centerYAnchor),
-            hintLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 220),
+            hintLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 220)
+        ]
+    }
 
+    /// Constraints for the results and footer.
+    private func bottomConstraints(sidebarWidth: NSLayoutConstraint) -> [NSLayoutConstraint] {
+        [
             resultsTop.topAnchor.constraint(equalTo: queryBox.bottomAnchor, constant: 4),
             resultsTop.heightAnchor.constraint(equalToConstant: 0),
-
             destinationScrollView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             sidebarWidth,
             destinationScrollView.topAnchor.constraint(equalTo: resultsTop.bottomAnchor, constant: 6),
             destinationScrollView.bottomAnchor.constraint(equalTo: footerSeparator.topAnchor, constant: -4),
-
             sidebarSeparator.leadingAnchor.constraint(equalTo: destinationScrollView.trailingAnchor, constant: 2),
             sidebarSeparator.topAnchor.constraint(equalTo: resultsTop.bottomAnchor, constant: 6),
             sidebarSeparator.bottomAnchor.constraint(equalTo: footerSeparator.topAnchor, constant: -4),
             sidebarSeparator.widthAnchor.constraint(equalToConstant: 1),
-
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             scrollView.topAnchor.constraint(equalTo: resultsTop.bottomAnchor, constant: 6),
             scrollView.bottomAnchor.constraint(equalTo: footerSeparator.topAnchor, constant: -4),
-
             footerSeparator.leadingAnchor.constraint(equalTo: leadingAnchor),
             footerSeparator.trailingAnchor.constraint(equalTo: trailingAnchor),
             footerSeparator.bottomAnchor.constraint(equalTo: footerLabel.topAnchor, constant: -6),
-
             footerLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: PaletteChromeMetrics.horizontalInset),
             footerLabel.trailingAnchor.constraint(lessThanOrEqualTo: footerShortcutBar.leadingAnchor, constant: -12),
             // Pinned: with no height of its own the empty label was stretched to fill the panel
             // (results list squeezed to 1pt) whenever the first layout ran, i.e. on the first show.
             footerLabel.heightAnchor.constraint(equalToConstant: PaletteChromeMetrics.footerLabelHeight),
             footerLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
-
             footerShortcutBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -PaletteChromeMetrics.horizontalInset),
             footerShortcutBar.centerYAnchor.constraint(equalTo: footerLabel.centerYAnchor)
-        ])
-        navigationHeaderHeight = navigationHeader.heightAnchor.constraint(equalToConstant: 0)
-        navigationHeaderHeight?.isActive = true
-        queryTopToTabs = queryBox.topAnchor.constraint(equalTo: tabContainer.bottomAnchor, constant: 10)
-        queryTopToRecentHeader = queryBox.topAnchor.constraint(equalTo: navigationHeader.bottomAnchor, constant: 8)
-        queryTopToTabs?.isActive = true
+        ]
     }
 
     private func applyNavigationChrome() {
@@ -685,7 +758,9 @@ public final class CommandPaletteView: NSView {
     /// constraints — without this the row area can collapse to zero height after chrome changes.
     private func resizeTableToFitRows() {
         let width = scrollView.bounds.width
-        guard width > 100 else { return }
+        guard width > 100 else {
+            return
+        }
         guard !rows.isEmpty else {
             if tableView.frame.size != NSSize(width: width, height: 0) {
                 tableView.frame = NSRect(x: 0, y: 0, width: width, height: 0)
@@ -705,33 +780,69 @@ public final class CommandPaletteView: NSView {
 
     private func applyChromeColors() {
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        materialView.isHidden = reduceTransparency
+        materialView.isHidden = reduceTransparency || chromeTheme.panelBackground != nil
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        if reduceTransparency {
+        if let panelBackground = chromeTheme.panelBackground {
+            layer?.backgroundColor = panelBackground.cgColor
+        } else if reduceTransparency {
             layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         } else {
             layer?.backgroundColor = NSColor.clear.cgColor
         }
-        if isDark {
+        if let panelBorder = chromeTheme.panelBorder {
+            layer?.borderColor = panelBorder.cgColor
+        } else if isDark {
             layer?.borderColor = NSColor.white.withAlphaComponent(PaletteChromeMetrics.darkBorderAlpha).cgColor
         } else {
             layer?.borderColor = NSColor.separatorColor.cgColor
         }
+        searchIcon.contentTintColor = chromeTheme.mutedText ?? .tertiaryLabelColor
+        hintLabel.textColor = chromeTheme.mutedText ?? .tertiaryLabelColor
+        navigationTitle.textColor = chromeTheme.text ?? .labelColor
+        footerLabel.textColor = chromeTheme.mutedText ?? .secondaryLabelColor
+        queryField.textColor = chromeTheme.text
+        applyQueryFieldPlaceholder()
+        for (_, button) in tabButtons {
+            button.applyTheme(chromeTheme)
+        }
+        footerShortcutBar.chromeTheme = chromeTheme
+        emptyStateView.chromeTheme = chromeTheme
+        emptyStateView.updateColors()
         applyQueryBoxChrome(reduceTransparency: reduceTransparency)
     }
 
+    private func applyQueryFieldPlaceholder() {
+        // Not `queryField.placeholderString`: AppKit returns nil there once an attributed one is set.
+        guard !placeholder.isEmpty else {
+            return
+        }
+        queryField.placeholderAttributedString = NSAttributedString(
+            string: placeholder,
+            attributes: [
+                .foregroundColor: chromeTheme.mutedText ?? .tertiaryLabelColor,
+                .font: queryField.font ?? .systemFont(ofSize: PaletteChromeMetrics.queryFontSize)
+            ]
+        )
+    }
+
+    // swiftlint:disable:next discouraged_optional_boolean
     private func applyQueryBoxChrome(reduceTransparency: Bool? = nil) {
         let reduceTransparency = reduceTransparency ?? NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         effectiveAppearance.performAsCurrentDrawingAppearance {
             if isQueryFocused {
-                queryBox.layer?.borderColor = NSColor.controlAccentColor.cgColor
+                queryBox.layer?.borderColor = (chromeTheme.queryFocusedBorder ?? NSColor.controlAccentColor).cgColor
                 queryBox.layer?.borderWidth = PaletteChromeMetrics.queryBoxFocusedBorderWidth
+            } else if let queryBorder = chromeTheme.queryBorder {
+                queryBox.layer?.borderColor = queryBorder.cgColor
+                queryBox.layer?.borderWidth = PaletteChromeMetrics.queryBoxBorderWidth
             } else {
                 queryBox.layer?.borderColor = NSColor.separatorColor
                     .withAlphaComponent(PaletteChromeMetrics.queryBoxUnfocusedBorderAlpha).cgColor
                 queryBox.layer?.borderWidth = PaletteChromeMetrics.queryBoxBorderWidth
             }
-            if reduceTransparency {
+            if let queryBackground = chromeTheme.queryBackground {
+                queryBox.layer?.backgroundColor = queryBackground.cgColor
+            } else if reduceTransparency {
                 queryBox.layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
             } else {
                 queryBox.layer?.backgroundColor = NSColor.textBackgroundColor
@@ -801,6 +912,7 @@ public final class CommandPaletteView: NSView {
         }
         tabButtons = tabs.map { tab in
             let button = PaletteTabButton(title: tab.title)
+            button.chromeTheme = chromeTheme
             button.target = self
             button.action = #selector(tabClicked(_:))
             tabStack.addArrangedSubview(button)
@@ -821,14 +933,18 @@ public final class CommandPaletteView: NSView {
     /// Tab / ⇧Tab. Cycles tabs when there are several; otherwise swallows the key so focus
     /// stays in the query field instead of ejecting into the modal overlay's responder chain.
     private func cycleTab(by delta: Int) -> Bool {
-        guard tabs.count > 1, let selectedTab, let current = tabs.firstIndex(of: selectedTab) else { return true }
+        guard tabs.count > 1, let selectedTab, let current = tabs.firstIndex(of: selectedTab) else {
+            return true
+        }
         let next = (current + delta + tabs.count) % tabs.count
         onSelectTab?(tabs[next])
         return true
     }
 
     @objc private func tabClicked(_ sender: PaletteTabButton) {
-        guard let entry = tabButtons.first(where: { $0.button === sender }) else { return }
+        guard let entry = tabButtons.first(where: { $0.button === sender }) else {
+            return
+        }
         onSelectTab?(entry.tab)
         focusQueryField()
     }
@@ -845,7 +961,9 @@ public final class CommandPaletteView: NSView {
 
     @objc private func destinationTableClicked() {
         let row = destinationTableView.clickedRow
-        guard navigationDestinations.indices.contains(row) else { return }
+        guard navigationDestinations.indices.contains(row) else {
+            return
+        }
         selectedDestinationIndex = row
         navigationPane = .destinations
         onConfirm?()
@@ -853,7 +971,9 @@ public final class CommandPaletteView: NSView {
 
     @objc private func tableViewClicked() {
         let clickedRow = tableView.clickedRow
-        guard rowItemIndices.indices.contains(clickedRow), rowItemIndices[clickedRow] >= 0 else { return }
+        guard rowItemIndices.indices.contains(clickedRow), rowItemIndices[clickedRow] >= 0 else {
+            return
+        }
         navigationPane = .files
         onActivateItemAtIndex?(rowItemIndices[clickedRow])
     }
@@ -864,19 +984,21 @@ public final class CommandPaletteView: NSView {
     private static let boldTitleFont = NSFont.boldSystemFont(ofSize: PaletteChromeMetrics.titleFontSize)
 
     private func attributedTitle(for item: PaletteItem) -> NSAttributedString {
-        let baseColor = item.fileStatus.map(paletteFileStatusColor(for:)) ?? .labelColor
+        let baseColor = item.fileStatus.map(paletteFileStatusColor(for:)) ?? chromeTheme.text ?? .labelColor
         let result = NSMutableAttributedString(
             string: item.title,
             attributes: [.foregroundColor: baseColor, .font: Self.titleFont]
         )
-        guard !item.matchedIndices.isEmpty else { return result }
+        guard !item.matchedIndices.isEmpty else {
+            return result
+        }
         let matched = Set(item.matchedIndices)
         var utf16Offset = 0
         for (index, character) in item.title.enumerated() {
             let length = character.utf16.count
             if matched.contains(index) {
                 result.addAttributes(
-                    [.foregroundColor: NSColor.controlAccentColor, .font: Self.boldTitleFont],
+                    [.foregroundColor: chromeTheme.accent ?? NSColor.controlAccentColor, .font: Self.boldTitleFont],
                     range: NSRange(location: utf16Offset, length: length)
                 )
             }
@@ -896,7 +1018,9 @@ public final class CommandPaletteView: NSView {
 
 extension CommandPaletteView: NSTableViewDataSource, NSTableViewDelegate {
     public func numberOfRows(in tableView: NSTableView) -> Int {
-        if tableView === destinationTableView { return navigationDestinations.count }
+        if tableView === destinationTableView {
+            return navigationDestinations.count
+        }
         return rows.count
     }
 
@@ -913,30 +1037,42 @@ extension CommandPaletteView: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     public func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-        if tableView === destinationTableView { return false }
-        if case .header = rows[row] { return true }
+        if tableView === destinationTableView {
+            return false
+        }
+        if case .header = rows[row] {
+            return true
+        }
         return false
     }
 
     public func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-        if tableView === destinationTableView { return true }
-        if case .item = rows[row] { return true }
+        if tableView === destinationTableView {
+            return true
+        }
+        if case .item = rows[row] {
+            return true
+        }
         return false
     }
 
     public func tableView(_ tableView: NSTableView, selectionHighlightStyleForRow row: Int) -> NSTableView.SelectionHighlightStyle {
-        if tableView === destinationTableView { return .regular }
+        if tableView === destinationTableView {
+            return .regular
+        }
         return .regular
     }
 
     public func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         if tableView === destinationTableView {
             let id = NSUserInterfaceItemIdentifier("destinationRow")
-            return tableView.makeView(withIdentifier: id, owner: self) as? NSTableRowView ?? {
+            let rowView = tableView.makeView(withIdentifier: id, owner: self) as? PaletteRowView ?? {
                 let created = PaletteRowView()
                 created.identifier = id
                 return created
             }()
+            rowView.chromeTheme = chromeTheme
+            return rowView
         }
         if case .header = rows[row] {
             let id = NSUserInterfaceItemIdentifier("headerRow")
@@ -954,6 +1090,7 @@ extension CommandPaletteView: NSTableViewDataSource, NSTableViewDelegate {
             created.identifier = id
             return created
         }()
+        rowView.chromeTheme = chromeTheme
         if case .item(let item) = rows[row] {
             rowView.isTestRow = item.sourceRoot?.isTest == true
         } else {
@@ -968,6 +1105,7 @@ extension CommandPaletteView: NSTableViewDataSource, NSTableViewDelegate {
             let id = NSUserInterfaceItemIdentifier("destinationCell")
             let cell = tableView.makeView(withIdentifier: id, owner: self) as? PaletteDestinationCell
                 ?? PaletteDestinationCell(id: id)
+            cell.chromeTheme = chromeTheme
             cell.apply(destination: destination)
             return cell
         }
@@ -978,7 +1116,7 @@ extension CommandPaletteView: NSTableViewDataSource, NSTableViewDelegate {
             cell.textField?.attributedStringValue = NSAttributedString(
                 string: title.uppercased(),
                 attributes: [
-                    .foregroundColor: NSColor.tertiaryLabelColor,
+                    .foregroundColor: chromeTheme.mutedText ?? NSColor.tertiaryLabelColor,
                     .font: NSFont.systemFont(ofSize: PaletteChromeMetrics.headerFontSize, weight: .semibold),
                     .kern: PaletteChromeMetrics.headerTracking
                 ]
@@ -987,6 +1125,7 @@ extension CommandPaletteView: NSTableViewDataSource, NSTableViewDelegate {
         case .item(let item):
             let id = NSUserInterfaceItemIdentifier("itemCell")
             let cell = tableView.makeView(withIdentifier: id, owner: self) as? PaletteItemCell ?? PaletteItemCell(id: id)
+            cell.chromeTheme = chromeTheme
             let shortcut = item.subtitle.flatMap { Self.isKeyboardShortcut($0) ? $0 : nil }
             let location = item.location ?? (shortcut == nil ? item.subtitle : nil)
             cell.apply(
@@ -1030,7 +1169,9 @@ extension CommandPaletteView: NSTextFieldDelegate {
     /// While the field editor is first responder, navigation keys are delivered here — not through
     /// ``PaletteQueryField/doCommand(by:)``. Route them into the palette list (IntelliJ SE-style).
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        guard control === queryField else { return false }
+        guard control === queryField else {
+            return false
+        }
         return queryField.handleCommand(by: commandSelector)
     }
 }
@@ -1071,6 +1212,7 @@ private final class PaletteQueryField: NSTextField {
         super.keyDown(with: event)
     }
 
+    // swiftlint:disable:next prohibited_super_call
     override func doCommand(by selector: Selector) {
         if !handleCommand(by: selector) {
             super.doCommand(by: selector)
@@ -1079,6 +1221,7 @@ private final class PaletteQueryField: NSTextField {
 
     /// Handles list navigation keys for both the text field and its field editor.
     @discardableResult
+    // swiftlint:disable:next cyclomatic_complexity
     func handleCommand(by selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.moveLeft(_:)):
@@ -1113,7 +1256,9 @@ private final class PaletteQueryField: NSTextField {
             return true
         case #selector(NSResponder.deleteBackward(_:)), #selector(NSResponder.deleteForward(_:)):
             // With text in the field, delete edits the query (IntelliJ's speed search).
-            guard stringValue.isEmpty else { return false }
+            guard stringValue.isEmpty else {
+                return false
+            }
             return onDeleteSelection?() == true
         default:
             return false
@@ -1127,13 +1272,21 @@ private final class PaletteQueryField: NSTextField {
 private final class PaletteEmptyStateView: NSView {
     private let iconView = NSImageView()
     private let messageField = NSTextField(labelWithString: "")
+    var chromeTheme = PaletteChromeTheme()
 
     var message = "" {
         didSet {
-            guard message != oldValue else { return }
+            guard message != oldValue else {
+                return
+            }
             messageField.stringValue = message
             setAccessibilityLabel(message)
         }
+    }
+
+    func updateColors() {
+        iconView.contentTintColor = chromeTheme.mutedText ?? .tertiaryLabelColor
+        messageField.textColor = chromeTheme.mutedText ?? .secondaryLabelColor
     }
 
     override init(frame frameRect: NSRect) {
@@ -1174,6 +1327,7 @@ private final class PaletteEmptyStateView: NSView {
 
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
+        updateColors()
     }
 
     @available(*, unavailable)
@@ -1185,6 +1339,10 @@ private final class PaletteEmptyStateView: NSView {
 }
 
 private final class PaletteRowView: NSTableRowView {
+    var chromeTheme = PaletteChromeTheme() {
+        didSet { needsDisplay = true }
+    }
+
     /// Test-source rows get IntelliJ's faint green file-colour band.
     var isTestRow = false {
         didSet {
@@ -1194,7 +1352,7 @@ private final class PaletteRowView: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {
         let rect = bounds.insetBy(dx: PaletteChromeMetrics.selectionInsetX, dy: 0)
-        NSColor.controlAccentColor.withAlphaComponent(PaletteChromeMetrics.selectionFillAlpha).setFill()
+        (chromeTheme.accent ?? NSColor.controlAccentColor).withAlphaComponent(PaletteChromeMetrics.selectionFillAlpha).setFill()
         NSBezierPath(
             roundedRect: rect,
             xRadius: PaletteChromeMetrics.innerCornerRadius,
@@ -1203,7 +1361,9 @@ private final class PaletteRowView: NSTableRowView {
     }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        guard isTestRow else { return }
+        guard isTestRow else {
+            return
+        }
         NSColor.systemGreen.withAlphaComponent(PaletteChromeMetrics.testRowTintAlpha).setFill()
         bounds.insetBy(dx: PaletteChromeMetrics.selectionInsetX, dy: 0).fill()
     }
@@ -1211,8 +1371,14 @@ private final class PaletteRowView: NSTableRowView {
 
 /// A pill-shaped tab button; the selected tab is filled with the accent colour.
 private final class PaletteTabButton: NSButton {
+    var chromeTheme = PaletteChromeTheme()
     var isSelectedTab = false {
         didSet { applyStyle() }
+    }
+
+    func applyTheme(_ theme: PaletteChromeTheme) {
+        chromeTheme = theme
+        applyStyle()
     }
 
     init(title: String) {
@@ -1246,7 +1412,9 @@ private final class PaletteTabButton: NSButton {
     }
 
     private func applyStyle() {
-        let color: NSColor = isSelectedTab ? .labelColor : .secondaryLabelColor
+        let color: NSColor = isSelectedTab
+            ? (chromeTheme.text ?? .labelColor)
+            : (chromeTheme.mutedText ?? .secondaryLabelColor)
         attributedTitle = NSAttributedString(
             string: title,
             attributes: [
@@ -1255,10 +1423,10 @@ private final class PaletteTabButton: NSButton {
             ]
         )
         layer?.backgroundColor = isSelectedTab
-            ? NSColor.controlAccentColor.withAlphaComponent(PaletteChromeMetrics.tabFillAlpha).cgColor
+            ? (chromeTheme.accent ?? NSColor.controlAccentColor).withAlphaComponent(PaletteChromeMetrics.tabFillAlpha).cgColor
             : NSColor.clear.cgColor
         layer?.borderWidth = isSelectedTab ? 1 : 0
-        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(PaletteChromeMetrics.tabBorderAlpha).cgColor
+        layer?.borderColor = (chromeTheme.accent ?? NSColor.controlAccentColor).withAlphaComponent(PaletteChromeMetrics.tabBorderAlpha).cgColor
         setAccessibilityLabel(title)
         setAccessibilitySelected(isSelectedTab)
     }
@@ -1267,6 +1435,7 @@ private final class PaletteTabButton: NSButton {
 private final class PaletteDestinationCell: NSTableCellView {
     private let iconView = NSImageView()
     private let shortcutField = NSTextField(labelWithString: "")
+    var chromeTheme = PaletteChromeTheme()
 
     init(id: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
@@ -1294,11 +1463,9 @@ private final class PaletteDestinationCell: NSTableCellView {
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: PaletteChromeMetrics.destinationIconSize),
             iconView.heightAnchor.constraint(equalToConstant: PaletteChromeMetrics.destinationIconSize),
-
             textField.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
             textField.centerYAnchor.constraint(equalTo: centerYAnchor),
             textField.trailingAnchor.constraint(lessThanOrEqualTo: shortcutField.leadingAnchor, constant: -8),
-
             shortcutField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -PaletteChromeMetrics.sidebarTrailingPadding),
             shortcutField.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
@@ -1312,17 +1479,18 @@ private final class PaletteDestinationCell: NSTableCellView {
     func apply(destination: RecentFilesDestination) {
         textField?.stringValue = destination.title
         textField?.font = .systemFont(ofSize: PaletteChromeMetrics.destinationFontSize)
-        textField?.textColor = .labelColor
+        textField?.textColor = chromeTheme.text ?? .labelColor
         if let icon = destination.icon,
            let image = NSImage(systemSymbolName: icon.systemName, accessibilityDescription: nil) {
             iconView.image = image
-            iconView.contentTintColor = paletteIconColor(for: icon.tint)
+            iconView.contentTintColor = paletteIconColor(for: icon.tint, theme: chromeTheme)
             iconView.isHidden = false
             iconView.setAccessibilityHidden(true)
         } else {
             iconView.isHidden = true
         }
         shortcutField.stringValue = destination.shortcut ?? ""
+        shortcutField.textColor = chromeTheme.mutedText ?? .tertiaryLabelColor
         shortcutField.isHidden = destination.shortcut == nil
         shortcutField.setAccessibilityHidden(true)
         textField?.setAccessibilityHidden(true)
@@ -1341,6 +1509,7 @@ private final class PaletteItemCell: NSTableCellView {
     private let locationField = NSTextField(labelWithString: "")
     private let trailingField = NSTextField(labelWithString: "")
     private let sourceRootView = NSImageView()
+    var chromeTheme = PaletteChromeTheme()
     private var titleLeading: NSLayoutConstraint?
     private var trailingToEdge: NSLayoutConstraint?
     private var trailingToSourceRoot: NSLayoutConstraint?
@@ -1385,6 +1554,10 @@ private final class PaletteItemCell: NSTableCellView {
         sourceRootView.isHidden = true
         addSubview(sourceRootView)
 
+        makeAndActivateContentConstraints(textField: textField)
+    }
+
+    private func makeAndActivateContentConstraints(textField: NSTextField) {
         let titleLeading = textField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10)
         self.titleLeading = titleLeading
         let trailingToEdge = trailingField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12)
@@ -1395,14 +1568,11 @@ private final class PaletteItemCell: NSTableCellView {
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
             iconView.widthAnchor.constraint(equalToConstant: PaletteChromeMetrics.itemIconSize),
             iconView.heightAnchor.constraint(equalToConstant: PaletteChromeMetrics.itemIconSize),
-
             titleLeading,
             textField.centerYAnchor.constraint(equalTo: centerYAnchor),
-
             locationField.leadingAnchor.constraint(equalTo: textField.trailingAnchor, constant: 6),
             locationField.centerYAnchor.constraint(equalTo: centerYAnchor),
             locationField.trailingAnchor.constraint(lessThanOrEqualTo: trailingField.leadingAnchor, constant: -10),
-
             trailingToEdge,
             trailingField.centerYAnchor.constraint(equalTo: centerYAnchor),
             // The module column gives way to the path, as IntelliJ clips `sxb-concili…`.
@@ -1410,7 +1580,6 @@ private final class PaletteItemCell: NSTableCellView {
                 lessThanOrEqualTo: widthAnchor,
                 multiplier: PaletteChromeMetrics.trailingColumnMaxFraction
             ),
-
             sourceRootView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
             sourceRootView.centerYAnchor.constraint(equalTo: centerYAnchor),
             sourceRootView.widthAnchor.constraint(equalToConstant: PaletteChromeMetrics.itemIconSize),
@@ -1440,7 +1609,7 @@ private final class PaletteItemCell: NSTableCellView {
         textField?.attributedStringValue = title
         if let icon, let image = Self.symbol(named: icon.systemName) {
             iconView.image = image
-            iconView.contentTintColor = Self.color(for: icon.tint)
+            iconView.contentTintColor = Self.color(for: icon.tint, theme: chromeTheme)
             iconView.isHidden = false
             titleLeading?.constant = 34
         } else {
@@ -1451,13 +1620,15 @@ private final class PaletteItemCell: NSTableCellView {
         fullLocation = location ?? ""
         elidedForWidth = -1
         locationField.stringValue = fullLocation
+        locationField.textColor = chromeTheme.mutedText ?? .secondaryLabelColor
         locationField.isHidden = fullLocation.isEmpty
         if let trailing, !trailing.isEmpty {
             trailingField.stringValue = trailing
             trailingField.font = trailingIsShortcut
                 ? .monospacedSystemFont(ofSize: PaletteChromeMetrics.shortcutFontSize, weight: .regular)
                 : .systemFont(ofSize: PaletteChromeMetrics.locationFontSize)
-            trailingField.textColor = trailingIsShortcut ? .tertiaryLabelColor : .secondaryLabelColor
+            trailingField.textColor = chromeTheme.mutedText
+                ?? (trailingIsShortcut ? .tertiaryLabelColor : .secondaryLabelColor)
             trailingField.isHidden = false
         } else {
             trailingField.stringValue = ""
@@ -1506,7 +1677,9 @@ private final class PaletteItemCell: NSTableCellView {
     /// Drops middle path components (`src/test/kotlin/…/demo/yuri`) until the location
     /// fits the room left of the module column.
     private func fitLocation() {
-        guard !fullLocation.isEmpty else { return }
+        guard !fullLocation.isEmpty else {
+            return
+        }
         let rightLimit: CGFloat
         if !trailingField.isHidden {
             rightLimit = trailingField.frame.minX - 10
@@ -1516,7 +1689,9 @@ private final class PaletteItemCell: NSTableCellView {
             rightLimit = bounds.maxX - 12
         }
         let available = (rightLimit - locationField.frame.minX).rounded(.down)
-        guard available != elidedForWidth else { return }
+        guard available != elidedForWidth else {
+            return
+        }
         elidedForWidth = available
         let fitted = PalettePathElision.elide(fullLocation, toWidth: available, font: Self.locationFont)
         if locationField.stringValue != fitted {
@@ -1526,33 +1701,47 @@ private final class PaletteItemCell: NSTableCellView {
 
     private static func symbolName(for sourceRoot: PaletteSourceRoot) -> String {
         switch sourceRoot {
-        case .sources, .tests: "folder"
-        case .resources, .testResources: "folder.badge.gearshape"
-        case .generated: "folder.badge.questionmark"
+        case .sources, .tests:
+            "folder"
+        case .resources, .testResources:
+            "folder.badge.gearshape"
+        case .generated:
+            "folder.badge.questionmark"
         }
     }
 
     private static func tint(for sourceRoot: PaletteSourceRoot) -> NSColor {
         switch sourceRoot {
-        case .sources: .systemBlue
-        case .tests, .testResources: .systemGreen
-        case .resources: .systemOrange
-        case .generated: .secondaryLabelColor
+        case .sources:
+            .systemBlue
+        case .tests, .testResources:
+            .systemGreen
+        case .resources:
+            .systemOrange
+        case .generated:
+            .secondaryLabelColor
         }
     }
 
     private static func description(of sourceRoot: PaletteSourceRoot) -> String {
         switch sourceRoot {
-        case .sources: "Sources root"
-        case .tests: "Test sources root"
-        case .resources: "Resources root"
-        case .testResources: "Test resources root"
-        case .generated: "Generated sources root"
+        case .sources:
+            "Sources root"
+        case .tests:
+            "Test sources root"
+        case .resources:
+            "Resources root"
+        case .testResources:
+            "Test resources root"
+        case .generated:
+            "Generated sources root"
         }
     }
 
     private static func symbol(named name: String) -> NSImage? {
-        if let cached = symbolCache[name] { return cached }
+        if let cached = symbolCache[name] {
+            return cached
+        }
         let configuration = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(configuration) else { return nil }
@@ -1560,8 +1749,8 @@ private final class PaletteItemCell: NSTableCellView {
         return image
     }
 
-    private static func color(for tint: PaletteIcon.Tint) -> NSColor {
-        paletteIconColor(for: tint)
+    private static func color(for tint: PaletteIcon.Tint, theme: PaletteChromeTheme) -> NSColor {
+        paletteIconColor(for: tint, theme: theme)
     }
 }
 
@@ -1582,9 +1771,13 @@ enum PalettePathElision {
     /// possible, keeping up to ``maxHeadComponents`` in front, then falls back to the last
     /// component alone (which the field truncates if it still doesn't fit).
     static func elide(_ path: String, fits: (String) -> Bool) -> String {
-        if fits(path) { return path }
+        if fits(path) {
+            return path
+        }
         let components = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard components.count > 2 else { return path }
+        guard components.count > 2 else {
+            return path
+        }
         let count = components.count
         for removed in 1...(count - 2) {
             let maxHead = min(maxHeadComponents, count - 1 - removed)
@@ -1592,7 +1785,9 @@ enum PalettePathElision {
                 let tailCount = count - headCount - removed
                 let candidate = (components.prefix(headCount) + [ellipsis] + components.suffix(tailCount))
                     .joined(separator: "/")
-                if fits(candidate) { return candidate }
+                if fits(candidate) {
+                    return candidate
+                }
             }
         }
         let lastOnly = ellipsis + "/" + components[count - 1]
@@ -1608,6 +1803,7 @@ private struct PaletteFooterShortcut {
 /// Right-aligned footer legend — IntelliJ's `↩ Open` · `⇧↩ Split` · `Tab` chips.
 private final class PaletteFooterShortcutBar: NSView {
     private let stack = NSStackView()
+    var chromeTheme = PaletteChromeTheme()
 
     var entries: [(keys: String, title: String)] = []
 
@@ -1639,7 +1835,7 @@ private final class PaletteFooterShortcutBar: NSView {
             view.removeFromSuperview()
         }
         for shortcut in shortcuts {
-            stack.addArrangedSubview(PaletteFooterShortcutChip(shortcut: shortcut))
+            stack.addArrangedSubview(PaletteFooterShortcutChip(shortcut: shortcut, theme: chromeTheme))
         }
     }
 }
@@ -1648,8 +1844,10 @@ private final class PaletteFooterShortcutChip: NSView {
     private let keysBox = NSView()
     private let keysField = NSTextField(labelWithString: "")
     private let titleField = NSTextField(labelWithString: "")
+    private var chromeTheme: PaletteChromeTheme
 
-    init(shortcut: PaletteFooterShortcut) {
+    init(shortcut: PaletteFooterShortcut, theme: PaletteChromeTheme = PaletteChromeTheme()) {
+        self.chromeTheme = theme
         super.init(frame: .zero)
 
         keysBox.wantsLayer = true
@@ -1660,14 +1858,14 @@ private final class PaletteFooterShortcutChip: NSView {
             ofSize: PaletteChromeMetrics.footerShortcutKeyFontSize,
             weight: .medium
         )
-        keysField.textColor = .secondaryLabelColor
+        keysField.textColor = theme.mutedText ?? .secondaryLabelColor
         keysField.alignment = .center
         keysField.translatesAutoresizingMaskIntoConstraints = false
         keysField.setAccessibilityHidden(true)
 
         titleField.stringValue = shortcut.title
         titleField.font = .systemFont(ofSize: PaletteChromeMetrics.footerShortcutTitleFontSize)
-        titleField.textColor = .secondaryLabelColor
+        titleField.textColor = theme.mutedText ?? .secondaryLabelColor
         titleField.translatesAutoresizingMaskIntoConstraints = false
         titleField.setAccessibilityHidden(true)
 
@@ -1681,12 +1879,10 @@ private final class PaletteFooterShortcutChip: NSView {
             keysBox.leadingAnchor.constraint(equalTo: leadingAnchor),
             keysBox.topAnchor.constraint(equalTo: topAnchor),
             keysBox.bottomAnchor.constraint(equalTo: bottomAnchor),
-
             keysField.leadingAnchor.constraint(equalTo: keysBox.leadingAnchor, constant: paddingX),
             keysField.trailingAnchor.constraint(equalTo: keysBox.trailingAnchor, constant: -paddingX),
             keysField.topAnchor.constraint(equalTo: keysBox.topAnchor, constant: paddingY),
             keysField.bottomAnchor.constraint(equalTo: keysBox.bottomAnchor, constant: -paddingY),
-
             titleField.leadingAnchor.constraint(equalTo: keysBox.trailingAnchor, constant: 5),
             titleField.trailingAnchor.constraint(equalTo: trailingAnchor),
             titleField.centerYAnchor.constraint(equalTo: centerYAnchor)
@@ -1711,22 +1907,29 @@ private final class PaletteFooterShortcutChip: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             keysBox.layer?.cornerRadius = PaletteChromeMetrics.footerShortcutKeyCornerRadius
             keysBox.layer?.cornerCurve = .continuous
-            keysBox.layer?.backgroundColor = NSColor.labelColor
+            keysBox.layer?.backgroundColor = (chromeTheme.text ?? NSColor.labelColor)
                 .withAlphaComponent(PaletteChromeMetrics.footerShortcutKeyFillAlpha)
                 .cgColor
         }
     }
 }
 
-private func paletteIconColor(for tint: PaletteIcon.Tint) -> NSColor {
+private func paletteIconColor(for tint: PaletteIcon.Tint, theme: PaletteChromeTheme = PaletteChromeTheme()) -> NSColor {
     switch tint {
-    case .accent: .controlAccentColor
-    case .blue: .systemBlue
-    case .orange: .systemOrange
-    case .green: .systemGreen
-    case .purple: .systemPurple
-    case .red: .systemRed
-    case .secondary: .secondaryLabelColor
+    case .accent:
+        theme.accent ?? .controlAccentColor
+    case .blue:
+        .systemBlue
+    case .orange:
+        .systemOrange
+    case .green:
+        .systemGreen
+    case .purple:
+        .systemPurple
+    case .red:
+        .systemRed
+    case .secondary:
+        theme.mutedText ?? .secondaryLabelColor
     }
 }
 
@@ -1735,10 +1938,14 @@ private func paletteIconColor(for tint: PaletteIcon.Tint) -> NSColor {
 func paletteFileStatusColor(for status: PaletteFileStatus) -> NSColor {
     let (dark, light): (UInt32, UInt32)
     switch status {
-    case .modified: (dark, light) = (0xE2C08D, 0x9A6700)
-    case .added, .untracked: (dark, light) = (0x73C991, 0x1A7F37)
-    case .conflicted: (dark, light) = (0xE5484D, 0xCF222E)
-    case .ignored: return .tertiaryLabelColor
+    case .modified:
+        (dark, light) = (0xE2C08D, 0x9A6700)
+    case .added, .untracked:
+        (dark, light) = (0x73C991, 0x1A7F37)
+    case .conflicted:
+        (dark, light) = (0xE5484D, 0xCF222E)
+    case .ignored:
+        return .tertiaryLabelColor
     }
     return NSColor(name: nil) { appearance in
         let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua

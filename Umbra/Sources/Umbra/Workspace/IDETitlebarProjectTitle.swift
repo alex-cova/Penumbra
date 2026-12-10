@@ -29,7 +29,10 @@ struct IDETitlebarProjectTitle: View {
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
                         Text(branch)
                             .font(IDEAppearance.Typography.titlebarTitle)
-                            .foregroundStyle(isHoveringBranch ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.foreground.opacity(0.85))
+                            .foregroundStyle(
+                                isHoveringBranch
+                                    ? IDEAppearance.ColorToken.foreground
+                                    : IDEAppearance.ColorToken.foreground.opacity(0.85))
                             .lineLimit(1)
                         if ahead > 0 || behind > 0 {
                             HStack(spacing: IDEAppearance.Spacing.xs) {
@@ -78,7 +81,7 @@ struct IDETitlebarProjectTitle: View {
     }
 
     private func syncCount(_ symbol: String, _ count: Int, _ color: Color) -> some View {
-        HStack(spacing: 1) {
+        HStack(spacing: IDEAppearance.Spacing.hairline) {
             Image(systemName: symbol).font(.system(size: IDEAppearance.IconSize.toolbarGlyph - 2, weight: .bold))
             Text("\(count)").font(IDEAppearance.Typography.caption.weight(.semibold)).monospacedDigit()
         }

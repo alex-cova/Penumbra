@@ -17,8 +17,8 @@ struct IDEACPSecretEditor: View {
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             HStack {
-                TextField("ENV name", text: $key)
-                SecureField("Value", text: $value)
+                IDETextField(text: $key, placeholder: "ENV name", font: .system(.body, design: .monospaced))
+                IDETextField(text: $value, placeholder: "Value", font: .system(.body, design: .monospaced), isSecure: true)
                 Button("Save to Keychain") { save() }
                     .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty || value.isEmpty)
             }

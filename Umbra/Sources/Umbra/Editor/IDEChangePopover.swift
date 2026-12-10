@@ -53,7 +53,9 @@ struct IDEChangePopoverView: View {
     let dismiss: () -> Void
 
     private var title: String {
-        if isNewFile { return "New file: not committed yet" }
+        if isNewFile {
+            return "New file: not committed yet"
+        }
         switch change.kind {
         case .added:
             return change.lineCount == 1 ? "Added 1 line" : "Added \(change.lineCount) lines"
@@ -66,9 +68,12 @@ struct IDEChangePopoverView: View {
 
     private var tint: Color {
         switch change.kind {
-        case .added: IDEAppearance.ColorToken.gitAdded
-        case .modified: IDEAppearance.ColorToken.gitModified
-        case .deleted: IDEAppearance.ColorToken.error
+        case .added:
+            IDEAppearance.ColorToken.gitAdded
+        case .modified:
+            IDEAppearance.ColorToken.gitModified
+        case .deleted:
+            IDEAppearance.ColorToken.error
         }
     }
 
@@ -91,7 +96,7 @@ struct IDEChangePopoverView: View {
                         .font(IDEAppearance.Typography.monoSmall)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(6)
+                        .padding(IDEAppearance.Spacing.snug)
                 }
                 .frame(maxHeight: 200)
                 .background(IDEAppearance.ColorToken.error.opacity(0.10), in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.control))

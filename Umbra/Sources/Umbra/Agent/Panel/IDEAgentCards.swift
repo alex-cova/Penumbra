@@ -118,18 +118,14 @@ struct IDEAgentApprovalView: View {
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
                     if let path = IDEAgentPathCopy.path(fromUnifiedDiff: diff) {
-                        IDEAgentCopyPathButton(path: path, onFailure: { onCopyFailed(path) })
+                        IDEAgentCopyPathButton(path: path) { onCopyFailed(path) }
                     }
                 }
                 IDEAgentDiffView(diff: diff)
             } else if isEditing {
-                TextField("Command", text: $command, axis: .vertical)
-                    .font(IDEAppearance.Typography.monoSmall)
+                IDETextField(text: $command, placeholder: "Command", font: IDEAppearance.Typography.monoSmall, axis: .vertical)
                     .lineLimit(3...8)
                     .frame(minHeight: 54, maxHeight: 140)
-                    .padding(IDEAppearance.Spacing.xs)
-                    .background(IDEAppearance.ColorToken.editor)
-                    .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
             } else {
                 Text(request.command)
                     .font(IDEAppearance.Typography.monoSmall)
@@ -160,10 +156,13 @@ struct IDEAgentApprovalView: View {
             }
 
             if isDenying {
-                TextField("Tell the agent why or what to do instead (optional)", text: $note)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .onSubmit { decide(.deny(note: note)) }
+                IDETextField(
+                    text: $note,
+                    placeholder: "Tell the agent why or what to do instead (optional)",
+                    font: IDEAppearance.Typography.caption
+                ) {
+                    decide(.deny(note: note))
+                }
             }
             HStack {
                 Button(request.diff == nil ? "Run" : "Apply", action: submitDecision)
@@ -243,12 +242,13 @@ struct IDEAgentToolCard: View {
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
                     if let outcome = entry.approvalOutcome ?? entry.questionOutcome ?? entry.elicitationOutcome {
+                        let isRefused = outcome == "Denied" || outcome == "Declined"
                         Text(outcome)
                             .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(outcome == "Denied" || outcome == "Declined" ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
+                            .foregroundStyle(isRefused ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
                     }
                     statusIcon
-                    if (name == "task" || name == "explore"), entry.output == nil, workspace.agent.isRunning,
+                    if name == "task" || name == "explore", entry.output == nil, workspace.agent.isRunning,
                        let callID = entry.callID {
                         Button("Stop") { workspace.agent.stopSubagentCall(callID: callID) }
                             .font(IDEAppearance.Typography.caption)
@@ -335,10 +335,7 @@ struct IDEAgentQuestionView: View {
                     .controlSize(.small)
             }
             HStack {
-                TextField("Your answer", text: $text)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .onSubmit(send)
+                IDETextField(text: $text, placeholder: "Your answer", font: IDEAppearance.Typography.caption, onSubmit: send)
                 Button("Send", action: send)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
@@ -354,7 +351,9 @@ struct IDEAgentQuestionView: View {
 
     private func send() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else {
+            return
+        }
         answer(trimmed)
     }
 }

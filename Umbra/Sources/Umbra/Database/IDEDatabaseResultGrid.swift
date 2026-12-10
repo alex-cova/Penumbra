@@ -3,8 +3,11 @@ import DatabaseKit
 import EditorIntelligence
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// The table tracks the store's row count. Its data source keeps only a window around the viewport.
 struct IDEDatabaseResultGrid: NSViewRepresentable {
+// swiftlint:disable:previous type_body_length
     let storage: IDEDatabaseResultStorage
     let columns: [String]
     let rowCount: Int
@@ -20,6 +23,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
     var onPaste: ((IDEDatabaseGridPaste) -> Void)?
     var deletedRows: Set<Int> = []
     var onRowAction: ((RowAction, [Int]) -> Void)?
+    /// Read in the parent body so the grid restyles itself when the UI theme changes.
+    /// Tests and previews that do not track the scheme may leave the default.
+    var themeID: String = ""
 
     /// What the context menu asks of the staged-change model for the selected rows.
     enum RowAction { case insert, duplicate, delete, revert }
@@ -36,24 +42,25 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         table.inspectSelection = { [weak coordinator = context.coordinator] in
             coordinator?.inspectSelectedValue() ?? false
         }
-        table.selectCell = { [weak coordinator = context.coordinator] in
-            coordinator?.selectCell(row: $0, column: $1, extend: $2) ?? false
+        table.selectCell = { [weak coordinator = context.coordinator] row, column, extend in
+            coordinator?.selectCell(row: row, column: column, extend: extend) ?? false
         }
-        table.moveCell = { [weak coordinator = context.coordinator] in
-            coordinator?.moveSelection(row: $0, column: $1, extend: $2) ?? false
+        table.moveCell = { [weak coordinator = context.coordinator] row, column, extend in
+            coordinator?.moveSelection(row: row, column: column, extend: extend) ?? false
         }
         table.copySelection = { [weak coordinator = context.coordinator] in coordinator?.copySelection(as: .tsv) }
         table.pasteSelection = { [weak coordinator = context.coordinator] in coordinator?.pasteSelection() ?? false }
         table.editSelection = { [weak coordinator = context.coordinator] in coordinator?.editSelectedValue() ?? false }
         table.clearCells = { [weak coordinator = context.coordinator] in coordinator?.clearCellSelection() }
         table.style = .plain
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.columnAutoresizingStyle = .noColumnAutoresizing
         table.allowsColumnResizing = true
         table.allowsColumnReordering = true
         table.allowsMultipleSelection = true
         table.gridStyleMask = [.solidVerticalGridLineMask]
-        table.backgroundColor = .clear
+        table.backgroundColor = IDEAppearance.NSToken.editor
+        table.gridColor = IDEAppearance.NSToken.border
         table.rowHeight = 20
         table.headerView = NSTableHeaderView()
         table.delegate = context.coordinator
@@ -77,13 +84,30 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         context.coordinator.update(storage: storage, columns: columns, rowCount: rowCount,
                                    canSort: canSort, onSort: onSort, onInspect: onInspect,
                                    engine: engine, onEdit: onEdit, onError: onError, stagedCells: stagedCells,
-                                   rowProjection: rowProjection, onPaste: onPaste)
+                                   rowProjection: rowProjection, onPaste: onPaste,
+                                   themeID: themeID)
         context.coordinator.updateRows(deleted: deletedRows, onRowAction: onRowAction)
         context.coordinator.reveal(reveal)
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         coordinator.detach()
+    }
+
+    /// Striped rows in theme colors: the system alternating colors follow the system
+    /// appearance, not the selected UI theme.
+    private final class GridRowView: NSTableRowView {
+        var isAlternate = false {
+            didSet { if isAlternate != oldValue { needsDisplay = true } }
+        }
+
+        override func drawBackground(in dirtyRect: NSRect) {
+            guard isAlternate else {
+                return
+            }
+            IDEAppearance.NSToken.card.setFill()
+            dirtyRect.fill(using: .sourceOver)
+        }
     }
 
     private struct Cell: Sendable {
@@ -93,11 +117,16 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         init(_ value: DatabaseValue) {
             muted = value.presence != .value
             switch value.presence {
-            case .null: label = "NULL"
-            case .missing: label = "Missing"
-            case .empty: label = "Empty"
-            case .unloaded: label = "Loading…"
-            default: label = String((value.displayText() ?? "").prefix(DatabaseValue.displayLimit))
+            case .null:
+                label = "NULL"
+            case .missing:
+                label = "Missing"
+            case .empty:
+                label = "Empty"
+            case .unloaded:
+                label = "Loading…"
+            default:
+                label = String((value.displayText() ?? "").prefix(DatabaseValue.displayLimit))
             }
         }
     }
@@ -130,12 +159,17 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
 
         override func keyDown(with event: NSEvent) {
             let extend = event.modifierFlags.contains(.shift)
+            // swiftlint:disable:next discouraged_optional_boolean
             let handled: Bool?
             switch event.specialKey {
-            case .leftArrow: handled = moveCell?(0, -1, extend)
-            case .rightArrow: handled = moveCell?(0, 1, extend)
-            case .upArrow: handled = moveCell?(-1, 0, extend)
-            case .downArrow: handled = moveCell?(1, 0, extend)
+            case .leftArrow:
+                handled = moveCell?(0, -1, extend)
+            case .rightArrow:
+                handled = moveCell?(0, 1, extend)
+            case .upArrow:
+                handled = moveCell?(-1, 0, extend)
+            case .downArrow:
+                handled = moveCell?(1, 0, extend)
             default:
                 handled = event.charactersIgnoringModifiers == "\r" ? editSelection?() : nil
             }
@@ -158,6 +192,7 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuItemValidation, NSMenuDelegate {
+    // swiftlint:disable:previous type_body_length
         private struct Position {
             let row: Int
             let column: Int
@@ -196,10 +231,13 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         private var onPaste: ((IDEDatabaseGridPaste) -> Void)?
         private var deletedRows: Set<Int> = []
         private var onRowAction: ((RowAction, [Int]) -> Void)?
+        private var appliedThemeID: String?
 
         func updateRows(deleted: Set<Int>, onRowAction: ((RowAction, [Int]) -> Void)?) {
             self.onRowAction = onRowAction
-            guard deleted != deletedRows else { return }
+            guard deleted != deletedRows else {
+                return
+            }
             deletedRows = deleted
             redrawSelection()
         }
@@ -207,13 +245,19 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         private func sourceRow(_ row: Int) -> Int { rowProjection?.indices[row] ?? row }
 
         func reveal(_ request: Reveal?) {
-            guard let request, request.id != lastReveal, let table else { return }
+            guard let request, request.id != lastReveal, let table else {
+                return
+            }
             let row: Int
             if let rowProjection {
-                guard let match = rowProjection.indices.firstIndex(of: request.row) else { return }
+                guard let match = rowProjection.indices.firstIndex(of: request.row) else {
+                    return
+                }
                 row = match
             } else {
-                guard (0..<rowCount).contains(request.row) else { return }
+                guard (0..<rowCount).contains(request.row) else {
+                    return
+                }
                 row = request.row
             }
             lastReveal = request.id
@@ -235,19 +279,25 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         func detach() {
             readTask?.cancel()
             copyTask?.cancel()
+            // swiftlint:disable:next notification_center_detachment
             NotificationCenter.default.removeObserver(self)
             storage = nil
             table = nil
         }
 
+        // swiftlint:disable:next function_parameter_count
         func update(
             storage: IDEDatabaseResultStorage, columns: [String], rowCount: Int, canSort: Bool,
             onSort: @escaping (String) -> Void, onInspect: @escaping (Int, Int) -> Void,
             engine: DatabaseEngine = .postgres, onEdit: ((Int, Int) -> Void)? = nil,
             onError: ((String) -> Void)? = nil, stagedCells: Set<IDEDatabasePendingEdits.Position> = [],
-            rowProjection: IDEDatabaseLoadedFilter.Matches? = nil, onPaste: ((IDEDatabaseGridPaste) -> Void)? = nil
+            rowProjection: IDEDatabaseLoadedFilter.Matches? = nil, onPaste: ((IDEDatabaseGridPaste) -> Void)? = nil,
+            themeID: String = ""
         ) {
-            guard let table else { return }
+            guard let table else {
+                return
+            }
+            retheme(table, themeID: themeID)
             self.onSort = onSort
             self.onInspect = onInspect
             self.engine = engine
@@ -293,6 +343,15 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             if stagedChanged { redrawSelection() }
         }
 
+        private func retheme(_ table: NSTableView, themeID: String) {
+            if themeID != appliedThemeID {
+                appliedThemeID = themeID
+                table.backgroundColor = IDEAppearance.NSToken.editor
+                table.gridColor = IDEAppearance.NSToken.border
+                table.reloadData()
+            }
+        }
+
         private func updateColumns(_ newColumns: [String], reset: Bool, in table: NSTableView) {
             if reset || !newColumns.starts(with: columns) {
                 for column in table.tableColumns { table.removeTableColumn(column) }
@@ -325,18 +384,27 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
                 && nearColumns.allSatisfy(columns.contains)
         }
 
+        // swiftlint:disable:next cyclomatic_complexity function_body_length
         @objc private func visibleBoundsChanged() {
-            guard let table, let storage, rowCount > 0 else { return }
+            guard let table, let storage, rowCount > 0 else {
+                return
+            }
             let rect = table.visibleRect
             let visible = table.rows(in: rect)
-            guard visible.location != NSNotFound, visible.length > 0, visible.location < rowCount else { return }
+            guard visible.location != NSNotFound, visible.length > 0, visible.location < rowCount else {
+                return
+            }
             let lastVisible = min(rowCount, NSMaxRange(visible))
             let positions = table.columnIndexes(in: rect)
-            guard let firstColumn = positions.first, let lastColumn = positions.last else { return }
+            guard let firstColumn = positions.first, let lastColumn = positions.last else {
+                return
+            }
             func identifier(_ position: Int) -> Int? {
                 table.tableColumns.indices.contains(position) ? Int(table.tableColumns[position].identifier.rawValue) : nil
             }
-            guard positions.contains(where: { identifier($0) != nil }) else { return }
+            guard positions.contains(where: { identifier($0) != nil }) else {
+                return
+            }
             let visibleColumns = positions.compactMap(identifier)
             let nearColumns = ((firstColumn - Self.columnLookahead)...(lastColumn + Self.columnLookahead)).compactMap(identifier)
             let wantedColumns = ((firstColumn - Self.columnPadding)...(lastColumn + Self.columnPadding)).compactMap(identifier)
@@ -372,7 +440,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
                     } else {
                         loaded = try await storage.store.mapRows(in: range, project)
                     }
-                    guard let self, !Task.isCancelled, self.storage == storage, requestedViewport == viewport else { return }
+                    guard let self, !Task.isCancelled, self.storage == storage, requestedViewport == viewport else {
+                        return
+                    }
                     requestedViewport = nil
                     firstRow = range.lowerBound
                     rows = loaded
@@ -381,7 +451,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
                 } catch is CancellationError {
                     return
                 } catch {
-                    guard let self, !Task.isCancelled, self.storage == storage, requestedViewport == viewport else { return }
+                    guard let self, !Task.isCancelled, self.storage == storage, requestedViewport == viewport else {
+                        return
+                    }
                     requestedViewport = nil
                     self.table?.toolTip = error.localizedDescription
                 }
@@ -389,13 +461,19 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         }
 
         private func refreshVisibleCells(in range: Range<Int>) {
-            guard let table else { return }
+            guard let table else {
+                return
+            }
             let rect = table.visibleRect
             let visible = table.rows(in: rect)
-            guard visible.location != NSNotFound, visible.length > 0 else { return }
+            guard visible.location != NSNotFound, visible.length > 0 else {
+                return
+            }
             let lower = max(range.lowerBound, visible.location)
             let upper = min(firstRow + rows.count, NSMaxRange(visible), rowCount)
-            guard lower < upper else { return }
+            guard lower < upper else {
+                return
+            }
             // NSTableView builds a row's cells for every column when the row appears, so cells just
             // off screen were made as placeholders before this read landed. Refresh every cached
             // column, not only the visible ones, or they stay blank when scrolled into view.
@@ -412,8 +490,19 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             columnIndex > 0 && newColumnIndex != 0
         }
 
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let id = NSUserInterfaceItemIdentifier("gridRow")
+            let rowView = tableView.makeView(withIdentifier: id, owner: self) as? GridRowView
+                ?? GridRowView()
+            rowView.identifier = id
+            rowView.isAlternate = row % 2 == 1
+            return rowView
+        }
+
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
-            guard let identifier = column?.identifier, (0..<rowCount).contains(row) else { return nil }
+            guard let identifier = column?.identifier, (0..<rowCount).contains(row) else {
+                return nil
+            }
             let source = sourceRow(row)
             let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField
                 ?? NSTextField(labelWithString: "")
@@ -423,7 +512,7 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             cell.drawsBackground = false
             if identifier == Self.rowNumber {
                 cell.stringValue = (source + 1).formatted()
-                cell.textColor = .secondaryLabelColor
+                cell.textColor = IDEAppearance.NSToken.muted
                 cell.setAccessibilityLabel("Row \(source + 1)")
                 return cell
             }
@@ -441,25 +530,27 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             cell.setAccessibilityLabel(column?.title ?? "Column")
             cell.setAccessibilityValue(deleted ? "\(value.label), staged for deletion"
                                        : staged ? "\(value.label), staged edit" : value.label)
-            cell.textColor = deleted ? .systemRed : value.muted ? .secondaryLabelColor : .labelColor
+            cell.textColor = deleted ? IDEAppearance.NSToken.error : value.muted ? IDEAppearance.NSToken.muted : IDEAppearance.NSToken.foreground
             if deleted {
                 cell.attributedStringValue = NSAttributedString(string: cell.stringValue, attributes: [
                     .strikethroughStyle: NSUnderlineStyle.single.rawValue,
-                    .foregroundColor: NSColor.systemRed,
-                    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
+                    .foregroundColor: IDEAppearance.NSToken.error,
+                    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
                 ])
             }
             if let anchor, let endpoint, inSelection(row, anchor.row, endpoint.row),
                let column, inSelection(tableView.column(withIdentifier: column.identifier), anchor.column, endpoint.column) {
                 cell.drawsBackground = true
-                cell.backgroundColor = .selectedContentBackgroundColor.withAlphaComponent(0.24)
+                cell.backgroundColor = IDEAppearance.NSToken.selection
                 cell.setAccessibilityValue(staged ? "\(value.label), staged edit, selected" : "\(value.label), selected")
             }
             return cell
         }
 
         func tableView(_: NSTableView, didClick tableColumn: NSTableColumn) {
-            guard canSort, let index = Int(tableColumn.identifier.rawValue), columns.indices.contains(index) else { return }
+            guard canSort, let index = Int(tableColumn.identifier.rawValue), columns.indices.contains(index) else {
+                return
+            }
             onSort?(columns[index])
         }
 
@@ -480,7 +571,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         }
 
         func editSelectedValue() -> Bool {
-            guard let (row, column) = selectedValue(), let onEdit else { return false }
+            guard let (row, column) = selectedValue(), let onEdit else {
+                return false
+            }
             onEdit(row, column)
             return true
         }
@@ -490,11 +583,15 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
                let column = Int(table.tableColumns[endpoint.column].identifier.rawValue) {
                 return (sourceRow(endpoint.row), column)
             }
-            guard let table, (0..<rowCount).contains(table.selectedRow) else { return nil }
+            guard let table, (0..<rowCount).contains(table.selectedRow) else {
+                return nil
+            }
             let preferred = table.tableColumns.indices.contains(table.clickedColumn)
                 ? Int(table.tableColumns[table.clickedColumn].identifier.rawValue) : nil
             let first = table.tableColumns.lazy.compactMap { Int($0.identifier.rawValue) }.first
-            guard let column = preferred ?? first, columns.indices.contains(column) else { return nil }
+            guard let column = preferred ?? first, columns.indices.contains(column) else {
+                return nil
+            }
             return (sourceRow(table.selectedRow), column)
         }
 
@@ -510,22 +607,32 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         }
 
         func moveSelection(row: Int, column: Int, extend: Bool) -> Bool {
-            guard let table, rowCount > 0 else { return false }
+            guard let table, rowCount > 0 else {
+                return false
+            }
             let available = table.tableColumns.indices.filter { $0 > 0 && !table.tableColumns[$0].isHidden }
-            guard let first = available.first else { return false }
-            if endpoint == nil, column == 0 { return false }
+            guard let first = available.first else {
+                return false
+            }
+            if endpoint == nil, column == 0 {
+                return false
+            }
             let current = endpoint ?? Position(row: max(table.selectedRow, 0), column: first)
             let toRow = min(rowCount - 1, max(0, current.row + row))
             let index = available.firstIndex(of: current.column) ?? 0
             let toColumn = available[min(available.count - 1, max(0, index + column))]
-            guard selectCell(row: toRow, column: toColumn, extend: extend) else { return false }
+            guard selectCell(row: toRow, column: toColumn, extend: extend) else {
+                return false
+            }
             table.scrollRowToVisible(toRow)
             table.scrollColumnToVisible(toColumn)
             return true
         }
 
         func clearCellSelection() {
-            guard anchor != nil else { return }
+            guard anchor != nil else {
+                return
+            }
             anchor = nil
             endpoint = nil
             redrawSelection()
@@ -539,7 +646,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         func tableViewColumnDidResize(_ notification: Notification) { visibleBoundsChanged() }
 
         private func redrawSelection() {
-            guard let table else { return }
+            guard let table else {
+                return
+            }
             let visible = table.rows(in: table.visibleRect)
             guard visible.location != NSNotFound, visible.length > 0,
                   visible.location < min(NSMaxRange(visible), rowCount) else { return }
@@ -584,7 +693,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         }
 
         func menuNeedsUpdate(_ menu: NSMenu) {
-            guard let table else { return }
+            guard let table else {
+                return
+            }
             menu.removeAllItems()
             let autosize = NSMenuItem(title: "Autosize Columns", action: #selector(autosizeColumns), keyEquivalent: "")
             autosize.target = self
@@ -609,14 +720,18 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
 
         func validateMenuItem(_ item: NSMenuItem) -> Bool {
             switch item.action {
-            case #selector(editFromMenu): return onEdit != nil && (table?.clickedRow ?? -1) >= 0
-            case #selector(pasteFromMenu): return onPaste != nil && pasteStart() != nil
-            case #selector(insertRowFromMenu): return onRowAction != nil
+            case #selector(editFromMenu):
+                return onEdit != nil && (table?.clickedRow ?? -1) >= 0
+            case #selector(pasteFromMenu):
+                return onPaste != nil && pasteStart() != nil
+            case #selector(insertRowFromMenu):
+                return onRowAction != nil
             case #selector(duplicateRowFromMenu), #selector(deleteRowsFromMenu), #selector(revertRowsFromMenu):
                 return onRowAction != nil && !targetRows().isEmpty
             case #selector(copyFromMenu(_:)):
                 return IDEDatabaseGridCopy.allCases[item.tag] != .sql || engine != .mongo
-            default: return true
+            default:
+                return true
             }
         }
 
@@ -625,7 +740,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         }
 
         @objc private func editFromMenu() {
-            if editSelectedValue() { return }
+            if editSelectedValue() {
+                return
+            }
             guard let table, (0..<rowCount).contains(table.clickedRow), table.tableColumns.indices.contains(table.clickedColumn),
                   let column = Int(table.tableColumns[table.clickedColumn].identifier.rawValue) else { return }
             onEdit?(sourceRow(table.clickedRow), column)
@@ -638,7 +755,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             if let anchor, let endpoint {
                 return (min(anchor.row, endpoint.row)...max(anchor.row, endpoint.row)).map(sourceRow)
             }
-            guard let table, (0..<rowCount).contains(table.clickedRow) else { return [] }
+            guard let table, (0..<rowCount).contains(table.clickedRow) else {
+                return []
+            }
             return [sourceRow(table.clickedRow)]
         }
 
@@ -651,12 +770,16 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             if let anchor, let endpoint {
                 return Position(row: min(anchor.row, endpoint.row), column: min(anchor.column, endpoint.column))
             }
-            guard let table, (0..<rowCount).contains(table.clickedRow), table.clickedColumn > 0 else { return nil }
+            guard let table, (0..<rowCount).contains(table.clickedRow), table.clickedColumn > 0 else {
+                return nil
+            }
             return Position(row: table.clickedRow, column: table.clickedColumn)
         }
 
         func pasteSelection() -> Bool {
-            guard let onPaste else { return false }
+            guard let onPaste else {
+                return false
+            }
             guard let table, let start = pasteStart(), table.tableColumns.indices.contains(start.column) else {
                 onError?("Select the top-left destination cell before pasting.")
                 return true
@@ -664,10 +787,15 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             let board = NSPasteboard.general
             let csv = NSPasteboard.PasteboardType("public.comma-separated-values-text")
             let source: (String, Character)?
-            if let tsv = board.string(forType: .tabularText) { source = (tsv, "\t") }
-            else if let comma = board.string(forType: csv) { source = (comma, ",") }
-            else if let text = board.string(forType: .string) { source = (text, "\t") }
-            else { source = nil }
+            if let tsv = board.string(forType: .tabularText) {
+                source = (tsv, "\t")
+            } else if let comma = board.string(forType: csv) {
+                source = (comma, ",")
+            } else if let text = board.string(forType: .string) {
+                source = (text, "\t")
+            } else {
+                source = nil
+            }
             guard let (text, delimiter) = source else {
                 onError?("Copy spreadsheet cells or tab-separated text first.")
                 return true
@@ -684,7 +812,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         }
 
         func copySelection(as format: IDEDatabaseGridCopy) {
-            guard let table, let storage else { return }
+            guard let table, let storage else {
+                return
+            }
             let positions: [Int]
             let selectedRows: IndexSet
             if let anchor, let endpoint {
@@ -705,7 +835,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
             }
             let sourceRows = rowProjection == nil ? selectedRows : IndexSet(selectedRows.map(sourceRow))
             let selectedColumns = positions.compactMap { index -> Int? in
-                guard table.tableColumns.indices.contains(index), !table.tableColumns[index].isHidden else { return nil }
+                guard table.tableColumns.indices.contains(index), !table.tableColumns[index].isHidden else {
+                    return nil
+                }
                 return Int(table.tableColumns[index].identifier.rawValue)
             }
             let engine = self.engine
@@ -715,7 +847,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
                     let text = try await runDetached {
                         try await format.text(from: storage.store, rows: sourceRows, columns: selectedColumns, engine: engine)
                     }
-                    guard self?.storage == storage, !Task.isCancelled else { return }
+                    guard self?.storage == storage, !Task.isCancelled else {
+                        return
+                    }
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                 } catch {
@@ -725,7 +859,9 @@ struct IDEDatabaseResultGrid: NSViewRepresentable {
         }
 
         @objc private func autosizeColumns() {
-            guard let table else { return }
+            guard let table else {
+                return
+            }
             let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)]
             for column in table.tableColumns {
                 guard let index = Int(column.identifier.rawValue), !column.isHidden else { continue }

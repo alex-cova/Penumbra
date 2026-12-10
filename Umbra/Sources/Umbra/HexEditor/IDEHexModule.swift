@@ -35,7 +35,9 @@ struct IDEHexModule: IDELanguageModule {
     ]
 
     private func isHex(_ workspace: IDEWorkspace) -> Bool {
-        if workspace.statusLanguage == "Hex" { return true }
+        if workspace.statusLanguage == "Hex" {
+            return true
+        }
         return workspace.workbench.activePane.selectedDocument?.contentKind == .binary
     }
 
@@ -47,57 +49,56 @@ struct IDEHexModule: IDELanguageModule {
         var commands: [EditorCommand] = []
         if isText(workspace) {
             commands.append(EditorCommand(
-                id: Self.openAsHex, title: "Open as Hex Editor", group: "Hex",
-                action: { [weak workspace] in workspace?.reopenActiveDocumentAsHex() }
-            ))
+                id: Self.openAsHex, title: "Open as Hex Editor", group: "Hex"
+            ) { [weak workspace] in workspace?.reopenActiveDocumentAsHex() })
         }
-        guard isHex(workspace) else { return commands }
+        guard isHex(workspace) else {
+            return commands
+        }
         if workspace.activeDocumentCanReopenAsDecompiled {
             commands.append(EditorCommand(
-                id: Self.reopenAsDecompiled, title: "Reopen as Decompiled Source", group: "Hex",
-                action: { [weak workspace] in workspace?.reopenActiveDocumentAsDecompiled() }
-            ))
+                id: Self.reopenAsDecompiled, title: "Reopen as Decompiled Source", group: "Hex"
+            ) { [weak workspace] in workspace?.reopenActiveDocumentAsDecompiled() })
         }
         commands.append(contentsOf: [
-            EditorCommand(id: Self.reopenAsText, title: "Reopen as Text", group: "Hex",
-                          action: { [weak workspace] in workspace?.reopenActiveDocumentAsText() }),
-            EditorCommand(id: Self.goToOffset, title: "Go to Offset…", group: "Hex", shortcutDisplay: "⌘L",
-                          action: { [weak workspace] in workspace?.showGoToLine() }),
-            EditorCommand(id: Self.find, title: "Find Bytes…", group: "Hex", shortcutDisplay: "⌘F",
-                          action: { [weak workspace] in workspace?.showFind() }),
-            EditorCommand(id: Self.toggleInsert, title: "Toggle Insert Mode", group: "Hex",
-                          action: { [weak workspace] in workspace?.toggleHexInsertMode() }),
-            EditorCommand(id: Self.zeroSelection, title: "Zero Selection", group: "Hex",
-                          action: { [weak workspace] in workspace?.zeroHexSelection() }),
-            EditorCommand(id: Self.compareDisk, title: "Compare with Disk", group: "Hex",
-                          action: { [weak workspace] in workspace?.compareHexWithDisk() }),
-            EditorCommand(id: Self.toggleBookmark, title: "Toggle Bookmark", group: "Hex",
-                          action: { [weak workspace] in workspace?.toggleHexBookmark() }),
-            EditorCommand(id: Self.toggleInspector, title: "Show Data Inspector", group: "Hex", shortcutDisplay: "⌥⌘I",
-                          action: { [weak workspace] in workspace?.toggleHexInspector() }),
+            EditorCommand(id: Self.reopenAsText, title: "Reopen as Text", group: "Hex") { [weak workspace] in
+                workspace?.reopenActiveDocumentAsText()
+            },
+            EditorCommand(id: Self.goToOffset, title: "Go to Offset…", group: "Hex", shortcutDisplay: "⌘L") { [weak workspace] in
+                workspace?.showGoToLine()
+            },
+            EditorCommand(id: Self.find, title: "Find Bytes…", group: "Hex", shortcutDisplay: "⌘F") { [weak workspace] in workspace?.showFind() },
+            EditorCommand(id: Self.toggleInsert, title: "Toggle Insert Mode", group: "Hex") { [weak workspace] in workspace?.toggleHexInsertMode() },
+            EditorCommand(id: Self.zeroSelection, title: "Zero Selection", group: "Hex") { [weak workspace] in workspace?.zeroHexSelection() },
+            EditorCommand(id: Self.compareDisk, title: "Compare with Disk", group: "Hex") { [weak workspace] in workspace?.compareHexWithDisk() },
+            EditorCommand(id: Self.toggleBookmark, title: "Toggle Bookmark", group: "Hex") { [weak workspace] in workspace?.toggleHexBookmark() },
+            EditorCommand(id: Self.toggleInspector, title: "Show Data Inspector", group: "Hex",
+                          shortcutDisplay: "⌥⌘I") { [weak workspace] in workspace?.toggleHexInspector() }
         ])
         return commands
     }
 
     func toolbarItems(for workspace: IDEWorkspace) -> [IDEToolbarItem] {
-        guard isHex(workspace) else { return [] }
+        guard isHex(workspace) else {
+            return []
+        }
         let insert = workspace.activeHexSession()?.insertMode == true
         return [
             .button(
                 id: "hex.insert", order: IDEToolbarItem.Order.preview, systemImage: insert ? "text.insert" : "pencil",
-                help: insert ? "Insert mode" : "Overwrite mode", isActive: insert,
-                action: { [weak workspace] in workspace?.toggleHexInsertMode() }
-            ),
+                help: insert ? "Insert mode" : "Overwrite mode", isActive: insert
+            ) { [weak workspace] in workspace?.toggleHexInsertMode() },
             .button(
                 id: "hex.inspector", order: IDEToolbarItem.Order.preview + 1, systemImage: "info.circle",
-                help: "Data Inspector", isActive: workspace.activeHexSession()?.inspectorVisible == true,
-                action: { [weak workspace] in workspace?.toggleHexInspector() }
-            ),
+                help: "Data Inspector", isActive: workspace.activeHexSession()?.inspectorVisible == true
+            ) { [weak workspace] in workspace?.toggleHexInspector() }
         ]
     }
 
     func statusItems(for workspace: IDEWorkspace) -> [IDEStatusItem] {
-        guard isHex(workspace), let session = workspace.activeHexSession() else { return [] }
+        guard isHex(workspace), let session = workspace.activeHexSession() else {
+            return []
+        }
         var items = [
             IDEStatusItem(id: "hex.offset", placement: .trailing, order: 10, content: AnyView(
                 Text(session.offsetStatus).font(.caption.monospaced())
@@ -118,7 +119,7 @@ struct IDEHexModule: IDELanguageModule {
                     .buttonStyle(.plain)
                     .font(.caption.monospaced())
                     .help("Tab switches between the hex and text panes")
-            )),
+            ))
         ]
         if let progress = session.saveProgressText {
             items.append(IDEStatusItem(id: "hex.save", placement: .trailing, order: 14, content: AnyView(
@@ -135,7 +136,9 @@ struct IDEHexModule: IDELanguageModule {
                 AnyView(Button("Open as Hex Editor") { ref.workspace?.reopenActiveDocumentAsHex() })
             })
         }
-        guard isHex(workspace) else { return items }
+        guard isHex(workspace) else {
+            return items
+        }
         if workspace.activeDocumentCanReopenAsDecompiled {
             items.append(IDEMenuContribution(id: "hex.reopenAsDecompiled", menu: .view) { ref in
                 AnyView(Button("Reopen as Decompiled Source") { ref.workspace?.reopenActiveDocumentAsDecompiled() })
@@ -162,8 +165,8 @@ struct IDEHexSettingsPage: View {
         Form {
             Toggle("Open Binary Files in Hex Editor", isOn: binding(\.openBinaryAsHex))
             Toggle("Open Unknown Files by Content", isOn: binding(\.sniffUnknownFiles))
-            TextField("Always open as text", text: extensions(\.forceTextExtensions))
-            TextField("Always open as hex", text: extensions(\.forceHexExtensions))
+            IDETextField(text: extensions(\.forceTextExtensions), placeholder: "Always open as text")
+            IDETextField(text: extensions(\.forceHexExtensions), placeholder: "Always open as hex")
             Picker("Bytes per Row", selection: binding(\.bytesPerRowSetting)) {
                 Text("Auto").tag("auto")
                 ForEach([8, 16, 24, 32, 48, 64], id: \.self) { Text("\($0)").tag(String($0)) }

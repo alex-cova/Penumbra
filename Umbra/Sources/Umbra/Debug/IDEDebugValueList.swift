@@ -49,7 +49,9 @@ enum IDEDebugValueTree {
                 isLoading: loading.contains(id), loadError: errors[id],
                 isWatch: isWatchGroup && depth == 0
             ))
-            guard isExpanded else { return }
+            guard isExpanded else {
+                return
+            }
             for child in loaded[id] ?? value.children ?? [] {
                 visit(child, depth: depth + 1, prefix: prefix, isWatchGroup: isWatchGroup)
             }
@@ -131,7 +133,9 @@ struct IDEDebugValueList: View {
     }
 
     private func resetIfNeeded(force: Bool = false) {
-        guard force || lastResetID != resetID else { return }
+        guard force || lastResetID != resetID else {
+            return
+        }
         lastResetID = resetID
         expanded = []
         loaded = [:]
@@ -151,14 +155,11 @@ struct IDEDebugValueList: View {
                         .foregroundStyle(IDEAppearance.ColorToken.accent)
                 }
                 if let editingWatch, row.isWatch, (row.value.name ?? row.value.expression) == editingWatch {
-                    TextField("Watch", text: $watchDraft)
-                        .textFieldStyle(.roundedBorder)
-                        .font(IDEAppearance.Typography.monoSmall)
-                        .onSubmit {
-                            workspace.replaceWatch(editingWatch, with: watchDraft)
-                            self.editingWatch = nil
-                        }
-                        .onExitCommand { self.editingWatch = nil }
+                    IDETextField(text: $watchDraft, placeholder: "Watch", font: IDEAppearance.Typography.monoSmall) {
+                        workspace.replaceWatch(editingWatch, with: watchDraft)
+                        self.editingWatch = nil
+                    }
+                    .onExitCommand { self.editingWatch = nil }
                 } else {
                     IDEDebugValueRow(
                         session: session, value: row.value, onAddWatch: addWatch,
@@ -197,8 +198,11 @@ struct IDEDebugValueList: View {
         row.value.expression.isEmpty ? nil : row.value.expression
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func handleKey(_ press: KeyPress, rows: [IDEDebugValueTree.Row]) -> KeyPress.Result {
-        if editingWatch != nil { return .ignored }
+        if editingWatch != nil {
+            return .ignored
+        }
         let current = rows.first { $0.id == selectedID }
         switch press.key {
         case .upArrow, .downArrow:
@@ -211,12 +215,16 @@ struct IDEDebugValueList: View {
             return .handled
         case .rightArrow:
             typeahead.reset()
-            guard let current, current.canDisclose, !current.isExpanded else { return .ignored }
+            guard let current, current.canDisclose, !current.isExpanded else {
+                return .ignored
+            }
             toggle(current)
             return .handled
         case .leftArrow:
             typeahead.reset()
-            guard let current else { return .ignored }
+            guard let current else {
+                return .ignored
+            }
             if current.canDisclose, current.isExpanded {
                 toggle(current)
             } else if let index = rows.firstIndex(where: { $0.id == current.id }),
@@ -226,14 +234,18 @@ struct IDEDebugValueList: View {
             return .handled
         case .return:
             typeahead.reset()
-            guard let current else { return .ignored }
+            guard let current else {
+                return .ignored
+            }
             activate(current)
             return .handled
         case .escape:
             typeahead.reset()
             return handleEscape()
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let row = IDEListTypeahead.match(
                 query: typeahead.typed(character), in: rows, selected: current, title: \.title
             ) {
@@ -248,7 +260,9 @@ struct IDEDebugValueList: View {
             editingWatch = nil
             return .handled
         }
-        guard escapesToEditor else { return .ignored }
+        guard escapesToEditor else {
+            return .ignored
+        }
         workspace.focusActiveEditor()
         return .handled
     }
@@ -260,7 +274,9 @@ struct IDEDebugValueList: View {
     }
 
     private func toggle(_ row: IDEDebugValueTree.Row) {
-        guard row.canDisclose else { return }
+        guard row.canDisclose else {
+            return
+        }
         if expanded.contains(row.id) {
             expanded.remove(row.id)
         } else {
@@ -285,7 +301,9 @@ struct IDEDebugValueList: View {
     }
 
     private func ensureLoaded(_ row: IDEDebugValueTree.Row) {
-        guard row.value.hasChildren, row.value.children == nil, loaded[row.id] == nil, !loading.contains(row.id) else { return }
+        guard row.value.hasChildren, row.value.children == nil, loaded[row.id] == nil, !loading.contains(row.id) else {
+            return
+        }
         loading.insert(row.id)
         let id = row.id
         let expression = row.value.expression

@@ -10,9 +10,7 @@ struct IDEHexGoToOffsetSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Go to Offset")
                 .font(.headline)
-            TextField("0x1F40", text: $text)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(go)
+            IDETextField(text: $text, placeholder: "0x1F40", font: .system(.body, design: .monospaced), onSubmit: go)
             if failed {
                 Text("That offset is not a number, a relative jump, or end.")
                     .font(.caption)

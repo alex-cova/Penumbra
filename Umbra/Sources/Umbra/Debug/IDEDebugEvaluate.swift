@@ -13,12 +13,17 @@ enum IDEEvaluateExpressionScanner {
     ]
     private static let maximumLength = 200
 
+    // swiftlint:disable:next cyclomatic_complexity
     static func expression(in text: String, selection: NSRange) -> String? {
         let string = text as NSString
-        guard selection.location != NSNotFound, selection.location + selection.length <= string.length else { return nil }
+        guard selection.location != NSNotFound, selection.location + selection.length <= string.length else {
+            return nil
+        }
         if selection.length > 0 {
             let selected = string.substring(with: selection).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !selected.isEmpty, selected.count <= maximumLength, !selected.contains("\n") else { return nil }
+            guard !selected.isEmpty, selected.count <= maximumLength, !selected.contains("\n") else {
+                return nil
+            }
             return selected
         }
         let caret = selection.location
@@ -26,7 +31,9 @@ enum IDEEvaluateExpressionScanner {
         while end < string.length, isIdentifierPart(string.character(at: end)) { end += 1 }
         var start = caret
         while start > 0, isIdentifierPart(string.character(at: start - 1)) { start -= 1 }
-        guard start < end else { return nil }
+        guard start < end else {
+            return nil
+        }
         // The chain in front: `a.b[i].` — a name, an index, or another dot-joined piece.
         while start > 1, string.character(at: start - 1) == dot {
             var piece = start - 1
@@ -39,7 +46,9 @@ enum IDEEvaluateExpressionScanner {
             guard name < piece else { break }
             start = name
         }
-        guard end - start <= maximumLength else { return nil }
+        guard end - start <= maximumLength else {
+            return nil
+        }
         let result = string.substring(with: NSRange(location: start, length: end - start))
         return keywords.contains(result) ? nil : result
     }
@@ -57,7 +66,9 @@ enum IDEEvaluateExpressionScanner {
             if c == closeBracket { depth += 1 }
             if c == openBracket {
                 depth -= 1
-                if depth == 0 { return index }
+                if depth == 0 {
+                    return index
+                }
             }
             index -= 1
         }
@@ -96,7 +107,7 @@ struct IDEDebugValueRow: View {
             if embedsChildren, current.hasChildren {
                 DisclosureGroup(isExpanded: $isLocallyExpanded) {
                     if let children = loaded ?? current.children {
-                        ForEach(children) { IDEDebugValueRow(session: session, value: $0, onAddWatch: onAddWatch) }
+                        ForEach(children) { Self(session: session, value: $0, onAddWatch: onAddWatch) }
                     } else if let loadError {
                         Text(loadError).font(IDEAppearance.Typography.caption).foregroundStyle(.red)
                     } else {
@@ -106,7 +117,9 @@ struct IDEDebugValueRow: View {
                     label
                 }
                 .onChange(of: isLocallyExpanded) { _, expanded in
-                    guard expanded, loaded == nil, current.children == nil else { return }
+                    guard expanded, loaded == nil, current.children == nil else {
+                        return
+                    }
                     Task { await load() }
                 }
             } else {
@@ -146,14 +159,13 @@ struct IDEDebugValueRow: View {
             Spacer(minLength: IDEAppearance.Spacing.xs)
             if isEditing {
                 VStack(alignment: .trailing, spacing: 1) {
-                    TextField("New value", text: $draft)
-                        .textFieldStyle(.roundedBorder)
-                        .font(IDEAppearance.Typography.monoSmall)
-                        .frame(maxWidth: 220)
-                        .onSubmit { Task { await setValue() } }
-                        .onExitCommand { isEditing = false }
+                    IDETextField(text: $draft, placeholder: "New value", font: IDEAppearance.Typography.monoSmall) {
+                        Task { await setValue() }
+                    }
+                    .frame(maxWidth: 220)
+                    .onExitCommand { isEditing = false }
                     if let editError {
-                        Text(editError).font(IDEAppearance.Typography.caption).foregroundStyle(.red).lineLimit(2)
+                        Text(editError).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.error).lineLimit(2)
                     }
                 }
             } else {
@@ -200,8 +212,10 @@ struct IDEDebugValueRow: View {
 
     private func load() async {
         switch await session.evaluate(current.expression, record: false) {
-        case .value(let node): loaded = node.children ?? []
-        case .failure(let message): loadError = message
+        case .value(let node):
+            loaded = node.children ?? []
+        case .failure(let message):
+            loadError = message
         }
     }
 }

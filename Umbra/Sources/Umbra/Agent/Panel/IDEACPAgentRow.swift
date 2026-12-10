@@ -61,7 +61,8 @@ struct IDEACPAgentRow: View {
                 .accessibilityLabel("Allow \(definition.displayName)")
                 Button("Default") { makeDefault(definition) }
                     .accessibilityLabel("Make \(definition.displayName) the default")
-                    .disabled(!definition.isEnabled || settings.acpActiveAgentID == definition.id && settings.acpAllowedAgentIDs.contains(definition.id))
+                    .disabled(!definition.isEnabled || settings.acpActiveAgentID == definition.id
+                        && settings.acpAllowedAgentIDs.contains(definition.id))
                 if let projectRoot {
                     let isOverride = settings.workspaceDefaultID(for: projectRoot) == definition.id
                     Button(isOverride ? "Workspace Default" : "Use in This Workspace") {
@@ -82,9 +83,8 @@ struct IDEACPAgentRow: View {
             }
             .font(IDEAppearance.Typography.caption)
             if editingID == definition.id {
-                TextField("Name", text: $editName)
-                TextField("Command", text: $editCommand)
-                    .font(IDEAppearance.Typography.monoSmall)
+                IDETextField(text: $editName, placeholder: "Name")
+                IDETextField(text: $editCommand, placeholder: "Command", font: IDEAppearance.Typography.monoSmall)
                 HStack {
                     Button("Save") {
                         if settings.updateACPAgent(id: definition.id, name: editName, commandLine: editCommand) {
@@ -118,7 +118,9 @@ struct IDEACPAgentRow: View {
                 "Allow “\(definition.displayName)” to run?",
                 detail: "Test starts \(command), checks the ACP handshake, and then quits the process.",
                 confirm: "Allow and Test")
-            guard alert.confirms() else { return }
+            guard alert.confirms() else {
+                return
+            }
             settings.setACPAllowed(true, agentID: definition.id)
         }
         Task {
@@ -138,39 +140,49 @@ struct IDEACPAgentRow: View {
     /// What this row runs: the command line for a custom row, the chosen source for a catalog row.
     /// `discoveryEpoch` re-runs this read after Detect Again (see the property).
     private func launchText(_ definition: IDEACPDefinition, discoveryEpoch _: Int) -> String {
-        guard definition.launchMode == .auto else { return definition.commandLine }
+        guard definition.launchMode == .auto else {
+            return definition.commandLine
+        }
         switch manager.resolution(for: definition, pathValue: settings.acpPathValue) {
-        case .launch(let launch): return launch.sourceTitle
-        case .unavailable: return "Chosen by Umbra · \(definition.commandLine)"
+        case .launch(let launch):
+            return launch.sourceTitle
+        case .unavailable:
+            return "Chosen by Umbra · \(definition.commandLine)"
         }
     }
 
     /// `discoveryEpoch` re-runs this read after Detect Again (see the property).
     private func availability(of definition: IDEACPDefinition, discoveryEpoch _: Int) -> IDEACPAvailability {
-        let live = agent?.conversations.contains {
-            $0.resolvedACPAgentID == definition.id && $0.acpLiveState == .connected
+        let live = agent?.conversations.contains { conversation in
+            conversation.resolvedACPAgentID == definition.id && conversation.acpLiveState == .connected
         } ?? false
         return manager.availability(of: definition, settings: settings, isLive: live)
     }
 
     /// `discoveryEpoch` re-runs this read after Detect Again (see the property).
     private func statusLine(_ status: IDEACPAvailability, definition: IDEACPDefinition, discoveryEpoch _: Int) -> String {
-        if settings.acpProbes[definition.id]?.phase == .running { return "Testing connection…" }
+    // swiftlint:disable:previous cyclomatic_complexity
+        if settings.acpProbes[definition.id]?.phase == .running {
+            return "Testing connection…"
+        }
         switch status {
         case .installed:
-            if case .connected(let version, let name, let load) = settings.acpProbes[definition.id]?.phase {
+            if case let .connected(version, name, load) = settings.acpProbes[definition.id]?.phase {
                 let who = name.map { "\($0), " } ?? ""
                 return "Installed · last test \(who)ACP \(version)" + (load ? ", can resume" : "")
             }
             return "Installed"
         case .notInstalled:
             if case .unavailable(let reason) = manager.resolution(for: definition, pathValue: settings.acpPathValue),
-               case .cliUnverified = reason
-            {
+               case .cliUnverified = reason {
                 return reason.message
             }
-            if definition.command.contains("/") { return "Executable not found" }
-            if let hint = provider(definition)?.installHint { return "Not installed · \(hint)" }
+            if definition.command.contains("/") {
+                return "Executable not found"
+            }
+            if let hint = provider(definition)?.installHint {
+                return "Not installed · \(hint)"
+            }
             return "Not installed"
         case .adapterMissing:
             return "Adapter not installed. Install it under Adapters above."
@@ -179,13 +191,16 @@ struct IDEACPAgentRow: View {
                 return "Authentication required · Run “\(login)” in Terminal, then Test again."
             }
             return "Authentication required · \(method)"
-        case .connected: return "Connected"
-        case .disconnected: return "Disconnected. Send a message to start the agent again."
+        case .connected:
+            return "Connected"
+        case .disconnected:
+            return "Disconnected. Send a message to start the agent again."
         case .incompatibleProtocol(let message):
             return "Incompatible protocol · \(message)"
         case .failed(let message):
             return "Error · \(message)"
-        case .disabled: return "Disabled"
+        case .disabled:
+            return "Disabled"
         }
     }
 
@@ -195,10 +210,14 @@ struct IDEACPAgentRow: View {
 
     private func statusColor(_ status: IDEACPAvailability) -> Color {
         switch status {
-        case .failed, .incompatibleProtocol, .disconnected: IDEAppearance.ColorToken.error
-        case .authenticationRequired: .orange
-        case .connected: IDEAppearance.ColorToken.run
-        default: IDEAppearance.ColorToken.muted
+        case .failed, .incompatibleProtocol, .disconnected:
+            IDEAppearance.ColorToken.error
+        case .authenticationRequired:
+            .orange
+        case .connected:
+            IDEAppearance.ColorToken.run
+        default:
+            IDEAppearance.ColorToken.muted
         }
     }
 }

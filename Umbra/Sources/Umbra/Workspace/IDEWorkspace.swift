@@ -2,17 +2,20 @@ import AppKit
 import EditorIntelligence
 import EditorIntelligenceLSP
 import JavaIntelligence
-import SwiftIntelligence
 import Observation
 import os
 import Penumbra
-import SwiftUI
 import PenumbraLanguages
 import PenumbraMarkdownLanguage
+import SwiftIntelligence
+import SwiftUI
+
+// swiftlint:disable file_length
 
 @MainActor
 @Observable
 public final class IDEWorkspace {
+// swiftlint:disable:previous type_body_length
     private static let signposter = OSSignposter(subsystem: "Umbra", category: "Performance")
     static let languageProvider = BundledLanguageProvider()
 
@@ -54,6 +57,7 @@ public final class IDEWorkspace {
     /// External language servers. Stopped in ``teardown()`` so a running server does not keep the window.
     let languageServerHost = IDELanguageServerHost(trustDirectory: IDESharedServices.testStoreDirectory)
     private let navigationBuffers = NavigationBufferBridge()
+    // swiftlint:disable:next implicitly_unwrapped_optional
     private var adapter: PenumbraWorkbenchEditorAdapter!
     @ObservationIgnored
     var paletteController: CommandPaletteController?
@@ -191,7 +195,9 @@ public final class IDEWorkspace {
     /// Marks a folder as excluded, or takes the mark off: dimmed or hidden in the Explorer, and left out
     /// of Go to File and Find in Files.
     func setExcluded(_ excluded: Bool, folder: URL) {
-        guard let root = project.rootURL else { return }
+        guard let root = project.rootURL else {
+            return
+        }
         excludedFolderStore.setExcluded(excluded, folder: folder, project: root)
         refreshExcludedFolders(in: root)
     }
@@ -242,7 +248,9 @@ public final class IDEWorkspace {
     var sourceKitConnection: LSPConnectionBox { intelligenceServices.sourceKitConnection }
     /// The run providers language modules contributed, one per window, made on first use.
     var runProviders: IDERunProviders {
-        if let runProvidersStorage { return runProvidersStorage }
+        if let runProvidersStorage {
+            return runProvidersStorage
+        }
         let providers = IDERunProviders(IDELanguageModules.all.compactMap { $0.makeRunProvider(for: self) })
         runProvidersStorage = providers
         return providers
@@ -262,7 +270,9 @@ public final class IDEWorkspace {
     }
     /// The active document as run providers read it. Its text is copied only if a provider asks.
     func activeRunDocument() -> IDERunDocument? {
-        guard let document = workbench.activePane.selectedDocument else { return nil }
+        guard let document = workbench.activePane.selectedDocument else {
+            return nil
+        }
         let paneID = workbench.activePaneID
         let textView = host(for: paneID).textView
         return IDERunDocument(
@@ -337,9 +347,13 @@ public final class IDEWorkspace {
     private var emptyFileDocumentID: UUID?
 
     var hasOnlyUntouchedEmptyFile: Bool {
-        guard let emptyFileDocumentID else { return false }
+        guard let emptyFileDocumentID else {
+            return false
+        }
         let documents = workbench.allDocuments()
-        guard documents.count == 1, let document = documents.first else { return false }
+        guard documents.count == 1, let document = documents.first else {
+            return false
+        }
         return document.id == emptyFileDocumentID && !document.isDirty && document.url == nil
     }
 
@@ -352,7 +366,6 @@ public final class IDEWorkspace {
     /// Kept current by `IDEWindowConfiguratorView`; the toolbar row lays out differently around the
     /// native tab bar in full screen (see `IDEWindowChrome`).
     var isFullScreen = false
-
 
     public convenience init() {
         self.init(databaseSupport: IDEDatabaseSupport())
@@ -383,6 +396,10 @@ public final class IDEWorkspace {
             self?.requestedSettingsDomain = .agent
             self?.showSettings()
         }
+        configureGitStatusCallbacks()
+    }
+
+    private func configureGitStatusCallbacks() {
         gitStatus.saveUnsavedEditors = { [weak self] in
             await self?.saveUnsavedEditorsInRepository() ?? []
         }
@@ -399,7 +416,9 @@ public final class IDEWorkspace {
             self?.projectWatcher.setGitDirectory(url)
         }
         gitStatus.onRefreshed = { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             self.github.updateRepository(self.gitStatus.repository, upstream: self.gitStatus.workspaceSnapshot?.upstream?.name)
             self.refreshBlameInOpenEditors()
             if case .unavailable = self.gitStatus.refreshState {
@@ -498,7 +517,9 @@ public final class IDEWorkspace {
     var pendingAIOpen: IDEAIOpenRequest?
 
     private func noteAIModeChanged() {
-        guard !isRestoringAIMode else { return }
+        guard !isRestoringAIMode else {
+            return
+        }
         saveSession()
     }
 
@@ -597,7 +618,9 @@ public final class IDEWorkspace {
     /// on it (a gutter's Modify Run Configuration…, a launch that needs fixing); `nil` closes it.
     var runConfigurationDraft: JavaRunConfiguration? {
         get {
-            guard let editor = runConfigurationsEditor, let id = editor.selectedConfigurationID else { return nil }
+            guard let editor = runConfigurationsEditor, let id = editor.selectedConfigurationID else {
+                return nil
+            }
             return editor.configurations.first { $0.id == id }
         }
         set { runConfigurationsEditor = newValue.map { makeRunConfigurationsEditor(highlighting: $0) } }
@@ -754,7 +777,9 @@ public final class IDEWorkspace {
     /// The Debug tool window: a Java session, or a Swift / JavaScript / TypeScript one (the DAP
     /// session), has been started and not been dismissed.
     var showsDebugTab: Bool {
-        if case .idle = debugSession.state, !dapDebugSession.presentsDebugger { return false }
+        if case .idle = debugSession.state, !dapDebugSession.presentsDebugger {
+            return false
+        }
         return true
     }
     var showsUsagesTab: Bool { usages.hasContent }
@@ -770,7 +795,9 @@ public final class IDEWorkspace {
     /// Selects `tab` and reveals the bottom panel. Every tab, built in or contributed by a language
     /// module, is shown this way.
     func showBottomTab(_ tab: IDEBottomPanelTab) {
-        if tab == .problems, !showsProblemsTab { return }
+        if tab == .problems, !showsProblemsTab {
+            return
+        }
         selectedBottomTab = tab
         if !isTerminalVisible {
             IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
@@ -816,17 +843,23 @@ public final class IDEWorkspace {
     var hasOpenProject: Bool { project.rootURL != nil }
     /// Whether the active document's syntax can be changed from the status bar or View > Syntax.
     var canChangeActiveLanguage: Bool {
-        guard let document = workbench.activePane.selectedDocument else { return false }
+        guard let document = workbench.activePane.selectedDocument else {
+            return false
+        }
         return !IDELanguageSupport.isLanguageLocked(for: document)
     }
     /// Whether the active tab is a text document, whose encoding the status bar can change.
     var canChangeActiveEncoding: Bool {
-        guard let document = workbench.activePane.selectedDocument else { return false }
+        guard let document = workbench.activePane.selectedDocument else {
+            return false
+        }
         return document.contentKind == .text
     }
     /// Whether the active text document has a file to decode again (an untitled buffer has not).
     var canReopenActiveWithEncoding: Bool {
-        guard let document = workbench.activePane.selectedDocument else { return false }
+        guard let document = workbench.activePane.selectedDocument else {
+            return false
+        }
         return document.contentKind == .text && document.url != nil
     }
     /// What `IDERootView` should actually render: the user's sidebar toggle, once a folder or a
@@ -940,145 +973,9 @@ public final class IDEWorkspace {
         return workbench.activePane.selectedDocument?.contentKind == .diff ? host.diffViewer.editingTextView : host.textView
     }
 
-    func bootstrap() {
-        IDELaunchSignposts.event("bootstrap")
-        // The blame column and the profiler's line hints share the annotation column; a file with
-        // hints is theirs until the user turns them off.
-        blame.yieldsAnnotations = { [weak self] url in self?.profileHintsOwnAnnotations(of: url) ?? false }
-        configureBlame()
-        changeMarkers.onChangeClicked = { [weak self] textView, click in self?.showChangePopover(click, in: textView) }
-        inspections.onChange = { [weak self] in self?.javaInspectionPreferencesChanged() }
-        gitStatus.codeAnalysisProvider = { [weak self] files in await self?.analyzeForCommit(files) }
-        applyLaunchConfiguration()
-        configureDiskSync()
-        subscribeToProjectWatcher()
-        configureDebugSession()
-        problems.onShowTestResults = { [weak self] in
-            self?.showBottomTab(.testResults)
-        }
-        intelligenceServices.markdownFileMentions.setSource { [weak self] query, limit in
-            await MainActor.run { self?.agentFileSuggestions(query: query, limit: limit) ?? [] }
-        }
-        databaseSupport.sqlCompletionProvider = intelligenceServices.sqlCompletion
-        databaseSupport.onSQLCatalogChange = { [weak self] connectionID in
-            guard let self else { return }
-            for pane in workbench.panes {
-                guard let document = pane.selectedDocument,
-                      databaseSupport.consoles[document.id]?.connectionID == connectionID else { continue }
-                host(for: pane.id).intelligenceController?.refreshDiagnostics()
-            }
-        }
-        let httpGlobals = httpSupport.globals
-        intelligenceServices.httpCompletion.setGlobals { httpGlobals.snapshot() }
-        intelligenceServices.httpCompletion.setSchemaStore(httpSupport.graphQLSchemas)
-        intelligenceServices.httpSchemaHover.configure(store: httpSupport.graphQLSchemas) { httpGlobals.snapshot() }
-        projectSystems.start(environment: IDEProjectEnvironment(
-            requestTrust: { [weak self] url in
-                guard let self else { return false }
-                return await self.promptGradleTrust(for: url)
-            },
-            syncFailed: { [weak self] in
-                self?.showGradleOutput()
-            },
-            syncFinished: { [weak self] outcome in
-                self?.notifyGradleSync(outcome)
-            },
-            tasksFinished: { [weak self] report in
-                self?.runProviders.projectTasksDidFinish(report)
-            },
-            prepareToRun: { [weak self] in
-                await self?.saveAllBeforeRun()
-            }
-        ))
-        runs.beforeLaunch = { [weak self] in
-            await self?.saveAllBeforeRun()
-        }
-        autosave.canSaveNow = { [weak self] in self?.canAutosaveNow ?? false }
-        autosave.save = { [weak self] in await self?.autosaveAll(reason: .autosaveIdle) }
-        autosave.settings = { [weak self] in
-            guard let preferences = self?.preferences else { return .init(isEnabled: false) }
-            return .init(isEnabled: preferences.saveWhenIdle, idleDelay: .seconds(preferences.idleSaveSeconds))
-        }
-        // Maven ignores `environment.requestTrust` too: that closure is worded for Gradle, and
-        // reading a POM does not run Maven. Goals and downloads ask with Maven's own words.
-        maven.trustPrompt = { [weak self] url in
-            guard let self else { return false }
-            let name = url.lastPathComponent
-            return await self.promptProjectTrust(
-                message: "Trust and run Maven for “\(name)”?",
-                detail: "Maven plugins and goals can run arbitrary code. Trust this folder only if you trust its contents."
-            )
-        }
-        maven.environment.syncFailed = { [weak self] in
-            self?.showMavenOutput()
-        }
-        maven.environment.syncFinished = { [weak self] outcome in
-            self?.notifyMavenSync(outcome)
-        }
-        maven.environment.tasksFinished = { [weak self] report in
-            self?.runProviders.projectTasksDidFinish(report)
-        }
-        // npm ignores `environment.requestTrust`: that closure is worded for Gradle build scripts,
-        // and agreeing to Gradle does not agree to npm.
-        npm.trustPrompt = { [weak self] url in
-            guard let self else { return false }
-            let name = url.lastPathComponent
-            return await self.promptProjectTrust(
-                message: "Trust and run npm scripts for “\(name)”?",
-                detail: "npm scripts can run arbitrary code. Trust this folder only if you trust its contents."
-            )
-        }
-        npm.onActivity = { [weak self] in
-            self?.showBottomTab(.npm)
-        }
-        // SwiftPM is the same: its own trust, its own words. Compiler problems go to Problems
-        // under their own source, so a Gradle build does not replace them or the reverse.
-        swiftPM.trustPrompt = { [weak self] url in
-            guard let self else { return false }
-            let name = url.lastPathComponent
-            return await self.promptProjectTrust(
-                message: "Trust and run SwiftPM for “\(name)”?",
-                detail: "Package.swift and build plugins run code when SwiftPM evaluates or builds the package. "
-                    + "Trust this folder only if you trust its contents."
-            )
-        }
-        swiftPM.onActivity = { [weak self] in
-            self?.showBottomTab(.swiftPM)
-        }
-        swiftPM.bufferText = { [weak self] url in self?.openBufferText(for: url) }
-        swiftPM.onBuildDiagnostics = { [weak self] diagnostics in
-            guard let self else { return }
-            self.problems.setBuildDiagnostics(diagnostics, source: IDEProblemsStore.swiftPMBuildSource)
-            if diagnostics.values.contains(where: { $0.contains { $0.severity == .error } }) {
-                self.showProblems()
-            }
-        }
-        swiftPM.onDependencyDiagnostics = { [weak self] diagnostics in
-            guard let self else { return }
-            self.problems.setBuildDiagnostics(diagnostics, source: IDEProblemsStore.swiftPMDependencySource)
-            if !diagnostics.isEmpty { self.showProblems() }
-        }
-        // Xcode: its own trust (build phases run scripts) and its own Problems source.
-        xcode.trustPrompt = { [weak self] url in
-            guard let self else { return false }
-            let name = url.lastPathComponent
-            return await self.promptProjectTrust(
-                message: "Trust and run xcodebuild for “\(name)”?",
-                detail: "Build phases and build tool plugins can run scripts when xcodebuild builds the project. "
-                    + "Trust this folder only if you trust its contents."
-            )
-        }
-        xcode.onActivity = { [weak self] in
-            self?.showBottomTab(.xcode)
-        }
-        xcode.bufferText = { [weak self] url in self?.openBufferText(for: url) }
-        xcode.onBuildDiagnostics = { [weak self] diagnostics in
-            guard let self else { return }
-            self.problems.setBuildDiagnostics(diagnostics, source: IDEProblemsStore.xcodeBuildSource)
-            if diagnostics.values.contains(where: { $0.contains { $0.severity == .error } }) {
-                self.showProblems()
-            }
-        }
+    /// Wires the language-server host (documents, hints, diagnostics, trust) and keeps
+    /// Swift's module resolver pointed at the winning model when packages change.
+    private func configureLanguageServerHost() {
         languageServerHost.documentWorkspace = workspaceBridge.workspace
         languageServerHost.onInlayHintsChanged = { [weak self] _ in
             self?.javaInlayHintsPreferenceChanged()
@@ -1087,94 +984,41 @@ public final class IDEWorkspace {
             self?.refreshEditorDiagnostics(matching: uri)
         }
         languageServerHost.requestTrust = { [weak self] definition, url in
-            guard let self, self.window != nil else { return false }
+            guard let self, self.window != nil else {
+                return false
+            }
             let name = url.lastPathComponent
             return await self.promptProjectTrust(
                 message: "Trust and run \(definition.configuration.name) for “\(name)”?",
-                detail: "\(definition.configuration.name) is an external program. It can read this folder and run the project's tools. Trust this folder only if you trust its contents."
+                detail: "\(definition.configuration.name) is an external program. It can read this folder and run "
+                    + "the project's tools. Trust this folder only if you trust its contents."
             )
         }
         swiftPM.onModelChanged = { [weak self] manifest, root in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let resolver = manifest.flatMap { manifest in root.map { manifest.moduleResolver(root: $0) } }
             self.swiftSupport.setModuleResolver(resolver)
         }
         // A package's targets win when a folder has both a package and a project.
         xcode.onModelChanged = { [weak self] model, _ in
-            guard let self, !self.swiftPM.isActive else { return }
+            guard let self, !self.swiftPM.isActive else {
+                return
+            }
             self.swiftSupport.setModuleResolver(model?.moduleResolver())
         }
         xcode.onDefinitionReloaded = { [weak self] in
-            guard let self, let root = self.project.rootURL else { return }
+            guard let self, let root = self.project.rootURL else {
+                return
+            }
             self.languageServerHost.projectDidChange(root: root, connections: self.intelligenceServices.languageServerConnections)
         }
-        gitStatus.onActionReport = { [weak self] message, isFailure in
-            self?.notifications.post(
-                isFailure ? "Git action failed" : "Git",
-                detail: message,
-                category: .git,
-                severity: isFailure ? .error : .success,
-                action: .showSourceControl
-            )
-        }
-        externalLibraries.jdkProvider = { [weak self] in
-            guard let self, self.javaSupport.isJavaBuildActive else { return nil }
-            return self.javaSupport.jdk.current?.installation
-        }
-        gradle.onModelChanged = { [weak self] _ in
-            guard let self else { return }
-            let model = self.javaSupport.projectModel
-            self.fileIndexer.setGradleModel(model)
-            self.refreshExternalLibraries()
-            if model != nil { self.reloadDiagramSessions(classes: false) }
-        }
-        maven.onModelChanged = { [weak self] _ in
-            guard let self else { return }
-            let model = self.javaSupport.projectModel
-            self.fileIndexer.setGradleModel(model)
-            self.refreshExternalLibraries()
-            if model != nil { self.reloadDiagramSessions(classes: false) }
-        }
-        intelligenceServices.javaSupport.openJavaDocuments = { [weak self] in
-            self?.openJavaDocuments() ?? []
-        }
-        intelligenceServices.swiftSupport.openSwiftDocuments = { [weak self] in
-            self?.openSwiftDocuments() ?? []
-        }
-        intelligenceServices.swiftSupport.onOversizedFiles = { [weak self] urls in
-            self?.noteOversizedSourceFiles(urls, language: "Swift")
-        }
-        intelligenceServices.typescriptSupport.onOversizedFiles = { [weak self] urls in
-            self?.noteOversizedSourceFiles(urls, language: "TypeScript")
-        }
-        intelligenceServices.swiftSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
-            self?.applySwiftInspectionDiagnostics(diagnostics, for: url)
-        }
-        intelligenceServices.javaSupport.onCompilerDiagnostics = { [weak self] url, diagnostics in
-            self?.applyCompilerDiagnostics(diagnostics, for: url)
-        }
-        intelligenceServices.javaSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
-            self?.applyInspectionDiagnostics(diagnostics, for: url)
-        }
-        intelligenceServices.javaSupport.onCompilerConfigured = { [weak self] in
-            self?.compilerDidReconfigure()
-        }
-        intelligenceServices.javaSupport.configureCodeVisionReadiness()
-        intelligenceServices.javaSupport.onIndexSourcesPublished = { [weak self] in
-            guard let self else { return }
-            javaGutterIconsPreferenceChanged()
-            for paneID in hostedPaneIDs {
-                let controller = host(for: paneID).intelligenceController
-                controller?.refreshInlayHints()
-                controller?.refreshCodeVision()
-            }
-            // Inspection results are only current for the sources they were judged against.
-            javaSupport.reanalyzeInspectionsAfterIndexChange(openJavaDocuments())
-        }
-        intelligenceServices.javaSupport.onInspectionConfigurationChanged = { [weak self] in
-            guard let self else { return }
-            javaSupport.reanalyzeInspections(openJavaDocuments())
-        }
+    }
+
+    /// Restores the saved preferences, recent lists, and window session: the first window
+    /// of a launch takes the first stored session (or the recovery copies) and queues the rest.
+    private func restoreSession() {
         // First use restores the saved preferences and recent lists.
         _ = IDEAppState.shared
         // Launch (or Dock reopen after closing the last window) restores every stored window: this
@@ -1205,6 +1049,284 @@ public final class IDEWorkspace {
                 seedPanelWidths(from: IDEWindowSessionStore.load())
             }
         }
+    }
+
+    /// Wires the window's core services: blame annotations, change markers, inspections,
+    /// git analysis, launch configuration, disk sync, the project watcher, debug, Problems,
+    /// file mentions, database catalogs, and HTTP globals.
+    private func configureCoreServices() {
+        // The blame column and the profiler's line hints share the annotation column; a file with
+        // hints is theirs until the user turns them off.
+        blame.yieldsAnnotations = { [weak self] url in self?.profileHintsOwnAnnotations(of: url) ?? false }
+        configureBlame()
+        changeMarkers.onChangeClicked = { [weak self] textView, click in self?.showChangePopover(click, in: textView) }
+        inspections.onChange = { [weak self] in self?.javaInspectionPreferencesChanged() }
+        gitStatus.codeAnalysisProvider = { [weak self] files in await self?.analyzeForCommit(files) }
+        applyLaunchConfiguration()
+        configureDiskSync()
+        subscribeToProjectWatcher()
+        configureDebugSession()
+        problems.onShowTestResults = { [weak self] in
+            self?.showBottomTab(.testResults)
+        }
+        intelligenceServices.markdownFileMentions.setSource { [weak self] query, limit in
+            await MainActor.run { self?.agentFileSuggestions(query: query, limit: limit) ?? [] }
+        }
+        databaseSupport.sqlCompletionProvider = intelligenceServices.sqlCompletion
+        databaseSupport.onSQLCatalogChange = { [weak self] connectionID in
+            guard let self else {
+                return
+            }
+            for pane in workbench.panes {
+                guard let document = pane.selectedDocument,
+                      databaseSupport.consoles[document.id]?.connectionID == connectionID else { continue }
+                host(for: pane.id).intelligenceController?.refreshDiagnostics()
+            }
+        }
+        let httpGlobals = httpSupport.globals
+        intelligenceServices.httpCompletion.setGlobals { httpGlobals.snapshot() }
+        intelligenceServices.httpCompletion.setSchemaStore(httpSupport.graphQLSchemas)
+        intelligenceServices.httpSchemaHover.configure(store: httpSupport.graphQLSchemas) { httpGlobals.snapshot() }
+    }
+
+    /// Wires the language services back to the workspace: open documents, oversized-file
+    /// notices, diagnostics, and re-analysis after index changes.
+    private func configureIntelligenceCallbacks() {
+        intelligenceServices.javaSupport.openJavaDocuments = { [weak self] in
+            self?.openJavaDocuments() ?? []
+        }
+        intelligenceServices.swiftSupport.openSwiftDocuments = { [weak self] in
+            self?.openSwiftDocuments() ?? []
+        }
+        intelligenceServices.swiftSupport.onOversizedFiles = { [weak self] urls in
+            self?.noteOversizedSourceFiles(urls, language: "Swift")
+        }
+        intelligenceServices.typescriptSupport.onOversizedFiles = { [weak self] urls in
+            self?.noteOversizedSourceFiles(urls, language: "TypeScript")
+        }
+        intelligenceServices.swiftSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
+            self?.applySwiftInspectionDiagnostics(diagnostics, for: url)
+        }
+        intelligenceServices.javaSupport.onCompilerDiagnostics = { [weak self] url, diagnostics in
+            self?.applyCompilerDiagnostics(diagnostics, for: url)
+        }
+        intelligenceServices.javaSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
+            self?.applyInspectionDiagnostics(diagnostics, for: url)
+        }
+        intelligenceServices.javaSupport.onCompilerConfigured = { [weak self] in
+            self?.compilerDidReconfigure()
+        }
+        intelligenceServices.javaSupport.configureCodeVisionReadiness()
+        intelligenceServices.javaSupport.onIndexSourcesPublished = { [weak self] in
+            guard let self else {
+                return
+            }
+            javaGutterIconsPreferenceChanged()
+            for paneID in hostedPaneIDs {
+                let controller = host(for: paneID).intelligenceController
+                controller?.refreshInlayHints()
+                controller?.refreshCodeVision()
+            }
+            // Inspection results are only current for the sources they were judged against.
+            javaSupport.reanalyzeInspectionsAfterIndexChange(openJavaDocuments())
+        }
+        intelligenceServices.javaSupport.onInspectionConfigurationChanged = { [weak self] in
+            guard let self else {
+                return
+            }
+            javaSupport.reanalyzeInspections(openJavaDocuments())
+        }
+    }
+
+    /// Each non-Gradle build system asks trust in its own words and reports its own
+    /// diagnostics, so agreeing to one never agrees to another.
+    private func configureBuildSystemTrust() {
+        // Maven ignores `environment.requestTrust` too: that closure is worded for Gradle, and
+        // reading a POM does not run Maven. Goals and downloads ask with Maven's own words.
+        maven.trustPrompt = { [weak self] url in
+            guard let self else {
+                return false
+            }
+            let name = url.lastPathComponent
+            return await self.promptProjectTrust(
+                message: "Trust and run Maven for “\(name)”?",
+                detail: "Maven plugins and goals can run arbitrary code. Trust this folder only if you trust its contents."
+            )
+        }
+        maven.environment.syncFailed = { [weak self] in
+            self?.showMavenOutput()
+        }
+        maven.environment.syncFinished = { [weak self] outcome in
+            self?.notifyMavenSync(outcome)
+        }
+        maven.environment.tasksFinished = { [weak self] report in
+            self?.runProviders.projectTasksDidFinish(report)
+        }
+        // npm ignores `environment.requestTrust`: that closure is worded for Gradle build scripts,
+        // and agreeing to Gradle does not agree to npm.
+        npm.trustPrompt = { [weak self] url in
+            guard let self else {
+                return false
+            }
+            let name = url.lastPathComponent
+            return await self.promptProjectTrust(
+                message: "Trust and run npm scripts for “\(name)”?",
+                detail: "npm scripts can run arbitrary code. Trust this folder only if you trust its contents."
+            )
+        }
+        npm.onActivity = { [weak self] in
+            self?.showBottomTab(.npm)
+        }
+        configureSwiftPMAndXcodeTrust()
+    }
+
+    /// SwiftPM's and Xcode's own trust prompts and Problems sources.
+    private func configureSwiftPMAndXcodeTrust() {
+        configureSwiftPMTrust()
+        configureXcodeTrust()
+    }
+
+    /// SwiftPM is the same: its own trust, its own words. Compiler problems go to Problems
+    /// under their own source, so a Gradle build does not replace them or the reverse.
+    private func configureSwiftPMTrust() {
+        swiftPM.trustPrompt = { [weak self] url in
+            guard let self else {
+                return false
+            }
+            let name = url.lastPathComponent
+            return await self.promptProjectTrust(
+                message: "Trust and run SwiftPM for “\(name)”?",
+                detail: "Package.swift and build plugins run code when SwiftPM evaluates or builds the package. "
+                    + "Trust this folder only if you trust its contents."
+            )
+        }
+        swiftPM.onActivity = { [weak self] in
+            self?.showBottomTab(.swiftPM)
+        }
+        swiftPM.bufferText = { [weak self] url in self?.openBufferText(for: url) }
+        swiftPM.onBuildDiagnostics = { [weak self] diagnostics in
+            guard let self else {
+                return
+            }
+            self.problems.setBuildDiagnostics(diagnostics, source: IDEProblemsStore.swiftPMBuildSource)
+            if diagnostics.values.contains(where: { $0.contains { $0.severity == .error } }) {
+                self.showProblems()
+            }
+        }
+        swiftPM.onDependencyDiagnostics = { [weak self] diagnostics in
+            guard let self else {
+                return
+            }
+            self.problems.setBuildDiagnostics(diagnostics, source: IDEProblemsStore.swiftPMDependencySource)
+            if !diagnostics.isEmpty { self.showProblems() }
+        }
+    }
+
+    /// Xcode: its own trust (build phases run scripts) and its own Problems source.
+    private func configureXcodeTrust() {
+        xcode.trustPrompt = { [weak self] url in
+            guard let self else {
+                return false
+            }
+            let name = url.lastPathComponent
+            return await self.promptProjectTrust(
+                message: "Trust and run xcodebuild for “\(name)”?",
+                detail: "Build phases and build tool plugins can run scripts when xcodebuild builds the project. "
+                    + "Trust this folder only if you trust its contents."
+            )
+        }
+        xcode.onActivity = { [weak self] in
+            self?.showBottomTab(.xcode)
+        }
+        xcode.bufferText = { [weak self] url in self?.openBufferText(for: url) }
+        xcode.onBuildDiagnostics = { [weak self] diagnostics in
+            guard let self else {
+                return
+            }
+            self.problems.setBuildDiagnostics(diagnostics, source: IDEProblemsStore.xcodeBuildSource)
+            if diagnostics.values.contains(where: { $0.contains { $0.severity == .error } }) {
+                self.showProblems()
+            }
+        }
+    }
+
+    /// Starts the project systems with the workspace's trust prompts and sync hooks.
+    private func configureProjectEnvironment() {
+        projectSystems.start(environment: IDEProjectEnvironment(
+            requestTrust: { [weak self] url in
+                guard let self else {
+                    return false
+                }
+                return await self.promptGradleTrust(for: url)
+            },
+            syncFailed: { [weak self] in
+                self?.showGradleOutput()
+            },
+            syncFinished: { [weak self] outcome in
+                self?.notifyGradleSync(outcome)
+            },
+            tasksFinished: { [weak self] report in
+                self?.runProviders.projectTasksDidFinish(report)
+            },
+            prepareToRun: { [weak self] in
+                await self?.saveAllBeforeRun()
+            }
+        ))
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    func bootstrap() {
+        IDELaunchSignposts.event("bootstrap")
+        configureCoreServices()
+        configureProjectEnvironment()
+        runs.beforeLaunch = { [weak self] in
+            await self?.saveAllBeforeRun()
+        }
+        autosave.canSaveNow = { [weak self] in self?.canAutosaveNow ?? false }
+        autosave.save = { [weak self] in await self?.autosaveAll(reason: .autosaveIdle) }
+        autosave.settings = { [weak self] in
+            guard let preferences = self?.preferences else {
+                return .init(isEnabled: false)
+            }
+            return .init(isEnabled: preferences.saveWhenIdle, idleDelay: .seconds(preferences.idleSaveSeconds))
+        }
+        configureBuildSystemTrust()
+        configureLanguageServerHost()
+        gitStatus.onActionReport = { [weak self] message, isFailure in
+            self?.notifications.post(
+                isFailure ? "Git action failed" : "Git",
+                detail: message,
+                category: .git,
+                severity: isFailure ? .error : .success,
+                action: .showSourceControl
+            )
+        }
+        externalLibraries.jdkProvider = { [weak self] in
+            guard let self, self.javaSupport.isJavaBuildActive else {
+                return nil
+            }
+            return self.javaSupport.jdk.current?.installation
+        }
+        gradle.onModelChanged = { [weak self] _ in
+            guard let self else {
+                return
+            }
+            let model = self.javaSupport.projectModel
+            self.fileIndexer.setGradleModel(model)
+            self.refreshExternalLibraries()
+            if model != nil { self.reloadDiagramSessions(classes: false) }
+        }
+        maven.onModelChanged = { [weak self] _ in
+            guard let self else {
+                return
+            }
+            let model = self.javaSupport.projectModel
+            self.fileIndexer.setGradleModel(model)
+            self.refreshExternalLibraries()
+            if model != nil { self.reloadDiagramSessions(classes: false) }
+        }
+        configureIntelligenceCallbacks()
+        restoreSession()
         wireAdapter()
         rebuildLayoutHosts()
         activatePane(workbench.activePaneID)
@@ -1232,13 +1354,21 @@ public final class IDEWorkspace {
         // teardown (F12); each step checks for that, since the steps are awaits.
         bootstrapConnectTask = Task { [weak self] in
             await languages.start(environment: environment)
-            guard let self, !Task.isCancelled, !self.isTornDown else { return }
+            guard let self, !Task.isCancelled, !self.isTornDown else {
+                return
+            }
             await self.workspaceBridge.syncWorkbench(self.workbench)
-            guard !Task.isCancelled, !self.isTornDown else { return }
+            guard !Task.isCancelled, !self.isTornDown else {
+                return
+            }
             await self.workspaceBridge.workspace.connect(to: adapter)
-            guard !Task.isCancelled, !self.isTornDown else { return }
+            guard !Task.isCancelled, !self.isTornDown else {
+                return
+            }
             await self.intelligenceServices.indexingService.connect(to: self.workspaceBridge.workspace)
-            guard !Task.isCancelled, !self.isTornDown else { return }
+            guard !Task.isCancelled, !self.isTornDown else {
+                return
+            }
             await self.intelligenceServices.javaSupport.connect(to: self.workspaceBridge.workspace)
         }
 
@@ -1280,7 +1410,9 @@ public final class IDEWorkspace {
     /// folder access behind, and nothing keeps the workspace alive. The layout was saved before the
     /// window closed (`IDEWindowCloseGuard`); this does not save. Safe to call twice.
     func teardown() {
-        guard !isTornDown else { return }
+        guard !isTornDown else {
+            return
+        }
         isTornDown = true
         recoveryJournal.stop()
         dependencyAudit.cancel()
@@ -1302,6 +1434,12 @@ public final class IDEWorkspace {
         gitStatus.setRoot(nil)
         fileIndexer.setRoot(nil)
         ExcludedSourceFolders.shared.set([], owner: excludedOwner)
+        stopProjectServices()
+        window = nil
+    }
+
+    /// Stops the project-facing services: runs, previews, language services, sessions and panes.
+    private func stopProjectServices() {
         runProviders.stopAll()
         swiftUIPreviewSwitchTask?.cancel()
         swiftUIPreviewSwitchTask = nil
@@ -1333,7 +1471,6 @@ public final class IDEWorkspace {
         closeAllHexSessions()
         notifications.dismissToast()
         projectAccess.end()
-        window = nil
     }
 
     /// This window's terminal hosts, weakly held (F-11). Focus wiring stays here; the list itself
@@ -1398,7 +1535,9 @@ public final class IDEWorkspace {
     /// Always Open with Empty File: a window with nothing open gets an Untitled tab in place of the
     /// Welcome screen.
     func openEmptyFileIfNeeded() {
-        guard preferences.opensWithEmptyFile, preferences.startupMode == .ide, !hasOpenDocuments else { return }
+        guard preferences.opensWithEmptyFile, preferences.startupMode == .ide, !hasOpenDocuments else {
+            return
+        }
         newFile()
         emptyFileDocumentID = workbench.activePane.selectedDocument?.id
     }
@@ -1407,7 +1546,9 @@ public final class IDEWorkspace {
     /// untouched. Either way it stops being special.
     private func discardUntouchedEmptyFile(keeping keptID: UUID) {
         defer { emptyFileDocumentID = nil }
-        guard let emptyFileDocumentID, emptyFileDocumentID != keptID else { return }
+        guard let emptyFileDocumentID, emptyFileDocumentID != keptID else {
+            return
+        }
         let documents = workbench.allDocuments()
         guard let scratch = documents.first(where: { $0.id == emptyFileDocumentID }),
               !scratch.isDirty, scratch.url == nil,
@@ -1453,8 +1594,12 @@ public final class IDEWorkspace {
         document: WorkbenchDocument,
         in pane: EditorPane
     ) {
-        guard document.contentKind == .text else { return }
-        guard let identifier = LanguageIdentifier.identifier(for: url) else { return }
+        guard document.contentKind == .text else {
+            return
+        }
+        guard let identifier = LanguageIdentifier.identifier(for: url) else {
+            return
+        }
         document.languageIdentifier = identifier
         document.language = IDELanguageSupport.language(forIdentifier: identifier, fileURL: url)
 
@@ -1492,8 +1637,12 @@ public final class IDEWorkspace {
     /// `newFile()` opens documents with no language and today gives the user no way to pick one.
     public func setLanguage(identifier: String?, in pane: EditorPane? = nil) {
         let targetPane = pane ?? workbench.activePane
-        guard let document = targetPane.selectedDocument else { return }
-        guard !IDELanguageSupport.isLanguageLocked(for: document) else { return }
+        guard let document = targetPane.selectedDocument else {
+            return
+        }
+        guard !IDELanguageSupport.isLanguageLocked(for: document) else {
+            return
+        }
         document.languageIdentifier = identifier
         document.language = IDELanguageSupport.language(forIdentifier: identifier)
 
@@ -1525,7 +1674,9 @@ public final class IDEWorkspace {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.begin { [weak self] result in
-            guard result == .OK, let url = panel.url, let self else { return }
+            guard result == .OK, let url = panel.url, let self else {
+                return
+            }
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
             Task { await self.openDocument(from: url) }
         }
@@ -1579,7 +1730,9 @@ public final class IDEWorkspace {
         alert.suppressionTitle = "Remember my choice"
         Task { [weak self] in
             let choice = await alert.present(in: self?.window)
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let remember = alert.suppressionIsChecked
             switch choice {
             case 0:
@@ -1596,7 +1749,9 @@ public final class IDEWorkspace {
 
     /// Brings this window forward, selecting its tab when it is in a tab group.
     func focusWindow() {
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         if let group = window.tabGroup, group.windows.count > 1 {
             group.selectedWindow = window
         }
@@ -1651,7 +1806,9 @@ public final class IDEWorkspace {
     /// Moves the active document to the front of the recently edited list. Runs per keystroke,
     /// so it returns early when the file already leads the list.
     func recordRecentlyEdited() {
-        guard let url = workbench.activePane.selectedDocument?.url, recentlyEditedFiles.first != url else { return }
+        guard let url = workbench.activePane.selectedDocument?.url, recentlyEditedFiles.first != url else {
+            return
+        }
         recentlyEditedFiles.removeAll { $0 == url }
         recentlyEditedFiles.insert(url, at: 0)
         if recentlyEditedFiles.count > 30 {
@@ -1661,12 +1818,18 @@ public final class IDEWorkspace {
 
     private func paletteStatus(for url: URL) -> PaletteFileStatus? {
         switch gitStatus.status(for: url, isDirectory: false) {
-        case .modified: .modified
-        case .added: .added
-        case .untracked: .untracked
-        case .conflicted: .conflicted
-        case .ignored: .ignored
-        case nil: nil
+        case .modified:
+            .modified
+        case .added:
+            .added
+        case .untracked:
+            .untracked
+        case .conflicted:
+            .conflicted
+        case .ignored:
+            .ignored
+        case nil:
+            nil
         }
     }
 
@@ -1687,7 +1850,9 @@ public final class IDEWorkspace {
             textViews[url.standardizedFileURL] = host.textView
         }
         return entries.compactMap { entry in
-            guard let url = entry.url else { return nil }
+            guard let url = entry.url else {
+                return nil
+            }
             let line = entry.location.lineNumber
             let text = textViews[url.standardizedFileURL].flatMap { Self.lineText(line, in: $0) }
             return PaletteLocationEntry(url: url, line: line + 1, column: entry.location.column + 1, lineText: text)
@@ -1723,13 +1888,17 @@ public final class IDEWorkspace {
     /// unsaved changes asks first (Save, Don't Save, Cancel). Terminals leave the folder and start
     /// in the home directory, which is what a later reopen restores.
     public func closeFolder() {
-        guard project.rootURL != nil else { return }
+        guard project.rootURL != nil else {
+            return
+        }
         guard hasUnsavedDocuments else {
             finishClosingFolder()
             return
         }
         Task { @MainActor [weak self] in
-            guard let self, await self.confirmClosingFolder(), self.project.rootURL != nil else { return }
+            guard let self, await self.confirmClosingFolder(), self.project.rootURL != nil else {
+                return
+            }
             self.finishClosingFolder()
         }
     }
@@ -1792,7 +1961,9 @@ public final class IDEWorkspace {
     /// Writes the active document. Callers that are not the ⌘S Save command use this directly.
     @discardableResult
     func writeActiveDocument() async -> Bool {
-        guard let document = workbench.activePane.selectedDocument else { return false }
+        guard let document = workbench.activePane.selectedDocument else {
+            return false
+        }
         return await saveDocument(document, reason: .explicit) == .saved
     }
 
@@ -1800,7 +1971,9 @@ public final class IDEWorkspace {
     /// it has none. The document keeps its old encoding if the save does not happen, for example
     /// when a character has no equivalent in `encoding`.
     public func saveActiveDocument(with encoding: TextFileEncoding) async {
-        guard let document = workbench.activePane.selectedDocument, document.contentKind == .text else { return }
+        guard let document = workbench.activePane.selectedDocument, document.contentKind == .text else {
+            return
+        }
         let previous = document.encoding
         document.encoding = encoding
         if await writeActiveDocument() {
@@ -1983,16 +2156,22 @@ public final class IDEWorkspace {
     }
 
     public func saveActiveDocumentAs() async {
-        guard let document = workbench.activePane.selectedDocument, document.contentKind == .text else { return }
+        guard let document = workbench.activePane.selectedDocument, document.contentKind == .text else {
+            return
+        }
         let panel = NSSavePanel()
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = document.displayName
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
         _ = await write(document, to: url, reason: .explicit)
     }
 
     public func closeActiveTab() {
-        guard let document = workbench.activePane.selectedDocument else { return }
+        guard let document = workbench.activePane.selectedDocument else {
+            return
+        }
         closeDocument(document.id, in: workbench.activePane)
     }
 
@@ -2015,6 +2194,7 @@ public final class IDEWorkspace {
     /// The tool windows that exist right now, for Go to Tool Window. Choosing one opens it (never
     /// toggles it shut), so the list can be used to jump between windows.
     func toolWindowEntries() -> [ToolWindowEntry] {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length
         var entries: [ToolWindowEntry] = []
         func add(_ id: String, _ title: String, _ action: @escaping @MainActor @Sendable () -> Void) {
             entries.append(ToolWindowEntry(id: id, title: title, action: action))
@@ -2027,12 +2207,16 @@ public final class IDEWorkspace {
         add("breakpoints", "Breakpoints") { [weak self] in self?.showAndFocusSidebarTab(.breakpoints) }
         if let system = projectSystems.active {
             add(system.id, system.displayName) { [weak self] in
-                guard let self, !self.isProjectSidebarVisible else { return }
+                guard let self, !self.isProjectSidebarVisible else {
+                    return
+                }
                 self.toggleProjectSidebar()
             }
         }
         add("terminal", "Terminal") { [weak self] in
-            guard let self, !self.isBottomToolWindowOpen(.terminal) else { return }
+            guard let self, !self.isBottomToolWindowOpen(.terminal) else {
+                return
+            }
             self.toggleBottomToolWindow(.terminal)
         }
         if showsProblemsTab {
@@ -2143,14 +2327,18 @@ public final class IDEWorkspace {
     }
 
     public func sendActiveHTTPRequest() {
-        guard runEligibility.httpFileCanSend else { return }
+        guard runEligibility.httpFileCanSend else {
+            return
+        }
         let host = host(for: workbench.activePaneID)
         let textView = host.textView
         let fileURL = workbench.activePane.selectedDocument?.url
         showHTTPResponse()
         Task { @MainActor [weak self, weak textView] in
             await self?.saveHTTPFileBeforeSending(at: fileURL)
-            guard let self, let textView else { return }
+            guard let self, let textView else {
+                return
+            }
             self.httpSupport.send(
                 text: textView.text,
                 caretUTF16Offset: textView.selectedRange.location,
@@ -2249,7 +2437,9 @@ public final class IDEWorkspace {
     }
 
     func toggleBottomPanelExpanded() {
-        guard isTerminalVisible else { return }
+        guard isTerminalVisible else {
+            return
+        }
         // In Terminal mode the expanded panel is the window; restoring its size means the editor.
         if isTerminalMode, isBottomPanelExpanded {
             leaveTerminalModeForEditor(focusEditor: true)
@@ -2268,7 +2458,9 @@ public final class IDEWorkspace {
     func splitTerminal(_ edge: IDETerminalTiling.Edge, with tabID: UUID? = nil) {
         showTerminal()
         selectedBottomTab = .terminal
-        guard let target = selectedTerminalTabID ?? terminalTabs.first?.id else { return }
+        guard let target = selectedTerminalTabID ?? terminalTabs.first?.id else {
+            return
+        }
         let id: UUID
         if let tabID, tabID != target {
             id = tabID
@@ -2433,7 +2625,9 @@ public final class IDEWorkspace {
     }
 
     func selectTerminalTab(_ id: UUID) {
-        guard bottomPanel.selectTab(id) else { return }
+        guard bottomPanel.selectTab(id) else {
+            return
+        }
         requestTerminalFocus()
         saveSession()
     }
@@ -2516,7 +2710,9 @@ public final class IDEWorkspace {
 
     /// Re-blames the editor of `pane` after a save, or hides the column after a toggle off.
     func refreshBlame(in pane: EditorPane, force: Bool = false) {
-        guard pane.selectedDocument?.contentKind == .text else { return }
+        guard pane.selectedDocument?.contentKind == .text else {
+            return
+        }
         let url = pane.selectedDocument?.url
         blame.refresh(textView: host(for: pane.id).textView, url: url, git: gitStatus, force: force) { [weak self] in
             self?.showGitNotice(
@@ -2528,7 +2724,9 @@ public final class IDEWorkspace {
 
     /// The repository changed (a commit, a pull, another tool): refresh the columns that are showing.
     private func refreshBlameInOpenEditors() {
-        guard !blame.enabledPaths.isEmpty else { return }
+        guard !blame.enabledPaths.isEmpty else {
+            return
+        }
         for pane in workbench.panes where blame.isEnabled(for: pane.selectedDocument?.url) {
             refreshBlame(in: pane)
         }
@@ -2554,7 +2752,9 @@ public final class IDEWorkspace {
         }
         let prompt = IDEGitDiscardPrompt.activeFile(name: name)
         var alert = IDEAlert.confirm(prompt.title, detail: prompt.detail, confirm: prompt.confirm, isDestructive: true)
-        guard alert.confirms() else { return }
+        guard alert.confirms() else {
+            return
+        }
         gitStatus.revert(
             path: url.path,
             then: { [weak self] in self?.reloadOpenEditorsAfterGitChange(discardingEditsIn: [url.path]) },
@@ -2567,7 +2767,7 @@ public final class IDEWorkspace {
     /// left alone; unsaved edits in open editors are discarded with the rest.
     /// - Parameter paths: absolute paths of rows in `gitStatus.changes`.
     func revertChanges(_ paths: [String]) {
-        let byPath = Dictionary(gitStatus.changes.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let byPath = Dictionary(gitStatus.changes.map { ($0.path, $0) }) { first, _ in first }
         var seen = Set<String>()
         var revertable: [IDEGitChange] = []
         var skipped: [IDEGitChange] = []
@@ -2587,7 +2787,9 @@ public final class IDEWorkspace {
         let revertablePaths = Set(revertable.map(\.path))
         var seenDocuments = Set<ObjectIdentifier>()
         let unsaved = workbench.panes.flatMap(\.documents).filter { document in
-            guard document.isDirty, let path = document.url?.standardizedFileURL.path, revertablePaths.contains(path) else { return false }
+            guard document.isDirty, let path = document.url?.standardizedFileURL.path, revertablePaths.contains(path) else {
+                return false
+            }
             return seenDocuments.insert(ObjectIdentifier(document)).inserted
         }.count
         let prompt = IDEGitDiscardPrompt.changes(
@@ -2597,7 +2799,9 @@ public final class IDEWorkspace {
             keptAsUntracked: revertable.filter { $0.indexCode == "R" || $0.indexCode == "C" }.map(\.relativePath)
         )
         var alert = IDEAlert.confirm(prompt.title, detail: prompt.detail, confirm: prompt.confirm, isDestructive: true)
-        guard alert.confirms() else { return }
+        guard alert.confirms() else {
+            return
+        }
         gitStatus.revert(
             paths: revertable.map(\.path),
             then: { [weak self] reverted in self?.reloadOpenEditorsAfterGitChange(discardingEditsIn: reverted) },
@@ -2609,20 +2813,26 @@ public final class IDEWorkspace {
     /// from its upstream, after asking how unless the user chose not to be asked. The outcome shows
     /// in the sidebar's Changes tab.
     func pullProject() {
-        guard gitStatus.isRepository else { return }
+        guard gitStatus.isRepository else {
+            return
+        }
         gitStatus.requestUpdate()
         showSourceControl()
     }
 
     /// Opens the push dialog for the current branch (⇧⌘K in the IntelliJ keymap).
     func pushProject() {
-        guard gitStatus.isRepository else { return }
+        guard gitStatus.isRepository else {
+            return
+        }
         gitStatus.requestPush()
     }
 
     /// Fetches every remote (Git ▸ Fetch). Progress and the outcome show in the Changes tab.
     func fetchProject() {
-        guard gitStatus.isRepository else { return }
+        guard gitStatus.isRepository else {
+            return
+        }
         gitStatus.fetch()
         showSourceControl()
     }
@@ -2634,7 +2844,9 @@ public final class IDEWorkspace {
     }
 
     private func unsavedEditorsInRepository() -> [WorkbenchDocument] {
-        guard let root = gitStatus.repositoryRootPath else { return [] }
+        guard let root = gitStatus.repositoryRootPath else {
+            return []
+        }
         return workbench.allDocuments().filter { document in
             guard document.isDirty,
                   document.contentKind == .text || document.contentKind == .binary,
@@ -2649,8 +2861,10 @@ public final class IDEWorkspace {
         var failed: [String] = []
         for document in unsavedEditorsInRepository() {
             switch await saveDocument(document, reason: .beforeGit) {
-            case .saved, .clean: break
-            case .skippedUntitled, .conflict, .failed: failed.append(document.displayName)
+            case .saved, .clean:
+                break
+            case .skippedUntitled, .conflict, .failed:
+                failed.append(document.displayName)
             }
         }
         return failed
@@ -2661,11 +2875,18 @@ public final class IDEWorkspace {
     /// - Parameter discardingEditsIn: paths whose unsaved edits were thrown away on purpose (a
     ///   revert), so those tabs reload too instead of being left as dirty buffers.
     private func reloadOpenEditorsAfterGitChange(discardingEditsIn forced: Set<String> = []) {
-        guard let root = gitStatus.repositoryRootPath else { return }
+    // swiftlint:disable:previous cyclomatic_complexity
+        guard let root = gitStatus.repositoryRootPath else {
+            return
+        }
         let open = workbench.panes.flatMap { pane in
             pane.documents.compactMap { document -> (EditorPane, WorkbenchDocument)? in
-                guard let path = document.url?.standardizedFileURL.path else { return nil }
-                guard path == root || path.hasPrefix(root + "/") else { return nil }
+                guard let path = document.url?.standardizedFileURL.path else {
+                    return nil
+                }
+                guard path == root || path.hasPrefix(root + "/") else {
+                    return nil
+                }
                 return (pane, document)
             }
         }
@@ -2739,7 +2960,9 @@ public final class IDEWorkspace {
     }
 
     func cancelGradleOperation() {
-        guard let system = projectSystems.active else { return }
+        guard let system = projectSystems.active else {
+            return
+        }
         if system.syncState.isSyncing {
             system.cancelSync()
         } else if !system.runningTasks.isEmpty {
@@ -2748,7 +2971,9 @@ public final class IDEWorkspace {
     }
 
     func runGradleTaskSelection(_ tasks: [String]) {
-        if javaRun.runSelectedGradleTests(tasks) { return }
+        if javaRun.runSelectedGradleTests(tasks) {
+            return
+        }
         showGradleOutput()
         projectSystems.active?.runTasks(tasks)
     }
@@ -2796,7 +3021,9 @@ public final class IDEWorkspace {
     /// True when this tab should take the keyboard; clears the pending request so a later remount
     /// (clicking the tab) does not steal it back.
     func consumeSidebarFocusIfNeeded(for tab: IDESidebarTab) -> Bool {
-        guard pendingSidebarFocusTab == tab else { return false }
+        guard pendingSidebarFocusTab == tab else {
+            return false
+        }
         pendingSidebarFocusTab = nil
         return true
     }
@@ -2807,7 +3034,9 @@ public final class IDEWorkspace {
     }
 
     func consumeProjectSidebarFocusIfNeeded() -> Bool {
-        guard wantsProjectSidebarFocus else { return false }
+        guard wantsProjectSidebarFocus else {
+            return false
+        }
         wantsProjectSidebarFocus = false
         return true
     }
@@ -2826,7 +3055,7 @@ public final class IDEWorkspace {
         case .package(let name):
             showLibraryPackage(name)
             return true
-        case .databaseRelation(let name, let column):
+        case let .databaseRelation(name, column):
             openDatabaseDeclaration(name: name, column: column, documentID: location.documentID)
             return true
         }
@@ -2862,8 +3091,10 @@ public final class IDEWorkspace {
             ?? (try? String(contentsOf: row.url, encoding: .utf8))
             ?? ""
         let nsRange = ProblemLocator.nsRange(for: row.diagnostic.range, in: text)
-        let start = TextPosition(line: row.diagnostic.range.start.line, column: row.diagnostic.range.start.column, utf16Offset: nsRange.location)
-        let end = TextPosition(line: row.diagnostic.range.end.line, column: row.diagnostic.range.end.column, utf16Offset: nsRange.location + nsRange.length)
+        let rangeStart = row.diagnostic.range.start
+        let rangeEnd = row.diagnostic.range.end
+        let start = TextPosition(line: rangeStart.line, column: rangeStart.column, utf16Offset: nsRange.location)
+        let end = TextPosition(line: rangeEnd.line, column: rangeEnd.column, utf16Offset: nsRange.location + nsRange.length)
         let document = workbench.allDocuments().first { $0.url?.standardizedFileURL == row.url.standardizedFileURL }
         _ = openNavigationLocation(Location(
             documentID: document?.documentID ?? DocumentID(),
@@ -2924,19 +3155,27 @@ public final class IDEWorkspace {
             return (location.displayName, subtitle)
         }
         paletteController.presentList(title: Self.navigationChoicesTitle(for: kind), items: items) { [weak self] index in
-            guard let self, locations.indices.contains(index) else { return }
+            guard let self, locations.indices.contains(index) else {
+                return
+            }
             _ = self.openNavigationLocation(locations[index])
         }
     }
 
     private static func navigationChoicesTitle(for kind: NavigationKind) -> String {
         switch kind {
-        case .definition: return "Go to Definition"
-        case .implementation: return "Go to Implementation"
-        case .superMethod: return "Go to Super Method"
-        case .typeDefinition: return "Go to Type Declaration"
-        case .siblings: return "Show Siblings"
-        case .references: return "Find Usages"
+        case .definition:
+            return "Go to Definition"
+        case .implementation:
+            return "Go to Implementation"
+        case .superMethod:
+            return "Go to Super Method"
+        case .typeDefinition:
+            return "Go to Type Declaration"
+        case .siblings:
+            return "Show Siblings"
+        case .references:
+            return "Find Usages"
         }
     }
 
@@ -2969,7 +3208,9 @@ public final class IDEWorkspace {
     /// user's edits. Selects `range` when given. Returns false when no tab shows `url`.
     @discardableResult
     func focusOpenDocument(_ url: URL, selecting range: NSRange?) -> Bool {
-        guard let (pane, document) = paneAndDocument(matching: url) else { return false }
+        guard let (pane, document) = paneAndDocument(matching: url) else {
+            return false
+        }
         if let range { document.selectedRange = range }
         let alreadyVisible = pane.id == workbench.activePaneID && pane.selectedDocumentID == document.id
         if alreadyVisible {
@@ -2994,7 +3235,9 @@ public final class IDEWorkspace {
         guard let document = workbench.allDocuments().first(where: { $0.url?.standardizedFileURL.path == path }) else {
             return nil
         }
-        guard document.contentKind == .text else { return nil }
+        guard document.contentKind == .text else {
+            return nil
+        }
         let text = sourceText(for: document)
         return text.isEmpty ? nil : text
     }
@@ -3021,7 +3264,9 @@ public final class IDEWorkspace {
     /// Pane-scoped variants for the tab context menu, so right-clicking a tab in a pane that
     /// isn't currently active still splits that pane rather than whichever one is.
     func splitRight(in paneID: UUID) {
-        guard workbench.layout.findPane(id: paneID) != nil else { return }
+        guard workbench.layout.findPane(id: paneID) != nil else {
+            return
+        }
         if paneID != workbench.activePaneID {
             activatePane(paneID)
         }
@@ -3029,7 +3274,9 @@ public final class IDEWorkspace {
     }
 
     func splitDown(in paneID: UUID) {
-        guard workbench.layout.findPane(id: paneID) != nil else { return }
+        guard workbench.layout.findPane(id: paneID) != nil else {
+            return
+        }
         if paneID != workbench.activePaneID {
             activatePane(paneID)
         }
@@ -3040,7 +3287,9 @@ public final class IDEWorkspace {
     /// pane keeping its minimum length (Silica's `canSplit`). Before the root
     /// view has reported a size there is nothing to go by, so splitting is allowed.
     func canSplitActivePane(along edge: EditorSplitEdge) -> Bool {
-        guard editorAreaSize != .zero else { return true }
+        guard editorAreaSize != .zero else {
+            return true
+        }
         let horizontal = edge == .leading || edge == .trailing
         // Panes along the split axis after dividing, each at its minimum, plus
         // the terminal's minimum height when it is showing.
@@ -3088,7 +3337,9 @@ public final class IDEWorkspace {
         guard let pane = workbench.layout.findPane(id: paneID),
               let current = pane.documents.firstIndex(where: { $0.id == documentID }) else { return }
         let target = min(max(index, 0), pane.documents.count - 1)
-        guard target != current else { return }
+        guard target != current else {
+            return
+        }
         let document = pane.documents.remove(at: current)
         pane.documents.insert(document, at: target)
         refreshPresentation()
@@ -3139,7 +3390,9 @@ public final class IDEWorkspace {
         guard let source = workbench.layout.findPane(id: sourceID),
               workbench.layout.findPane(id: targetID) != nil,
               let index = source.documents.firstIndex(where: { $0.id == documentID }) else { return }
-        if sourceID == targetID, source.documents.count < 2 { return }
+        if sourceID == targetID, source.documents.count < 2 {
+            return
+        }
         guard canSplitActivePane(along: edge) else {
             NSSound.beep()
             return
@@ -3217,7 +3470,9 @@ public final class IDEWorkspace {
 
     /// ⌘5 in the IntelliJ keymap. There is no Debug window before a session has started.
     func toggleDebugToolWindow() {
-        guard showsDebugTab else { return }
+        guard showsDebugTab else {
+            return
+        }
         toggleBottomToolWindow(.debug)
     }
 
@@ -3249,7 +3504,9 @@ public final class IDEWorkspace {
             gradle: isProjectSidebarVisible,
             bottomPanel: isTerminalVisible
         )
-        guard saved.sidebar || saved.gradle || saved.bottomPanel else { return }
+        guard saved.sidebar || saved.gradle || saved.bottomPanel else {
+            return
+        }
         hiddenToolWindows = saved
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
             isSidebarVisible = false
@@ -3278,7 +3535,9 @@ public final class IDEWorkspace {
     /// Shows the sidebar on `tab`, reopening it if it was closed. Does not move the keyboard: the
     /// tab bar uses this so a click while typing does not steal the editor.
     func showSidebarTab(_ tab: IDESidebarTab) {
-        guard isSidebarTabAvailable(tab) else { return }
+        guard isSidebarTabAvailable(tab) else {
+            return
+        }
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
             closedSidebarTabs.remove(tab)
             selectedSidebarTab = tab
@@ -3316,7 +3575,9 @@ public final class IDEWorkspace {
     }
 
     func closeSidebarTab(_ tab: IDESidebarTab) {
-        guard tab.isClosable else { return }
+        guard tab.isClosable else {
+            return
+        }
         closedSidebarTabs.insert(tab)
         if selectedSidebarTab == tab { selectedSidebarTab = .explorer }
         saveSession()
@@ -3421,8 +3682,12 @@ public final class IDEWorkspace {
     /// Shows the preview alongside the editor (switching a cover preview over without hiding),
     /// or switches an alongside preview back to covering. The play button hides either way.
     public func toggleMarkdownPreviewSideBySide() {
-        guard MarkdownPreviewController.isPreviewableLanguage(statusLanguage.isEmpty ? nil : statusLanguage) else { return }
-        guard let host = hostCache.peek(workbench.activePaneID) else { return }
+        guard MarkdownPreviewController.isPreviewableLanguage(statusLanguage.isEmpty ? nil : statusLanguage) else {
+            return
+        }
+        guard let host = hostCache.peek(workbench.activePaneID) else {
+            return
+        }
         let controller = host.markdownPreviewController
         if controller.isVisible {
             // Staying visible keeps the caret and focus where they are; only the layout flips.
@@ -3437,7 +3702,9 @@ public final class IDEWorkspace {
     /// The play button changed on `host`. Updates the titlebar and moves the keyboard to the
     /// diagram, or back to the editor.
     private func notePreviewVisibility(of host: IDEEditorPaneHost) {
-        guard hostCache.peek(workbench.activePaneID) === host else { return }
+        guard hostCache.peek(workbench.activePaneID) === host else {
+            return
+        }
         isMarkdownPreviewVisible = host.markdownPreviewController.isVisible
         isMarkdownPreviewSideBySide = host.markdownPreviewController.isVisible && host.markdownPreviewController.isSideBySide
         isJSONDiagramVisible = host.isJSONDiagramVisible
@@ -3463,14 +3730,18 @@ public final class IDEWorkspace {
 
         // The light diagrams are rendered before the panel opens; cached ones make this immediate.
         Task { @MainActor [weak self] in
-            guard let data = await controller.exportPDFData() else { return }
+            guard let data = await controller.exportPDFData() else {
+                return
+            }
 
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.pdf]
             panel.nameFieldStringValue = name
 
             panel.begin { [weak self] response in
-                guard response == .OK, let url = panel.url else { return }
+                guard response == .OK, let url = panel.url else {
+                    return
+                }
                 do {
                     try data.write(to: url, options: .atomic)
                 } catch {
@@ -3627,7 +3898,9 @@ public final class IDEWorkspace {
     /// Normalizes a file URI for matching across symlinked roots (`/var` vs `/private/var`)
     /// and percent-encoding differences.
     private static func canonicalDiagnosticFilePath(from uri: String) -> String? {
-        guard let url = URL(string: uri), url.isFileURL else { return nil }
+        guard let url = URL(string: uri), url.isFileURL else {
+            return nil
+        }
         return url.standardizedFileURL.resolvingSymlinksInPath().path
     }
 
@@ -3647,7 +3920,9 @@ public final class IDEWorkspace {
     /// pushes coalesce over `diagnosticRefreshCoalesceInterval` instead of cancelling and
     /// restarting every pane per message (SP-07).
     func refreshEditorDiagnostics(matching uri: String) {
-        guard !uri.isEmpty, !isTornDown else { return }
+        guard !uri.isEmpty, !isTornDown else {
+            return
+        }
         let canonicalPath = Self.canonicalDiagnosticFilePath(from: uri)
         var matchedAny = false
         for pane in workbench.panes {
@@ -3659,13 +3934,17 @@ public final class IDEWorkspace {
                 matchedAny = true
             }
         }
-        guard matchedAny, diagnosticRefreshCoalesceTask == nil else { return }
+        guard matchedAny, diagnosticRefreshCoalesceTask == nil else {
+            return
+        }
         let delay = diagnosticRefreshCoalesceInterval
         diagnosticRefreshCoalesceTask = Task { [weak self] in
             if delay > .zero {
                 try? await Task.sleep(for: delay)
             }
-            guard !Task.isCancelled, let self, !self.isTornDown else { return }
+            guard !Task.isCancelled, let self, !self.isTornDown else {
+                return
+            }
             self.diagnosticRefreshCoalesceTask = nil
             let paneIDs = self.pendingDiagnosticRefreshPaneIDs
             self.pendingDiagnosticRefreshPaneIDs.removeAll()
@@ -3683,7 +3962,9 @@ public final class IDEWorkspace {
         // its session is restored) there is nothing to re-run or repaint, and the pass used to
         // build every pane's host to say so.
         let swiftDocuments = openSwiftDocuments()
-        guard !swiftDocuments.isEmpty else { return }
+        guard !swiftDocuments.isEmpty else {
+            return
+        }
         swiftSupport.runIndexInspections(swiftDocuments)
         for pane in workbench.panes {
             host(for: pane.id).intelligenceController?.refreshDiagnostics()
@@ -3726,7 +4007,7 @@ public final class IDEWorkspace {
     }
 
     func applyCodeInsightPreferences() {
-        adapter?.contentRefreshDebounce = TimeInterval(preferences.autoreparseDelayMilliseconds) / 1000
+        adapter?.contentRefreshDebounce = TimeInterval(preferences.autoreparseDelayMilliseconds) / 1_000
         javaSupport.applyCodeInsightPreferences(
             autoreparseDelay: .milliseconds(preferences.autoreparseDelayMilliseconds),
             suppressionStyle: preferences.javaSuppressWithComment ? .comment : .annotation,
@@ -3749,11 +4030,14 @@ public final class IDEWorkspace {
 
     /// The editors paint their own background, which SwiftUI's tracking does not reach.
     func refreshUIColorScheme() {
+        let chromeTheme = IDEAppearance.paletteChromeTheme
         for pane in workbench.panes {
             let host = host(for: pane.id)
             host.textView.backgroundColor = IDEAppearance.NSToken.editor
             host.layer?.backgroundColor = IDEAppearance.NSToken.editor.cgColor
+            host.intelligenceController?.workspaceSearchTheme = chromeTheme
         }
+        paletteController?.applyPaletteChromeTheme(chromeTheme)
         // Blame tints are fixed colours chosen for the scheme.
         blame.representAll()
     }
@@ -3812,7 +4096,9 @@ public final class IDEWorkspace {
 
     /// Closes every tab in `paneID` except `id`.
     func closeOtherTabs(_ id: UUID, in paneID: UUID) {
-        guard let pane = workbench.layout.findPane(id: paneID) else { return }
+        guard let pane = workbench.layout.findPane(id: paneID) else {
+            return
+        }
         for document in pane.documents where document.id != id {
             closeDocument(document.id, in: pane)
         }
@@ -3829,7 +4115,9 @@ public final class IDEWorkspace {
 
     /// Closes every tab in `paneID`, which in turn closes the pane itself once it's empty.
     func closeAllTabs(in paneID: UUID) {
-        guard let pane = workbench.layout.findPane(id: paneID) else { return }
+        guard let pane = workbench.layout.findPane(id: paneID) else {
+            return
+        }
         for document in pane.documents {
             closeDocument(document.id, in: pane)
         }
@@ -3838,7 +4126,9 @@ public final class IDEWorkspace {
     /// Collapses the split layout back to a single pane by closing every pane except `paneID`.
     func unsplit(from paneID: UUID) {
         let otherPaneIDs = workbench.panes.map(\.id).filter { $0 != paneID }
-        guard !otherPaneIDs.isEmpty else { return }
+        guard !otherPaneIDs.isEmpty else {
+            return
+        }
         let placesBefore = IDEEditorLayoutPaths.paths(of: workbench.layout)
         for otherPaneID in otherPaneIDs {
             workbench.closePane(otherPaneID)
@@ -3868,18 +4158,24 @@ public final class IDEWorkspace {
                     "Reload \(document.displayName) from disk?",
                     detail: "This discards your unsaved changes to \(document.displayName). It cannot be undone.",
                     confirm: "Reload", isDestructive: true)
-                guard alert.confirms() else { return }
+                guard alert.confirms() else {
+                    return
+                }
             }
             Task { await reloadHexFromDisk(document) }
             return
         }
-        guard document.contentKind == .text else { return }
+        guard document.contentKind == .text else {
+            return
+        }
         if document.isDirty {
             var alert = IDEAlert.confirm(
                 encoding.map { "Reopen \(document.displayName) as \($0.displayName)?" } ?? "Reload \(document.displayName) from disk?",
                 detail: "This discards your unsaved changes to \(document.displayName). It cannot be undone.",
                 confirm: encoding == nil ? "Reload" : "Reopen", isDestructive: true)
-            guard alert.confirms() else { return }
+            guard alert.confirms() else {
+                return
+            }
         }
         Task {
             do {
@@ -3895,7 +4191,9 @@ public final class IDEWorkspace {
     /// Reads the active file again in `encoding` ("Reopen with Encoding").
     func reopenActiveDocument(with encoding: TextFileEncoding) {
         let pane = workbench.activePane
-        guard let document = pane.selectedDocument else { return }
+        guard let document = pane.selectedDocument else {
+            return
+        }
         reloadTabFromDisk(document.id, in: pane.id, encoding: encoding)
     }
 
@@ -3907,7 +4205,9 @@ public final class IDEWorkspace {
 
         guard let newName = IDEAlert.promptForText(
             "Rename File", initial: document.displayName, confirm: "Rename", width: 260) else { return }
-        guard !newName.isEmpty, newName != document.displayName else { return }
+        guard !newName.isEmpty, newName != document.displayName else {
+            return
+        }
 
         if let currentURL = document.url {
             let destination = currentURL.deletingLastPathComponent().appendingPathComponent(newName)
@@ -3990,7 +4290,9 @@ public final class IDEWorkspace {
         // Recents and preferences are shared, so any window may write them. The window layout goes
         // to this window's own entry in `windows.json`; a blank window opened next to others has
         // none (it would only bring back an empty window).
-        guard !isTornDown, Self.isSessionPersistenceEnabled, !hasStoredSessionForClose else { return }
+        guard !isTornDown, Self.isSessionPersistenceEnabled, !hasStoredSessionForClose else {
+            return
+        }
         appState.save()
         if isPristine {
             IDEWindowSessionStore.remove(windowID: windowID)
@@ -4008,9 +4310,13 @@ public final class IDEWorkspace {
     /// does not bring back a window that was closed on purpose. While quitting the whole list was
     /// stored before any window closed (`IDEWindowRegistry.noteTermination`) and stays as it is.
     func saveSessionForWindowClose() {
-        guard !isTornDown, Self.isSessionPersistenceEnabled else { return }
+        guard !isTornDown, Self.isSessionPersistenceEnabled else {
+            return
+        }
         let registry = IDEWindowRegistry.shared
-        if registry.isTerminating { return }
+        if registry.isTerminating {
+            return
+        }
         hasStoredSessionForClose = true
         // Closing was confirmed: everything was saved, or the user chose to drop what was not.
         recoveryJournal.discardAllNow()
@@ -4025,7 +4331,9 @@ public final class IDEWorkspace {
     /// Stores this window, alone, with the folder closed. Used when the last window with content
     /// closes, so the next open does not bring the folder or its terminal directory back.
     func saveSessionForgettingFolder() {
-        guard !isTornDown, Self.isSessionPersistenceEnabled else { return }
+        guard !isTornDown, Self.isSessionPersistenceEnabled else {
+            return
+        }
         appState.save()
         IDEWindowSessionStore.replaceAll([
             makeSession().closingFolder(homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
@@ -4066,6 +4374,7 @@ public final class IDEWorkspace {
         projectSidebarWidth = session.projectSidebarWidth
     }
 
+    // swiftlint:disable:next function_body_length
     private func loadSession(_ session: IDEWindowSession) {
         databaseSupport.explorerState = session.databaseExplorer ?? .init()
         isSidebarVisible = false
@@ -4176,37 +4485,9 @@ public final class IDEWorkspace {
         }
     }
 
-    private func makeHost(paneID: UUID) -> IDEEditorPaneHost {
-        let pane = workbench.layout.findPane(id: paneID) ?? EditorPane(id: paneID)
-        let host = IDEEditorPaneHost(pane: pane, preferences: preferences)
-        host.textView.onMetalRenderingFailure = { [weak self] reason in
-            NSLog("Umbra: Metal disabled: %@", reason)
-            self?.presentMetalFailureOnce(reason: reason)
-        }
-        host.onActivated = { [weak self] in
-            self?.activatePane(paneID)
-        }
-        host.intelligenceController = intelligenceServices.makeController(
-            textView: host.textView,
-            adapter: adapter,
-            workspace: workspaceBridge.workspace
-        )
-        host.intelligenceController?.inlayHintsEnabled = false
-        host.intelligenceController?.onCodeVisionClick = { [weak self, weak host] entry, offset in
-            guard let self, let host else { return }
-            self.intelligenceServices.jdkConfigurationHints.handle(entry, at: offset, in: host.textView, workspace: self)
-        }
-        // A bound key that no layer handled is swallowed (it must not become text); say so rather
-        // than let it vanish (F28). It cannot tell "no handler" from "nothing to do here", so the
-        // wording fits both.
-        host.textView.onUnhandledKeymapAction = { [weak controller = host.intelligenceController] action in
-            controller?.showHint("\(action.title): nothing to do here")
-        }
-        // After snippets, extra carets and completion have had Escape, Find in Files takes the
-        // keyboard back if the drawer is still open from opening a hit.
-        host.textView.onUnhandledEscape = { [weak self] in
-            self?.handleEditorEscape() ?? false
-        }
+    /// Wires a host's intelligence controller: settings, navigation, hover, search
+    /// progress, and the editor context menu.
+    private func wireIntelligenceCallbacks(_ host: IDEEditorPaneHost, paneID: UUID) {
         host.intelligenceController?.onOpenInlineCompletionSettings = { [weak self] in
             self?.showSettings()
         }
@@ -4220,17 +4501,23 @@ public final class IDEWorkspace {
             self?.handleHoverAction(action)
         }
         host.intelligenceController?.onNavigationSearchStarted = { [weak self] kind, cancel in
-            guard kind == .references, let self else { return }
+            guard kind == .references, let self else {
+                return
+            }
             self.usages.beginSearch(cancel: cancel)
             self.showBottomTab(.usages)
         }
         host.intelligenceController?.onNavigationSearchFinished = { [weak self] kind in
-            guard kind == .references else { return }
+            guard kind == .references else {
+                return
+            }
             self?.usages.finishSearch()
         }
         // `host` must be weak: it owns the text view that stores this closure.
         host.textView.contextMenuItemsProvider = { [weak self, weak host] context in
-            guard let self, let host else { return [] }
+            guard let self, let host else {
+                return []
+            }
             let url = self.workbench.layout.findPane(id: paneID)?.selectedDocument?.url
             return self.inlayHintContextMenuItems(context.inlayHint, controller: host.intelligenceController)
                 + self.editorContextMenuItems(context: context, paneID: paneID, url: url)
@@ -4243,8 +4530,15 @@ public final class IDEWorkspace {
                 + self.textToolsContextMenuItems(context: context, textView: host.textView)
                 + self.localHistoryContextMenuItems(url: url)
         }
+    }
+
+    /// Wires a host's preview surfaces: Markdown (with appearance and layout), CSV,
+    /// HTTP actions, problem navigation, Select In, and the inlay-hint toggle.
+    private func wirePreviewCallbacks(_ host: IDEEditorPaneHost) {
         host.wireMarkdownPreview { [weak self, weak host] in
-            guard let self, let host else { return }
+            guard let self, let host else {
+                return
+            }
             self.notePreviewVisibility(of: host)
         }
         host.markdownPreviewController.showsAppearanceToggle = true
@@ -4253,7 +4547,9 @@ public final class IDEWorkspace {
         host.markdownPreviewController.options = preferences.markdownPreview.options
         host.markdownPreviewController.setSideBySide(preferences.markdownPreview.sideBySide)
         host.markdownPreviewController.onSideBySideChange = { [weak self, weak host] sideBySide in
-            guard let self, let host else { return }
+            guard let self, let host else {
+                return
+            }
             // The preview's own alongside button flips the mode; remember it so the play
             // button, the View menu and new panes follow. Writing back the same value is
             // a no-op downstream: the controllers already show it.
@@ -4266,16 +4562,20 @@ public final class IDEWorkspace {
             IDEMarkdownPreviewAppearance.stored = appearance
             // Settings ▸ Markdown ▸ Appearance shows the same choice.
             IDEPreferences.shared.markdownPreviewAppearance = appearance
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             IDEWindowRegistry.shared.applyMarkdownPreviewAppearanceToAllWindows(including: self)
         }
         host.onCSVTableClosed = { [weak self, weak host] in
-            guard let self, let host else { return }
+            guard let self, let host else {
+                return
+            }
             self.notePreviewVisibility(of: host)
         }
-        host.wireHTTPActions(sendRequest: { [weak self] in
+        host.wireHTTPActions { [weak self] in
             self?.sendActiveHTTPRequest()
-        })
+        }
         host.wireProblemNavigation { [weak self] forward in
             self?.goToProblem(forward: forward)
         }
@@ -4285,9 +4585,11 @@ public final class IDEWorkspace {
         host.wireInlayHintToggle { [weak self] in
             self?.toggleInlayHints()
         }
-        // Find in Files (⌘⇧F) gets Umbra's own bottom panel rather than the built-in palette
-        // mode; Go to Line needs no host wiring at all — `CommandPaletteController` handles
-        // `.goToLine` natively.
+    }
+
+    /// Wires a host's search entry points (Find in Files, type/method/call hierarchies)
+    /// and code actions (commands, diagnostic titles, rename).
+    private func wireSearchCallbacks(_ host: IDEEditorPaneHost) {
         host.intelligenceController?.onRequestProjectSearch = { [weak self] in
             self?.showFindInFiles()
             return true
@@ -4305,16 +4607,23 @@ public final class IDEWorkspace {
             self?.performCodeActionCommand(command)
         }
         host.intelligenceController?.diagnosticTitleProvider = { source, code in
-            IDEWorkspace.diagnosticTitle(source: source, code: code)
+            Self.diagnosticTitle(source: source, code: code)
         }
         host.intelligenceController?.onRequestRename = { [weak self, weak host] target, completion in
-            guard let self, let textView = host?.textView else { return completion(nil) }
+            guard let self, let textView = host?.textView else {
+                return completion(nil)
+            }
             self.renamePrompt.present(target: target, in: textView) { [weak host] name, includesText in
                 // The controller reads the choice when it plans, which happens inside `completion`.
                 host?.intelligenceController?.renameIncludesTextOccurrences = includesText
                 completion(name)
             }
         }
+    }
+
+    /// Wires a host's refactoring prompts (rename plans, signatures, generation) and the
+    /// application of workspace edits, breadcrumbs, and diagnostics.
+    private func wireRefactoringCallbacks(_ host: IDEEditorPaneHost) {
         host.intelligenceController?.onPresentRenamePlan = { [weak self] plan, apply in
             self?.presentRenamePreview(plan, apply: apply)
         }
@@ -4322,13 +4631,17 @@ public final class IDEWorkspace {
             self?.presentWorkspaceEditPreview(plan, apply: apply)
         }
         host.intelligenceController?.onRequestRefactoringName = { [weak self, weak host] title, suggested, validate, completion in
-            guard let self, let textView = host?.textView else { return completion(nil) }
+            guard let self, let textView = host?.textView else {
+                return completion(nil)
+            }
             self.refactoringNamePrompt.present(
                 title: title, suggestedName: suggested, in: textView, validate: validate, completion: completion
             )
         }
         host.intelligenceController?.onRequestRefactoringParameters = { [weak self, weak host] descriptor, completion in
-            guard let self, let textView = host?.textView else { return completion(nil) }
+            guard let self, let textView = host?.textView else {
+                return completion(nil)
+            }
             // Both signature forms edit a whole parameter list; Swift's carries labels and defaults, Java's a
             // call-site value. Move Class asks for a root only when the project has more than one.
             if descriptor.parameterKeys == ["parameters"] {
@@ -4342,11 +4655,15 @@ public final class IDEWorkspace {
             }
         }
         host.intelligenceController?.onRequestGeneration = { [weak self, weak host] menu, completion in
-            guard let self, let textView = host?.textView else { return completion(nil) }
+            guard let self, let textView = host?.textView else {
+                return completion(nil)
+            }
             self.generatePrompt.present(menu: menu, in: textView, completion: completion)
         }
         host.intelligenceController?.onApplyWorkspaceEdit = { [weak self] edit in
-            guard let self else { return WorkspaceEditApplyResult() }
+            guard let self else {
+                return WorkspaceEditApplyResult()
+            }
             return await self.applyRefactoring(edit)
         }
         host.intelligenceController?.onBreadcrumbsUpdated = { [weak self] segments in
@@ -4358,6 +4675,48 @@ public final class IDEWorkspace {
         host.intelligenceController?.onWorkspaceEditApplied = { [weak self] result in
             self?.refreshAfterWorkspaceEdit(result)
         }
+    }
+
+    private func makeHost(paneID: UUID) -> IDEEditorPaneHost {
+        let pane = workbench.layout.findPane(id: paneID) ?? EditorPane(id: paneID)
+        let host = IDEEditorPaneHost(pane: pane, preferences: preferences)
+        host.textView.onMetalRenderingFailure = { [weak self] reason in
+            NSLog("Umbra: Metal disabled: %@", reason)
+            self?.presentMetalFailureOnce(reason: reason)
+        }
+        host.onActivated = { [weak self] in
+            self?.activatePane(paneID)
+        }
+        host.intelligenceController = intelligenceServices.makeController(
+            textView: host.textView,
+            adapter: adapter,
+            workspace: workspaceBridge.workspace
+        )
+        host.intelligenceController?.inlayHintsEnabled = false
+        host.intelligenceController?.onCodeVisionClick = { [weak self, weak host] entry, offset in
+            guard let self, let host else {
+                return
+            }
+            self.intelligenceServices.jdkConfigurationHints.handle(entry, at: offset, in: host.textView, workspace: self)
+        }
+        // A bound key that no layer handled is swallowed (it must not become text); say so rather
+        // than let it vanish (F28). It cannot tell "no handler" from "nothing to do here", so the
+        // wording fits both.
+        host.textView.onUnhandledKeymapAction = { [weak controller = host.intelligenceController] action in
+            controller?.showHint("\(action.title): nothing to do here")
+        }
+        // After snippets, extra carets and completion have had Escape, Find in Files takes the
+        // keyboard back if the drawer is still open from opening a hit.
+        host.textView.onUnhandledEscape = { [weak self] in
+            self?.handleEditorEscape() ?? false
+        }
+        wireIntelligenceCallbacks(host, paneID: paneID)
+        wirePreviewCallbacks(host)
+        // Find in Files (⌘⇧F) gets Umbra's own bottom panel rather than the built-in palette
+        // mode; Go to Line needs no host wiring at all — `CommandPaletteController` handles
+        // `.goToLine` natively.
+        wireSearchCallbacks(host)
+        wireRefactoringCallbacks(host)
         _ = sharedPalette(for: host)
         preferences.apply(to: host.textView)
         if let controller = host.intelligenceController {
@@ -4389,6 +4748,7 @@ public final class IDEWorkspace {
             bindActions: true
         )
         configurePalette(controller)
+        controller.applyPaletteChromeTheme(IDEAppearance.paletteChromeTheme)
         paletteController = controller
         return controller
     }
@@ -4402,6 +4762,7 @@ public final class IDEWorkspace {
     ///   - openAsHex: Skip classification and open the bytes.
     ///   - openAsText: Skip classification and open as text, falling back to Latin-1.
     func loadDocument(
+    // swiftlint:disable:previous cyclomatic_complexity
         from url: URL,
         encoding: TextFileEncoding? = nil,
         preferring preferredEncoding: TextFileEncoding? = nil,
@@ -4412,7 +4773,9 @@ public final class IDEWorkspace {
         // A class file opens as source. Without the user's agreement to decompile, or when the
         // bytes will not decompile, it falls through to the hex view.
         if !openAsHex, !openAsText, Self.isDecompilableClass(url) {
-            if let decompiled = await loadDecompiledClass(from: url) { return decompiled }
+            if let decompiled = await loadDecompiledClass(from: url) {
+                return decompiled
+            }
             return WorkbenchDocument.loadBinary(from: url)
         }
         let classification = BinaryContentDetector.classify(url)
@@ -4480,12 +4843,13 @@ public final class IDEWorkspace {
         _ = workbench.splitActivePane(edge: .trailing)
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func openDocument(from url: URL, selecting range: NSRange? = nil, inRightSplit: Bool = false, asHex: Bool = false) async {
         // The start of "time to first hint" and its like; read with Instruments or `log stream --signpost`.
         Self.signposter.emitEvent("openDocument")
         // A Flight Recorder file is only useful through the profiler. Reopen as Hex reaches the bytes
         // through `loadDocument(openAsHex:)`, which this does not intercept.
-        if !asHex, IDEWorkspace.isFlightRecording(url) {
+        if !asHex, Self.isFlightRecording(url) {
             recordRecentFile(url)
             openProfile(file: url)
             return
@@ -4498,14 +4862,14 @@ public final class IDEWorkspace {
         }
         // A jar is a folder of classes: its contents go to the Explorer rather than to a tab.
         // Open as Hex Editor on its row (or Reopen as Hex) reaches the bytes.
-        if !asHex, IDEWorkspace.isJavaArchive(url) {
+        if !asHex, Self.isJavaArchive(url) {
             openArchive(url)
             return
         }
         // A SQLite database is browsed and queried, not read as bytes. Its header decides, not its
         // extension. Open as Hex Editor (and `asHex`) reach the bytes, and so does listing the
         // extension under Settings ▸ Hex.
-        if !asHex, IDEWorkspace.isSQLiteDatabase(url) {
+        if !asHex, Self.isSQLiteDatabase(url) {
             recordRecentFile(url)
             addSQLiteFiles([url])
             return
@@ -4524,7 +4888,9 @@ public final class IDEWorkspace {
             let document = try await loadDocument(from: url, openAsHex: asHex)
             // The window may have closed while the file was read: opening it now would build
             // editors, a layout and index work for a window that is gone (F12).
-            guard !isTornDown else { return }
+            guard !isTornDown else {
+                return
+            }
             if inRightSplit {
                 activatePaneToTheRight()
             }
@@ -4545,7 +4911,9 @@ public final class IDEWorkspace {
             }
             if document.contentKind == .text {
                 await workspaceBridge.syncWorkbench(workbench)
-                guard !isTornDown else { return }
+                guard !isTornDown else {
+                    return
+                }
             }
             refreshPresentation()
             // A newly opened Swift file gets its project-wide findings once the index is ready
@@ -4555,15 +4923,19 @@ public final class IDEWorkspace {
                 Task { [weak self] in
                     await self?.swiftSupport.waitForIndex()
                     await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        self.swiftSupport.runIndexInspections(self.openSwiftDocuments().filter {
-                            $0.url?.standardizedFileURL == opened
+                        guard let self else {
+                            return
+                        }
+                        self.swiftSupport.runIndexInspections(self.openSwiftDocuments().filter { document in
+                            document.url?.standardizedFileURL == opened
                         })
                     }
                 }
             }
         } catch {
-            guard !isTornDown else { return }
+            guard !isTornDown else {
+                return
+            }
             presentError(error)
         }
     }
@@ -4591,8 +4963,12 @@ public final class IDEWorkspace {
         guard let source = liveText ?? (try? String(contentsOf: member.url, encoding: .utf8)),
               let bytes = JavaMemberLocator.nameRange(of: member, in: source) else { return nil }
         let utf8 = Array(source.utf8)
-        guard bytes.upperBound <= utf8.count else { return nil }
+        guard bytes.upperBound <= utf8.count else {
+            return nil
+        }
+        // swiftlint:disable:next optional_data_string_conversion
         let location = String(decoding: utf8[..<bytes.lowerBound], as: UTF8.self).utf16.count
+        // swiftlint:disable:next optional_data_string_conversion
         let length = String(decoding: utf8[bytes], as: UTF8.self).utf16.count
         return NSRange(location: location, length: length)
     }
@@ -4619,8 +4995,12 @@ public final class IDEWorkspace {
     }
 
     nonisolated private static func utf16Range(fromUTF8 range: Range<Int>, in url: URL) -> NSRange? {
-        guard let data = try? Data(contentsOf: url), range.upperBound <= data.count else { return nil }
+        guard let data = try? Data(contentsOf: url), range.upperBound <= data.count else {
+            return nil
+        }
+        // swiftlint:disable:next optional_data_string_conversion
         let location = String(decoding: data.prefix(range.lowerBound), as: UTF8.self).utf16.count
+        // swiftlint:disable:next optional_data_string_conversion
         let length = String(decoding: data[range], as: UTF8.self).utf16.count
         return NSRange(location: location, length: length)
     }
@@ -4628,7 +5008,10 @@ public final class IDEWorkspace {
     /// An empty range at a 1-based line and column, clamped to the file's last line and to the
     /// line's end; `nil` when the file can't be read as text.
     nonisolated static func utf16Range(ofLine line: Int, column: Int, in url: URL) -> NSRange? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let data = try? Data(contentsOf: url) else {
+            return nil
+        }
+        // swiftlint:disable:next optional_data_string_conversion
         return utf16Range(ofLine: line, column: column, in: String(decoding: data, as: UTF8.self))
     }
 
@@ -4706,7 +5089,9 @@ public final class IDEWorkspace {
         problems.publish(DiagnosticPublication(source: .javaInspection, url: url, diagnostics: diagnostics))
         // An empty result is only "no problems" when the missing-class checks ran.
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let status = await javaSupport.resolutionStatus(for: url)
             problems.setResolutionStatus(status, for: url)
         }
@@ -4756,8 +5141,8 @@ public final class IDEWorkspace {
     ) {
         Task { @MainActor [weak self] in
             guard let self,
-                  let document = self.openJavaDocuments().first(where: {
-                      $0.url?.standardizedFileURL == url.standardizedFileURL
+                  let document = self.openJavaDocuments().first(where: { document in
+                      document.url?.standardizedFileURL == url.standardizedFileURL
                   })
             else { return }
             let fresh = await isFresh(document)
@@ -4771,9 +5156,9 @@ public final class IDEWorkspace {
         }
     }
 
-    /// A Gradle run ended: list the compiler errors in its output as Problems, for files open or
-    /// not, and surface the tab when there are errors. Each stream is parsed on its own so a
-    /// compiler message and its caret line are never split by interleaved task output.
+    // A Gradle run ended: list the compiler errors in its output as Problems, for files open or
+    // not, and surface the tab when there are errors. Each stream is parsed on its own so a
+    // compiler message and its caret line are never split by interleaved task output.
     // MARK: Notifications
 
     /// Runs what clicking a notification (or its toast) points at, then closes the bell's list.
@@ -4781,11 +5166,16 @@ public final class IDEWorkspace {
         notifications.setPanelPresented(false)
         notifications.dismissToast()
         switch notification.action {
-        case .showGradleOutput: showGradleOutput()
-        case .showMavenOutput: showMavenOutput()
-        case .showSourceControl: showSourceControl()
-        case .showProblems: showProblems()
-        case .showCoverage: showCoverageTab()
+        case .showGradleOutput:
+            showGradleOutput()
+        case .showMavenOutput:
+            showMavenOutput()
+        case .showSourceControl:
+            showSourceControl()
+        case .showProblems:
+            showProblems()
+        case .showCoverage:
+            showCoverageTab()
         case .showAgentChat(let id):
             agent.select(id)
             agent.showPanel()
@@ -4793,7 +5183,8 @@ public final class IDEWorkspace {
             Task { await openDocument(from: URL(fileURLWithPath: path)) }
         case .revealInFinder(let path):
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-        case nil: break
+        case nil:
+            break
         }
     }
 
@@ -4803,7 +5194,7 @@ public final class IDEWorkspace {
 
     private func notifyMavenSync(_ outcome: IDEProjectSyncOutcome) {
         switch outcome {
-        case .synced(let modules, let jars):
+        case let .synced(modules, jars):
             notifications.post(
                 "Maven read finished",
                 detail: "\(modules) module\(modules == 1 ? "" : "s"), \(jars) dependenc\(jars == 1 ? "y" : "ies")",
@@ -4820,7 +5211,7 @@ public final class IDEWorkspace {
 
     private func notifyGradleSync(_ outcome: IDEProjectSyncOutcome) {
         switch outcome {
-        case .synced(let subprojects, let jars):
+        case let .synced(subprojects, jars):
             notifications.post(
                 "Gradle sync finished",
                 detail: "\(subprojects) module\(subprojects == 1 ? "" : "s"), \(jars) dependenc\(jars == 1 ? "y" : "ies")",
@@ -4844,7 +5235,9 @@ public final class IDEWorkspace {
     }
 
     func openTestResult(_ result: IDETestCaseResult) {
-        guard let file = result.sourceFile else { return }
+        guard let file = result.sourceFile else {
+            return
+        }
         Task {
             await openDocument(from: file)
             if let line = result.line {
@@ -4865,7 +5258,9 @@ public final class IDEWorkspace {
     /// with a file opens it at its line.
     func openBuildMessage(_ message: GradleProblem) {
         if message.kind == .testFailures { problems.onShowTestResults?() }
-        guard let url = message.file else { return }
+        guard let url = message.file else {
+            return
+        }
         let position = TextPosition(line: max(0, (message.line ?? 1) - 1), column: 0, utf16Offset: 0)
         let document = workbench.allDocuments().first { $0.url?.standardizedFileURL == url.standardizedFileURL }
         _ = openNavigationLocation(Location(
@@ -4898,8 +5293,8 @@ public final class IDEWorkspace {
     /// for all of them (another file can change what is unused here), never on a keystroke.
     private func openSwiftDocuments() -> [EditorIntelligence.Document] {
         let activeURL = workbench.activePane.selectedDocument?.url?.standardizedFileURL
-        let documents = adapter?.openDocuments.filter {
-            $0.languageIdentifier == SwiftAnalysis.languageIdentifier && !$0.isDependencySource
+        let documents = adapter?.openDocuments.filter { document in
+            document.languageIdentifier == SwiftAnalysis.languageIdentifier && !document.isDependencySource
         } ?? []
         return documents.sorted { lhs, _ in lhs.url?.standardizedFileURL == activeURL }
     }
@@ -4929,16 +5324,16 @@ public final class IDEWorkspace {
 
     private func configureAnnotations(on controller: EditorIntelligenceController, for document: WorkbenchDocument?) {
         let language = document?.intelligenceLanguageIdentifier
-        let supported = languages.services(for: language).contains {
-            $0.providers.inlayHints != nil && !$0.unavailableFeatures.contains(.inlayHints)
+        let supported = languages.services(for: language).contains { service in
+            service.providers.inlayHints != nil && !service.unavailableFeatures.contains(.inlayHints)
         }
         let visible = preferences.inlayHintsOverride(for: project.rootURL) ?? preferences.inlayHintsEnabled
         controller.inlayHintsEnabled = visible && supported
             && (language == "java" ? preferences.areInlayHintsEnabled : preferences.lspInlayHintsEnabled)
         let configuration = IDEJDKConfigurationCodeVision.supports(document?.url, in: javaSupport.jdk.projectRoot)
         // Lenses from a language server, for any language but Java (whose own labels are native).
-        let lensesSupported = languages.services(for: language).contains {
-            $0.providers.codeVision != nil && !$0.unavailableFeatures.contains(.codeVision)
+        let lensesSupported = languages.services(for: language).contains { service in
+            service.providers.codeVision != nil && !service.unavailableFeatures.contains(.codeVision)
         }
         controller.codeVisionEnabled = visible && (
             configuration
@@ -4956,8 +5351,11 @@ public final class IDEWorkspace {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func inlayHintContextMenuItems(_ hint: InlayHint?, controller: EditorIntelligenceController?) -> [NSMenuItem] {
-        guard let hint else { return [] }
+        guard let hint else {
+            return []
+        }
         var items: [NSMenuItem] = []
         if !hint.edits.isEmpty {
             items.append(IDEClosureMenuItem(title: "Apply Inlay Hint") { [weak controller] in
@@ -4971,14 +5369,18 @@ public final class IDEWorkspace {
         if hint.tooltip != nil || hint.resolutionData != nil {
             items.append(IDEClosureMenuItem(title: "Show Inlay Hint Details") { [weak self, weak controller] in
                 Task {
-                    guard let tooltip = await controller?.inlayTooltip(for: hint) else { return }
+                    guard let tooltip = await controller?.inlayTooltip(for: hint) else {
+                        return
+                    }
                     self?.notifications.post(hint.label, detail: tooltip)
                 }
             })
         }
         if hint.providerID == "java", let symbol = hint.symbol {
             items.append(IDEClosureMenuItem(title: "Exclude \(symbol)") { [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 if !preferences.javaInlayExclusions.isEmpty {
                     preferences.javaInlayExclusions += "\n"
                 }
@@ -4987,8 +5389,11 @@ public final class IDEWorkspace {
             })
         }
         if hint.providerID == "lsp" || hint.kind == .parameter {
-            items.append(IDEClosureMenuItem(title: hint.providerID == "lsp" ? "Hide Language Server Hints" : "Hide Java Parameter Hints") { [weak self] in
-                guard let self else { return }
+            let hideTitle = hint.providerID == "lsp" ? "Hide Language Server Hints" : "Hide Java Parameter Hints"
+            items.append(IDEClosureMenuItem(title: hideTitle) { [weak self] in
+                guard let self else {
+                    return
+                }
                 if hint.providerID == "lsp" {
                     preferences.lspInlayHintsEnabled = false
                 } else {
@@ -5001,7 +5406,9 @@ public final class IDEWorkspace {
             self?.showInlayHintSettings()
         })
         items.append(IDEClosureMenuItem(title: "Disable Inlay Hints") { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             if let root = project.rootURL {
                 preferences.setInlayHintsOverride(false, for: root)
             } else {
@@ -5029,7 +5436,8 @@ public final class IDEWorkspace {
 
     func semanticHighlightingPreferenceChanged() {
         for pane in workbench.panes {
-            scheduleSemanticHighlighting(host: host(for: pane.id), languageIdentifier: pane.selectedDocument?.intelligenceLanguageIdentifier, delay: .zero)
+            let languageIdentifier = pane.selectedDocument?.intelligenceLanguageIdentifier
+            scheduleSemanticHighlighting(host: host(for: pane.id), languageIdentifier: languageIdentifier, delay: .zero)
         }
     }
 
@@ -5066,7 +5474,9 @@ public final class IDEWorkspace {
             languageIdentifier: languageIdentifier,
             delay: delay ?? settleDelay
         ) { [weak self, weak host] stack in
-            guard let self, let host else { return }
+            guard let self, let host else {
+                return
+            }
             self.lineMarkerStackClicked(stack, host: host)
         }
     }
@@ -5075,12 +5485,15 @@ public final class IDEWorkspace {
     /// extension marker, or several markers sharing the line, open a menu of what each offers, so nothing is hidden behind the
     /// visible icon; a lone extension marker with one action simply performs it.
     private func lineMarkerStackClicked(_ stack: LineMarkerStack, host: IDEEditorPaneHost) {
+    // swiftlint:disable:previous cyclomatic_complexity function_body_length
         if !stack.isStacked, stack.visible.descriptor == nil {
             lineMarkerClicked(stack.visible, host: host)
             return
         }
         let languageID = workbench.activePane.selectedDocument?.intelligenceLanguageIdentifier
-        guard let provider = languages.lineMarkers(for: languageID) else { return }
+        guard let provider = languages.lineMarkers(for: languageID) else {
+            return
+        }
         let textView = host.textView
         let source = textView.text
         let url = textView.documentURL
@@ -5094,12 +5507,16 @@ public final class IDEWorkspace {
                     items = Self.builtInMenuItems(for: marker)
                     if marker.kind == .siblingInherited {
                         let locations = await provider.siblingTargets(of: marker, source: source, fileURL: url, documentID: DocumentID())
-                        items = locations.isEmpty ? [] : [LineMarkerMenuItem(title: "Go to implemented interface methods", symbolName: "arrow.up", action: .open(locations))]
+                        let siblingItem = LineMarkerMenuItem(title: "Go to implemented interface methods",
+                                                             symbolName: "arrow.up", action: .open(locations))
+                        items = locations.isEmpty ? [] : [siblingItem]
                     }
                 }
                 if !items.isEmpty { sections.append((marker, items)) }
             }
-            guard let self, let host, !sections.isEmpty else { return }
+            guard let self, let host, !sections.isEmpty else {
+                return
+            }
             if sections.count == 1, sections[0].items.count == 1 {
                 self.performMarkerAction(sections[0].items[0].action, marker: sections[0].marker, host: host)
                 return
@@ -5113,7 +5530,9 @@ public final class IDEWorkspace {
                 }
                 for item in section.items {
                     let menuItem = IDEClosureMenuItem(title: item.title) { [weak self, weak host] in
-                        guard let self, let host else { return }
+                        guard let self, let host else {
+                            return
+                        }
                         self.performMarkerAction(item.action, marker: section.marker, host: host)
                     }
                     if let symbol = item.symbolName { menuItem.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
@@ -5126,9 +5545,12 @@ public final class IDEWorkspace {
 
     private static func builtInMenuItems(for marker: LineMarker) -> [LineMarkerMenuItem] {
         switch marker.kind {
-        case .implementing, .overriding: return [LineMarkerMenuItem(title: "Go to super method", symbolName: "arrow.up", action: .navigate(.superMethod))]
-        case .implemented, .overridden: return [LineMarkerMenuItem(title: "Go to implementations", symbolName: "arrow.down", action: .navigate(.implementation))]
-        case .siblingInherited, .recursiveCall, .extended: return []
+        case .implementing, .overriding:
+            return [LineMarkerMenuItem(title: "Go to super method", symbolName: "arrow.up", action: .navigate(.superMethod))]
+        case .implemented, .overridden:
+            return [LineMarkerMenuItem(title: "Go to implementations", symbolName: "arrow.down", action: .navigate(.implementation))]
+        case .siblingInherited, .recursiveCall, .extended:
+            return []
         }
     }
 
@@ -5137,8 +5559,11 @@ public final class IDEWorkspace {
         case .navigate(let kind):
             host.intelligenceController?.navigate(kind: kind, atUTF16Offset: marker.anchorUTF16Offset)
         case .open(let locations):
-            if locations.count == 1 { _ = openNavigationLocation(locations[0]) }
-            else if !locations.isEmpty { presentNavigationChoices(locations, kind: .definition) }
+            if locations.count == 1 {
+                _ = openNavigationLocation(locations[0])
+            } else if !locations.isEmpty {
+                presentNavigationChoices(locations, kind: .definition)
+            }
         case .command(let command):
             performMarkerCommand(command)
         }
@@ -5154,12 +5579,16 @@ public final class IDEWorkspace {
         case .implemented, .overridden:
             host.intelligenceController?.navigate(kind: .implementation, atUTF16Offset: lineMarker.anchorUTF16Offset)
         case .siblingInherited:
-            guard let provider = languages.lineMarkers(for: workbench.activePane.selectedDocument?.intelligenceLanguageIdentifier) else { return }
+            guard let provider = languages.lineMarkers(for: workbench.activePane.selectedDocument?.intelligenceLanguageIdentifier) else {
+                return
+            }
             let source = textView.text
             let url = textView.documentURL
             Task { [weak self] in
                 let locations = await provider.siblingTargets(of: lineMarker, source: source, fileURL: url, documentID: DocumentID())
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 if locations.count == 1 {
                     _ = self.openNavigationLocation(locations[0])
                 } else if !locations.isEmpty {
@@ -5182,7 +5611,9 @@ public final class IDEWorkspace {
     }
 
     private func applyEditorDiagnostics(_ report: DiagnosticReport) {
-        guard let url = workbench.allDocuments().first(where: { $0.documentID == report.documentID })?.url else { return }
+        guard let url = workbench.allDocuments().first(where: { $0.documentID == report.documentID })?.url else {
+            return
+        }
         problems.setEditorDiagnostics(report.diagnostics, for: url)
         problems.setStaleSources(report.staleSources, for: url)
     }
@@ -5196,7 +5627,7 @@ public final class IDEWorkspace {
         closeDiagramSession(documentID, in: pane)
         closeProfileSession(documentID, in: pane)
         closeHeapDumpSession(documentID, in: pane)
-        let closingDocument = pane.documents.first(where: { $0.id == documentID })
+        let closingDocument = pane.documents.first { $0.id == documentID }
         let closingURL = closingDocument?.url
         pane.closeDocument(documentID)
         let stillOpen = workbench.panes.contains { $0.documents.contains { $0.id == documentID } }
@@ -5290,11 +5721,21 @@ public final class IDEWorkspace {
     }
 
     private func isBottomTabAvailable(_ tab: IDEBottomPanelTab) -> Bool {
-        if tab == .docker { return true }
-        if tab == .problems { return showsProblemsTab }
-        if tab == .debug { return showsDebugTab }
-        if tab == .usages { return showsUsagesTab }
-        if tab == .sourceControl { return showsSourceControlTab }
+        if tab == .docker {
+            return true
+        }
+        if tab == .problems {
+            return showsProblemsTab
+        }
+        if tab == .debug {
+            return showsDebugTab
+        }
+        if tab == .usages {
+            return showsUsagesTab
+        }
+        if tab == .sourceControl {
+            return showsSourceControlTab
+        }
         return languageModuleBottomTabs().contains { $0.tab == tab }
     }
 
@@ -5368,103 +5809,9 @@ public final class IDEWorkspace {
         return ordered
     }
 
-    func configurePalette(_ palette: CommandPaletteController) {
-        palette.recentFileEntriesProvider = { [weak self] in
-            guard let self else { return [] }
-            let edited = Set(self.recentlyEditedFiles)
-            let openDocs = self.workbench.recentDocuments(limit: 30)
-            let openURLs = openDocs.compactMap(\.url)
-            let ordered = Self.paletteRecentFiles(open: openURLs, closed: self.recentFiles, root: self.project.rootURL)
-            let docsByURL = Dictionary(
-                openDocs.compactMap { document in document.url.map { ($0, document) } },
-                uniquingKeysWith: { first, _ in first }
-            )
-            return ordered.map { url in
-                PaletteFileEntry(
-                    url: url,
-                    displayName: url.lastPathComponent,
-                    isEdited: (docsByURL[url]?.isDirty ?? false) || edited.contains(url),
-                    status: self.paletteStatus(for: url)
-                )
-            }
-        }
-        palette.activeDocumentURLProvider = { [weak self] in
-            self?.workbench.activePane.selectedDocument?.url
-        }
-        palette.onRemoveRecentFile = { [weak self] url in
-            self?.forgetRecentFile(url)
-        }
-        palette.recentLocationsProvider = { [weak self] in
-            self?.recentLocationEntries() ?? []
-        }
-        palette.recentEditedLocationsProvider = { [weak self] in
-            self?.recentLocationEntries(from: self?.workbench.navigationHistory.editEntries.reversed() ?? []) ?? []
-        }
-        palette.onRemoveRecentLocation = { [weak self] entry in
-            self?.workbench.navigationHistory.forget(url: entry.url, line: entry.line - 1)
-        }
-        palette.navigationDestinationsProvider = { [weak self] in
-            guard let self else { return [] }
-            var destinations = self.toolWindows.map { window in
-                let id = window.id
-                return RecentFilesDestination(
-                    id: id,
-                    title: window.title,
-                    shortcut: window.shortcut,
-                    icon: PaletteIcon(systemName: window.systemImage, tint: window.tint),
-                    action: { [weak self] in self?.setToolWindow(id, open: true) },
-                    close: { [weak self] in self?.setToolWindow(id, open: false) }
-                )
-            }
-            destinations.append(
-                RecentFilesDestination(
-                    id: "recentLocations",
-                    title: "Recent Locations",
-                    shortcut: self.preferences.keymap.stroke(for: .recentLocations)?.displayString,
-                    icon: PaletteIcon(systemName: "clock.arrow.circlepath", tint: .secondary),
-                    action: { [weak self] in self?.showRecentLocations() }
-                )
-            )
-            destinations.append(
-                RecentFilesDestination(
-                    id: "goToFile",
-                    title: "Go to File",
-                    shortcut: "⌘P",
-                    icon: PaletteIcon(systemName: "doc.text.magnifyingglass", tint: .accent),
-                    action: { [weak self] in self?.showQuickOpen() }
-                )
-            )
-            return destinations
-        }
-        palette.fileIndex = fileIndexer.index
-        fileIndexer.onIndexChanged = { [weak palette] index in
-            palette?.fileIndex = index
-        }
-        palette.fileBoostsProvider = { [weak self] in
-            guard let self else { return [] }
-            var seen = Set<URL>()
-            let open = self.workbench.recentDocuments(limit: 30).compactMap(\.url)
-            return (open + self.recentFiles).filter { seen.insert($0).inserted }
-        }
-        palette.projectSearchEngine = ProjectSearchEngine()
-        // ⌘⇧F keeps Umbra's own Find in Files panel; the palette's Text tab stays a tab.
-        palette.handlesFindInFilesAction = false
-        palette.onOpenProjectSearchResult = { [weak self] result in
-            self?.openFindInFilesHit(result)
-        }
-        palette.onOpenFileInSplit = { [weak self] url in
-            guard let self else { return }
-            Task { await self.openDocument(from: url, inRightSplit: true) }
-        }
-        palette.onOpenFileAtLine = { [weak self] url, target in
-            guard let self else { return }
-            Task {
-                let range = await Task.detached {
-                    Self.utf16Range(ofLine: target.line, column: target.column ?? 1, in: url)
-                }.value
-                await self.openDocument(from: url, selecting: range)
-            }
-        }
+    /// Symbol providers (classes, packages, members, tool windows, file structure)
+    /// and opening documents and symbols from the palette.
+    private func configurePaletteSymbolProviders(_ palette: CommandPaletteController) {
         palette.classesProvider = IDEJavaClassesPaletteProvider(
             javaIndex: intelligenceServices.javaSupport.javaIndex,
             fileIndex: { [weak self] in self?.fileIndexer.index },
@@ -5484,7 +5831,9 @@ public final class IDEWorkspace {
         )
         palette.symbolsAdditionalItems = { [weak self] query, limit in
             let members = await membersSource.items(matching: query, limit: limit)
-            guard let workspace = self else { return members }
+            guard let workspace = self else {
+                return members
+            }
             let sources = await MainActor.run {
                 IDELanguageModules.all.flatMap { $0.symbolPaletteSources(for: workspace) }
             }
@@ -5499,13 +5848,22 @@ public final class IDEWorkspace {
         palette.toolWindowEntriesProvider = { [weak self] in self?.toolWindowEntries() ?? [] }
         palette.fileStructureEntriesProvider = { [weak self] in await self?.fileStructureEntries() }
         palette.activeDocumentIDProvider = { [weak self] in self?.workbench.activePane.selectedDocument?.documentID }
+        configurePaletteDocumentActions(palette)
+    }
+
+    /// The workspace root and opening documents and symbols from the palette.
+    private func configurePaletteDocumentActions(_ palette: CommandPaletteController) {
         palette.workspaceRoot = project.rootURL
         palette.onOpenFile = { [weak self] url in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             Task { await self.openDocument(from: url) }
         }
         palette.onSelectSymbol = { [weak self] symbol in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let location = Location(
                 documentID: symbol.documentID,
                 range: symbol.range,
@@ -5513,243 +5871,383 @@ public final class IDEWorkspace {
             )
             _ = IDEIntelligenceServices.openLocation(location, adapter: self.adapter)
         }
-        palette.commandRegistry.register(textToolsPaletteCommands())
-        palette.commandRegistry.register([
-            EditorCommand(id: "go.package", title: "Go to Package…", group: "Go",
-                          action: { [weak self] in self?.showGoToPackage() }),
-            EditorCommand(id: "file.newProject", title: "New Project…", group: "File",
-                          action: { [weak self] in self?.showNewProject() }),
-            EditorCommand(id: "file.saveAll", title: "Save All", group: "File",
-                          action: { [weak self] in Task { await self?.saveAllDocuments() } }),
-            EditorCommand(id: "file.reloadFromDisk", title: "Reload from Disk", group: "File",
-                          action: { [weak self] in self?.reloadActiveFromDisk() }),
-            EditorCommand(id: "file.reloadAllFromDisk", title: "Reload All from Disk", group: "File",
-                          action: { [weak self] in Task { await self?.reloadAllFromDisk() } }),
-            EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View",
-                          action: { [weak self] in self?.splitRight() }),
-            EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View",
-                          action: { [weak self] in self?.splitDown() }),
-            EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View",
-                          action: { [weak self] in self?.toggleSidebar() }),
+    }
+
+    /// Project search and the open actions: results, splits, line targets.
+    private func configurePaletteOpenActions(_ palette: CommandPaletteController) {
+        palette.projectSearchEngine = ProjectSearchEngine()
+        // ⌘⇧F keeps Umbra's own Find in Files panel; the palette's Text tab stays a tab.
+        palette.handlesFindInFilesAction = false
+        palette.onOpenProjectSearchResult = { [weak self] result in
+            self?.openFindInFilesHit(result)
+        }
+        palette.onOpenFileInSplit = { [weak self] url in
+            guard let self else {
+                return
+            }
+            Task { await self.openDocument(from: url, inRightSplit: true) }
+        }
+        palette.onOpenFileAtLine = { [weak self] url, target in
+            guard let self else {
+                return
+            }
+            Task {
+                let range = await Task.detached {
+                    Self.utf16Range(ofLine: target.line, column: target.column ?? 1, in: url)
+                }.value
+                await self.openDocument(from: url, selecting: range)
+            }
+        }
+    }
+
+    /// Recent locations (caret and edited) and the navigation destinations (tool
+    /// windows, Recent Locations, Go to File).
+    private func configurePaletteNavigation(_ palette: CommandPaletteController) {
+        palette.recentLocationsProvider = { [weak self] in
+            self?.recentLocationEntries() ?? []
+        }
+        palette.recentEditedLocationsProvider = { [weak self] in
+            self?.recentLocationEntries(from: self?.workbench.navigationHistory.editEntries.reversed() ?? []) ?? []
+        }
+        palette.onRemoveRecentLocation = { [weak self] entry in
+            self?.workbench.navigationHistory.forget(url: entry.url, line: entry.line - 1)
+        }
+        palette.navigationDestinationsProvider = { [weak self] in
+            guard let self else {
+                return []
+            }
+            var destinations = self.toolWindows.map { window in
+                let id = window.id
+                return RecentFilesDestination(
+                    id: id,
+                    title: window.title,
+                    shortcut: window.shortcut,
+                    icon: PaletteIcon(systemName: window.systemImage, tint: window.tint),
+                    action: { [weak self] in self?.setToolWindow(id, open: true) },
+                    close: { [weak self] in self?.setToolWindow(id, open: false) }
+                )
+            }
+            destinations.append(
+                RecentFilesDestination(
+                    id: "recentLocations",
+                    title: "Recent Locations",
+                    shortcut: self.preferences.keymap.stroke(for: .recentLocations)?.displayString,
+                    icon: PaletteIcon(systemName: "clock.arrow.circlepath", tint: .secondary)
+                ) { [weak self] in self?.showRecentLocations() }
+            )
+            destinations.append(
+                RecentFilesDestination(
+                    id: "goToFile",
+                    title: "Go to File",
+                    shortcut: "⌘P",
+                    icon: PaletteIcon(systemName: "doc.text.magnifyingglass", tint: .accent)
+                ) { [weak self] in self?.showQuickOpen() }
+            )
+            return destinations
+        }
+    }
+
+    /// Recent files (open + closed, with edited markers) and the active document.
+    private func configurePaletteRecentFiles(_ palette: CommandPaletteController) {
+        palette.recentFileEntriesProvider = { [weak self] in
+            guard let self else {
+                return []
+            }
+            let edited = Set(self.recentlyEditedFiles)
+            let openDocs = self.workbench.recentDocuments(limit: 30)
+            let openURLs = openDocs.compactMap(\.url)
+            let ordered = Self.paletteRecentFiles(open: openURLs, closed: self.recentFiles, root: self.project.rootURL)
+            let docsByURL = Dictionary(
+                openDocs.compactMap { document in document.url.map { ($0, document) } }
+            ) { first, _ in first }
+            return ordered.map { url in
+                PaletteFileEntry(
+                    url: url,
+                    displayName: url.lastPathComponent,
+                    isEdited: (docsByURL[url]?.isDirty ?? false) || edited.contains(url),
+                    status: self.paletteStatus(for: url)
+                )
+            }
+        }
+        palette.activeDocumentURLProvider = { [weak self] in
+            self?.workbench.activePane.selectedDocument?.url
+        }
+        palette.onRemoveRecentFile = { [weak self] url in
+            self?.forgetRecentFile(url)
+        }
+        palette.fileIndex = fileIndexer.index
+        fileIndexer.onIndexChanged = { [weak palette] index in
+            palette?.fileIndex = index
+        }
+        palette.fileBoostsProvider = { [weak self] in
+            guard let self else {
+                return []
+            }
+            var seen = Set<URL>()
+            let open = self.workbench.recentDocuments(limit: 30).compactMap(\.url)
+            return (open + self.recentFiles).filter { seen.insert($0).inserted }
+        }
+    }
+
+    /// Palette commands for Go to Package and the File group.
+    private func paletteGoFileCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "go.package", title: "Go to Package…", group: "Go") { [weak self] in self?.showGoToPackage() },
+            EditorCommand(id: "file.newProject", title: "New Project…", group: "File") { [weak self] in self?.showNewProject() },
+            EditorCommand(id: "file.saveAll", title: "Save All", group: "File") { [weak self] in Task { await self?.saveAllDocuments() } },
+            EditorCommand(id: "file.reloadFromDisk", title: "Reload from Disk", group: "File") { [weak self] in self?.reloadActiveFromDisk() },
+            EditorCommand(id: "file.reloadAllFromDisk", title: "Reload All from Disk", group: "File") { [weak self] in
+                Task { await self?.reloadAllFromDisk() }
+            }
+        ]
+    }
+
+    /// Palette commands for editor splits, sidebars, and AI mode.
+    private func paletteViewToggleCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View") { [weak self] in self?.splitRight() },
+            EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View") { [weak self] in self?.splitDown() },
+            EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View") { [weak self] in self?.toggleSidebar() },
             EditorCommand(id: "app.toggleStructure", title: "Toggle Structure", group: "View",
-                          shortcutDisplay: "⌘7",
-                          action: { [weak self] in self?.toggleStructureSidebar() }),
-            EditorCommand(id: "app.toggleGradleSidebar", title: "Toggle Gradle Sidebar", group: "View",
-                          action: { [weak self] in self?.toggleProjectSidebar() }),
-            EditorCommand(id: "app.toggleAgent", title: "Toggle Agent", group: "View",
-                          action: { [weak self] in self?.toggleAgentPanel() }),
-            EditorCommand(id: "app.toggleAIMode", title: "Toggle AI Mode", group: "View",
-                          action: { [weak self] in self?.toggleAIMode() }),
-            EditorCommand(id: "app.toggleTerminalMode", title: "Toggle Terminal Mode", group: "View",
-                          action: { [weak self] in self?.toggleTerminalMode() }),
-            EditorCommand(id: "app.aiChat", title: "AI Mode: Chat", group: "View",
-                          action: { [weak self] in self?.showAIMode(tab: .chat) }),
-            EditorCommand(id: "app.aiCode", title: "AI Mode: Code", group: "View",
-                          action: { [weak self] in self?.showAIMode(tab: .code) }),
-            EditorCommand(id: "app.toggleAIInspector", title: "AI Mode: Toggle Changes, Plan and Browser Panel", group: "View",
-                          action: { [weak self] in self?.toggleAIInspector() }),
-            EditorCommand(id: "app.aiChanges", title: "AI Mode: Show Changes", group: "View",
-                          action: { [weak self] in self?.toggleAIInspector(tab: .changes) }),
-            EditorCommand(id: "app.aiPlan", title: "AI Mode: Show Plan", group: "View",
-                          action: { [weak self] in self?.toggleAIInspector(tab: .plan) }),
-            EditorCommand(id: "app.aiBrowser", title: "AI Mode: Show Browser", group: "View",
-                          action: { [weak self] in self?.toggleAIInspector(tab: .browser) }),
-            EditorCommand(id: "app.aiBrowserSelect", title: "AI Mode: Select an Element in the Browser", group: "View",
-                          action: { [weak self] in self?.startAIBrowserSelecting() }),
-            EditorCommand(id: "structural.search", title: "Search Structurally…", group: "Find",
-                          action: { [weak self] in self?.showStructuralSearch() }),
-            EditorCommand(id: "structural.replace", title: "Replace Structurally…", group: "Find",
-                          action: { [weak self] in self?.showStructuralSearch(replace: true) }),
-            EditorCommand(id: "history.show", title: "Show Local History", group: "Local History",
-                          action: { [weak self] in self?.showLocalHistory() }),
-            EditorCommand(id: "history.recent", title: "Recent Changes", group: "Local History",
-                          action: { [weak self] in self?.showLocalHistory(project: true) }),
-            EditorCommand(id: "history.label", title: "Put Label on This Version…", group: "Local History",
-                          action: { [weak self] in self?.putLocalHistoryLabel() }),
-            EditorCommand(id: "agent.askAboutSelection", title: "Ask Agent About Selection", group: "Agent",
-                          action: { [weak self] in self?.askAgentAboutActiveSelection() }),
+                          shortcutDisplay: "⌘7") { [weak self] in self?.toggleStructureSidebar() },
+            EditorCommand(id: "app.toggleGradleSidebar", title: "Toggle Gradle Sidebar", group: "View") { [weak self] in
+                self?.toggleProjectSidebar()
+            },
+            EditorCommand(id: "app.toggleAgent", title: "Toggle Agent", group: "View") { [weak self] in self?.toggleAgentPanel() },
+            EditorCommand(id: "app.toggleAIMode", title: "Toggle AI Mode", group: "View") { [weak self] in self?.toggleAIMode() },
+            EditorCommand(id: "app.toggleTerminalMode", title: "Toggle Terminal Mode", group: "View") { [weak self] in self?.toggleTerminalMode() },
+            EditorCommand(id: "app.aiChat", title: "AI Mode: Chat", group: "View") { [weak self] in self?.showAIMode(tab: .chat) },
+            EditorCommand(id: "app.aiCode", title: "AI Mode: Code", group: "View") { [weak self] in self?.showAIMode(tab: .code) },
+            EditorCommand(id: "app.toggleAIInspector", title: "AI Mode: Toggle Changes, Plan and Browser Panel", group: "View") { [weak self] in
+                self?.toggleAIInspector()
+            },
+            EditorCommand(id: "app.aiChanges", title: "AI Mode: Show Changes", group: "View") { [weak self] in
+                self?.toggleAIInspector(tab: .changes)
+            },
+            EditorCommand(id: "app.aiPlan", title: "AI Mode: Show Plan", group: "View") { [weak self] in self?.toggleAIInspector(tab: .plan) },
+            EditorCommand(id: "app.aiBrowser", title: "AI Mode: Show Browser", group: "View") { [weak self] in
+                self?.toggleAIInspector(tab: .browser)
+            },
+            EditorCommand(id: "app.aiBrowserSelect", title: "AI Mode: Select an Element in the Browser", group: "View") { [weak self] in
+                self?.startAIBrowserSelecting()
+            }
+        ]
+    }
+
+    /// Palette commands for structural search and local history.
+    private func paletteFindHistoryCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "structural.search", title: "Search Structurally…", group: "Find") { [weak self] in self?.showStructuralSearch() },
+            EditorCommand(id: "structural.replace", title: "Replace Structurally…", group: "Find") { [weak self] in
+                self?.showStructuralSearch(replace: true)
+            },
+            EditorCommand(id: "history.show", title: "Show Local History", group: "Local History") { [weak self] in self?.showLocalHistory() },
+            EditorCommand(id: "history.recent", title: "Recent Changes", group: "Local History") { [weak self] in
+                self?.showLocalHistory(project: true)
+            },
+            EditorCommand(id: "history.label", title: "Put Label on This Version…", group: "Local History") { [weak self] in
+                self?.putLocalHistoryLabel()
+            }
+        ]
+    }
+
+    /// Palette commands for the agent: chats and slash commands.
+    private func paletteAgentCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "agent.askAboutSelection", title: "Ask Agent About Selection", group: "Agent") { [weak self] in
+                self?.askAgentAboutActiveSelection()
+            },
             EditorCommand(id: "agent.runMarkdownFile", title: "Run Markdown with Agent", group: "Agent",
-                          shortcutDisplay: "⌃⌘↩",
-                          action: { [weak self] in self?.runActiveMarkdownWithAgent() }),
+                          shortcutDisplay: "⌃⌘↩") { [weak self] in self?.runActiveMarkdownWithAgent() },
             EditorCommand(id: "agent.newConversation", title: "New Agent Chat", group: "Agent",
-                          shortcutDisplay: "⌥⌘T",
-                          action: { [weak self] in self?.newAgentChat() }),
+                          shortcutDisplay: "⌥⌘T") { [weak self] in self?.newAgentChat() },
             EditorCommand(id: "agent.nextChat", title: "Next Agent Chat", group: "Agent",
-                          shortcutDisplay: "⌥⌘]",
-                          action: { [weak self] in self?.selectAgentChat(1) }),
+                          shortcutDisplay: "⌥⌘]") { [weak self] in self?.selectAgentChat(1) },
             EditorCommand(id: "agent.previousChat", title: "Previous Agent Chat", group: "Agent",
-                          shortcutDisplay: "⌥⌘[",
-                          action: { [weak self] in self?.selectAgentChat(-1) }),
-            EditorCommand(id: "agent.clear", title: "Agent: Clear", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.clear) }),
-            EditorCommand(id: "agent.resume", title: "Agent: Resume", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.resume) }),
-            EditorCommand(id: "agent.rewind", title: "Agent: Rewind", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.rewind) }),
-            EditorCommand(id: "agent.fork", title: "Agent: Fork", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.fork) }),
-            EditorCommand(id: "agent.compact", title: "Agent: Compact", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.compact) }),
-            EditorCommand(id: "agent.plan", title: "Agent: Plan", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.plan) }),
-            EditorCommand(id: "agent.mode", title: "Agent: Mode", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.mode) }),
-            EditorCommand(id: "agent.permissions", title: "Agent: Permissions", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.permissions) }),
-            EditorCommand(id: "agent.model", title: "Agent: Model", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.model) }),
-            EditorCommand(id: "agent.export", title: "Agent: Export", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.export) }),
-            EditorCommand(id: "agent.init", title: "Agent: Init", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.initialize) }),
-            EditorCommand(id: "agent.cost", title: "Agent: Cost", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.cost) }),
-            EditorCommand(id: "agent.rename", title: "Agent: Rename", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.rename) }),
-            EditorCommand(id: "agent.help", title: "Agent: Help", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.help) }),
-            EditorCommand(id: "agent.history", title: "Agent: History", group: "Agent",
-                          action: { [weak self] in self?.runAgentCommand(.history) }),
-            EditorCommand(id: "app.revealActiveFile", title: "Reveal Active File in Explorer", group: "View",
-                          action: { [weak self] in self?.revealActiveFileInExplorer() }),
-            EditorCommand(id: "app.toggleInlayHints", title: "Toggle Inlay Hints", group: "View",
-                          action: { [weak self] in self?.toggleInlayHints() }),
-            EditorCommand(id: "app.configureInlayHints", title: "Configure Inlay Hints…", group: "View",
-                          action: { [weak self] in self?.showInlayHintSettings() }),
-            EditorCommand(id: "app.toggleMinimap", title: "Toggle Minimap", group: "View",
-                          action: { [weak self] in self?.toggleMinimap() }),
-            EditorCommand(id: "app.toggleLineNumbers", title: "Toggle Line Numbers", group: "View",
-                          action: { [weak self] in self?.toggleLineNumbers() }),
-            EditorCommand(id: "app.toggleFolding", title: "Toggle Code Folding", group: "View",
-                          action: { [weak self] in self?.toggleFolding() }),
-            EditorCommand(id: "app.toggleWrap", title: "Toggle Word Wrap", group: "View",
-                          action: { [weak self] in self?.toggleWordWrap() }),
-            EditorCommand(id: "app.toggleTypewriter", title: "Toggle Typewriter Scrolling", group: "View",
-                          action: { [weak self] in self?.toggleTypewriterScrolling() }),
-            EditorCommand(id: "app.toggleDistractionFree", title: "Toggle Distraction Free", group: "View",
-                          action: { [weak self] in self?.toggleDistractionFreeMode() }),
-            EditorCommand(id: "app.toggleFocusMode", title: "Toggle Focus Mode", group: "View",
-                          action: { [weak self] in self?.toggleFocusMode() }),
-            EditorCommand(id: "app.toggleFocusModeToolbarFade", title: "Toggle Focus Mode Toolbar Fade", group: "View",
-                          action: { [weak self] in self?.toggleFocusModeToolbarFade() }),
-            EditorCommand(id: "app.showNotifications", title: "Show Notifications", group: "View",
-                          action: { [weak self] in self?.showNotifications() }),
-            EditorCommand(id: "app.toggleMetalRendering", title: "Use Metal Renderer", group: "View",
-                          action: { [weak self] in self?.toggleMetalRendering() }),
-            EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View",
-                          action: { [weak self] in self?.toggleTerminal() }),
-            EditorCommand(id: "app.showDocker", title: "Show Docker", group: "View",
-                          action: { [weak self] in self?.showBottomTab(.docker) }),
-            EditorCommand(id: "app.toggleProblems", title: "Toggle Problems", group: "View",
-                          action: { [weak self] in self?.toggleProblems() }),
-            EditorCommand(id: "app.toggleSourceControl", title: "Toggle Source Control", group: "View",
-                          action: { [weak self] in self?.toggleSourceControl() }),
-            EditorCommand(id: "app.newTerminalTab", title: "New Terminal Tab", group: "View",
-                          action: { [weak self] in self?.addTerminalTab() }),
-            EditorCommand(id: "app.closeTerminalTab", title: "Close Terminal Tab", group: "View",
-                          action: { [weak self] in
-                              guard let self, let id = self.selectedTerminalTabID else { return }
+                          shortcutDisplay: "⌥⌘[") { [weak self] in self?.selectAgentChat(-1) },
+            EditorCommand(id: "agent.clear", title: "Agent: Clear", group: "Agent") { [weak self] in self?.runAgentCommand(.clear) },
+            EditorCommand(id: "agent.resume", title: "Agent: Resume", group: "Agent") { [weak self] in self?.runAgentCommand(.resume) },
+            EditorCommand(id: "agent.rewind", title: "Agent: Rewind", group: "Agent") { [weak self] in self?.runAgentCommand(.rewind) },
+            EditorCommand(id: "agent.fork", title: "Agent: Fork", group: "Agent") { [weak self] in self?.runAgentCommand(.fork) },
+            EditorCommand(id: "agent.compact", title: "Agent: Compact", group: "Agent") { [weak self] in self?.runAgentCommand(.compact) },
+            EditorCommand(id: "agent.plan", title: "Agent: Plan", group: "Agent") { [weak self] in self?.runAgentCommand(.plan) },
+            EditorCommand(id: "agent.mode", title: "Agent: Mode", group: "Agent") { [weak self] in self?.runAgentCommand(.mode) },
+            EditorCommand(id: "agent.permissions", title: "Agent: Permissions", group: "Agent") { [weak self] in
+                self?.runAgentCommand(.permissions)
+            },
+            EditorCommand(id: "agent.model", title: "Agent: Model", group: "Agent") { [weak self] in self?.runAgentCommand(.model) },
+            EditorCommand(id: "agent.export", title: "Agent: Export", group: "Agent") { [weak self] in self?.runAgentCommand(.export) },
+            EditorCommand(id: "agent.init", title: "Agent: Init", group: "Agent") { [weak self] in self?.runAgentCommand(.initialize) },
+            EditorCommand(id: "agent.cost", title: "Agent: Cost", group: "Agent") { [weak self] in self?.runAgentCommand(.cost) },
+            EditorCommand(id: "agent.rename", title: "Agent: Rename", group: "Agent") { [weak self] in self?.runAgentCommand(.rename) },
+            EditorCommand(id: "agent.help", title: "Agent: Help", group: "Agent") { [weak self] in self?.runAgentCommand(.help) },
+            EditorCommand(id: "agent.history", title: "Agent: History", group: "Agent") { [weak self] in self?.runAgentCommand(.history) }
+        ]
+    }
+
+    /// Palette commands for the Explorer-adjacent View toggles (reveal, inlay hints,
+    /// minimap, wrapping, focus and distraction modes, notifications, terminal).
+    private func paletteViewTerminalCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "app.revealActiveFile", title: "Reveal Active File in Explorer", group: "View") { [weak self] in
+                self?.revealActiveFileInExplorer()
+            },
+            EditorCommand(id: "app.toggleInlayHints", title: "Toggle Inlay Hints", group: "View") { [weak self] in self?.toggleInlayHints() },
+            EditorCommand(id: "app.configureInlayHints", title: "Configure Inlay Hints…", group: "View") { [weak self] in
+                self?.showInlayHintSettings()
+            },
+            EditorCommand(id: "app.toggleMinimap", title: "Toggle Minimap", group: "View") { [weak self] in self?.toggleMinimap() },
+            EditorCommand(id: "app.toggleLineNumbers", title: "Toggle Line Numbers", group: "View") { [weak self] in self?.toggleLineNumbers() },
+            EditorCommand(id: "app.toggleFolding", title: "Toggle Code Folding", group: "View") { [weak self] in self?.toggleFolding() },
+            EditorCommand(id: "app.toggleWrap", title: "Toggle Word Wrap", group: "View") { [weak self] in self?.toggleWordWrap() },
+            EditorCommand(id: "app.toggleTypewriter", title: "Toggle Typewriter Scrolling", group: "View") { [weak self] in
+                self?.toggleTypewriterScrolling()
+            },
+            EditorCommand(id: "app.toggleDistractionFree", title: "Toggle Distraction Free", group: "View") { [weak self] in
+                self?.toggleDistractionFreeMode()
+            },
+            EditorCommand(id: "app.toggleFocusMode", title: "Toggle Focus Mode", group: "View") { [weak self] in self?.toggleFocusMode() },
+            EditorCommand(id: "app.toggleFocusModeToolbarFade", title: "Toggle Focus Mode Toolbar Fade", group: "View") { [weak self] in
+                self?.toggleFocusModeToolbarFade()
+            },
+            EditorCommand(id: "app.showNotifications", title: "Show Notifications", group: "View") { [weak self] in self?.showNotifications() },
+            EditorCommand(id: "app.toggleMetalRendering", title: "Use Metal Renderer", group: "View") { [weak self] in self?.toggleMetalRendering() },
+            EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View") { [weak self] in self?.toggleTerminal() },
+            EditorCommand(id: "app.showDocker", title: "Show Docker", group: "View") { [weak self] in self?.showBottomTab(.docker) },
+            EditorCommand(id: "app.toggleProblems", title: "Toggle Problems", group: "View") { [weak self] in self?.toggleProblems() },
+            EditorCommand(id: "app.toggleSourceControl", title: "Toggle Source Control", group: "View") { [weak self] in
+                self?.toggleSourceControl()
+            }
+        ]
+    }
+
+    /// Palette commands for terminal tabs, splits, layouts, and zoom.
+    private func paletteTerminalCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "app.newTerminalTab", title: "New Terminal Tab", group: "View") { [weak self] in self?.addTerminalTab() },
+            EditorCommand(id: "app.closeTerminalTab", title: "Close Terminal Tab", group: "View") { [weak self] in
+                              guard let self, let id = self.selectedTerminalTabID else {
+                                  return
+                              }
                               self.closeTerminalTab(id)
-                          }),
-            EditorCommand(id: "app.nextTerminalTab", title: "Next Terminal Tab", group: "View",
-                          action: { [weak self] in self?.selectNextTerminalTab() }),
-            EditorCommand(id: "app.previousTerminalTab", title: "Previous Terminal Tab", group: "View",
-                          action: { [weak self] in self?.selectPreviousTerminalTab() }),
-            EditorCommand(id: "app.splitTerminalRight", title: "Split Terminal Right", group: "View",
-                          action: { [weak self] in self?.splitTerminal(.trailing) }),
-            EditorCommand(id: "app.splitTerminalDown", title: "Split Terminal Down", group: "View",
-                          action: { [weak self] in self?.splitTerminal(.bottom) }),
-            EditorCommand(id: "app.zoomTerminalPane", title: "Zoom Terminal Pane", group: "View",
-                          action: { [weak self] in self?.toggleTerminalPaneZoom() })
+                          },
+            EditorCommand(id: "app.nextTerminalTab", title: "Next Terminal Tab", group: "View") { [weak self] in self?.selectNextTerminalTab() },
+            EditorCommand(id: "app.previousTerminalTab", title: "Previous Terminal Tab", group: "View") { [weak self] in
+                self?.selectPreviousTerminalTab()
+            },
+            EditorCommand(id: "app.splitTerminalRight", title: "Split Terminal Right", group: "View") { [weak self] in
+                self?.splitTerminal(.trailing)
+            },
+            EditorCommand(id: "app.splitTerminalDown", title: "Split Terminal Down", group: "View") { [weak self] in self?.splitTerminal(.bottom) },
+            EditorCommand(id: "app.zoomTerminalPane", title: "Zoom Terminal Pane", group: "View") { [weak self] in self?.toggleTerminalPaneZoom() }
         ] + IDETerminalTiling.Preset.allCases.map { preset in
-            EditorCommand(id: "app.terminalLayout.\(preset)", title: "Terminal Layout: \(preset.title)", group: "View",
-                          action: { [weak self] in self?.applyTerminalLayout(preset) })
-        })
+            EditorCommand(id: "app.terminalLayout.\(preset)", title: "Terminal Layout: \(preset.title)", group: "View") { [weak self] in
+                self?.applyTerminalLayout(preset)
+            }
+        }
+    }
+
+    /// Palette commands: Replace in Files, GitHub, pull/push, history for file, and the Run/Evaluate entry points.
+    private func paletteGitHubRunCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "app.replaceInFiles", title: "Replace in Files…", group: "Edit") { [weak self] in self?.showReplaceInFiles() },
+            EditorCommand(id: "app.github.settings", title: "GitHub: Manage Accounts…", group: "Git") { [weak self] in self?.showGitHubSettings() },
+            EditorCommand(id: "app.github.clone", title: "GitHub: Browse and Clone…", group: "Git") { [weak self] in self?.browseGitHub() },
+            EditorCommand(id: "app.github.publish", title: "GitHub: Publish Repository…", group: "Git") { [weak self] in self?.publishToGitHub() },
+            EditorCommand(id: "app.github.repository", title: "GitHub: Show Repository", group: "Git") { [weak self] in
+                              guard let self, self.isSidebarTabAvailable(.github) else {
+                                  return
+                              }
+                              self.showAndFocusSidebarTab(.github)
+                          },
+            EditorCommand(id: "app.git.pull", title: "Git: Update Project (Pull)", group: "Git") { [weak self] in self?.pullProject() },
+            EditorCommand(id: "app.git.push", title: "Git: Push", group: "Git") { [weak self] in self?.pushProject() },
+            EditorCommand(id: "app.git.fileHistory", title: "Git: Show History for File", group: "Git") { [weak self] in self?.showFileHistory() },
+            EditorCommand(id: "app.run.inContext", title: "Run: Run in Context", group: "Run") { [weak self] in self?.runInContext(debug: false) },
+            EditorCommand(id: "app.run.debugInContext", title: "Run: Debug in Context", group: "Run") { [weak self] in
+                self?.runInContext(debug: true)
+            },
+            EditorCommand(id: "app.debug.evaluate", title: "Run: Evaluate Expression…", group: "Run") { [weak self] in
+                self?.showEvaluateExpression()
+            },
+            EditorCommand(id: "app.debug.quickEvaluate", title: "Run: Quick Evaluate Expression", group: "Run") { [weak self] in
+                self?.quickEvaluate()
+            }
+        ]
+    }
+
+    /// Palette commands: Blame, declaration history, staging, commits, and change/conflict navigation.
+    private func paletteGitChangeCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "app.git.blame", title: "Git: Annotate with Git Blame (Toggle)", group: "Git") { [weak self] in
+                self?.toggleGitBlame()
+            },
+            EditorCommand(id: "app.git.historyMethod", title: "Git: Show History for Method", group: "Git") { [weak self] in
+                self?.showDeclarationHistory(.method)
+            },
+            EditorCommand(id: "app.git.historyClass", title: "Git: Show History for Class", group: "Git") { [weak self] in
+                self?.showDeclarationHistory(.type)
+            },
+            EditorCommand(id: "app.git.revert", title: "Git: Discard Changes in File…", group: "Git") { [weak self] in self?.revertActiveFile() },
+            EditorCommand(id: "app.git.stage", title: "Git: Stage", group: "Git") { [weak self] in self?.stageSelectedChanges() },
+            EditorCommand(id: "app.git.unstage", title: "Git: Unstage", group: "Git") { [weak self] in self?.unstageSelectedChanges() },
+            EditorCommand(id: "app.git.openDiff", title: "Git: Show Diff", group: "Git") { [weak self] in self?.showSelectedChangeDiff() },
+            EditorCommand(id: "app.git.focusCommit", title: "Git: Focus Commit Message", group: "Git") { [weak self] in self?.focusCommitMessage() },
+            EditorCommand(id: "app.git.commit", title: "Git: Commit Staged", group: "Git") { [weak self] in self?.commitStagedChanges() },
+            EditorCommand(id: "app.git.nextChange", title: "Git: Next Change", group: "Git") { [weak self] in
+                self?.performEditorAction(.nextChange)
+            },
+            EditorCommand(id: "app.git.previousChange", title: "Git: Previous Change", group: "Git") { [weak self] in
+                self?.performEditorAction(.previousChange)
+            },
+            EditorCommand(id: "app.git.nextConflict", title: "Git: Next Conflict", group: "Git") { [weak self] in self?.openNextConflict() }
+        ]
+    }
+
+    /// Palette commands: Tabs, splits, zoom, terminal clear, and the debugger stepping commands.
+    private func paletteViewDebugCommands() -> [EditorCommand] {
+        [
+            EditorCommand(id: "app.view.nextTab", title: "View: Next Tab", group: "View") { [weak self] in self?.selectAdjacentTab(forward: true) },
+            EditorCommand(id: "app.view.previousTab", title: "View: Previous Tab", group: "View") { [weak self] in
+                self?.selectAdjacentTab(forward: false)
+            },
+            EditorCommand(id: "app.view.nextSplit", title: "View: Next Editor Group", group: "View") { [weak self] in
+                self?.focusAdjacentPane(forward: true)
+            },
+            EditorCommand(id: "app.view.previousSplit", title: "View: Previous Editor Group", group: "View") { [weak self] in
+                self?.focusAdjacentPane(forward: false)
+            },
+            EditorCommand(id: "app.view.hideAllToolWindows", title: "View: Hide All Tool Windows", group: "View") { [weak self] in
+                self?.toggleAllToolWindows()
+            },
+            EditorCommand(id: "app.view.zoomIn", title: "View: Zoom In", group: "View") { [weak self] in self?.zoomIn() },
+            EditorCommand(id: "app.view.zoomOut", title: "View: Zoom Out", group: "View") { [weak self] in self?.zoomOut() },
+            EditorCommand(id: "app.view.resetZoom", title: "View: Actual Size", group: "View") { [weak self] in self?.resetZoom() },
+            EditorCommand(id: "app.terminal.clear", title: "Terminal: Clear", group: "View") { [weak self] in self?.clearTerminal() },
+            EditorCommand(id: "app.debug.resume", title: "Debug: Resume", group: "Run") { [weak self] in self?.debugResume() },
+            EditorCommand(id: "app.debug.pause", title: "Debug: Pause", group: "Run") { [weak self] in self?.debugPause() },
+            EditorCommand(id: "app.debug.stepOver", title: "Debug: Step Over", group: "Run") { [weak self] in self?.debugStepOver() },
+            EditorCommand(id: "app.debug.stepInto", title: "Debug: Step Into", group: "Run") { [weak self] in self?.debugStepInto() },
+            EditorCommand(id: "app.debug.stepOut", title: "Debug: Step Out", group: "Run") { [weak self] in self?.debugStepOut() },
+            EditorCommand(id: "app.debug.stop", title: "Debug: Stop", group: "Run") { [weak self] in self?.stopDebugging() }
+        ]
+    }
+
+    func configurePalette(_ palette: CommandPaletteController) {
+        configurePaletteRecentFiles(palette)
+        configurePaletteNavigation(palette)
+        configurePaletteOpenActions(palette)
+        configurePaletteSymbolProviders(palette)
+        palette.commandRegistry.register(textToolsPaletteCommands())
+        palette.commandRegistry.register(
+            paletteGoFileCommands() + paletteViewToggleCommands() + paletteFindHistoryCommands()
+                + paletteAgentCommands() + paletteViewTerminalCommands() + paletteTerminalCommands()
+        )
         // Language modules add their own (Java, HTTP) where Java's used to be.
         palette.commandRegistry.register(languageModuleCommands())
-        palette.commandRegistry.register([
-            EditorCommand(id: "app.replaceInFiles", title: "Replace in Files…", group: "Edit",
-                          action: { [weak self] in self?.showReplaceInFiles() }),
-            EditorCommand(id: "app.github.settings", title: "GitHub: Manage Accounts…", group: "Git",
-                          action: { [weak self] in self?.showGitHubSettings() }),
-            EditorCommand(id: "app.github.clone", title: "GitHub: Browse and Clone…", group: "Git",
-                          action: { [weak self] in self?.browseGitHub() }),
-            EditorCommand(id: "app.github.publish", title: "GitHub: Publish Repository…", group: "Git",
-                          action: { [weak self] in self?.publishToGitHub() }),
-            EditorCommand(id: "app.github.repository", title: "GitHub: Show Repository", group: "Git",
-                          action: { [weak self] in
-                              guard let self, self.isSidebarTabAvailable(.github) else { return }
-                              self.showAndFocusSidebarTab(.github)
-                          }),
-            EditorCommand(id: "app.git.pull", title: "Git: Update Project (Pull)", group: "Git",
-                          action: { [weak self] in self?.pullProject() }),
-            EditorCommand(id: "app.git.push", title: "Git: Push", group: "Git",
-                          action: { [weak self] in self?.pushProject() }),
-            EditorCommand(id: "app.git.fileHistory", title: "Git: Show History for File", group: "Git",
-                          action: { [weak self] in self?.showFileHistory() }),
-            EditorCommand(id: "app.run.inContext", title: "Run: Run in Context", group: "Run",
-                          action: { [weak self] in self?.runInContext(debug: false) }),
-            EditorCommand(id: "app.run.debugInContext", title: "Run: Debug in Context", group: "Run",
-                          action: { [weak self] in self?.runInContext(debug: true) }),
-            EditorCommand(id: "app.debug.evaluate", title: "Run: Evaluate Expression…", group: "Run",
-                          action: { [weak self] in self?.showEvaluateExpression() }),
-            EditorCommand(id: "app.debug.quickEvaluate", title: "Run: Quick Evaluate Expression", group: "Run",
-                          action: { [weak self] in self?.quickEvaluate() }),
-            EditorCommand(id: "app.git.blame", title: "Git: Annotate with Git Blame (Toggle)", group: "Git",
-                          action: { [weak self] in self?.toggleGitBlame() }),
-            EditorCommand(id: "app.git.historyMethod", title: "Git: Show History for Method", group: "Git",
-                          action: { [weak self] in self?.showDeclarationHistory(.method) }),
-            EditorCommand(id: "app.git.historyClass", title: "Git: Show History for Class", group: "Git",
-                          action: { [weak self] in self?.showDeclarationHistory(.type) }),
-            EditorCommand(id: "app.git.revert", title: "Git: Discard Changes in File…", group: "Git",
-                          action: { [weak self] in self?.revertActiveFile() }),
-            EditorCommand(id: "app.git.stage", title: "Git: Stage", group: "Git",
-                          action: { [weak self] in self?.stageSelectedChanges() }),
-            EditorCommand(id: "app.git.unstage", title: "Git: Unstage", group: "Git",
-                          action: { [weak self] in self?.unstageSelectedChanges() }),
-            EditorCommand(id: "app.git.openDiff", title: "Git: Show Diff", group: "Git",
-                          action: { [weak self] in self?.showSelectedChangeDiff() }),
-            EditorCommand(id: "app.git.focusCommit", title: "Git: Focus Commit Message", group: "Git",
-                          action: { [weak self] in self?.focusCommitMessage() }),
-            EditorCommand(id: "app.git.commit", title: "Git: Commit Staged", group: "Git",
-                          action: { [weak self] in self?.commitStagedChanges() }),
-            EditorCommand(id: "app.git.nextChange", title: "Git: Next Change", group: "Git",
-                          action: { [weak self] in self?.performEditorAction(.nextChange) }),
-            EditorCommand(id: "app.git.previousChange", title: "Git: Previous Change", group: "Git",
-                          action: { [weak self] in self?.performEditorAction(.previousChange) }),
-            EditorCommand(id: "app.git.nextConflict", title: "Git: Next Conflict", group: "Git",
-                          action: { [weak self] in self?.openNextConflict() }),
-            EditorCommand(id: "app.view.nextTab", title: "View: Next Tab", group: "View",
-                          action: { [weak self] in self?.selectAdjacentTab(forward: true) }),
-            EditorCommand(id: "app.view.previousTab", title: "View: Previous Tab", group: "View",
-                          action: { [weak self] in self?.selectAdjacentTab(forward: false) }),
-            EditorCommand(id: "app.view.nextSplit", title: "View: Next Editor Group", group: "View",
-                          action: { [weak self] in self?.focusAdjacentPane(forward: true) }),
-            EditorCommand(id: "app.view.previousSplit", title: "View: Previous Editor Group", group: "View",
-                          action: { [weak self] in self?.focusAdjacentPane(forward: false) }),
-            EditorCommand(id: "app.view.hideAllToolWindows", title: "View: Hide All Tool Windows", group: "View",
-                          action: { [weak self] in self?.toggleAllToolWindows() }),
-            EditorCommand(id: "app.view.zoomIn", title: "View: Zoom In", group: "View",
-                          action: { [weak self] in self?.zoomIn() }),
-            EditorCommand(id: "app.view.zoomOut", title: "View: Zoom Out", group: "View",
-                          action: { [weak self] in self?.zoomOut() }),
-            EditorCommand(id: "app.view.resetZoom", title: "View: Actual Size", group: "View",
-                          action: { [weak self] in self?.resetZoom() }),
-            EditorCommand(id: "app.terminal.clear", title: "Terminal: Clear", group: "View",
-                          action: { [weak self] in self?.clearTerminal() }),
-            EditorCommand(id: "app.debug.resume", title: "Debug: Resume", group: "Run",
-                          action: { [weak self] in self?.debugResume() }),
-            EditorCommand(id: "app.debug.pause", title: "Debug: Pause", group: "Run",
-                          action: { [weak self] in self?.debugPause() }),
-            EditorCommand(id: "app.debug.stepOver", title: "Debug: Step Over", group: "Run",
-                          action: { [weak self] in self?.debugStepOver() }),
-            EditorCommand(id: "app.debug.stepInto", title: "Debug: Step Into", group: "Run",
-                          action: { [weak self] in self?.debugStepInto() }),
-            EditorCommand(id: "app.debug.stepOut", title: "Debug: Step Out", group: "Run",
-                          action: { [weak self] in self?.debugStepOut() }),
-            EditorCommand(id: "app.debug.stop", title: "Debug: Stop", group: "Run",
-                          action: { [weak self] in self?.stopDebugging() })
-        ])
+        palette.commandRegistry.register(
+            paletteGitHubRunCommands() + paletteGitChangeCommands() + paletteViewDebugCommands()
+        )
         syncHexPaletteCommands()
     }
 
@@ -5780,7 +6278,9 @@ public final class IDEWorkspace {
     /// again whenever the folder changes.
     private func subscribeToProjectWatcher() {
         projectWatcher.onBatch = [{ [weak self] batch in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             // Open files: text tabs and hex tabs, inside the folder or not.
             let openFiles = batch.paths.union(batch.openFilePaths)
             self.diskSync.handle(paths: openFiles)
@@ -5892,6 +6392,30 @@ public final class IDEWorkspace {
 
     func refreshPresentation() {
         if activePaneID != workbench.activePaneID { activePaneID = workbench.activePaneID }
+        tabsByPane = tabRowsByPane()
+        let multiplePanes = tabsByPane.count > 1
+        if hasMultiplePanes != multiplePanes { hasMultiplePanes = multiplePanes }
+        updateUnsavedMarkers()
+        let openPaths = Set(workbench.panes.flatMap(\.documents).compactMap { $0.url?.standardizedFileURL.path })
+        if openPaths != openDocumentPaths { openDocumentPaths = openPaths }
+        syncOpenFileRegistrations(openPaths: openPaths)
+        autoRevealActiveDocumentIfNeeded()
+        let activeHost = hostCache.peek(workbench.activePaneID)
+        isMarkdownPreviewVisible = activeHost?.markdownPreviewController.isVisible ?? false
+        let isPreviewVisible = activeHost?.markdownPreviewController.isVisible ?? false
+        let isPreviewSplit = activeHost?.markdownPreviewController.isSideBySide ?? false
+        isMarkdownPreviewSideBySide = isPreviewVisible && isPreviewSplit
+        isJSONDiagramVisible = activeHost?.isJSONDiagramVisible ?? false
+        isCSVTableVisible = activeHost?.isCSVTableVisible ?? false
+        if let document = workbench.activePane.selectedDocument, document.contentKind == .text {
+            statusEncoding = document.encoding
+        }
+        syncHexPaletteCommands()
+        noteSwiftUIPreviewActiveDocumentMayHaveChanged()
+        syncHeaderContext()
+    }
+
+    private func tabRowsByPane() -> [UUID: [IDETabRow]] {
         var tabs: [UUID: [IDETabRow]] = [:]
         for pane in workbench.panes {
             tabs[pane.id] = pane.documents.map { document in
@@ -5907,24 +6431,10 @@ public final class IDEWorkspace {
                 )
             }
         }
-        tabsByPane = tabs
-        let multiplePanes = tabs.count > 1
-        if hasMultiplePanes != multiplePanes { hasMultiplePanes = multiplePanes }
-        updateUnsavedMarkers()
-        let openPaths = Set(workbench.panes.flatMap(\.documents).compactMap { $0.url?.standardizedFileURL.path })
-        if openPaths != openDocumentPaths { openDocumentPaths = openPaths }
-        syncOpenFileRegistrations(openPaths: openPaths)
-        autoRevealActiveDocumentIfNeeded()
-        let activeHost = hostCache.peek(workbench.activePaneID)
-        isMarkdownPreviewVisible = activeHost?.markdownPreviewController.isVisible ?? false
-        isMarkdownPreviewSideBySide = (activeHost?.markdownPreviewController.isVisible ?? false) && (activeHost?.markdownPreviewController.isSideBySide ?? false)
-        isJSONDiagramVisible = activeHost?.isJSONDiagramVisible ?? false
-        isCSVTableVisible = activeHost?.isCSVTableVisible ?? false
-        if let document = workbench.activePane.selectedDocument, document.contentKind == .text {
-            statusEncoding = document.encoding
-        }
-        syncHexPaletteCommands()
-        noteSwiftUIPreviewActiveDocumentMayHaveChanged()
+        return tabs
+    }
+
+    private func syncHeaderContext() {
         if let document = workbench.activePane.selectedDocument {
             let title = "\(document.displayName) · \(projectTitle)"
             if windowTitle != title { windowTitle = title }
@@ -5957,7 +6467,9 @@ public final class IDEWorkspace {
         let row = rows[index]
         let rowChanged = row.isDirty != document.isDirty
         let headerChanged = headerContext.documentID == document.id && headerContext.isDirty != document.isDirty
-        guard rowChanged || headerChanged else { return }
+        guard rowChanged || headerChanged else {
+            return
+        }
         if rowChanged {
             rows[index] = IDETabRow(id: row.id, title: row.title, isDirty: document.isDirty, isSelected: row.isSelected, symbolName: row.symbolName)
             tabsByPane[workbench.activePaneID] = rows
@@ -5985,24 +6497,21 @@ public final class IDEWorkspace {
             return IDEBreadcrumbMenu.directoryMenu(
                 url,
                 current: workbench.activePane.selectedDocument?.url,
-                onOpen: open,
-                onReveal: { [weak self] in self?.revealInSidebar(url) }
-            )
+                onOpen: open
+            ) { [weak self] in self?.revealInSidebar(url) }
         case .file(let url):
             return IDEBreadcrumbMenu.directoryMenu(
                 url.deletingLastPathComponent(),
                 current: url,
-                onOpen: open,
-                onReveal: { [weak self] in self?.revealInSidebar(url) }
-            )
+                onOpen: open
+            ) { [weak self] in self?.revealInSidebar(url) }
         case .package(let url):
             return IDEBreadcrumbMenu.packageMenu(
                 url,
                 current: workbench.activePane.selectedDocument?.url,
                 node: project.node(at: url.path),
-                onOpen: open,
-                onReveal: { [weak self] directory in self?.revealInSidebar(directory) }
-            )
+                onOpen: open
+            ) { [weak self] directory in self?.revealInSidebar(directory) }
         case .symbol(let range):
             return await structureBreadcrumbMenu(for: range)
         }
@@ -6035,10 +6544,14 @@ public final class IDEWorkspace {
                 index: intelligenceServices.symbolIndex, parser: intelligenceServices.workbenchParser
             )
         let text = host(for: workbench.activePaneID).textView.text
-        guard let roots = await provider.allStructure(forSource: text, document: adapter.currentDocument) else { return nil }
+        guard let roots = await provider.allStructure(forSource: text, document: adapter.currentDocument) else {
+            return nil
+        }
         let utf16Offset = min(max(range.start.utf16Offset, 0), text.utf16.count)
         // The path from a root to the segment's declaration, found by its name's start.
-        guard let chain = StructureNode.path(toNameAt: utf16Offset, in: roots), let target = chain.last else { return nil }
+        guard let chain = StructureNode.path(toNameAt: utf16Offset, in: roots), let target = chain.last else {
+            return nil
+        }
         let container = target.kind == .type ? target : (chain.dropLast().last ?? target)
         return IDEBreadcrumbMenu.structureMenu(container, selectedID: target.id) { [weak self] node in
             self?.selectStructureNode(node)
@@ -6048,19 +6561,22 @@ public final class IDEWorkspace {
     /// File Structure (⌘F12) rows for the focused file: every type and member in source order,
     /// `nil` for a language without a structure provider, so the symbol index answers.
     func fileStructureEntries() async -> [FileStructureEntry]? {
-        guard let provider = languages.structure(for: statusLanguage) else { return nil }
+        guard let provider = languages.structure(for: statusLanguage) else {
+            return nil
+        }
         let textView = host(for: workbench.activePaneID).textView
         let text = textView.text
-        guard let roots = await provider.allStructure(forSource: text, document: adapter.currentDocument) else { return nil }
+        guard let roots = await provider.allStructure(forSource: text, document: adapter.currentDocument) else {
+            return nil
+        }
         var entries: [FileStructureEntry] = []
         func visit(_ node: StructureNode) {
             let range = NSRange(location: node.nameRange.lowerBound, length: node.nameRange.count)
             entries.append(FileStructureEntry(
                 id: node.id,
                 title: node.title,
-                subtitle: String(describing: node.kind),
-                action: { [weak self] in self?.jumpToSymbol(range) }
-            ))
+                subtitle: String(describing: node.kind)
+            ) { [weak self] in self?.jumpToSymbol(range) })
             for child in node.children { visit(child) }
         }
         for root in roots { visit(root) }
@@ -6102,14 +6618,20 @@ public final class IDEWorkspace {
         // A provider that asks a language server needs the document, not just its text (F26).
         let document = adapter.currentDocument
         documentSettle.schedule(textView: textView, id: "structure", phase: .visible, after: delay) { [weak self] textView, snapshot in
-            guard let self, self.showsStructureSidebar else { return }
+            guard let self, self.showsStructureSidebar else {
+                return
+            }
             self.structureRefreshesStarted += 1
             let caret = snapshot.caretUTF16
             let root = await runDetached(priority: .userInitiated) { () -> StructureNode? in
-                guard !Task.isCancelled else { return nil }
+                guard !Task.isCancelled else {
+                    return nil
+                }
                 return await provider.structure(forSource: snapshot.text, document: document, atUTF16Offset: caret)
             }
-            guard !Task.isCancelled, textView.contentGeneration == snapshot.generation else { return }
+            guard !Task.isCancelled, textView.contentGeneration == snapshot.generation else {
+                return
+            }
             self.structureBuiltFor = (ObjectIdentifier(textView), snapshot.generation)
             guard let root else {
                 self.structureStore.show(message: "No type at the caret")
@@ -6123,7 +6645,9 @@ public final class IDEWorkspace {
     /// selection follows without a parse. A tree for other text (another pane, a file switched
     /// to) is rebuilt; one for older text of this buffer is left to the edit's pending rebuild.
     func noteStructureCaretMoved(in textView: TextView) {
-        guard showsStructureSidebar else { return }
+        guard showsStructureSidebar else {
+            return
+        }
         guard let built = structureBuiltFor, built.view == ObjectIdentifier(textView) else {
             // No tree for this editor yet (the first build is still running, or another pane was
             // shown): ask once typing pauses. Rebuilding on every selection change restarted a
@@ -6131,7 +6655,9 @@ public final class IDEWorkspace {
             noteStructureEdited()
             return
         }
-        guard built.generation == textView.contentGeneration, let root = structureStore.root else { return }
+        guard built.generation == textView.contentGeneration, let root = structureStore.root else {
+            return
+        }
         structureStore.select(root.deepestNode(containing: textView.selectedRange.location).id)
     }
 
@@ -6143,7 +6669,9 @@ public final class IDEWorkspace {
                 target: .symbol(segment.range)
             )
         }
-        guard headerContext.symbolItems != items else { return }
+        guard headerContext.symbolItems != items else {
+            return
+        }
         headerContext.symbolItems = items
     }
 
@@ -6156,7 +6684,9 @@ public final class IDEWorkspace {
     /// Where Explorer create commands should land: the selected folder, the parent of a selected
     /// file, or the project root when nothing is selected.
     func explorerCreationDirectory() -> URL? {
-        guard let rootURL = project.rootURL else { return nil }
+        guard let rootURL = project.rootURL else {
+            return nil
+        }
         if let selected = project.selectedPath, let node = project.node(at: selected) {
             return node.isDirectory ? node.url : node.url.deletingLastPathComponent()
         }
@@ -6165,14 +6695,18 @@ public final class IDEWorkspace {
 
     /// Creates a new file in the Explorer and starts inline rename. Shows the sidebar when hidden.
     func createExplorerFile(in directory: URL? = nil) {
-        guard let directory = directory ?? explorerCreationDirectory() else { return }
+        guard let directory = directory ?? explorerCreationDirectory() else {
+            return
+        }
         showExplorer()
         createExplorerItem(in: directory, isDirectory: false)
     }
 
     /// Creates a new folder in the Explorer and starts inline rename. Shows the sidebar when hidden.
     func createExplorerFolder(in directory: URL? = nil) {
-        guard let directory = directory ?? explorerCreationDirectory() else { return }
+        guard let directory = directory ?? explorerCreationDirectory() else {
+            return
+        }
         showExplorer()
         createExplorerItem(in: directory, isDirectory: true)
     }
@@ -6180,7 +6714,9 @@ public final class IDEWorkspace {
     /// Creates an empty file or folder named `untitled…` in `directory` and opens the inline rename
     /// field on its row. Cancelling that rename removes the placeholder again.
     func createExplorerItem(in directory: URL, isDirectory: Bool) {
-        guard let operations = fileOperations else { return }
+        guard let operations = fileOperations else {
+            return
+        }
         cancelExplorerRename()
         do {
             let name = operations.uniqueName(base: isDirectory ? "untitled folder" : "untitled", in: directory)
@@ -6201,7 +6737,9 @@ public final class IDEWorkspace {
     }
 
     func beginExplorerRename(_ url: URL) {
-        guard let root = project.rootURL, url.standardizedFileURL.path != root.standardizedFileURL.path else { return }
+        guard let root = project.rootURL, url.standardizedFileURL.path != root.standardizedFileURL.path else {
+            return
+        }
         cancelExplorerRename()
         project.selectedPath = url.path
         project.renamingPath = url.path
@@ -6210,7 +6748,9 @@ public final class IDEWorkspace {
     /// Applies the inline rename. For a fresh placeholder this names it (and opens files); an
     /// empty or unchanged name on a placeholder keeps its default name only when non-empty.
     func commitExplorerRename(of url: URL, to newName: String) {
-        guard let operations = fileOperations else { return }
+        guard let operations = fileOperations else {
+            return
+        }
         let isPlaceholder = project.pendingCreationPath == url.path
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         project.renamingPath = nil
@@ -6259,7 +6799,9 @@ public final class IDEWorkspace {
     }
 
     func cancelExplorerRename() {
-        guard let path = project.renamingPath else { return }
+        guard let path = project.renamingPath else {
+            return
+        }
         let placeholder = project.pendingCreationPath == path
         project.renamingPath = nil
         project.pendingCreationPath = nil
@@ -6267,7 +6809,9 @@ public final class IDEWorkspace {
     }
 
     func duplicateExplorerItem(_ url: URL) {
-        guard let operations = fileOperations else { return }
+        guard let operations = fileOperations else {
+            return
+        }
         do {
             let copy = try operations.duplicate(url)
             Task {
@@ -6282,7 +6826,9 @@ public final class IDEWorkspace {
 
     /// Always asks first. Open editors on the item (or inside a trashed folder) are closed.
     func trashExplorerItem(_ url: URL) {
-        guard let operations = fileOperations else { return }
+        guard let operations = fileOperations else {
+            return
+        }
         let affected = openDocuments(at: url)
         var details = "You can restore it from the Trash in Finder."
         let dirty = affected.filter { $0.document.isDirty }.count
@@ -6291,7 +6837,9 @@ public final class IDEWorkspace {
         }
         var alert = IDEAlert.confirm(
             "Move “\(url.lastPathComponent)” to the Trash?", detail: details, confirm: "Move to Trash")
-        guard alert.confirms() else { return }
+        guard alert.confirms() else {
+            return
+        }
         do {
             try operations.trash(url)
         } catch {
@@ -6319,7 +6867,9 @@ public final class IDEWorkspace {
         let path = url.standardizedFileURL.path
         return workbench.panes.flatMap { pane in
             pane.documents.compactMap { document -> (EditorPane, WorkbenchDocument)? in
-                guard let documentPath = document.url?.standardizedFileURL.path else { return nil }
+                guard let documentPath = document.url?.standardizedFileURL.path else {
+                    return nil
+                }
                 return documentPath == path || documentPath.hasPrefix(path + "/") ? (pane, document) : nil
             }
         }
@@ -6328,7 +6878,9 @@ public final class IDEWorkspace {
     private func retargeted(_ url: URL, from old: URL, to new: URL) -> URL {
         let path = url.standardizedFileURL.path
         let oldPath = old.standardizedFileURL.path
-        if path == oldPath { return new }
+        if path == oldPath {
+            return new
+        }
         if path.hasPrefix(oldPath + "/") {
             return URL(fileURLWithPath: new.standardizedFileURL.path + path.dropFirst(oldPath.count))
         }
@@ -6355,7 +6907,9 @@ public final class IDEWorkspace {
     /// Explorer's "Reveal Active File": shows the sidebar, expands to the active tab's file, and
     /// scrolls it to the center.
     func revealActiveFileInExplorer() {
-        guard let url = workbench.activePane.selectedDocument?.url else { return }
+        guard let url = workbench.activePane.selectedDocument?.url else {
+            return
+        }
         guard project.rootURL != nil else {
             NSWorkspace.shared.activateFileViewerSelecting([url])
             return
@@ -6367,7 +6921,9 @@ public final class IDEWorkspace {
 
     private func autoRevealActiveDocumentIfNeeded() {
         let document = workbench.activePane.selectedDocument
-        guard document?.id != lastAutoRevealedDocumentID else { return }
+        guard document?.id != lastAutoRevealedDocumentID else {
+            return
+        }
         lastAutoRevealedDocumentID = document?.id
         guard IDEPreferences.shared.explorerAutoReveal, project.renamingPath == nil,
               let document, let url = document.url, project.rootURL != nil else { return }
@@ -6409,7 +6965,9 @@ public final class IDEWorkspace {
     /// source root the directories below that root collapse into dotted package crumbs.
     /// Project-relative when a folder is open; otherwise the last few parent directories.
     private func pathBreadcrumbItems(for document: WorkbenchDocument) -> [IDEBreadcrumbItem] {
-        guard let url = document.url?.standardizedFileURL else { return [] }
+        guard let url = document.url?.standardizedFileURL else {
+            return []
+        }
         let directory = url.deletingLastPathComponent()
         if let rootURL = project.rootURL {
             let root = rootURL.standardizedFileURL
@@ -6471,13 +7029,20 @@ public final class IDEWorkspace {
             statusLine = 1
             statusColumn = 1
             switch document.contentKind {
-            case .image: statusLanguage = "Image"
-            case .diagram: statusLanguage = "Diagram"
-            case .profile: statusLanguage = "Profile"
-            case .heapDump: statusLanguage = "Heap Dump"
-            case .binary: statusLanguage = "Hex"
-            case .diff: statusLanguage = "Diff"
-            case .text: break
+            case .image:
+                statusLanguage = "Image"
+            case .diagram:
+                statusLanguage = "Diagram"
+            case .profile:
+                statusLanguage = "Profile"
+            case .heapDump:
+                statusLanguage = "Heap Dump"
+            case .binary:
+                statusLanguage = "Hex"
+            case .diff:
+                statusLanguage = "Diff"
+            case .text:
+                break
             }
             statusSelectionLength = 0
             runEligibility.runFileCanRun = false
@@ -6533,18 +7098,22 @@ public final class IDEWorkspace {
     /// range (replace all, undo of a batch) or a pane no longer matches.
     func mirrorEdits(from textView: TextView) {
         let changes = pendingMirrorChanges.removeValue(forKey: ObjectIdentifier(textView)) ?? []
-        guard hostedPaneIDs.count > 1 else { return }
+        guard hostedPaneIDs.count > 1 else {
+            return
+        }
         let hosts = workbench.panes.compactMap { pane in hostCache.peek(pane.id).map { (pane: pane, host: $0) } }
         guard let source = hosts.first(where: { $0.host.textView === textView }),
               let documentID = source.host.loadedDocumentID,
               let document = source.pane.selectedDocument, document.id == documentID else { return }
         let siblings = hosts.filter { $0.host !== source.host && $0.host.loadedDocumentID == documentID }
-        guard !siblings.isEmpty else { return }
+        guard !siblings.isEmpty else {
+            return
+        }
 
         var needsReload: [(pane: EditorPane, host: IDEEditorPaneHost)] = []
         for sibling in siblings {
-            let applied = !changes.isEmpty && changes.allSatisfy {
-                sibling.host.textView.applyMirroredEdit($0.range, replacementText: $0.replacementText)
+            let applied = !changes.isEmpty && changes.allSatisfy { change in
+                sibling.host.textView.applyMirroredEdit(change.range, replacementText: change.replacementText)
             }
             if applied, sibling.host.textView.documentLength == textView.documentLength {
                 sibling.host.markdownPreviewController.refresh()
@@ -6590,19 +7159,39 @@ public final class IDEWorkspace {
                 staleHostText = text
             }
         }
-        if let staleHostText { return staleHostText }
+        if let staleHostText {
+            return staleHostText
+        }
         // A tab no pane shows keeps its text in the piece tree (`document.text` is empty for a
         // file-backed document), so read it from there; the disk copy would miss edits the
         // refactoring just applied to it.
-        if document.isFileBacked, let stored = document.storedFileBackedText() { return stored }
+        if document.isFileBacked, let stored = document.storedFileBackedText() {
+            return stored
+        }
         return document.text
     }
 
+    /// Re-shows the auxiliary viewers (JSON diagram, CSV table) that are still
+    /// applicable, hiding the ones the new document replaced.
+    private func syncAuxiliaryViewers(for host: IDEEditorPaneHost) {
+        if host.isJSONDiagramVisible {
+            host.revealJSONDiagramIfVisible()
+        } else {
+            host.diagramViewer.hide()
+        }
+        if host.isCSVTableVisible {
+            host.revealCSVTableIfVisible()
+        }
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func showDocument(
         in pane: EditorPane,
         host: IDEEditorPaneHost
     ) {
-        guard let document = pane.selectedDocument else { return }
+        guard let document = pane.selectedDocument else {
+            return
+        }
         // What VoiceOver calls the editor's text area: the file it shows.
         host.textView.accessibilityEditorLabel = "\(document.displayName), editor"
         if document.contentKind != .profile { host.profileViewer.hide() }
@@ -6643,14 +7232,7 @@ public final class IDEWorkspace {
         host.markdownPreviewController.closeIfNotMarkdown()
         host.closeJSONDiagramIfNotJSON()
         host.closeCSVTableIfNotCSV()
-        if host.isJSONDiagramVisible {
-            host.revealJSONDiagramIfVisible()
-        } else {
-            host.diagramViewer.hide()
-        }
-        if host.isCSVTableVisible {
-            host.revealCSVTableIfVisible()
-        }
+        syncAuxiliaryViewers(for: host)
         adapter.bindNavigationHistory(to: host.textView, document: document)
         let isSameDocument = host.loadedDocumentID == document.id
         if isSameDocument, document.pendingState == nil, host.loadedGeneration == document.contentGeneration {
@@ -6708,7 +7290,9 @@ public final class IDEWorkspace {
             generation: generation,
             isCurrent: { [host] gen in host.applyGate.matches(gen) },
             apply: { [weak self, weak host] state in
-                guard let self, let host else { return }
+                guard let self, let host else {
+                    return
+                }
                 self.applyState(state, for: document, in: pane, host: host)
             }
         )
@@ -6724,7 +7308,9 @@ public final class IDEWorkspace {
             showMergeDocument(merge, document: document, in: pane, host: host)
             return
         }
-        guard let session = diffSessionStore.session(for: document.id) else { return }
+        guard let session = diffSessionStore.session(for: document.id) else {
+            return
+        }
         changeMarkers.hide(on: host.textView)
         if let previousID = host.loadedDocumentID,
            previousID != document.id,
@@ -6781,7 +7367,9 @@ public final class IDEWorkspace {
         in pane: EditorPane,
         host: IDEEditorPaneHost
     ) {
-        guard let session = diagramSessionStore.session(for: document.id) else { return }
+        guard let session = diagramSessionStore.session(for: document.id) else {
+            return
+        }
         changeMarkers.hide(on: host.textView)
         if let previousID = host.loadedDocumentID,
            previousID != document.id,
@@ -6829,7 +7417,9 @@ public final class IDEWorkspace {
         in pane: EditorPane,
         host: IDEEditorPaneHost
     ) {
-        guard let url = document.url else { return }
+        guard let url = document.url else {
+            return
+        }
         let isSameDocument = host.loadedDocumentID == document.id
         if isSameDocument, host.imageViewerController.isShowing(url: url) {
             return
@@ -6854,6 +7444,7 @@ public final class IDEWorkspace {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func applyState(
         _ state: TextViewState,
         for document: WorkbenchDocument,
@@ -6888,8 +7479,8 @@ public final class IDEWorkspace {
         host.lastSelectedRange = nil
         host.lastScrollOffset = nil
         preferences.apply(to: host.textView)
-        let readOnlySource = document.url.map {
-            JavaAttachedSources.isExtractedSource($0) || DependencySourceLocation.isGeneratedInterface($0)
+        let readOnlySource = document.url.map { url in
+            JavaAttachedSources.isExtractedSource(url) || DependencySourceLocation.isGeneratedInterface(url)
         } ?? false
         host.textView.isEditable = !readOnlySource
         host.loadedDocumentID = document.id
@@ -6961,7 +7552,7 @@ enum IDEEncodingError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .cannotDecode(let file, let encoding):
+        case let .cannotDecode(file, encoding):
             "\(file) can't be read as \(encoding). Some of its bytes are not valid in that encoding."
         }
     }

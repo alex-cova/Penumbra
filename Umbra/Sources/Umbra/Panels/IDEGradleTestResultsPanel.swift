@@ -3,6 +3,7 @@ import JavaIntelligence
 import SwiftUI
 
 struct IDEGradleTestResultsPanel: View {
+// swiftlint:disable:previous type_body_length
     @Environment(IDEWorkspace.self) private var workspace
     @Bindable var store: IDEGradleTestPresentation
     @State private var log: GradleSessionLog?
@@ -36,7 +37,9 @@ struct IDEGradleTestResultsPanel: View {
             }
         }
         .task(id: workspace.gradle.rootURL) {
-            guard let root = workspace.gradle.rootURL else { return }
+            guard let root = workspace.gradle.rootURL else {
+                return
+            }
             await store.refreshHistory(root: root)
             if store.summary == nil, let latest = store.history.first { await store.restore(latest) }
         }
@@ -81,8 +84,7 @@ struct IDEGradleTestResultsPanel: View {
                     Button("Open \(report.task) HTML Report") { openReport(report) }
                 }
             }
-            TextField("Search tests", text: $store.query)
-                .textFieldStyle(.roundedBorder)
+            IDESearchField(text: $store.query, placeholder: "Search tests", font: IDEAppearance.Typography.caption)
                 .frame(minWidth: 80, maxWidth: 160)
             if store.isRunning {
                 ProgressView().controlSize(.mini)
@@ -145,11 +147,10 @@ struct IDEGradleTestResultsPanel: View {
         return ScrollViewReader { proxy in
             List(selection: $store.selected) {
                 ForEach(store.rows) { row in
-                    HStack(spacing: 5) {
+                    HStack(spacing: IDEAppearance.Spacing.compact) {
                         if row.hasChildren {
                             Button {
-                                if store.collapsed.contains(row.id) { store.collapsed.remove(row.id) }
-                                else { store.collapsed.insert(row.id) }
+                                if store.collapsed.contains(row.id) { store.collapsed.remove(row.id) } else { store.collapsed.insert(row.id) }
                             } label: {
                                 Image(systemName: store.collapsed.contains(row.id) ? "chevron.right" : "chevron.down")
                             }
@@ -215,13 +216,19 @@ struct IDEGradleTestResultsPanel: View {
     }
 
     private func scheduleTailScroll(_ proxy: ScrollViewProxy) {
-        guard tailScroll == nil, store.selected.isEmpty, let run = store.summary?.id else { return }
+        guard tailScroll == nil, store.selected.isEmpty, let run = store.summary?.id else {
+            return
+        }
         tailScroll = Task {
             // Scroll once for a batch of live updates and resolve the newest row at that point.
             try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             tailScroll = nil
-            guard store.summary?.id == run, store.selected.isEmpty, let last = store.rows.last else { return }
+            guard store.summary?.id == run, store.selected.isEmpty, let last = store.rows.last else {
+                return
+            }
             proxy.scrollTo(last.id, anchor: .bottom)
         }
     }
@@ -238,7 +245,9 @@ struct IDEGradleTestResultsPanel: View {
     }
 
     private func jumpToSource(_ id: String) {
-        guard let node = store.detail(for: id) else { return }
+        guard let node = store.detail(for: id) else {
+            return
+        }
         workspace.openGradleTestSource(node.event)
     }
 
@@ -270,21 +279,31 @@ struct IDEGradleTestResultsPanel: View {
 
     private static func icon(_ state: GradleTestEvent.Outcome) -> String {
         switch state {
-        case .running: "hourglass"
-        case .passed: "checkmark.circle.fill"
-        case .failed, .aborted: "xmark.circle.fill"
-        case .cancelled: "stop.circle"
-        case .skipped: "minus.circle"
-        case .unknown: "questionmark.circle"
+        case .running:
+            "hourglass"
+        case .passed:
+            "checkmark.circle.fill"
+        case .failed, .aborted:
+            "xmark.circle.fill"
+        case .cancelled:
+            "stop.circle"
+        case .skipped:
+            "minus.circle"
+        case .unknown:
+            "questionmark.circle"
         }
     }
 
     private static func color(_ state: GradleTestEvent.Outcome) -> Color {
         switch state {
-        case .passed: .green
-        case .failed, .aborted: IDEAppearance.ColorToken.error
-        case .running: IDEAppearance.ColorToken.accent
-        case .cancelled, .skipped, .unknown: IDEAppearance.ColorToken.muted
+        case .passed:
+            .green
+        case .failed, .aborted:
+            IDEAppearance.ColorToken.error
+        case .running:
+            IDEAppearance.ColorToken.accent
+        case .cancelled, .skipped, .unknown:
+            IDEAppearance.ColorToken.muted
         }
     }
 }

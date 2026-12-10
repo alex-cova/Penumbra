@@ -57,14 +57,19 @@ struct IDEGitHubPublishSheet: View {
                 ForEach(model.owners) { Text(verbatim: $0.login).tag($0.login) }
             }
             .disabled(locked)
-            TextField("Name", text: $model.name).disabled(locked)
-            TextField("Description", text: $model.details).disabled(locked)
+            IDETextField(text: $model.name, placeholder: "Name").disabled(locked)
+            IDETextField(text: $model.details, placeholder: "Description").disabled(locked)
             Picker("Visibility", selection: $model.isPrivate) {
                 Text("Private").tag(true)
                 Text("Public").tag(false)
             }
             .disabled(locked)
-            TextField("Remote name", text: $model.remoteName).disabled(model.running || model.step >= .remoteAdded)
+            IDETextField(
+                text: $model.remoteName,
+                placeholder: "Remote name",
+                font: IDEAppearance.Typography.monoSmall
+            )
+            .disabled(model.running || model.step >= .remoteAdded)
             Picker("Protocol", selection: $model.cloneProtocol) {
                 ForEach(GitHubCloneProtocol.allCases) { Text($0.title).tag($0) }
             }
@@ -75,11 +80,14 @@ struct IDEGitHubPublishSheet: View {
     private var steps: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             if let head = model.head {
+                let createVerb = model.reusedExisting ? "Use the existing empty" : "Create the"
+                let visibility = model.isPrivate ? "private" : "public"
+                let commitCount = head.commitCount >= 200 ? "200+" : String(head.commitCount)
+                let commitNoun = head.commitCount == 1 ? "commit" : "commits"
                 row(1, done: model.step >= .created,
-                    "\(model.reusedExisting ? "Use the existing empty" : "Create the") \(model.isPrivate ? "private" : "public") repository \(model.owner)/\(model.name)")
+                    "\(createVerb) \(visibility) repository \(model.owner)/\(model.name)")
                 row(2, done: model.step >= .remoteAdded, "Add the remote “\(model.remoteName)”")
-                row(3, done: false,
-                    "Push \(head.branch) (\(head.commitCount >= 200 ? "200+" : String(head.commitCount)) \(head.commitCount == 1 ? "commit" : "commits"))")
+                row(3, done: false, "Push \(head.branch) (\(commitCount) \(commitNoun))")
             }
             if model.running { ProgressView("Publishing…").controlSize(.small) }
         }

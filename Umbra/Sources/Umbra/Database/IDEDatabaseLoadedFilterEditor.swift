@@ -25,7 +25,7 @@ struct IDEDatabaseLoadedFilterEditor: View {
                 Text("All Columns").tag(nil as Int?)
                 ForEach(columns.indices, id: \.self) { Text(columns[$0]).tag(Optional($0)) }
             }
-            TextField("Contains", text: $text).focused($isFocused)
+            IDESearchField(text: $text, placeholder: "Contains", symbol: nil, focused: $isFocused)
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)

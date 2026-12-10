@@ -6,7 +6,7 @@ struct IDEDockerPreferencesPane: View {
     var body: some View {
         IDESettingsSection("Docker CLI", footer: "Leave the path blank to find Docker automatically.") {
             IDESettingsRow("Executable") {
-                TextField("/usr/local/bin/docker", text: $executable)
+                IDETextField(text: $executable, placeholder: "/usr/local/bin/docker", font: IDEAppearance.Typography.monoSmall)
                     .accessibilityLabel("Docker executable path")
             }
         }

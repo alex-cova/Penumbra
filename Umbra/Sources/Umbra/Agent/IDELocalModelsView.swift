@@ -3,9 +3,12 @@ import AppKit
 import LocalModelStore
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// Manage the models that run on this Mac: what is installed, search and download from Hugging Face,
 /// and what is loaded in memory.
 struct IDELocalModelsView: View {
+// swiftlint:disable:previous type_body_length
     let store: IDELocalModelsStore
     let settings: IDEAgentSettings
     @Environment(\.dismiss) private var dismiss
@@ -132,33 +135,8 @@ struct IDELocalModelsView: View {
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             Spacer(minLength: 0)
-            if isUsed {
-                Label("Agent model", systemImage: "checkmark.circle.fill")
-                    .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.run)
-            } else {
-                Button("Use for Agent") {
-                    settings.provider = .mlx
-                    settings.model = model.id
-                }
-                .controlSize(.small)
-                .disabled(baseModelMessage != nil || (info.hasChatTemplate && !info.supportsTools))
-                .help(
-                    baseModelMessage
-                        ?? (info.hasChatTemplate && !info.supportsTools
-                            ? "This model's chat template does not take tools." : "Run the agent with this model"))
-            }
-            if IDEPreferences.shared.inlineCompletionModelID == model.id {
-                Label("Code completion", systemImage: "checkmark.circle.fill")
-                    .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.run)
-            } else {
-                Button("Use for Code Completion") {
-                    IDEPreferences.shared.inlineCompletionModelID = model.id
-                    IDEPreferences.shared.inlineCompletionEnabled = true
-                }
-                .controlSize(.small)
-            }
+            agentModelButton(model, isUsed: isUsed, baseModelMessage: baseModelMessage, info: info)
+            codeCompletionButton(model)
             Button(isLoaded ? "Unload" : "Load") {
                 if isLoaded { store.unload() } else { Task { await store.load(model) } }
             }
@@ -171,6 +149,46 @@ struct IDELocalModelsView: View {
         .padding(IDEAppearance.Spacing.sm)
         .background(IDEAppearance.ColorToken.card)
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func agentModelButton(
+        _ model: InstalledLocalModel,
+        isUsed: Bool,
+        baseModelMessage: String?,
+        info: MLXModelInfo
+    ) -> some View {
+        if isUsed {
+            Label("Agent model", systemImage: "checkmark.circle.fill")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.run)
+        } else {
+            Button("Use for Agent") {
+                settings.provider = .mlx
+                settings.model = model.id
+            }
+            .controlSize(.small)
+            .disabled(baseModelMessage != nil || (info.hasChatTemplate && !info.supportsTools))
+            .help(
+                baseModelMessage
+                    ?? (info.hasChatTemplate && !info.supportsTools
+                        ? "This model's chat template does not take tools." : "Run the agent with this model"))
+        }
+    }
+
+    @ViewBuilder
+    private func codeCompletionButton(_ model: InstalledLocalModel) -> some View {
+        if IDEPreferences.shared.inlineCompletionModelID == model.id {
+            Label("Code completion", systemImage: "checkmark.circle.fill")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.run)
+        } else {
+            Button("Use for Code Completion") {
+                IDEPreferences.shared.inlineCompletionModelID = model.id
+                IDEPreferences.shared.inlineCompletionEnabled = true
+            }
+            .controlSize(.small)
+        }
     }
 
     @ViewBuilder private func toolsBadge(_ info: MLXModelInfo) -> some View {
@@ -266,7 +284,9 @@ struct IDELocalModelsView: View {
                 Text(LocalModelFormat.shortName(suggested.id)).font(IDEAppearance.Typography.body).lineLimit(1)
                 Text(suggested.blurb).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                 HStack(spacing: IDEAppearance.Spacing.xs) {
-                    Text("\(IDELocalModelFilter.sizeLabel(billions: suggested.parameterBillions)) · \(suggested.bits)-bit · about \(LocalModelFormat.bytes(suggested.approximateBytes))")
+                    let sizeLabel = IDELocalModelFilter.sizeLabel(billions: suggested.parameterBillions)
+                    let byteSize = LocalModelFormat.bytes(suggested.approximateBytes)
+                    Text("\(sizeLabel) · \(suggested.bits)-bit · about \(byteSize)")
                     if let memory = suggested.recommendedMemoryGB {
                         Text("· \(memory) GB memory or more")
                             .foregroundStyle(fits ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.error)
@@ -302,17 +322,22 @@ struct IDELocalModelsView: View {
         return VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             Text("Find a model").font(IDEAppearance.Typography.sectionHeader)
             HStack {
-                TextField("Search Hugging Face for MLX models, e.g. Qwen2.5 Instruct", text: $store.query)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($isSearchFocused)
-                    .onSubmit { Task { await store.search() } }
+                IDESearchField(
+                    text: $store.query,
+                    placeholder: "Search Hugging Face for MLX models, e.g. Qwen2.5 Instruct",
+                    focused: $isSearchFocused
+                ) {
+                    Task { await store.search() }
+                }
                     .onKeyPress(.downArrow) {
                         if cursorID == nil { cursorID = searchIDs.first }
                         isListFocused = true
                         return .handled
                     }
                     .onKeyPress(.escape) {
-                        guard !store.query.isEmpty else { return .ignored }
+                        guard !store.query.isEmpty else {
+                            return .ignored
+                        }
                         store.query = ""
                         return .handled
                     }
@@ -406,7 +431,8 @@ struct IDELocalModelsView: View {
             }
             if let supportsTools = detail?.supportsTools {
                 Label(
-                    supportsTools ? "The chat template takes tools, so the agent can use this model." : "The chat template does not take tools, so the agent cannot use this model. Code completion can still use it.",
+                    supportsTools ? "The chat template takes tools, so the agent can use this model." : "The chat template does not take tools, so " +
+                        "the agent cannot use this model. Code completion can still use it.",
                     systemImage: supportsTools ? "checkmark.seal" : "xmark.seal")
                     .foregroundStyle(supportsTools ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.error)
             } else if detail != nil {
@@ -436,6 +462,7 @@ struct IDELocalModelsView: View {
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     private func handleSearchKey(_ press: KeyPress) -> KeyPress.Result {
         let ids = searchIDs
         switch press.key {
@@ -462,7 +489,9 @@ struct IDELocalModelsView: View {
             typeahead.reset()
             return .ignored
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let id = IDEListTypeahead.match(
                 query: typeahead.typed(character), in: ids, selected: cursorID, title: { $0 }
             ) {
@@ -487,7 +516,9 @@ struct IDELocalModelsView: View {
     }
 
     private func scrollSearchRow(_ id: String?, in proxy: ScrollViewProxy) {
-        guard let id else { return }
+        guard let id else {
+            return
+        }
         Task { @MainActor in
             IDEAppearance.Motion.animate(.default) { proxy.scrollTo(id, anchor: .center) }
         }
@@ -499,8 +530,12 @@ struct IDELocalModelsView: View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             DisclosureGroup("Hugging Face token (only for gated models)") {
                 HStack {
-                    SecureField(store.hasToken ? "Saved in the Keychain" : "Paste a read token", text: $tokenDraft)
-                        .textFieldStyle(.roundedBorder)
+                    IDETextField(
+                        text: $tokenDraft,
+                        placeholder: store.hasToken ? "Saved in the Keychain" : "Paste a read token",
+                        font: .system(.body, design: .monospaced),
+                        isSecure: true
+                    )
                     Button("Save") {
                         store.saveToken(tokenDraft)
                         tokenDraft = ""

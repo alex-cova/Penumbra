@@ -5,6 +5,8 @@ import AppKit
 import LocalModelStore
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// Agent configuration from the chat, as a window sheet. Changes apply as they are edited.
 /// Done and Escape close it.
 struct IDEAgentSettingsSheet: View {
@@ -25,10 +27,10 @@ struct IDEAgentSettingsSheet: View {
             }
                 .padding(IDEAppearance.Spacing.md)
             Divider().overlay(IDEAppearance.ColorToken.border)
-            IDEAgentSettingsView(settings: settings, agent: agent, width: nil, manageModels: { isModelsPresented = true })
+            IDEAgentSettingsView(settings: settings, agent: agent, width: nil) { isModelsPresented = true }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-            .frame(minWidth: 780, idealWidth: 1000, minHeight: 520, idealHeight: 700)
+            .frame(minWidth: 780, idealWidth: 1_000, minHeight: 520, idealHeight: 700)
             .background(IDEAppearance.ColorToken.panel)
             .preferredColorScheme(IDEAppearance.preferredColorScheme)
             .onExitCommand { dismiss() }
@@ -42,6 +44,7 @@ struct IDEAgentSettingsSheet: View {
 /// The agent's settings, in the panel's sheet (provider and behavior) and in Settings ▸ Agent
 /// (also steps, context, environment, protected files and history).
 struct IDEAgentSettingsView: View {
+// swiftlint:disable:previous type_body_length
     let settings: IDEAgentSettings
     var agent: IDEAgentController?
     var isFullPane = false
@@ -59,12 +62,18 @@ struct IDEAgentSettingsView: View {
         var id: String { rawValue }
         var symbol: String {
             switch self {
-            case .models: "cpu"
-            case .integrations: "puzzlepiece.extension"
-            case .behavior: "slider.horizontal.3"
-            case .tools: "lock.shield"
-            case .memory: "brain"
-            case .advanced: "gearshape.2"
+            case .models:
+                "cpu"
+            case .integrations:
+                "puzzlepiece.extension"
+            case .behavior:
+                "slider.horizontal.3"
+            case .tools:
+                "lock.shield"
+            case .memory:
+                "brain"
+            case .advanced:
+                "gearshape.2"
             }
         }
     }
@@ -114,12 +123,21 @@ struct IDEAgentSettingsView: View {
                 ForEach(IDEAgentProvider.allCases) { Text($0.title).tag($0) }
             }
             if settings.provider.hasEndpoint {
-                TextField("Base URL", text: $settings.baseURL)
-                    .onSubmit { Task { await refreshModelsIfOllama() } }
+                IDETextField(
+                    text: $settings.baseURL,
+                    placeholder: "Base URL",
+                    font: IDEAppearance.Typography.monoSmall
+                ) {
+                    Task { await refreshModelsIfOllama() }
+                }
 
                 Section(settings.requiresAPIKey ? "API key for \(settings.endpointHost)" : "API key (optional)") {
-                    SecureField(settings.hasAPIKey ? "Saved in the Keychain" : "Paste a key", text: $keyDraft)
-                        .onSubmit(saveKey)
+                    IDETextField(
+                        text: $keyDraft,
+                        placeholder: settings.hasAPIKey ? "Saved in the Keychain" : "Paste a key",
+                        isSecure: true,
+                        onSubmit: saveKey
+                    )
                     HStack {
                         Button("Save Key", action: saveKey).disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                         Button("Remove Key") { settings.removeAPIKey() }.disabled(!settings.hasAPIKey)
@@ -137,10 +155,14 @@ struct IDEAgentSettingsView: View {
             }
 
             switch settings.provider {
-                case .ollama: IDEAgentOllamaSection(settings: settings)
-                case .mlx: IDEAgentMLXSection(settings: settings, manageModels: manageModels)
-                case .apple, .applePCC: appleSection(settings)
-                case .openAIResponses, .chatCompletions, .anthropic, .meta: TextField("Model", text: $settings.model)
+            case .ollama:
+                    IDEAgentOllamaSection(settings: settings)
+            case .mlx:
+                    IDEAgentMLXSection(settings: settings, manageModels: manageModels)
+            case .apple, .applePCC:
+                    appleSection(settings)
+            case .openAIResponses, .chatCompletions, .anthropic, .meta:
+                    IDETextField(text: $settings.model, placeholder: "Model", font: IDEAppearance.Typography.monoSmall)
             }
 
             if settings.provider.appleKind == nil {
@@ -164,7 +186,7 @@ struct IDEAgentSettingsView: View {
                         ForEach(IDEAgentProvider.allCases) { Text($0.title).tag($0) }
                     }
                     switch settings.helperProvider {
-                        case .ollama:
+                    case .ollama:
                             HStack {
                             Picker("Model", selection: $settings.helperModelName) {
                             if settings.helperModelName.isEmpty { Text("Choose…").tag("") }
@@ -180,7 +202,7 @@ struct IDEAgentSettingsView: View {
                             }
                             .ideIconButtonSize(.compact)
                         }
-                        case .mlx:
+                    case .mlx:
                             Picker("Model", selection: $settings.helperModelName) {
                             if settings.helperModelName.isEmpty { Text("Choose…").tag("") }
                             ForEach(IDELocalModelsStore.shared.installed) { model in
@@ -193,10 +215,10 @@ struct IDEAgentSettingsView: View {
                             Text(settings.helperModelName).tag(settings.helperModelName)
                             }
                         }
-                        case .apple, .applePCC:
+                    case .apple, .applePCC:
                             EmptyView()
-                        case .openAIResponses, .chatCompletions, .anthropic, .meta:
-                            TextField("Model", text: $settings.helperModelName)
+                    case .openAIResponses, .chatCompletions, .anthropic, .meta:
+                            IDETextField(text: $settings.helperModelName, placeholder: "Model", font: IDEAppearance.Typography.monoSmall)
                     }
                 }
                 if let issue = settings.helperIssue {
@@ -204,7 +226,8 @@ struct IDEAgentSettingsView: View {
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.error)
                 }
-                Text("Read-only research, summaries, and agents that say model: helper run on this model instead of the chat's. Pick a cheaper or local one.")
+                Text("Read-only research, summaries, and agents that say model: helper run on this model instead of the chat's. Pick a cheaper or " +
+                    "local one.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -232,7 +255,8 @@ struct IDEAgentSettingsView: View {
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Toggle("Offer commands and skills from ~/.claude and ~/.agents", isOn: $settings.loadsUserSkills)
-                Text("Commands (/name) and skills are also read from the project (.umbra, .claude, and .agents for skills) and from Umbra's own folder. Turn this off if a sandboxed build cannot read your home folder. The list is under Skills below.")
+                Text("Commands (/name) and skills are also read from the project (.umbra, .claude, and .agents for skills) and from Umbra's own " +
+                    "folder. Turn this off if a sandboxed build cannot read your home folder. The list is under Skills below.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Toggle("Load instructions from ~/.claude and Umbra's folder", isOn: $settings.loadsUserInstructions)
@@ -244,12 +268,17 @@ struct IDEAgentSettingsView: View {
             if category == .tools {
             Section("Web tools") {
                 Toggle("Web search", isOn: $settings.webSearchEnabled)
-                Text("Queries are sent to api.search.brave.com, including while the model runs on this Mac. Nothing is sent until the agent calls the tool.")
+                Text("Queries are sent to api.search.brave.com, including while the model runs on this Mac. Nothing is sent until the agent calls " +
+                    "the tool.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 if settings.webSearchEnabled {
-                    SecureField(settings.hasWebSearchKey ? "Saved in the Keychain" : "Brave Search API key", text: $webSearchKeyDraft)
-                        .onSubmit(saveWebSearchKey)
+                    IDETextField(
+                        text: $webSearchKeyDraft,
+                        placeholder: settings.hasWebSearchKey ? "Saved in the Keychain" : "Brave Search API key",
+                        isSecure: true,
+                        onSubmit: saveWebSearchKey
+                    )
                     HStack {
                         Button("Save Key", action: saveWebSearchKey)
                             .disabled(webSearchKeyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -263,11 +292,17 @@ struct IDEAgentSettingsView: View {
                     }
                 }
                 Toggle("Web pages", isOn: $settings.webFetchEnabled)
-                Text("Lets the agent read a web page (documentation, release notes). The address is sent to that site, so each site asks the first time; Always allow adds a rule such as web_fetch(https://docs.swift.org/*). It cannot reach this Mac or a private network, and it does not follow a redirect to another site. Off until you turn it on.")
+                Text("Lets the agent read a web page (documentation, release notes). The address is sent to that site, so each site asks the first " +
+                    "time; Always allow adds a rule such as web_fetch(https://docs.swift.org/*). It cannot reach this Mac or a private network, and " +
+                    "it does not follow a redirect to another site. Off until you turn it on.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Toggle("Browser tab tools", isOn: $settings.browserToolsEnabled)
-                Text("Lets the agent look at the page in AI mode's Browser tab (its structure and text, console errors, failed requests), read the notes you pin on elements, and, each time you allow it, click, type and navigate there while you watch (Stop ends it). What it reads goes to the model provider. Pages on this Mac (localhost) are readable at once; any other site asks the first time, and Always allow adds a rule such as browser_inspect(https://example.com/*). Input values are never read, and password fields are never typed into.")
+                Text("Lets the agent look at the page in AI mode's Browser tab (its structure and text, console errors, failed requests), read the " +
+                    "notes you pin on elements, and, each time you allow it, click, type and navigate there while you watch (Stop ends it). What it " +
+                    "reads goes to the model provider. Pages on this Mac (localhost) are readable at once; any other site asks the first time, and " +
+                    "Always allow adds a rule such as browser_inspect(https://example.com/*). Input values are never read, and password fields are " +
+                    "never typed into.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -275,7 +310,8 @@ struct IDEAgentSettingsView: View {
             if category == .behavior {
             Section("Execution") {
                 Toggle("Run tests before finishing", isOn: $settings.runTestsBeforeFinishing)
-                Text("In a Gradle project, a run that changed files must pass the tests before it may end. Off until you turn it on; turning it on is the consent to run them.")
+                Text("In a Gradle project, a run that changed files must pass the tests before it may end. Off until you turn it on; turning it on " +
+                    "is the consent to run them.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -284,7 +320,8 @@ struct IDEAgentSettingsView: View {
             Section("Command sandbox") {
                 if IDEAgentSandbox.isAvailable {
                     Toggle("Run commands in a sandbox", isOn: $settings.sandboxCommands)
-                    Text("Commands run under a workspace Seatbelt profile: reads stay out of credentials, writes stay in the project, temp and build caches, and .git stays read-only. Off until you turn it on; the first run asks. Direct builds only.")
+                    Text("Commands run under a workspace Seatbelt profile: reads stay out of credentials, writes stay in the project, temp and " +
+                        "build caches, and .git stays read-only. Off until you turn it on; the first run asks. Direct builds only.")
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                     if settings.sandboxCommands {
@@ -297,7 +334,8 @@ struct IDEAgentSettingsView: View {
             if category == .memory {
             Section("Memory") {
                 Toggle("Remember across chats", isOn: $settings.memoryEnabled)
-                Text("The agent can save durable facts to a memory file beside the project's saved chats, outside the repo, and reads them back in later chats. Off until you turn it on.")
+                Text("The agent can save durable facts to a memory file beside the project's saved chats, outside the repo, and reads them back in " +
+                    "later chats. Off until you turn it on.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 if settings.memoryEnabled {
@@ -331,6 +369,7 @@ struct IDEAgentSettingsView: View {
             .task { await refreshModelsIfOllama() }
     }
 
+    // swiftlint:disable:next function_body_length
     @ViewBuilder private func advancedSections(_ settings: IDEAgentSettings) -> some View {
         @Bindable var settings = settings
         if category == .advanced {
@@ -359,7 +398,8 @@ struct IDEAgentSettingsView: View {
                 Text("$5").tag(500)
                 Text("$20").tag(2_000)
             }
-            Text("A run pauses when it reaches one of these. The spend limit uses the price table and only applies to a model listed there. Sending “continue” starts again with a fresh allowance.")
+            Text("A run pauses when it reaches one of these. The spend limit uses the price table and only applies to a model listed there. Sending " +
+                "“continue” starts again with a fresh allowance.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             if settings.provider == .openAIResponses || settings.provider == .chatCompletions || settings.provider == .meta {
@@ -367,7 +407,8 @@ struct IDEAgentSettingsView: View {
                     Text("Automatic").tag(0)
                     ForEach([32_768, 65_536, 131_072, 200_000, 400_000, 1_000_000], id: \.self) { Text(IDEAgentFormat.tokens($0)).tag($0) }
                 }
-                Text("Older tool output is cleared, then older messages summarized, as the conversation nears this size. Automatic knows common OpenAI and Muse models; for other models compaction starts when the server reports an overflow.")
+                Text("Older tool output is cleared, then older messages summarized, as the conversation nears this size. Automatic knows common " +
+                    "OpenAI and Muse models; for other models compaction starts when the server reports an overflow.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -381,7 +422,8 @@ struct IDEAgentSettingsView: View {
                     Button("Reset to Defaults") { settings.priceTableText = IDEAgentPrices.defaultText }
                         .disabled(settings.priceTableText == IDEAgentPrices.defaultText)
                 }
-                Text("US dollars per million tokens: model prefix, input, cached input, output. The panel shows an estimate for models listed here; the built-in rows are not checked against current prices. Local models show no cost.")
+                Text("US dollars per million tokens: model prefix, input, cached input, output. The panel shows an estimate for models listed here; " +
+                    "the built-in rows are not checked against current prices. Local models show no cost.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -395,7 +437,8 @@ struct IDEAgentSettingsView: View {
             TextEditor(text: $settings.secretFilePatternsText)
                 .font(IDEAppearance.Typography.monoSmall)
                 .frame(minHeight: 60, maxHeight: 120)
-            Text("One glob per line, such as config/*.yaml or **/secrets/**. The agent will not read these or search inside them, in addition to .env files, private keys and keystores.")
+            Text("One glob per line, such as config/*.yaml or **/secrets/**. The agent will not read these or search inside them, in addition to " +
+                ".env files, private keys and keystores.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
         }
@@ -405,7 +448,8 @@ struct IDEAgentSettingsView: View {
             TextEditor(text: $settings.commandEnvironmentText)
                 .font(IDEAppearance.Typography.monoSmall)
                 .frame(minHeight: 60, maxHeight: 120)
-            Text("One KEY=VALUE per line, added to the environment of commands the agent runs. A PATH entry goes in front of the usual path. Commands never inherit the app's environment.")
+            Text("One KEY=VALUE per line, added to the environment of commands the agent runs. A PATH entry goes in front of the usual path. " +
+                "Commands never inherit the app's environment.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
         }

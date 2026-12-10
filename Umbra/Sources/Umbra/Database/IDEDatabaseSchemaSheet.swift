@@ -17,7 +17,8 @@ struct IDEDatabaseSchemaSheet: View {
                     Label(schemaError, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(IDEAppearance.ColorToken.error)
                 } else if let rebuild = draft.sqliteRebuild {
-                    Text("The preview rebuilds the table and restores \(rebuild.definitions.count) index and trigger definitions. Run the entire script in one batch.")
+                    Text("The preview rebuilds the table and restores \(rebuild.definitions.count) index and trigger "
+                        + "definitions. Run the entire script in one batch.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -25,14 +26,14 @@ struct IDEDatabaseSchemaSheet: View {
                 }
             }
             Form {
-                TextField("Table", text: $draft.table)
+                IDETextField(text: $draft.table, placeholder: "Table", font: IDEAppearance.Typography.monoSmall)
                     .disabled(draft.operation != .createTable)
                 switch draft.operation {
                 case .createTable, .addColumn:
                     Section("Columns") {
                         ForEach($draft.columns) { $column in
                             HStack {
-                                TextField("Column Name", text: $column.name)
+                                IDETextField(text: $column.name, placeholder: "Column Name", font: IDEAppearance.Typography.monoSmall)
                                 Picker("Type", selection: $column.type) {
                                     ForEach(IDEDatabaseSchemaDraft.ColumnType.allCases) { Text($0.rawValue).tag($0) }
                                 }
@@ -50,10 +51,10 @@ struct IDEDatabaseSchemaSheet: View {
                     }
                 case .createIndex, .addUnique, .addForeignKey:
                     Section(draft.operation == .createIndex ? "Index" : "Constraint") {
-                        TextField("Name", text: $draft.name)
+                        IDETextField(text: $draft.name, placeholder: "Name", font: IDEAppearance.Typography.monoSmall)
                         ForEach($draft.keys) { $column in
                             HStack {
-                                TextField("Column Name", text: $column.name)
+                                IDETextField(text: $column.name, placeholder: "Column Name", font: IDEAppearance.Typography.monoSmall)
                                 if draft.keys.count > 1 {
                                     Button("Remove Column", systemImage: "minus.circle") {
                                         draft.keys.removeAll { $0.id == column.id }
@@ -62,8 +63,8 @@ struct IDEDatabaseSchemaSheet: View {
                             }
                         }
                         if draft.operation == .addForeignKey {
-                            TextField("Referenced Table", text: $draft.referencesTable)
-                            TextField("Referenced Column", text: $draft.referencesColumn)
+                            IDETextField(text: $draft.referencesTable, placeholder: "Referenced Table", font: IDEAppearance.Typography.monoSmall)
+                            IDETextField(text: $draft.referencesColumn, placeholder: "Referenced Column", font: IDEAppearance.Typography.monoSmall)
                         } else {
                             Button("Add Column", systemImage: "plus") { draft.keys.append(.init()) }
                         }
@@ -96,9 +97,10 @@ struct IDEDatabaseSchemaSheet: View {
         .padding(20)
         .frame(width: 620, height: 560)
         .task {
-            guard draft.needsSQLiteRebuild, draft.sqliteRebuild == nil else { return }
-            do { draft.sqliteRebuild = try await loadSQLite(draft) }
-            catch { if !Task.isCancelled { schemaError = error.localizedDescription } }
+            guard draft.needsSQLiteRebuild, draft.sqliteRebuild == nil else {
+                return
+            }
+            do { draft.sqliteRebuild = try await loadSQLite(draft) } catch { if !Task.isCancelled { schemaError = error.localizedDescription } }
         }
     }
 }

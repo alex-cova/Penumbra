@@ -24,8 +24,7 @@ struct IDEDatabaseConnectionSheet: View {
         if editor.database != ":memory:" {
             LabeledContent("File") {
                 HStack {
-                    TextField("/path/to/database.sqlite", text: $editor.database)
-                        .textFieldStyle(.roundedBorder)
+                    IDETextField(text: $editor.database, placeholder: "/path/to/database.sqlite", font: IDEAppearance.Typography.monoSmall)
                         .onChange(of: editor.database) { _, _ in editor.createsNewFile = false }
                     Button("Choose…") { chooseFile() }
                     Button("New…") { chooseNewFile() }
@@ -39,7 +38,12 @@ struct IDEDatabaseConnectionSheet: View {
         Toggle("Read Only", isOn: $editor.readOnly)
         Toggle("Production Database", isOn: $editor.isProduction)
             .help("Ask for confirmation before running SQL that may change this file.")
-        TextField("Busy Timeout (ms)", value: $editor.sqliteBusyTimeoutMilliseconds, format: .number)
+        IDEValueField(
+            value: $editor.sqliteBusyTimeoutMilliseconds,
+            format: .number,
+            placeholder: "Busy Timeout (ms)",
+            font: IDEAppearance.Typography.monoSmall
+        )
             .help("How long SQLite waits for another connection to release a lock.")
         if editor.createsNewFile {
             Text("The file does not exist yet. It is created, empty, when you save.")
@@ -51,14 +55,14 @@ struct IDEDatabaseConnectionSheet: View {
     @ViewBuilder
     private var networkFields: some View {
         Section("Authentication") {
-            TextField("User", text: $editor.username)
-            SecureField("Password", text: $editor.password)
-            if editor.engine == .mongo { TextField("Authentication Database", text: $editor.authSource) }
+            IDETextField(text: $editor.username, placeholder: "User")
+            IDETextField(text: $editor.password, placeholder: "Password", isSecure: true)
+            if editor.engine == .mongo { IDETextField(text: $editor.authSource, placeholder: "Authentication Database") }
         }
         Section("Network") {
-            TextField("Host", text: $editor.host)
+            IDETextField(text: $editor.host, placeholder: "Host", font: IDEAppearance.Typography.monoSmall)
             if !editor.useSRV || editor.engine != .mongo {
-                TextField("Port", value: $editor.port, format: .number)
+                IDEValueField(value: $editor.port, format: .number, placeholder: "Port", font: IDEAppearance.Typography.monoSmall)
             }
             if editor.engine == .mongo {
                 Toggle("Discover Servers via DNS (SRV)", isOn: $editor.useSRV)
@@ -81,19 +85,18 @@ struct IDEDatabaseConnectionSheet: View {
         Section("Advanced") {
             LabeledContent("Connection URL") {
                 HStack {
-                    SecureField("Paste a connection URL", text: $editor.urlText)
-                        .textFieldStyle(.roundedBorder)
+                    IDETextField(text: $editor.urlText, placeholder: "Paste a connection URL", isSecure: true)
                     Button("Apply") { editor.applyURL() }
                 }
             }
             if editor.engine == .mongo {
-                TextField("Replica Set", text: $editor.replicaSet)
+                IDETextField(text: $editor.replicaSet, placeholder: "Replica Set")
                 Toggle("Direct Connection", isOn: $editor.directConnection)
                     .disabled(editor.useSRV || !editor.replicaSet.isEmpty)
             }
         }
         Section("Session") {
-            TextField("Database", text: $editor.database)
+            IDETextField(text: $editor.database, placeholder: "Database")
             Toggle("Read Only", isOn: $editor.readOnly)
             Toggle(isOn: $editor.isProduction) {
                 Label("Production", systemImage: "exclamationmark.triangle")
@@ -113,7 +116,9 @@ struct IDEDatabaseConnectionSheet: View {
         panel.allowsOtherFileTypes = true
         panel.message = "Choose a SQLite database file"
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK, let url = panel.url else {
+                return
+            }
             editor.database = url.path
             editor.createsNewFile = false
             if editor.name.isEmpty { editor.name = url.lastPathComponent }
@@ -125,7 +130,9 @@ struct IDEDatabaseConnectionSheet: View {
         panel.nameFieldStringValue = "database.sqlite"
         panel.message = "Choose where to create the new SQLite database"
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK, let url = panel.url else {
+                return
+            }
             editor.database = url.path
             // Saving will open an existing file as-is.
             editor.createsNewFile = !FileManager.default.fileExists(atPath: url.path)
@@ -149,8 +156,8 @@ struct IDEDatabaseConnectionSheet: View {
 
             Form {
                 Section("General") {
-                    TextField("Name", text: $editor.name)
-                    TextField("Group", text: $editor.group, prompt: Text("Ungrouped"))
+                    IDETextField(text: $editor.name, placeholder: "Name")
+                    IDETextField(text: $editor.group, placeholder: "Ungrouped")
                     Picker("Engine", selection: $editor.engine) {
                         ForEach(DatabaseEngine.allCases) { engine in
                             Text(engine.displayName).tag(engine)

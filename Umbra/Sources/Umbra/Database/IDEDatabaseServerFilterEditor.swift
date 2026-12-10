@@ -28,7 +28,7 @@ struct IDEDatabaseServerFilterEditor: View {
                 Picker("Type", selection: $input.kind) {
                     ForEach(IDEDatabaseParameterInput.Kind.allCases) { Text($0.rawValue).tag($0) }
                 }
-                if input.kind != .null { TextField("Value", text: $input.text) }
+                if input.kind != .null { IDETextField(text: $input.text, placeholder: "Value", font: .system(.body, design: .monospaced)) }
             }
             if let preview {
                 ScrollView {
@@ -59,7 +59,9 @@ struct IDEDatabaseServerFilterEditor: View {
     }
 
     private func prepare() {
-        guard let value = input.value else { return }
+        guard let value = input.value else {
+            return
+        }
         let column = column
         let comparison = comparison
         let input = input

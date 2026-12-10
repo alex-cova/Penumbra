@@ -31,9 +31,8 @@ struct IDEPreferencesInlayHintsPane: View {
             IDESettingsToggle("Lambda Parameter Types", isOn: $preferences.javaInlayLambdaTypes)
             IDESettingsToggle("Multiline Method Chain Types", isOn: $preferences.javaInlayChainTypes)
             IDESettingsToggle("Implicit Argument Conversions", isOn: $preferences.javaInlayConversions)
-            TextField("Excluded Java symbols", text: $preferences.javaInlayExclusions, axis: .vertical)
+            IDETextField(text: $preferences.javaInlayExclusions, placeholder: "Excluded Java symbols", font: .body.monospaced(), axis: .vertical)
                 .lineLimit(2...6)
-                .font(.body.monospaced())
             Text("Enter one qualified name per line. Use * to match any text.")
                 .foregroundStyle(.secondary)
         }
@@ -65,13 +64,13 @@ struct IDEPreferencesInlayHintsPane: View {
                 Text("Accent").tag(InlayHintForeground.accent.rawValue)
             }
             IDESettingsToggle("Color Type Hints Apart", isOn: $preferences.inlayHintsDistinguishTypes)
-            HStack(spacing: 2) {
+            HStack(spacing: IDEAppearance.Spacing.xxs) {
                 Text("resize(")
                 if preferences.inlayHintsEnabled && preferences.javaInlayHints {
                     Text("width:")
                         .font(preferences.inlayHintsUseEditorFont ? .caption.monospaced() : .caption)
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 3)
+                        .padding(.horizontal, IDEAppearance.Spacing.tight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
                 }
                 Text("640)")
@@ -91,15 +90,22 @@ struct IDEPreferencesInlayHintsPane: View {
     private func workspaceVisibility(_ root: URL) -> Binding<WorkspaceVisibility> {
         Binding {
             switch preferences.inlayHintsOverride(for: root) {
-            case true?: .show
-            case false?: .hide
-            case nil: .inherit
+            case true?:
+                .show
+            case false?:
+                .hide
+            case nil:
+                .inherit
             }
         } set: { visibility in
+            // swiftlint:disable:next discouraged_optional_boolean
             let override: Bool? = switch visibility {
-            case .inherit: nil
-            case .show: true
-            case .hide: false
+            case .inherit:
+                nil
+            case .show:
+                true
+            case .hide:
+                false
             }
             preferences.setInlayHintsOverride(override, for: root)
             workspace.applyPreferencesToAllHosts()

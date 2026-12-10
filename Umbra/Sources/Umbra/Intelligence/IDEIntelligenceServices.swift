@@ -72,12 +72,13 @@ final class IDEIntelligenceServices {
     var languageServerConnections: [String: LSPConnectionBox] {
         [
             IDESourceKitServer.id: sourceKitConnection, IDETypeScriptServer.id: typeScriptServerConnection,
-            IDEPythonServer.id: pythonServerConnection,
+            IDEPythonServer.id: pythonServerConnection
         ].merging(catalogConnections) { first, _ in first }
     }
 
     /// `debounceTimer` is the machine's clock; a test passes a manual one (see ``DebounceTimer``).
     init(debounceTimer: DebounceTimer = .system) {
+    // swiftlint:disable:previous function_body_length
         let jdk = IDEJDKSelection()
         let gradle = IDEGradleProjectSystem(jdk: jdk, status: projectStatus)
         self.gradle = gradle
@@ -86,13 +87,9 @@ final class IDEIntelligenceServices {
         javaSupport = IDEJavaSupport(jdk: jdk, gradle: gradle, maven: maven, status: projectStatus, activity: indexActivity)
         typescriptSupport = IDETypeScriptSupport(activity: indexActivity)
         let sourceKitBox = sourceKitConnection
-        swiftSupport = IDESwiftSupport(activity: indexActivity, sourceKitOffersCodeActions: {
-            // The box outlives the connection: unset while the server is down, and unknown
-            // capabilities count as offered, as `lspClient` treats them.
-            guard sourceKitBox.current != nil else { return false }
-            guard let supported = sourceKitBox.supportedFeatures else { return true }
-            return supported.contains(.codeActions)
-        })
+        swiftSupport = IDESwiftSupport(activity: indexActivity) {
+            Self.sourceKitCodeActionsOffered(box: sourceKitBox)
+        }
         let npm = IDENpmProjectSystem(status: projectStatus)
         self.npm = npm
         let swiftPM = IDESwiftPMProjectSystem(status: projectStatus)
@@ -110,13 +107,7 @@ final class IDEIntelligenceServices {
         let pythonServer = LSPLanguageService(
             configuration: IDEPythonServer.definition().configuration, connections: pythonServerConnection
         )
-        let catalogConnections = self.catalogConnections
-        let catalogServices: [any LanguageService] = IDELanguageServerCatalog.all.map { spec in
-            LSPLanguageService(
-                configuration: IDECatalogServer.definition(for: spec).configuration,
-                connections: catalogConnections[spec.id] ?? LSPConnectionBox()
-            )
-        }
+        let catalogServices = Self.makeCatalogServices(connections: catalogConnections)
         let languages = LanguageServiceRegistry(services: [
             // Before Java's, so Go to Definition on an injected name asks Spring first.
             SpringLanguageService.make(indexer: javaSupport.springIndexer),
@@ -127,7 +118,7 @@ final class IDEIntelligenceServices {
             swiftSupport.languageService,
             sourceKit,
             typeScriptServer,
-            pythonServer,
+            pythonServer
         ] + catalogServices + [
             BasicLanguageService(
                 name: "umbra.run", languageIdentifiers: ["java"],
@@ -144,7 +135,7 @@ final class IDEIntelligenceServices {
                     hover: [SQLHoverProvider(store: sqlCompletion.store)],
                     diagnostics: [SQLDiagnosticProvider(store: sqlCompletion.store)],
                     navigation: [SQLNavigationProvider(store: sqlCompletion.store)],
-                    formatting: SQLFormattingProvider(store: sqlCompletion.store, indentUnit: { await IDEPreferences.currentIndentUnit() }),
+                    formatting: SQLFormattingProvider(store: sqlCompletion.store) { await IDEPreferences.currentIndentUnit() },
                     signatureHelp: SQLSignatureHelpProvider(store: sqlCompletion.store),
                     codeActions: SQLCodeActionProvider(store: sqlCompletion.store)
                 )
@@ -160,7 +151,7 @@ final class IDEIntelligenceServices {
             ),
             BasicLanguageService(
                 name: "umbra.json", languageIdentifiers: ["json"],
-                providers: LanguageProviders(formatting: IDEJSONFormattingProvider(indentUnit: { await IDEPreferences.currentIndentUnit() }))
+                providers: LanguageProviders(formatting: IDEJSONFormattingProvider { await IDEPreferences.currentIndentUnit() })
             ),
             BasicLanguageService(
                 name: "umbra.language-injection",
@@ -191,6 +182,27 @@ final class IDEIntelligenceServices {
         ])
     }
 
+    /// The box outlives the connection: unset while the server is down, and unknown
+    /// capabilities count as offered, as `lspClient` treats them.
+    nonisolated private static func sourceKitCodeActionsOffered(box: LSPConnectionBox) -> Bool {
+        guard box.current != nil else {
+            return false
+        }
+        guard let supported = box.supportedFeatures else {
+            return true
+        }
+        return supported.contains(.codeActions)
+    }
+
+    private static func makeCatalogServices(connections: [String: LSPConnectionBox]) -> [any LanguageService] {
+        IDELanguageServerCatalog.all.map { spec in
+            LSPLanguageService(
+                configuration: IDECatalogServer.definition(for: spec).configuration,
+                connections: connections[spec.id] ?? LSPConnectionBox()
+            )
+        }
+    }
+
     /// The languages with an inline-completion validator, registered in ``makeController``: the ones
     /// whose suggestions are checked before they are shown (Settings ▸ Editor ▸ Code Completion).
     static let inlineValidatedLanguages: Set<String> = ["java"]
@@ -218,14 +230,15 @@ final class IDEIntelligenceServices {
             services: services
         )
         controller.onOpenLocationInOtherDocument = { location in
-            IDEIntelligenceServices.openLocation(location, adapter: adapter)
+            Self.openLocation(location, adapter: adapter)
         }
         controller.onPresentNavigationChoices = { _, locations in
             // Present first match when no picker is wired.
             if let first = locations.first {
-                _ = IDEIntelligenceServices.openLocation(first, adapter: adapter)
+                _ = Self.openLocation(first, adapter: adapter)
             }
         }
+        controller.workspaceSearchTheme = IDEAppearance.paletteChromeTheme
         return controller
     }
 
@@ -243,7 +256,9 @@ final class IDEIntelligenceServices {
             return false
         }
         pane.selectDocument(document.id)
-        guard let textView = adapter.textView else { return false }
+        guard let textView = adapter.textView else {
+            return false
+        }
         adapter.bindNavigationHistory(to: textView, document: document)
         let range = TextEditApplicator.nsRange(for: location.range, in: textView)
         textView.selectedRanges = [range]

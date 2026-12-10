@@ -16,9 +16,9 @@ struct IDEHexFindBar: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(width: 180)
-                TextField(placeholder, text: $session.findText)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit { session.updateFind() }
+                IDESearchField(text: $session.findText, placeholder: placeholder) {
+                    session.updateFind()
+                }
                 modeOptions
                 Button("Next") { session.findNext() }
                     .disabled(session.matches.isEmpty)
@@ -27,8 +27,7 @@ struct IDEHexFindBar: View {
                 Button("Close") { session.closeFindBar() }
             }
             HStack(spacing: 8) {
-                TextField("Replace", text: $replacement)
-                    .textFieldStyle(.roundedBorder)
+                IDESearchField(text: $replacement, placeholder: "Replace", symbol: "arrow.left.arrow.right")
                 Button("Replace") { session.replaceCurrent(with: replacement) }
                     .disabled(session.readOnly || session.matchIndex == nil)
                 Text(session.matchStatus)
@@ -83,9 +82,12 @@ struct IDEHexFindBar: View {
 
     private var placeholder: String {
         switch session.findMode {
-        case .hex: return "4D 5A ??"
-        case .text: return "Text"
-        case .integer: return "305419896 or 0x12345678"
+        case .hex:
+            return "4D 5A ??"
+        case .text:
+            return "Text"
+        case .integer:
+            return "305419896 or 0x12345678"
         }
     }
 }

@@ -76,20 +76,24 @@ struct IDEGradleTestDetails: View {
         }
         .task(id: OutputRequest(directory: directory, id: node?.id, count: node?.output.count ?? 0)) {
             output = ""
-            guard let node, let directory, !node.output.isEmpty else { return }
+            guard let node, let directory, !node.output.isEmpty else {
+                return
+            }
             let data = await Self.readOutput(directory, references: node.output)
             if !Task.isCancelled { output = data }
         }
         .task(id: originalRun) {
             earlierResults = [:]
-            guard let originalRun else { return }
+            guard let originalRun else {
+                return
+            }
             let results = await Self.loadEarlierResults(originalRun)
             if !Task.isCancelled { earlierResults = results }
         }
     }
 
     private func comparison(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.tight) {
             Text(label).font(IDEAppearance.Typography.caption.weight(.semibold))
             Text(value).font(IDEAppearance.Typography.monoSmall)
         }
@@ -97,8 +101,12 @@ struct IDEGradleTestDetails: View {
     }
 
     private func outcomeLabel(_ outcome: GradleTestEvent.Outcome) -> String {
-        if originalRun != nil, outcome == .failed { return "Failed on retry" }
-        if originalRun != nil, outcome == .passed { return "Passed on retry" }
+        if originalRun != nil, outcome == .failed {
+            return "Failed on retry"
+        }
+        if originalRun != nil, outcome == .passed {
+            return "Passed on retry"
+        }
         return outcome.rawValue.capitalized
     }
 
@@ -117,7 +125,9 @@ struct IDEGradleTestDetails: View {
 
         init?(_ node: GradleTestSession.Node) {
             let event = node.event
-            guard node.isTest, let task = event.task, let className = event.className, let name = event.name else { return nil }
+            guard node.isTest, let task = event.task, let className = event.className, let name = event.name else {
+                return nil
+            }
             self.build = event.build
             self.task = task
             self.className = className
@@ -128,14 +138,18 @@ struct IDEGradleTestDetails: View {
 
     @concurrent private static func loadEarlierResults(_ id: UUID) async -> [TestIdentity: GradleTestEvent.Outcome] {
         let history = GradleTestHistory.shared
-        guard await history.acquire(id) else { return [:] }
+        guard await history.acquire(id) else {
+            return [:]
+        }
         let journal = GradleTestSession(id: id, directory: history.directory(for: id))
         let update = await journal.seal(unfinished: .unknown)
         await history.release(id)
         var results: [TestIdentity: GradleTestEvent.Outcome] = [:]
         var ambiguous: Set<TestIdentity> = []
         for node in update.nodes {
-            if Task.isCancelled { return [:] }
+            if Task.isCancelled {
+                return [:]
+            }
             guard let identity = TestIdentity(node), !ambiguous.contains(identity) else { continue }
             if results.updateValue(node.outcome, forKey: identity) != nil {
                 results.removeValue(forKey: identity)
@@ -147,13 +161,17 @@ struct IDEGradleTestDetails: View {
 
     @concurrent private static func readOutput(_ directory: URL, references: [GradleTestEvent.Output]) async -> String {
         let fileURL = directory.appendingPathComponent("test-output.raw")
-        guard let reader = try? FileHandle(forReadingFrom: fileURL) else { return "" }
+        guard let reader = try? FileHandle(forReadingFrom: fileURL) else {
+            return ""
+        }
         defer { try? reader.close() }
         var bytes = Data()
-        let limit = 32 * 1024
+        let limit = 32 * 1_024
         var truncated = false
         for reference in references {
-            if Task.isCancelled { return "" }
+            if Task.isCancelled {
+                return ""
+            }
             let count = Int(min(UInt64(limit - bytes.count), reference.length))
             if count == 0 { truncated = true; break }
             do {
@@ -162,6 +180,7 @@ struct IDEGradleTestDetails: View {
                 if UInt64(count) < reference.length { truncated = true; break }
             } catch { break }
         }
+        // swiftlint:disable:next optional_data_string_conversion
         return String(decoding: bytes, as: UTF8.self) + (truncated ? "\n[Output preview truncated]" : "")
     }
 }

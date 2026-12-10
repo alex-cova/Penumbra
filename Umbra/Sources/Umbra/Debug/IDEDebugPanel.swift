@@ -1,5 +1,7 @@
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// The Debug tool window: a toolbar (IntelliJ's Rerun, Resume, Pause, Stop, stepping, Evaluate,
 /// Drop Frame, Trace Stream, View / Mute Breakpoints), then Debugger (frames, variables with
 /// watches, evaluate), Console, Memory and Overhead.
@@ -10,7 +12,7 @@ struct IDEDebugPanel: View {
     @State private var handledFocusRequest = 0
     @State private var pane = Pane.debugger
 
-    private enum Pane: String, CaseIterable, Identifiable {
+    enum Pane: String, CaseIterable, Identifiable {
         case debugger = "Debugger"
         case console = "Console"
         case memory = "Memory"
@@ -32,9 +34,7 @@ struct IDEDebugPanel: View {
         let session = workspace.debugSession
         VStack(spacing: 0) {
             toolbar(session)
-            if let banner = stopBanner(session) {
-                banner
-            }
+            IDEDebugStopBanner(session: session)
             Divider()
             switch pane {
             case .debugger:
@@ -44,7 +44,11 @@ struct IDEDebugPanel: View {
                     SplitPanes(minPrimary: 200, minSecondary: 220, storageKey: "umbra.debug.evaluateSplit") {
                         variables(session)
                     } secondary: {
-                        evaluateSection(session)
+                        IDEDebugEvaluateSection(
+                            session: session, evaluateFieldFocused: $evaluateFieldFocused,
+                            isEvaluateListFocused: $isEvaluateListFocused,
+                            handledFocusRequest: $handledFocusRequest, pane: $pane
+                        )
                     } divider: {
                         Splitter.rule()
                     }
@@ -82,7 +86,8 @@ struct IDEDebugPanel: View {
                     .font(IDEAppearance.Typography.caption)
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
                     .padding(.vertical, 3)
-                    .background(pane == candidate ? IDEAppearance.ColorToken.selection : Color.clear, in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection))
+                    .background(pane == candidate ? IDEAppearance.ColorToken.selection : Color.clear,
+                                in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection))
                 }
                 .buttonStyle(.plain)
             }
@@ -101,12 +106,16 @@ struct IDEDebugPanel: View {
             Divider().frame(height: 14)
             IDEIconButton(systemImage: "arrow.turn.down.right", help: "Step Over", isDisabled: !stopped) { session.stepOver() }
             IDEIconButton(systemImage: "arrow.down.to.line", help: "Step Into", isDisabled: !stopped) { session.stepInto() }
-            IDEIconButton(systemImage: "arrow.down.to.line.compact", help: "Force Step Into", tint: .red, isDisabled: !stopped) { session.forceStepInto() }
-            IDEIconButton(systemImage: "arrow.down.right.and.arrow.up.left", help: "Smart Step Into", isDisabled: !stopped) { workspace.debugSmartStepInto() }
+            IDEIconButton(systemImage: "arrow.down.to.line.compact", help: "Force Step Into", tint: .red,
+                          isDisabled: !stopped) { session.forceStepInto() }
+            IDEIconButton(systemImage: "arrow.down.right.and.arrow.up.left", help: "Smart Step Into",
+                          isDisabled: !stopped) { workspace.debugSmartStepInto() }
             IDEIconButton(systemImage: "arrow.up.to.line", help: "Step Out", isDisabled: !stopped) { session.stepOut() }
-            IDEIconButton(systemImage: "arrow.right.to.line", help: "Run to Cursor", isDisabled: !stopped) { workspace.debugRunToCursor(force: false) }
+            IDEIconButton(systemImage: "arrow.right.to.line", help: "Run to Cursor",
+                          isDisabled: !stopped) { workspace.debugRunToCursor(force: false) }
             Divider().frame(height: 14)
-            IDEIconButton(systemImage: "function", help: "Evaluate Expression", isDisabled: !stopped) { workspace.showEvaluateExpression(prefill: nil) }
+            IDEIconButton(systemImage: "function", help: "Evaluate Expression",
+                          isDisabled: !stopped) { workspace.showEvaluateExpression(prefill: nil) }
             IDEIconButton(systemImage: "arrow.uturn.backward", help: "Drop Frame", isDisabled: !stopped) { session.dropFrame() }
             IDEIconButton(systemImage: "water.waves", help: "Trace Current Stream Chain", isDisabled: !stopped) { workspace.traceCurrentStream() }
             Divider().frame(height: 14)
@@ -118,7 +127,7 @@ struct IDEDebugPanel: View {
                 isActive: workspace.breakpointsMuted
             ) { workspace.toggleBreakpointsMuted() }
             Spacer(minLength: IDEAppearance.Spacing.sm)
-            status(session)
+            IDEDebugStatusView(session: session)
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .lineLimit(1)
@@ -129,62 +138,6 @@ struct IDEDebugPanel: View {
     }
 
     @ViewBuilder
-    private func status(_ session: JavaDebugSession) -> some View {
-        switch session.state {
-        case .idle:
-            Text("Not debugging")
-        case .launching:
-            HStack(spacing: 4) {
-                ProgressView().controlSize(.mini)
-                Text("Launching…")
-            }
-        case .running:
-            Text("Running")
-        case .stopped(let file, let line, _):
-            Text("Paused at \(file.lastPathComponent):\(line)")
-        case .terminated:
-            Text("Debug session ended")
-        case .failed(let message):
-            Text(message).foregroundStyle(.red)
-        }
-    }
-
-    /// Why the program stopped, when there is more to say than the line: an exception, a
-    /// condition that failed, or a stop that holds only one thread.
-    private func stopBanner(_ session: JavaDebugSession) -> AnyView? {
-        guard session.isStopped, let info = session.stopInfo else { return nil }
-        var text: String?
-        var color = IDEAppearance.ColorToken.muted
-        switch info.reason {
-        case "exception":
-            text = "Exception: \(info.message ?? "")"
-            color = IDEAppearance.ColorToken.error
-        case "conditionError":
-            text = info.message
-            color = IDEAppearance.ColorToken.error
-        case "watchpoint":
-            text = "Field watchpoint"
-        case "method":
-            text = "Method breakpoint"
-        default:
-            break
-        }
-        if !info.suspendsAll {
-            let thread = "Only thread ‘\(info.threadName)’ is suspended."
-            text = text.map { "\($0) · \(thread)" } ?? thread
-        }
-        guard let text else { return nil }
-        return AnyView(
-            Text(text)
-                .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(color)
-                .lineLimit(2)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.bottom, IDEAppearance.Spacing.xs)
-        )
-    }
 
     // MARK: - Frames
 
@@ -245,10 +198,10 @@ struct IDEDebugPanel: View {
                     .init(idPrefix: "watch:", isWatch: true, roots: watchRoots(session)),
                     .init(roots: session.variables)
                 ],
-                resetID: "\(session.selectedFrameIndex)-\(session.variables.map(\.id).joined(separator: ","))-\(workspace.watches.joined(separator: ","))",
-                emptyMessage: session.isStopped ? "No variables in this frame." : "Variables appear when the program is paused.",
-                onAddWatch: { workspace.addWatch($0) }
-            )
+                resetID: "\(session.selectedFrameIndex)-\(session.variables.map(\.id).joined(separator: ","))"
+                    + "-\(workspace.watches.joined(separator: ","))",
+                emptyMessage: session.isStopped ? "No variables in this frame." : "Variables appear when the program is paused."
+            ) { workspace.addWatch($0) }
         }
     }
 
@@ -274,86 +227,6 @@ struct IDEDebugPanel: View {
     }
 
     // MARK: - Evaluate
-
-    private func evaluateSection(_ session: JavaDebugSession) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Evaluate")
-                    .font(IDEAppearance.Typography.caption.weight(.semibold))
-                Spacer()
-                if !session.evaluationDraft.isEmpty {
-                    Button("Add to Watches") { workspace.addWatch(session.evaluationDraft) }
-                        .buttonStyle(.plain)
-                        .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
-                }
-                if !session.evaluations.isEmpty {
-                    Button("Clear") { session.clearEvaluations() }
-                        .buttonStyle(.plain)
-                        .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
-                }
-            }
-            .padding(.horizontal, IDEAppearance.Spacing.sm)
-            .padding(.vertical, IDEAppearance.Spacing.xs)
-            TextField("Expression, then Return", text: Bindable(session).evaluationDraft)
-                .textFieldStyle(.roundedBorder)
-                .font(IDEAppearance.Typography.monoSmall)
-                .focused($evaluateFieldFocused)
-                .disabled(!session.isStopped)
-                .onSubmit { submitEvaluation(session) }
-                .onKeyPress(.downArrow) {
-                    isEvaluateListFocused = true
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    if session.evaluationDraft.isEmpty { return .ignored }
-                    session.evaluationDraft = ""
-                    return .handled
-                }
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.bottom, IDEAppearance.Spacing.xs)
-            IDEDebugValueList(
-                session: session,
-                groups: [.init(roots: evaluationRoots(session))],
-                resetID: session.evaluations.map { "\($0.id)" }.joined(separator: ","),
-                emptyMessage: session.isStopped ? "Evaluate an expression to see its value." : "Pause the program to evaluate.",
-                onAddWatch: { workspace.addWatch($0) },
-                listFocus: $isEvaluateListFocused
-            )
-        }
-        .onAppear { focusEvaluationFieldIfRequested(session) }
-        .onChange(of: session.evaluationFocusRequest) { _, _ in focusEvaluationFieldIfRequested(session) }
-    }
-
-    private func evaluationRoots(_ session: JavaDebugSession) -> [JavaDebugValue] {
-        session.evaluations.map { evaluation in
-            switch evaluation.outcome {
-            case .value(let value):
-                JavaDebugValue(
-                    name: evaluation.expression, type: value.type, value: value.value,
-                    expression: value.expression.isEmpty ? evaluation.expression : value.expression,
-                    hasChildren: value.hasChildren, children: value.children
-                )
-            case .failure(let message):
-                JavaDebugValue(name: evaluation.expression, type: "", value: message, expression: evaluation.expression)
-            }
-        }
-    }
-
-    private func submitEvaluation(_ session: JavaDebugSession) {
-        let expression = session.evaluationDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !expression.isEmpty else { return }
-        Task { await session.evaluate(expression) }
-    }
-
-    /// The field may not exist yet when ⌥F8 opens this tab, so the request is compared on appearing too.
-    private func focusEvaluationFieldIfRequested(_ session: JavaDebugSession) {
-        guard handledFocusRequest != session.evaluationFocusRequest else { return }
-        handledFocusRequest = session.evaluationFocusRequest
-        pane = .debugger
-        Task { @MainActor in evaluateFieldFocused = true }
-    }
 
     // MARK: - Console
 
@@ -478,7 +351,9 @@ private struct IDEDebugFramesList: View {
             workspace.focusActiveEditor()
             return .handled
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let frame = IDEListTypeahead.match(
                 query: typeahead.typed(character), in: rows, selected: current, title: Self.title
             ) {
@@ -491,7 +366,9 @@ private struct IDEDebugFramesList: View {
     private func select(_ frame: JavaDebugStackFrame) {
         session.selectFrame(frame.index)
         isListFocused = true
-        guard frame.filePath.hasPrefix("/") else { return }
+        guard frame.filePath.hasPrefix("/") else {
+            return
+        }
         workspace.revealDebugStop(file: URL(fileURLWithPath: frame.filePath), line: frame.line, selectsLine: false)
     }
 
@@ -556,8 +433,7 @@ private struct IDEDebugMemoryView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: IDEAppearance.Spacing.sm) {
-                TextField("Filter classes", text: $filter)
-                    .textFieldStyle(.roundedBorder)
+                IDESearchField(text: $filter, placeholder: "Filter classes", font: IDEAppearance.Typography.caption)
                     .frame(maxWidth: 260)
                 Toggle("Changed since last stop", isOn: $changedOnly)
                     .controlSize(.small)
@@ -616,14 +492,18 @@ private struct IDEDebugMemoryView: View {
             }
         }
         .task(id: stopKey) {
-            guard session.isStopped, loadedStop != stopKey else { return }
+            guard session.isStopped, loadedStop != stopKey else {
+                return
+            }
             await load()
         }
     }
 
     /// Changes at every stop, so the counts load once per stop.
     private var stopKey: String {
-        if case .stopped(let file, let line, let reason) = session.state { return "\(file.path):\(line):\(reason):\(session.stopInfo?.threadID ?? 0)" }
+        if case let .stopped(file, line, reason) = session.state {
+            return "\(file.path):\(line):\(reason):\(session.stopInfo?.threadID ?? 0)"
+        }
         return ""
     }
 
@@ -644,7 +524,7 @@ private struct IDEDebugMemoryView: View {
                 for entry in fresh { newDiffs[entry.className] = entry.count - (previous[entry.className] ?? 0) }
             }
             diffs = newDiffs
-            previous = Dictionary(fresh.map { ($0.className, $0.count) }, uniquingKeysWith: { first, _ in first })
+            previous = Dictionary(fresh.map { ($0.className, $0.count) }) { first, _ in first }
             counts = fresh
             error = nil
             loadedStop = stopKey
@@ -657,7 +537,9 @@ private struct IDEDebugMemoryView: View {
     private func selectClass(_ className: String?) {
         instancesOf = className
         instances = []
-        guard let className else { return }
+        guard let className else {
+            return
+        }
         Task {
             if case .success(let list) = await session.instances(of: className) { instances = list }
         }

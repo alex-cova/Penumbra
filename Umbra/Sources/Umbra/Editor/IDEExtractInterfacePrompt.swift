@@ -40,9 +40,15 @@ final class IDEExtractInterfaceModel {
 
     /// Why the extraction cannot be planned, nil when it can.
     var problem: String? {
-        if let problem = RenameTarget.validateIdentifier(interfaceName) { return problem }
-        if let problem = RenameTarget.validatePackageName(package.trimmingCharacters(in: .whitespaces)) { return problem }
-        if selectedCount == 0 { return "Choose at least one method." }
+        if let problem = RenameTarget.validateIdentifier(interfaceName) {
+            return problem
+        }
+        if let problem = RenameTarget.validatePackageName(package.trimmingCharacters(in: .whitespaces)) {
+            return problem
+        }
+        if selectedCount == 0 {
+            return "Choose at least one method."
+        }
         return nil
     }
 
@@ -53,7 +59,9 @@ final class IDEExtractInterfaceModel {
     }
 
     func toggle(_ index: Int) {
-        guard members.indices.contains(index) else { return }
+        guard members.indices.contains(index) else {
+            return
+        }
         members[index].isSelected.toggle()
     }
 
@@ -142,7 +150,7 @@ struct IDEExtractInterfacePromptView: View {
                 Button("None") { model.selectAll(false) }.buttonStyle(.link).font(IDEAppearance.Typography.caption)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
                     ForEach(Array(model.members.enumerated()), id: \.offset) { index, member in
                         Toggle(isOn: Binding(get: { model.members[index].isSelected }, set: { _ in model.toggle(index) })) {
                             Text(member.signature)
@@ -201,7 +209,9 @@ struct IDEExtractInterfacePromptView: View {
     }
 
     private func commit() {
-        guard model.canCommit else { return }
+        guard model.canCommit else {
+            return
+        }
         onFinish(model.result)
     }
 }

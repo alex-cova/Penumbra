@@ -27,7 +27,8 @@ struct IDEACPSettingsSection: View {
                     .font(IDEAppearance.Typography.caption)
                     .help("Look for installed agent CLIs again. Nothing is run.")
             }
-            Text("Umbra Native uses the model above. An external agent runs on this Mac and talks to this panel over the Agent Client Protocol. Each chat keeps its own transcript.")
+            Text("Umbra Native uses the model above. An external agent runs on this Mac and talks to this panel over the Agent Client Protocol. " +
+                "Each chat keeps its own transcript.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             ForEach($settings.acpAgents) { $definition in
@@ -56,12 +57,12 @@ struct IDEACPSettingsSection: View {
                     }
                 }
             }
-            TextField("Name", text: $nameDraft)
-            TextField("Command", text: $commandDraft)
-                .font(IDEAppearance.Typography.monoSmall)
+            IDETextField(text: $nameDraft, placeholder: "Name")
+            IDETextField(text: $commandDraft, placeholder: "Command", font: IDEAppearance.Typography.monoSmall)
             Button("Add Custom Agent") { addCustom() }
                 .disabled(IDEACPDefinition.parseCommandLine(commandDraft.trimmingCharacters(in: .whitespaces)) == nil)
-            Text("Adding a command does not run it. Allow is the consent to start that program. Secrets go to the Keychain and are not written into the transcript or the log.")
+            Text("Adding a command does not run it. Allow is the consent to start that program. Secrets go to the Keychain and are not written into " +
+                "the transcript or the log.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
         }
@@ -91,11 +92,15 @@ struct IDEACPSettingsSection: View {
         let probe = IDEACPDefinition(
             name: preset.name, command: launcher.command, args: launcher.args, presetID: preset.id, launchMode: .auto)
         let resolution = manager.resolution(for: probe, pathValue: settings.acpPathValue)
-        if resolution.launch != nil { return preset.summary }
+        if resolution.launch != nil {
+            return preset.summary
+        }
         if preset.entry?.isManaged == true && !manager.isSandboxed {
             return "Adapter not installed. Install it under Adapters above. Adding this row does not download anything. \(preset.summary)"
         }
-        if case .unavailable(let reason) = resolution, case .cliUnverified = reason { return reason.message }
+        if case .unavailable(let reason) = resolution, case .cliUnverified = reason {
+            return reason.message
+        }
         return ["Not installed.", preset.entry?.installHint, preset.summary].compactMap { $0 }.joined(separator: " ")
     }
 

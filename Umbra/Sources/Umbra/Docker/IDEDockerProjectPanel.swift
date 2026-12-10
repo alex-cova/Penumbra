@@ -56,7 +56,7 @@ struct IDEDockerProjectPanel: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading) {
                 HStack {
-                    TextField("Image tag (optional)", text: $tag)
+                    IDETextField(text: $tag, placeholder: "Image tag (optional)", font: IDEAppearance.Typography.monoSmall)
                         .frame(idealWidth: 155, maxWidth: 185)
                     Button("Build Dockerfile") {
                         if let dockerfile { operation = .build(dockerfile, tag) }
@@ -131,7 +131,9 @@ struct IDEDockerProjectPanel: View {
             compose = hasCompose
             remote = !host.hasPrefix("unix://")
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             status = error.localizedDescription
             buildx = false
             compose = false
@@ -144,7 +146,9 @@ struct IDEDockerProjectPanel: View {
     }
 
     private func run(_ request: Operation, root: URL) async {
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         output = ""
         status = "Running Docker on \(context)…"
         defer { if !Task.isCancelled { operation = nil } }
@@ -153,7 +157,8 @@ struct IDEDockerProjectPanel: View {
             let gate = IDEProjectTrustGate(store: IDESharedServices.shared.dockerTrust) { folder in
                 await workspace.promptProjectTrust(
                     message: "Trust this project’s Docker configuration?",
-                    detail: "Dockerfile and Compose commands can execute project code. Umbra will run them for \(folder.lastPathComponent) using \(context)."
+                    detail: "Dockerfile and Compose commands can execute project code. Umbra will run them for \(folder.lastPathComponent) "
+                        + "using \(context)."
                 )
             }
             guard await gate.confirmTrust(for: root, isCurrent: {
@@ -175,17 +180,20 @@ struct IDEDockerProjectPanel: View {
             let (stream, chunks) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(64))
             async let job: Void = execute(request, cli: cli, root: root, chunks: chunks)
             var buffer = Data()
-            let limit = 256 * 1024
+            let limit = 256 * 1_024
             for await chunk in stream {
                 try Task.checkCancellation()
                 buffer.append(chunk)
                 if buffer.count > limit { buffer.removeFirst(buffer.count - limit) }
+                // swiftlint:disable:next optional_data_string_conversion
                 output = String(decoding: buffer, as: UTF8.self)
             }
             try await job
             status = "Docker command completed."
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             status = output.isEmpty ? error.localizedDescription : "Docker command failed. See output below."
         }
     }

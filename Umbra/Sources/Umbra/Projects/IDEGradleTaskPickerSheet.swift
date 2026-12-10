@@ -44,16 +44,16 @@ struct IDEGradleTaskPickerSheet: View {
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
 
-            TextField("Filter tasks", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .focused($isFilterFocused)
+            IDESearchField(text: $query, placeholder: "Filter tasks", focused: $isFilterFocused)
                 .onKeyPress(.downArrow) {
                     if selection == nil { selection = keyboardIDs.first }
                     isListFocused = true
                     return .handled
                 }
                 .onKeyPress(.escape) {
-                    guard !query.isEmpty else { return .ignored }
+                    guard !query.isEmpty else {
+                        return .ignored
+                    }
                     query = ""
                     return .handled
                 }
@@ -83,7 +83,9 @@ struct IDEGradleTaskPickerSheet: View {
             .frame(height: 260)
             .focused($isListFocused)
             .onKeyPress(.return) {
-                guard let selection else { return .ignored }
+                guard let selection else {
+                    return .ignored
+                }
                 workspace.chooseGradleRunTask(selection)
                 return .handled
             }
@@ -118,10 +120,10 @@ struct IDEGradleTaskPickerSheet: View {
 enum IDEGradleTaskPickerOrder {
     static func groups(tasks: [JavaGradleProjectModel.GradleTask], query: String) -> [JavaGradleProjectModel.TaskGroup] {
         let needle = query.trimmingCharacters(in: .whitespaces)
-        let filtered = needle.isEmpty ? tasks : tasks.filter {
-            $0.name.localizedCaseInsensitiveContains(needle)
-                || $0.description.localizedCaseInsensitiveContains(needle)
-                || $0.group.localizedCaseInsensitiveContains(needle)
+        let filtered = needle.isEmpty ? tasks : tasks.filter { task in
+            task.name.localizedCaseInsensitiveContains(needle)
+                || task.description.localizedCaseInsensitiveContains(needle)
+                || task.group.localizedCaseInsensitiveContains(needle)
         }
         return JavaGradleProjectModel.groupTasks(filtered)
     }

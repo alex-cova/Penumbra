@@ -12,7 +12,8 @@ struct IDEGitSettingsSection: View {
     var body: some View {
         IDESettingsSection(
             "Version Control",
-            footer: "Protected branches refuse a force push and a delete from here. Patterns may use * (release/*). Background fetch is off at 0 and only runs while Umbra is the active app; it never asks for a password."
+            footer: "Protected branches refuse a force push and a delete from here. Patterns may use * (release/*). Background fetch is off at 0 " +
+                "and only runs while Umbra is the active app; it never asks for a password."
         ) {
             IDESettingsPicker("Update Project", selection: $rebase) {
                 Text("Merge").tag(false)
@@ -26,8 +27,7 @@ struct IDEGitSettingsSection: View {
             )
             .onChange(of: asksBeforeUpdate) { IDEGitPreferences.asksBeforeUpdate = asksBeforeUpdate }
             IDESettingsRow("Protected Branches") {
-                TextField("main, master", text: $protectedBranches)
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(text: $protectedBranches, placeholder: "main, master", font: IDEAppearance.Typography.monoSmall)
                     .onChange(of: protectedBranches) {
                         UserDefaults.standard.set(protectedBranches, forKey: IDEGitPreferences.protectedBranchesKey)
                     }

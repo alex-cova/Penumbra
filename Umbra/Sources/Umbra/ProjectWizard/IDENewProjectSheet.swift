@@ -60,14 +60,12 @@ struct IDENewProjectSheet: View {
                  verticalSpacing: IDEAppearance.Spacing.sm) {
                 GridRow {
                     label("Name")
-                    TextField("MyProject", text: $model.name)
-                        .textFieldStyle(.roundedBorder)
+                    IDETextField(text: $model.name, placeholder: "MyProject")
                 }
                 if template.fields.contains(.organizationIdentifier) {
                     GridRow {
                         label("Organization")
-                        TextField("com.example", text: $model.organizationIdentifier)
-                            .textFieldStyle(.roundedBorder)
+                        IDETextField(text: $model.organizationIdentifier, placeholder: "com.example", font: IDEAppearance.Typography.monoSmall)
                     }
                 }
                 if template.fields.contains(.minimumMacOS) {
@@ -182,13 +180,17 @@ struct IDENewProjectSheet: View {
         panel.prompt = "Choose"
         panel.message = "Choose where to create the project."
         if let current = model.parentDirectory { panel.directoryURL = current }
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
         model.parentDirectory = url
     }
 
     private func create() {
         Task {
-            guard let created = await model.create() else { return }
+            guard let created = await model.create() else {
+                return
+            }
             if let relative = created.template.primaryFile(for: created.options) {
                 IDENewProjectOpenRequests.register(root: created.root, relativePath: relative)
             }

@@ -3,6 +3,8 @@ import JavaIntelligence
 import SwiftIntelligence
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// What Settings ▸ Swift kept before inspections had profiles: four flat keys. They are read once to seed the Default
 /// profile's Swift section (`IDEInspectionProfiles`) and forgotten when that section is first written.
 enum IDESwiftInspectionSettings {
@@ -36,11 +38,16 @@ enum IDESwiftInspectionSettings {
 extension SwiftInspection.Severity {
     var title: String {
         switch self {
-        case .error: "Error"
-        case .warning: "Warning"
-        case .weakWarning: "Weak warning"
-        case .info: "Consideration"
-        case .noHighlighting: "No highlighting (fix available)"
+        case .error:
+            "Error"
+        case .warning:
+            "Warning"
+        case .weakWarning:
+            "Weak warning"
+        case .info:
+            "Consideration"
+        case .noHighlighting:
+            "No highlighting (fix available)"
         }
     }
 }
@@ -64,10 +71,14 @@ struct IDESwiftInspectionsSettings: View {
         var id: Self { self }
         var title: String {
             switch self {
-            case .duplicate: "Duplicate Profile"
-            case .rename: "Rename Profile"
-            case .copyToGlobal: "Save Project Profile as"
-            case .new: "New Empty Profile"
+            case .duplicate:
+                "Duplicate Profile"
+            case .rename:
+                "Rename Profile"
+            case .copyToGlobal:
+                "Save Project Profile as"
+            case .new:
+                "New Empty Profile"
             }
         }
     }
@@ -80,8 +91,12 @@ struct IDESwiftInspectionsSettings: View {
         let text = query.trimmingCharacters(in: .whitespaces)
         let profile = profile
         return SwiftInspectionRule.allCases.filter { rule in
-            if onlyModified, !profile.isModified(rule) { return false }
-            guard !text.isEmpty else { return true }
+            if onlyModified, !profile.isModified(rule) {
+                return false
+            }
+            guard !text.isEmpty else {
+                return true
+            }
             return rule.title.localizedCaseInsensitiveContains(text) || rule.summary.localizedCaseInsensitiveContains(text)
                 || rule.code.localizedCaseInsensitiveContains(text) || rule.group.title.localizedCaseInsensitiveContains(text)
         }
@@ -90,12 +105,13 @@ struct IDESwiftInspectionsSettings: View {
     var body: some View {
         IDESettingsSection(
             "Inspections",
-            footer: "Native checks that run as you type, for the things the compiler does not report. A project can carry its own profile in .umbra/inspections.json, shared through version control (Java and Swift share the file). `// umbra:disable <rule>` above a statement turns a rule off inside it; SwiftLint's own disable comments work for the rules that have an equivalent."
+            footer: "Native checks that run as you type, for the things the compiler does not report. A project can carry its own profile in " +
+                ".umbra/inspections.json, shared through version control (Java and Swift share the file). `// umbra:disable <rule>` above a " +
+                "statement turns a rule off inside it; SwiftLint's own disable comments work for the rules that have an equivalent."
         ) {
             profileBar
             HStack(spacing: IDEAppearance.Spacing.md) {
-                TextField("Filter inspections", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                IDESearchField(text: $query, placeholder: "Filter inspections")
                 Toggle("Modified", isOn: $onlyModified)
                     .toggleStyle(.checkbox)
             }
@@ -152,7 +168,9 @@ struct IDESwiftInspectionsSettings: View {
 
     private func ensureVisibleSelection() {
         let matching = matchingRules
-        guard !matching.contains(where: { $0.group == selectedGroup }) else { return }
+        guard !matching.contains(where: { $0.group == selectedGroup }) else {
+            return
+        }
         if let first = SwiftInspectionGroup.allCases.first(where: { group in matching.contains { $0.group == group } }) {
             selectedGroup = first
         }
@@ -173,7 +191,9 @@ struct IDESwiftInspectionsSettings: View {
     }
 
     private func focusRequestedRule() {
-        guard let code = inspections.focusedRuleCode, let rule = SwiftInspectionRule(code: code) else { return }
+        guard let code = inspections.focusedRuleCode, let rule = SwiftInspectionRule(code: code) else {
+            return
+        }
         query = code
         onlyModified = false
         selectedGroup = rule.group
@@ -237,10 +257,14 @@ struct IDESwiftInspectionsSettings: View {
     }
 
     private func commitPrompt() {
-        guard let kind = prompt else { return }
+        guard let kind = prompt else {
+            return
+        }
         prompt = nil
         let name = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+        guard !name.isEmpty else {
+            return
+        }
         switch kind {
         case .duplicate:
             let created = store.create(named: name, from: inspections.activeProfile)
@@ -287,7 +311,8 @@ private struct IDESwiftInspectionRuleRow: View {
             .toggleStyle(.checkbox)
             if resolution.isEnabled {
                 HStack(spacing: IDEAppearance.Spacing.md) {
-                    Picker("Severity", selection: Binding(get: { resolution.severity }, set: { value in edit { $0.setSeverity(value, for: rule) } })) {
+                    let severity = Binding(get: { resolution.severity }, set: { value in edit { $0.setSeverity(value, for: rule) } })
+                    Picker("Severity", selection: severity) {
                         ForEach(SwiftInspection.Severity.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .frame(maxWidth: 300)
@@ -343,10 +368,13 @@ private struct IDESwiftInspectionRuleRow: View {
             HStack(spacing: IDEAppearance.Spacing.md) {
                 Button("Add Tests Scope") { add(.tests) }
                     .disabled(overrides.contains { $0.scope == .tests })
-                TextField("Path pattern (Sources/**/Generated/**)", text: $pattern)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 260)
-                    .onSubmit(addPattern)
+                IDETextField(
+                    text: $pattern,
+                    placeholder: "Path pattern (Sources/**/Generated/**)",
+                    font: IDEAppearance.Typography.monoSmall,
+                    onSubmit: addPattern
+                )
+                .frame(maxWidth: 260)
                 Button("Add", action: addPattern)
                     .disabled(pattern.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -355,7 +383,9 @@ private struct IDESwiftInspectionRuleRow: View {
 
     private func change(_ index: Int, _ update: @escaping (inout SwiftInspectionProfile.ScopedOverride) -> Void) {
         edit { profile in
-            guard profile.scopedOverrides.indices.contains(index) else { return }
+            guard profile.scopedOverrides.indices.contains(index) else {
+                return
+            }
             update(&profile.scopedOverrides[index])
         }
     }
@@ -367,7 +397,9 @@ private struct IDESwiftInspectionRuleRow: View {
 
     private func addPattern() {
         let text = pattern.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty else {
+            return
+        }
         add(.glob(text))
         pattern = ""
     }

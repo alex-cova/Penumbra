@@ -5,6 +5,7 @@ import SwiftUI
 /// Integer and float rows write their bytes back when the field is submitted.
 struct IDEHexInspectorView: View {
     @Bindable var session: IDEHexSession
+    // swiftlint:disable:next large_tuple
     @State private var hashes: (md5: String, sha1: String, sha256: String)?
     @State private var drafts: [String: String] = [:]
     @State private var invalid: Set<String> = []
@@ -71,12 +72,16 @@ struct IDEHexInspectorView: View {
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .onTapGesture(count: 2) { copy(field.text) }
             if let spec = field.edit, field.available {
-                TextField(field.name, text: draft(for: field))
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(session.readOnly)
-                    .onSubmit { commit(field, spec: spec) }
-                    .help(session.readOnly ? "Read-only" : "Return writes these bytes")
-                    .background(invalid.contains(field.name) ? IDEAppearance.ColorToken.error.opacity(IDEAppearance.Opacity.tintWash) : Color.clear)
+                IDETextField(
+                    text: draft(for: field),
+                    placeholder: field.name,
+                    font: .system(.caption, design: .monospaced),
+                    invalid: invalid.contains(field.name)
+                ) {
+                    commit(field, spec: spec)
+                }
+                .disabled(session.readOnly)
+                .help(session.readOnly ? "Read-only" : "Return writes these bytes")
             } else {
                 Text(field.text)
                     .foregroundStyle(field.available ? IDEAppearance.ColorToken.foreground : IDEAppearance.ColorToken.muted)

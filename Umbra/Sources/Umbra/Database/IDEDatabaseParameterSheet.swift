@@ -30,9 +30,12 @@ struct IDEDatabaseParameterSheet: View {
                             }
                             .labelsHidden()
                             .frame(width: 100)
-                            TextField("Value for \(prompt.labels[index])", text: $inputs[index].text)
-                                .textFieldStyle(.roundedBorder)
-                                .disabled(inputs[index].kind == .null)
+                            IDETextField(
+                                text: $inputs[index].text,
+                                placeholder: "Value for \(prompt.labels[index])",
+                                font: IDEAppearance.Typography.monoSmall
+                            )
+                            .disabled(inputs[index].kind == .null)
                         }
                     }
                 }
@@ -53,7 +56,9 @@ struct IDEDatabaseParameterSheet: View {
 
     private func submit() {
         let values = inputs.compactMap(\.value)
-        guard values.count == inputs.count else { return }
+        guard values.count == inputs.count else {
+            return
+        }
         dismiss()
         prompt.onSubmit(values)
     }

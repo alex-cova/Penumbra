@@ -24,6 +24,7 @@ struct IDECoveragePanel: View {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     private func toolbar(_ controller: IDECoverageController) -> some View {
         @Bindable var controller = controller
         return HStack(spacing: IDEAppearance.Spacing.xs) {
@@ -49,17 +50,16 @@ struct IDECoveragePanel: View {
                     Button("Only Below \(limit)%") { controller.maximumPercent = limit }
                 }
             }
-            TextField("Filter", text: $controller.filterText)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.small)
+            IDESearchField(text: $controller.filterText, placeholder: "Filter", font: IDEAppearance.Typography.caption, focused: $isFilterFocused)
                 .frame(maxWidth: 180)
-                .focused($isFilterFocused)
                 .onKeyPress(.downArrow) {
                     isListFocused = true
                     return .handled
                 }
                 .onKeyPress(.escape) {
-                    if controller.filterText.isEmpty { return .ignored }
+                    if controller.filterText.isEmpty {
+                        return .ignored
+                    }
                     controller.filterText = ""
                     return .handled
                 }
@@ -167,6 +167,7 @@ struct IDECoveragePanel: View {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     private func handleKey(_ press: KeyPress, rows: [IDECoverageTree.Row]) -> KeyPress.Result {
         let current = rows.first { $0.id == selectedID }
         switch press.key {
@@ -186,12 +187,16 @@ struct IDECoveragePanel: View {
             return .handled
         case .rightArrow:
             typeahead.reset()
-            guard let current, current.canDisclose, !current.isExpanded else { return .ignored }
+            guard let current, current.canDisclose, !current.isExpanded else {
+                return .ignored
+            }
             toggle(current)
             return .handled
         case .leftArrow:
             typeahead.reset()
-            guard let current else { return .ignored }
+            guard let current else {
+                return .ignored
+            }
             if current.canDisclose, current.isExpanded {
                 toggle(current)
             } else if let index = rows.firstIndex(where: { $0.id == current.id }),
@@ -201,7 +206,9 @@ struct IDECoveragePanel: View {
             return .handled
         case .return:
             typeahead.reset()
-            guard let current else { return .ignored }
+            guard let current else {
+                return .ignored
+            }
             activate(current)
             return .handled
         case .escape:
@@ -213,7 +220,9 @@ struct IDECoveragePanel: View {
             workspace.focusActiveEditor()
             return .handled
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let row = IDEListTypeahead.match(
                 query: typeahead.typed(character), in: rows, selected: current, title: \.title
             ) {
@@ -231,7 +240,9 @@ struct IDECoveragePanel: View {
     }
 
     private func toggle(_ row: IDECoverageTree.Row) {
-        guard case .package(let name) = row.kind else { return }
+        guard case .package(let name) = row.kind else {
+            return
+        }
         if collapsedPackages.contains(name) {
             collapsedPackages.remove(name)
         } else {
@@ -245,7 +256,9 @@ struct IDECoveragePanel: View {
         case .package:
             toggle(row)
         case .klass:
-            guard let url = row.sourceURL else { return }
+            guard let url = row.sourceURL else {
+                return
+            }
             workspace.openCoverageSource(url, line: row.firstMissedLine ?? 1)
         }
     }

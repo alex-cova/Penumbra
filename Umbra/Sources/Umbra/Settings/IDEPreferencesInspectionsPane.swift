@@ -3,10 +3,13 @@ import JavaIntelligence
 import SwiftUI
 import UniformTypeIdentifiers
 
+// swiftlint:disable file_length
+
 /// Settings › Java › Inspections: the active inspection profile (the project's own, or a global one),
 /// every Java inspection, one group at a time, with an on/off checkbox, a severity and per-scope
 /// exceptions. Only deviations from a rule's default are stored in the profile.
 struct IDEPreferencesInspectionsPane: View {
+// swiftlint:disable:previous type_body_length
     @Bindable var preferences: IDEPreferences
     @Environment(IDEWorkspace.self) private var workspace
     @State private var query = ""
@@ -30,10 +33,14 @@ struct IDEPreferencesInspectionsPane: View {
         var id: Self { self }
         var title: String {
             switch self {
-            case .duplicate: "Duplicate Profile"
-            case .rename: "Rename Profile"
-            case .copyToGlobal: "Save Project Profile as"
-            case .new: "New Empty Profile"
+            case .duplicate:
+                "Duplicate Profile"
+            case .rename:
+                "Rename Profile"
+            case .copyToGlobal:
+                "Save Project Profile as"
+            case .new:
+                "New Empty Profile"
             }
         }
     }
@@ -47,12 +54,24 @@ struct IDEPreferencesInspectionsPane: View {
         let profile = profile
         return JavaInspectionRule.allCases.filter { rule in
             switch filter {
-            case .all: break
-            case .modified: if !profile.isModified(rule) { return false }
-            case .hasFix: if !rule.hasQuickFix { return false }
-            case .projectWide: if !JavaInspectionRule.projectWideRules.contains(rule) { return false }
+            case .all:
+                break
+            case .modified:
+                if !profile.isModified(rule) {
+                    return false
+                }
+            case .hasFix:
+                if !rule.hasQuickFix {
+                    return false
+                }
+            case .projectWide:
+                if !JavaInspectionRule.projectWideRules.contains(rule) {
+                    return false
+                }
             }
-            guard !query.isEmpty else { return true }
+            guard !query.isEmpty else {
+                return true
+            }
             return rule.title.localizedCaseInsensitiveContains(query)
                 || rule.summary.localizedCaseInsensitiveContains(query)
                 || rule.code.localizedCaseInsensitiveContains(query)
@@ -63,12 +82,12 @@ struct IDEPreferencesInspectionsPane: View {
     var body: some View {
         IDESettingsSection(
             "Inspections",
-            footer: "A project can carry its own profile in .umbra/inspections.json, shared through version control. Silence one place with a quick fix (Suppress for method or class), or a comment: //noinspection <id>."
+            footer: "A project can carry its own profile in .umbra/inspections.json, shared through version control. Silence one place with a quick " +
+                "fix (Suppress for method or class), or a comment: //noinspection <id>."
         ) {
             profileBar
             HStack(spacing: IDEAppearance.Spacing.md) {
-                TextField("Filter inspections", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                IDESearchField(text: $query, placeholder: "Filter inspections")
                 Picker("Show", selection: $filter) {
                     ForEach(RuleFilter.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -147,7 +166,9 @@ struct IDEPreferencesInspectionsPane: View {
     /// that still has a matching rule.
     private func ensureVisibleSelection() {
         let rules = matchingRules
-        guard !rules.contains(where: { $0.group == selectedGroup }) else { return }
+        guard !rules.contains(where: { $0.group == selectedGroup }) else {
+            return
+        }
         if let first = JavaInspectionGroup.allCases.first(where: { group in rules.contains { $0.group == group } }) {
             selectedGroup = first
         }
@@ -204,10 +225,14 @@ struct IDEPreferencesInspectionsPane: View {
     }
 
     private func commitPrompt() {
-        guard let kind = prompt else { return }
+        guard let kind = prompt else {
+            return
+        }
         prompt = nil
         let name = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
+        guard !name.isEmpty else {
+            return
+        }
         switch kind {
         case .duplicate:
             let created = store.create(named: name, from: profile)
@@ -229,7 +254,9 @@ struct IDEPreferencesInspectionsPane: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "\(profile.name).json"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
         do {
             try IDEInspectionProfiles.encoded(profile).write(to: url, options: .atomic)
             message = "Exported to \(url.lastPathComponent)."
@@ -242,7 +269,9 @@ struct IDEPreferencesInspectionsPane: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
         guard let data = try? Data(contentsOf: url), let imported = try? JSONDecoder().decode(JavaInspectionProfile.self, from: data) else {
             message = "\(url.lastPathComponent) is not an inspection profile."
             return
@@ -265,7 +294,9 @@ struct IDEPreferencesInspectionsPane: View {
     }
 
     private func focusRequestedRule() {
-        guard let code = inspections.focusedRuleCode else { return }
+        guard let code = inspections.focusedRuleCode else {
+            return
+        }
         query = code
         filter = .all
         if let rule = JavaInspectionRule(code: code) { selectedGroup = rule.group }
@@ -306,11 +337,16 @@ struct IDEPreferencesInspectionsPane: View {
 private extension JavaInspection.Severity {
     var settingsTitle: String {
         switch self {
-        case .error: "Error"
-        case .warning: "Warning"
-        case .weakWarning: "Weak Warning"
-        case .info: "Consideration"
-        case .noHighlighting: "No highlighting (fix available)"
+        case .error:
+            "Error"
+        case .warning:
+            "Warning"
+        case .weakWarning:
+            "Weak Warning"
+        case .info:
+            "Consideration"
+        case .noHighlighting:
+            "No highlighting (fix available)"
         }
     }
 }
@@ -414,11 +450,10 @@ private struct IDEInspectionSettingsRuleRow: View {
             case .tests:
                 Text("Tests").frame(width: 150, alignment: .leading)
             case .glob(let pattern):
-                TextField("Path pattern", text: Binding(
+                IDETextField(text: Binding(
                     get: { pattern },
                     set: { value in replace(override) { $0.scope = .glob(value) } }
-                ))
-                .textFieldStyle(.roundedBorder)
+                ), placeholder: "Path pattern", font: IDEAppearance.Typography.monoSmall)
                 .frame(width: 150)
             }
             Picker("State", selection: Binding(
@@ -459,16 +494,22 @@ private struct IDEInspectionSettingsRuleRow: View {
 
     private func replace(_ old: JavaInspectionProfile.ScopedOverride, _ change: (inout JavaInspectionProfile.ScopedOverride) -> Void) {
         edit { profile in
-            guard let index = profile.scopedOverrides.firstIndex(of: old) else { return }
+            guard let index = profile.scopedOverrides.firstIndex(of: old) else {
+                return
+            }
             change(&profile.scopedOverrides[index])
         }
     }
 
     private func move(_ override: JavaInspectionProfile.ScopedOverride, by delta: Int) {
         edit { profile in
-            guard let index = profile.scopedOverrides.firstIndex(of: override) else { return }
+            guard let index = profile.scopedOverrides.firstIndex(of: override) else {
+                return
+            }
             let sameRule = profile.scopedOverrides.indices.filter { profile.scopedOverrides[$0].code == override.code }
-            guard let position = sameRule.firstIndex(of: index), sameRule.indices.contains(position + delta) else { return }
+            guard let position = sameRule.firstIndex(of: index), sameRule.indices.contains(position + delta) else {
+                return
+            }
             profile.scopedOverrides.swapAt(index, sameRule[position + delta])
         }
     }

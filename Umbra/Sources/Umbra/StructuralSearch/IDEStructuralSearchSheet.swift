@@ -135,10 +135,7 @@ struct IDEStructuralSearchSheet: View {
     }
 
     private func field(_ prompt: String, text: Binding<String>, width: CGFloat, label: String) -> some View {
-        TextField(prompt, text: text)
-            .textFieldStyle(.roundedBorder)
-            .font(IDEAppearance.Typography.monoSmall)
+        IDESearchField(text: text, placeholder: prompt, symbol: nil, font: IDEAppearance.Typography.monoSmall, accessibilityLabel: label)
             .frame(width: width)
-            .accessibilityLabel(label)
     }
 }

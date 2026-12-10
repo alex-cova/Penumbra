@@ -16,7 +16,9 @@ struct IDEMCPSettingsSection: View {
 
     var body: some View {
         Section("MCP Servers") {
-            Text("MCP servers give the agent more tools (a database, an issue tracker, a browser). Each is a program on this Mac that Umbra starts when a chat first needs it, or a hosted server Umbra contacts over the network; both stop when the window closes. Every tool call still asks first unless a rule allows it.")
+            Text("MCP servers give the agent more tools (a database, an issue tracker, a browser). Each is a program on this Mac that Umbra starts " +
+                "when a chat first needs it, or a hosted server Umbra contacts over the network; both stop when the window closes. Every tool call " +
+                "still asks first unless a rule allows it.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
 
@@ -24,7 +26,8 @@ struct IDEMCPSettingsSection: View {
                 ContentUnavailableView(
                     "No MCP Servers",
                     systemImage: "server.rack",
-                    description: Text("Add one by name and command, for example npx -y @modelcontextprotocol/server-filesystem /path, or by URL below.")
+                    description: Text("Add one by name and command, for example npx -y @modelcontextprotocol/server-filesystem /path, or by URL " +
+                        "below.")
                 )
             }
             ForEach(store.servers) { entry in
@@ -63,11 +66,18 @@ struct IDEMCPSettingsSection: View {
                     Button("Remove") { store.remove(id: entry.id) }
                 }
             }
-            TextField("Name (e.g. Filesystem)", text: $nameDraft)
-            TextField("Command (e.g. npx -y @modelcontextprotocol/server-filesystem ~/Documents)", text: $commandDraft)
-                .font(IDEAppearance.Typography.monoSmall)
-            TextField("Environment, one KEY=VALUE per line (optional)", text: $environmentDraft, axis: .vertical)
-                .font(IDEAppearance.Typography.monoSmall)
+            IDETextField(text: $nameDraft, placeholder: "Name (e.g. Filesystem)")
+            IDETextField(
+                text: $commandDraft,
+                placeholder: "Command (e.g. npx -y @modelcontextprotocol/server-filesystem ~/Documents)",
+                font: IDEAppearance.Typography.monoSmall
+            )
+            IDETextField(
+                text: $environmentDraft,
+                placeholder: "Environment, one KEY=VALUE per line (optional)",
+                font: IDEAppearance.Typography.monoSmall,
+                axis: .vertical
+            )
                 .lineLimit(1...4)
             Button("Add Server") {
                 store.add(name: nameDraft, commandLine: commandDraft, environment: environmentDraft)
@@ -76,13 +86,21 @@ struct IDEMCPSettingsSection: View {
                 environmentDraft = ""
             }
             .disabled(commandDraft.trimmingCharacters(in: .whitespaces).isEmpty)
-            Text("Adding a server does not start it; “Use” does. Environment values go to the Keychain, and the program only sees what is listed here plus a basic PATH, not the rest of Umbra's environment.")
+            Text("Adding a server does not start it; “Use” does. Environment values go to the Keychain, and the program only sees what is listed " +
+                "here plus a basic PATH, not the rest of Umbra's environment.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            TextField("URL (e.g. https://mcp.example.com/mcp)", text: $urlDraft)
-                .font(IDEAppearance.Typography.monoSmall)
-            TextField("Headers, one KEY=VALUE per line (optional)", text: $headersDraft, axis: .vertical)
-                .font(IDEAppearance.Typography.monoSmall)
+            IDETextField(
+                text: $urlDraft,
+                placeholder: "URL (e.g. https://mcp.example.com/mcp)",
+                font: IDEAppearance.Typography.monoSmall
+            )
+            IDETextField(
+                text: $headersDraft,
+                placeholder: "Headers, one KEY=VALUE per line (optional)",
+                font: IDEAppearance.Typography.monoSmall,
+                axis: .vertical
+            )
                 .lineLimit(1...4)
             Button("Add Remote Server") {
                 store.addRemote(name: nameDraft, url: urlDraft, headers: headersDraft)
@@ -91,7 +109,8 @@ struct IDEMCPSettingsSection: View {
                 headersDraft = ""
             }
             .disabled(URL(string: urlDraft.trimmingCharacters(in: .whitespaces))?.scheme == nil)
-            Text("A remote server is contacted over the network with the headers listed; header values go to the Keychain. Turning “Use” on is the consent to contact it.")
+            Text("A remote server is contacted over the network with the headers listed; header values go to the Keychain. Turning “Use” on is the " +
+                "consent to contact it.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
 
@@ -109,39 +128,7 @@ struct IDEMCPSettingsSection: View {
             .font(IDEAppearance.Typography.caption)
             .foregroundStyle(IDEAppearance.ColorToken.muted)
         ForEach(manager.project.servers, id: \.name) { server in
-            let allowed = store.isTrusted(server)
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(server.name)
-                    Text(server.displayCommand)
-                        .font(IDEAppearance.Typography.monoSmall)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
-                        .lineLimit(2)
-                    switch server.transport {
-                    case .stdio(_, _, let env) where !env.isEmpty:
-                        Text("Sets \(env.keys.sorted().joined(separator: ", "))")
-                            .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    case .http(_, let headers) where !headers.isEmpty:
-                        Text("Sends \(headers.keys.sorted().joined(separator: ", "))")
-                            .font(IDEAppearance.Typography.caption)
-                            .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    default:
-                        EmptyView()
-                    }
-                    stateText(for: "project:\(server.name)")
-                    IDEMCPToolListView(store: store, server: server.name, rows: toolRows(for: server.name))
-                }
-                Spacer()
-                if allowed {
-                    Button("Revoke") { manager.revoke(server) }
-                } else {
-                    Button("Allow") { manager.allow(server) }
-                        .help(server.isRemote
-                            ? "This is a hosted server the project's own files name. Allow it only if you trust this project."
-                            : "These are programs from the project's own files. Allow them only if you trust this project.")
-                }
-            }
+            projectServerRow(server, manager: manager)
         }
         ForEach(manager.project.skipped, id: \.name) { skipped in
             Text("\(skipped.name): not used. \(skipped.reason)")
@@ -153,16 +140,56 @@ struct IDEMCPSettingsSection: View {
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(.red)
         }
-        Text("A project's servers never start on their own: the first chat asks, and a change to a server's command, arguments, environment, URL or headers asks again.")
+        Text("A project's servers never start on their own: the first chat asks, and a change to a server's command, arguments, environment, URL or " +
+            "headers asks again.")
             .font(IDEAppearance.Typography.caption)
             .foregroundStyle(IDEAppearance.ColorToken.muted)
     }
 
+    @ViewBuilder
+    private func projectServerRow(_ server: MCPServerConfig, manager: IDEMCPManager) -> some View {
+        let allowed = store.isTrusted(server)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(server.name)
+                Text(server.displayCommand)
+                    .font(IDEAppearance.Typography.monoSmall)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .lineLimit(2)
+                switch server.transport {
+                case .stdio(_, _, let env) where !env.isEmpty:
+                    Text("Sets \(env.keys.sorted().joined(separator: ", "))")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                case .http(_, let headers) where !headers.isEmpty:
+                    Text("Sends \(headers.keys.sorted().joined(separator: ", "))")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                default:
+                    EmptyView()
+                }
+                stateText(for: "project:\(server.name)")
+                IDEMCPToolListView(store: store, server: server.name, rows: toolRows(for: server.name))
+            }
+            Spacer()
+            if allowed {
+                Button("Revoke") { manager.revoke(server) }
+            } else {
+                Button("Allow") { manager.allow(server) }
+                    .help(server.isRemote
+                        ? "This is a hosted server the project's own files name. Allow it only if you trust this project."
+                        : "These are programs from the project's own files. Allow them only if you trust this project.")
+            }
+        }
+    }
+
     /// The server's tools with what each costs, from the last start.
     private func toolRows(for server: String) -> [IDEMCPToolRow] {
-        if let live = manager?.toolRows[server] { return live }
-        return (store.knownTools[server] ?? []).map {
-            IDEMCPToolRow(server: server, name: $0.name, summary: $0.summary, tokens: $0.tokens, isHidden: false, isDeferred: false)
+        if let live = manager?.toolRows[server] {
+            return live
+        }
+        return (store.knownTools[server] ?? []).map { tool in
+            IDEMCPToolRow(server: server, name: tool.name, summary: tool.summary, tokens: tool.tokens, isHidden: false, isDeferred: false)
         }
     }
 
@@ -170,7 +197,7 @@ struct IDEMCPSettingsSection: View {
     private func stateText(for id: String) -> some View {
         if let state = manager?.states.first(where: { $0.id == id }) {
             switch state.kind {
-            case .running(let tools, let tokens, let searchOnly):
+            case let .running(tools, tokens, searchOnly):
                 let mode = searchOnly
                     ? "found by search, not listed"
                     : "listed, about \(tokens) tokens per request"

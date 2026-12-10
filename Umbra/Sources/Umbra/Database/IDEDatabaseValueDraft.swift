@@ -29,19 +29,27 @@ struct IDEDatabaseValueDraft: Equatable {
         switch cell {
         case .value(let value):
             switch value {
-            case .int: kind = .integer
-            case .double: kind = .real
-            case .null: kind = .null
-            default: kind = .text
+            case .int:
+                kind = .integer
+            case .double:
+                kind = .real
+            case .null:
+                kind = .null
+            default:
+                kind = .text
             }
             text = value.rawText ?? ""
         case .expression(let expression):
             text = ""
             switch expression {
-            case .currentTimestamp: kind = .currentTimestamp
-            case .currentDate: kind = .currentDate
-            case .currentTime: kind = .currentTime
-            case .columnDefault: kind = .defaultValue
+            case .currentTimestamp:
+                kind = .currentTimestamp
+            case .currentDate:
+                kind = .currentDate
+            case .currentTime:
+                kind = .currentTime
+            case .columnDefault:
+                kind = .defaultValue
             }
         }
     }
@@ -49,20 +57,29 @@ struct IDEDatabaseValueDraft: Equatable {
     func resolve(column: String, defaultExpression: String?, insert: Bool) -> Resolved {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         switch kind {
-        case .text: return .set(.value(.text(text)))
+        case .text:
+            return .set(.value(.text(text)))
         case .integer:
             return Int64(trimmed).map { .set(.value(.int($0))) } ?? .invalid("\(column) needs a whole number.")
         case .real:
             return Double(trimmed).flatMap { $0.isFinite ? Resolved.set(.value(.double($0))) : nil }
                 ?? .invalid("\(column) needs a finite number.")
-        case .null: return .set(.value(.null))
+        case .null:
+            return .set(.value(.null))
         case .defaultValue:
-            if insert { return .omit }
-            guard let defaultExpression else { return .invalid("\(column) has no default.") }
+            if insert {
+                return .omit
+            }
+            guard let defaultExpression else {
+                return .invalid("\(column) has no default.")
+            }
             return .set(.expression(.columnDefault(defaultExpression)))
-        case .currentTimestamp: return .set(.expression(.currentTimestamp))
-        case .currentDate: return .set(.expression(.currentDate))
-        case .currentTime: return .set(.expression(.currentTime))
+        case .currentTimestamp:
+            return .set(.expression(.currentTimestamp))
+        case .currentDate:
+            return .set(.expression(.currentDate))
+        case .currentTime:
+            return .set(.expression(.currentTime))
         }
     }
 }
@@ -78,9 +95,9 @@ struct IDEDatabaseValueField: View {
     @Binding var draft: IDEDatabaseValueDraft
 
     private var kinds: [IDEDatabaseValueDraft.Kind] {
-        IDEDatabaseValueDraft.Kind.allCases.filter {
-            ($0 != .null || allowsNull) && ($0 != .defaultValue || allowsDefault)
-                && (allowsClock || ![.currentTimestamp, .currentDate, .currentTime].contains($0))
+        IDEDatabaseValueDraft.Kind.allCases.filter { kind in
+            (kind != .null || allowsNull) && (kind != .defaultValue || allowsDefault)
+                && (allowsClock || ![.currentTimestamp, .currentDate, .currentTime].contains(kind))
         }
     }
 
@@ -98,8 +115,7 @@ struct IDEDatabaseValueField: View {
                 .accessibilityLabel("\(name) value type")
             }
             if [.text, .integer, .real].contains(draft.kind) {
-                TextField(name, text: $draft.text, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(text: $draft.text, placeholder: name, font: .system(.body, design: .monospaced), axis: .vertical)
                     .lineLimit(1...4)
                     .accessibilityLabel("\(name) value")
             }

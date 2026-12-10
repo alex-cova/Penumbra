@@ -57,7 +57,7 @@ struct IDEGitHubBrowseSheet: View {
 
     private var repositoryList: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-            TextField("Filter repositories", text: $model.filter)
+            IDESearchField(text: $model.filter, placeholder: "Filter repositories")
             List(model.visibleRepositories, selection: Binding(
                 get: { model.repository?.id },
                 set: { id in model.selectRepository(model.repositories.first { $0.id == id }) }
@@ -122,9 +122,12 @@ struct IDEGitHubBrowseSheet: View {
                     }
                 case .installApp:
                     if let url = accounts.installationURL { Link("Install GitHub App…", destination: url) }
-                case .configureInstallation(let url): Link("Configure Installation…", destination: url)
-                case .retry: Button("Try Again", action: model.retry)
-                case .none: EmptyView()
+                case .configureInstallation(let url):
+                    Link("Configure Installation…", destination: url)
+                case .retry:
+                    Button("Try Again", action: model.retry)
+                case .none:
+                    EmptyView()
                 }
             }
         } else if let notice = model.notice {
@@ -153,17 +156,25 @@ struct IDEGitHubBrowseSheet: View {
 
     private func symbol(_ kind: GitHubContentEntry.Kind) -> String {
         switch kind {
-        case .directory: "folder"
-        case .file: "doc"
-        case .symlink: "arrow.turn.up.right"
-        case .submodule: "shippingbox"
+        case .directory:
+            "folder"
+        case .file:
+            "doc"
+        case .symlink:
+            "arrow.turn.up.right"
+        case .submodule:
+            "shippingbox"
         }
     }
 
     private func activate(_ entry: GitHubContentEntry) {
-        guard entry.kind != .directory else { return model.open(entry) }
+        guard entry.kind != .directory else {
+            return model.open(entry)
+        }
         Task {
-            guard let url = await model.file(entry) else { return }
+            guard let url = await model.file(entry) else {
+                return
+            }
             close()
             await workspace.openDocument(from: url)
         }
@@ -175,7 +186,9 @@ struct IDEGitHubBrowseSheet: View {
     }
 
     private func clone() {
-        guard let repository = model.repository, let userID = model.userID else { return }
+        guard let repository = model.repository, let userID = model.userID else {
+            return
+        }
         let chosen = GitHubCloneProtocol(rawValue: cloneProtocol) ?? .https
         close()
         workspace.cloneFromGitHub(repository.remote, using: chosen, userID: userID)

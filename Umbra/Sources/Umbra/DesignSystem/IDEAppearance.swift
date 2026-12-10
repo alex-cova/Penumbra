@@ -2,6 +2,8 @@ import AppKit
 import Penumbra
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// Shared design tokens for the Umbra shell.
 /// VARIANCE 7 · DENSITY 8
 enum IDEAppearance {
@@ -19,6 +21,21 @@ enum IDEAppearance {
 
     static var preferredColorScheme: ColorScheme {
         scheme.isDark ? .dark : .light
+    }
+
+    /// The command palette and workspace search chrome in the selected UI theme, for the
+    /// Penumbra overlays that paint their own fills instead of inheriting SwiftUI's.
+    static var paletteChromeTheme: PaletteChromeTheme {
+        PaletteChromeTheme(
+            panelBackground: NSToken.panel,
+            panelBorder: NSToken.panelBorder,
+            queryBackground: NSToken.editor,
+            queryBorder: NSToken.border,
+            queryFocusedBorder: NSToken.accent,
+            text: NSToken.foreground,
+            mutedText: NSToken.muted,
+            accent: NSToken.accent
+        )
     }
     enum Spacing {
         /// A hairline gap: a badge's vertical padding, stacked secondary lines.
@@ -41,7 +58,7 @@ enum IDEAppearance {
         /// The agent panel docked beside the editor.
         static let agentPanelWidth = 380.0
         static let sidebarMinWidth = 160.0
-        static let sidebarMaxWidth = 1024.0
+        static let sidebarMaxWidth = 1_024.0
         /// Floor for the titlebar row, which otherwise matches the system titlebar's height.
         static let titlebarMinHeight = 36.0
         static let tabHeight = 32.0
@@ -179,9 +196,12 @@ enum IDEAppearance {
 
     enum NSToken {
         static var window: NSColor { ns(scheme.window) }
+        static var panel: NSColor { ns(scheme.panel) }
+        static var panelBorder: NSColor { ns(scheme.panelBorder) }
         static var workbench: NSColor { ns(scheme.workbench) }
         static var editor: NSColor { ns(scheme.editor) }
         static var sidebar: NSColor { ns(scheme.sidebar) }
+        static var card: NSColor { ns(scheme.card) }
         static var border: NSColor { ns(scheme.border) }
         static var accent: NSColor { ns(scheme.accent) }
         static var foreground: NSColor { ns(scheme.foreground) }
@@ -210,7 +230,9 @@ extension Color {
 
     /// sRGB hex of this color, or nil when it cannot be resolved to sRGB.
     var sRGBHex: UInt32? {
-        guard let resolved = NSColor(self).usingColorSpace(.sRGB) else { return nil }
+        guard let resolved = NSColor(self).usingColorSpace(.sRGB) else {
+            return nil
+        }
         let red = UInt32((resolved.redComponent * 255).rounded())
         let green = UInt32((resolved.greenComponent * 255).rounded())
         let blue = UInt32((resolved.blueComponent * 255).rounded())
@@ -268,16 +290,26 @@ enum IDEUIFonts {
 
     private static func nsWeight(_ weight: Font.Weight) -> NSFont.Weight {
         switch weight {
-        case .ultraLight: return .ultraLight
-        case .thin: return .thin
-        case .light: return .light
-        case .regular: return .regular
-        case .medium: return .medium
-        case .semibold: return .semibold
-        case .bold: return .bold
-        case .heavy: return .heavy
-        case .black: return .black
-        default: return .regular
+        case .ultraLight:
+            return .ultraLight
+        case .thin:
+            return .thin
+        case .light:
+            return .light
+        case .regular:
+            return .regular
+        case .medium:
+            return .medium
+        case .semibold:
+            return .semibold
+        case .bold:
+            return .bold
+        case .heavy:
+            return .heavy
+        case .black:
+            return .black
+        default:
+            return .regular
         }
     }
 }
@@ -334,43 +366,65 @@ enum IDEFileIcon {
         "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"
     ]
 
+    private static let systemNamesByExtension: [String: String] = [
+        "swift": "swift",
+        "js": "curlybraces", "jsx": "curlybraces", "ts": "curlybraces", "tsx": "curlybraces",
+        "json": "curlybraces.square",
+        "java": "cup.and.saucer",
+        "kt": "k.square", "kts": "k.square",
+        "md": "text.book.closed", "markdown": "text.book.closed",
+        "py": "chevron.left.forwardslash.chevron.right",
+        "http": "globe", "rest": "globe",
+        "sh": "terminal", "zsh": "terminal", "bash": "terminal",
+        "yaml": "list.bullet.indent", "yml": "list.bullet.indent",
+        "xml": "chevron.left.forwardslash.chevron.right",
+        "html": "chevron.left.forwardslash.chevron.right",
+        "htm": "chevron.left.forwardslash.chevron.right",
+        "properties": "gearshape", "toml": "gearshape", "ini": "gearshape",
+        "conf": "gearshape", "env": "gearshape",
+        "bmp": "photo", "gif": "photo", "heic": "photo", "heif": "photo",
+        "icns": "photo", "ico": "photo", "jpeg": "photo", "jpg": "photo",
+        "png": "photo", "tiff": "photo", "tif": "photo", "webp": "photo"
+    ]
+
     nonisolated static func systemName(forFilename filename: String) -> String {
-        if gradleFilenames.contains(filename) { return "hammer" }
-        switch (filename as NSString).pathExtension.lowercased() {
-        case "swift": return "swift"
-        case "js", "jsx", "ts", "tsx": return "curlybraces"
-        case "json": return "curlybraces.square"
-        case "java": return "cup.and.saucer"
-        case "kt", "kts": return "k.square"
-        case "md", "markdown": return "text.book.closed"
-        case "py": return "chevron.left.forwardslash.chevron.right"
-        case "http", "rest": return "globe"
-        case "sh", "zsh", "bash": return "terminal"
-        case "yaml", "yml": return "list.bullet.indent"
-        case "xml", "html", "htm": return "chevron.left.forwardslash.chevron.right"
-        case "properties", "toml", "ini", "conf", "env": return "gearshape"
-        case "bmp", "gif", "heic", "heif", "icns", "ico", "jpeg", "jpg", "png", "tiff", "tif", "webp":
-            return "photo"
-        default: return "doc.text"
+        if gradleFilenames.contains(filename) {
+            return "hammer"
         }
+        return systemNamesByExtension[(filename as NSString).pathExtension.lowercased()] ?? "doc.text"
     }
+
+    private static let paletteIconsByExtension: [String: (systemName: String, tint: PaletteIcon.Tint)] = [
+        "java": ("c.circle.fill", .blue),
+        "kt": ("k.circle.fill", .purple), "kts": ("k.circle.fill", .purple),
+        "class": ("c.circle", .secondary),
+        "swift": ("swift", .orange),
+        "http": ("globe", .blue), "rest": ("globe", .blue),
+        "sh": ("terminal", .green), "zsh": ("terminal", .green), "bash": ("terminal", .green),
+        "yaml": ("list.bullet.indent", .green), "yml": ("list.bullet.indent", .green),
+        "bmp": ("photo", .purple), "gif": ("photo", .purple), "heic": ("photo", .purple),
+        "heif": ("photo", .purple), "icns": ("photo", .purple), "ico": ("photo", .purple),
+        "jpeg": ("photo", .purple), "jpg": ("photo", .purple), "png": ("photo", .purple),
+        "tiff": ("photo", .purple), "tif": ("photo", .purple), "webp": ("photo", .purple)
+    ]
+
+    /// Extensions whose palette icon reuses the shared per-extension symbol with a fixed tint.
+    private static let paletteIconDelegatedTints: [String: PaletteIcon.Tint] = [
+        "xml": .orange, "html": .orange, "htm": .orange, "json": .orange
+    ]
 
     /// The Go to File row glyph: a lettered circle for JVM sources (IntelliJ's class icon) and the
     /// shared per-extension symbol, tinted, for everything else.
     nonisolated static func paletteIcon(forFilename filename: String) -> PaletteIcon {
-        if gradleFilenames.contains(filename) { return PaletteIcon(systemName: "hammer", tint: .green) }
-        switch (filename as NSString).pathExtension.lowercased() {
-        case "java": return PaletteIcon(systemName: "c.circle.fill", tint: .blue)
-        case "kt", "kts": return PaletteIcon(systemName: "k.circle.fill", tint: .purple)
-        case "class": return PaletteIcon(systemName: "c.circle", tint: .secondary)
-        case "swift": return PaletteIcon(systemName: "swift", tint: .orange)
-        case "http", "rest": return PaletteIcon(systemName: "globe", tint: .blue)
-        case "sh", "zsh", "bash": return PaletteIcon(systemName: "terminal", tint: .green)
-        case "yaml", "yml": return PaletteIcon(systemName: "list.bullet.indent", tint: .green)
-        case "xml", "html", "htm", "json": return PaletteIcon(systemName: systemName(forFilename: filename), tint: .orange)
-        case "bmp", "gif", "heic", "heif", "icns", "ico", "jpeg", "jpg", "png", "tiff", "tif", "webp":
-            return PaletteIcon(systemName: "photo", tint: .purple)
-        default: return PaletteIcon(systemName: systemName(forFilename: filename), tint: .secondary)
+        if gradleFilenames.contains(filename) {
+            return PaletteIcon(systemName: "hammer", tint: .green)
         }
+        let ext = (filename as NSString).pathExtension.lowercased()
+        if let entry = paletteIconsByExtension[ext] {
+            return PaletteIcon(systemName: entry.systemName, tint: entry.tint)
+        }
+        return PaletteIcon(
+            systemName: systemName(forFilename: filename),
+            tint: paletteIconDelegatedTints[ext] ?? .secondary)
     }
 }

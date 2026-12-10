@@ -4,7 +4,10 @@ import LocalModelStore
 import Penumbra
 import SwiftUI
 
+// swiftlint:disable file_length
+
 struct IDEPreferencesEditorPane: View {
+// swiftlint:disable:previous type_body_length
     @Environment(IDEWorkspace.self) private var workspace
     @Bindable var preferences: IDEPreferences
     @State private var modelsStore = IDELocalModelsStore.shared
@@ -121,7 +124,7 @@ struct IDEPreferencesEditorPane: View {
             IDEPreferencesStepper(
                 title: "Blink Interval",
                 value: $preferences.caretBlinkIntervalMilliseconds,
-                range: 100...2000,
+                range: 100...2_000,
                 step: 50,
                 valueWidth: 56,
                 valueSuffix: " ms"
@@ -161,7 +164,8 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Smart Keys",
-            footer: "Pairs are completed where it makes sense: not in front of a word, and not after one for quotes. Closing tags apply to HTML and XML."
+            footer: "Pairs are completed where it makes sense: not in front of a word, and not after one for quotes. Closing tags apply to HTML and " +
+                "XML."
         ) {
             IDESettingsToggle(
                 "Insert Paired Brackets",
@@ -195,7 +199,8 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Layout",
-            footer: "The vertical scrollbar appears when the minimap is off. Hover the scrollbar, or the minimap outside the visible area, to see code that is off screen. Click to jump to the first line in the popup."
+            footer: "The vertical scrollbar appears when the minimap is off. Hover the scrollbar, or the minimap outside the visible area, to see " +
+                "code that is off screen. Click to jump to the first line in the popup."
         ) {
             IDESettingsToggle("Line Numbers", isOn: $preferences.showLineNumbers)
             IDESettingsToggle("Code Folding", isOn: $preferences.isLineFoldingEnabled)
@@ -227,7 +232,8 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "External Changes",
-            footer: "When an open file changes on disk. Unsaved edits are never replaced without asking, and saving over a newer file always asks first."
+            footer: "When an open file changes on disk. Unsaved edits are never replaced without asking, and saving over a newer file always asks " +
+                "first."
         ) {
             IDESettingsPicker("Changed Files", selection: $preferences.externalChangePolicy) {
                 ForEach(IDEExternalChangePolicy.allCases) { policy in
@@ -238,7 +244,8 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Sticky Lines",
-            footer: "While you scroll, the headers of the classes, methods and blocks around the top line stay pinned. Click one to jump to it; right-click for these settings."
+            footer: "While you scroll, the headers of the classes, methods and blocks around the top line stay pinned. Click one to jump to it; " +
+                "right-click for these settings."
         ) {
             IDESettingsToggle("Show Sticky Lines", isOn: $preferences.showStickyLines)
 
@@ -265,7 +272,9 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Code Insight",
-            footer: "The error stripe ticks every problem along the trailing edge. The scope bar marks the block the caret is in, beside the fold arrows (code folding must be on). Tooltips show a problem's message, and optionally documentation, when the pointer rests on code. The tooltip delay also paces fold previews and the gutter's tooltips; those may need a relaunch to follow a change."
+            footer: "The error stripe ticks every problem along the trailing edge. The scope bar marks the block the caret is in, beside the fold " +
+                "arrows (code folding must be on). Tooltips show a problem's message, and optionally documentation, when the pointer rests on code. " +
+                "The tooltip delay also paces fold previews and the gutter's tooltips; those may need a relaunch to follow a change."
         ) {
             IDESettingsToggle("Error Stripe", isOn: $preferences.showsErrorStripe)
 
@@ -289,7 +298,7 @@ struct IDEPreferencesEditorPane: View {
             IDEPreferencesStepper(
                 title: "Tooltip Delay",
                 value: $preferences.tooltipDelayMilliseconds,
-                range: 0...2000,
+                range: 0...2_000,
                 step: 50,
                 valueWidth: 56,
                 valueSuffix: " ms"
@@ -298,7 +307,7 @@ struct IDEPreferencesEditorPane: View {
             IDEPreferencesStepper(
                 title: "Autoreparse Delay",
                 value: $preferences.autoreparseDelayMilliseconds,
-                range: 0...3000,
+                range: 0...3_000,
                 step: 50,
                 valueWidth: 56,
                 valueSuffix: " ms"
@@ -312,7 +321,8 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Code Completion",
-            footer: "Command completion offers refactorings and editor actions after .., and as a separate group after a single dot. In a read-only file, a dot opens navigation commands instead of editing."
+            footer: "Command completion offers refactorings and editor actions after .., and as a separate group after a single dot. In a read-only " +
+                "file, a dot opens navigation commands instead of editing."
         ) {
             IDESettingsToggle("Command Completion", isOn: $preferences.commandCompletion.isEnabled)
             IDESettingsToggle(
@@ -337,7 +347,8 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Refactoring",
-            footer: "In-place mode marks the code a rename or extract will change and applies it without a preview when nothing is ambiguous. Turn it off to always review the changes first."
+            footer: "In-place mode marks the code a rename or extract will change and applies it without a preview when nothing is ambiguous. Turn " +
+                "it off to always review the changes first."
         ) {
             IDESettingsToggle("In-Place Mode", isOn: $preferences.inPlaceRefactoring)
             IDESettingsToggle("Preselect Name on Rename", isOn: $preferences.preselectsRenamedName)
@@ -359,7 +370,8 @@ struct IDEPreferencesEditorPane: View {
 
         IDESettingsSection(
             "Keyboard",
-            footer: "Umbra defaults to Sublime Text shortcuts. Switch to IntelliJ if that is what your muscle memory expects. Picking a Go to File key replaces the double-tap Shift trigger."
+            footer: "Umbra defaults to Sublime Text shortcuts. Switch to IntelliJ if that is what your muscle memory expects. Picking a Go to File " +
+                "key replaces the double-tap Shift trigger."
         ) {
             IDESettingsPicker("Keymap", selection: $preferences.keymapPreset) {
                 ForEach(KeymapPreset.allCases) { preset in
@@ -408,9 +420,11 @@ struct IDEPreferencesEditorPane: View {
                 }
             }
             inlineModelSearch
-            IDESettingsToggle("Java", isOn: .constant(true), detail: "Validated against the Java index: unknown references are cut, and a missing import is added on accept.")
+            IDESettingsToggle("Java", isOn: .constant(true), detail: "Validated against the Java index: unknown references are cut, and a missing " +
+                "import is added on accept.")
                 .disabled(true)
-            IDESettingsToggle("Other Languages", isOn: $preferences.inlineCompletionOtherLanguages, detail: "Unvalidated suggestions in other languages.")
+            IDESettingsToggle("Other Languages", isOn: $preferences.inlineCompletionOtherLanguages, detail: "Unvalidated "
+                + "suggestions in other languages.")
             IDESettingsToggle("Multi-Line Suggestions", isOn: $preferences.inlineCompletionMultiLine)
             IDESettingsToggle(
                 "Synchronize Inline and Popup Completions", isOn: $preferences.inlineCompletionSyncWithPopup,
@@ -426,17 +440,23 @@ struct IDEPreferencesEditorPane: View {
             modelsStore.prepareIfNeeded()
             let generation = inlineLoadGeneration
             let text = await IDEInlineCompletionService.shared.statusText()
-            guard generation == inlineLoadGeneration else { return }
+            guard generation == inlineLoadGeneration else {
+                return
+            }
             inlineModelStatus = text
             inlineModelStatusIsError = false
         }
         .onChange(of: modelsStore.installed.map(\.id)) { _, ids in
-            guard let pending = selectModelWhenInstalled, ids.contains(pending) else { return }
+            guard let pending = selectModelWhenInstalled, ids.contains(pending) else {
+                return
+            }
             preferences.inlineCompletionModelID = pending
             selectModelWhenInstalled = nil
         }
         .onChange(of: modelsStore.download?.id) { previous, next in
-            guard let pending = selectModelWhenInstalled, previous == pending, next != pending else { return }
+            guard let pending = selectModelWhenInstalled, previous == pending, next != pending else {
+                return
+            }
             if !modelsStore.installed.contains(where: { $0.id == pending }) {
                 selectModelWhenInstalled = nil
             }
@@ -474,14 +494,22 @@ struct IDEPreferencesEditorPane: View {
     }
 
     private var inlineStatusColor: Color {
-        if inlineModelStatusIsError { return IDEAppearance.ColorToken.error }
-        if inlineModelStatus.hasPrefix("Loaded") { return IDEAppearance.ColorToken.run }
+        if inlineModelStatusIsError {
+            return IDEAppearance.ColorToken.error
+        }
+        if inlineModelStatus.hasPrefix("Loaded") {
+            return IDEAppearance.ColorToken.run
+        }
         return IDEAppearance.ColorToken.muted
     }
 
     private func canLoadInlineModel(installed: [InstalledLocalModel]) -> Bool {
-        guard !isLoadingInlineModel, modelsStore.availability == .available else { return false }
-        guard let id = preferences.inlineCompletionModelID else { return false }
+        guard !isLoadingInlineModel, modelsStore.availability == .available else {
+            return false
+        }
+        guard let id = preferences.inlineCompletionModelID else {
+            return false
+        }
         return installed.contains { $0.id == id }
     }
 
@@ -489,8 +517,12 @@ struct IDEPreferencesEditorPane: View {
         if modelsStore.availability != .available {
             return MLXAvailability.message(for: modelsStore.availability)
         }
-        guard let id = preferences.inlineCompletionModelID else { return "Choose a model first." }
-        guard installed.contains(where: { $0.id == id }) else { return "Download the model before loading it." }
+        guard let id = preferences.inlineCompletionModelID else {
+            return "Choose a model first."
+        }
+        guard installed.contains(where: { $0.id == id }) else {
+            return "Download the model before loading it."
+        }
         return "Load the model into memory now. Leaving it unloaded waits until the first suggestion."
     }
 
@@ -502,7 +534,9 @@ struct IDEPreferencesEditorPane: View {
         inlineModelStatusIsError = false
         Task {
             let status = await IDEInlineCompletionService.shared.loadChosenModel()
-            guard generation == inlineLoadGeneration else { return }
+            guard generation == inlineLoadGeneration else {
+                return
+            }
             inlineModelStatus = status.text
             inlineModelStatusIsError = status.isError
             isLoadingInlineModel = false
@@ -550,9 +584,7 @@ struct IDEPreferencesEditorPane: View {
             Text("Find a Model")
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
             HStack(spacing: IDEAppearance.Spacing.sm) {
-                TextField("Search Hugging Face for an MLX model", text: $modelsStore.query)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(searchInlineModels)
+                IDESearchField(text: $modelsStore.query, placeholder: "Search Hugging Face for an MLX model", onSubmit: searchInlineModels)
                 Button("Search", action: searchInlineModels)
                     .controlSize(.small)
                     .disabled(modelsStore.isSearching || modelsStore.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -638,8 +670,12 @@ struct IDEPreferencesEditorPane: View {
     private var inlineGatedTokenRow: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             HStack(spacing: IDEAppearance.Spacing.sm) {
-                SecureField("Hugging Face read token", text: $inlineTokenDraft)
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(
+                    text: $inlineTokenDraft,
+                    placeholder: "Hugging Face read token",
+                    font: .system(.body, design: .monospaced),
+                    isSecure: true
+                )
                 Button("Save") {
                     modelsStore.saveToken(inlineTokenDraft)
                     inlineTokenDraft = ""
@@ -673,12 +709,16 @@ struct IDEPreferencesEditorPane: View {
         if result.isGated, !modelsStore.hasToken {
             return "Accept the license on huggingface.co and save a read token below."
         }
-        if !modelsStore.canStartDownload { return "One download at a time." }
+        if !modelsStore.canStartDownload {
+            return "One download at a time."
+        }
         return "Download this model and select it for full line completion."
     }
 
     private func beginInlineModelDownload(_ id: String) {
-        guard modelsStore.canStartDownload else { return }
+        guard modelsStore.canStartDownload else {
+            return
+        }
         selectModelWhenInstalled = id
         modelsStore.startDownload(id)
     }

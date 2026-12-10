@@ -1,11 +1,15 @@
 import AppKit
 import Penumbra
 
+// swiftlint:disable file_length
+
 /// Laid over the editor while a CSV or TSV file's table preview is showing. Read-only: a
 /// virtualized `NSTableView` over an `IDECSVTable`, with row numbers, header-click column
 /// selection, context-menu/button sorting, and column or row copying.
 @MainActor
 final class IDECSVTableView: NSView {
+    private static let searchPlaceholder = "Search rows"
+// swiftlint:disable:previous type_body_length
     /// A double-click on a row: the zero-based line of the buffer the row starts on.
     var onRevealLine: ((Int) -> Void)?
 
@@ -24,6 +28,7 @@ final class IDECSVTableView: NSView {
     private var order: [Int] = []
     private var sortKey: String?
     private var sortAscending = true
+    // swiftlint:disable:next discouraged_optional_boolean
     private var numericColumns: [Bool?] = []
     private var configuredHeader: [String] = []
     private var footerHeight: NSLayoutConstraint?
@@ -45,6 +50,7 @@ final class IDECSVTableView: NSView {
     /// Recolours the open table when the UI colour scheme or font changes.
     private var appearanceObserver: IDEAppearanceObserver?
 
+    // swiftlint:disable:next function_body_length
     override init(frame: CGRect) {
         super.init(frame: frame)
         wantsLayer = true
@@ -76,9 +82,15 @@ final class IDECSVTableView: NSView {
         tableView.headerView?.menu = headerMenu
         tableView.menu = tableMenu
 
-        searchField.placeholderString = "Search rows"
+        searchField.placeholderString = Self.searchPlaceholder
         searchField.sendsSearchStringImmediately = true
         searchField.delegate = self
+        // The overlay draws its own editor fill: the field stays transparent so it never renders
+        // a system fill that disagrees with the selected UI theme.
+        searchField.isBordered = false
+        searchField.isBezeled = false
+        searchField.drawsBackground = false
+        searchField.focusRingType = .none
         searchField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         searchField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -146,7 +158,9 @@ final class IDECSVTableView: NSView {
         ])
         applyColors()
         appearanceObserver = IDEAppearanceObserver { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             applyColors()
             tableView.reloadData()
         }
@@ -216,7 +230,9 @@ final class IDECSVTableView: NSView {
 
     /// Selects a data column (clearing row selection) and focuses the table for ⌘C.
     func selectColumn(_ dataIndex: Int, extending: Bool = false) {
-        guard dataIndex >= 0, dataIndex < table.columnCount else { return }
+        guard dataIndex >= 0, dataIndex < table.columnCount else {
+            return
+        }
         if !tableView.selectedRowIndexes.isEmpty {
             tableView.selectRowIndexes(IndexSet(), byExtendingSelection: false)
         }
@@ -295,7 +311,9 @@ final class IDECSVTableView: NSView {
         tableView.deselectAll(nil)
         for column in tableView.tableColumns { tableView.removeTableColumn(column) }
         configuredHeader = table.header
-        guard table.columnCount > 0 else { return }
+        guard table.columnCount > 0 else {
+            return
+        }
 
         let font = IDEEditorTheme.shared.current.font
         let rowNumbers = NSTableColumn(identifier: Self.rowNumberID)
@@ -330,12 +348,16 @@ final class IDECSVTableView: NSView {
     }
 
     private func dataColumnIndex(atTableColumn tableIndex: Int) -> Int? {
-        guard tableIndex >= 0, tableIndex < tableView.tableColumns.count else { return nil }
+        guard tableIndex >= 0, tableIndex < tableView.tableColumns.count else {
+            return nil
+        }
         return columnIndex(of: tableView.tableColumns[tableIndex].identifier.rawValue)
     }
 
     private func truncatedTitle(_ title: String, limit: Int = 24) -> String {
-        guard title.count > limit else { return title }
+        guard title.count > limit else {
+            return title
+        }
         return String(title.prefix(limit - 1)) + "…"
     }
 
@@ -457,6 +479,7 @@ final class IDECSVTableView: NSView {
             var indexes = rows.indices.filter { row in
                 query.isEmpty || rows[row].contains { $0.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
             }
+            // swiftlint:disable:next discouraged_optional_boolean
             var numeric: Bool?
             if let column {
                 var sawValue = false
@@ -481,7 +504,9 @@ final class IDECSVTableView: NSView {
                 }
             }
             await MainActor.run { [weak self] in
-                guard let self, generation == sortGeneration else { return }
+                guard let self, generation == sortGeneration else {
+                    return
+                }
                 if let column, let numeric { numericColumns[column] = numeric }
                 order = indexes
                 tableView.reloadData()
@@ -492,7 +517,9 @@ final class IDECSVTableView: NSView {
 
     /// True when every non-empty value in the column reads as a number.
     private func isNumeric(_ column: Int) -> Bool {
-        if let cached = numericColumns[column] { return cached }
+        if let cached = numericColumns[column] {
+            return cached
+        }
         var sawValue = false
         var numeric = true
         for row in table.rows {
@@ -519,7 +546,9 @@ final class IDECSVTableView: NSView {
     }
 
     private func clearColumnSelection() {
-        guard !selectedColumns.isEmpty || columnSelectionAnchor != nil else { return }
+        guard !selectedColumns.isEmpty || columnSelectionAnchor != nil else {
+            return
+        }
         selectedColumns.removeAll()
         columnSelectionAnchor = nil
         selectionChanged()
@@ -548,9 +577,13 @@ final class IDECSVTableView: NSView {
 
     private func redrawVisibleCells() {
         let visible = tableView.rows(in: tableView.visibleRect)
-        guard visible.location != NSNotFound, visible.length > 0 else { return }
+        guard visible.location != NSNotFound, visible.length > 0 else {
+            return
+        }
         let upper = min(NSMaxRange(visible), order.count)
-        guard visible.location < upper else { return }
+        guard visible.location < upper else {
+            return
+        }
         tableView.reloadData(
             forRowIndexes: IndexSet(integersIn: visible.location..<upper),
             columnIndexes: tableView.columnIndexes(in: tableView.visibleRect)
@@ -561,9 +594,13 @@ final class IDECSVTableView: NSView {
 
     @objc private func rowDoubleClicked() {
         let row = tableView.clickedRow
-        guard row >= 0, row < order.count else { return }
+        guard row >= 0, row < order.count else {
+            return
+        }
         let source = order[row]
-        guard source < table.sourceLines.count else { return }
+        guard source < table.sourceLines.count else {
+            return
+        }
         onRevealLine?(table.sourceLines[source])
     }
 
@@ -574,35 +611,49 @@ final class IDECSVTableView: NSView {
 
     @objc private func copySelectedColumnsAction() {
         let selected = selectedColumnIndices
-        guard !selected.isEmpty else { return }
+        guard !selected.isEmpty else {
+            return
+        }
         writeToPasteboard(table.formattedCopy(rowOrder: order, columns: selected, includeHeader: false))
     }
 
     @objc private func copySelectedColumnsWithHeaderAction() {
         let selected = selectedColumnIndices
-        guard !selected.isEmpty else { return }
+        guard !selected.isEmpty else {
+            return
+        }
         writeToPasteboard(table.formattedCopy(rowOrder: order, columns: selected, includeHeader: true))
     }
 
     @objc private func selectContextColumn() {
-        guard let column = contextMenuColumn else { return }
+        guard let column = contextMenuColumn else {
+            return
+        }
         selectColumn(column)
     }
 
     @objc private func copyContextColumn() {
-        guard let column = contextMenuColumn else { return }
+        guard let column = contextMenuColumn else {
+            return
+        }
         writeToPasteboard(copyText(forColumn: column, includeHeader: false))
     }
 
     @objc private func copyContextColumnWithHeader() {
-        guard let column = contextMenuColumn else { return }
+        guard let column = contextMenuColumn else {
+            return
+        }
         writeToPasteboard(copyText(forColumn: column, includeHeader: true))
     }
 
     @objc private func copyContextCell() {
-        guard let column = contextMenuColumn, contextMenuRow >= 0, contextMenuRow < order.count else { return }
+        guard let column = contextMenuColumn, contextMenuRow >= 0, contextMenuRow < order.count else {
+            return
+        }
         let source = order[contextMenuRow]
-        guard source < table.rows.count, column < table.rows[source].count else { return }
+        guard source < table.rows.count, column < table.rows[source].count else {
+            return
+        }
         writeToPasteboard(table.rows[source][column])
     }
 
@@ -621,37 +672,51 @@ final class IDECSVTableView: NSView {
     }
 
     @objc private func revealContextRow() {
-        guard contextMenuRow >= 0, contextMenuRow < order.count else { return }
+        guard contextMenuRow >= 0, contextMenuRow < order.count else {
+            return
+        }
         let source = order[contextMenuRow]
-        guard source < table.sourceLines.count else { return }
+        guard source < table.sourceLines.count else {
+            return
+        }
         onRevealLine?(table.sourceLines[source])
     }
 
     @objc private func sortContextColumnAscending() {
-        guard let column = contextMenuColumn else { return }
+        guard let column = contextMenuColumn else {
+            return
+        }
         sort(byColumn: column, ascending: true)
     }
 
     @objc private func sortContextColumnDescending() {
-        guard let column = contextMenuColumn else { return }
+        guard let column = contextMenuColumn else {
+            return
+        }
         sort(byColumn: column, ascending: false)
     }
 
     @objc private func sortByColumnFromMenu(_ item: NSMenuItem) {
         let column = item.tag
-        guard column >= 0, column < table.columnCount else { return }
+        guard column >= 0, column < table.columnCount else {
+            return
+        }
         let targetKey = Self.columnID(column).rawValue
         let ascending = sortKey == targetKey ? !sortAscending : true
         sort(byColumn: column, ascending: ascending)
     }
 
     @objc private func sortCurrentAscending() {
-        guard let sortKey, let column = columnIndex(of: sortKey) else { return }
+        guard let sortKey, let column = columnIndex(of: sortKey) else {
+            return
+        }
         sort(byColumn: column, ascending: true)
     }
 
     @objc private func sortCurrentDescending() {
-        guard let sortKey, let column = columnIndex(of: sortKey) else { return }
+        guard let sortKey, let column = columnIndex(of: sortKey) else {
+            return
+        }
         sort(byColumn: column, ascending: false)
     }
 
@@ -674,6 +739,14 @@ final class IDECSVTableView: NSView {
         message.textColor = IDEAppearance.NSToken.muted
         tableView.gridColor = IDEAppearance.NSToken.border
         tableView.headerView?.needsDisplay = true
+        searchField.textColor = IDEAppearance.NSToken.foreground
+        searchField.placeholderAttributedString = NSAttributedString(
+            string: Self.searchPlaceholder,
+            attributes: [
+                .foregroundColor: IDEAppearance.NSToken.muted,
+                .font: searchField.font ?? .systemFont(ofSize: NSFont.smallSystemFontSize)
+            ]
+        )
     }
 }
 
@@ -697,7 +770,9 @@ extension IDECSVTableView: NSTableViewDataSource, NSTableViewDelegate {
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard let tableColumn, row < order.count else { return nil }
+        guard let tableColumn, row < order.count else {
+            return nil
+        }
         let identifier = tableColumn.identifier
         let cell: NSTextField
         if let reused = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTextField {
@@ -739,7 +814,9 @@ extension IDECSVTableView: NSTableViewDataSource, NSTableViewDelegate {
 
     /// Marks every occurrence of the search text in a cell's (already set) string.
     private func highlightMatches(in cell: NSTextField, inSelectedColumn: Bool) {
-        guard !query.isEmpty else { return }
+        guard !query.isEmpty else {
+            return
+        }
         let text = cell.stringValue
         let marked = NSMutableAttributedString(string: text, attributes: [
             .font: cell.font as Any,
@@ -810,7 +887,9 @@ extension IDECSVTableView: NSMenuDelegate {
                 state: sortAscending ? .off : .on
             ))
         }
-        guard table.columnCount > 0 else { return }
+        guard table.columnCount > 0 else {
+            return
+        }
         menu.addItem(.separator())
         for index in 0..<table.columnCount {
             let isActive = sortKey == Self.columnID(index).rawValue
@@ -906,27 +985,31 @@ extension IDECSVTableView: NSMenuDelegate {
         }
 
         if let column = contextMenuColumn {
-            let title = truncatedTitle(table.columnTitle(at: column))
-            let isSortedHere = sortKey == Self.columnID(column).rawValue
-            menu.addItem(.separator())
-            menu.addItem(makeMenuItem(
-                "Sort \"\(title)\" Ascending",
-                action: #selector(sortContextColumnAscending),
-                state: isSortedHere && sortAscending ? .on : .off
-            ))
-            menu.addItem(makeMenuItem(
-                "Sort \"\(title)\" Descending",
-                action: #selector(sortContextColumnDescending),
-                state: isSortedHere && !sortAscending ? .on : .off
-            ))
-            if sortKey != nil {
-                menu.addItem(makeMenuItem("Clear Sort", action: #selector(clearSortFromMenu)))
-            }
+            appendSortItems(menu, column: column)
         }
 
         if contextMenuRow >= 0, contextMenuRow < order.count {
             menu.addItem(.separator())
             menu.addItem(makeMenuItem("Reveal Row in Source", action: #selector(revealContextRow)))
+        }
+    }
+
+    private func appendSortItems(_ menu: NSMenu, column: Int) {
+        let title = truncatedTitle(table.columnTitle(at: column))
+        let isSortedHere = sortKey == Self.columnID(column).rawValue
+        menu.addItem(.separator())
+        menu.addItem(makeMenuItem(
+            "Sort \"\(title)\" Ascending",
+            action: #selector(sortContextColumnAscending),
+            state: isSortedHere && sortAscending ? .on : .off
+        ))
+        menu.addItem(makeMenuItem(
+            "Sort \"\(title)\" Descending",
+            action: #selector(sortContextColumnDescending),
+            state: isSortedHere && !sortAscending ? .on : .off
+        ))
+        if sortKey != nil {
+            menu.addItem(makeMenuItem("Clear Sort", action: #selector(clearSortFromMenu)))
         }
     }
 }
@@ -937,7 +1020,9 @@ private final class IDECSVHeaderCell: NSTableHeaderCell {
 
     override func draw(withFrame cellFrame: NSRect, in controlView: NSView) {
         super.draw(withFrame: cellFrame, in: controlView)
-        guard isSelected else { return }
+        guard isSelected else {
+            return
+        }
         IDEAppearance.NSToken.accent.withAlphaComponent(0.16).setFill()
         cellFrame.fill(using: .sourceOver)
         IDEAppearance.NSToken.accent.setFill()
@@ -990,7 +1075,9 @@ private final class IDECSVNSTableView: NSTableView {
 extension IDECSVTableView: NSSearchFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         let text = searchField.stringValue
-        guard text != query else { return }
+        guard text != query else {
+            return
+        }
         // Filtering touches every cell, so wait for a pause in typing on a large file.
         searchTask?.cancel()
         searchTask = Task { [weak self] in
@@ -999,7 +1086,9 @@ extension IDECSVTableView: NSSearchFieldDelegate {
             } catch {
                 return
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled else {
+                return
+            }
             query = text
             applySort()
             tableView.reloadData()
@@ -1009,7 +1098,9 @@ extension IDECSVTableView: NSSearchFieldDelegate {
 
     /// Esc clears the search; with nothing to clear it hands the keyboard to the table.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        guard selector == #selector(NSResponder.cancelOperation(_:)) else {
+            return false
+        }
         if searchField.stringValue.isEmpty {
             focus()
         } else {

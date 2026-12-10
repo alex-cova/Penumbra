@@ -1,5 +1,6 @@
 import JavaIntelligence
 import SwiftUI
+// swiftlint:disable file_length
 
 /// The profiler tab: a header (what to look at, search, view), and under it the flame graph, the hot
 /// methods table or the call tree of the selected kind of event.
@@ -10,224 +11,12 @@ struct IDEProfilerView: View {
         VStack(spacing: 0) {
             // A run in progress has its own toolbar; the report's controls come with the report.
             if session.phase != .live {
-                header
+                IDEProfilerHeader(session: session)
                 Divider()
             }
             content
         }
         .background(IDEAppearance.ColorToken.editor)
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        @Bindable var session = session
-        return VStack(spacing: IDEAppearance.Spacing.xs) {
-            HStack(spacing: IDEAppearance.Spacing.sm) {
-                Picker("Event", selection: $session.kind) {
-                    ForEach(IDEProfilerSession.Kind.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 320)
-                .disabled(session.profile == nil)
-
-                if session.kind != .gc, !session.threadNames.isEmpty {
-                    Picker("Thread", selection: $session.thread) {
-                        Text("All Threads").tag(String?.none)
-                        ForEach(session.threadNames, id: \.self) { Text($0).tag(String?.some($0)) }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 180)
-                }
-                Spacer(minLength: 0)
-                compareMenu
-                presentationMenu
-                exportMenu
-            }
-            .ideIconButtonSize(.compact)
-            HStack(spacing: IDEAppearance.Spacing.sm) {
-                if session.kind != .gc {
-                    Picker("View", selection: $session.mode) {
-                        ForEach(IDEProfilerSession.Mode.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 400)
-                    TextField("Find method", text: $session.searchText)
-                        .textFieldStyle(.roundedBorder)
-                        .controlSize(.small)
-                        .frame(maxWidth: 220)
-                        .onSubmit { session.nextMatch() }
-                    searchStepper
-                }
-                if !session.zoomStack.isEmpty, session.mode == .flame, session.kind != .gc {
-                    Button { session.zoomOut() } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
-                        .controlSize(.small)
-                        .keyboardShortcut(.escape, modifiers: [])
-                    Button("Fit") { session.resetZoom() }
-                        .controlSize(.small)
-                        .help("Show the whole graph again")
-                }
-                Spacer(minLength: 0)
-                Text(statusLine)
-                    .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .lineLimit(1)
-            }
-            if !session.transforms.isEmpty || !session.classFilters.isEmpty || session.timeRange != nil
-                || session.baselineTitle != nil {
-                transformChips
-            }
-        }
-        .padding(.horizontal, IDEAppearance.Spacing.sm)
-        .padding(.vertical, IDEAppearance.Spacing.xs)
-    }
-
-    /// Previous / next match and "3 of 12", shown while there is a search.
-    @ViewBuilder
-    private var searchStepper: some View {
-        let matches = session.searchMatches
-        if !session.searchText.trimmingCharacters(in: .whitespaces).isEmpty {
-            HStack(spacing: 2) {
-                IDEIconButton(systemImage: "chevron.up", help: "Previous occurrence", isDisabled: matches.isEmpty) {
-                    session.previousMatch()
-                }
-                IDEIconButton(systemImage: "chevron.down", help: "Next occurrence", isDisabled: matches.isEmpty) {
-                    session.nextMatch()
-                }
-                Text(matches.isEmpty ? "no match" : "\((session.searchCursor % max(matches.count, 1)) + 1) of \(matches.count.formatted())")
-                    .font(IDEAppearance.Typography.caption)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .frame(minWidth: 52, alignment: .leading)
-            }
-            .ideIconButtonSize(.compact)
-        }
-    }
-
-    /// Each "what if" as a removable chip, in the order applied.
-    private var transformChips: some View {
-        HStack(spacing: IDEAppearance.Spacing.xs) {
-            if let title = session.baselineTitle {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.left.arrow.right")
-                    switch session.baselineState {
-                    case .loading:
-                        Text("Reading baseline \(title)…").font(IDEAppearance.Typography.caption)
-                    case .failed(let message):
-                        Text("Baseline: \(message)").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.error)
-                    default:
-                        Text("vs. \(title)").font(IDEAppearance.Typography.caption)
-                        if let notice = session.comparisonCompatibility?.message {
-                            let blocking = session.comparisonCompatibility?.isIncompatible ?? false
-                            Image(systemName: blocking ? "xmark.octagon.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(blocking ? IDEAppearance.ColorToken.error : Color.yellow)
-                                .help(notice)
-                            Text(notice)
-                                .font(IDEAppearance.Typography.caption)
-                                .foregroundStyle(blocking ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                    }
-                    Button { session.clearBaseline() } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain)
-                        .help("Stop comparing")
-                }
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.orange.opacity(0.2)))
-            }
-            if let range = session.timeRange {
-                HStack(spacing: 4) {
-                    Image(systemName: "clock")
-                    Text("\(session.formattedOffset(range.lowerBound)) – \(session.formattedOffset(range.upperBound))")
-                        .font(IDEAppearance.Typography.caption)
-                    Button { session.timeRange = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain)
-                        .help("Show the whole recording")
-                }
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.accentColor.opacity(IDEAppearance.Opacity.tintWash)))
-            }
-            ForEach(session.transforms) { transform in
-                HStack(spacing: 4) {
-                    Text(transform.title)
-                        .font(IDEAppearance.Typography.caption)
-                        .lineLimit(1)
-                    Button { session.removeTransform(transform) } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain)
-                        .help("Remove this filter")
-                }
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(IDEAppearance.ColorToken.muted.opacity(IDEAppearance.Opacity.tintWash)))
-            }
-            ForEach(session.classFilters) { filter in
-                HStack(spacing: 4) {
-                    Image(systemName: "eye.slash")
-                    Text(filter.title)
-                        .font(IDEAppearance.Typography.caption)
-                        .lineLimit(1)
-                    Button { session.removeClassFilter(filter) } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain)
-                        .help("Show these classes again")
-                }
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(IDEAppearance.ColorToken.muted.opacity(IDEAppearance.Opacity.tintWash)))
-            }
-            if !session.transforms.isEmpty || !session.classFilters.isEmpty {
-                Button("Clear Filters") {
-                    session.transforms = []
-                    session.classFilters = []
-                }
-                    .buttonStyle(.link)
-                    .controlSize(.small)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
-    /// Compare With Baseline: another open recording, a recent profiled run, or a file.
-    private var compareMenu: some View {
-        IDEProfilerCompareMenu(session: session)
-    }
-
-    private var presentationMenu: some View {
-        IDEProfilerPresentationMenu(session: session)
-    }
-
-    private var exportMenu: some View {
-        IDEIconMenu(systemImage: "square.and.arrow.up", help: "Export", isDisabled: session.profile == nil) {
-            Button("Copy Flame Graph Image") { copyImage() }
-                .disabled(session.mode != .flame || session.kind == .gc)
-            Button("Save Flame Graph Image…") { saveImage() }
-                .disabled(session.mode != .flame || session.kind == .gc)
-            Divider()
-            Button("Copy Folded Stacks") { copyFolded() }
-            Button("Save Folded Stacks…") { saveFolded() }
-            Divider()
-            Button("Save a Copy of the Recording…") { saveRecording() }
-            Button("Reveal in Finder") {
-                if let url = session.primaryRecording { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-            }
-            Button("Open as Hex") { session.openAsHex?() }
-        }
-    }
-
-    private var statusLine: String {
-        guard let profile = session.profile else { return session.summaryLine }
-        var parts = [session.totalDescription]
-        if profile.cpu.isTruncated || profile.allocation.isTruncated || profile.contention.isTruncated {
-            parts.append("some stacks folded into (other)")
-        }
-        if profile.truncatedSamples > 0 { parts.append("\(profile.truncatedSamples.formatted()) samples truncated") }
-        if profile.threadsOverLimit > 0 { parts.append("thread filter covers the first \(JavaProfile.maximumThreads.formatted()) threads") }
-        let dropped = [profile.cpuSamplesTable, profile.allocationSamplesTable, profile.contentionSamplesTable].reduce(0) { $0 + $1.dropped }
-        if dropped > 0 { parts.append("thread filter covers the first \(JavaSampleTable.capacity.formatted()) samples") }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     // MARK: - Body
@@ -307,16 +96,22 @@ struct IDEProfilerView: View {
     }
 
     private var emptyMessage: String {
-        if !session.transforms.isEmpty || session.timeRange != nil { return "Nothing is left after these filters." }
+        if !session.transforms.isEmpty || session.timeRange != nil {
+            return "Nothing is left after these filters."
+        }
         if session.isComparing, let compatibility = session.comparisonCompatibility, compatibility.isIncompatible,
            let message = compatibility.message {
             return message
         }
         switch session.kind {
-        case .cpu: return "The recording has no CPU samples. A run shorter than the sample period (10 ms) leaves none."
-        case .allocations: return "No allocation samples (Java 16 or newer records them)."
-        case .locks: return "No waits were recorded above the threshold (monitors, parks, sleeps, sockets and files)."
-        case .gc: return ""
+        case .cpu:
+            return "The recording has no CPU samples. A run shorter than the sample period (10 ms) leaves none."
+        case .allocations:
+            return "No allocation samples (Java 16 or newer records them)."
+        case .locks:
+            return "No waits were recorded above the threshold (monitors, parks, sleeps, sockets and files)."
+        case .gc:
+            return ""
         }
     }
 
@@ -347,7 +142,9 @@ struct IDEProfilerView: View {
                     .font(IDEAppearance.Typography.monoSmall)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("self \(String(format: "%.1f", session.percent(row.selfCount)))% · total \(String(format: "%.1f", session.percent(row.totalCount)))%")
+                let selfShare = String(format: "%.1f", session.percent(row.selfCount))
+                let totalShare = String(format: "%.1f", session.percent(row.totalCount))
+                Text("self \(selfShare)% · total \(totalShare)%")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Spacer(minLength: 0)
@@ -362,51 +159,14 @@ struct IDEProfilerView: View {
         }
     }
 
-    // MARK: - Export
-
-    private func copyFolded() {
-        guard let text = session.foldedStacks() else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-
-    private func saveFolded() {
-        guard let text = session.foldedStacks() else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = (session.primaryRecording?.deletingPathExtension().lastPathComponent ?? "profile") + ".folded"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? text.write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    private func copyImage() {
-        guard let data = session.flameGraphView?.pngData(), let image = NSImage(data: data) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([image])
-    }
-
-    private func saveImage() {
-        guard let data = session.flameGraphView?.pngData() else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
-        panel.nameFieldStringValue = (session.primaryRecording?.deletingPathExtension().lastPathComponent ?? "profile") + ".png"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? data.write(to: url)
-    }
-
-    private func saveRecording() {
-        guard let source = session.primaryRecording else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = source.lastPathComponent
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? FileManager.default.removeItem(at: url)
-        try? FileManager.default.copyItem(at: source, to: url)
-    }
 }
 
 extension IDEProfilerSession {
     /// What the header says before the stacks are in.
     var summaryLine: String {
-        guard let summary else { return "" }
+        guard let summary else {
+            return ""
+        }
         var parts: [String] = []
         if summary.executionSamples > 0 { parts.append("\(summary.executionSamples.formatted()) CPU samples") }
         if summary.allocationSamples > 0 { parts.append("\(summary.allocationSamples.formatted()) allocation samples") }
@@ -423,7 +183,7 @@ struct IDEProfilerHideClassButtons: View {
     let className: String
 
     var body: some View {
-        let simple = className.split(whereSeparator: { $0 == "." || $0 == "$" }).last.map(String.init) ?? className
+        let simple = className.split { $0 == "." || $0 == "$" }.last.map(String.init) ?? className
         if let pattern = JavaClassPattern(className) {
             Button("Hide Class \(simple)") { session.addClassFilter(.pattern(pattern)) }
         }
@@ -436,7 +196,7 @@ struct IDEProfilerHideClassButtons: View {
 // MARK: - Presentation
 
 /// Percentages, recursion, the fade threshold and which classes are hidden.
-private struct IDEProfilerPresentationMenu: View {
+struct IDEProfilerPresentationMenu: View {
     let session: IDEProfilerSession
     @State private var isAskingForPattern = false
     @State private var patternText = ""
@@ -635,14 +395,16 @@ private struct IDEProfilerHotMethods: View {
 
     private func filtered(_ rows: [JavaProfileTree.HotMethod], symbols: JavaProfileSymbols?) -> [IDEHotRow] {
         let query = session.searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        guard let symbols else { return [] }
+        guard let symbols else {
+            return []
+        }
         return rows
             .filter { query.isEmpty || symbols.qualifiedName(ofMethod: $0.method).lowercased().contains(query) }
             .prefix(2_000)
-            .map {
+            .map { row in
                 IDEHotRow(
-                    method: $0.method, name: symbols.displayName(ofMethod: $0.method),
-                    package: symbols.packageName(ofMethod: $0.method), selfCount: $0.selfCount, totalCount: $0.totalCount
+                    method: row.method, name: symbols.displayName(ofMethod: row.method),
+                    package: symbols.packageName(ofMethod: row.method), selfCount: row.selfCount, totalCount: row.totalCount
                 )
             }
     }
@@ -661,7 +423,7 @@ struct IDEHotRow: Identifiable {
 
 /// The ⇄ menu. Its candidates (open tabs, and the run folders on disk) are read when it appears and
 /// when a baseline is set or cleared, not on every render of the header.
-private struct IDEProfilerCompareMenu: View {
+struct IDEProfilerCompareMenu: View {
     let session: IDEProfilerSession
     @State private var candidates: [IDEProfilerSession.BaselineCandidate] = []
 
@@ -807,7 +569,9 @@ enum IDEProfilerCallTreeRows {
 
     /// The hottest child of the root opens first, as the nested tree used to.
     static func hottestPath(in tree: JavaProfileTree) -> Set<Int> {
-        guard let first = tree.children(of: JavaProfileTree.root).first else { return [] }
+        guard let first = tree.children(of: JavaProfileTree.root).first else {
+            return []
+        }
         return [first]
     }
 }
@@ -904,10 +668,37 @@ private struct IDEProfilerFlatTree: View {
     }
 
     private func isSelected(_ row: IDEProfilerCallTreeRows.Row) -> Bool {
-        if selectedNode == row.node { return true }
-        guard selectedNode == nil, comparison == nil else { return false }
+        if selectedNode == row.node {
+            return true
+        }
+        guard selectedNode == nil, comparison == nil else {
+            return false
+        }
         let frame = tree.frame(of: row.node)
         return frame >= 0 && session.selectedMethod == symbols.frame(frame).method
+    }
+
+    private func handleLeftArrow(current: IDEProfilerCallTreeRows.Row?, rows: [IDEProfilerCallTreeRows.Row]) -> KeyPress.Result {
+        typeahead.reset()
+        guard let current else {
+            return .ignored
+        }
+        if current.canDisclose, current.isExpanded {
+            toggle(current)
+        } else if let index = rows.firstIndex(where: { $0.node == current.node }),
+                  let parent = rows[..<index].last(where: { $0.depth < current.depth }) {
+            select(parent)
+        }
+        return .handled
+    }
+
+    private func handleReturn(current: IDEProfilerCallTreeRows.Row?) -> KeyPress.Result {
+        typeahead.reset()
+        guard let current else {
+            return .ignored
+        }
+        activate(current)
+        return .handled
     }
 
     private func handleKey(_ press: KeyPress, rows: [IDEProfilerCallTreeRows.Row]) -> KeyPress.Result {
@@ -923,30 +714,23 @@ private struct IDEProfilerFlatTree: View {
             return .handled
         case .rightArrow:
             typeahead.reset()
-            guard let current, current.canDisclose, !current.isExpanded else { return .ignored }
+            guard let current, current.canDisclose, !current.isExpanded else {
+                return .ignored
+            }
             toggle(current)
             return .handled
         case .leftArrow:
-            typeahead.reset()
-            guard let current else { return .ignored }
-            if current.canDisclose, current.isExpanded {
-                toggle(current)
-            } else if let index = rows.firstIndex(where: { $0.node == current.node }),
-                      let parent = rows[..<index].last(where: { $0.depth < current.depth }) {
-                select(parent)
-            }
-            return .handled
+            return handleLeftArrow(current: current, rows: rows)
         case .return:
-            typeahead.reset()
-            guard let current else { return .ignored }
-            activate(current)
-            return .handled
+            return handleReturn(current: current)
         case .escape:
             typeahead.reset()
             workspace.focusActiveEditor()
             return .handled
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let row = IDEListTypeahead.match(
                 query: typeahead.typed(character), in: rows, selected: current,
                 title: { IDEFlameGraphNSView.label(frame: tree.frame(of: $0.node), symbols: symbols) }
@@ -965,7 +749,9 @@ private struct IDEProfilerFlatTree: View {
     }
 
     private func toggle(_ row: IDEProfilerCallTreeRows.Row) {
-        guard row.canDisclose else { return }
+        guard row.canDisclose else {
+            return
+        }
         if expanded.contains(row.node) {
             expanded.remove(row.node)
         } else {
@@ -983,9 +769,13 @@ private struct IDEProfilerFlatTree: View {
     }
 
     private func openSource(frame: Int32) {
-        guard frame >= 0 else { return }
+        guard frame >= 0 else {
+            return
+        }
         let method = symbols.method(ofFrame: frame)
-        guard !method.className.isEmpty else { return }
+        guard !method.className.isEmpty else {
+            return
+        }
         session.openFrame?(method.className, Int(symbols.frame(frame).line), symbols.sourcePath(ofFrame: frame))
     }
 }
@@ -1013,7 +803,9 @@ private struct IDEProfilerTreeNodeView: View {
         let total = tree.totalCount(of: row.node)
         let own = tree.selfCount(of: row.node)
         let denominator: Int? = {
-            guard session.percentBase == .parent, let parent = tree.parent(of: row.node), parent != JavaProfileTree.root else { return nil }
+            guard session.percentBase == .parent, let parent = tree.parent(of: row.node), parent != JavaProfileTree.root else {
+                return nil
+            }
             return tree.totalCount(of: parent)
         }()
         return HStack(spacing: IDEAppearance.Spacing.xs) {
@@ -1101,9 +893,13 @@ extension IDEProfilerTreeNodeView {
     }
 
     fileprivate func openSource(frame: Int32) {
-        guard frame >= 0 else { return }
+        guard frame >= 0 else {
+            return
+        }
         let method = symbols.method(ofFrame: frame)
-        guard !method.className.isEmpty else { return }
+        guard !method.className.isEmpty else {
+            return
+        }
         session.openFrame?(method.className, Int(symbols.frame(frame).line), symbols.sourcePath(ofFrame: frame))
     }
 }
@@ -1125,10 +921,10 @@ private struct IDEProfilerGCTable: View {
                 Divider()
                 Table(rows) {
                     TableColumn("#") { Text($0.id.formatted()).font(IDEAppearance.Typography.monoSmall) }.width(50)
-                    TableColumn("Collector") { Text($0.pause.name).font(IDEAppearance.Typography.body) }
-                    TableColumn("Cause") { Text($0.pause.cause).font(IDEAppearance.Typography.body) }
-                    TableColumn("Pause") {
-                        Text(String(format: "%.2f ms", Double($0.pause.nanoseconds) / 1_000_000))
+                    TableColumn("Collector") { row in Text(row.pause.name).font(IDEAppearance.Typography.body) }
+                    TableColumn("Cause") { row in Text(row.pause.cause).font(IDEAppearance.Typography.body) }
+                    TableColumn("Pause") { row in
+                        Text(String(format: "%.2f ms", Double(row.pause.nanoseconds) / 1_000_000))
                             .font(IDEAppearance.Typography.monoSmall)
                     }
                     .width(90)

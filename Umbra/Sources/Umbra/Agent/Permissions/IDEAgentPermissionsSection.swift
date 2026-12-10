@@ -21,7 +21,8 @@ struct IDEAgentPermissionsSection: View {
 
     var body: some View {
         Section("Permissions") {
-            Text("Rules decide what runs without asking, what always asks, and what never runs. Deny wins, then ask, then allow; a command that joins several with && or | must have every part allowed. Rules apply to edits and commands.")
+            Text("Rules decide what runs without asking, what always asks, and what never runs. Deny wins, then ask, then allow; a command that " +
+                "joins several with && or | must have every part allowed. Rules apply to edits and commands.")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
 
@@ -64,9 +65,7 @@ struct IDEAgentPermissionsSection: View {
             }
 
             HStack {
-                TextField("Bash(npm test:*) or Edit(src/**)", text: $draft)
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .onSubmit(add)
+                IDETextField(text: $draft, placeholder: "Bash(npm test:*) or Edit(src/**)", font: IDEAppearance.Typography.monoSmall, onSubmit: add)
                 Picker("", selection: $kind) {
                     Text("Allow").tag(PermissionRules.Kind.allow)
                     Text("Ask").tag(PermissionRules.Kind.ask)
@@ -90,9 +89,7 @@ struct IDEAgentPermissionsSection: View {
             }
 
             HStack {
-                TextField("Try a command: would it run?", text: $probe)
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .onSubmit(test)
+                IDETextField(text: $probe, placeholder: "Try a command: would it run?", font: IDEAppearance.Typography.monoSmall, onSubmit: test)
                 Button("Check", action: test)
                     .disabled(probe.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -107,12 +104,14 @@ struct IDEAgentPermissionsSection: View {
 
     private func add() {
         let text = draft
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return
+        }
         model.add(text, kind: kind, scope: scope)
         if model.error == nil { draft = "" }
     }
 
-    private func test() {
+    func test() {
         let command = probe
         Task {
             let verdict = await model.verdict(forCommand: command, mode: mode)
@@ -130,17 +129,23 @@ struct IDEAgentPermissionsSection: View {
 
     private static func label(_ kind: PermissionRules.Kind) -> String {
         switch kind {
-        case .allow: "Allow"
-        case .ask: "Ask"
-        case .deny: "Deny"
+        case .allow:
+            "Allow"
+        case .ask:
+            "Ask"
+        case .deny:
+            "Deny"
         }
     }
 
     private static func tint(_ kind: PermissionRules.Kind) -> Color {
         switch kind {
-        case .allow: IDEAppearance.ColorToken.gitAdded
-        case .ask: IDEAppearance.ColorToken.muted
-        case .deny: IDEAppearance.ColorToken.error
+        case .allow:
+            IDEAppearance.ColorToken.gitAdded
+        case .ask:
+            IDEAppearance.ColorToken.muted
+        case .deny:
+            IDEAppearance.ColorToken.error
         }
     }
 }

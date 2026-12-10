@@ -52,7 +52,8 @@ struct IDESwiftDebugPane: View {
                             .font(IDEAppearance.Typography.caption)
                             .padding(.horizontal, IDEAppearance.Spacing.sm)
                             .padding(.vertical, 3)
-                            .background(pane == candidate ? IDEAppearance.ColorToken.selection : Color.clear, in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection))
+                            .background(pane == candidate ? IDEAppearance.ColorToken.selection : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: IDEAppearance.Radius.selection))
                     }
                     .buttonStyle(.plain)
                 }
@@ -101,7 +102,7 @@ struct IDESwiftDebugPane: View {
             }
         case .running:
             Text("Running")
-        case .stopped(let file, let line, _):
+        case let .stopped(file, line, _):
             Text("Paused at \(file?.lastPathComponent ?? "frame"):\(line)")
         case .terminated:
             Text("Debug session ended")
@@ -135,7 +136,9 @@ struct IDESwiftDebugPane: View {
             List(session.frames, selection: Binding(
                 get: { session.selectedFrameID },
                 set: { id in
-                    guard let id else { return }
+                    guard let id else {
+                        return
+                    }
                     session.selectFrame(id)
                     if let frame = session.frames.first(where: { $0.id == id }), let file = frame.file {
                         workspace.revealDebugStop(file: file, line: frame.line, selectsLine: false)
@@ -192,14 +195,17 @@ struct IDESwiftDebugPane: View {
             }
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.xs)
-            TextField("Expression, then Return", text: Bindable(session).evaluationDraft)
-                .textFieldStyle(.roundedBorder)
-                .font(IDEAppearance.Typography.monoSmall)
-                .focused($evaluateFieldFocused)
-                .disabled(!session.isStopped)
-                .onSubmit { Task { await session.submitEvaluation() } }
-                .padding(.horizontal, IDEAppearance.Spacing.sm)
-                .padding(.bottom, IDEAppearance.Spacing.xs)
+            IDETextField(
+                text: Bindable(session).evaluationDraft,
+                placeholder: "Expression, then Return",
+                font: IDEAppearance.Typography.monoSmall,
+                focused: $evaluateFieldFocused
+            ) {
+                Task { await session.submitEvaluation() }
+            }
+            .disabled(!session.isStopped)
+            .padding(.horizontal, IDEAppearance.Spacing.sm)
+            .padding(.bottom, IDEAppearance.Spacing.xs)
             List(session.evaluations) { evaluation in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(evaluation.expression)

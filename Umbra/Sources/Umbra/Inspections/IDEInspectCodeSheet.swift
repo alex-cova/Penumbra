@@ -37,7 +37,9 @@ struct IDEInspectCodeSheet: View {
     }
 
     private var uncommittedFiles: [URL] {
-        guard let root = workspace.project.rootURL else { return [] }
+        guard let root = workspace.project.rootURL else {
+            return []
+        }
         return workspace.gitStatus.changes
             .map { URL(fileURLWithPath: $0.path, relativeTo: root).standardizedFileURL }
             .filter { $0.pathExtension == language.fileExtension }
@@ -46,21 +48,32 @@ struct IDEInspectCodeSheet: View {
     /// What the chosen option covers, before it becomes one language's scope type.
     private var scopeKind: (java: JavaInspectionScope.Kind, swift: SwiftInspectionScope.Kind)? {
         switch choice {
-        case .project: return (.project, .project)
+        case .project:
+            return (.project, .project)
         case .module:
-            guard let match = modules.first(where: { $0.path == modulePath }) else { return nil }
+            guard let match = modules.first(where: { $0.path == modulePath }) else {
+                return nil
+            }
             return (.module(directory: match.directory), .project)
         case .directory:
-            guard let target = directory ?? workspace.project.rootURL else { return nil }
+            guard let target = directory ?? workspace.project.rootURL else {
+                return nil
+            }
             return (.directory(target), .directory(target))
         case .currentFile:
-            guard let file = request.currentFile else { return nil }
+            guard let file = request.currentFile else {
+                return nil
+            }
             return (.files([file]), .files([file]))
         case .selectedFiles:
-            guard !request.selectedFiles.isEmpty else { return nil }
+            guard !request.selectedFiles.isEmpty else {
+                return nil
+            }
             return (.files(request.selectedFiles), .files(request.selectedFiles))
-        case .uncommitted: return (.uncommitted(uncommittedFiles), .uncommitted(uncommittedFiles))
-        case .openFiles: return (.openFiles(openFiles), .openFiles(openFiles))
+        case .uncommitted:
+            return (.uncommitted(uncommittedFiles), .uncommitted(uncommittedFiles))
+        case .openFiles:
+            return (.openFiles(openFiles), .openFiles(openFiles))
         }
     }
 
@@ -113,8 +126,7 @@ struct IDEInspectCodeSheet: View {
             Toggle("Include test sources", isOn: $includeTests)
             HStack {
                 Text("File masks")
-                TextField(language == .java ? "*.java, !**/generated/**" : "*.swift, !**/Generated/**", text: $masks)
-                    .textFieldStyle(.roundedBorder)
+                IDESearchField(text: $masks, placeholder: language == .java ? "*.java, !**/generated/**" : "*.swift, !**/Generated/**", symbol: nil)
             }
             Toggle("Include project-wide inspections (slower)", isOn: $includeProjectRules)
                 .help(language == .java
@@ -175,7 +187,9 @@ struct IDEInspectCodeSheet: View {
     }
 
     private func launch() -> IDEInspectionLaunch? {
-        guard let kind = scopeKind else { return nil }
+        guard let kind = scopeKind else {
+            return nil
+        }
         switch language {
         case .java:
             let profile = inspections.profile(for: source) ?? inspections.activeProfile
@@ -197,13 +211,17 @@ struct IDEInspectCodeSheet: View {
     }
 
     private func analyze() {
-        guard let launch = launch() else { return }
+        guard let launch = launch() else {
+            return
+        }
         close()
         workspace.startInspection(launch)
     }
 
     private func fixAll(rule: IDEInspectionRuleInfo) {
-        guard let launch = launch() else { return }
+        guard let launch = launch() else {
+            return
+        }
         isBusy = true
         let root = workspace.project.rootURL
         let roots = root.map { [$0] } ?? []
@@ -211,8 +229,10 @@ struct IDEInspectCodeSheet: View {
         Task {
             let files = await Task.detached(priority: .userInitiated) { () -> [URL] in
                 switch launch.backend {
-                case .java(let scope, _, _, _): scope.resolve(projectRoots: roots, classifier: classifier)
-                case .swift(let scope, _, _, _, _): scope.resolve(projectRoots: roots)
+                case .java(let scope, _, _, _):
+                    scope.resolve(projectRoots: roots, classifier: classifier)
+                case .swift(let scope, _, _, _, _):
+                    scope.resolve(projectRoots: roots)
                 }
             }.value
             let outcome = await workspace.fixAll(ruleCodes: [rule.code], language: launch.language, in: files)
@@ -221,7 +241,8 @@ struct IDEInspectCodeSheet: View {
                 workspace.notifications.post("Nothing to fix", detail: rule.title)
             } else {
                 workspace.notifications.post(
-                    "Fixed \(outcome.fixedCount) problem\(outcome.fixedCount == 1 ? "" : "s") in \(outcome.fileCount) file\(outcome.fileCount == 1 ? "" : "s")",
+                    "Fixed \(outcome.fixedCount) problem\(outcome.fixedCount == 1 ? "" : "s") in \(outcome.fileCount) "
+                        + "file\(outcome.fileCount == 1 ? "" : "s")",
                     detail: rule.title, action: .showSourceControl
                 )
             }
@@ -256,17 +277,18 @@ struct IDEInspectionByNameSheet: View {
             }
             .pickerStyle(.segmented)
             .onChange(of: language) { _, _ in highlighted = nil }
-            TextField("Inspection name", text: $query)
-                .textFieldStyle(.roundedBorder)
-                .focused($isFilterFocused)
-                .onSubmit { pick(highlighted ?? visibleMatches.first) }
+            IDESearchField(text: $query, placeholder: "Inspection name", focused: $isFilterFocused) {
+                    pick(highlighted ?? visibleMatches.first)
+                }
                 .onKeyPress(.downArrow) {
                     if highlighted == nil { highlighted = visibleMatches.first }
                     isListFocused = true
                     return .handled
                 }
                 .onKeyPress(.escape) {
-                    guard !query.isEmpty else { return .ignored }
+                    guard !query.isEmpty else {
+                        return .ignored
+                    }
                     query = ""
                     return .handled
                 }
@@ -286,7 +308,9 @@ struct IDEInspectionByNameSheet: View {
                 .frame(minHeight: 260)
                 .focused($isListFocused)
                 .onKeyPress(.return) {
-                    guard let rule = highlighted ?? visibleMatches.first else { return .ignored }
+                    guard let rule = highlighted ?? visibleMatches.first else {
+                        return .ignored
+                    }
                     pick(rule)
                     return .handled
                 }
@@ -325,7 +349,9 @@ struct IDEInspectionByNameSheet: View {
     }
 
     private func pick(_ rule: IDEInspectionRuleInfo?) {
-        guard let rule else { return }
+        guard let rule else {
+            return
+        }
         workspace.inspectionRuns.isNamePickerPresented = false
         workspace.presentRunInspectionByName(rule: rule)
     }
@@ -338,7 +364,9 @@ enum IDEInspectionByNameOrder {
     static func matches(rules: [IDEInspectionRuleInfo], query: String) -> [IDEInspectionRuleInfo] {
         let words = query.lowercased().split(separator: " ").map(String.init)
         let sorted = rules.sorted { $0.title < $1.title }
-        guard !words.isEmpty else { return sorted }
+        guard !words.isEmpty else {
+            return sorted
+        }
         return sorted.filter { rule in
             let haystack = (rule.title + " " + rule.code + " " + rule.groupTitle).lowercased()
             return words.allSatisfy { haystack.contains($0) }

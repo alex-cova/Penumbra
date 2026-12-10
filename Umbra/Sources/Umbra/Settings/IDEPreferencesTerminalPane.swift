@@ -120,14 +120,16 @@ struct IDEPreferencesTerminalPane: View {
             footer: "Applies to shells started after the change. Restart a terminal tab to use it there. These settings stay on this Mac."
         ) {
             IDESettingsRow("Command") {
-                TextField(IDETerminalShell.resolvedShell(), text: $preferences.terminalShell.command)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 260)
-                    .accessibilityLabel("Shell command")
+                IDETextField(
+                    text: $preferences.terminalShell.command,
+                    placeholder: IDETerminalShell.resolvedShell(),
+                    font: .system(.body, design: .monospaced)
+                )
+                .frame(width: 260)
+                .accessibilityLabel("Shell command")
             }
             IDESettingsRow("Arguments") {
-                TextField("none", text: $preferences.terminalShell.arguments)
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(text: $preferences.terminalShell.arguments, placeholder: "none", font: .system(.body, design: .monospaced))
                     .frame(width: 260)
                     .accessibilityLabel("Shell arguments")
             }
@@ -138,18 +140,20 @@ struct IDEPreferencesTerminalPane: View {
             }
             if preferences.terminalShell.startingDirectory == .custom {
                 IDESettingsRow("Folder") {
-                    TextField("~/", text: $preferences.terminalShell.customDirectory)
-                        .textFieldStyle(.roundedBorder)
+                    IDETextField(text: $preferences.terminalShell.customDirectory, placeholder: "~/")
                         .frame(width: 200)
                         .accessibilityLabel("Starting folder")
                     Button("Choose…", action: chooseStartingFolder)
                 }
             }
             IDESettingsRow("TERM") {
-                TextField(IDETerminalShellSettings.defaultTermName, text: $preferences.terminalShell.termName)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 200)
-                    .accessibilityLabel("TERM")
+                IDETextField(
+                    text: $preferences.terminalShell.termName,
+                    placeholder: IDETerminalShellSettings.defaultTermName,
+                    font: .system(.body, design: .monospaced)
+                )
+                .frame(width: 200)
+                .accessibilityLabel("TERM")
             }
             environmentEditor
         }
@@ -168,17 +172,18 @@ struct IDEPreferencesTerminalPane: View {
             }
             ForEach($preferences.terminalShell.environment) { $variable in
                 HStack(spacing: IDEAppearance.Spacing.sm) {
-                    TextField("NAME", text: $variable.name)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 160)
-                        .foregroundStyle(variable.name.isEmpty || variable.isValidName
-                            ? IDEAppearance.ColorToken.foreground : Color.red)
-                        .accessibilityLabel("Variable name")
+                    IDETextField(
+                        text: $variable.name,
+                        placeholder: "NAME",
+                        font: .system(.body, design: .monospaced),
+                        invalid: !(variable.name.isEmpty || variable.isValidName)
+                    )
+                    .frame(width: 160)
+                    .accessibilityLabel("Variable name")
                     Text("=")
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
                         .accessibilityHidden(true)
-                    TextField("value", text: $variable.value)
-                        .textFieldStyle(.roundedBorder)
+                    IDETextField(text: $variable.value, placeholder: "value", font: .system(.body, design: .monospaced))
                         .accessibilityLabel("Variable value")
                     IDEIconButton(systemImage: "minus.circle", help: "Remove Variable") {
                         preferences.terminalShell.environment.removeAll { $0.id == variable.id }

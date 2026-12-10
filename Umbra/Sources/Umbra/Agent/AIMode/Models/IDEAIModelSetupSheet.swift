@@ -5,6 +5,8 @@ import AppKit
 import LocalModelStore
 import SwiftUI
 
+// swiftlint:disable file_length
+
 /// The quiet replacement for a red setup line: opens the guided sheet.
 struct IDEAISetupButton: View {
     let hint: String
@@ -37,28 +39,40 @@ struct IDEAIModelSetupSheet: View {
 
         var title: String {
             switch self {
-            case .apple: "Apple Intelligence"
-            case .onDevice: "On This Mac"
-            case .ollama: "Ollama"
-            case .apiKey: "API Key"
+            case .apple:
+                "Apple Intelligence"
+            case .onDevice:
+                "On This Mac"
+            case .ollama:
+                "Ollama"
+            case .apiKey:
+                "API Key"
             }
         }
 
         var detail: String {
             switch self {
-            case .apple: "Apple's model, built into macOS. Nothing to download and no key."
-            case .onDevice: "Private. Runs on this Mac's GPU; nothing is sent anywhere."
-            case .ollama: "Use the models you run with Ollama."
-            case .apiKey: "Use Claude, Muse from Meta, or OpenAI with your own key."
+            case .apple:
+                "Apple's model, built into macOS. Nothing to download and no key."
+            case .onDevice:
+                "Private. Runs on this Mac's GPU; nothing is sent anywhere."
+            case .ollama:
+                "Use the models you run with Ollama."
+            case .apiKey:
+                "Use Claude, Muse from Meta, or OpenAI with your own key."
             }
         }
 
         var symbol: String {
             switch self {
-            case .apple: "apple.logo"
-            case .onDevice: "cpu"
-            case .ollama: "server.rack"
-            case .apiKey: "key"
+            case .apple:
+                "apple.logo"
+            case .onDevice:
+                "cpu"
+            case .ollama:
+                "server.rack"
+            case .apiKey:
+                "key"
             }
         }
     }
@@ -82,7 +96,9 @@ struct IDEAIModelSetupSheet: View {
         .frame(width: 560, height: 560)
         .background(IDEAppearance.ColorToken.panel)
         .onAppear {
-            guard option == nil else { return }
+            guard option == nil else {
+                return
+            }
             if settings.appleStatus(.onDevice) == .available {
                 option = .apple
             } else {
@@ -139,10 +155,14 @@ struct IDEAIModelSetupSheet: View {
             if isOpen {
                 Divider()
                 switch item {
-                case .apple: IDEAIAppleSetup(settings: settings, mode: mode, use: use)
-                case .onDevice: IDEAIOnDeviceSetup(settings: settings, mode: mode, use: use)
-                case .ollama: IDEAIOllamaSetup(settings: settings, mode: mode, use: use)
-                case .apiKey: IDEAIAPIKeySetup(settings: settings, use: use)
+                case .apple:
+                    IDEAIAppleSetup(settings: settings, mode: mode, use: use)
+                case .onDevice:
+                    IDEAIOnDeviceSetup(settings: settings, mode: mode, use: use)
+                case .ollama:
+                    IDEAIOllamaSetup(settings: settings, mode: mode, use: use)
+                case .apiKey:
+                    IDEAIAPIKeySetup(settings: settings, use: use)
                 }
             }
         }
@@ -199,18 +219,26 @@ private struct IDEAIAppleSetup: View {
     }
 
     private func detail(_ kind: AppleModelKind, unavailable: String?, chatOnly: Bool) -> String {
-        if let unavailable { return unavailable }
-        if chatOnly { return settings.codeHint(for: IDEAIModelChoice(provider: .apple, model: "system")) ?? "Too small for Code. Use it in Chat." }
+        if let unavailable {
+            return unavailable
+        }
+        if chatOnly {
+            return settings.codeHint(for: IDEAIModelChoice(provider: .apple, model: "system")) ?? "Too small for Code. Use it in Chat."
+        }
         switch kind {
-        case .onDevice: return "Private. Runs on this Mac; nothing is sent anywhere."
-        case .privateCloudCompute: return "A larger model on Apple's servers. Your messages go to Apple, and Umbra asks first."
+        case .onDevice:
+            return "Private. Runs on this Mac; nothing is sent anywhere."
+        case .privateCloudCompute:
+            return "A larger model on Apple's servers. Your messages go to Apple, and Umbra asks first."
         }
     }
 
     /// Best effort: the Apple Intelligence pane when macOS knows the address, else System Settings itself.
     private static func openSettings() {
         let pane = URL(string: "x-apple.systempreferences:com.apple.Siri-Settings.extension")
-        if let pane, NSWorkspace.shared.open(pane) { return }
+        if let pane, NSWorkspace.shared.open(pane) {
+            return
+        }
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/System Settings.app"))
     }
 }
@@ -230,10 +258,11 @@ private struct IDEAIOnDeviceSetup: View {
             ForEach(store.installed) { model in
                 let info = store.info(for: model)
                 let lacksTools = mode == .code && info.hasChatTemplate && !info.supportsTools
+                let sizeText = ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(LocalModelFormat.shortName(model.id)).font(IDEAppearance.Typography.body)
-                        Text(lacksTools ? "No tool support, which Code needs" : ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file))
+                        Text(lacksTools ? "No tool support, which Code needs" : sizeText)
                             .font(IDEAppearance.Typography.caption)
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
                     }
@@ -311,12 +340,12 @@ private struct IDEAIOllamaSetup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             HStack {
-                TextField("http://localhost:11434", text: Binding(
+                IDETextField(text: Binding(
                     get: { settings.baseURL(for: .ollama) },
                     set: { settings.setBaseURL($0, for: .ollama) }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { reload() }
+                ), placeholder: "http://localhost:11434", font: IDEAppearance.Typography.monoSmall) {
+                    reload()
+                }
                 if settings.isLoadingOllamaModels {
                     ProgressView().controlSize(.small)
                 } else {
@@ -351,9 +380,7 @@ private struct IDEAIOllamaSetup: View {
 
             Divider()
             HStack {
-                TextField("Pull a model, e.g. qwen3:8b", text: $nameDraft)
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(pull)
+                IDETextField(text: $nameDraft, placeholder: "Pull a model, e.g. qwen3:8b", font: IDEAppearance.Typography.monoSmall, onSubmit: pull)
                     .disabled(store.isPulling)
                 Button("Pull", action: pull)
                     .disabled(store.isPulling || nameDraft.trimmingCharacters(in: .whitespaces).isEmpty)

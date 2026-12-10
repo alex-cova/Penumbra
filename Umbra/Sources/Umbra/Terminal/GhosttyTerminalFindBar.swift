@@ -8,6 +8,7 @@ import AppKit
 /// terminal. Typing searches after a short pause.
 @MainActor
 final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
+    private static let searchPlaceholder = "Find in Terminal"
     var onQueryChange: ((String) -> Void)?
     var onNext: (() -> Void)?
     var onPrevious: (() -> Void)?
@@ -15,6 +16,7 @@ final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
 
     let searchField = NSSearchField()
     private let statusLabel = NSTextField(labelWithString: "")
+    private var barButtons: [NSButton] = []
     private var pendingQuery: Task<Void, Never>?
     /// Typing pause before the search runs.
     var queryDelay: Duration = .milliseconds(80)
@@ -38,12 +40,17 @@ final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
         layer?.shadowOffset = CGSize(width: 0, height: -2)
         applyColors()
 
-        searchField.placeholderString = "Find in Terminal"
+        searchField.placeholderString = Self.searchPlaceholder
         searchField.delegate = self
         searchField.sendsSearchStringImmediately = false
         searchField.controlSize = .small
         searchField.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         searchField.focusRingType = .none
+        // The bar draws its own workbench fill: the field stays transparent so it never renders
+        // a system fill that disagrees with the selected UI theme.
+        searchField.isBordered = false
+        searchField.isBezeled = false
+        searchField.drawsBackground = false
         searchField.setAccessibilityLabel("Find in Terminal")
         searchField.translatesAutoresizingMaskIntoConstraints = false
 
@@ -57,6 +64,7 @@ final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
         let next = Self.button("chevron.up", help: "Next Match (↩)", action: #selector(nextClicked))
         let close = Self.button("xmark", help: "Close (Esc)", action: #selector(closeClicked))
         for button in [previous, next, close] { button.target = self }
+        barButtons = [previous, next, close]
 
         let stack = NSStackView(views: [searchField, statusLabel, next, previous, close])
         stack.orientation = .horizontal
@@ -70,7 +78,7 @@ final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             searchField.widthAnchor.constraint(equalToConstant: 190),
-            statusLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 64),
+            statusLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 64)
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -98,11 +106,24 @@ final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
         layer?.backgroundColor = IDEAppearance.NSToken.workbench.cgColor
         layer?.borderColor = IDEAppearance.NSToken.border.cgColor
         statusLabel.textColor = IDEAppearance.NSToken.muted
+        searchField.textColor = IDEAppearance.NSToken.foreground
+        searchField.placeholderAttributedString = NSAttributedString(
+            string: Self.searchPlaceholder,
+            attributes: [
+                .foregroundColor: IDEAppearance.NSToken.muted,
+                .font: searchField.font ?? .systemFont(ofSize: NSFont.smallSystemFontSize)
+            ]
+        )
+        for button in barButtons {
+            button.contentTintColor = IDEAppearance.NSToken.muted
+        }
     }
 
     /// Puts the keyboard in the field with its text selected, so typing replaces the last search.
     func focusField() {
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         window.makeFirstResponder(searchField)
         searchField.currentEditor()?.selectAll(nil)
     }
@@ -113,7 +134,9 @@ final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
 
     /// "3 of 12", "12 matches", "No matches", "Searching…"; a `+` while scrollback is still being read.
     static func statusText(for state: GhosttySearchState, query: String) -> String {
-        guard !query.isEmpty else { return "" }
+        guard !query.isEmpty else {
+            return ""
+        }
         let more = state.status == .searching ? "+" : ""
         if state.total == 0 {
             return state.status == .searching ? "Searching…" : "No matches"
@@ -137,14 +160,18 @@ final class GhosttyTerminalFindBar: NSView, NSSearchFieldDelegate {
         let delay = queryDelay
         pendingQuery = Task { @MainActor [weak self] in
             try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self, self.query == text else { return }
+            guard !Task.isCancelled, let self, self.query == text else {
+                return
+            }
             self.onQueryChange?(text)
         }
     }
 
     /// Runs a query the pause has not sent yet, so Return acts on what is typed.
     private func flushPendingQuery() {
-        guard let pending = pendingQuery else { return }
+        guard let pending = pendingQuery else {
+            return
+        }
         pending.cancel()
         pendingQuery = nil
         onQueryChange?(query)

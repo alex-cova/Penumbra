@@ -4,6 +4,8 @@ import JavaIntelligence
 import Penumbra
 import SwiftUI
 
+// swiftlint:disable file_length
+
 struct IDEPreferencesJavaPane: View {
     @Bindable var preferences: IDEPreferences
 
@@ -34,14 +36,15 @@ private struct IDEJavaGradleSection: View {
     var body: some View {
         IDESettingsSection(
             "Gradle",
-            footer: "Resolves modules and dependencies when a Gradle project opens. Build scripts still run only after you trust the project. A first sync may download a Gradle distribution."
+            footer: "Resolves modules and dependencies when a Gradle project opens. Build scripts still run only after you trust the project. A " +
+                "first sync may download a Gradle distribution."
         ) {
             IDESettingsToggle("Sync Gradle Projects", isOn: $preferences.javaGradleAutoSync)
 
             IDEPreferencesStepper(
                 title: "Sync Timeout",
                 value: $preferences.javaGradleSyncTimeoutSeconds,
-                range: 30...3600,
+                range: 30...3_600,
                 step: 30,
                 valueWidth: 48,
                 valueSuffix: "s"
@@ -74,18 +77,14 @@ private struct IDEJavaMavenSection: View {
             )
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text("Maven Executable")
-                TextField("mvn on PATH", text: $preferences.javaMavenExecutable)
-                    .textFieldStyle(.roundedBorder)
-                    .font(IDEAppearance.Typography.monoSmall)
+                IDETextField(text: $preferences.javaMavenExecutable, placeholder: "mvn on PATH", font: IDEAppearance.Typography.monoSmall)
                 Text("Used when the project has no mvnw. Empty looks up mvn.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text("User Settings File")
-                TextField("~/.m2/settings.xml", text: $preferences.javaMavenSettingsFile)
-                    .textFieldStyle(.roundedBorder)
-                    .font(IDEAppearance.Typography.monoSmall)
+                IDETextField(text: $preferences.javaMavenSettingsFile, placeholder: "~/.m2/settings.xml", font: IDEAppearance.Typography.monoSmall)
                 Text("Passed as mvn -s. Empty uses Maven's own settings lookup.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -93,7 +92,7 @@ private struct IDEJavaMavenSection: View {
             IDEPreferencesStepper(
                 title: "Goal Timeout",
                 value: $preferences.javaMavenGoalTimeoutSeconds,
-                range: 30...3600,
+                range: 30...3_600,
                 step: 30,
                 valueWidth: 48,
                 valueSuffix: "s"
@@ -108,7 +107,8 @@ private struct IDEJavaRunSection: View {
     var body: some View {
         IDESettingsSection(
             "Run",
-            footer: "Running a class or a test from its gutter button makes a temporary run configuration. Only the newest few are kept, shown faded in the run picker; Save Configuration keeps one for good."
+            footer: "Running a class or a test from its gutter button makes a temporary run configuration. Only the newest few are kept, shown " +
+                "faded in the run picker; Save Configuration keeps one for good."
         ) {
             IDEPreferencesStepper(
                 title: "Temporary Configurations",
@@ -127,7 +127,8 @@ private struct IDEJavaCoverageSection: View {
     var body: some View {
         IDESettingsSection(
             "Coverage",
-            footer: "Run ▸ Run with Coverage starts the program or the tests with the JaCoCo agent and paints the lines the run executed. Editing a file removes its colours, since they describe the text that ran."
+            footer: "Run ▸ Run with Coverage starts the program or the tests with the JaCoCo agent and paints the lines the run executed. Editing a " +
+                "file removes its colours, since they describe the text that ran."
         ) {
             IDESettingsToggle("Show Coverage in the Editor", isOn: $preferences.javaCoverageShowsInEditor)
                 .onChange(of: preferences.javaCoverageShowsInEditor) {
@@ -140,9 +141,11 @@ private struct IDEJavaCoverageSection: View {
             )
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text("Package Filter")
-                TextField("com.acme, org.example.util", text: $preferences.javaCoveragePackageFilter)
-                    .textFieldStyle(.roundedBorder)
-                    .font(IDEAppearance.Typography.monoSmall)
+                IDETextField(
+                    text: $preferences.javaCoveragePackageFilter,
+                    placeholder: "com.acme, org.example.util",
+                    font: IDEAppearance.Typography.monoSmall
+                )
                 Text("Limits the report to these packages and their subpackages. Empty reports on all of them.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -164,7 +167,9 @@ private struct IDEJavaProfilingSection: View {
     var body: some View {
         IDESettingsSection(
             "Profiling",
-            footer: "Profile uses Java Flight Recorder, which comes with the JDK (Java 11 or newer). Nothing is attached to a running program: the recording is made by the JVM Umbra starts. 0 keeps the recording settings' own value; the period, allocation rate and wait threshold need Java 17, and a custom .jfc file carries them on older JDKs."
+            footer: "Profile uses Java Flight Recorder, which comes with the JDK (Java 11 or newer). Nothing is attached to a running program: the " +
+                "recording is made by the JVM Umbra starts. 0 keeps the recording settings' own value; the period, allocation rate and wait " +
+                "threshold need Java 17, and a custom .jfc file carries them on older JDKs."
         ) {
             IDESettingsPicker("Recording Settings", selection: $preferences.javaProfileSettings) {
                 Text("Profile (about 2% overhead)").tag("profile")
@@ -209,7 +214,7 @@ private struct IDEJavaProfilingSection: View {
             IDEPreferencesStepper(
                 title: "Allocation Samples per Second",
                 value: $preferences.javaProfileAllocationRate,
-                range: 0...5000,
+                range: 0...5_000,
                 step: 50,
                 valueWidth: 48,
                 valueSuffix: "/s"
@@ -217,7 +222,7 @@ private struct IDEJavaProfilingSection: View {
             IDEPreferencesStepper(
                 title: "Shortest Wait Recorded",
                 value: $preferences.javaProfileWaitThreshold,
-                range: 0...1000,
+                range: 0...1_000,
                 step: 5,
                 valueWidth: 48,
                 valueSuffix: "ms"
@@ -225,19 +230,21 @@ private struct IDEJavaProfilingSection: View {
             IDESettingsToggle(
                 "Show Live Charts While Running",
                 isOn: $preferences.javaProfileShowsLiveCharts,
-                detail: "Opens the profiler when a run starts, with CPU, heap and thread charts, Capture Snapshot and Perform GC. The report fills in when the program ends."
+                detail: "Opens the profiler when a run starts, with CPU, heap and thread charts, Capture Snapshot and Perform GC. The report fills " +
+                    "in when the program ends."
             )
             IDESettingsToggle(
                 "Show Profile Hints in the Editor",
                 isOn: $preferences.javaProfileLineHints,
-                detail: "Each line of an open Java file gets its share of the profile you are looking at, and the hottest lines are tinted. It replaces the Git blame column while it is showing."
+                detail: "Each line of an open Java file gets its share of the profile you are looking at, and the hottest lines are tinted. It " +
+                    "replaces the Git blame column while it is showing."
             )
             .onChange(of: preferences.javaProfileLineHints) { workspace.profileLineHintsPreferenceChanged() }
             IDESettingsToggle("Open the Recording After a Run", isOn: $preferences.javaProfileOpensRecording)
             IDEPreferencesStepper(
                 title: "Ask Before Reading Over",
                 value: $preferences.javaProfileConfirmMegabytes,
-                range: 50...5000,
+                range: 50...5_000,
                 step: 50,
                 valueWidth: 48,
                 valueSuffix: "MB"
@@ -254,7 +261,9 @@ private struct IDEJavaHeapDumpSection: View {
     var body: some View {
         IDESettingsSection(
             "Heap Dumps",
-            footer: "A heap dump (.hprof, or .hprof.gz) opens in the analyzer. Its object index (instances, references, dominators) is built on request in Umbra's caches and reused until the dump changes; indexes of dumps that moved or changed are removed. The cap and threshold apply to dumps opened afterwards."
+            footer: "A heap dump (.hprof, or .hprof.gz) opens in the analyzer. Its object index (instances, references, dominators) is built on " +
+                "request in Umbra's caches and reused until the dump changes; indexes of dumps that moved or changed are removed. The cap and " +
+                "threshold apply to dumps opened afterwards."
         ) {
             IDEPreferencesStepper(
                 title: "Keep Object Indexes Under",
@@ -274,7 +283,9 @@ private struct IDEJavaHeapDumpSection: View {
             IDESettingsToggle(
                 "Write Out-of-Memory Dumps to Umbra's Folder",
                 isOn: $preferences.javaHeapDumpsToUmbraFolder,
-                detail: "A run whose VM options turn on HeapDumpOnOutOfMemoryError without a HeapDumpPath writes its dump to Umbra's heap dump folder (in Application Support, never cleaned up, where Capture Heap Dump writes too) instead of the project folder. The Run console links the dump either way."
+                detail: "A run whose VM options turn on HeapDumpOnOutOfMemoryError without a HeapDumpPath writes its dump to Umbra's heap dump " +
+                    "folder (in Application Support, never cleaned up, where Capture Heap Dump writes too) instead of the project folder. The Run " +
+                    "console links the dump either way."
             )
             IDESettingsRow("On Disk") {
                 HStack(spacing: IDEAppearance.Spacing.sm) {
@@ -300,7 +311,9 @@ private struct IDEJavaHeapDumpSection: View {
     }
 
     private var usageText: String {
-        guard let usage else { return "…" }
+        guard let usage else {
+            return "…"
+        }
         let format = { (bytes: Int64) in ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
         return "Indexes \(format(usage.indexes)) · captured dumps \(format(usage.dumps))"
     }
@@ -349,7 +362,8 @@ private struct IDEJavaPostfixSection: View {
     var body: some View {
         IDESettingsSection(
             "Postfix Completion",
-            footer: "The expansion key applies a template when the caret is just after .key and the popup is closed. A word that is not a template is typed normally. ⌘J in the IntelliJ keymap lists the templates that apply at the caret."
+            footer: "The expansion key applies a template when the caret is just after .key and the popup is closed. A word that is not a template " +
+                "is typed normally. ⌘J in the IntelliJ keymap lists the templates that apply at the caret."
         ) {
             IDESettingsToggle("Enable Postfix Completion", isOn: postfixEnabled)
             IDESettingsPicker("Expand With", selection: postfixExpansionKey) {
@@ -436,8 +450,7 @@ private struct IDEPostfixCustomTemplateRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             HStack {
-                TextField("Key", text: templateBinding(\.key))
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(text: templateBinding(\.key), placeholder: "Key", font: IDEAppearance.Typography.monoSmall)
                     .frame(width: 120)
                 Picker("Applies to", selection: postfixApplicableTag) {
                     Text("Any").tag("any")
@@ -457,12 +470,19 @@ private struct IDEPostfixCustomTemplateRow: View {
                 }
             }
             if case .qualifiedClass = template.applicable {
-                TextField("Qualified class", text: postfixQualifiedClass)
-                    .textFieldStyle(.roundedBorder)
+                IDETextField(
+                    text: postfixQualifiedClass,
+                    placeholder: "Qualified class",
+                    font: IDEAppearance.Typography.monoSmall
+                )
             }
-            TextField("Body ($EXPR$ is the receiver)", text: templateBinding(\.body), axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(2...6)
+            IDETextField(
+                text: templateBinding(\.body),
+                placeholder: "Body ($EXPR$ is the receiver)",
+                font: IDEAppearance.Typography.monoSmall,
+                axis: .vertical
+            )
+            .lineLimit(2...6)
             Toggle("Apply to the topmost expression", isOn: templateBinding(\.topmost))
                 .toggleStyle(.checkbox)
             Toggle("Use static import if possible", isOn: templateBinding(\.useStaticImport))
@@ -476,7 +496,9 @@ private struct IDEPostfixCustomTemplateRow: View {
             template[keyPath: keyPath]
         } set: { newValue in
             updatePostfix { configuration in
-                guard let index = configuration.customTemplates.firstIndex(where: { $0.id == templateID }) else { return }
+                guard let index = configuration.customTemplates.firstIndex(where: { $0.id == templateID }) else {
+                    return
+                }
                 configuration.customTemplates[index][keyPath: keyPath] = newValue
             }
         }
@@ -485,29 +507,46 @@ private struct IDEPostfixCustomTemplateRow: View {
     private var postfixApplicableTag: Binding<String> {
         Binding {
             switch template.applicable {
-            case .any: return "any"
-            case .boolean: return "boolean"
-            case .nonVoid: return "nonVoid"
-            case .iterable: return "iterable"
-            case .array: return "array"
-            case .string: return "string"
-            case .number: return "number"
-            case .qualifiedClass: return "class"
+            case .any:
+                return "any"
+            case .boolean:
+                return "boolean"
+            case .nonVoid:
+                return "nonVoid"
+            case .iterable:
+                return "iterable"
+            case .array:
+                return "array"
+            case .string:
+                return "string"
+            case .number:
+                return "number"
+            case .qualifiedClass:
+                return "class"
             }
         } set: { tag in
             updatePostfix { configuration in
-                guard let index = configuration.customTemplates.firstIndex(where: { $0.id == templateID }) else { return }
+                guard let index = configuration.customTemplates.firstIndex(where: { $0.id == templateID }) else {
+                    return
+                }
                 let current = configuration.customTemplates[index].applicable
                 configuration.customTemplates[index].applicable = switch tag {
-                case "boolean": .boolean
-                case "nonVoid": .nonVoid
-                case "iterable": .iterable
-                case "array": .array
-                case "string": .string
-                case "number": .number
+                case "boolean":
+                    .boolean
+                case "nonVoid":
+                    .nonVoid
+                case "iterable":
+                    .iterable
+                case "array":
+                    .array
+                case "string":
+                    .string
+                case "number":
+                    .number
                 case "class":
                     if case .qualifiedClass(let name) = current { .qualifiedClass(name) } else { .qualifiedClass("") }
-                default: .any
+                default:
+                    .any
                 }
             }
         }
@@ -515,11 +554,15 @@ private struct IDEPostfixCustomTemplateRow: View {
 
     private var postfixQualifiedClass: Binding<String> {
         Binding {
-            guard case .qualifiedClass(let name) = template.applicable else { return "" }
+            guard case .qualifiedClass(let name) = template.applicable else {
+                return ""
+            }
             return name
         } set: { name in
             updatePostfix { configuration in
-                guard let index = configuration.customTemplates.firstIndex(where: { $0.id == templateID }) else { return }
+                guard let index = configuration.customTemplates.firstIndex(where: { $0.id == templateID }) else {
+                    return
+                }
                 configuration.customTemplates[index].applicable = .qualifiedClass(name)
             }
         }
@@ -538,7 +581,10 @@ private struct IDEJavaReformatSection: View {
     var body: some View {
         IDESettingsSection(
             "Reformat",
-            footer: "Reformat Code and Reformat on Save always use the project's EditorConfig indentation. Wrapping only breaks lines longer than the right margin: the EditorConfig max_line_length, else the page guide column (Settings ▸ Editor). It breaks before a chained call, an operator, ? and :, extends, implements and throws, and between arguments or parameters, and never inside a string or a comment."
+            footer: "Reformat Code and Reformat on Save always use the project's EditorConfig indentation. Wrapping only breaks lines longer than " +
+                "the right margin: the EditorConfig max_line_length, else the page guide column (Settings ▸ Editor). It breaks before a chained " +
+                "call, an operator, ? and :, extends, implements and throws, and between arguments or parameters, and never inside a string or a " +
+                "comment."
         ) {
             IDESettingsToggle(
                 "Wrap Long Lines",
@@ -567,7 +613,9 @@ private struct IDEJavaImportsSection: View {
     var body: some View {
         IDESettingsSection(
             "Imports",
-            footer: "An unresolved type is imported after a pause when only one class matches. Several matches stay for Show Context Actions. A package becomes a star import at the class count, and one class's static imports at the names count. 999 never collapses. Excluded classes and packages are never imported or offered."
+            footer: "An unresolved type is imported after a pause when only one class matches. Several matches stay for Show Context Actions. A " +
+                "package becomes a star import at the class count, and one class's static imports at the names count. 999 never collapses. Excluded " +
+                "classes and packages are never imported or offered."
         ) {
             IDESettingsToggle(
                 "Add Unambiguous Imports on the Fly",
@@ -617,9 +665,11 @@ private struct IDEJavaImportsSection: View {
 
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text("Exclude Classes and Packages")
-                TextField("java.awt.List, java.awt", text: $preferences.javaImportExclusions)
-                    .textFieldStyle(.roundedBorder)
-                    .font(IDEAppearance.Typography.monoSmall)
+                IDETextField(
+                    text: $preferences.javaImportExclusions,
+                    placeholder: "java.awt.List, java.awt",
+                    font: IDEAppearance.Typography.monoSmall
+                )
                 Text("A package name excludes classes in that package, not in a subpackage.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -630,10 +680,9 @@ private struct IDEJavaImportsSection: View {
 
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text("Classes to Import Static Members From")
-                TextField("java.util.Objects", text: $preferences.javaStaticMemberClasses)
-                    .textFieldStyle(.roundedBorder)
-                    .font(IDEAppearance.Typography.monoSmall)
-                Text("Completion can insert import static for their public members. A leading minus drops one member, such as -java.util.Objects.requireNonNull.")
+                IDETextField(text: $preferences.javaStaticMemberClasses, placeholder: "java.util.Objects", font: IDEAppearance.Typography.monoSmall)
+                Text("Completion can insert import static for their public members. A leading minus drops one member, such as " +
+                    "-java.util.Objects.requireNonNull.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -659,7 +708,8 @@ private struct IDEJavaGutterIconsSection: View {
     var body: some View {
         IDESettingsSection(
             "Gutter Icons",
-            footer: "Icons beside the line numbers for methods that implement or override another, types and methods that project subclasses implement or override, and recursive calls. Click an arrow to jump to the related declarations."
+            footer: "Icons beside the line numbers for methods that implement or override another, types and methods that project subclasses " +
+                "implement or override, and recursive calls. Click an arrow to jump to the related declarations."
         ) {
             ForEach(Self.sortedKinds, id: \.self) { kind in
                 Toggle(isOn: gutterIconBinding(kind)) {
@@ -704,7 +754,8 @@ private struct IDEFrameworkGutterIconsSection: View {
             ForEach(groups.keys.sorted(), id: \.self) { group in
                 IDESettingsSection(
                     "\(group) Gutter Icons",
-                    footer: "Markers beside the line numbers. When several markers share a line the most specific one is drawn with a count, and clicking it lists all of them."
+                    footer: "Markers beside the line numbers. When several markers share a line the most specific one is drawn with a count, and " +
+                        "clicking it lists all of them."
                 ) {
                     ForEach(groups[group] ?? []) { descriptor in
                         Toggle(isOn: binding(descriptor)) {
@@ -726,8 +777,11 @@ private struct IDEFrameworkGutterIconsSection: View {
         Binding {
             !preferences.disabledMarkerDescriptors.contains(descriptor.id.rawValue)
         } set: { isOn in
-            if isOn { preferences.disabledMarkerDescriptors.remove(descriptor.id.rawValue) }
-            else { preferences.disabledMarkerDescriptors.insert(descriptor.id.rawValue) }
+            if isOn {
+                preferences.disabledMarkerDescriptors.remove(descriptor.id.rawValue)
+            } else {
+                preferences.disabledMarkerDescriptors.insert(descriptor.id.rawValue)
+            }
             workspace.javaGutterIconsPreferenceChanged()
         }
     }
