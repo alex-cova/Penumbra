@@ -217,3 +217,16 @@ evidence". The two `UMBRA_PREVIEW_INTEGRATION` simulator failures were not rerun
 The root skips beyond the earlier 21 are opt-in gates (`SWIFT_QUALITY`, `PENUMBRA_LIVE_LSP`,
 `JAVA_FLOW_SWEEP`, `UMBRA_HPROF` twice, the Gradle fixture, `FUZZ_SEED`), a missing jOOL checkout, and
 one environment limit: JaCoCo 0.8.15 stops at Java 26 and this machine builds for Java 27.
+
+## Rerun 2026-12-10 (`c4edc342`)
+
+Root: 6577 tests, 30 skipped, 0 failures. Umbra: 3882 tests, 110 skipped, 0 failures. Both simulator
+failures above reproduce, in the full filter and alone.
+
+- **`testTwoSessionsOfOneProjectKeepTheirOwnHosts`: cause confirmed.** Both sessions use one device, and
+  the second app's launch leaves the first suspended, so its reload is never answered. With a temporary
+  `simctl launch` of the first app before the reload, the test passed (24 s). This is a product defect:
+  two windows previewing on one device leave the older one at "Reloading…". Not fixed. Either the session
+  brings its app to the front before talking to it, or each session gets a device of its own.
+- **`testTapsScrollsAndTypingReachTheAppOnARealSimulator`:** the same four assertions fail (stepper
+  decrement, drag to scroll, the tap after it, NavigationLink push). Not diagnosed further.

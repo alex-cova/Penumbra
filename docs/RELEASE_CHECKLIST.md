@@ -63,35 +63,31 @@ lists the new version, and that the previous release offers the update.
 
 ## Latest evidence
 
-2026-12-09, `c4822396` plus uncommitted changes (not a release commit; repeat on the tagged one).
-Apple silicon, macOS 27.2.
+2026-12-10, `c4edc342` (clean tree; not a release commit, repeat on the tagged one). Apple silicon,
+macOS 27.2, mains power.
 
 | Check | Result |
 |---|---|
-| `swift test` | 6575 tests, 30 skipped, 0 failures |
-| `swift test --package-path Umbra` | 3881 tests, 110 skipped, 0 failures |
-| Window-server classes with `UMBRA_UI_TESTS=1` | 53 tests, 0 skipped, 0 failures (46 of the 110 skips) |
-| `testChartAggregation…` repeated | 10/10 |
-| `build-app.sh`, unsigned | builds; plist 1.7.1, minimum macOS 26.0; not launched |
-| `acp-ui-tests`, local GUI Mac (2026-12-10) | 20/20, 0 skipped; user state unchanged. Not run on the CI runner; agent tripwire and network guard not used |
+| `swift test` | 6577 tests, 30 skipped, 0 failures |
+| `swift test --package-path Umbra` | 3882 tests, 110 skipped, 0 failures |
+| Preview integration, `SwiftPreviewPipelineIntegrationTests` | 4 tests, 0 failures |
+| Preview integration, Umbra | 102 tests, 1 skipped, **2 tests fail** (5 assertions), same when run alone (`docs/audit/TEST_SKIP_AUDIT.md`) |
+| Window-server classes with `UMBRA_UI_TESTS=1` (2026-12-09, earlier tree) | 53 tests, 0 skipped, 0 failures |
+| `testChartAggregation…` repeated (2026-12-09) | 10/10 |
+| `build-app.sh`, unsigned (2026-12-09) | builds; plist 1.7.1, minimum macOS 26.0; not launched |
+| `acp-ui-tests`, local GUI Mac (earlier tree) | 20/20, 0 skipped. Not run on the CI runner; agent tripwire and network guard not used |
 | Signing, notarization | not run |
 
-The first `acp-ui-tests` runs found three faults, now fixed: the Xcode project copied 11 `CLAUDE.md`
-files into one bundle path, its lockfile held six older pins than SwiftPM's (`LanguageServerProtocol`
-0.14.1 does not compile), and Return in Settings search opened General for "Agent". The SwiftPM suites
-above ran before the Settings fix; only `IDEPreferencesKeyboardTests` was rerun after it.
-
-Performance, `enter-session synthetic`, Release, ms, medians of two runs, parent → change:
+Performance, `enter-session synthetic`, Release, ms, medians of two runs:
 
 | Metric (budget) | 20k lines | 120k lines |
 |---|---|---|
-| Enter, top, fresh (< 2) | 1.78 → 1.79 | 1.85 → 1.93 |
-| Enter, mid-file, walked (< 2) | **2.65 → 2.64** | **2.77 → 2.78** |
-| Scroll page (< 6) | **6.12 → 6.07** | **6.17 → 6.20** |
-| Live handles (< ~2k) | at most 820 | at most 820 |
+| Enter, top, fresh (< 2) | 1.84 | 1.92 |
+| Enter, mid-file, walked (< 2) | **2.71** | **2.90** |
+| Scroll page (< 6) | **6.22** | **6.37** |
+| Live handles (< ~2k) | at most 813 | at most 816 |
 | malloc after full scroll (< 200 MB) | 38 MB | 141 MB |
 
-Mid-file Enter and page scroll are over budget. This is not from recent code: `9ea1f5cb` (2026-11-06),
-built and run back to back with the current tree, measured the same (mid-file Enter 2.5–2.6 ms, scroll
-page 6.1 ms at 20k). The machine was on battery with a load average of 5 to 7; remeasure on mains power
-and idle before changing a budget. `keystroke-budget` (20k-line Java): p95 0.3 ms to the observer, no waits.
+Known overruns: mid-file Enter and page scroll. An idle machine on mains power does not clear them, and
+`9ea1f5cb` (2026-11-06) measured about the same on 2026-12-09. These runs were not paired with a parent
+build. `keystroke-budget` (2026-12-09, 20k-line Java): p95 0.3 ms to the observer, no waits.
