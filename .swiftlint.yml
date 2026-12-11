@@ -3,6 +3,9 @@ excluded:
   - Sources/Penumbra/Documentation.docc/Tutorials
   - Submodules
   - .build
+  - "**/.build"
+  - .claude
+  - audit
 disabled_rules:
   - nesting
 opt_in_rules:
