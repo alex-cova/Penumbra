@@ -60,10 +60,73 @@ extension IDEWorkspace {
         { $0.closeHeapDumpSession($1, in: $2) },
     ]
 
-    /// What closing the last pane showing a document releases for the document itself.
-    static let documentSessionClosers: [(IDEWorkspace, UUID) -> Void] = [
-        { $0.closeHexSession($1) },
-        { $0.closePhotoSession($1) },
+    // MARK: Lifecycle steps
+    //
+    // What opening and closing a tab sets off around it, as ordered lists: the order is the contract
+    // (a step may read what an earlier one left), and `IDEDocumentLifecycleTests` and
+    // `IDECloseDocumentSessionsTests` pin it. A feature that must follow a tab adds a step here
+    // rather than a line in `openDocument` or `closeDocument`.
+
+    /// The tab was added and is selected, before the layout is rebuilt.
+    static let documentOpenedSteps: [(IDEWorkspace, WorkbenchDocument, URL) -> Void] = [
+        { workspace, document, _ in workspace.discardUntouchedEmptyFile(keeping: document.id) },
+        { workspace, document, url in
+            // A decompiled class keeps its `.class` URL and is not the user's file to keep a history of.
+            if document.contentKind == .text, !JavaClassFileDecompiler.isClassFile(url) {
+                workspace.localHistory.recordBaseline(url)
+            }
+        },
+        { workspace, _, url in workspace.recordRecentFile(url) },
+        { workspace, _, _ in workspace.agent.dismissPage() },
+        { workspace, _, _ in workspace.leaveTerminalModeForEditor() },
+    ]
+
+    /// The tab is on screen and its text is synced to the language services.
+    static let documentSettledSteps: [(IDEWorkspace, WorkbenchDocument, URL) -> Void] = [
+        { workspace, _, url in
+            // A newly opened Swift file gets its project-wide findings once the index is ready (an
+            // index still being built would make everything look unused).
+            guard url.pathExtension == "swift" else { return }
+            let opened = url.standardizedFileURL
+            Task { [weak workspace] in
+                await workspace?.swiftSupport.waitForIndex()
+                await MainActor.run { [weak workspace] in
+                    guard let workspace else { return }
+                    workspace.swiftSupport.runIndexInspections(workspace.openSwiftDocuments().filter { document in
+                        document.url?.standardizedFileURL == opened
+                    })
+                }
+            }
+        },
+    ]
+
+    /// No pane shows the document any more: what belonged to the document itself goes.
+    static let documentGoneSteps: [(IDEWorkspace, UUID, WorkbenchDocument?) -> Void] = [
+        { workspace, id, _ in workspace.project.forgetAutoRevealed(documentID: id) },
+        { workspace, id, document in
+            if let document {
+                workspace.databaseSupport.closeConsole(workbenchID: id, documentID: document.documentID)
+            }
+        },
+        { workspace, id, _ in workspace.closeHexSession(id) },
+        { workspace, id, _ in workspace.closePhotoSession(id) },
+        { workspace, id, document in
+            // Temporary injections die with the tab; comment injections need no cleanup.
+            if let document {
+                workspace.manualInjectionStore.clear(forKey: IDEManualInjectionStore.key(
+                    url: document.url, displayName: document.displayName))
+            }
+            workspace.manualInjectionStore.removeDocument(id)
+        },
+    ]
+
+    /// No tab shows the file any more: what the editor knew about it goes.
+    static let fileClosedSteps: [(IDEWorkspace, URL) -> Void] = [
+        { workspace, url in workspace.problems.clearEditorDiagnostics(for: url) },
+        // Inspections only run on open files; a closed file's rows would be stale (Inspect Code
+        // analyses files that are not open).
+        { workspace, url in workspace.problems.setInspectionDiagnostics([], for: url) },
+        { workspace, url in workspace.dropJavaOverlays(of: url) },
     ]
 
     static let fileOpenInterceptors: [IDEFileOpenInterceptor] = [
@@ -100,6 +163,17 @@ extension IDEWorkspace {
             }
         ),
     ]
+
+    /// A closed Java file no longer overlays the index with its buffer.
+    func dropJavaOverlays(of url: URL) {
+        guard url.pathExtension == "java" else { return }
+        let index = javaSupport.nameIndex
+        let roles = javaSupport.roleIndex
+        Task {
+            await index.removeOverlay(url)
+            await roles.removeOverlay(url)
+        }
+    }
 
     /// Opens `url` in its own viewer if an interceptor claims it; false if it should open as a tab.
     func interceptOpen(_ url: URL) -> Bool {

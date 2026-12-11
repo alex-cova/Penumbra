@@ -1525,7 +1525,7 @@ public final class IDEWorkspace {
 
     /// A file is being opened: the empty tab from `openEmptyFileIfNeeded` goes away if it is still
     /// untouched. Either way it stops being special.
-    private func discardUntouchedEmptyFile(keeping keptID: UUID) {
+    func discardUntouchedEmptyFile(keeping keptID: UUID) {
         defer { emptyFileDocumentID = nil }
         guard let emptyFileDocumentID, emptyFileDocumentID != keptID else {
             return
@@ -4854,14 +4854,12 @@ public final class IDEWorkspace {
                 activatePaneToTheRight()
             }
             workbench.openDocument(document)
-            discardUntouchedEmptyFile(keeping: document.id)
-            if document.contentKind == .text, !JavaClassFileDecompiler.isClassFile(url) { localHistory.recordBaseline(url) }
+            for step in Self.documentOpenedSteps {
+                step(self, document, url)
+            }
             if let range, document.contentKind == .text, let selected = workbench.activePane.selectedDocument {
                 selected.selectedRange = range
             }
-            recordRecentFile(url)
-            agent.dismissPage()
-            leaveTerminalModeForEditor()
             showsWelcome = false
             rebuildLayoutHosts()
             activatePane(workbench.activePaneID)
@@ -4875,21 +4873,8 @@ public final class IDEWorkspace {
                 }
             }
             refreshPresentation()
-            // A newly opened Swift file gets its project-wide findings once the index is ready
-            // (an index still being built would make everything look unused).
-            if url.pathExtension == "swift" {
-                let opened = url.standardizedFileURL
-                Task { [weak self] in
-                    await self?.swiftSupport.waitForIndex()
-                    await MainActor.run { [weak self] in
-                        guard let self else {
-                            return
-                        }
-                        self.swiftSupport.runIndexInspections(self.openSwiftDocuments().filter { document in
-                            document.url?.standardizedFileURL == opened
-                        })
-                    }
-                }
+            for step in Self.documentSettledSteps {
+                step(self, document, url)
             }
         } catch {
             guard !isTornDown else {
@@ -5250,7 +5235,7 @@ public final class IDEWorkspace {
 
     /// Open Swift documents with the active one first. A save runs the index-backed inspections
     /// for all of them (another file can change what is unused here), never on a keystroke.
-    private func openSwiftDocuments() -> [EditorIntelligence.Document] {
+    func openSwiftDocuments() -> [EditorIntelligence.Document] {
         let activeURL = workbench.activePane.selectedDocument?.url?.standardizedFileURL
         let documents = adapter?.openDocuments.filter { document in
             document.languageIdentifier == SwiftAnalysis.languageIdentifier && !document.isDependencySource
@@ -5590,32 +5575,13 @@ public final class IDEWorkspace {
         pane.closeDocument(documentID)
         let stillOpen = workbench.panes.contains { $0.documents.contains { $0.id == documentID } }
         if !stillOpen {
-            project.forgetAutoRevealed(documentID: documentID)
-            if let closingDocument {
-                databaseSupport.closeConsole(workbenchID: documentID, documentID: closingDocument.documentID)
+            for step in Self.documentGoneSteps {
+                step(self, documentID, closingDocument)
             }
-            for closer in Self.documentSessionClosers {
-                closer(self, documentID)
-            }
-            // Temporary injections die with the tab; comment injections need no cleanup.
-            if let closingDocument {
-                manualInjectionStore.clear(forKey: IDEManualInjectionStore.key(
-                    url: closingDocument.url, displayName: closingDocument.displayName))
-            }
-            manualInjectionStore.removeDocument(documentID)
         }
         if let closingURL, paneAndDocument(matching: closingURL) == nil {
-            problems.clearEditorDiagnostics(for: closingURL)
-            // Inspections only run on open files; a closed file's rows would be stale (use Inspect
-            // Code to analyse files that are not open).
-            problems.setInspectionDiagnostics([], for: closingURL)
-            if closingURL.pathExtension == "java" {
-                let index = javaSupport.nameIndex
-                let roles = javaSupport.roleIndex
-                Task {
-                    await index.removeOverlay(closingURL)
-                    await roles.removeOverlay(closingURL)
-                }
+            for step in Self.fileClosedSteps {
+                step(self, closingURL)
             }
         }
         if pane.documents.isEmpty {
