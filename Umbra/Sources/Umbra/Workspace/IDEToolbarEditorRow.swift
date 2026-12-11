@@ -35,7 +35,7 @@ struct IDEToolbarEditorRow: View {
                 IDEToolbarActionCluster(
                     showsCloseGroup: workspace.hasMultiplePanes,
                     items: workspace.toolbarItems(),
-                    closeActivePane: workspace.closeActivePane
+                    closeActivePane: workspace.tabs.closeActivePane
                 )
 
                 IDETitlebarGlobalActions(

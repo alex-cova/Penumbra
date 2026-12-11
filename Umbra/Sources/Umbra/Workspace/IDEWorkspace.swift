@@ -19,7 +19,9 @@ public final class IDEWorkspace {
     private static let signposter = OSSignposter(subsystem: "Umbra", category: "Performance")
     static let languageProvider = BundledLanguageProvider()
 
-    let workbench = EditorWorkbench()
+    let workbench: EditorWorkbench
+    /// Tabs, panes and splits over `workbench` (`IDETabsController`, host: `IDEWorkspace+TabsHost.swift`).
+    let tabs: IDETabsController
     let workspaceBridge = PenumbraWorkbenchWorkspaceBridge()
     let hostCache = EditorHostCache<UUID, IDEEditorPaneHost>(maxEntries: 16)
     /// Each diff and three-way merge tab's session, by its document's id (F-11).
@@ -373,6 +375,9 @@ public final class IDEWorkspace {
     /// `databaseSupport` is a parameter so a test can hand the window a catalog of its own, and `debounceTimer`
     /// so a test can decide when a pause after typing is over.
     init(databaseSupport: IDEDatabaseSupport, debounceTimer: DebounceTimer = .system) {
+        let bench = EditorWorkbench()
+        workbench = bench
+        tabs = IDETabsController(workbench: bench)
         self.databaseSupport = databaseSupport
         self.debounceTimer = debounceTimer
         intelligenceServices = IDEIntelligenceServices(debounceTimer: debounceTimer)
@@ -383,6 +388,7 @@ public final class IDEWorkspace {
         testResults.gradle.onGutterResultsChanged = { [weak self] in self?.refreshGradleResultGutter() }
         if Self.isSessionPersistenceEnabled { localHistory.enable(baseDirectory: IDELocalHistoryRecorder.defaultDirectory()) }
         agent.attach(host: self)
+        tabs.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.saveSession() }
         // The page takes the editor out of the key-view loop and its close puts it back; do it
         // before the caller focuses the editor rather than waiting for SwiftUI's next update.
@@ -1525,6 +1531,16 @@ public final class IDEWorkspace {
 
     /// A file is being opened: the empty tab from `openEmptyFileIfNeeded` goes away if it is still
     /// untouched. Either way it stops being special.
+    // The two tab operations every view, menu and test reaches for stay one-line forwards to
+    // `tabs` (docs/IDEWORKSPACE_DECOMPOSITION.md); everything else is `workspace.tabs.…`.
+    func selectTab(_ id: UUID, in paneID: UUID? = nil) { tabs.selectTab(id, in: paneID) }
+    func closeTab(_ id: UUID, in paneID: UUID? = nil) { tabs.closeTab(id, in: paneID) }
+
+    /// The welcome screen shows when nothing is open (`IDETabsHost`).
+    func refreshWelcome() {
+        showsWelcome = !hasOpenDocuments
+    }
+
     func discardUntouchedEmptyFile(keeping keptID: UUID) {
         defer { emptyFileDocumentID = nil }
         guard let emptyFileDocumentID, emptyFileDocumentID != keptID else {
@@ -3234,36 +3250,6 @@ public final class IDEWorkspace {
         return buffers
     }
 
-    public func splitRight() {
-        split(edge: .trailing)
-    }
-
-    public func splitDown() {
-        split(edge: .bottom)
-    }
-
-    /// Pane-scoped variants for the tab context menu, so right-clicking a tab in a pane that
-    /// isn't currently active still splits that pane rather than whichever one is.
-    func splitRight(in paneID: UUID) {
-        guard workbench.layout.findPane(id: paneID) != nil else {
-            return
-        }
-        if paneID != workbench.activePaneID {
-            activatePane(paneID)
-        }
-        splitRight()
-    }
-
-    func splitDown(in paneID: UUID) {
-        guard workbench.layout.findPane(id: paneID) != nil else {
-            return
-        }
-        if paneID != workbench.activePaneID {
-            activatePane(paneID)
-        }
-        splitDown()
-    }
-
     /// Whether the active pane can be divided along `edge`'s axis with every
     /// pane keeping its minimum length (Silica's `canSplit`). Before the root
     /// view has reported a size there is nothing to go by, so splitting is allowed.
@@ -3281,172 +3267,6 @@ public final class IDEWorkspace {
         }
         let terminal = isTerminalVisible ? IDEAppearance.Spacing.terminalMinHeight : 0
         return paneCount * minimum + terminal <= Double(editorAreaSize.height)
-    }
-
-    /// Splits the active pane, opening its currently selected document into the new pane too —
-    /// two views on the same file, like Sublime Text/VS Code. Edits made in either pane are replayed
-    /// in the other as they happen (`mirrorEdits`); the focus switch (`activatePane`'s outgoing sync
-    /// + `showDocument`'s same-document refresh) is the fallback for an edit that has no single
-    /// range, and for the document's saved state.
-    private func split(edge: EditorSplitEdge) {
-        guard canSplitActivePane(along: edge) else {
-            NSSound.beep()
-            return
-        }
-        let sourcePane = workbench.activePane
-        let sourceHost = host(for: sourcePane.id)
-        let document = sourcePane.selectedDocument
-        if let document {
-            // Flush the active pane's current selection/scroll into the document so the new pane
-            // starts at the same spot, not wherever it was last explicitly synced.
-            syncTextViewToDocument(sourceHost.textView, document: document, from: sourceHost)
-        }
-        let placesBefore = IDEEditorLayoutPaths.paths(of: workbench.layout)
-        let newPane = workbench.splitActivePane(edge: edge)
-        if let document {
-            workbench.openDocument(document, in: newPane)
-        }
-        rebuildLayoutHosts(
-            animated: IDEEditorLayoutPaths.keepsPlaces(from: placesBefore, to: IDEEditorLayoutPaths.paths(of: workbench.layout))
-        )
-        activatePane(workbench.activePaneID)
-        Task { await workspaceBridge.syncWorkbench(workbench) }
-    }
-
-    /// Moves a tab to another place in its pane's bar (dragging it there).
-    func reorderTab(_ documentID: UUID, in paneID: UUID, to index: Int) {
-        guard let pane = workbench.layout.findPane(id: paneID),
-              let current = pane.documents.firstIndex(where: { $0.id == documentID }) else { return }
-        let target = min(max(index, 0), pane.documents.count - 1)
-        guard target != current else {
-            return
-        }
-        let document = pane.documents.remove(at: current)
-        pane.documents.insert(document, at: target)
-        refreshPresentation()
-    }
-
-    /// Moves a tab from one pane to another's bar (dragging it onto that pane), at `index` among the
-    /// tabs there or at the end, and shows it there. No close prompt: nothing is closed. A
-    /// source pane left without tabs closes, as when its last tab is closed.
-    func moveTab(_ documentID: UUID, from sourceID: UUID, toPane targetID: UUID, at index: Int? = nil) {
-        guard sourceID != targetID,
-              let source = workbench.layout.findPane(id: sourceID),
-              let target = workbench.layout.findPane(id: targetID),
-              let sourceIndex = source.documents.firstIndex(where: { $0.id == documentID }) else { return }
-        // Flush the source pane's live state into the document first.
-        if let document = source.selectedDocument {
-            syncTextViewToDocument(host(for: source.id).textView, document: document, from: host(for: source.id))
-        }
-        let document = source.documents[sourceIndex]
-        let wasTemporary = source.temporaryDocumentID == documentID
-        source.documents.remove(at: sourceIndex)
-        if source.temporaryDocumentID == documentID { source.temporaryDocumentID = nil }
-        if source.selectedDocumentID == documentID {
-            source.selectedDocumentID = source.documents.last?.id
-        }
-        source.tabHistory.remove(documentID: documentID)
-        if let existing = target.documents.firstIndex(where: { $0.id == documentID }) {
-            target.documents.remove(at: existing)
-        }
-        target.documents.insert(document, at: min(max(index ?? target.documents.count, 0), target.documents.count))
-        if wasTemporary { target.temporaryDocumentID = documentID }
-        target.selectDocument(documentID)
-        if source.documents.isEmpty {
-            // Rebuilds the layout itself, animated when the other panes stay in place.
-            closePane(sourceID)
-        } else {
-            rebuildLayoutHosts()
-        }
-        activatePane(targetID)
-        focusActiveEditor()
-        refreshPresentation()
-        Task { await workspaceBridge.syncWorkbench(workbench) }
-    }
-
-    /// Moves a tab into a new pane split off `edge` of the pane `targetID` (dropping it on that edge).
-    /// The target may be the pane the tab comes from, when that leaves a tab in it. A source pane left
-    /// without tabs closes, as when its last tab is closed. No close prompt: nothing is closed.
-    func moveTab(_ documentID: UUID, from sourceID: UUID, toNewPaneAt edge: EditorSplitEdge, of targetID: UUID) {
-        guard let source = workbench.layout.findPane(id: sourceID),
-              workbench.layout.findPane(id: targetID) != nil,
-              let index = source.documents.firstIndex(where: { $0.id == documentID }) else { return }
-        if sourceID == targetID, source.documents.count < 2 {
-            return
-        }
-        guard canSplitActivePane(along: edge) else {
-            NSSound.beep()
-            return
-        }
-        let document = source.documents[index]
-        let sourceHost = host(for: source.id)
-        if document.contentKind == .text, sourceHost.loadedDocumentID == document.id {
-            // The new pane's editor starts from the live buffer, caret and scroll, not from what
-            // the model last saw (a file-backed document keeps no text of its own).
-            syncTextViewToDocument(sourceHost.textView, document: document, from: sourceHost)
-            document.pendingState = sourceHost.textView.makeCapturedState()
-        }
-        let placesBefore = IDEEditorLayoutPaths.paths(of: workbench.layout)
-        let newPane = EditorPane()
-        workbench.layout.splitPane(targetID, edge: edge, newPane: newPane)
-
-        let wasTemporary = source.temporaryDocumentID == documentID
-        source.documents.remove(at: index)
-        if source.temporaryDocumentID == documentID { source.temporaryDocumentID = nil }
-        if source.selectedDocumentID == documentID {
-            source.selectedDocumentID = source.documents.last?.id
-        }
-        source.tabHistory.remove(documentID: documentID)
-        newPane.documents.append(document)
-        if wasTemporary { newPane.temporaryDocumentID = documentID }
-        newPane.selectDocument(documentID)
-        if source.documents.isEmpty {
-            workbench.closePane(sourceID)
-            hostCache.remove(sourceID)
-            hostedPaneIDs.remove(sourceID)
-        }
-        workbench.activatePane(newPane.id)
-        rebuildLayoutHosts(
-            animated: IDEEditorLayoutPaths.keepsPlaces(from: placesBefore, to: IDEEditorLayoutPaths.paths(of: workbench.layout))
-        )
-        activatePane(newPane.id)
-        focusActiveEditor()
-        refreshPresentation()
-        Task { await workspaceBridge.syncWorkbench(workbench) }
-    }
-
-    public func closeActivePane() {
-        closePane(workbench.activePaneID)
-    }
-
-    /// Selects the tab after (or before) the active one in the active pane, wrapping around.
-    func selectAdjacentTab(forward: Bool) {
-        let pane = workbench.activePane
-        let documents = pane.documents
-        guard documents.count > 1,
-              let current = documents.firstIndex(where: { $0.id == pane.selectedDocumentID }),
-              let target = forward
-                ? TabListEngine.nextIndex(after: current, count: documents.count)
-                : TabListEngine.previousIndex(before: current, count: documents.count) else { return }
-        selectTab(documents[target].id, in: pane.id)
-    }
-
-    /// Moves focus to the next (or previous) editor split, wrapping around, in layout order.
-    func focusAdjacentPane(forward: Bool) {
-        let panes = workbench.layout.flattenedPanes()
-        guard panes.count > 1,
-              let current = panes.firstIndex(where: { $0.id == workbench.activePaneID }),
-              let target = forward
-                ? TabListEngine.nextIndex(after: current, count: panes.count)
-                : TabListEngine.previousIndex(before: current, count: panes.count) else { return }
-        // Flush the pane being left so it keeps its caret and scroll position.
-        let leaving = workbench.activePane
-        if let document = leaving.selectedDocument {
-            syncTextViewToDocument(host(for: leaving.id).textView, document: document, from: host(for: leaving.id))
-        }
-        workbench.activatePane(panes[target].id)
-        activatePane(panes[target].id)
-        focusActiveEditor()
     }
 
     /// ⌘5 in the IntelliJ keymap. There is no Debug window before a session has started.
@@ -4038,92 +3858,6 @@ public final class IDEWorkspace {
                 }
             }
         }
-    }
-
-    func selectTab(_ id: UUID, in paneID: UUID? = nil) {
-        agent.dismissPage()
-        leaveTerminalModeForEditor()
-        let pane: EditorPane
-        if let paneID, let found = workbench.layout.findPane(id: paneID) {
-            pane = found
-        } else {
-            pane = workbench.activePane
-        }
-        if pane.id != workbench.activePaneID {
-            workbench.activatePane(pane.id)
-        }
-        guard pane.selectedDocumentID != id else {
-            activatePane(pane.id)
-            focusActiveEditor()
-            return
-        }
-        pane.selectDocument(id)
-        let host = host(for: pane.id)
-        showDocument(in: pane, host: host)
-        refreshPresentation()
-        activatePane(pane.id)
-        focusActiveEditor()
-        Task { await workspaceBridge.syncPane(pane) }
-    }
-
-    func closeTab(_ id: UUID, in paneID: UUID? = nil) {
-        let pane: EditorPane
-        if let paneID, let found = workbench.layout.findPane(id: paneID) {
-            pane = found
-        } else {
-            pane = workbench.activePane
-        }
-        closeDocument(id, in: pane)
-    }
-
-    /// Closes every tab in `paneID` except `id`.
-    func closeOtherTabs(_ id: UUID, in paneID: UUID) {
-        guard let pane = workbench.layout.findPane(id: paneID) else {
-            return
-        }
-        for document in pane.documents where document.id != id {
-            closeDocument(document.id, in: pane)
-        }
-    }
-
-    /// Closes every tab to the right of `id` within `paneID`, tab-order matching `pane.documents`.
-    func closeTabsToRight(_ id: UUID, in paneID: UUID) {
-        guard let pane = workbench.layout.findPane(id: paneID),
-              let index = pane.documents.firstIndex(where: { $0.id == id }) else { return }
-        for document in pane.documents[(index + 1)...] {
-            closeDocument(document.id, in: pane)
-        }
-    }
-
-    /// Closes every tab in `paneID`, which in turn closes the pane itself once it's empty.
-    func closeAllTabs(in paneID: UUID) {
-        guard let pane = workbench.layout.findPane(id: paneID) else {
-            return
-        }
-        for document in pane.documents {
-            closeDocument(document.id, in: pane)
-        }
-    }
-
-    /// Collapses the split layout back to a single pane by closing every pane except `paneID`.
-    func unsplit(from paneID: UUID) {
-        let otherPaneIDs = workbench.panes.map(\.id).filter { $0 != paneID }
-        guard !otherPaneIDs.isEmpty else {
-            return
-        }
-        let placesBefore = IDEEditorLayoutPaths.paths(of: workbench.layout)
-        for otherPaneID in otherPaneIDs {
-            workbench.closePane(otherPaneID)
-            hostCache.remove(otherPaneID)
-            hostedPaneIDs.remove(otherPaneID)
-        }
-        workbench.activatePane(paneID)
-        rebuildLayoutHosts(
-            animated: IDEEditorLayoutPaths.keepsPlaces(from: placesBefore, to: IDEEditorLayoutPaths.paths(of: workbench.layout))
-        )
-        activatePane(workbench.activePaneID)
-        showsWelcome = !hasOpenDocuments
-        Task { await workspaceBridge.syncWorkbench(workbench) }
     }
 
     /// Replaces the tab's content with what is on disk. A tab with unsaved edits asks first,
@@ -5585,7 +5319,7 @@ public final class IDEWorkspace {
             }
         }
         if pane.documents.isEmpty {
-            closePane(pane.id)
+            tabs.closePane(pane.id)
             showsWelcome = !hasOpenDocuments
             return
         }
@@ -5594,19 +5328,6 @@ public final class IDEWorkspace {
         refreshPresentation()
         focusActiveEditor()
         Task { await workspaceBridge.syncPane(pane) }
-    }
-
-    private func closePane(_ paneID: UUID) {
-        let placesBefore = IDEEditorLayoutPaths.paths(of: workbench.layout)
-        workbench.closePane(paneID)
-        hostCache.remove(paneID)
-        hostedPaneIDs.remove(paneID)
-        rebuildLayoutHosts(
-            animated: IDEEditorLayoutPaths.keepsPlaces(from: placesBefore, to: IDEEditorLayoutPaths.paths(of: workbench.layout))
-        )
-        activatePane(workbench.activePaneID)
-        showsWelcome = !hasOpenDocuments
-        Task { await workspaceBridge.syncWorkbench(workbench) }
     }
 
     private func closeAllOpenDocuments() {
@@ -5677,7 +5398,7 @@ public final class IDEWorkspace {
     /// Brings the hosts and the views in line with `workbench.layout`. `animated` runs the change of
     /// layout through the pane animation: panes opening, closing and re-spreading. Pass it only when
     /// `IDEEditorLayoutPaths.keepsPlaces` holds, or a pane that moves would play its own removal.
-    private func rebuildLayoutHosts(animated: Bool = false) {
+    func rebuildLayoutHosts(animated: Bool = false) {
         let panes = workbench.layout.flattenedPanes()
         let live = Set(panes.map(\.id))
         for id in hostedPaneIDs.subtracting(live) {
@@ -5928,8 +5649,8 @@ public final class IDEWorkspace {
     /// Palette commands for editor splits, sidebars, and AI mode.
     private func paletteViewToggleCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View") { [weak self] in self?.splitRight() },
-            EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View") { [weak self] in self?.splitDown() },
+            EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View") { [weak self] in self?.tabs.splitRight() },
+            EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View") { [weak self] in self?.tabs.splitDown() },
             EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View") { [weak self] in self?.toggleSidebar() },
             EditorCommand(id: "app.toggleStructure", title: "Toggle Structure", group: "View",
                           shortcutDisplay: "⌘7") { [weak self] in self?.toggleStructureSidebar() },
@@ -6130,15 +5851,15 @@ public final class IDEWorkspace {
     /// Palette commands: Tabs, splits, zoom, terminal clear, and the debugger stepping commands.
     private func paletteViewDebugCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.view.nextTab", title: "View: Next Tab", group: "View") { [weak self] in self?.selectAdjacentTab(forward: true) },
+            EditorCommand(id: "app.view.nextTab", title: "View: Next Tab", group: "View") { [weak self] in self?.tabs.selectAdjacentTab(forward: true) },
             EditorCommand(id: "app.view.previousTab", title: "View: Previous Tab", group: "View") { [weak self] in
-                self?.selectAdjacentTab(forward: false)
+                self?.tabs.selectAdjacentTab(forward: false)
             },
             EditorCommand(id: "app.view.nextSplit", title: "View: Next Editor Group", group: "View") { [weak self] in
-                self?.focusAdjacentPane(forward: true)
+                self?.tabs.focusAdjacentPane(forward: true)
             },
             EditorCommand(id: "app.view.previousSplit", title: "View: Previous Editor Group", group: "View") { [weak self] in
-                self?.focusAdjacentPane(forward: false)
+                self?.tabs.focusAdjacentPane(forward: false)
             },
             EditorCommand(id: "app.view.hideAllToolWindows", title: "View: Hide All Tool Windows", group: "View") { [weak self] in
                 self?.toggleAllToolWindows()
@@ -6278,7 +5999,7 @@ public final class IDEWorkspace {
         paletteController?.workspaceRoot = url
     }
 
-    private func activatePane(_ paneID: UUID) {
+    func activatePane(_ paneID: UUID) {
         let host = host(for: paneID)
         let alreadyActive = workbench.activePaneID == paneID && adapter.textView === host.textView
         let sameDocument = host.loadedDocumentID == workbench.activePane.selectedDocumentID

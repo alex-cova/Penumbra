@@ -66,16 +66,16 @@ extension IDEWorkspace {
         }
         if let edge = target.edge {
             tabDrag.end()
-            moveTab(id, from: source, toNewPaneAt: edge, of: target.paneID)
+            tabs.moveTab(id, from: source, toNewPaneAt: edge, of: target.paneID)
         } else if target.paneID == source {
             // The bar and the order change together, so the tabs settle into the order they showed.
             IDEAppearance.Motion.animate(Self.tabReorderAnimation) {
                 tabDrag.end()
-                if let index = target.index { reorderTab(id, in: source, to: index) }
+                if let index = target.index { tabs.reorderTab(id, in: source, to: index) }
             }
         } else {
             tabDrag.end()
-            moveTab(id, from: source, toPane: target.paneID, at: target.index)
+            tabs.moveTab(id, from: source, toPane: target.paneID, at: target.index)
         }
     }
 

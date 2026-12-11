@@ -15,19 +15,19 @@ struct IDEWindowMenu: View {
 
     var body: some View {
         Menu("Editor Tabs") {
-            Button("Split Editor Right", systemImage: "rectangle.split.2x1", action: { workspace?.splitRight() })
+            Button("Split Editor Right", systemImage: "rectangle.split.2x1", action: { workspace?.tabs.splitRight() })
                 .menuShortcut(.splitRight, in: preset)
-            Button("Split Editor Down", systemImage: "rectangle.split.1x2", action: { workspace?.splitDown() })
+            Button("Split Editor Down", systemImage: "rectangle.split.1x2", action: { workspace?.tabs.splitDown() })
                 .menuShortcut(.splitDown, in: preset)
-            Button("Close Editor Group", systemImage: "rectangle.slash", action: { workspace?.closeActivePane() })
+            Button("Close Editor Group", systemImage: "rectangle.slash", action: { workspace?.tabs.closeActivePane() })
             Divider()
-            Button("Next Tab") { workspace?.selectAdjacentTab(forward: true) }
+            Button("Next Tab") { workspace?.tabs.selectAdjacentTab(forward: true) }
                 .menuShortcut(.nextTab, in: preset)
-            Button("Previous Tab") { workspace?.selectAdjacentTab(forward: false) }
+            Button("Previous Tab") { workspace?.tabs.selectAdjacentTab(forward: false) }
                 .menuShortcut(.previousTab, in: preset)
-            Button("Next Editor Group") { workspace?.focusAdjacentPane(forward: true) }
+            Button("Next Editor Group") { workspace?.tabs.focusAdjacentPane(forward: true) }
                 .menuShortcut(.nextSplit, in: preset)
-            Button("Previous Editor Group") { workspace?.focusAdjacentPane(forward: false) }
+            Button("Previous Editor Group") { workspace?.tabs.focusAdjacentPane(forward: false) }
                 .menuShortcut(.previousSplit, in: preset)
         }
         Menu("Terminal") {

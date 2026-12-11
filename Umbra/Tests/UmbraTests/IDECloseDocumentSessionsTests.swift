@@ -59,7 +59,7 @@ final class IDECloseDocumentSessionsTests: XCTestCase {
         try Data((0..<64).map { UInt8($0) } + [0, 0, 0]).write(to: url)
         await workspace.openDocument(from: url)
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         let panes = workspace.workbench.panes.filter { $0.documents.contains { $0.id == document.id } }
         guard panes.count == 2 else {
             throw XCTSkip("split did not share the document between panes")

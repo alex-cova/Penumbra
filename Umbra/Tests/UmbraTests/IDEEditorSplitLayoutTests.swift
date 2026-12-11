@@ -87,7 +87,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     }
 
     func testSplitRightSharesTheAreaEvenly() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
 
         let frames = paneFrames()
@@ -110,9 +110,9 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     }
 
     func testSplittingAgainSharesTheAreaInThree() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
 
         let frames = paneFrames()
@@ -127,7 +127,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     }
 
     func testSplitDownSharesTheAreaEvenly() async throws {
-        workspace.splitDown()
+        workspace.tabs.splitDown()
         await settle()
 
         let frames = paneFrames()
@@ -142,9 +142,9 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     }
 
     func testClosingTheSecondPaneGivesTheAreaBack() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
-        workspace.closeActivePane()
+        workspace.tabs.closeActivePane()
         await settle()
 
         let frames = paneFrames()
@@ -173,7 +173,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     func testSplitRightAnimatesTheExistingPane() async throws {
         try XCTSkipIf(IDEAppearance.Motion.reduceMotion, "Reduce Motion is on")
         let start = hostedEditorFrames().map(\.width).max() ?? 0
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         let samples = await sampleWidestEditor(for: 0.8)
         let end = try XCTUnwrap(samples.last)
         XCTAssertLessThan(end, start - 100, "the pane shrank to its share")
@@ -184,10 +184,10 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
 
     func testClosingAPaneAnimatesTheSurvivor() async throws {
         try XCTSkipIf(IDEAppearance.Motion.reduceMotion, "Reduce Motion is on")
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
         let start = hostedEditorFrames().map(\.width).max() ?? 0
-        workspace.closeActivePane()
+        workspace.tabs.closeActivePane()
         let samples = await sampleWidestEditor(for: 0.8)
         let end = try XCTUnwrap(samples.last)
         XCTAssertGreaterThan(end, start + 100, "the survivor took the area back")
@@ -202,10 +202,10 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     /// few points first, so the survivor is measured from its narrowest width.
     func testClosingAPaneWhileItIsStillOpeningAnimatesTheSurvivor() async throws {
         try XCTSkipIf(IDEAppearance.Motion.reduceMotion, "Reduce Motion is on")
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         try await Task.sleep(for: .milliseconds(300))
         window.contentView?.layoutSubtreeIfNeeded()
-        workspace.closeActivePane()
+        workspace.tabs.closeActivePane()
         let samples = await sampleWidestEditor(for: 0.8)
         let end = try XCTUnwrap(samples.last)
         let narrowest = try XCTUnwrap(samples.min())
@@ -217,15 +217,15 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     // MARK: Changes that move a pane (no animation, still laid out right)
 
     func testClosingTheMiddlePaneSharesTheAreaBetweenTheOthers() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
         let ids = workspace.workbench.layout.flattenedPanes().map(\.id)
         XCTAssertEqual(ids.count, 3)
         workspace.host(for: ids[1]).onActivated?()
         await settle()
-        workspace.closeActivePane()
+        workspace.tabs.closeActivePane()
         await settle()
 
         XCTAssertEqual(workspace.workbench.layout.flattenedPanes().map(\.id), [ids[0], ids[2]])
@@ -239,9 +239,9 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     }
 
     func testSplittingDownBesideAnotherPaneNestsInTheOtherDirection() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
-        workspace.splitDown()
+        workspace.tabs.splitDown()
         await settle()
 
         let frames = paneFrames()
@@ -260,12 +260,12 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     }
 
     func testUnsplitLeavesOnePaneWithTheWholeArea() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
         let first = try XCTUnwrap(workspace.workbench.layout.flattenedPanes().first)
-        workspace.unsplit(from: first.id)
+        workspace.tabs.unsplit(from: first.id)
         await settle(1.2)
 
         let frames = paneFrames()
@@ -280,7 +280,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
         let before = try XCTUnwrap(workspace.workbench.layout.flattenedPanes().first)
         let host = workspace.host(for: before.id)
         let container = host.textView.superview
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
         XCTAssertTrue(workspace.host(for: before.id) === host)
         XCTAssertTrue(host.textView.superview === container, "the pane was rebuilt instead of kept")
@@ -299,7 +299,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     func testDroppingATabOnItsOwnPanesEdgeSplitsItOff() async throws {
         let (first, second) = try await openTwoTabs()
         let paneID = workspace.workbench.activePaneID
-        workspace.moveTab(second.id, from: paneID, toNewPaneAt: .trailing, of: paneID)
+        workspace.tabs.moveTab(second.id, from: paneID, toNewPaneAt: .trailing, of: paneID)
         await settle(1.0)
 
         let panes = workspace.workbench.layout.flattenedPanes()
@@ -321,7 +321,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     func testDroppingOnTheLeadingEdgePutsTheNewPaneFirst() async throws {
         let (first, second) = try await openTwoTabs()
         let paneID = workspace.workbench.activePaneID
-        workspace.moveTab(second.id, from: paneID, toNewPaneAt: .leading, of: paneID)
+        workspace.tabs.moveTab(second.id, from: paneID, toNewPaneAt: .leading, of: paneID)
         await settle(1.0)
 
         let panes = workspace.workbench.layout.flattenedPanes()
@@ -335,7 +335,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     func testDroppingOnTheBottomEdgeStacksThePanes() async throws {
         let (_, second) = try await openTwoTabs()
         let paneID = workspace.workbench.activePaneID
-        workspace.moveTab(second.id, from: paneID, toNewPaneAt: .bottom, of: paneID)
+        workspace.tabs.moveTab(second.id, from: paneID, toNewPaneAt: .bottom, of: paneID)
         await settle(1.0)
 
         let frames = paneFrames()
@@ -348,7 +348,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     func testTheOnlyTabOfAPaneCannotSplitItsOwnPane() async throws {
         let paneID = workspace.workbench.activePaneID
         let only = try XCTUnwrap(workspace.workbench.activePane.documents.first)
-        workspace.moveTab(only.id, from: paneID, toNewPaneAt: .trailing, of: paneID)
+        workspace.tabs.moveTab(only.id, from: paneID, toNewPaneAt: .trailing, of: paneID)
         await settle()
         XCTAssertEqual(workspace.workbench.layout.flattenedPanes().count, 1)
         XCTAssertEqual(workspace.workbench.activePane.documents.map(\.id), [only.id])
@@ -356,7 +356,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
 
     func testDroppingAPanesLastTabOnAnotherPanesEdgeClosesTheSource() async throws {
         let (first, second) = try await openTwoTabs()
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
         let panes = workspace.workbench.layout.flattenedPanes()
         XCTAssertEqual(panes.count, 2)
@@ -368,7 +368,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(left.documents.map(\.id), [first.id])
         XCTAssertEqual(right.documents.map(\.id), [second.id])
 
-        workspace.moveTab(first.id, from: left.id, toNewPaneAt: .trailing, of: right.id)
+        workspace.tabs.moveTab(first.id, from: left.id, toNewPaneAt: .trailing, of: right.id)
         await settle(1.2)
 
         let after = workspace.workbench.layout.flattenedPanes()
@@ -390,7 +390,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
         let paneID = workspace.workbench.activePaneID
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
         XCTAssertEqual(document.url?.lastPathComponent, url.lastPathComponent)
-        workspace.moveTab(document.id, from: paneID, toNewPaneAt: .trailing, of: paneID)
+        workspace.tabs.moveTab(document.id, from: paneID, toNewPaneAt: .trailing, of: paneID)
         await settle(1.5)
 
         let panes = workspace.workbench.layout.flattenedPanes()
@@ -400,7 +400,7 @@ final class IDEEditorSplitLayoutTests: XCTestCase, @unchecked Sendable {
     }
 
     func testTheDropTargetFollowsThePanesAsLaidOut() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
         let panes = workspace.workbench.layout.flattenedPanes()
         let frames = paneFrames()

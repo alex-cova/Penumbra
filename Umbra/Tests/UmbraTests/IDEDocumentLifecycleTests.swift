@@ -63,7 +63,7 @@ final class IDEDocumentLifecycleTests: XCTestCase {
         let a = try file("a.txt")
         await workspace.openDocument(from: a)
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         let panes = workspace.workbench.panes.filter { $0.documents.contains { $0.id == document.id } }
         guard panes.count == 2 else { throw XCTSkip("split did not share the document") }
         workspace.problems.setEditorDiagnostics([diagnostic()], for: a)
