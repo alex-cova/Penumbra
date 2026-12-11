@@ -27,7 +27,7 @@ extension IDEWorkspace {
         // A refresh that finishes after the pane moved to another file must not paint this one's.
         guard documentURL(shownIn: textView) == gutter.fileURL.standardizedFileURL else { return }
         applyExecutionLineBackground(to: textView, shownFile: gutter.fileURL)
-        let fileBreakpoints = breakpointStore.breakpoints(forFile: gutter.fileURL, project: project.rootURL)
+        let fileBreakpoints = debugger.breakpointStore.breakpoints(forFile: gutter.fileURL, project: project.rootURL)
         var decorations = fileBreakpoints.map(breakpointDecoration)
         decorations.append(contentsOf: runDecorations(gutter.locations, testOutcomes: gutter.testOutcomes))
         textView.setGutterDecorations(decorations)
@@ -51,7 +51,7 @@ extension IDEWorkspace {
     /// muted; a `?` when it has a condition, a check once the debugger placed it. Drawn in place
     /// of the line number, so a click on it reaches `javaGutterLineClicked`.
     func breakpointDecoration(_ breakpoint: JavaBreakpoint) -> GutterDecoration {
-        let active = breakpoint.isEnabled && !breakpointsMuted
+        let active = breakpoint.isEnabled && !debugger.breakpointsMuted
         let logOnly = breakpoint.suspendPolicy == .none
         let color: NSColor = active ? (logOnly ? .systemOrange : .systemRed) : .systemGray
         let symbol = logOnly ? (breakpoint.isEnabled ? "diamond.fill" : "diamond") : (breakpoint.isEnabled ? "circle.fill" : "circle")
@@ -62,7 +62,7 @@ extension IDEWorkspace {
         }
         var label = breakpoint.isEnabled ? "Breakpoint" : "Disabled breakpoint"
         if let condition = breakpoint.activeCondition { label += ", when \(condition)" }
-        if breakpointsMuted { label += " (muted)" }
+        if debugger.breakpointsMuted { label += " (muted)" }
         return GutterDecoration(
             line: breakpoint.line,
             symbolName: symbol,
@@ -142,8 +142,8 @@ extension IDEWorkspace {
             showRunnableLocationMenu(location, file: gutter.fileURL, in: textView)
             return
         }
-        if let breakpoint = lineBreakpoint(at: line, file: gutter.fileURL) {
-            removeBreakpoint(breakpoint)
+        if let breakpoint = debugger.lineBreakpoint(at: line, file: gutter.fileURL) {
+            debugger.removeBreakpoint(breakpoint)
         }
     }
 
@@ -210,7 +210,7 @@ extension IDEWorkspace {
     /// breakpoint; a right click opens the breakpoint's properties, or the line's menu. A right
     /// click on a run button opens the line's menu even when the line has a breakpoint.
     private func javaGutterLineClicked(_ click: GutterLineClick, gutter: JavaGutterContent, textView: TextView) -> Bool {
-        let breakpoint = lineBreakpoint(at: click.line, file: gutter.fileURL)
+        let breakpoint = debugger.lineBreakpoint(at: click.line, file: gutter.fileURL)
         if click.isSecondary {
             if let breakpoint, click.decoration?.placement != .lineMarkerColumn {
                 showBreakpointPopover(breakpoint, in: textView, focusCondition: false)
@@ -220,7 +220,7 @@ extension IDEWorkspace {
             return true
         }
         if let breakpoint {
-            removeBreakpoint(breakpoint)
+            debugger.removeBreakpoint(breakpoint)
         } else {
             addLineBreakpoint(atLine: click.line, file: gutter.fileURL, in: textView)
         }
@@ -232,8 +232,8 @@ extension IDEWorkspace {
         menu.autoenablesItems = false
         let toggle = IDEClosureMenuItem(title: "Toggle Line Breakpoint") { [weak self, weak textView] in
             guard let self, let textView else { return }
-            if let breakpoint = self.lineBreakpoint(at: click.line, file: gutter.fileURL) {
-                self.removeBreakpoint(breakpoint)
+            if let breakpoint = self.debugger.lineBreakpoint(at: click.line, file: gutter.fileURL) {
+                self.debugger.removeBreakpoint(breakpoint)
             } else {
                 self.addLineBreakpoint(atLine: click.line, file: gutter.fileURL, in: textView)
             }
@@ -289,20 +289,16 @@ extension IDEWorkspace {
         NSMenu.popUpContextMenu(menu, with: click.event, for: textView)
     }
 
-    func lineBreakpoint(at line: Int, file: URL) -> JavaBreakpoint? {
-        breakpointStore.breakpoints(forFile: file, project: project.rootURL).first { $0.line == line }
-    }
-
     /// Adds a line breakpoint, refusing a line with no code on it (blank, a comment, an import).
     @discardableResult
     func addLineBreakpoint(atLine line: Int, file: URL, in textView: TextView) -> JavaBreakpoint? {
-        if let existing = lineBreakpoint(at: line, file: file) { return existing }
+        if let existing = debugger.lineBreakpoint(at: line, file: file) { return existing }
         if let text = Self.lineText(line, in: textView), !Self.canHoldBreakpoint(text) {
             host(for: workbench.activePaneID).intelligenceController?.showHint("No code on line \(line) to stop at")
             return nil
         }
-        guard let breakpoint = breakpointStore.toggle(atLine: line, file: file, project: project.rootURL) else { return nil }
-        refreshBreakpoints()
+        guard let breakpoint = debugger.breakpointStore.toggle(atLine: line, file: file, project: project.rootURL) else { return nil }
+        debugger.refreshBreakpoints()
         refreshBreakpointGutters()
         return breakpoint
     }
@@ -337,9 +333,7 @@ extension IDEWorkspace {
             lines[uuid] = decoration.line
         }
         let removed = shownIDs.subtracting(lines.keys)
-        if breakpointStore.moveLines(in: file, to: lines, removing: removed, project: project.rootURL) {
-            refreshBreakpoints()
-        }
+        debugger.moveBreakpointLines(in: file, to: lines, removing: removed)
     }
 
     static func simpleName(_ qualifiedName: String) -> String {

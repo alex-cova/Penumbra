@@ -2008,14 +2008,14 @@ enum IDEAuditProbe {
         if isLineNumber {
             // A plain click on a line number toggles a breakpoint (`javaGutterLineClicked`); no menu.
             try? await Task.sleep(for: .milliseconds(200))
-            if workspace.breakpoints.filter({ $0.kind == .line }).isEmpty, !keyBefore {
+            if workspace.debugger.breakpoints.filter({ $0.kind == .line }).isEmpty, !keyBefore {
                 // The app is not active, so the window ignores the click. Call the handler the gutter would
                 // have called (`gutterLineClickHandler`), with the same event; the report says so.
                 entry["path"] = "TextView.gutterLineClickHandler (the window was not key, so the mouse event was not handled)"
                 _ = textView.gutterLineClickHandler?(GutterLineClick(line: line, isSecondary: false, event: down))
                 try? await Task.sleep(for: .milliseconds(200))
             }
-            entry["breakpointLines"] = workspace.breakpoints.filter { $0.kind == .line }.map(\.line)
+            entry["breakpointLines"] = workspace.debugger.breakpoints.filter { $0.kind == .line }.map(\.line)
             entry["ok"] = true
             return entry
         }

@@ -244,7 +244,7 @@ struct IDEJavaModule: IDELanguageModule {
                 order: IDESidebarTabs.Order.breakpoints,
                 // The breakpoint glyph is a dot: at the size of the other icons it reads as a blob.
                 iconSize: 8, iconColor: IDEAppearance.ColorToken.error, tint: .red,
-                badge: { $0.breakpoints.count },
+                badge: { $0.debugger.breakpoints.count },
                 content: { _ in AnyView(IDEBreakpointsPanel()) }
             )
         ]

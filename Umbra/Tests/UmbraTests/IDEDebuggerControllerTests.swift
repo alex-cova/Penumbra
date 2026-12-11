@@ -17,30 +17,32 @@ final class IDEDebuggerControllerTests: XCTestCase {
         var gradleCancelled = 0
         var mavenCancelled = 0
         var problems: [String] = []
-        var removedByHit: [UUID] = []
+        var gutterRefreshes = 0
+        var revealed: [(URL, Int)] = []
 
         init(root: URL?) { projectRootURL = root }
 
         func openBufferText(for url: URL) -> String? { nil }
         func showDebugTab() { debugTabShown += 1 }
         func reportRunProblem(_ message: String) { problems.append(message) }
-        func revealDebugStop(file: URL, line: Int, selectsLine: Bool) {}
+        func revealDebugStop(file: URL, line: Int, selectsLine: Bool) { revealed.append((file, line)) }
         func refreshExecutionLineBackgrounds() {}
         func showEditorHint(_ text: String) {}
         func cancelGradleTasks() { gradleCancelled += 1 }
         func cancelMavenTasks() { mavenCancelled += 1 }
-        func debuggerRemovedBreakpointByHit(_ id: UUID) { removedByHit.append(id) }
-        func debuggerBreakpointVerificationChanged() {}
+        func refreshBreakpointGutters() { gutterRefreshes += 1 }
     }
 
     private var root: URL!
     private var host: FakeHost!
     private var controller: IDEDebuggerController!
+    private var store: JavaBreakpointStore!
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("debugger-controller-\(UUID().uuidString)")
         host = FakeHost(root: root)
-        controller = IDEDebuggerController()
+        store = JavaBreakpointStore(storeURL: root.appendingPathComponent("breakpoints.json"))
+        controller = IDEDebuggerController(breakpointStore: store)
         controller.attach(host: host)
     }
 
@@ -63,7 +65,7 @@ final class IDEDebuggerControllerTests: XCTestCase {
         XCTAssertEqual(controller.java.watches, ["count + 1", "name"])
         XCTAssertEqual(host.debugTabShown, 2, "a duplicate does not open the tab again")
 
-        let reopened = IDEDebuggerController()
+        let reopened = IDEDebuggerController(breakpointStore: store)
         reopened.attach(host: host)
         reopened.loadWatches()
         XCTAssertEqual(reopened.watches, ["count + 1", "name"])
@@ -77,7 +79,7 @@ final class IDEDebuggerControllerTests: XCTestCase {
     func testWatchesOfAnotherProjectAreNotLoaded() {
         controller.addWatch("x")
         let other = FakeHost(root: root.appendingPathComponent("other"))
-        let elsewhere = IDEDebuggerController()
+        let elsewhere = IDEDebuggerController(breakpointStore: store)
         elsewhere.attach(host: other)
         elsewhere.loadWatches()
         XCTAssertTrue(elsewhere.watches.isEmpty)
@@ -114,6 +116,66 @@ final class IDEDebuggerControllerTests: XCTestCase {
 
     func testNoExecutionLineWhileNothingIsStopped() {
         XCTAssertTrue(controller.executionLineBackgrounds(forFile: root.appendingPathComponent("Main.java")).isEmpty)
+    }
+
+    // MARK: - Breakpoints
+
+    private var main: URL { root.appendingPathComponent("Main.java") }
+
+    func testToggleMirrorsTheStoreAndSurvivesARefresh() {
+        controller.toggleBreakpoint(atLine: 4, file: main)
+        XCTAssertEqual(controller.breakpoints.map(\.line), [4])
+        XCTAssertEqual(controller.lineBreakpoint(at: 4, file: main)?.line, 4)
+        controller.toggleBreakpoint(atLine: 4, file: main)
+        XCTAssertTrue(controller.breakpoints.isEmpty)
+    }
+
+    func testChangesRefreshTheGuttersAndSelectTheAddedBreakpoint() {
+        let breakpoint = JavaBreakpoint(filePath: main.path, line: 7)
+        controller.addBreakpoint(breakpoint)
+        XCTAssertEqual(controller.selectedBreakpointID, breakpoint.id)
+        XCTAssertEqual(host.gutterRefreshes, 1)
+        controller.setBreakpointEnabled(breakpoint, enabled: false)
+        XCTAssertEqual(controller.breakpoints.first?.isEnabled, false)
+        controller.removeBreakpoint(breakpoint)
+        XCTAssertTrue(controller.breakpoints.isEmpty)
+        XCTAssertEqual(host.gutterRefreshes, 3)
+    }
+
+    func testMutingHidesLineBreakpointsFromTheDebugAdapter() {
+        controller.addBreakpoint(JavaBreakpoint(filePath: main.path, line: 2))
+        controller.addBreakpoint(JavaBreakpoint(filePath: main.path, line: 9, isEnabled: false))
+        XCTAssertEqual(controller.enabledLineBreakpointsByPath(), [main.path: [2]])
+        controller.toggleBreakpointsMuted()
+        XCTAssertTrue(controller.breakpointsMuted)
+        XCTAssertTrue(controller.enabledLineBreakpointsByPath().isEmpty)
+        controller.setBreakpointsMuted(false)
+        XCTAssertFalse(controller.breakpointsMuted)
+    }
+
+    func testRemoveAllAndBreakpointsOfAnotherProject() {
+        controller.addBreakpoint(JavaBreakpoint(filePath: main.path, line: 1))
+        let other = FakeHost(root: root.appendingPathComponent("other"))
+        let elsewhere = IDEDebuggerController(breakpointStore: store)
+        elsewhere.attach(host: other)
+        elsewhere.refreshBreakpoints()
+        XCTAssertTrue(elsewhere.breakpoints.isEmpty)
+        controller.removeAllBreakpoints()
+        XCTAssertTrue(controller.breakpoints.isEmpty)
+    }
+
+    func testMovedLinesAndDeletedLinesFollowEdits() {
+        let kept = JavaBreakpoint(filePath: main.path, line: 3)
+        let gone = JavaBreakpoint(filePath: main.path, line: 8)
+        controller.addBreakpoint(kept)
+        controller.addBreakpoint(gone)
+        controller.moveBreakpointLines(in: main, to: [kept.id: 5], removing: [gone.id])
+        XCTAssertEqual(controller.breakpoints.map(\.line), [5])
+    }
+
+    func testOpeningABreakpointRevealsItsLine() {
+        controller.openBreakpoint(JavaBreakpoint(filePath: main.path, line: 6))
+        XCTAssertEqual(host.revealed.first?.1, 6)
     }
 
     func testRunToCursorDoesNothingUnlessStopped() {

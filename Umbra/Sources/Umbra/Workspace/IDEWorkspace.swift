@@ -455,13 +455,6 @@ public final class IDEWorkspace {
     var localHistoryFile: String?
     /// Tabs the user closed with ×; the sidebar's + menu brings them back.
     private(set) var closedSidebarTabs: Set<IDESidebarTab> = []
-    /// The project's breakpoints, mirrored from `breakpointStore` (which is not observable) for the
-    /// Breakpoints tab. Refreshed by `refreshBreakpoints()` after every change to the store.
-    var breakpoints: [JavaBreakpoint] = []
-    /// Mute Breakpoints: every breakpoint stays, none stops. Mirrors the store, per project.
-    var breakpointsMuted = false
-    /// The breakpoint the Breakpoints tab shows in its detail pane.
-    var selectedBreakpointID: UUID?
     /// The Frames pane hides JDK frames when set.
     var hideLibraryFrames = false
     @ObservationIgnored let breakpointPopover = IDEBreakpointPopover()
@@ -645,7 +638,6 @@ public final class IDEWorkspace {
     /// instances, so one window's change is neither lost nor missed by another.
     /// Replaceable so a test does not write to the real store.
     @ObservationIgnored var runConfigurationStore = IDESharedServices.shared.runConfigurations
-    let breakpointStore = IDESharedServices.shared.breakpoints
     let bookmarkStore = IDESharedServices.shared.bookmarks
     /// The project's bookmarks and bookmark lists, mirrored from `bookmarkStore` (which is not
     /// observable) for the Bookmarks tab. Refreshed by `refreshBookmarks()` after every change.
@@ -6339,7 +6331,7 @@ public final class IDEWorkspace {
         languages.projectDidChange(root: url)
         languageServerHost.projectDidChange(root: url, connections: intelligenceServices.languageServerConnections)
         refreshLastRunConfiguration()
-        refreshBreakpoints()
+        debugger.refreshBreakpoints()
         refreshBookmarks()
         debugger.loadWatches()
         paletteController?.workspaceRoot = url

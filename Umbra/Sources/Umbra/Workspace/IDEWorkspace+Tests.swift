@@ -50,8 +50,8 @@ extension IDEWorkspace {
                 reportRunProblem("No JDK found for debugging.")
                 return
             }
-            let breakpoints = breakpointStore.breakpoints(forProject: project.rootURL)
-            let muted = breakpointsMuted
+            let breakpoints = debugger.breakpointStore.breakpoints(forProject: project.rootURL)
+            let muted = debugger.breakpointsMuted
             showBottomTab(.debug)
             do {
                 try await debugger.java.prepareAdapter(javaHome: jdk.home)

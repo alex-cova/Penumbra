@@ -38,14 +38,15 @@ extension IDEWorkspace: IDEDebuggerHost {
         maven.cancelTasks()
     }
 
-    func debuggerRemovedBreakpointByHit(_ id: UUID) {
-        breakpointStore.remove(breakpointID: id, project: project.rootURL)
-        refreshBreakpoints()
-        refreshBreakpointGutters()
-    }
-
-    func debuggerBreakpointVerificationChanged() {
-        refreshBreakpointGutters()
+    /// Redraws the breakpoint dots of every open Java, Swift or JavaScript / TypeScript file.
+    func refreshBreakpointGutters() {
+        for pane in workbench.panes {
+            guard let url = pane.selectedDocument?.url,
+                  let textView = hostCache.peek(pane.id)?.textView else { continue }
+            let ext = url.pathExtension.lowercased()
+            guard ["java", "swift", "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"].contains(ext) else { continue }
+            Task { await refreshJavaTestDecorations(from: textView, fileURL: url, isJava: ext == "java") }
+        }
     }
 
     func debugSourceRoots() -> [URL] {

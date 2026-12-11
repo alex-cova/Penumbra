@@ -121,11 +121,11 @@ struct IDEDebugPanel: View {
             Divider().frame(height: 14)
             IDEIconButton(systemImage: "circle.grid.2x2", help: "View Breakpoints") { workspace.viewBreakpoints() }
             IDEIconButton(
-                systemImage: workspace.breakpointsMuted ? "circle.slash.fill" : "circle.slash",
-                help: workspace.breakpointsMuted ? "Unmute Breakpoints" : "Mute Breakpoints",
-                tint: workspace.breakpointsMuted ? .red : nil,
-                isActive: workspace.breakpointsMuted
-            ) { workspace.toggleBreakpointsMuted() }
+                systemImage: workspace.debugger.breakpointsMuted ? "circle.slash.fill" : "circle.slash",
+                help: workspace.debugger.breakpointsMuted ? "Unmute Breakpoints" : "Mute Breakpoints",
+                tint: workspace.debugger.breakpointsMuted ? .red : nil,
+                isActive: workspace.debugger.breakpointsMuted
+            ) { workspace.debugger.toggleBreakpointsMuted() }
             Spacer(minLength: IDEAppearance.Spacing.sm)
             IDEDebugStatusView(session: session)
                 .font(IDEAppearance.Typography.caption)
@@ -570,8 +570,8 @@ private struct IDEDebugOverheadView: View {
                         Toggle("", isOn: Binding(
                             get: { row.isEnabled },
                             set: { enabled in
-                                if let breakpoint = workspace.breakpoints.first(where: { $0.id == row.id }) {
-                                    workspace.setBreakpointEnabled(breakpoint, enabled: enabled)
+                                if let breakpoint = workspace.debugger.breakpoints.first(where: { $0.id == row.id }) {
+                                    workspace.debugger.setBreakpointEnabled(breakpoint, enabled: enabled)
                                 }
                             }
                         ))
@@ -605,7 +605,7 @@ private struct IDEDebugOverheadView: View {
 
     private func rows(_ overhead: JavaDebugOverhead) -> [Row] {
         overhead.breakpoints.map { entry in
-            let breakpoint = workspace.breakpoints.first { $0.id == entry.breakpointID }
+            let breakpoint = workspace.debugger.breakpoints.first { $0.id == entry.breakpointID }
             return Row(
                 id: entry.breakpointID,
                 title: breakpoint?.title ?? "Removed breakpoint",
