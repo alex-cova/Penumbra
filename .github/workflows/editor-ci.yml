@@ -194,6 +194,12 @@ jobs:
 
       - uses: ./.github/actions/xcode27-setup
 
+      # The Java suites index and compile against this JDK (JAVA_HOME); the runner's own is not fixed.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '24'
+
       - name: Cache SwiftPM downloads
         uses: actions/cache@v4
         with:

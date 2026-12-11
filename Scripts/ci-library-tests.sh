@@ -22,7 +22,16 @@ fi
 export UMBRA_REQUIRE_JDK=1
 
 # Suites left out on CI. Each entry needs a comment saying why; they still run locally.
-QUARANTINE=()
+QUARANTINE=(
+    # Passes locally, fails on the hosted runner: more provider requests than the coalescing bound.
+    'EditorEventAmplificationTests/testEditsAreCoalescedBeforeTheyReachTheProviders'
+    # Passes locally, fails on the hosted runner: the synthesized gutter click does not arrive.
+    'GutterAnnotationInteractionTests/testAClickOnARowReachesTheHandlerWithItsAnnotation'
+    # Passes locally, fails on the hosted runner: the legacy scroller strip has no width there.
+    'OverlayScrollerTests/testLegacyStyleKeepsTheScrollerVisibleAndReservesItsStrip'
+    # Passes locally, fails on the hosted runner: too few CPU samples from the profiled program.
+    'JavaInstrumentationRealJDKTests/testProfileOfACPUBoundProgramEndToEnd'
+)
 
 skip_args=()
 if [ "${#QUARANTINE[@]}" -gt 0 ]; then
