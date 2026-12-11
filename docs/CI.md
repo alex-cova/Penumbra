@@ -14,7 +14,10 @@ Cutting a release: [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
 | Job | What it runs |
 |---|---|
-| `build-editor` | Unchanged checks: iOS carryover, design tokens, library build, Java completion tests, release build of Umbra. |
+| `build-editor` | iOS carryover, design tokens, `Package.resolved` pins (`Scripts/check-resolved-pins.py`), the Xcode project sync, raw `NSAlert` (`Scripts/check-modal-alerts.sh`), library build, save and Java completion tests, release build of Umbra. |
+| `lint` | SwiftLint (pinned version) on changed files, via `Scripts/check-lint.sh`; only violations the change adds fail. |
+| `package-tests` | `GitIntelligence`, `SubprocessKit`, `DatabaseKit` and `AgentKitMLX` suites. Live database, model-weight and GPU-kernel tests stay off. |
+| `library-tests` | The whole root suite, via `Scripts/ci-library-tests.sh`. Needs the runner's display; quarantined suites are listed in the script. |
 | `agentkit-tests` | `Packages/AgentKit` unit tests. |
 | `umbra-tests` | The whole `Umbra` package suite except `ExternalACPLiveTests`, via `Scripts/ci-umbra-tests.sh`, which then fails if any `IDEACP*` suite or `UmbraACPAgentParityTests` skipped or failed a case. |
 | `acp-ui-tests` | The 20 `ACPAdapterManagerUITests` XCUITests (`UmbraACPUI` scheme), via `Scripts/ci-acp-ui-tests.sh`. |

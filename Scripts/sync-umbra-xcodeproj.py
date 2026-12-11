@@ -11,6 +11,7 @@ when Package.swift's `exclude:` list for the Umbra target changes. It is idempot
     Scripts/sync-umbra-xcodeproj.py --check    # exit 1 if the project is out of date
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -56,6 +57,13 @@ def excluded_files():
     return sorted(files)
 
 
+def versioned_files():
+    """Tracked files and new ones git would add, relative to SOURCES; build outputs are ignored files."""
+    names = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=SOURCES, text=True)
+    return set(names.split("\0"))
+
+
 def main():
     text = PROJECT.read_text()
     pattern = re.compile(r"(membershipExceptions = \(\n)(.*?)(\t\t\t\);)", re.S)
@@ -68,7 +76,11 @@ def main():
     block = "".join(f"\t\t\t\t{literal(f)},\n" for f in excluded_files())
     updated = pattern.sub(lambda m: m.group(1) + block + m.group(3), text, count=1)
     if "--check" in sys.argv:
-        if updated != text:
+        # The list also names local build outputs, which a fresh checkout does not have, so only
+        # files git knows about are compared.
+        versioned = versioned_files()
+        listed = {line.strip().rstrip(",").strip('"') for line in pattern.search(text).group(2).splitlines()}
+        if listed & versioned != set(excluded_files()) & versioned:
             sys.exit("Umbra/Umbra.xcodeproj is out of date: run Scripts/sync-umbra-xcodeproj.py")
         return
     if updated != text:

@@ -138,7 +138,7 @@ final class DAPDebugSession: IDEDebugSession {
             _ = try await client.finish(launchSeq, command: "launch", seconds: 5)
             guard adapterGeneration == generation else { return }
             guard let threadID = entry.body?.int("threadId") else {
-                throw LLDBDAPSpikeError.failed("entry stop had no thread id")
+                throw DAPClientError.failed("entry stop had no thread id")
             }
             selectedThreadID = threadID
             state = .running
@@ -191,7 +191,7 @@ final class DAPDebugSession: IDEDebugSession {
             guard adapterGeneration == generation else { return }
             guard let command = start.string("command"), let requestSeq = start.int("seq"),
                   let configuration = start.object("arguments")?.object("configuration")?.jsonObject() as? [String: Any]
-            else { throw LLDBDAPSpikeError.failed("startDebugging had no target") }
+            else { throw DAPClientError.failed("startDebugging had no target") }
             parent.respond(requestSeq: requestSeq, command: command)
             startParentPump(parent)
             let child = try DAPClient.connect(host: endpoint.host, port: endpoint.port)
@@ -348,7 +348,7 @@ final class DAPDebugSession: IDEDebugSession {
                     let event = try await client.nextEvent(seconds: 30)
                     guard !Task.isCancelled, self.client === client else { return }
                     await self.handle(event)
-                } catch LLDBDAPSpikeError.timeout {
+                } catch DAPClientError.timeout {
                     guard !Task.isCancelled, self.client === client else { return }
                     if client.adapterIsFinished {
                         if case .failed = self.state { return }
@@ -540,7 +540,7 @@ final class DAPDebugSession: IDEDebugSession {
                        let seq = message.int("seq") {
                         parent.respond(requestSeq: seq, command: command)
                     }
-                } catch LLDBDAPSpikeError.timeout {
+                } catch DAPClientError.timeout {
                     if parent.adapterIsFinished { return }
                 } catch {
                     return
@@ -637,7 +637,7 @@ private final class JSDebugListenBox: @unchecked Sendable {
                     self.waiters.removeAll { $0 === waiter }
                     return true
                 }
-                if giveUp { waiter.resume(throwing: LLDBDAPSpikeError.timeout("js-debug to listen")) }
+                if giveUp { waiter.resume(throwing: DAPClientError.timeout("js-debug to listen")) }
             }
         }
     }

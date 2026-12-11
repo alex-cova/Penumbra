@@ -173,9 +173,6 @@ let package = Package(
             .copy("PrivacyInfo.xcprivacy"),
             .process("TextView/Appearance/Theme.xcassets")
         ], swiftSettings: swift6),
-        // Native Java indexing/completion engine: no dependency on Penumbra, only on
-        // EditorIntelligence and the vendored tree-sitter-java grammar. See
-        // Sources/JavaIntelligence/README.md for the architecture.
         .target(
             name: "LanguageSyntax",
             dependencies: [
@@ -184,6 +181,9 @@ let package = Package(
             ],
             swiftSettings: swift6
         ),
+        // Native Java indexing/completion engine: no dependency on Penumbra, only on
+        // EditorIntelligence and the vendored tree-sitter-java grammar. See
+        // Sources/JavaIntelligence/README.md for the architecture.
         .target(
             name: "JavaIntelligence",
             dependencies: [
@@ -220,8 +220,7 @@ let package = Package(
             dependencies: ["JavaIntelligence", "EditorIntelligence"],
             swiftSettings: swift6
         ),
-        // Syntactic Swift and TypeScript engines. They still parse through JavaIntelligence's
-        // syntax types until LanguageSyntax exists (docs/LANGUAGE_PARITY_PLAN.md, phase 1).
+        // Syntactic Swift and TypeScript engines, parsing through LanguageSyntax's shared syntax types.
         // Umbra-only wiring (support objects, SwiftPM, the palette) stays in the app target.
         .target(
             name: "SwiftIntelligence",

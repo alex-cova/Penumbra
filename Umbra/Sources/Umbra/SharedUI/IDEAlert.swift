@@ -156,7 +156,7 @@ struct IDEAlert {
         response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
     }
 
-    private static func textPrompt(
+    static func textPrompt(
         _ title: String, detail: String?, initial: String, placeholder: String?, confirm: String,
         isMonospaced: Bool, width: CGFloat
     ) -> (IDEAlert, NSTextField) {

@@ -171,7 +171,7 @@ extension IDEWorkspace {
     /// Names the active file's current text so it can be found, and is kept past the usual age.
     func putLocalHistoryLabel() {
         guard let url = workbench.activePane.selectedDocument?.url, localHistory.relativePath(of: url) != nil else { return }
-        guard let name = IDEAlert.promptForText(
+        guard let name = alertPresenter.promptForText(
             "Put Label",
             detail: "Name this version of \(url.lastPathComponent). It stays in Local History after older revisions are removed.",
             placeholder: "Before the big refactor", confirm: "Put Label") else { return }

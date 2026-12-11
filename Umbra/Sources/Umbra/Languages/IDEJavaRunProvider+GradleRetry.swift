@@ -158,16 +158,12 @@ extension IDEJavaRunProvider {
     }
 
     private static func confirmBroaderRetry(filters: Set<String>) async -> Bool {
-        let alert = NSAlert()
-        alert.messageText = "Run the matching method or class?"
         let preview = filters.sorted().prefix(4).joined(separator: "\n")
         let remaining = filters.count > 4 ? "\n…and \(filters.count - 4) more" : ""
-        alert.informativeText = "Gradle may run additional invocations for these filters.\n\n" + preview + remaining
-        alert.addButton(withTitle: "Run Tests")
-        alert.addButton(withTitle: "Cancel")
-        if let window = NSApp.keyWindow {
-            return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
-        }
-        return alert.runModal() == .alertFirstButtonReturn
+        var alert = IDEAlert.confirm(
+            "Run the matching method or class?",
+            detail: "Gradle may run additional invocations for these filters.\n\n" + preview + remaining,
+            confirm: "Run Tests")
+        return await alert.confirms(in: NSApp.keyWindow)
     }
 }

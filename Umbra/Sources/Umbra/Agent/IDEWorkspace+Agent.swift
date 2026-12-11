@@ -70,7 +70,7 @@ extension IDEWorkspace: IDEAgentHost {
             "Add to .gitignore",
             detail: "\(relativePath) holds rules for you alone. Add it to .gitignore so it stays out of a shared project.",
             confirm: "Add to .gitignore", cancel: "Not Now")
-        guard alert.confirms() else { return false }
+        guard alertPresenter.confirms(&alert) else { return false }
         let url = root.appendingPathComponent(".gitignore")
         let existing = try? String(contentsOf: url, encoding: .utf8)
         guard let updated = IDEAgentPermissionFiles.gitignore(adding: relativePath, to: existing) else { return true }
@@ -83,7 +83,7 @@ extension IDEWorkspace: IDEAgentHost {
     }
 
     private func promptAgentRename() {
-        guard let name = IDEAlert.promptForText(
+        guard let name = alertPresenter.promptForText(
             "Rename Chat", detail: "Leave it empty to use the first message.",
             initial: agent.selected.title, confirm: "Rename") else { return }
         agent.rename(agent.selected.id, to: name)
@@ -399,7 +399,7 @@ extension IDEWorkspace: IDEAgentHost {
             "This project wants to use \(names).",
             detail: "\(listing)\n\nLocal ones are programs from the project's own files. They run on this Mac with your permissions. Remote ones are contacted over the network with the headers shown. The agent can use what they offer (each use asks first). Allow them only if you trust this project.",
             confirm: "Allow", cancel: "Not Now")
-        let allowed = await alert.confirms(in: window)
+        let allowed = await alertPresenter.confirms(&alert, in: window)
         return allowed ? Set(servers.map(IDEMCPStore.fingerprint(of:))) : []
     }
 
@@ -415,7 +415,7 @@ extension IDEWorkspace: IDEAgentHost {
             "This project wants to run \(names) for the agent.",
             detail: "\(listing)\n\nThese are shell commands from the project's own settings files. They run on this Mac with your permissions whenever the agent calls a matching tool. Allow them only if you trust this project.",
             confirm: "Allow", cancel: "Not Now")
-        return await alert.confirms(in: window)
+        return await alertPresenter.confirms(&alert, in: window)
     }
 
     /// One question for the tools a project's skill or command pre-approves, listing each, because for the run it
@@ -427,7 +427,7 @@ extension IDEWorkspace: IDEAgentHost {
             "This project's /\(name) \(kind) wants to pre-approve tools for the agent.",
             detail: "From \(source):\n\(listing)\n\nWhile it runs, matching tool calls (commands included) go ahead without asking. Allow it only if you trust this project. \"Run Without Them\" still runs it, with every tool asking as usual.",
             confirm: "Allow", cancel: "Run Without Them")
-        return await alert.confirms(in: window)
+        return await alertPresenter.confirms(&alert, in: window)
     }
 
     func agentProblemsAfterEdit(relativePaths: [String], timeout: TimeInterval) async -> String? {
