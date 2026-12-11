@@ -59,7 +59,7 @@ extension IDEWorkspace {
                 self?.reportRunProblem("This frame has no recorded source file, so there is nothing to open.")
                 return
             }
-            self?.revealDebugStop(file: URL(fileURLWithPath: path), line: max(line, 1))
+            self?.revealSource(file: URL(fileURLWithPath: path), line: max(line, 1))
         }
         let swiftTargets = Set(swiftPM.manifest?.targets.map(\.name) ?? [])
         let xcodeTargets = Set(xcode.model?.targets.map(\.name) ?? [])
@@ -218,14 +218,6 @@ extension IDEWorkspace: IDEProfilerHost {
             return url
         }
         return nil
-    }
-
-    func revealSource(file: URL, line: Int) {
-        revealDebugStop(file: file, line: line)
-    }
-
-    func openSource(file: URL) async {
-        await openDocument(from: file)
     }
 
     func showJavaSettings() {

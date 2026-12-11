@@ -7,25 +7,13 @@ import XCTest
 final class IDEDebuggerControllerTests: XCTestCase {
 
     @MainActor
-    private final class FakeHost: IDEDebuggerHost {
-        var projectRootURL: URL?
-        var window: NSWindow? { nil }
-        let alertPresenter: any IDEAlertPresenting = IDESystemAlertPresenter()
-        var activeEditor: IDEDebuggerEditor? { nil }
-        var visibleEditors: [IDEDebuggerEditor] { [] }
+    private final class FakeHost: FakeEditorWindow, IDEDebuggerHost {
         var debugTabShown = 0
         var gradleCancelled = 0
         var mavenCancelled = 0
-        var problems: [String] = []
         var gutterRefreshes = 0
-        var revealed: [(URL, Int)] = []
 
-        init(root: URL?) { projectRootURL = root }
-
-        func openBufferText(for url: URL) -> String? { nil }
         func showDebugTab() { debugTabShown += 1 }
-        func reportRunProblem(_ message: String) { problems.append(message) }
-        func revealDebugStop(file: URL, line: Int, selectsLine: Bool) { revealed.append((file, line)) }
         func refreshExecutionLineBackgrounds() {}
         func showEditorHint(_ text: String) {}
         func cancelGradleTasks() { gradleCancelled += 1 }
@@ -175,7 +163,7 @@ final class IDEDebuggerControllerTests: XCTestCase {
 
     func testOpeningABreakpointRevealsItsLine() {
         controller.openBreakpoint(JavaBreakpoint(filePath: main.path, line: 6))
-        XCTAssertEqual(host.revealed.first?.1, 6)
+        XCTAssertEqual(host.revealed.first?.line, 6)
     }
 
     func testRunToCursorDoesNothingUnlessStopped() {

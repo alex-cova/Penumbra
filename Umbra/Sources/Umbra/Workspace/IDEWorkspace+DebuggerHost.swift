@@ -8,20 +8,6 @@ import Penumbra
 /// build tools. Window glue only; the debugger's own logic is in `Debug/IDEDebuggerController.swift`.
 extension IDEWorkspace: IDEDebuggerHost {
 
-    var activeEditor: IDEDebuggerEditor? {
-        IDEDebuggerEditor(
-            textView: host(for: workbench.activePaneID).textView,
-            url: workbench.activePane.selectedDocument?.url
-        )
-    }
-
-    var visibleEditors: [IDEDebuggerEditor] {
-        workbench.panes.compactMap { pane in
-            guard let textView = hostCache.peek(pane.id)?.textView else { return nil }
-            return IDEDebuggerEditor(textView: textView, url: pane.selectedDocument?.url)
-        }
-    }
-
     func showDebugTab() {
         showBottomTab(.debug)
     }
@@ -83,43 +69,5 @@ extension IDEWorkspace: IDEDebuggerHost {
         // matter more, and bands may not overlap.
         bands = profiler.heatBackgrounds(forFile: shownFile, avoiding: bands) + bands
         if textView.lineBackgrounds != bands { textView.lineBackgrounds = bands }
-    }
-
-    // MARK: - Navigation
-
-    /// Opens the file the program stopped in and selects the stopped line. The execution point
-    /// passes `selectsLine: false`: it puts the caret at the line's start and leaves the line to
-    /// the background band of `refreshExecutionLineBackgrounds`.
-    func revealDebugStop(file: URL, line: Int, selectsLine: Bool = true) {
-        let text = openBufferText(for: file) ?? (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-        let start = TextPosition(line: max(0, line - 1), column: 0, utf16Offset: 0)
-        let end = TextPosition(line: max(0, line - 1), column: Int.max / 2, utf16Offset: 0)
-        let nsRange = ProblemLocator.nsRange(for: EditorIntelligence.TextRange(start: start, end: end), in: text)
-        let stopped = Self.canonicalFilePath(file.path)
-        let document = workbench.allDocuments().first { document in
-            guard let path = document.url?.path else { return false }
-            return Self.canonicalFilePath(path) == stopped
-        }
-        let url = document?.url ?? file
-        _ = openNavigationLocation(Location(
-            documentID: document?.documentID ?? DocumentID(),
-            url: url,
-            range: EditorIntelligence.TextRange(
-                start: TextPosition(line: start.line, column: 0, utf16Offset: nsRange.location),
-                end: selectsLine
-                    ? TextPosition(line: start.line, column: nsRange.length, utf16Offset: nsRange.location + nsRange.length)
-                    : TextPosition(line: start.line, column: 0, utf16Offset: nsRange.location)
-            ),
-            displayName: file.lastPathComponent
-        ))
-    }
-
-    /// `realpath`. Foundation leaves `/var` unresolved, so a document and a compiler path for the
-    /// same file would not compare equal.
-    private static func canonicalFilePath(_ path: String) -> String {
-        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-        guard realpath(path, &buffer) != nil else { return path }
-        let bytes = buffer.prefix(while: { $0 != 0 }).map { UInt8(bitPattern: $0) }
-        return String(decoding: bytes, as: UTF8.self)
     }
 }

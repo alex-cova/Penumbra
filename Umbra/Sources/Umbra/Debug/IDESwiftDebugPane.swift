@@ -141,7 +141,7 @@ struct IDESwiftDebugPane: View {
                     }
                     session.selectFrame(id)
                     if let frame = session.frames.first(where: { $0.id == id }), let file = frame.file {
-                        workspace.revealDebugStop(file: file, line: frame.line, selectsLine: false)
+                        workspace.revealSource(file: file, line: frame.line, selectsLine: false)
                     }
                 }
             )) { frame in

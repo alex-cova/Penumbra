@@ -5,31 +5,13 @@ import JavaIntelligence
 import Observation
 import Penumbra
 
-/// An editor the debugger paints on or reads from: its text view and the file it shows.
-struct IDEDebuggerEditor {
-    let textView: TextView
-    let url: URL?
-}
-
 /// What the debugger asks of its window. `IDEWorkspace` conforms (`IDEWorkspace+DebuggerHost.swift`)
 /// and the controller holds it weakly, so a debug session never keeps a window alive. The window
 /// owns the tabs, the navigation and the sheets; the controller owns the sessions and what a stop
 /// means for the editor.
 @MainActor
-protocol IDEDebuggerHost: AnyObject {
-    var projectRootURL: URL? { get }
-    var window: NSWindow? { get }
-    var alertPresenter: any IDEAlertPresenting { get }
-    /// The text of `url` if it is open, unsaved edits included.
-    func openBufferText(for url: URL) -> String?
-    /// The active pane's editor: caret, selection and where a popup anchors.
-    var activeEditor: IDEDebuggerEditor? { get }
-    /// Every pane's live editor (the execution line and inline values go there).
-    var visibleEditors: [IDEDebuggerEditor] { get }
+protocol IDEDebuggerHost: IDEProjectRoot, IDEWindowAccess, IDEProblemReporting, IDEEditorAccess, IDEEditorNavigation {
     func showDebugTab()
-    func reportRunProblem(_ message: String)
-    /// Opens the file the program stopped in at `line`.
-    func revealDebugStop(file: URL, line: Int, selectsLine: Bool)
     /// Repaints the line bands of every editor (the execution line shares them with coverage and the profiler).
     func refreshExecutionLineBackgrounds()
     func showEditorHint(_ text: String)
@@ -85,7 +67,7 @@ final class IDEDebuggerController {
     func attach(host: any IDEDebuggerHost) {
         self.host = host
         java.onStopped = { [weak self] file, line in
-            self?.host?.revealDebugStop(file: file, line: line, selectsLine: false)
+            self?.host?.revealSource(file: file, line: line, selectsLine: false)
         }
         java.onBreakpointRemovedByHit = { [weak self] id in
             self?.removeBreakpoint(id: id)
@@ -106,7 +88,7 @@ final class IDEDebuggerController {
             self?.refreshInlineDebugValues()
         }
         dap.onStopped = { [weak self] file, line in
-            self?.host?.revealDebugStop(file: file, line: line, selectsLine: false)
+            self?.host?.revealSource(file: file, line: line, selectsLine: false)
             self?.host?.refreshExecutionLineBackgrounds()
         }
     }
@@ -266,7 +248,7 @@ final class IDEDebuggerController {
     /// Show Execution Point (⌥F10): back to the line the program is stopped at.
     func showExecutionPoint() {
         guard case .stopped(let file, let line, _) = java.state, file.path.hasPrefix("/") else { return }
-        host?.revealDebugStop(file: file, line: line, selectsLine: false)
+        host?.revealSource(file: file, line: line, selectsLine: false)
     }
 
     private func popUpAtCaret(_ menu: NSMenu) {
@@ -372,7 +354,7 @@ final class IDEDebuggerController {
     }
 
     func openBreakpoint(_ breakpoint: JavaBreakpoint) {
-        host?.revealDebugStop(file: URL(fileURLWithPath: breakpoint.filePath), line: breakpoint.line, selectsLine: true)
+        host?.revealSource(file: URL(fileURLWithPath: breakpoint.filePath), line: breakpoint.line, selectsLine: true)
     }
 
     /// The mirror, the session and the editors' gutters after a change to the store.
