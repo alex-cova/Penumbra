@@ -51,6 +51,11 @@ final class DocumentSettleCoordinator {
     /// Settles that captured the buffer text. A burst of keystrokes is one, after the pause.
     private(set) var snapshotCount = 0
 
+    /// Whether a settle is waiting or running for this editor.
+    func isPending(for textView: TextView) -> Bool {
+        timers.isPending(ObjectIdentifier(textView))
+    }
+
     /// Register `work` for `textView`'s next settle. The same `id` replaces its previous work
     /// instead of running twice. `delay` is how long typing must stay quiet. `.zero` runs
     /// immediately when nothing is waiting; if a pause is already pending, this work joins it.

@@ -599,7 +599,7 @@ public final class IDEWorkspace {
     @ObservationIgnored private let overlays: IDEEditorOverlayController
     /// The buffer the Structure tree on screen was built from. A caret move inside that same text
     /// reselects a node of the tree it already has, without a parse.
-    @ObservationIgnored private var structureBuiltFor: (view: ObjectIdentifier, generation: UInt64)?
+    @ObservationIgnored private(set) var structureBuiltFor: (view: ObjectIdentifier, generation: UInt64)?
     /// Structure rebuilds started, for the tests that hold typing and caret moves to a number of them.
     @ObservationIgnored private(set) var structureRefreshesStarted = 0
     /// Connects the workspace bridge, the index and the Java overlay at launch; cancelled by `teardown()`.
