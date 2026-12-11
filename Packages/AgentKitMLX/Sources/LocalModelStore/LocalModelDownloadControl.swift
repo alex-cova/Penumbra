@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Thrown when a download stops because the user tapped Pause. The checkpoint on disk holds resume state.
 public struct LocalModelDownloadPaused: Error {}
@@ -12,7 +13,7 @@ public final class LocalModelDownloadControl: Sendable {
         var downloadTask: URLSessionDownloadTask?
     }
 
-    private let state = Mutex(State())
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     public init() {}
 

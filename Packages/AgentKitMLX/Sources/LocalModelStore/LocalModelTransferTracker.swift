@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public struct LocalModelDownloadProgress: Hashable, Sendable {
     public var bytesDownloaded: Int64
@@ -138,10 +139,10 @@ struct LocalModelTransferTracker: Sendable {
 
 /// Thread-safe wrapper: URLSession reports bytes on its own queue.
 final class LocalModelTransferMeter: Sendable {
-    private let tracker: Mutex<LocalModelTransferTracker>
+    private let tracker: OSAllocatedUnfairLock<LocalModelTransferTracker>
 
     init(totalBytes: Int64) {
-        tracker = Mutex(LocalModelTransferTracker(totalBytes: totalBytes))
+        tracker = OSAllocatedUnfairLock(initialState: LocalModelTransferTracker(totalBytes: totalBytes))
     }
 
     func add(_ bytes: Int64) -> LocalModelDownloadProgress? {

@@ -24,9 +24,9 @@ public enum PenumbraStateBuilder {
     }
 
     /// Holds a non-Sendable value for one-shot main-queue delivery after background work.
-    public final class UncheckedBox<T>: @unchecked Sendable {
-        public let value: T
-        public init(_ value: T) { self.value = value }
+    final class UncheckedBox<T>: @unchecked Sendable {
+        let value: T
+        init(_ value: T) { self.value = value }
     }
 
     /// Thread-safe generation counter for cancelling stale background prepares.
