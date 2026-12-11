@@ -18,7 +18,7 @@ final class IDESidebarFocusTests: XCTestCase, @unchecked Sendable {
             workspace = IDEWorkspace()
             workspace.bootstrap()
             workspace.project.setRoot(directory)
-            workspace.isSidebarVisible = true
+            workspace.sidebar.isSidebarVisible = true
         }
     }
 
@@ -32,88 +32,88 @@ final class IDESidebarFocusTests: XCTestCase, @unchecked Sendable {
     }
 
     func testShowingASidebarTabRequestsFocusOnThatTab() {
-        XCTAssertTrue(workspace.showsSidebar)
-        workspace.toggleSidebarTab(.structure)
+        XCTAssertTrue(workspace.sidebar.showsSidebar)
+        workspace.sidebar.toggleSidebarTab(.structure)
 
-        XCTAssertTrue(workspace.isSidebarVisible)
-        XCTAssertEqual(workspace.selectedSidebarTab, .structure)
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .structure)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 1)
+        XCTAssertTrue(workspace.sidebar.isSidebarVisible)
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .structure)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .structure)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 1)
     }
 
     func testShowingBookmarksOrHistoryRequestsFocusOnThatTab() {
         for tab in [IDESidebarTab.bookmarks, .history] {
-            workspace.showSidebarTab(.explorer)
-            workspace.pendingSidebarFocusTab = nil
-            workspace.toggleSidebarTab(tab)
-            XCTAssertEqual(workspace.pendingSidebarFocusTab, tab, tab.rawValue)
-            XCTAssertTrue(workspace.consumeSidebarFocusIfNeeded(for: tab), tab.rawValue)
+            workspace.sidebar.showSidebarTab(.explorer)
+            workspace.sidebar.pendingSidebarFocusTab = nil
+            workspace.sidebar.toggleSidebarTab(tab)
+            XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, tab, tab.rawValue)
+            XCTAssertTrue(workspace.sidebar.consumeSidebarFocusIfNeeded(for: tab), tab.rawValue)
         }
     }
 
     func testHidingASidebarTabClearsTheFocusRequest() {
-        workspace.toggleSidebarTab(.structure)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 1)
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .structure)
+        workspace.sidebar.toggleSidebarTab(.structure)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 1)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .structure)
 
-        workspace.toggleSidebarTab(.structure)
+        workspace.sidebar.toggleSidebarTab(.structure)
 
-        XCTAssertFalse(workspace.isSidebarVisible)
-        XCTAssertNil(workspace.pendingSidebarFocusTab)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 1, "hiding does not bump the request")
+        XCTAssertFalse(workspace.sidebar.isSidebarVisible)
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 1, "hiding does not bump the request")
     }
 
     func testSwitchingTabsRequestsFocusOnTheNewTab() {
-        workspace.toggleSidebarTab(.structure)
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .structure)
+        workspace.sidebar.toggleSidebarTab(.structure)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .structure)
 
-        workspace.toggleSidebarTab(.explorer)
+        workspace.sidebar.toggleSidebarTab(.explorer)
 
-        XCTAssertTrue(workspace.isSidebarVisible)
-        XCTAssertEqual(workspace.selectedSidebarTab, .explorer)
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .explorer)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 2)
+        XCTAssertTrue(workspace.sidebar.isSidebarVisible)
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .explorer)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .explorer)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 2)
     }
 
     func testClickingATabDoesNotRequestFocus() {
-        workspace.showSidebarTab(.structure)
+        workspace.sidebar.showSidebarTab(.structure)
 
-        XCTAssertEqual(workspace.selectedSidebarTab, .structure)
-        XCTAssertTrue(workspace.isSidebarVisible)
-        XCTAssertNil(workspace.pendingSidebarFocusTab)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 0)
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .structure)
+        XCTAssertTrue(workspace.sidebar.isSidebarVisible)
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 0)
     }
 
     func testToggleSidebarShowRequestsFocus() {
-        workspace.isSidebarVisible = false
-        workspace.toggleSidebar()
+        workspace.sidebar.isSidebarVisible = false
+        workspace.sidebar.toggleSidebar()
 
-        XCTAssertTrue(workspace.isSidebarVisible)
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .explorer)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 1)
+        XCTAssertTrue(workspace.sidebar.isSidebarVisible)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .explorer)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 1)
     }
 
     func testToggleSidebarHideClearsTheFocusRequest() {
-        workspace.toggleSidebar()
+        workspace.sidebar.toggleSidebar()
 
-        XCTAssertFalse(workspace.isSidebarVisible)
-        XCTAssertNil(workspace.pendingSidebarFocusTab)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 0)
+        XCTAssertFalse(workspace.sidebar.isSidebarVisible)
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 0)
     }
 
     func testConsumingFocusClearsThePendingTab() {
-        workspace.toggleSidebarTab(.structure)
-        XCTAssertTrue(workspace.consumeSidebarFocusIfNeeded(for: .structure))
-        XCTAssertNil(workspace.pendingSidebarFocusTab)
-        XCTAssertFalse(workspace.consumeSidebarFocusIfNeeded(for: .structure))
-        XCTAssertFalse(workspace.consumeSidebarFocusIfNeeded(for: .explorer))
+        workspace.sidebar.toggleSidebarTab(.structure)
+        XCTAssertTrue(workspace.sidebar.consumeSidebarFocusIfNeeded(for: .structure))
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab)
+        XCTAssertFalse(workspace.sidebar.consumeSidebarFocusIfNeeded(for: .structure))
+        XCTAssertFalse(workspace.sidebar.consumeSidebarFocusIfNeeded(for: .explorer))
     }
 
     func testAConsumedRequestIsNotTakenByAnotherTab() {
-        workspace.toggleSidebarTab(.structure)
-        XCTAssertFalse(workspace.consumeSidebarFocusIfNeeded(for: .explorer))
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .structure)
-        XCTAssertTrue(workspace.consumeSidebarFocusIfNeeded(for: .structure))
+        workspace.sidebar.toggleSidebarTab(.structure)
+        XCTAssertFalse(workspace.sidebar.consumeSidebarFocusIfNeeded(for: .explorer))
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .structure)
+        XCTAssertTrue(workspace.sidebar.consumeSidebarFocusIfNeeded(for: .structure))
     }
 
     func testGoToToolWindowFocusesTheChosenSidebarTab() {
@@ -121,26 +121,26 @@ final class IDESidebarFocusTests: XCTestCase, @unchecked Sendable {
         XCTAssertNotNil(structure)
         structure?.action()
 
-        XCTAssertEqual(workspace.selectedSidebarTab, .structure)
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .structure)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, 1)
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .structure)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .structure)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, 1)
     }
 
     func testToggleProjectSidebarShowRequestsFocus() {
-        workspace.isProjectSidebarVisible = false
-        workspace.toggleProjectSidebar()
+        workspace.sidebar.isProjectSidebarVisible = false
+        workspace.sidebar.toggleProjectSidebar()
 
-        XCTAssertTrue(workspace.isProjectSidebarVisible)
-        XCTAssertTrue(workspace.wantsProjectSidebarFocus)
-        XCTAssertEqual(workspace.projectSidebarFocusRequestID, 1)
+        XCTAssertTrue(workspace.sidebar.isProjectSidebarVisible)
+        XCTAssertTrue(workspace.sidebar.wantsProjectSidebarFocus)
+        XCTAssertEqual(workspace.sidebar.projectSidebarFocusRequestID, 1)
     }
 
     func testToggleProjectSidebarHideClearsTheFocusRequest() {
-        workspace.isProjectSidebarVisible = true
-        workspace.toggleProjectSidebar()
+        workspace.sidebar.isProjectSidebarVisible = true
+        workspace.sidebar.toggleProjectSidebar()
 
-        XCTAssertFalse(workspace.isProjectSidebarVisible)
-        XCTAssertFalse(workspace.wantsProjectSidebarFocus)
-        XCTAssertEqual(workspace.projectSidebarFocusRequestID, 0)
+        XCTAssertFalse(workspace.sidebar.isProjectSidebarVisible)
+        XCTAssertFalse(workspace.sidebar.wantsProjectSidebarFocus)
+        XCTAssertEqual(workspace.sidebar.projectSidebarFocusRequestID, 0)
     }
 }

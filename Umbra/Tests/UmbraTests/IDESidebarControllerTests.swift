@@ -1,0 +1,92 @@
+import Foundation
+import XCTest
+@testable import Umbra
+
+/// The sidebar's tabs and Hide All Tool Windows over a recording host: no window.
+@MainActor
+final class IDESidebarControllerTests: XCTestCase {
+    private final class FakeHost: IDESidebarHost {
+        var hasSidebarContent = true
+        var hasProjectSidebarContent = true
+        var available: Set<IDESidebarTab> = [.explorer, .structure]
+        var isTerminalVisible = false
+        var isBottomPanelExpanded = false
+        var shown: [IDESidebarTab] = []
+        var editorFocuses = 0
+        var terminalLeaves = 0
+        var saves = 0
+
+        func isSidebarTabAvailable(_ tab: IDESidebarTab) -> Bool { available.contains(tab) }
+        func sidebarTabWillShow(_ tab: IDESidebarTab) { shown.append(tab) }
+        func focusActiveEditor() { editorFocuses += 1 }
+        func leaveTerminalModeForEditor(focusEditor: Bool) { terminalLeaves += 1 }
+        func saveSession() { saves += 1 }
+    }
+
+    private var host: FakeHost!
+    private var sidebar: IDESidebarController!
+
+    override func setUp() {
+        host = FakeHost()
+        sidebar = IDESidebarController()
+        sidebar.attach(host: host)
+    }
+
+    func testShowingATabSelectsItRevealsTheSidebarAndSaves() {
+        sidebar.showSidebarTab(.structure)
+        XCTAssertEqual(sidebar.activeSidebarTab, .structure)
+        XCTAssertTrue(sidebar.showsSidebar)
+        XCTAssertEqual(host.shown, [.structure])
+        XCTAssertEqual(host.saves, 1)
+    }
+
+    func testAnUnavailableTabIsNotShown() {
+        sidebar.showSidebarTab(.changes)
+        XCTAssertFalse(sidebar.isSidebarVisible)
+        XCTAssertEqual(host.shown, [])
+    }
+
+    func testTheShortcutOfTheShownTabHidesTheSidebarAndRestoresTheEditor() {
+        sidebar.showSidebarTab(.structure)
+        sidebar.toggleSidebarTab(.structure)
+        XCTAssertFalse(sidebar.isSidebarVisible)
+        XCTAssertEqual(host.editorFocuses, 1)
+        sidebar.toggleSidebarTab(.structure)
+        XCTAssertTrue(sidebar.isSidebarVisible)
+        XCTAssertEqual(sidebar.pendingSidebarFocusTab, .structure)
+    }
+
+    func testAClosedTabLeavesTheBarAndComesBackThroughThePlusMenu() {
+        sidebar.showSidebarTab(.structure)
+        sidebar.closeSidebarTab(.structure)
+        XCTAssertFalse(sidebar.sidebarTabs.contains(.structure))
+        XCTAssertEqual(sidebar.reopenableSidebarTabs, [.structure])
+        XCTAssertEqual(sidebar.activeSidebarTab, .explorer)
+    }
+
+    func testFocusRequestsAreConsumedOnce() {
+        sidebar.requestSidebarFocus()
+        XCTAssertTrue(sidebar.consumeSidebarFocusIfNeeded(for: .explorer))
+        XCTAssertFalse(sidebar.consumeSidebarFocusIfNeeded(for: .explorer))
+    }
+
+    func testNothingShowsWithoutContent() {
+        host.hasSidebarContent = false
+        sidebar.isSidebarVisible = true
+        XCTAssertFalse(sidebar.showsSidebar)
+    }
+
+    func testHideAllToolWindowsBringsBackExactlyWhatWasShowing() {
+        sidebar.isSidebarVisible = true
+        sidebar.isProjectSidebarVisible = false
+        host.isTerminalVisible = true
+        sidebar.toggleAllToolWindows()
+        XCTAssertFalse(sidebar.isSidebarVisible)
+        XCTAssertFalse(host.isTerminalVisible)
+        sidebar.toggleAllToolWindows()
+        XCTAssertTrue(sidebar.isSidebarVisible)
+        XCTAssertFalse(sidebar.isProjectSidebarVisible)
+        XCTAssertTrue(host.isTerminalVisible)
+        XCTAssertEqual(host.terminalLeaves, 2)
+    }
+}

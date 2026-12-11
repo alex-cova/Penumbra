@@ -55,8 +55,8 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
 
     func testAnEditBuildsNothingWhileTheStructureTabIsHidden() async throws {
         let textView = try await openJavaFile()
-        workspace.isSidebarVisible = false
-        XCTAssertFalse(workspace.showsStructureSidebar)
+        workspace.sidebar.isSidebarVisible = false
+        XCTAssertFalse(workspace.sidebar.showsStructureSidebar)
 
         textView.replace(NSRange(location: textView.documentLength, length: 0), withText: "\n// edit")
         workspace.noteStructureEdited()
@@ -68,7 +68,7 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
     func testShowingTheStructureTabBuildsTheTree() async throws {
         _ = try await openJavaFile()
 
-        workspace.showSidebarTab(.structure)
+        workspace.sidebar.showSidebarTab(.structure)
 
         await eventually("the Structure tree never appeared") { workspace.structureStore.root != nil }
         XCTAssertEqual(workspace.structureStore.root?.title.contains("Alpha"), true)
@@ -76,7 +76,7 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
 
     func testACaretMoveInsideUnchangedTextReselectsWithoutRebuilding() async throws {
         let textView = try await openJavaFile()
-        workspace.showSidebarTab(.structure)
+        workspace.sidebar.showSidebarTab(.structure)
         await eventually("the Structure tree never appeared", seconds: 8) { workspace.structureStore.root != nil }
         let rootBefore = workspace.structureStore.root
         let twoOffset = (source as NSString).range(of: "two").location
@@ -94,8 +94,8 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
     /// for the pause like an edit does.
     func testCaretMovesBeforeAnyTreeIsBuiltStartOneRebuildAfterThePause() async throws {
         let textView = try await openJavaFile()
-        workspace.isSidebarVisible = true
-        workspace.selectedSidebarTab = .structure
+        workspace.sidebar.isSidebarVisible = true
+        workspace.sidebar.selectedSidebarTab = .structure
         XCTAssertNil(workspace.structureStore.root)
         let before = workspace.structureRefreshesStarted
 
@@ -118,7 +118,7 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
         let url = directory.appendingPathComponent("tools.py")
         try "def greet(name):\n    return name\n".write(to: url, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: url)
-        workspace.showSidebarTab(.structure)
+        workspace.sidebar.showSidebarTab(.structure)
         await eventually("no fallback outline for Python", seconds: 10) { workspace.structureStore.root != nil }
         // The generic declaration table also outlines the module root, so `greet` nests under it.
         func titles(_ node: StructureNode) -> [String] {
@@ -130,7 +130,7 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
 
     func testAnEditRebuildsTheTreeAfterThePause() async throws {
         let textView = try await openJavaFile()
-        workspace.showSidebarTab(.structure)
+        workspace.sidebar.showSidebarTab(.structure)
         await eventually("the Structure tree never appeared") { workspace.structureStore.root != nil }
 
         textView.replace(NSRange(location: (source as NSString).range(of: "}\n}").location + 2, length: 0),

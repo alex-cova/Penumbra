@@ -48,7 +48,7 @@ extension IDEWorkspace {
             let line = (textView.textLocation(at: textView.selectedRange.location)?.lineNumber ?? 0) + 1
             if let breakpoint = debugger.lineBreakpoint(at: line, file: url) { debugger.selectedBreakpointID = breakpoint.id }
         }
-        showSidebarTab(.breakpoints)
+        sidebar.showSidebarTab(.breakpoints)
     }
 
     // MARK: - Editor context menu

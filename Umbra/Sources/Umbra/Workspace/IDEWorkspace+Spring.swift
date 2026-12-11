@@ -94,7 +94,7 @@ extension IDEWorkspace {
         switch command.id {
         case SpringMarkers.Command.reveal:
             guard command.arguments.count >= 2 else { return }
-            showSidebarTab(.spring)
+            sidebar.showSidebarTab(.spring)
             refreshSpring()
             springStore.reveal(bean: SpringBeanID(raw: command.arguments[1]), contextID: command.arguments[0])
         case SpringMarkers.Command.dependencyGraph:
@@ -103,7 +103,7 @@ extension IDEWorkspace {
                                                           direction: .both, depth: springStore.graphOptions.depth))
         case SpringMarkers.Command.revealEndpoint:
             guard command.arguments.count >= 2 else { return }
-            showSidebarTab(.spring)
+            sidebar.showSidebarTab(.spring)
             refreshSpring()
             springStore.reveal(endpoint: SpringEndpointID(raw: command.arguments[1]), contextID: command.arguments[0])
         case SpringMarkers.Command.copyText:

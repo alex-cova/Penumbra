@@ -7,7 +7,7 @@ import Penumbra
 extension IDEWorkspace {
     /// Opens the Database sidebar and the connection sheet.
     func showNewDatabaseConnection() {
-        showSidebarTab(.database)
+        sidebar.showSidebarTab(.database)
         databaseSupport.beginNewConnection()
     }
 
@@ -40,7 +40,7 @@ extension IDEWorkspace {
         }
         guard let connection = databaseSupport.connectionForNewConsole() else {
             databaseSupport.banner = "Select a data source first."
-            showSidebarTab(.database)
+            sidebar.showSidebarTab(.database)
             return
         }
         databaseSupport.selectedConnectionID = connection.id
@@ -454,7 +454,7 @@ extension IDEWorkspace {
         panel.message = "Create a new SQLite database"
         panel.begin { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
-            self.showSidebarTab(.database)
+            self.sidebar.showSidebarTab(.database)
             Task {
                 do {
                     // The panel has already asked about replacing; an existing file is opened,
@@ -471,7 +471,7 @@ extension IDEWorkspace {
     /// Opens files chosen, dropped or passed from Finder. A file that is not a SQLite database is
     /// reported by name and reason rather than skipped silently.
     func addSQLiteFiles(_ urls: [URL]) {
-        showSidebarTab(.database)
+        sidebar.showSidebarTab(.database)
         Task {
             for url in urls {
                 do {

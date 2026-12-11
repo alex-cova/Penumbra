@@ -85,7 +85,7 @@ public struct IDERootView: View {
                     // panel: hiding it clips it to no width while its content keeps its own width,
                     // so showing it again is a resize of the editor, not a new Explorer (building
                     // one cost ~40 ms per toggle), and the Explorer keeps its filter and scroll.
-                    let shown = workspace.showsSidebar && !isTerminalMode
+                    let shown = workspace.sidebar.showsSidebar && !isTerminalMode
                     IDELeftSidebar()
                         .frame(width: sidebarWidth)
                         .idePanel()
@@ -208,7 +208,7 @@ public struct IDERootView: View {
                         .allowsHitTesting(workspace.chromeOpacity > 0.05)
                 }
 
-                if workspace.showsProjectSidebar, !isTerminalMode, let projectSystem = workspace.projectSystems.active {
+                if workspace.sidebar.showsProjectSidebar, !isTerminalMode, let projectSystem = workspace.projectSystems.active {
                     IDESidebarResizeHandle(width: $projectSidebarWidth, edge: .trailing)
 
                     projectSystem.makeSidebar()
@@ -224,14 +224,14 @@ public struct IDERootView: View {
             // Every sidebar slides with the same spring, whichever control toggled it. The animation
             // lives here rather than only in the toggles, so the stripe, palette, shortcuts, reveals
             // and Hide All Tool Windows all move the same way. Mounted panels share the fade above.
-            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.showsSidebar)
+            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsSidebar)
             .ideAnimation(IDEAppearance.Motion.pane, value: isTerminalMode)
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentPageShown)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isTerminalVisible)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isBottomPanelExpanded)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isSwiftUIPreviewVisible)
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentDocked)
-            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.showsProjectSidebar)
+            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsProjectSidebar)
             // AI mode covers the editor, which stays mounted: its carets and scroll positions survive.
             .opacity(isAIMode ? 0 : 1)
             .allowsHitTesting(!isAIMode)
@@ -387,17 +387,17 @@ public struct IDERootView: View {
             workspace.bootstrap()
             // A restored window arrives with its own panel widths, not the first window's that
             // `init` read; the size-saving task below would otherwise store those over them.
-            sidebarWidth = workspace.sidebarWidth
-            projectSidebarWidth = workspace.projectSidebarWidth
+            sidebarWidth = workspace.sidebar.sidebarWidth
+            projectSidebarWidth = workspace.sidebar.projectSidebarWidth
             agentPanelWidth = workspace.agentPanelWidth
             aiInspectorWidth = workspace.aiInspectorWidth
             workspace.focusActiveEditor()
         }
         .onChange(of: sidebarWidth) { _, newWidth in
-            workspace.sidebarWidth = newWidth
+            workspace.sidebar.sidebarWidth = newWidth
         }
         .onChange(of: projectSidebarWidth) { _, newWidth in
-            workspace.projectSidebarWidth = newWidth
+            workspace.sidebar.projectSidebarWidth = newWidth
         }
         .onChange(of: agentPanelWidth) { _, newWidth in
             workspace.agentPanelWidth = newWidth

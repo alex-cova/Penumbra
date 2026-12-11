@@ -140,7 +140,7 @@ final class IDEViewFocusTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         workspace.bootstrap()
         workspace.project.setRoot(directory)
-        workspace.isSidebarVisible = true
+        workspace.sidebar.isSidebarVisible = true
         return (workspace, directory)
     }
 
@@ -154,18 +154,18 @@ final class IDEViewFocusTests: XCTestCase, @unchecked Sendable {
         }
         host(IDEBookmarksPanel().environment(workspace))
         await settle()
-        XCTAssertNil(workspace.pendingSidebarFocusTab)
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab)
 
         // Structure's shortcut: a mounted Bookmarks panel must leave it alone.
-        workspace.pendingSidebarFocusTab = .structure
-        workspace.sidebarFocusRequestID += 1
+        workspace.sidebar.pendingSidebarFocusTab = .structure
+        workspace.sidebar.sidebarFocusRequestID += 1
         await settle()
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .structure, "not Bookmarks' request")
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .structure, "not Bookmarks' request")
 
-        workspace.pendingSidebarFocusTab = .bookmarks
-        workspace.sidebarFocusRequestID += 1
+        workspace.sidebar.pendingSidebarFocusTab = .bookmarks
+        workspace.sidebar.sidebarFocusRequestID += 1
         await settle()
-        XCTAssertNil(workspace.pendingSidebarFocusTab, "Bookmarks' own request is consumed by its view")
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab, "Bookmarks' own request is consumed by its view")
     }
 
     func testAPanelMountedByAShortcutConsumesTheRequestOnAppear() async throws {
@@ -175,12 +175,12 @@ final class IDEViewFocusTests: XCTestCase, @unchecked Sendable {
             try? FileManager.default.removeItem(at: directory)
         }
         // The shortcut switches tabs: the request exists before the new tab's view does.
-        workspace.pendingSidebarFocusTab = .bookmarks
-        workspace.sidebarFocusRequestID += 1
+        workspace.sidebar.pendingSidebarFocusTab = .bookmarks
+        workspace.sidebar.sidebarFocusRequestID += 1
 
         host(IDEBookmarksPanel().environment(workspace))
         await settle()
 
-        XCTAssertNil(workspace.pendingSidebarFocusTab)
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab)
     }
 }

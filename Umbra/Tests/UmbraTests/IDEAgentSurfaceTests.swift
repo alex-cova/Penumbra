@@ -46,13 +46,13 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
     }
 
     func testRevealGradleShowsTheSidebarAndTheConsole() {
-        workspace.isProjectSidebarVisible = false
+        workspace.sidebar.isProjectSidebarVisible = false
         workspace.isTerminalVisible = false
         workspace.selectedBottomTab = .problems
 
         workspace.agentRevealGradle()
 
-        XCTAssertTrue(workspace.isProjectSidebarVisible)
+        XCTAssertTrue(workspace.sidebar.isProjectSidebarVisible)
         XCTAssertTrue(workspace.isBottomTabSelected(.gradle))
         XCTAssertTrue(workspace.isTerminalVisible)
     }

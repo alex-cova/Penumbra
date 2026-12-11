@@ -46,7 +46,7 @@ extension IDEWorkspace {
 
     /// Shows Changes and moves the keyboard to the commit message, including when the tab is already visible.
     func focusCommitMessage() {
-        showAndFocusSidebarTab(.changes)
+        sidebar.showAndFocusSidebarTab(.changes)
     }
 
     /// Focuses the commit field, then commits when the button would. A refusal uses the button's wording.

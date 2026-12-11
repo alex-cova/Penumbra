@@ -34,7 +34,7 @@ extension IDEWorkspace {
         leaveTerminalModeForEditor()
         externalLibraries.openArchive(url)
         syncBytecodeArchives()
-        showSidebarTab(.explorer)
+        sidebar.showSidebarTab(.explorer)
         refreshPresentation()
     }
 

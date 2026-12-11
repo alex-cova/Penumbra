@@ -29,8 +29,8 @@ final class IDEDatabaseUXTests: XCTestCase {
             let support = IDEDatabaseSupport(catalog: catalog, keychain: IDEDatabaseMemoryKeyStore())
             let workspace = IDEWorkspace(databaseSupport: support)
             workspace.bootstrap()
-            workspace.pendingSidebarFocusTab = .database
-            workspace.sidebarFocusRequestID += 1
+            workspace.sidebar.pendingSidebarFocusTab = .database
+            workspace.sidebar.sidebarFocusRequestID += 1
 
             let window = NSWindow(contentRect: NSRect(x: -4_000, y: -4_000, width: 400, height: 520),
                                   styleMask: [.titled], backing: .buffered, defer: false)
@@ -57,7 +57,7 @@ final class IDEDatabaseUXTests: XCTestCase {
                 XCTAssertTrue(predicate(), message)
             }
 
-            try await waitFor({ workspace.pendingSidebarFocusTab == nil }, "Sidebar acquires focus")
+            try await waitFor({ workspace.sidebar.pendingSidebarFocusTab == nil }, "Sidebar acquires focus")
             try await Task.sleep(for: .milliseconds(120))
             try send("\u{F703}", keyCode: 124)
             try await waitFor({ support.expanded.contains(IDEDatabaseTree.connectionKey(source.id)) }, "Right arrow expands the source")

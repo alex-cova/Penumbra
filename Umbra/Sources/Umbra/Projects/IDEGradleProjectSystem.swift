@@ -1049,8 +1049,8 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         if isActive {
             windows.append(IDEToolWindow(
                 id: "gradle", systemImage: "square.stack.3d.up", title: "Gradle", shortcut: nil, tint: .purple,
-                placement: .trailingTop, isOpen: workspace.showsProjectSidebar,
-                toggle: { [weak workspace] in workspace?.toggleProjectSidebar() },
+                placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
+                toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
                 order: IDEToolWindow.Order.gradleSidebar
             ))
         }

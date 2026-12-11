@@ -24,14 +24,14 @@ struct IDEViewMenu: View {
 
     var body: some View {
         Menu("Tool Windows") {
-            Button("Toggle Sidebar", systemImage: "sidebar.leading", action: { workspace?.toggleSidebar() })
+            Button("Toggle Sidebar", systemImage: "sidebar.leading", action: { workspace?.sidebar.toggleSidebar() })
                 .menuShortcut(.toggleSidebar, in: preset)
             Button("Toggle Structure", systemImage: "list.bullet.indent", action: { workspace?.toggleStructureSidebar() })
                 .menuShortcut(.toggleStructure, in: preset)
             Button("Toggle Breakpoints", systemImage: "circle.fill") {
-                workspace?.toggleSidebarTab(.breakpoints)
+                workspace?.sidebar.toggleSidebarTab(.breakpoints)
             }
-            Button("Toggle \(workspace?.projectSystems.active?.displayName ?? "Project") Sidebar", systemImage: "sidebar.trailing", action: { workspace?.toggleProjectSidebar() })
+            Button("Toggle \(workspace?.projectSystems.active?.displayName ?? "Project") Sidebar", systemImage: "sidebar.trailing", action: { workspace?.sidebar.toggleProjectSidebar() })
                 .disabled(workspace?.projectSystems.active == nil)
             Button("Toggle Agent", systemImage: "sparkles", action: { workspace?.toggleAgentPanel() })
                 .disabled(!(workspace?.hasOpenProject ?? false))
@@ -47,7 +47,7 @@ struct IDEViewMenu: View {
                 .disabled(!(workspace?.showsSourceControlTab ?? false))
                 .menuShortcut(.toggleSourceControl, in: preset)
             Divider()
-            Button("Hide All Tool Windows", systemImage: "rectangle.compress.vertical", action: { workspace?.toggleAllToolWindows() })
+            Button("Hide All Tool Windows", systemImage: "rectangle.compress.vertical", action: { workspace?.sidebar.toggleAllToolWindows() })
                 .menuShortcut(.hideAllToolWindows, in: preset)
         }
         Button(workspace?.isAIMode == true ? "Back to the Editor" : "AI Mode", systemImage: "bubbles.and.sparkles", action: { workspace?.toggleAIMode() })

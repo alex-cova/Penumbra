@@ -553,9 +553,9 @@ final class IDEAgentCommandRunTests: XCTestCase, @unchecked Sendable {
 
     func testHistoryOpensTheSidebarHistoryTab() {
         let (controller, _) = makeController()
-        XCTAssertNotEqual(workspace.activeSidebarTab, .history)
+        XCTAssertNotEqual(workspace.sidebar.activeSidebarTab, .history)
         type(controller, "/history")
-        XCTAssertEqual(workspace.activeSidebarTab, .history)
+        XCTAssertEqual(workspace.sidebar.activeSidebarTab, .history)
         XCTAssertEqual(workspace.localHistoryScope, .file)
         XCTAssertNil(workspace.localHistoryFile)
     }

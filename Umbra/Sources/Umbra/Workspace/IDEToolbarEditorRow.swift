@@ -10,13 +10,13 @@ struct IDEToolbarEditorRow: View {
             HStack(spacing: IDEAppearance.Spacing.xs) {
                 IDETitlebarPanelToggles(
                     hasContent: workspace.hasOpenProject || workspace.hasOpenDocuments,
-                    isLeftPanelOpen: workspace.showsSidebar,
+                    isLeftPanelOpen: workspace.sidebar.showsSidebar,
                     isBottomPanelOpen: workspace.isTerminalVisible,
                     hasRightPanel: workspace.projectSystems.active != nil,
-                    isRightPanelOpen: workspace.showsProjectSidebar,
-                    toggleLeftPanel: workspace.toggleSidebar,
+                    isRightPanelOpen: workspace.sidebar.showsProjectSidebar,
+                    toggleLeftPanel: workspace.sidebar.toggleSidebar,
                     toggleBottomPanel: workspace.toggleTerminal,
-                    toggleRightPanel: workspace.toggleProjectSidebar
+                    toggleRightPanel: workspace.sidebar.toggleProjectSidebar
                 )
             }
             .frame(maxWidth: .infinity, alignment: .leading)

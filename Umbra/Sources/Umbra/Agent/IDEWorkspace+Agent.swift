@@ -356,7 +356,7 @@ extension IDEWorkspace: IDEAgentHost {
     }
 
     func agentRevealMaven() {
-        isProjectSidebarVisible = true
+        sidebar.isProjectSidebarVisible = true
         showMavenOutput()
     }
 
@@ -365,7 +365,7 @@ extension IDEWorkspace: IDEAgentHost {
     }
 
     func agentRevealGradle() {
-        isProjectSidebarVisible = true
+        sidebar.isProjectSidebarVisible = true
         showGradleOutput()
     }
 

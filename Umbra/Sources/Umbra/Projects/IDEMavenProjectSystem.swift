@@ -726,8 +726,8 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
         if isActive {
             windows.append(IDEToolWindow(
                 id: "maven", systemImage: "shippingbox", title: "Maven", shortcut: nil, tint: .orange,
-                placement: .trailingTop, isOpen: workspace.showsProjectSidebar,
-                toggle: { [weak workspace] in workspace?.toggleProjectSidebar() },
+                placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
+                toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
                 order: IDEToolWindow.Order.mavenSidebar
             ))
         }

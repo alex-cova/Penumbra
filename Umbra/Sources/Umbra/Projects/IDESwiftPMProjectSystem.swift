@@ -630,8 +630,8 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
         if workspace.projectSystems.active?.id == id {
             windows.append(IDEToolWindow(
                 id: "swiftpm", systemImage: "swift", title: "SwiftPM", shortcut: nil, tint: .orange,
-                placement: .trailingTop, isOpen: workspace.showsProjectSidebar,
-                toggle: { [weak workspace] in workspace?.toggleProjectSidebar() },
+                placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
+                toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
                 order: IDEToolWindow.Order.gradleSidebar
             ))
         }
