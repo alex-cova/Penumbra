@@ -4829,31 +4829,8 @@ public final class IDEWorkspace {
     func openDocument(from url: URL, selecting range: NSRange? = nil, inRightSplit: Bool = false, asHex: Bool = false) async {
         // The start of "time to first hint" and its like; read with Instruments or `log stream --signpost`.
         Self.signposter.emitEvent("openDocument")
-        // A Flight Recorder file is only useful through the profiler. Reopen as Hex reaches the bytes
-        // through `loadDocument(openAsHex:)`, which this does not intercept.
-        if !asHex, IDEProfilerController.isFlightRecording(url) {
-            recordRecentFile(url)
-            openProfile(file: url)
-            return
-        }
-        // A heap dump is read by the heap dump analyzer, not loaded as bytes; Reopen as Hex reaches them.
-        if !asHex, HprofDetector.isHeapDump(at: url) || (HprofDetector.hasHeapDumpExtension(url) && HprofGzip.isGzip(at: url)) {
-            recordRecentFile(url)
-            openHeapDump(file: url)
-            return
-        }
-        // A jar is a folder of classes: its contents go to the Explorer rather than to a tab.
-        // Open as Hex Editor on its row (or Reopen as Hex) reaches the bytes.
-        if !asHex, Self.isJavaArchive(url) {
-            openArchive(url)
-            return
-        }
-        // A SQLite database is browsed and queried, not read as bytes. Its header decides, not its
-        // extension. Open as Hex Editor (and `asHex`) reach the bytes, and so does listing the
-        // extension under Settings ▸ Hex.
-        if !asHex, Self.isSQLiteDatabase(url) {
-            recordRecentFile(url)
-            addSQLiteFiles([url])
+        // Files that open in a viewer of their own rather than as a tab of bytes or text.
+        if !asHex, interceptOpen(url) {
             return
         }
         // Already open and loaded: focus the live buffer (keeping unsaved edits) instead of
@@ -7176,35 +7153,11 @@ public final class IDEWorkspace {
         host.textView.accessibilityEditorLabel = "\(document.displayName), editor"
         if document.contentKind != .profile { host.profileViewer.hide() }
         if document.contentKind != .heapDump { host.heapDumpViewer.hide() }
-        if document.contentKind == .profile {
-            showProfileDocument(document, in: pane, host: host)
-            return
-        }
-        if document.contentKind == .heapDump {
-            showHeapDumpDocument(document, in: pane, host: host)
-            return
-        }
-        if document.contentKind == .binary {
-            showHexDocument(document, in: pane, host: host)
+        if let handler = Self.documentKindHandlers[document.contentKind] {
+            handler.show(self, document, pane, host)
             return
         }
         host.hexViewer.hide()
-        if document.contentKind == .image {
-            host.hideDiffViewer()
-            host.diagramViewer.hide()
-            showImageDocument(document, in: pane, host: host)
-            return
-        }
-        if document.contentKind == .diff {
-            host.diagramViewer.hide()
-            showDiffDocument(document, in: pane, host: host)
-            return
-        }
-        if document.contentKind == .diagram {
-            host.hideDiffViewer()
-            showDiagramDocument(document, in: pane, host: host)
-            return
-        }
         host.hideDiffViewer()
         host.imageViewerController.hide()
         host.textView.languageIdentifier = document.intelligenceLanguageIdentifier
@@ -7279,7 +7232,7 @@ public final class IDEWorkspace {
     }
 
     /// Puts a diff tab's viewer over the pane's editor, keeping the text document it replaces.
-    private func showDiffDocument(
+    func showDiffDocument(
         _ document: WorkbenchDocument,
         in pane: EditorPane,
         host: IDEEditorPaneHost
@@ -7342,7 +7295,7 @@ public final class IDEWorkspace {
     }
 
     /// Puts a diagram tab's viewer over the pane's editor, keeping the text document it replaces.
-    private func showDiagramDocument(
+    func showDiagramDocument(
         _ document: WorkbenchDocument,
         in pane: EditorPane,
         host: IDEEditorPaneHost
@@ -7392,7 +7345,7 @@ public final class IDEWorkspace {
         refreshPresentation()
     }
 
-    private func showImageDocument(
+    func showImageDocument(
         _ document: WorkbenchDocument,
         in pane: EditorPane,
         host: IDEEditorPaneHost
