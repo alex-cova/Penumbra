@@ -1,4 +1,5 @@
 import Foundation
+import SubprocessKit
 
 struct IDEDockerContainer: Decodable, Identifiable {
     let id: String
@@ -192,68 +193,35 @@ struct IDEDockerCLI {
         directory: URL? = nil
     ) async throws -> String {
         try Task.checkCancellation()
-        let process = Process()
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.executableURL = executable
-        process.arguments = arguments
+        var request = SubprocessRequest(executable: executable.path, arguments: arguments)
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = helperSearchPath
-        process.environment = environment
-        process.currentDirectoryURL = directory
-        // Docker and its SSH transport should not wait for terminal input.
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = stdout
-        process.standardError = combineOutput ? stdout : stderr
+        request.environment = environment
+        request.workingDirectory = directory
+        // Docker and its SSH transport should not wait for terminal input (`.closed` is /dev/null).
+        request.standardInput = .closed
+        request.output = combineOutput ? .merged : .separateStreams
+        // Keep the first 4 MiB of each stream; the rest is still read so a verbose child can exit.
+        let limit = OutputCapture.bounded(head: 4 * 1024 * 1024, tail: 0)
+        request.stdoutCapture = limit
+        request.stderrCapture = limit
 
-        let (statuses, completion) = AsyncStream<Int32>.makeStream()
-        process.terminationHandler = { process in
-            completion.yield(process.terminationStatus)
-            completion.finish()
+        let result = try await SubprocessRunner.run(request) { data, source in
+            if source == .stdout { chunks?.yield(data) }
         }
-        try process.run()
-
-        async let output = Self.drain(stdout.fileHandleForReading, chunks: chunks)
-        async let errors = Self.drain(combineOutput ? nil : stderr.fileHandleForReading)
-        let status = await withTaskCancellationHandler {
-            var iterator = statuses.makeAsyncIterator()
-            return await iterator.next()
-        } onCancel: {
-            if process.isRunning { process.terminate() }
-        }
-        let (outputText, errorText) = await (output, errors)
         try Task.checkCancellation()
-        guard status == 0 else {
-            let message = (combineOutput ? outputText : errorText).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw Failure(message.isEmpty ? "Docker exited with status \(status ?? -1)." : message)
+        let outputText = Self.text(result.stdout)
+        guard result.exit.status == 0 else {
+            let message = (combineOutput ? outputText : Self.text(result.stderr))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            throw Failure(message.isEmpty ? "Docker exited with status \(result.exit.status)." : message)
         }
         return outputText
     }
 
-    private static func drain(
-        _ handle: FileHandle?,
-        chunks: AsyncStream<Data>.Continuation? = nil
-    ) async -> String {
-        guard let handle else { return "" }
-        return await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                // Keep draining after the limit so a verbose child can still exit.
-                var data = Data()
-                let limit = 4 * 1024 * 1024
-                var truncated = false
-                while true {
-                    let chunk = handle.availableData
-                    guard !chunk.isEmpty else { break }
-                    chunks?.yield(chunk)
-                    let remaining = limit - data.count
-                    data.append(contentsOf: chunk.prefix(remaining))
-                    truncated = truncated || chunk.count > remaining
-                }
-                var output = String(decoding: data, as: UTF8.self)
-                if truncated { output += "\n[Output truncated]" }
-                continuation.resume(returning: output)
-            }
-        }
+    private static func text(_ output: CapturedOutput) -> String {
+        let text = String(decoding: output.data, as: UTF8.self)
+        return output.omittedBytes > 0 ? text + "\n[Output truncated]" : text
     }
 
     private struct Failure: LocalizedError {

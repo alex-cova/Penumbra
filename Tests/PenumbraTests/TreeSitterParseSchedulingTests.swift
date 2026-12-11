@@ -33,24 +33,9 @@ final class TreeSitterTreeCopyTests: XCTestCase {
 
 final class TreeSitterParserTimeoutTests: XCTestCase {
     private let delegate = MockTreeSitterParserDelegate()
-    private var originalParserTimeout: TimeInterval = 0
-    private var originalLongParseTimeout: TimeInterval = 0
-
-    override func setUp() {
-        super.setUp()
-        originalParserTimeout = TreeSitterPerformanceConstants.parserTimeout
-        originalLongParseTimeout = TreeSitterPerformanceConstants.longParseTimeout
-    }
-
-    override func tearDown() {
-        TreeSitterPerformanceConstants.parserTimeout = originalParserTimeout
-        TreeSitterPerformanceConstants.longParseTimeout = originalLongParseTimeout
-        super.tearDown()
-    }
-
     func testMainThreadTimeoutAbortsALargeParse() {
-        TreeSitterPerformanceConstants.parserTimeout = 0
         let parser = TreeSitterParser(encoding: .treeSitterUTF16)
+        parser.mainThreadTimeout = 0
         parser.delegate = delegate
         parser.language = TreeSitterLanguagePointer(tree_sitter_javascript())
         let text = String(repeating: "let name = \"value\";\n", count: 8_000) as NSString
@@ -60,10 +45,10 @@ final class TreeSitterParserTimeoutTests: XCTestCase {
     }
 
     func testBackgroundParseIgnoresMainThreadTimeout() {
-        TreeSitterPerformanceConstants.parserTimeout = 0
         let finished = expectation(description: "background parse")
         DispatchQueue.global(qos: .userInitiated).async {
             let parser = TreeSitterParser(encoding: .treeSitterUTF16)
+            parser.mainThreadTimeout = 0
             parser.language = TreeSitterLanguagePointer(tree_sitter_javascript())
             let text = String(repeating: "let name = \"value\";\n", count: 2_000) as NSString
             let tree = parser.parse(text)
@@ -85,9 +70,9 @@ final class TreeSitterParserTimeoutTests: XCTestCase {
     }
 
     func testLongParseNotificationPostsWhenThresholdIsZero() {
-        TreeSitterPerformanceConstants.longParseTimeout = 0
         let posted = expectation(forNotification: TreeSitterPerformanceConstants.longParseNotification, object: nil)
         let parser = TreeSitterParser(encoding: .treeSitterUTF16)
+        parser.longParseTimeout = 0
         parser.language = TreeSitterLanguagePointer(tree_sitter_javascript())
         _ = parser.parse("let foo = 1" as NSString)
         wait(for: [posted], timeout: 2)
@@ -176,11 +161,8 @@ final class TreeSitterCaptureSnapshotTests: XCTestCase {
             ranges.append((index, ByteRange(utf16Range: utf16Range)))
         }
 
-        let originalCacheSize = TreeSitterPerformanceConstants.captureWindowCacheSize
-        defer { TreeSitterPerformanceConstants.captureWindowCacheSize = originalCacheSize }
-
-        for cacheSize in [1, 3, originalCacheSize] {
-            TreeSitterPerformanceConstants.captureWindowCacheSize = cacheSize
+        for cacheSize in [1, 3, TreeSitterTuning.standard.captureWindowCacheSize] {
+            languageMode.tuning.captureWindowCacheSize = cacheSize
             // Visit every range twice, interleaved, so the cache is forced to evict and refill
             // (cacheSize is well below 12) and every slot is exercised more than once.
             for pass in 0..<2 {
@@ -212,18 +194,6 @@ final class TreeSitterCaptureSnapshotTests: XCTestCase {
 
 @MainActor
 final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
-    nonisolated(unsafe) private var originalMaxSyncEditLength = 0
-
-    override func setUp() {
-        super.setUp()
-        originalMaxSyncEditLength = TreeSitterPerformanceConstants.maxSyncEditLength
-    }
-
-    override func tearDown() {
-        TreeSitterPerformanceConstants.maxSyncEditLength = originalMaxSyncEditLength
-        super.tearDown()
-    }
-
     func testDeferredParseRecolorsChangedRowsOnly() {
         UserDefaults.standard.set(false, forKey: PenumbraSyncKeystrokeParse.defaultsKey)
         defer { UserDefaults.standard.removeObject(forKey: PenumbraSyncKeystrokeParse.defaultsKey) }
@@ -292,7 +262,7 @@ final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
     }
 
     func testLargeEditDefersParseThenHighlights() {
-        TreeSitterPerformanceConstants.maxSyncEditLength = 8
+        let maxSyncEditLength = 8
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         let delegate = SyntaxParseFinishedDelegate()
         let finished = expectation(description: "deferred parse finished")
@@ -300,16 +270,18 @@ final class TreeSitterMaxSyncEditLengthTests: XCTestCase {
         finished.assertForOverFulfill = false
         delegate.onFinish = { finished.fulfill() }
         textView.editorDelegate = delegate
-        textView.setState(TextViewState(
+        let state = TextViewState(
             text: "# Hello\n\n**bold**\n",
             language: .markdown,
             languageProvider: MarkdownLanguageProvider(),
             parsePolicy: .eager
-        ))
+        )
+        (state.languageMode as! TreeSitterInternalLanguageMode).tuning.maxSyncEditLength = maxSyncEditLength
+        textView.setState(state)
         XCTAssertTrue(textView.isSyntaxTreeReady)
 
         let paste = String(repeating: "plain ", count: 10)
-        XCTAssertGreaterThan(paste.utf16.count, TreeSitterPerformanceConstants.maxSyncEditLength)
+        XCTAssertGreaterThan(paste.utf16.count, maxSyncEditLength)
         textView.replace(NSRange(location: 0, length: 0), withText: paste)
         XCTAssertFalse(textView.isSyntaxTreeReady, "a paste larger than maxSyncEditLength must not parse on the keystroke")
         XCTAssertTrue(textView.text.hasPrefix("plain"))

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// A bounded wait for work the session does not control (a host callback, a process).
 enum Deadline {
@@ -19,27 +20,34 @@ enum Deadline {
 }
 
 /// Resumes a continuation once, from whichever of two tasks gets there first, and cancels both.
-private final class ResumeOnce<T: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<T?, Never>?
-    private var cancelled: [Task<Void, Never>] = []
+private final class ResumeOnce<T: Sendable>: Sendable {
+    private struct State {
+        var continuation: CheckedContinuation<T?, Never>?
+        var tasks: [Task<Void, Never>] = []
+    }
+    private let state: OSAllocatedUnfairLock<State>
+
+    /// The tasks to cancel on the first resume; set after they start, so already-finished means
+    /// they are cancelled at once.
     var tasks: [Task<Void, Never>] {
-        get { lock.withLock { cancelled } }
+        get { state.withLock { $0.tasks } }
         set {
-            let finished = lock.withLock { () -> Bool in
-                cancelled = newValue
-                return continuation == nil
+            let finished = state.withLock { state -> Bool in
+                state.tasks = newValue
+                return state.continuation == nil
             }
             if finished { newValue.forEach { $0.cancel() } }
         }
     }
 
-    init(_ continuation: CheckedContinuation<T?, Never>) { self.continuation = continuation }
+    init(_ continuation: CheckedContinuation<T?, Never>) {
+        state = OSAllocatedUnfairLock(initialState: State(continuation: continuation))
+    }
 
     func resume(_ value: T?) {
-        let (taken, toCancel) = lock.withLock { () -> (CheckedContinuation<T?, Never>?, [Task<Void, Never>]) in
-            defer { continuation = nil }
-            return (continuation, cancelled)
+        let (taken, toCancel) = state.withLock { state -> (CheckedContinuation<T?, Never>?, [Task<Void, Never>]) in
+            defer { state.continuation = nil }
+            return (state.continuation, state.tasks)
         }
         toCancel.forEach { $0.cancel() }
         taken?.resume(returning: value)

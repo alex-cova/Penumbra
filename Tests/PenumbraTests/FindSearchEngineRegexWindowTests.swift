@@ -4,12 +4,6 @@ import XCTest
 final class FindSearchEngineRegexWindowTests: XCTestCase {
     private let twoMiB = 2 * 1024 * 1024
 
-    override func tearDown() {
-        FindSearchEngine.debugRegexWindowUTF16 = nil
-        FindSearchEngine.debugLiteralWindowUTF16 = nil
-        super.tearDown()
-    }
-
     func testTwoMiBCaretWholeWordAndZeroLengthCaretAgreeWithContiguous() async throws {
         let line = "hello world\n"
         let repeats = twoMiB / line.count
@@ -17,7 +11,7 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
         XCTAssertGreaterThan(snapshot.utf16Length, FindSearchEngine.regexWindowUTF16)
-        XCTAssertNil(FindSearchEngine.debugRegexWindowUTF16)
+        XCTAssertEqual(FindSearchEngine.limits.regexWindowUTF16, FindSearchEngine.regexWindowUTF16)
 
         let caretOptions = FindSearchOptions(query: "^", useRegex: true)
         let windowedCaret = FindSearchEngine.search(options: caretOptions, in: snapshot, anchorLocation: 0)
@@ -40,7 +34,7 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
         let text = String(repeating: "a", count: twoMiB)
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
-        XCTAssertNil(FindSearchEngine.debugRegexWindowUTF16)
+        XCTAssertEqual(FindSearchEngine.limits.regexWindowUTF16, FindSearchEngine.regexWindowUTF16)
 
         let options = FindSearchOptions(query: "$", useRegex: true)
         let windowed = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
@@ -56,7 +50,7 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
         let text = String(repeating: "a", count: twoMiB - 1) + "\n"
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
-        XCTAssertNil(FindSearchEngine.debugRegexWindowUTF16)
+        XCTAssertEqual(FindSearchEngine.limits.regexWindowUTF16, FindSearchEngine.regexWindowUTF16)
 
         let caretOptions = FindSearchOptions(query: "^", useRegex: true)
         let windowedCaret = FindSearchEngine.search(options: caretOptions, in: snapshot, anchorLocation: 0)
@@ -137,12 +131,13 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
     }
 
     func testSmallWindowHookMatchStartingInUniqueAndEndingInRightPad() async throws {
-        FindSearchEngine.debugRegexWindowUTF16 = 8
         let text = "aaaaaazzzzzzzzbbbb"
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
         let options = FindSearchOptions(query: "z{8}", matchCase: true, useRegex: true)
-        let windowed = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        let windowed = FindSearchEngine.withLimits(.windows(regex: 8)) {
+            FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        }
         XCTAssertEqual(windowed.matchCount, 1)
         XCTAssertEqual(windowed.currentRange, NSRange(location: 6, length: 8))
         XCTAssertEqual(view.materializeCount, 0)
@@ -156,7 +151,7 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
         let text = "foo" + String(repeating: "x", count: twoMiB) + "bar"
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
-        XCTAssertNil(FindSearchEngine.debugRegexWindowUTF16)
+        XCTAssertEqual(FindSearchEngine.limits.regexWindowUTF16, FindSearchEngine.regexWindowUTF16)
 
         let options = FindSearchOptions(query: "foo.*bar", matchCase: true, useRegex: true)
         let whole = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
@@ -169,9 +164,11 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
         XCTAssertEqual(FindSearchEngine.findNext(options: options, in: snapshot, after: 0), whole.currentRange)
         XCTAssertEqual(view.materializeCount, 0, "built from the snapshot, never from the live buffer")
 
-        FindSearchEngine.debugRegexContiguousLimitUTF16 = 1024
-        defer { FindSearchEngine.debugRegexContiguousLimitUTF16 = nil }
-        let windowed = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        var limits = FindSearchLimits.standard
+        limits.regexContiguousLimitUTF16 = 1024
+        let windowed = FindSearchEngine.withLimits(limits) {
+            FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        }
         XCTAssertNil(windowed.errorMessage)
         XCTAssertEqual(windowed.matchCount, 0)
         XCTAssertEqual(windowed.incompleteNotice, FindSearchEngine.windowedRegexNotice)
@@ -271,12 +268,13 @@ final class FindSearchEngineRegexWindowTests: XCTestCase {
     }
 
     func testSmallWindowCaretIsNotDoubleCountedAtWindowStarts() async throws {
-        FindSearchEngine.debugRegexWindowUTF16 = 8
         let text = String(repeating: "ab\n", count: 20)
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
         let options = FindSearchOptions(query: "^", useRegex: true)
-        let windowed = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        let windowed = FindSearchEngine.withLimits(.windows(regex: 8)) {
+            FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        }
         let contiguous = FindSearchEngine.search(options: options, in: text, anchorLocation: 0)
         XCTAssertEqual(windowed.matchCount, contiguous.matchCount)
         XCTAssertEqual(windowed.matchCount, 20)

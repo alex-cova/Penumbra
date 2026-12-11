@@ -8,12 +8,6 @@
 
 [Download Umbra](https://github.com/alex-cova/Penumbra/releases) · [Website](https://umbraeditor.com) · [Build from source](#build-from-source) · [Embed Penumbra](#installation)
 
-> ### Meta Global AI Developer Hackathon
->
-> Umbra is an entry in the [Meta Global AI Developer Hackathon](https://dev.meta.ai/events/global-hackathon), run by Meta in October–November 2026. Umbra's coding agent talks to Meta's Model API (`api.meta.ai`) and can run on the Muse models: choose **Meta (Muse)** as the provider in the model picker and add your API key (it is stored in the Keychain). See [Coding agent](#coding-agent).
->
-> Meta and Muse are trademarks of Meta Platforms, Inc. Umbra is an independent project.
-
 ## Contents
 
 1. [Umbra](#umbra) — [Highlights](#highlights) · [Coding agent](#coding-agent) · [Build from source](#build-from-source)

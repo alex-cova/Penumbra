@@ -146,27 +146,33 @@ public enum FindSearchEngine {
     public static let regexContiguousLimitUTF16 = 16 * 1_048_576
     /// What a windowed regex result says about itself.
     public static let windowedRegexNotice = "Matches longer than 1 MB may be missed in a file this large."
-    /// Overridable in tests (nil = ``regexContiguousLimitUTF16``).
-    nonisolated(unsafe) static var debugRegexContiguousLimitUTF16: Int?
+    /// The limits the scans in this task use. Production never changes them; a test binds smaller
+    /// ones for the scope of one call (``withLimits(_:_:)``), so a match can be forced across a
+    /// window cut without a 64 KB or 1 MiB fixture and parallel tests cannot see each other's.
+    ///
+    /// A task-local does not cross `Task.detached`: code that hands a scan to ``runDetached`` reads
+    /// ``limits`` first and rebinds it inside with ``withLimits(_:_:)``.
+    @TaskLocal static var limits = FindSearchLimits.standard
 
-    /// The whole text of `source` as one string when a regex should run on it that way: always for
-    /// a contiguous source, and for a non-contiguous one within the limit. A test that forces a
-    /// small window (``debugRegexWindowUTF16``) is exercising windows and gets nil.
-    static func regexWholeText(of source: any FindTextSource) -> String? {
-        if let ns = source.contiguousNSString { return ns as String }
-        if debugRegexWindowUTF16 != nil, debugRegexContiguousLimitUTF16 == nil { return nil }
-        let limit = debugRegexContiguousLimitUTF16 ?? regexContiguousLimitUTF16
-        guard source.utf16Length <= limit else { return nil }
-        return source.substring(utf16Offset: 0, length: source.utf16Length)
+    static func withLimits<R>(_ limits: FindSearchLimits, _ body: () throws -> R) rethrows -> R {
+        try $limits.withValue(limits, operation: body)
     }
 
-    /// Overridable in tests so a match can be forced across a unique/right-pad cut without a 64 KB fixture.
-    nonisolated(unsafe) static var debugLiteralWindowUTF16: Int?
-    /// Overridable in tests so a regex match can be forced across a unique cut without a 1 MiB fixture.
-    /// 2 MiB `^`/`$` tests must leave this `nil` so they use ``regexWindowUTF16``.
-    nonisolated(unsafe) static var debugRegexWindowUTF16: Int?
-    /// UTF-16 length of each windowed-literal substring, for tests that extend-1 actually widened the first window.
-    nonisolated(unsafe) static var debugLiteralWindowSubstringUTF16Lengths: [Int]?
+    static func withLimits<R>(
+        _ limits: FindSearchLimits,
+        isolation: isolated (any Actor)? = #isolation,
+        _ body: () async throws -> R
+    ) async rethrows -> R {
+        try await $limits.withValue(limits, operation: body, isolation: isolation)
+    }
+
+    /// The whole text of `source` as one string when a regex should run on it that way: always for
+    /// a contiguous source, and for a non-contiguous one within the limit.
+    static func regexWholeText(of source: any FindTextSource) -> String? {
+        if let ns = source.contiguousNSString { return ns as String }
+        guard source.utf16Length <= limits.regexContiguousLimitUTF16 else { return nil }
+        return source.substring(utf16Offset: 0, length: source.utf16Length)
+    }
 
     public static func literalCaseInsensitiveOverlapUTF16(_ query: String) -> Int {
         max(query.utf16.count * 3, 16)
@@ -505,10 +511,7 @@ public enum FindSearchEngine {
 
             let windowString = source.substring(utf16Offset: substrStart, length: leftPad + plannedUnique + rightPad)
             let ns = windowString as NSString
-            if var lengths = debugLiteralWindowSubstringUTF16Lengths {
-                lengths.append(ns.length)
-                debugLiteralWindowSubstringUTF16Lengths = lengths
-            }
+            limits.onLiteralWindowSubstring?(ns.length)
             let searchLength = min(plannedUnique + rightPad, max(0, ns.length - leftPad))
             var localSearch = NSRange(location: leftPad, length: searchLength)
             while localSearch.length > 0 {
@@ -625,7 +628,7 @@ public enum FindSearchEngine {
     }
 
     private static func effectiveLiteralWindowUTF16() -> Int {
-        max(debugLiteralWindowUTF16 ?? literalWindowUTF16, 1)
+        max(limits.literalWindowUTF16, 1)
     }
 
     private static func literalRightPadUTF16(query: String, matchCase: Bool) -> Int {
@@ -1244,7 +1247,7 @@ public enum FindSearchEngine {
     }
 
     private static func effectiveRegexWindowUTF16() -> Int {
-        max(debugRegexWindowUTF16 ?? regexWindowUTF16, 1)
+        max(limits.regexWindowUTF16, 1)
     }
 
     private static func regexPattern(for options: FindSearchOptions) -> String {
@@ -1387,5 +1390,36 @@ enum FindRegexCache {
         let result = cache[key] ?? compiled
         lock.unlock()
         return result
+    }
+}
+
+/// The sizes ``FindSearchEngine`` scans in. ``standard`` is what ships.
+struct FindSearchLimits: Sendable {
+    /// Unique UTF-16 units per literal window.
+    var literalWindowUTF16: Int
+    /// Unique UTF-16 units per regex window.
+    var regexWindowUTF16: Int
+    /// A non-contiguous source up to this many UTF-16 units is searched with a regex as one string.
+    var regexContiguousLimitUTF16: Int
+    /// Sees the UTF-16 length of each windowed-literal substring, for tests that check a window
+    /// really was widened.
+    var onLiteralWindowSubstring: (@Sendable (Int) -> Void)?
+
+    static let standard = FindSearchLimits(
+        literalWindowUTF16: FindSearchEngine.literalWindowUTF16,
+        regexWindowUTF16: FindSearchEngine.regexWindowUTF16,
+        regexContiguousLimitUTF16: FindSearchEngine.regexContiguousLimitUTF16,
+        onLiteralWindowSubstring: nil
+    )
+
+    /// Small windows, and no whole-text regex path, so windows are what a test exercises.
+    static func windows(literal: Int? = nil, regex: Int? = nil) -> FindSearchLimits {
+        var limits = FindSearchLimits.standard
+        if let literal { limits.literalWindowUTF16 = literal }
+        if let regex {
+            limits.regexWindowUTF16 = regex
+            limits.regexContiguousLimitUTF16 = 0
+        }
+        return limits
     }
 }

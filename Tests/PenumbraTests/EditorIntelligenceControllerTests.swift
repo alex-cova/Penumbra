@@ -32,7 +32,7 @@ final class EditorIntelligenceControllerTests: XCTestCase {
         )
 
         controller.triggerCompletion()
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's document") { !(controller.adapter.currentDocument?.text.isEmpty ?? true) }
 
         XCTAssertFalse(controller.adapter.currentDocument?.text.isEmpty ?? true)
     }
@@ -69,8 +69,9 @@ final class EditorIntelligenceControllerTests: XCTestCase {
         // `PenumbraEditorAdapter` captures its initial document snapshot asynchronously on
         // init; wait for that to land before triggering, or `adapter.currentDocument` is still
         // nil and `requestCompletion` bails out having never started a completion task at all.
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         controller.triggerCompletion()
+        // Nothing observable says the popup is up yet, so this stays a bounded wait.
         try await Task.sleep(nanoseconds: 100_000_000)
 
         // A caret after each "hel", simulating multi-cursor at trigger time having grown into
@@ -96,7 +97,7 @@ final class EditorIntelligenceControllerTests: XCTestCase {
         )
         let other = CodeAction(title: "Other", kind: "quickfix", edits: [TextEdit(range: makeRange(start: 0, end: 1), replacement: "X")])
         let controller = makeController(textView: textView, actions: [other, remove])
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
 
         let applied = await controller.organizeImports()
 
@@ -110,7 +111,7 @@ final class EditorIntelligenceControllerTests: XCTestCase {
         textView.text = "unchanged"
         let other = CodeAction(title: "Other", kind: "quickfix", edits: [TextEdit(range: makeRange(start: 0, end: 1), replacement: "X")])
         let controller = makeController(textView: textView, actions: [other])
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
 
         let applied = await controller.organizeImports()
 
@@ -127,10 +128,10 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             edits: [TextEdit(range: makeRange(start: 0, end: 7), replacement: "")]
         )
         let controller = makeController(textView: textView, actions: [remove])
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
 
         XCTAssertTrue(textView.perform(.optimizeImports))
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the organized imports") { (textView.text as String) == "keep" }
         XCTAssertEqual(textView.text as String, "keep")
         withExtendedLifetime(controller) {}
     }
@@ -146,12 +147,12 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             diagnosticEngine: DiagnosticEngine(providers: []),
             services: EditorIntelligenceServices(breadcrumbProvider: MockBreadcrumbProvider(titles: ["A", "m(int)"]))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         var received: [String] = []
         controller.onBreadcrumbsUpdated = { received = $0.map(\.title) }
 
         controller.refreshBreadcrumbs()
-        try await Task.sleep(nanoseconds: 400_000_000)
+        await waitForCondition("the provider's breadcrumbs") { received == ["A", "m(int)"] }
 
         XCTAssertEqual(received, ["A", "m(int)"])
     }
@@ -168,11 +169,11 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             diagnosticEngine: DiagnosticEngine(providers: []),
             services: EditorIntelligenceServices(formattingProvider: provider)
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         textView.selectedRange = NSRange(location: 2, length: 1) // "b"
 
         XCTAssertTrue(textView.perform(.reformatCode))
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the formatted selection") { (textView.text as String) == "a\n>b\nc\n" }
 
         XCTAssertEqual(textView.text as String, "a\n>b\nc\n")
         let seen = await provider.lastSelection
@@ -191,11 +192,11 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             diagnosticEngine: DiagnosticEngine(providers: []),
             services: EditorIntelligenceServices(formattingProvider: MockFormattingProvider())
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         textView.selectedRange = NSRange(location: 0, length: 0)
 
         XCTAssertTrue(textView.perform(.reformatCode))
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the formatted document") { (textView.text as String) == "<a\nb\n" }
 
         XCTAssertEqual(textView.text as String, "<a\nb\n")
         withExtendedLifetime(controller) {}
@@ -212,9 +213,10 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             diagnosticEngine: DiagnosticEngine(providers: []),
             services: EditorIntelligenceServices(formattingProvider: MockFormattingProvider(supports: false))
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         // The controller does not claim it, so the text view's own re-indent runs instead.
         XCTAssertTrue(textView.perform(.reformatCode))
+        // A quiet window: the point is that nothing changes the text.
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(textView.text as String, "a\n")
         withExtendedLifetime(controller) {}
@@ -230,7 +232,7 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             hoverEngine: HoverEngine(providers: []),
             diagnosticEngine: DiagnosticEngine(providers: [])
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         var requests = 0
         XCTAssertFalse(controller.onRequestTypeHierarchy != nil)
 
@@ -273,9 +275,9 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             diagnosticEngine: DiagnosticEngine(providers: [provider])
         )
 
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         controller.refreshDiagnostics()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the diagnostic marker") { textView.diagnostics.count == 1 }
         XCTAssertEqual(textView.diagnostics.count, 1)
         XCTAssertEqual(textView.diagnostics.first?.severity, .error)
     }
@@ -294,11 +296,12 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             hoverEngine: HoverEngine(providers: []),
             diagnosticEngine: DiagnosticEngine(providers: [provider])
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
 
         var reports: [DiagnosticReport] = []
         controller.onDiagnosticsUpdated = { reports.append($0) }
         controller.refreshDiagnostics()
+        // A quiet window: the assertion is exactly one report, so it must outlast a duplicate.
         try await Task.sleep(nanoseconds: 200_000_000)
 
         XCTAssertEqual(reports.count, 1)
@@ -320,9 +323,9 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             hoverEngine: HoverEngine(providers: []),
             diagnosticEngine: DiagnosticEngine(providers: [provider])
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         controller.refreshDiagnostics()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the first diagnostic marker") { textView.diagnostics.count == 1 }
         XCTAssertEqual(textView.diagnostics.count, 1)
 
         // Typing shifts the marker; the next report still carries the old text's result.
@@ -331,7 +334,7 @@ final class EditorIntelligenceControllerTests: XCTestCase {
         var reports: [DiagnosticReport] = []
         controller.onDiagnosticsUpdated = { reports.append($0) }
         controller.refreshDiagnostics()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the stale report") { reports.last?.staleSources == ["Test"] }
 
         // The shifted marker stays on its original text…
         XCTAssertEqual(textView.diagnostics.map(\.range.location), [2])
@@ -356,9 +359,9 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             hoverEngine: HoverEngine(providers: []),
             diagnosticEngine: DiagnosticEngine(providers: [provider])
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         controller.refreshDiagnostics()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the first diagnostic marker") { textView.diagnostics.count == 1 }
         XCTAssertEqual(textView.diagnostics.count, 1)
 
         // The fresh pass reports a genuinely different problem: it replaces the marker…
@@ -368,13 +371,15 @@ final class EditorIntelligenceControllerTests: XCTestCase {
         var reports: [DiagnosticReport] = []
         controller.onDiagnosticsUpdated = { reports.append($0) }
         controller.refreshDiagnostics()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the replacement marker") { textView.diagnostics.map(\.message) == ["Broken"] }
 
         XCTAssertEqual(textView.diagnostics.map(\.message), ["Broken"])
         // …and a provider that clears its problems by returning nothing clears them.
         await provider.set(result: ([], []))
         controller.refreshDiagnostics()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        await waitForCondition("the cleared markers") {
+            textView.diagnostics.isEmpty && reports.last?.diagnostics.count == 0
+        }
         XCTAssertEqual(textView.diagnostics.count, 0)
         XCTAssertEqual(reports.last?.diagnostics.count, 0)
     }
@@ -391,7 +396,7 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             hoverEngine: HoverEngine(providers: []),
             diagnosticEngine: DiagnosticEngine(providers: [provider])
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
         var messages: [String] = []
         controller.onDiagnosticsUpdated = { messages.append(contentsOf: $0.diagnostics.map(\.message)) }
         // Two identical slow steps: the manual refresh's report belongs to older text once
@@ -420,7 +425,7 @@ final class EditorIntelligenceControllerTests: XCTestCase {
             hoverEngine: HoverEngine(providers: []),
             diagnosticEngine: DiagnosticEngine(providers: [provider])
         )
-        try await Task.sleep(nanoseconds: 100_000_000)
+        await waitForCondition("the adapter's initial document snapshot") { controller.adapter.currentDocument != nil }
 
         var messages: [String] = []
         controller.onDiagnosticsUpdated = { messages.append(contentsOf: $0.diagnostics.map(\.message)) }

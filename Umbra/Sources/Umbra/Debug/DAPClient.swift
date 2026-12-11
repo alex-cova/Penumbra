@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SubprocessKit
 
 // Moved from LLDBDAPSpike.swift as it was; these rules were already broken there.
@@ -348,39 +349,38 @@ private struct Waiter {
     var match: @Sendable (DAPValue) -> Bool
 }
 
-private final class ResumeOnce: @unchecked Sendable {
-    private let lock = NSLock()
-    private var resumed = false
+private final class ResumeOnce: Sendable {
+    private let resumed = OSAllocatedUnfairLock(initialState: false)
 
     func resume(_ continuation: CheckedContinuation<DAPValue, Error>, _ result: Result<DAPValue, Error>) {
-        let already: Bool = lock.withLock {
-            let already = resumed
-            resumed = true
-            return already
+        let already = resumed.withLock { resumed -> Bool in
+            defer { resumed = true }
+            return resumed
         }
         if !already { continuation.resume(with: result) }
     }
 }
 
-private final class ContinuationSlot: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<DAPValue, Error>?
-    private var cancelled = false
-    var isCancelled: Bool { lock.withLock { cancelled } }
+private final class ContinuationSlot: Sendable {
+    private struct State {
+        var continuation: CheckedContinuation<DAPValue, Error>?
+        var cancelled = false
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    var isCancelled: Bool { state.withLock { $0.cancelled } }
 
     func store(_ continuation: CheckedContinuation<DAPValue, Error>) -> Bool {
-        lock.withLock {
-            self.continuation = continuation
-            return cancelled
+        state.withLock {
+            $0.continuation = continuation
+            return $0.cancelled
         }
     }
 
     func cancel() -> CheckedContinuation<DAPValue, Error>? {
-        lock.withLock {
-            cancelled = true
-            let continuation = continuation
-            self.continuation = nil
-            return continuation
+        state.withLock {
+            $0.cancelled = true
+            defer { $0.continuation = nil }
+            return $0.continuation
         }
     }
 }

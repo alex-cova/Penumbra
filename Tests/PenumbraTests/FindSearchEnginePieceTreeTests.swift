@@ -1,13 +1,8 @@
 import XCTest
+import os
 @testable import Penumbra
 
 final class FindSearchEnginePieceTreeTests: XCTestCase {
-    override func tearDown() {
-        FindSearchEngine.debugLiteralWindowUTF16 = nil
-        FindSearchEngine.debugLiteralWindowSubstringUTF16Lengths = nil
-        super.tearDown()
-    }
-
     func testLiteralSearchAfterMiddleEditAgreesWithStringAndDoesNotMaterialize() async throws {
         let original = String(repeating: "hello world\n", count: 40)
         let view = try await loadFileBacked(original)
@@ -125,8 +120,9 @@ final class FindSearchEnginePieceTreeTests: XCTestCase {
 
     func testHighSurrogateAtSearchRegionEndStillDecodesFollowingPair() async throws {
         let unique = 8
-        FindSearchEngine.debugLiteralWindowUTF16 = unique
-        FindSearchEngine.debugLiteralWindowSubstringUTF16Lengths = []
+        let lengthsSeen = OSAllocatedUnfairLock<[Int]>(initialState: [])
+        var limits = FindSearchLimits.windows(literal: unique)
+        limits.onLiteralWindowSubstring = { length in lengthsSeen.withLock { $0.append(length) } }
         let emoji = "😀"
         // 1-unit query ⇒ rightPad == 1; 😀 starts at unique+1 == first-window searchEnd.
         // extend-1 must request unique+2 units so the window includes the high rather than
@@ -134,14 +130,15 @@ final class FindSearchEnginePieceTreeTests: XCTestCase {
         let text = String(repeating: "a", count: unique + 1) + emoji + "xyz"
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
-        let aMatches = FindSearchEngine.search(
-            options: FindSearchOptions(query: "a", matchCase: true),
-            in: snapshot,
-            anchorLocation: 0
-        )
+        let aMatches = FindSearchEngine.withLimits(limits) {
+            FindSearchEngine.search(
+                options: FindSearchOptions(query: "a", matchCase: true),
+                in: snapshot,
+                anchorLocation: 0
+            )
+        }
         XCTAssertEqual(aMatches.matchCount, unique + 1)
-        let lengths = try XCTUnwrap(FindSearchEngine.debugLiteralWindowSubstringUTF16Lengths)
-        XCTAssertEqual(lengths.first, unique + 2)
+        XCTAssertEqual(lengthsSeen.withLock { $0.first }, unique + 2)
         let firstWindow = snapshot.substring(utf16Offset: 0, length: unique + 2) as NSString
         XCTAssertEqual(firstWindow.length, unique + 2)
         XCTAssertTrue((0xD800...0xDBFF).contains(firstWindow.character(at: unique + 1)))
@@ -161,12 +158,13 @@ final class FindSearchEnginePieceTreeTests: XCTestCase {
     }
 
     func testSmallWindowHookStraddlesUniqueAndRightPad() async throws {
-        FindSearchEngine.debugLiteralWindowUTF16 = 8
         let text = "aaaaaaNEEDLEzzz"
         let view = try await loadFileBacked(text)
         let snapshot = try XCTUnwrap(view.contentSnapshot())
         let options = FindSearchOptions(query: "NEEDLE", matchCase: true)
-        let outcome = FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        let outcome = FindSearchEngine.withLimits(.windows(literal: 8)) {
+            FindSearchEngine.search(options: options, in: snapshot, anchorLocation: 0)
+        }
         XCTAssertEqual(outcome.matchCount, 1)
         XCTAssertEqual(outcome.currentRange, NSRange(location: 6, length: 6))
         XCTAssertEqual(view.materializeCount, 0)

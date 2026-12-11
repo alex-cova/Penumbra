@@ -2016,11 +2016,14 @@ final class TextInputView: EditorView {
     private func viewportUTF16Window(
         overscanScreens: CGFloat = TreeSitterPerformanceConstants.viewportOverscanScreens
     ) -> NSRange {
-        ViewportParseWindow.utf16Range(
+        let tuning = (languageMode as? TreeSitterInternalLanguageMode)?.tuning ?? .standard
+        return ViewportParseWindow.utf16Range(
             lineManager: lineManager,
             stringLength: stringView.length,
             viewport: viewport,
-            overscanScreens: overscanScreens
+            overscanScreens: overscanScreens,
+            fullParseLimit: tuning.maxSyncContentLength,
+            maxWindowLength: tuning.maxViewportParseUTF16Length
         )
     }
 
