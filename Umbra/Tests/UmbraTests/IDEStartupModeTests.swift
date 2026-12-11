@@ -241,7 +241,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         let second = makeWorkspace(startingIn: .ide)
         XCTAssertEqual(second.windowMode, .editor)
-        await second.restoreStoredSessionAndWait(decoded)
+        await second.persistence.restoreAndWait(decoded)
 
         XCTAssertEqual(second.windowMode, .terminal)
         XCTAssertTrue(second.isTerminalVisible)
@@ -257,7 +257,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         let second = makeWorkspace(startingIn: .terminal)
         XCTAssertEqual(second.windowMode, .terminal)
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
 
         XCTAssertEqual(second.windowMode, .editor, "a restored window keeps the mode it was saved in")
         XCTAssertFalse(second.isBottomPanelExpanded)

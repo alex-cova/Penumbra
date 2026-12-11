@@ -301,7 +301,7 @@ struct IDEDatabaseSidebar: View {
         if case .connection(let id) = row.kind, row.isExpanded == false, support.isConnected(id) {
             restoreBranches(id)
         }
-        workspace.saveSession()
+        workspace.persistence.save()
     }
 
     private func restoreBranches(_ id: UUID) {
@@ -330,7 +330,7 @@ struct IDEDatabaseSidebar: View {
             support.recentObjects.removeAll { $0 == row.id }
             support.recentObjects.insert(row.id, at: 0)
             if support.recentObjects.count > 24 { support.recentObjects.removeLast() }
-            workspace.saveSession()
+            workspace.persistence.save()
         }
         switch row.kind {
         case .group:
@@ -361,7 +361,7 @@ struct IDEDatabaseSidebar: View {
             do {
                 try await support.connect(id)
                 restoreBranches(id)
-                workspace.saveSession()
+                workspace.persistence.save()
             } catch is CancellationError {} catch {
                 failedConnection = id
                 if let source = support.catalog.connection(id: id) {
@@ -414,7 +414,7 @@ struct IDEDatabaseSidebar: View {
             Divider()
             Button(support.favoriteObjects.contains(row.id) ? "Remove Favorite" : "Add to Favorites") {
                 if !support.favoriteObjects.insert(row.id).inserted { support.favoriteObjects.remove(row.id) }
-                workspace.saveSession()
+                workspace.persistence.save()
             }
         }
     }

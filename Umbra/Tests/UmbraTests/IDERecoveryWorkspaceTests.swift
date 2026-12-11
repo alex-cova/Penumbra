@@ -124,7 +124,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "before\n")
 
         let second = makeWorkspace()
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
         let report = try XCTUnwrap(second.lastRecoveryRestore)
         XCTAssertEqual(Set(report.restoredIntoTabs), [document.id, untitled.id])
         XCTAssertEqual(report.conflicts, [])
@@ -150,7 +150,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
         let session = try await crash(first)
 
         let second = makeWorkspace()
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
         let restored = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
         XCTAssertEqual(restored.encoding, encoding)
         let (text, _) = try await shownText(of: restored, in: second)
@@ -171,7 +171,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
         try "theirs\n".write(to: file, atomically: true, encoding: .utf8)
 
         let second = makeWorkspace()
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
         XCTAssertEqual(second.lastRecoveryRestore?.conflicts, [file.standardizedFileURL.path])
         let restored = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
         let (text, _) = try await shownText(of: restored, in: second)
@@ -194,7 +194,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
         try "theirs\n".write(to: file, atomically: true, encoding: .utf8)
 
         let second = makeWorkspace()
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
         let restored = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
         _ = try await shownText(of: restored, in: second)
         try await second.reloadDocumentFromDisk(restored)
@@ -212,7 +212,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
         try FileManager.default.removeItem(at: file)
 
         let second = makeWorkspace()
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
         let restored = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
         let (text, _) = try await shownText(of: restored, in: second)
         XCTAssertEqual(text, "base+\n")
@@ -232,7 +232,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         let second = makeWorkspace()
         second.adoptsOrphanedRecovery = []
-        await second.restoreStoredSessionAndWait(IDEWindowSession(windowID: UUID()))
+        await second.persistence.restoreAndWait(IDEWindowSession(windowID: UUID()))
         XCTAssertEqual(second.lastRecoveryRestore?.reopened, [document.id])
         let reopened = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
         XCTAssertTrue(reopened.isDirty)
@@ -322,7 +322,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         let session = try await crash(first)
         let second = makeWorkspace()
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
         for (document, carets) in [(documentA, caretsA), (documentB, caretsB)] {
             let restored = try XCTUnwrap(second.workbench.allDocuments().first { $0.id == document.id })
             XCTAssertEqual(restored.selectedRanges, carets)
@@ -368,7 +368,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         let second = makeWorkspace()
         second.adoptsOrphanedRecovery = []
-        await second.restoreStoredSessionAndWait(IDEWindowSession(windowID: UUID()))
+        await second.persistence.restoreAndWait(IDEWindowSession(windowID: UUID()))
         let report = try XCTUnwrap(second.lastRecoveryRestore)
         XCTAssertEqual(report.reopened, [good])
         XCTAssertEqual(report.invalid, ["\(orphan.directory.lastPathComponent)/\(damaged.uuidString).json"])
@@ -395,7 +395,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
         let second = makeWorkspace()
         second.recoveryJournal.maximumUTF16Length = 100
         second.adoptsOrphanedRecovery = []
-        await second.restoreStoredSessionAndWait(IDEWindowSession(windowID: UUID()))
+        await second.persistence.restoreAndWait(IDEWindowSession(windowID: UUID()))
         let report = try XCTUnwrap(second.lastRecoveryRestore)
         XCTAssertEqual(Set(report.reopened), [small, large])
         XCTAssertEqual(report.movedIntoWindow, [small])
@@ -418,7 +418,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
         try Data("damaged".utf8).write(to: ownStore.directory.appendingPathComponent(entry.bodyFile))
 
         let second = makeWorkspace()
-        await second.restoreStoredSessionAndWait(session)
+        await second.persistence.restoreAndWait(session)
         let report = try XCTUnwrap(second.lastRecoveryRestore)
         XCTAssertEqual(report.invalid.count, 1)
         let quarantine = URL(fileURLWithPath: try XCTUnwrap(report.quarantined.first))
@@ -450,7 +450,7 @@ final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         let second = makeWorkspace()
         second.adoptsOrphanedRecovery = []
-        await second.restoreStoredSessionAndWait(IDEWindowSession(windowID: UUID()))
+        await second.persistence.restoreAndWait(IDEWindowSession(windowID: UUID()))
         XCTAssertEqual(second.lastRecoveryRestore?.reopened, [])
         XCTAssertFalse(second.workbench.allDocuments().contains { $0.id == document.id })
     }

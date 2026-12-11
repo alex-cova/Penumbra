@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import Umbra
 
-/// The panel widths a window saves must be the ones it shows: `saveSession()` is called from
+/// The panel widths a window saves must be the ones it shows: `persistence.save()` is called from
 /// dozens of places that know nothing about the sidebar, so the workspace has to hold the widths.
 @MainActor
 final class IDEWorkspacePanelWidthTests: XCTestCase, @unchecked Sendable {

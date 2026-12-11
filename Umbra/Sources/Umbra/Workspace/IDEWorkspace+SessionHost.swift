@@ -1,0 +1,185 @@
+import AppKit
+import Foundation
+import Penumbra
+
+/// The window's side of `IDESessionController`: what a stored `IDEWindowSession` holds, read from and
+/// written back to the window's own state. Glue only; when a session is saved, and for whom, is the
+/// controller's.
+extension IDEWorkspace: IDESessionHost {
+    func makeSession(
+        sidebarWidth: Double? = nil,
+        projectSidebarWidth: Double? = nil,
+        terminalHeight: Double? = nil
+    ) -> IDEWindowSession {
+        // Only one shell comes back: the selected one, else the first. Split panes and the other
+        // shells are not restored (the next launch opens one console).
+        let allShells = terminalTabs.filter { $0.agentCommandID == nil && $0.commandLaunch == nil }
+        let keptShell = allShells.first { $0.id == selectedTerminalTabID } ?? allShells.first
+        let shells = keptShell.map { [$0] } ?? []
+        let selectedShell = keptShell?.id
+        syncLiveTextForSession()
+        return IDEWindowSession(
+            windowID: windowID,
+            restoration: hasOpenDocuments && !hasOnlyUntouchedEmptyFile ? workbench.makeRestorationState() : nil,
+            databaseConsoles: databaseSupport.consolesByDocumentID.isEmpty ? nil : databaseSupport.consolesByDocumentID,
+            databaseExplorer: databaseSupport.explorerState,
+            projectRootBookmark: project.makeBookmarkData(),
+            sidebarWidth: sidebarWidth ?? self.sidebarWidth,
+            isSidebarVisible: isSidebarVisible,
+            projectSidebarWidth: projectSidebarWidth ?? self.projectSidebarWidth,
+            isProjectSidebarVisible: isProjectSidebarVisible,
+            isTerminalVisible: isTerminalVisible,
+            terminalHeight: terminalHeight ?? self.terminalHeight,
+            terminalTabs: shells.isEmpty ? nil : shells,
+            selectedTerminalTabID: selectedShell,
+            dockerContext: dockerContext.isEmpty ? nil : dockerContext,
+            sidebarTab: selectedSidebarTab,
+            closedSidebarTabs: closedSidebarTabs.sorted { $0.rawValue < $1.rawValue },
+            isAgentPanelVisible: agent.isPanelVisible && !agent.settings.opensAsPage,
+            agentPanelWidth: agentPanelWidth,
+            agentChats: agent.restorableTabs.ids,
+            agentSelectedChat: agent.restorableTabs.selected,
+            windowMode: windowMode,
+            aiTab: aiTab,
+            isAIInspectorVisible: showsAIInspector,
+            aiInspectorTab: aiInspectorTab,
+            aiInspectorWidth: aiInspectorWidth
+        )
+    }
+
+    /// A session stores a tab's text from `WorkbenchDocument.text`, which the live editor only
+    /// refreshes after a debounce or when its tab is left. Quitting soon after an edit would
+    /// otherwise restore the text the tab had before it. File-backed tabs store no text.
+    ///
+    /// Not gated on the buffer generation: other paths (mirroring edits to a split) advance
+    /// `loadedBufferGeneration` without writing `document.text`, which hid stale text here.
+    func syncLiveTextForSession() {
+        for pane in workbench.panes {
+            guard let document = pane.selectedDocument,
+                  document.contentKind == .text,
+                  !document.isFileBacked,
+                  let host = hostCache.peek(pane.id),
+                  host.loadedDocumentID == document.id
+            else { continue }
+            syncTextViewToDocument(host.textView, document: document, from: host)
+        }
+    }
+
+    // swiftlint:disable:next function_body_length
+    func loadSession(_ session: IDEWindowSession) {
+        databaseSupport.explorerState = session.databaseExplorer ?? .init()
+        isSidebarVisible = false
+        selectedSidebarTab = session.sidebarTab ?? .explorer
+        closedSidebarTabs = Set(session.closedSidebarTabs ?? []).subtracting([.explorer])
+        seedPanelWidths(from: session)
+        isProjectSidebarVisible = session.isProjectSidebarVisible
+        // The bottom panel always starts collapsed, whatever the window was showing when it was
+        // closed or the app quit; its height and shell are still restored for the next open.
+        isTerminalVisible = false
+        isBottomPanelExpanded = false
+        terminalHeight = session.terminalHeight
+        terminalTabs = session.terminalTabs ?? []
+        dockerContext = session.dockerContext ?? ""
+        selectedTerminalTabID = session.selectedTerminalTabID
+        if let selectedID = selectedTerminalTabID,
+           !terminalTabs.contains(where: { $0.id == selectedID }) {
+            selectedTerminalTabID = terminalTabs.first?.id
+        }
+        // Same path as Open Folder, so a restored Gradle project syncs instead of only rebuilding
+        // the sidebar. `restoreRoot` alone never reached `javaSupport.setProjectRoot`.
+        // A bookmark that no longer resolves falls back to the most recent project. No bookmark
+        // means the folder was closed, so nothing is reopened.
+        var restoredRoot = project.rootURL(from: session.projectRootBookmark)
+        if restoredRoot == nil, session.projectRootBookmark != nil {
+            restoredRoot = recentProjects.first { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        applyProjectRoot(restoredRoot)
+        if hasOpenProject {
+            // A reopened project shows its Explorer, as Open Folder does.
+            isSidebarVisible = true
+            selectedSidebarTab = .explorer
+        }
+        agentPanelWidth = session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth
+        isRestoringAIMode = true
+        restoredSavedWindowMode = session.windowMode != nil
+        windowMode = session.windowMode ?? .editor
+        aiTab = session.aiTab ?? .code
+        showsAIInspector = session.isAIInspectorVisible ?? false
+        aiInspectorTab = session.aiInspectorTab ?? .changes
+        aiInspectorWidth = session.aiInspectorWidth ?? IDEAIInspector.defaultWidth
+        isRestoringAIMode = false
+        if windowMode == .terminal { restoreTerminalMode() }
+        if hasOpenProject {
+            // Restoring is not a change worth saving: the rest of the window is not back yet.
+            agent.withoutLayoutNotifications {
+                agent.restoreTabs(session.agentChats ?? [], selected: session.agentSelectedChat)
+                agent.isPanelVisible = session.isAgentPanelVisible == true && !agent.settings.opensAsPage
+            }
+        }
+
+        guard let restoration = session.restoration else {
+            sessionRestoreTask = Task {
+                await restoreRecoveredDocuments()
+                rebuildLayoutHosts()
+                refreshPresentation()
+                showsWelcome = !hasOpenDocuments
+            }
+            return
+        }
+        do {
+            workbench.restore(from: restoration, languageResolver: IDELanguageSupport.languageResolver)
+            // Restored files were not opened through `openDocument`, so give each its starting point too.
+            for document in workbench.allDocuments() where document.contentKind == .text {
+                if let url = document.url { localHistory.recordBaseline(url) }
+                if let binding = session.databaseConsoles?[document.documentID.uuid] {
+                    databaseSupport.bindConsole(workbenchID: document.id, documentID: document.documentID, binding: binding)
+                }
+            }
+            isRestoringFileBackedDocuments = true
+            sessionRestoreTask = Task {
+                try? await workbench.reloadFileBackedDocuments(
+                    languageResolver: IDELanguageSupport.fileBackedLanguageResolver,
+                    languageProvider: Self.languageProvider
+                )
+                // The unsaved text of the previous run goes back over what the files hold.
+                await restoreRecoveredDocuments()
+                isRestoringFileBackedDocuments = false
+                IDELaunchSignposts.event("sessionFilesRestored")
+                rebuildLayoutHosts()
+                refreshPresentation()
+                // Tabs whose files vanished while Umbra was closed reload to empty buffers with
+                // no watcher event; mark them so the tab shows the deleted-on-disk banner.
+                markRestoredMissingFiles()
+                showsWelcome = !hasOpenDocuments
+            }
+        }
+    }
+
+    /// A window saved in Terminal mode comes back covered by its shell. This sets the state directly
+    /// instead of calling `showTerminalMode()`: the toggles save the session, and the window is only
+    /// half restored here.
+    func restoreTerminalMode() {
+        selectedBottomTab = .terminal
+        if !terminalTabs.contains(where: { $0.agentCommandID == nil }) {
+            bottomPanel.append(makeTerminalTab(cwd: nil))
+        }
+        isTerminalVisible = true
+        isBottomPanelExpanded = true
+        requestTerminalFocus()
+    }
+
+
+    func saveSharedState() {
+        appState.save()
+    }
+
+    func forgetsFolderWhenClosing() -> Bool {
+        IDEWindowRegistry.shared.forgetsFolderWhenClosing(self)
+    }
+
+    var isAppTerminating: Bool { IDEWindowRegistry.shared.isTerminating }
+
+    func discardRecoveryCopies() {
+        recoveryJournal.discardAllNow()
+    }
+}
