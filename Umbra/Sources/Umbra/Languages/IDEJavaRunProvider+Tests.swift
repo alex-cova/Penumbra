@@ -4,7 +4,7 @@ import JavaIntelligence
 
 /// Tests through Gradle and what a finished Gradle task leaves behind: compiler errors in Problems,
 /// test results in the Test Results tab, and the notification that a build ended. Debugging a test is
-/// the window's (`IDEJavaRunHost.debugTests`); it asks this type to start the Gradle side.
+/// this type's (`debugTests`, in `+Debug`); it asks this type to start the Gradle side.
 extension IDEJavaRunProvider {
     // MARK: - Running tests
 
@@ -457,7 +457,7 @@ extension IDEJavaRunProvider {
                 let saved = host.runConfigurationStore.configurations(forProject: host.projectRootURL)
                 host.openRunConfigurationDraft(fresh.inheritingSettings(from: saved.last { $0.target == fresh.target }))
             } else if mode == .debug {
-                host.debugTests(scope: scope, title: title, recording: nil)
+                debugTests(scope: scope, title: title, recording: nil)
             } else {
                 runTests(scope: scope, title: title)
             }

@@ -78,7 +78,7 @@ final class IDEGradleInstrumentedRerunTests: XCTestCase, @unchecked Sendable {
         let (scope, method) = try await alphaPassScope()
         workspace.debugger.addBreakpoint(JavaBreakpoint(filePath: method.sourceFile.path, line: method.line))
 
-        workspace.debugTests(scope: scope, title: "SameTest.pass")
+        workspace.javaRun.debugTests(scope: scope, title: "SameTest.pass")
         let firstWorker = try await stopAtTheBreakpointAndIdentifyTheWorker(line: method.line)
         workspace.debugger.resume()
         let first = try await finishedSummary(after: nil)

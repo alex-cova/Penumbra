@@ -28,10 +28,6 @@ extension IDEWorkspace: IDEJavaRunHost {
         gradleRunTaskPrompt = prompt
     }
 
-    func startDebugging(_ configuration: JavaRunConfiguration) {
-        debugLaunch(configuration)
-    }
-
     func showCoverageTabIfWanted() {
         if IDEPreferences.shared.javaCoverageOpensWindow { showCoverageTab() }
     }
@@ -41,6 +37,24 @@ extension IDEWorkspace: IDEJavaRunHost {
             maven.appendConsoleNote(message)
         } else {
             gradle.appendConsoleNote(message)
+        }
+    }
+
+    // MARK: - Debug launches
+
+    /// Debug the last run configuration, else the active file's (Run ▸ Debug).
+    func debugLastConfiguration() {
+        guard var configuration = lastRunConfiguration ?? javaRun.activeRunConfiguration() else { return }
+        configuration.launchMode = .debug
+        javaRun.debugLaunch(configuration)
+    }
+
+    /// Rerun in the Debug tool window: the last debugged tests, else the last configuration.
+    func rerunDebugSession() {
+        if testResults.lastRunWasDebug, testResults.lastScope != nil {
+            rerunTests(failedOnly: false, debug: true)
+        } else {
+            debugLastConfiguration()
         }
     }
 }

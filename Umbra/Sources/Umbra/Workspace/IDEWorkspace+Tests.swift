@@ -8,82 +8,6 @@ import SwiftUI
 extension IDEWorkspace {
     // MARK: - Running and debugging tests
 
-    func runTests(scope: JavaTestRunScope, title: String, recording: JavaRunConfiguration? = nil) {
-        javaRun.runTests(scope: scope, title: title, recording: recording)
-    }
-
-    /// Runs tests under the debugger: Gradle starts the test JVM with `--debug-jvm`, which waits on
-    /// the JDWP port until the adapter attaches, then the breakpoints stop in the tests. The
-    /// results still arrive in the Test Results tab.
-    func debugTests(scope: JavaTestRunScope, title: String, recording: JavaRunConfiguration? = nil) {
-        let mavenRun = javaSupport.maven.isActive && !gradle.isActive
-        guard project.rootURL != nil, gradle.isActive || mavenRun else {
-            reportRunProblem("Debugging tests needs a Gradle project.")
-            return
-        }
-        javaRun.recordTestRun(scope: scope, debug: true, from: recording)
-        if mavenRun {
-            guard !maven.isBusy else {
-                reportRunProblem("Maven is busy. Stop the running goal first, then debug ‘\(title)’ again.")
-                return
-            }
-        } else {
-            let selected = JavaTestRunner.executionTaskPaths(scope: scope, model: gradle.model, debug: false)
-            guard selected.count == 1, selected[0].hasPrefix(":") else {
-                reportRunProblem("Debugging Gradle tests requires one qualified test task.")
-                return
-            }
-            guard !gradle.isBusy, !javaRun.gradleTestLaunchPending else {
-                reportRunProblem("Gradle is busy. Stop the running task first, then debug ‘\(title)’ again.")
-                return
-            }
-        }
-        let sourceFile: URL? = switch scope {
-        case .testClass(let testClass): testClass.sourceFile
-        case .testMethod(let method, _): method.sourceFile
-        case .allInModule, .tests: nil
-        }
-        let classpath = sourceFile.flatMap { javaRun.runtimeClasspath(forFile: $0) } ?? []
-        let maxLanguageLevel = javaRun.maxLanguageLevel
-        Task { [self] in
-            guard let jdk = await javaSupport.jdk.resolve(minimumFeatureVersion: maxLanguageLevel)?.installation else {
-                reportRunProblem("No JDK found for debugging.")
-                return
-            }
-            let breakpoints = debugger.breakpointStore.breakpoints(forProject: project.rootURL)
-            let muted = debugger.breakpointsMuted
-            showBottomTab(.debug)
-            do {
-                try await debugger.java.prepareAdapter(javaHome: jdk.home)
-            } catch {
-                reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
-                return
-            }
-            debugger.gradleDebugActive = true
-            debugger.dap.retire()
-            debugger.reconfigureSessions()
-            testResults.beginRun(label: "Debugging \(title)…", scope: scope, debug: true)
-            let roots = debugSourceRoots()
-            Task {
-                await debugger.java.attachForGradle(
-                    suspendOnStart: false,
-                    breakpoints: breakpoints,
-                    muted: muted,
-                    sourceRoots: roots,
-                    classpath: classpath,
-                    gradleIsRunning: { [weak self] in
-                        mavenRun ? (self?.maven.isRunningGoals ?? false) : (self?.gradle.isRunningTasks ?? false)
-                    }
-                )
-            }
-            if mavenRun {
-                javaRun.startMavenTests(scope: scope, debug: true)
-            } else {
-                javaRun.startGradleTests(scope: scope, debug: true, recording: recording)
-            }
-        }
-    }
-
     /// Rerun (⌃⌥R in the Test Results tab): the last test run again, debugged if it was.
     func rerunTests(failedOnly: Bool, debug: Bool? = nil) {
         if gradle.isActive, testResults.gradle.summary != nil, debug != true {
@@ -99,7 +23,7 @@ extension IDEWorkspace {
         let scope = failedOnly ? (testResults.failedScope ?? last) : last
         let title = testResults.title(for: scope)
         if debug ?? testResults.lastRunWasDebug {
-            debugTests(scope: scope, title: title)
+            javaRun.debugTests(scope: scope, title: title)
         } else {
             javaRun.runTests(scope: scope, title: title, instrumentation: testResults.lastInstrumentation)
         }
@@ -172,7 +96,7 @@ extension IDEWorkspace {
                 return
             }
             let scope = JavaTestRunScope.testMethod(method, taskPath: testClass.gradleTaskPath)
-            if debug { debugTests(scope: scope, title: "\(methodName)()") } else { runTests(scope: scope, title: "\(methodName)()") }
+            if debug { javaRun.debugTests(scope: scope, title: "\(methodName)()") } else { javaRun.runTests(scope: scope, title: "\(methodName)()") }
         }
     }
 

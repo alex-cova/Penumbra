@@ -229,7 +229,7 @@ final class IDEJavaRunProvider: IDERunProvider {
         if location.kind == .testGroup {
             let title = Self.simpleName(testClass.qualifiedName)
             if debug {
-                host?.debugTests(scope: .testClass(testClass), title: title, recording: nil)
+                debugTests(scope: .testClass(testClass), title: title, recording: nil)
             } else {
                 runTests(scope: .testClass(testClass), title: title, instrumentation: instrumentation)
             }
@@ -238,7 +238,7 @@ final class IDEJavaRunProvider: IDERunProvider {
         guard let method = testClass.methods.first(where: { $0.line == location.line }) else { return }
         let title = "\(method.methodName)()"
         if debug {
-            host?.debugTests(scope: .testMethod(method, taskPath: testClass.gradleTaskPath), title: title, recording: nil)
+            debugTests(scope: .testMethod(method, taskPath: testClass.gradleTaskPath), title: title, recording: nil)
         } else {
             runTests(scope: .testMethod(method, taskPath: testClass.gradleTaskPath), title: title, instrumentation: instrumentation)
         }
@@ -297,7 +297,7 @@ final class IDEJavaRunProvider: IDERunProvider {
 
     func launch(_ configuration: JavaRunConfiguration) {
         if configuration.launchMode == .debug {
-            host?.startDebugging(configuration)
+            debugLaunch(configuration)
             return
         }
         if case .gradleRun(let projectPath, let taskName) = configuration.target {
@@ -464,14 +464,14 @@ final class IDEJavaRunProvider: IDERunProvider {
         case .testMethod(let method, let taskPath):
             let scope = JavaTestRunScope.testMethod(method, taskPath: taskPath)
             if debug {
-                host?.debugTests(scope: scope, title: "\(method.methodName)()", recording: nil)
+                debugTests(scope: scope, title: "\(method.methodName)()", recording: nil)
             } else {
                 runTests(scope: scope, title: "\(method.methodName)()")
             }
         case .testClass(let testClass):
             let title = String(testClass.qualifiedName.split(separator: ".").last ?? "")
             if debug {
-                host?.debugTests(scope: .testClass(testClass), title: title, recording: nil)
+                debugTests(scope: .testClass(testClass), title: title, recording: nil)
             } else {
                 runTests(scope: .testClass(testClass), title: title)
             }

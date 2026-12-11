@@ -42,8 +42,8 @@ struct IDEStructurePanel: View {
                     .contextMenu {
                         // A test class or test method runs or debugs from here, as in IntelliJ.
                         if let target = workspace.structureTestTarget(for: row.node) {
-                            Button("Run ‘\(target.title)’") { workspace.runTests(scope: target.scope, title: target.title) }
-                            Button("Debug ‘\(target.title)’") { workspace.debugTests(scope: target.scope, title: target.title) }
+                            Button("Run ‘\(target.title)’") { workspace.javaRun.runTests(scope: target.scope, title: target.title) }
+                            Button("Debug ‘\(target.title)’") { workspace.javaRun.debugTests(scope: target.scope, title: target.title) }
                         }
                     }
                 }
