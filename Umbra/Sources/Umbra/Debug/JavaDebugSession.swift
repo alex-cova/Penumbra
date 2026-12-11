@@ -1,4 +1,5 @@
 import Foundation
+import SubprocessKit
 import JavaIntelligence
 
 struct JavaDebugStackFrame: Identifiable, Equatable, Sendable {
@@ -137,13 +138,14 @@ final class JavaDebugSession {
     /// not when it stops, so the last run's output stays readable.
     let console = IDEDebugConsoleLog()
 
-    private var process: Process?
-    private var inputHandle: FileHandle?
+    private var adapter: JavaDebugAdapterProcess?
+    /// The adapter's write side; `nil` once it stopped, or its output ended.
+    private var inputHandle: SubprocessHandle?
     private var readTask: Task<Void, Never>?
     private var nextRequestID = 1
     private var pending: [Int: CheckedContinuation<[String: Any], Error>] = [:]
     private let requestTimeout: Duration
-    private let startAdapter: (URL) throws -> Process
+    private let startAdapter: (URL) throws -> JavaDebugAdapterProcess
     enum AttachOutput: String {
         case gradle = "Gradle"
         case maven = "Maven"
@@ -174,7 +176,7 @@ final class JavaDebugSession {
 
     init(
         requestTimeout: Duration = .seconds(60),
-        startAdapter: @escaping (URL) throws -> Process = JavaDebugProcessLauncher().startAdapter
+        startAdapter: @escaping (URL) throws -> JavaDebugAdapterProcess = JavaDebugProcessLauncher().startAdapter
     ) {
         self.requestTimeout = requestTimeout
         self.startAdapter = startAdapter
@@ -201,10 +203,10 @@ final class JavaDebugSession {
         state = .launching
         do {
             let javaHome = launch.javaExecutable.deletingLastPathComponent().deletingLastPathComponent()
-            let process = try startAdapter(javaHome)
-            self.process = process
-            inputHandle = (process.standardInput as? Pipe)?.fileHandleForWriting
-            startReading(process)
+            let adapter = try startAdapter(javaHome)
+            self.adapter = adapter
+            inputHandle = adapter.handle
+            startReading(adapter)
             let classpath = launch.classpath.map(\.path).joined(separator: ":")
             var request: [String: Any] = [
                 "command": "launch",
@@ -243,10 +245,10 @@ final class JavaDebugSession {
         console.appendNote("The program's output is in the \(output.rawValue) tab.")
         attachOutput = output
         state = .launching
-        let process = try startAdapter(javaHome)
-        self.process = process
-        inputHandle = (process.standardInput as? Pipe)?.fileHandleForWriting
-        startReading(process)
+        let adapter = try startAdapter(javaHome)
+        self.adapter = adapter
+        inputHandle = adapter.handle
+        startReading(adapter)
     }
 
     /// Attaches to the Gradle-spawned JVM, applies breakpoints, and optionally resumes.
@@ -606,14 +608,15 @@ final class JavaDebugSession {
     // MARK: - Session
 
     func stop() {
-        if process != nil, isActive { console.appendNote("Debug session stopped.") }
+        if adapter != nil, isActive { console.appendNote("Debug session stopped.") }
         readTask?.cancel()
         readTask = nil
-        if let process {
+        if let adapter {
             try? writeRequest(["command": "disconnect"], id: nextRequestID)
-            if process.isRunning { process.terminate() }
+            adapter.handle.closeInput()
+            adapter.handle.terminate()
         }
-        process = nil
+        adapter = nil
         inputHandle = nil
         pending.values.forEach { $0.resume(throwing: JavaDebugProcessError.disconnected) }
         pending.removeAll()
@@ -676,18 +679,15 @@ final class JavaDebugSession {
         throw lastError
     }
 
-    /// Reads the adapter's stdout line by line. The reads block, so they run off the main actor:
-    /// on it, the first quiet moment would freeze the app and starve every reply the session
-    /// is waiting for.
-    private func startReading(_ process: Process) {
-        guard let output = process.standardOutput as? Pipe else { return }
-        let handle = output.fileHandleForReading
-        let processID = ObjectIdentifier(process)
+    /// Reads the adapter's stdout line by line, off the main actor so splitting a large reply
+    /// cannot hold up the replies the session is waiting for. The stream ends when the adapter exits.
+    private func startReading(_ adapter: JavaDebugAdapterProcess) {
+        let output = adapter.output
+        let processID = ObjectIdentifier(adapter.handle)
         readTask = Task.detached(priority: .userInitiated) { [weak self] in
             var buffer = Data()
-            while !Task.isCancelled {
-                let chunk = handle.availableData
-                if chunk.isEmpty { break }
+            for await chunk in output {
+                if Task.isCancelled { break }
                 buffer.append(chunk)
                 var lines: [String] = []
                 while let newline = buffer.firstIndex(of: 0x0A) {
@@ -703,7 +703,7 @@ final class JavaDebugSession {
     }
 
     private func handle(lines: [String], processID: ObjectIdentifier) {
-        guard let process, ObjectIdentifier(process) == processID else { return }
+        guard let adapter, ObjectIdentifier(adapter.handle) == processID else { return }
         for line in lines {
             handleEventLine(line)
         }
@@ -712,7 +712,7 @@ final class JavaDebugSession {
     /// The adapter closed its output: the program is over, unless this is an older session's
     /// adapter finishing after a new one started.
     private func adapterOutputEnded(processID: ObjectIdentifier) {
-        guard let process, ObjectIdentifier(process) == processID else { return }
+        guard let adapter, ObjectIdentifier(adapter.handle) == processID else { return }
         inputHandle = nil
         pending.values.forEach { $0.resume(throwing: JavaDebugProcessError.disconnected) }
         pending.removeAll()
@@ -822,7 +822,7 @@ final class JavaDebugSession {
         let data = try JSONSerialization.data(withJSONObject: payload)
         guard var line = String(data: data, encoding: .utf8) else { throw JavaDebugProcessError.launchFailed("invalid request") }
         line.append("\n")
-        try inputHandle.write(contentsOf: Data(line.utf8))
+        inputHandle.write(Data(line.utf8))
     }
 
     // MARK: - Imports

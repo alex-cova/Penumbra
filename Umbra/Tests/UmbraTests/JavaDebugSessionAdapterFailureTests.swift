@@ -15,7 +15,7 @@ final class JavaDebugSessionAdapterFailureTests: XCTestCase {
     }
 
     func testAdapterEOFUnblocksAnOutstandingLaunch() async throws {
-        let session = makeSession(script: "read -r request; exec 1>&-; read -r disconnect", timeout: .seconds(2))
+        let session = makeSession(script: "read -r request; exit 0", timeout: .seconds(2))
         defer { session.stop() }
         await launch(session)
         guard case .failed(let message) = session.state else { return XCTFail("Expected launch to fail") }
@@ -24,13 +24,7 @@ final class JavaDebugSessionAdapterFailureTests: XCTestCase {
 
     private func makeSession(script: String, timeout: Duration) -> JavaDebugSession {
         JavaDebugSession(requestTimeout: timeout) { _ in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/bin/sh")
-            process.arguments = ["-c", script]
-            process.standardInput = Pipe()
-            process.standardOutput = Pipe()
-            try process.run()
-            return process
+            try JavaDebugProcessLauncher.start(executable: "/bin/sh", arguments: ["-c", script])
         }
     }
 

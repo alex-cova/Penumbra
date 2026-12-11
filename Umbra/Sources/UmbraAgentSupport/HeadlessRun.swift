@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import SubprocessKit
 
 /// Output shapes for `umbra-agent run`. `json` is a contract: every object carries
 /// `"schema": 1` so consumers can gate on it.
@@ -473,43 +474,47 @@ public enum UmbraAgentHeadlessRun {
 
 /// An `ACPTransport` over a child process (stdio MCP servers), so the CLI and `UmbraACP`
 /// can start project servers without the app's `IDEACPTransport`.
-final class UmbraAgentProcessTransport: ACPTransport, @unchecked Sendable {
-    private let process = Process()
-    private let input = Pipe()
-    private let output = Pipe()
+final class UmbraAgentProcessTransport: ACPTransport, Sendable {
+    private let handle: SubprocessHandle
     let incoming: AsyncStream<Data>
 
     init(command: String, args: [String] = [], environment: [String: String] = [:]) throws {
-        var continuation: AsyncStream<Data>.Continuation!
-        incoming = AsyncStream { continuation = $0 }
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = [command] + args
+        let (stream, continuation) = AsyncStream<Data>.makeStream()
+        incoming = stream
         var base = ["PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
                     "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
         for (key, value) in environment { base[key] = value }
-        process.environment = base
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = Pipe()
-        let captured = continuation!
-        output.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            if data.isEmpty { handle.readabilityHandler = nil; captured.finish() }
-            else { captured.yield(data) }
-        }
+        var request = SubprocessRequest(executable: "/usr/bin/env", arguments: [command] + args)
+        request.environment = base
+        request.standardInput = .interactive
+        // Only stdout is the protocol; stderr is read and dropped so a chatty server cannot fill it.
+        request.stderrCapture = .discard
+        request.stdoutCapture = .discard
+        // A server started through `npx` or a shell leaves children behind unless the group is stopped.
+        request.processGroup = true
+        request.killGroupOnExit = true
+        let started: SubprocessHandle
         do {
-            try process.run()
+            started = try SubprocessRunner.start(request) { data, source in
+                if source == .stdout { continuation.yield(data) }
+            }
         } catch {
+            continuation.finish()
             throw UmbraAgentHeadlessRun.RunError.message("Could not start MCP server “\(command)”: \(error.localizedDescription)")
+        }
+        handle = started
+        Task {
+            _ = await started.result
+            continuation.finish()
         }
     }
 
     func send(_ line: Data) async throws {
-        try input.fileHandleForWriting.write(contentsOf: line + Data([10]))
+        handle.write(line + Data([10]))
     }
 
     func close() async {
-        try? input.fileHandleForWriting.close()
-        if process.isRunning { process.terminate() }
+        handle.closeInput()
+        handle.terminate()
     }
 }
