@@ -28,7 +28,7 @@ extension IDEWorkspace {
     func showLocalHistory(project: Bool = false) {
         localHistoryFile = nil
         localHistoryScope = project ? .project : .file
-        showSidebarTab(.history)
+        sidebar.showSidebarTab(.history)
     }
 
     /// Opens the History tab on one project file, or on a folder's revisions.
@@ -42,7 +42,7 @@ extension IDEWorkspace {
             localHistoryFile = path
             localHistoryScope = .file
         }
-        showSidebarTab(.history)
+        sidebar.showSidebarTab(.history)
     }
 
     /// "Local History" in the editor's right-click menu: this file's history, or a label for this version.

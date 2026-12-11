@@ -216,7 +216,7 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(workspace.layoutEpoch, epochBeforeClicks, "a tab click does not rebuild the layout")
         XCTAssertEqual(clicks["IDERootView"], 0, "a tab click does not re-evaluate the root")
         XCTAssertEqual(clicks["IDEEditorLayoutNode"], 0, "or the editor layout")
-        _ = await evaluations("toggling the sidebar") { workspace.isSidebarVisible.toggle() }
+        _ = await evaluations("toggling the sidebar") { workspace.sidebar.isSidebarVisible.toggle() }
         _ = await evaluations("toggling the bottom terminal") { workspace.isTerminalVisible.toggle() }
     }
 
@@ -249,7 +249,7 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
         var toggle: [Double] = []
         for _ in 0..<6 {
             let start = DispatchTime.now().uptimeNanoseconds
-            workspace.isSidebarVisible.toggle()
+            workspace.sidebar.isSidebarVisible.toggle()
             window.contentView?.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
             toggle.append(Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000)
@@ -274,15 +274,15 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
         await workspace.openDocument(from: file)
         workspace.project.expandAll()
         await settle(1.5)
-        XCTAssertTrue(workspace.showsSidebar)
+        XCTAssertTrue(workspace.sidebar.showsSidebar)
         let toggles = Int(ProcessInfo.processInfo.environment["SIDEBAR_TOGGLES"] ?? "") ?? 12
         var show: [Double] = []
         var hide: [Double] = []
         for _ in 0..<toggles {
             for _ in 0..<2 {
-                let showing = !workspace.isSidebarVisible
+                let showing = !workspace.sidebar.isSidebarVisible
                 let start = DispatchTime.now().uptimeNanoseconds
-                workspace.isSidebarVisible.toggle()
+                workspace.sidebar.isSidebarVisible.toggle()
                 window.contentView?.layoutSubtreeIfNeeded()
                 window.displayIfNeeded()
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000

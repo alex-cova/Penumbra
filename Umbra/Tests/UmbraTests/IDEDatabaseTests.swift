@@ -153,7 +153,7 @@ final class IDEDatabaseTests: XCTestCase {
         XCTAssertEqual(IDESidebarTabs.descriptor(for: .database)?.title, "Database")
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
-        XCTAssertTrue(workspace.sidebarTabs.contains(.database))
+        XCTAssertTrue(workspace.sidebar.sidebarTabs.contains(.database))
         XCTAssertFalse(workspace.databaseSupport.showsResultsTab)
         XCTAssertFalse(workspace.languageModuleBottomTabs().contains { $0.tab == .databaseResults })
         workspace.databaseSupport.showsResultsTab = true

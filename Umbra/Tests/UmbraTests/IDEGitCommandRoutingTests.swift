@@ -169,16 +169,16 @@ final class IDEGitCommandFlowTests: XCTestCase, @unchecked Sendable {
 
     func testFocusCommitMessageRequestsFocusWhenChangesIsAlreadyShowing() async throws {
         try await waitUntil("the repository") { self.workspace.gitStatus.isRepository }
-        workspace.showSidebarTab(.changes)
-        let request = workspace.sidebarFocusRequestID
-        XCTAssertEqual(workspace.selectedSidebarTab, .changes)
-        XCTAssertNil(workspace.pendingSidebarFocusTab)
+        workspace.sidebar.showSidebarTab(.changes)
+        let request = workspace.sidebar.sidebarFocusRequestID
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .changes)
+        XCTAssertNil(workspace.sidebar.pendingSidebarFocusTab)
 
         workspace.focusCommitMessage()
 
-        XCTAssertEqual(workspace.selectedSidebarTab, .changes)
-        XCTAssertEqual(workspace.pendingSidebarFocusTab, .changes)
-        XCTAssertEqual(workspace.sidebarFocusRequestID, request + 1)
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .changes)
+        XCTAssertEqual(workspace.sidebar.pendingSidebarFocusTab, .changes)
+        XCTAssertEqual(workspace.sidebar.sidebarFocusRequestID, request + 1)
     }
 
     func testStageAndUnstageTheSelection() async throws {

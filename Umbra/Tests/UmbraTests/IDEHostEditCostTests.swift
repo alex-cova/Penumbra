@@ -80,7 +80,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
 
     /// A burst of 120 characters inside a method body with Structure hidden, then a pause.
     func testTypingWithTheStructureTabHidden() async throws {
-        workspace.isSidebarVisible = false
+        workspace.sidebar.isSidebarVisible = false
         placeCaretInsideMethod(1_100)
 
         let cost = try await measure("typing_structure_hidden") {
@@ -98,7 +98,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
 
     /// The same burst with the Structure tab showing: one rebuild once typing pauses, not 120.
     func testTypingWithTheStructureTabShowing() async throws {
-        workspace.showSidebarTab(.structure)
+        workspace.sidebar.showSidebarTab(.structure)
         try await settle("initial Structure outline") { self.hasCurrentOutline }
         placeCaretInsideMethod(1_100)
 
@@ -120,7 +120,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
     /// 200 caret moves (a held arrow key) with the Structure tab showing: the tree is not rebuilt,
     /// and nothing else re-parses text that did not change.
     func testHoldingAnArrowKeyWithTheStructureTabShowing() async throws {
-        workspace.showSidebarTab(.structure)
+        workspace.sidebar.showSidebarTab(.structure)
         try await settle("initial Structure outline") { self.hasCurrentOutline }
         let start = (fixture as NSString).range(of: "method1100(").location
 
@@ -138,7 +138,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
 
     /// Caret moves with the Structure tab hidden cost no parse at all.
     func testHoldingAnArrowKeyWithTheStructureTabHidden() async throws {
-        workspace.isSidebarVisible = false
+        workspace.sidebar.isSidebarVisible = false
         let start = (fixture as NSString).range(of: "method1100(").location
 
         let cost = try await measure("arrow_structure_hidden") {

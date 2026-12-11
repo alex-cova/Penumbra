@@ -93,7 +93,7 @@ struct IDENavigateMenu: View {
                     }
                 }
             }
-            Button("Show Bookmarks Tab") { workspace?.showSidebarTab(.bookmarks) }
+            Button("Show Bookmarks Tab") { workspace?.sidebar.showSidebarTab(.bookmarks) }
         }
         Button("Select In…") { workspace?.showSelectIn() }
         IDEMenuContributions(menu: .navigate, ref: ref)

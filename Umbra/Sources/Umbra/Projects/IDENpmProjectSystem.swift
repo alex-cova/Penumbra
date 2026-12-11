@@ -347,8 +347,8 @@ final class IDENpmProjectSystem: IDEProjectSystem {
         if workspace.projectSystems.active?.id == id {
             windows.append(IDEToolWindow(
                 id: "npm", systemImage: "shippingbox", title: "npm", shortcut: nil, tint: .orange,
-                placement: .trailingTop, isOpen: workspace.showsProjectSidebar,
-                toggle: { [weak workspace] in workspace?.toggleProjectSidebar() },
+                placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
+                toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
                 order: IDEToolWindow.Order.gradleSidebar
             ))
         }

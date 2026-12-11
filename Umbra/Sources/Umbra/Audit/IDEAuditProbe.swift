@@ -40,12 +40,12 @@ final class ObservationFireCounter {
     }
 
     func installForWorkspace(_ workspace: IDEWorkspace) {
-        watch("sidebar.selectedSidebarTab") { _ = workspace.selectedSidebarTab }
-        watch("sidebar.closedSidebarTabs") { _ = workspace.closedSidebarTabs }
+        watch("sidebar.selectedSidebarTab") { _ = workspace.sidebar.selectedSidebarTab }
+        watch("sidebar.closedSidebarTabs") { _ = workspace.sidebar.closedSidebarTabs }
         for descriptor in IDESidebarTabs.all {
             watch("sidebar.available.\(descriptor.tab.rawValue)") { _ = descriptor.isAvailable(workspace) }
         }
-        watch("sidebar.activeSidebarTab") { _ = workspace.activeSidebarTab }
+        watch("sidebar.activeSidebarTab") { _ = workspace.sidebar.activeSidebarTab }
         watch("bottom.selectedBottomTab") { _ = workspace.selectedBottomTab }
         watch("bottom.expanded") { _ = workspace.isBottomPanelExpanded }
         watch("bottom.languageModuleBottomTabs") { _ = workspace.languageModuleBottomTabs().map(\.tab) }

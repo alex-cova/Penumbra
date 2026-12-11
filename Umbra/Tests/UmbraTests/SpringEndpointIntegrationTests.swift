@@ -340,7 +340,7 @@ final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
         store.endpointFilter.text = "zzz-nothing-matches"
         workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.revealEndpoint, arguments: [endpoint.contextID, endpoint.id.raw]))
         await store.waitForLoad()
-        XCTAssertEqual(workspace.selectedSidebarTab, .spring)
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .spring)
         XCTAssertEqual(store.section, .endpoints)
         XCTAssertEqual(store.selectedEndpoint?.id, endpoint.id)
         XCTAssertEqual(store.endpointFilter.text, "", "a search that would hide the endpoint is cleared")

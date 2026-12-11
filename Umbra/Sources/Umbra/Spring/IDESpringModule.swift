@@ -22,7 +22,7 @@ struct IDESpringModule: IDELanguageModule {
         guard workspace.hasSpringProject else { return [] }
         return [
             EditorCommand(id: "app.spring.show", title: "Spring: Show Tool Window", group: "Spring",
-                          action: { [weak workspace] in workspace?.showSidebarTab(.spring); workspace?.refreshSpring() }),
+                          action: { [weak workspace] in workspace?.sidebar.showSidebarTab(.spring); workspace?.refreshSpring() }),
             EditorCommand(id: "app.spring.contextGraph", title: "Spring: Show Application Context Graph", group: "Spring",
                           action: { [weak workspace] in
                               guard let workspace else { return }

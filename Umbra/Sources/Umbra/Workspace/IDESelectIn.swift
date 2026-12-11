@@ -18,7 +18,7 @@ extension IDEWorkspace {
         }
         entries.append(("Finder", url.path, { NSWorkspace.shared.activateFileViewerSelecting([url]) }))
         entries.append(("Structure", "The declarations of \(url.lastPathComponent)", { [weak self] in
-            self?.showAndFocusSidebarTab(.structure)
+            self?.sidebar.showAndFocusSidebarTab(.structure)
         }))
         entries.append(("Terminal", folder.path, { [weak self] in
             self?.showTerminal()

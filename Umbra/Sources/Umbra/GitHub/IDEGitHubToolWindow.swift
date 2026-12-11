@@ -42,8 +42,8 @@ struct IDEGitHubToolWindow: View {
         .foregroundStyle(IDEAppearance.ColorToken.foreground)
         .focusable()
         .focused($hasFocus)
-        .onChange(of: workspace.sidebarFocusRequestID, initial: true) {
-            if workspace.consumeSidebarFocusIfNeeded(for: .github) { hasFocus = true }
+        .onChange(of: workspace.sidebar.sidebarFocusRequestID, initial: true) {
+            if workspace.sidebar.consumeSidebarFocusIfNeeded(for: .github) { hasFocus = true }
         }
         .onAppear { model.activate() }
         .onDisappear { model.deactivate() }

@@ -57,8 +57,8 @@ private struct IDESidebarFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(IDEFocusRequestTaker(
-            requestID: workspace.sidebarFocusRequestID,
-            consume: { workspace.consumeSidebarFocusIfNeeded(for: tab) },
+            requestID: workspace.sidebar.sidebarFocusRequestID,
+            consume: { workspace.sidebar.consumeSidebarFocusIfNeeded(for: tab) },
             focus: focus
         ))
     }
@@ -71,8 +71,8 @@ private struct IDEProjectSidebarFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content.modifier(IDEFocusRequestTaker(
-            requestID: workspace.projectSidebarFocusRequestID,
-            consume: { workspace.consumeProjectSidebarFocusIfNeeded() },
+            requestID: workspace.sidebar.projectSidebarFocusRequestID,
+            consume: { workspace.sidebar.consumeProjectSidebarFocusIfNeeded() },
             takeFocus: takeFocus
         ))
     }

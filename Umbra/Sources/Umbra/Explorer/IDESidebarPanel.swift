@@ -109,8 +109,8 @@ struct IDESidebarPanel: View {
                 onClearFilter: { searchQuery = "" },
                 onOpenFolder: { workspace.openFolder() },
                 collapsedWhileFiltering: $collapsedWhileFiltering,
-                focusRequestID: workspace.sidebarFocusRequestID,
-                consumeFocus: { workspace.consumeSidebarFocusIfNeeded(for: .explorer) },
+                focusRequestID: workspace.sidebar.sidebarFocusRequestID,
+                consumeFocus: { workspace.sidebar.consumeSidebarFocusIfNeeded(for: .explorer) },
                 onEscape: { workspace.focusActiveEditor() }
             )
         }
@@ -142,7 +142,7 @@ struct IDESidebarPanel: View {
             searchQuery.removeAll()
         }
         isSearchFocused = false
-        workspace.requestSidebarFocus()
+        workspace.sidebar.requestSidebarFocus()
     }
 
     /// First Escape clears the query; an empty field closes the filter and returns to the tree.

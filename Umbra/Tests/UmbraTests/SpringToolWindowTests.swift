@@ -226,7 +226,7 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
         let bean = try XCTUnwrap(store.currentContext?.context.model.beans.first { $0.name == "orderService" })
         workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.reveal, arguments: [store.currentContext!.id, bean.id.raw]))
         await store.waitForLoad()
-        XCTAssertEqual(workspace.selectedSidebarTab, .spring)
+        XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .spring)
         XCTAssertEqual(store.selectedBeanID, bean.id)
         XCTAssertEqual(store.section, .beans)
     }

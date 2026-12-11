@@ -508,8 +508,8 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
         if workspace.projectSystems.active?.id == id {
             windows.append(IDEToolWindow(
                 id: "xcode", systemImage: "hammer", title: "Xcode", shortcut: nil, tint: .blue,
-                placement: .trailingTop, isOpen: workspace.showsProjectSidebar,
-                toggle: { [weak workspace] in workspace?.toggleProjectSidebar() },
+                placement: .trailingTop, isOpen: workspace.sidebar.showsProjectSidebar,
+                toggle: { [weak workspace] in workspace?.sidebar.toggleProjectSidebar() },
                 order: IDEToolWindow.Order.gradleSidebar
             ))
         }

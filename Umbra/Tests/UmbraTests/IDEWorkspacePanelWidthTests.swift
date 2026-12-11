@@ -22,8 +22,8 @@ final class IDEWorkspacePanelWidthTests: XCTestCase, @unchecked Sendable {
 
     func testASessionMadeWithNoArgumentsCarriesTheWorkspacesOwnSizes() {
         let workspace = IDEWorkspace()
-        workspace.sidebarWidth = 333
-        workspace.projectSidebarWidth = 277
+        workspace.sidebar.sidebarWidth = 333
+        workspace.sidebar.projectSidebarWidth = 277
         workspace.terminalHeight = 410
 
         let session = workspace.makeSession()
@@ -35,7 +35,7 @@ final class IDEWorkspacePanelWidthTests: XCTestCase, @unchecked Sendable {
 
     func testExplicitSizesWinOverTheWorkspacesOwn() {
         let workspace = IDEWorkspace()
-        workspace.sidebarWidth = 333
+        workspace.sidebar.sidebarWidth = 333
 
         let session = workspace.makeSession(sidebarWidth: 250)
 
@@ -48,8 +48,8 @@ final class IDEWorkspacePanelWidthTests: XCTestCase, @unchecked Sendable {
 
         workspace.seedPanelWidths(from: saved)
 
-        XCTAssertEqual(workspace.sidebarWidth, 301)
-        XCTAssertEqual(workspace.projectSidebarWidth, 288)
+        XCTAssertEqual(workspace.sidebar.sidebarWidth, 301)
+        XCTAssertEqual(workspace.sidebar.projectSidebarWidth, 288)
         // What gets written next is what was seeded, not the default.
         XCTAssertEqual(workspace.makeSession().sidebarWidth, 301)
         XCTAssertEqual(workspace.makeSession().projectSidebarWidth, 288)
@@ -58,7 +58,7 @@ final class IDEWorkspacePanelWidthTests: XCTestCase, @unchecked Sendable {
     func testAnUntouchedWorkspaceStartsAtTheDefaultWidths() {
         let workspace = IDEWorkspace()
 
-        XCTAssertEqual(workspace.sidebarWidth, IDEAppearance.Spacing.sidebarWidth)
-        XCTAssertEqual(workspace.projectSidebarWidth, IDEAppearance.Spacing.sidebarWidth)
+        XCTAssertEqual(workspace.sidebar.sidebarWidth, IDEAppearance.Spacing.sidebarWidth)
+        XCTAssertEqual(workspace.sidebar.projectSidebarWidth, IDEAppearance.Spacing.sidebarWidth)
     }
 }

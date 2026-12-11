@@ -24,6 +24,8 @@ public final class IDEWorkspace {
     let tabs: IDETabsController
     /// When this window's session is saved, and for whom (`IDESessionController`, host glue: `IDEWorkspace+SessionHost.swift`).
     let persistence = IDESessionController()
+    /// The left sidebar's tabs and width, the project panel and Hide All Tool Windows (`IDESidebarController`).
+    let sidebar = IDESidebarController()
     let workspaceBridge = PenumbraWorkbenchWorkspaceBridge()
     let hostCache = EditorHostCache<UUID, IDEEditorPaneHost>(maxEntries: 16)
     /// Each diff and three-way merge tab's session, by its document's id (F-11).
@@ -391,6 +393,7 @@ public final class IDEWorkspace {
         agent.attach(host: self)
         tabs.attach(host: self)
         persistence.attach(host: self)
+        sidebar.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
         // The page takes the editor out of the key-view loop and its close puts it back; do it
         // before the caller focuses the editor rather than waiting for SwiftUI's next update.
@@ -440,35 +443,18 @@ public final class IDEWorkspace {
         }
     }
 
-    var isSidebarVisible = false
-    /// The left sidebar's tab. Read `activeSidebarTab`: this may name a tab that is unavailable now.
-    var selectedSidebarTab = IDESidebarTab.explorer
     /// The Spring tool window's state (section, application, bean filter and selection).
     let springStore = IDESpringStore()
-    /// Bumped when a shortcut or Go to Tool Window wants the visible sidebar pane to take the keyboard.
-    var sidebarFocusRequestID: UInt64 = 0
     /// The Changes file list has the keyboard. ⌘S then stages. The commit field does not set this.
     var isChangesListFocused = false
-    /// The tab that should consume ``sidebarFocusRequestID``; nil after the pane focuses or the sidebar hides.
-    var pendingSidebarFocusTab: IDESidebarTab?
-    /// Bumped when the Gradle / project sidebar should take the keyboard.
-    var projectSidebarFocusRequestID: UInt64 = 0
-    var wantsProjectSidebarFocus = false
     /// What the History tab lists: the active file, one folder, or every file's recent changes.
     var localHistoryScope = IDELocalHistoryScope.file
     /// A file to show instead of whichever editor is active. Cleared when the user picks This File or Recent Changes.
     var localHistoryFile: String?
-    /// Tabs the user closed with ×; the sidebar's + menu brings them back.
-    var closedSidebarTabs: Set<IDESidebarTab> = []
     /// The Frames pane hides JDK frames when set.
     var hideLibraryFrames = false
     @ObservationIgnored let breakpointPopover = IDEBreakpointPopover()
     @ObservationIgnored let quickEvaluatePopover = IDEQuickEvaluatePopover()
-    var isProjectSidebarVisible = true
-    /// The explorer sidebar's width. `IDERootView` owns the drag and mirrors it here so a save made
-    /// from anywhere (`persistence.save()`) writes the width on screen, not the default.
-    var sidebarWidth = IDEAppearance.Spacing.sidebarWidth
-    var projectSidebarWidth = IDEAppearance.Spacing.sidebarWidth
     /// The docked agent panel's width, kept with the window session.
     var agentPanelWidth = IDEAppearance.Spacing.agentPanelWidth
     var chromeOpacity = 1.0
@@ -852,11 +838,6 @@ public final class IDEWorkspace {
         }
         return document.contentKind == .text && document.url != nil
     }
-    /// What `IDERootView` should actually render: the user's sidebar toggle, once a folder or a
-    /// document is open (the stripe offers no Explorer button before that).
-    var showsSidebar: Bool {
-        isSidebarVisible && hasSidebarContent
-    }
     /// The left sidebar has something to show. While this holds it stays mounted, hidden or not.
     var hasSidebarContent: Bool {
         hasOpenProject || hasOpenDocuments || externalLibraries.hasOpenedArchives
@@ -868,26 +849,6 @@ public final class IDEWorkspace {
         IDESidebarTabs.descriptor(for: tab)?.isAvailable(self) ?? false
     }
 
-    /// The tabs the sidebar's tab bar shows, in order.
-    var sidebarTabs: [IDESidebarTab] {
-        IDESidebarTabs.all.map(\.tab).filter { isSidebarTabAvailable($0) && !closedSidebarTabs.contains($0) }
-    }
-
-    /// Closed tabs the + menu can bring back.
-    var reopenableSidebarTabs: [IDESidebarTab] {
-        IDESidebarTabs.all.map(\.tab).filter { isSidebarTabAvailable($0) && closedSidebarTabs.contains($0) }
-    }
-
-    /// The tab the sidebar is actually showing: the selected one, or the Explorer when that tab is
-    /// closed or gone (the repository was removed).
-    var activeSidebarTab: IDESidebarTab {
-        sidebarTabs.contains(selectedSidebarTab) ? selectedSidebarTab : .explorer
-    }
-
-    /// Left-hand Structure tab — members of the Java type at the caret.
-    var showsStructureSidebar: Bool { showsSidebar && activeSidebarTab == .structure }
-    /// Right-hand Gradle panel — modules and dependencies — only for Gradle project folders.
-    var showsProjectSidebar: Bool { isProjectSidebarVisible && projectSystems.active != nil }
 
     func host(for paneID: UUID) -> IDEEditorPaneHost {
         hostedPaneIDs.insert(paneID)
@@ -1695,7 +1656,7 @@ public final class IDEWorkspace {
     /// Makes `url` this window's project. The router calls it for an empty window; `replaceProject`
     /// calls it after clearing the old one.
     func openProjectFolder(_ url: URL) {
-        isSidebarVisible = true
+        sidebar.isSidebarVisible = true
         applyProjectRoot(url)
         showsWelcome = !hasOpenDocuments
         refreshPresentation()
@@ -2202,18 +2163,18 @@ public final class IDEWorkspace {
         func add(_ id: String, _ title: String, _ action: @escaping @MainActor @Sendable () -> Void) {
             entries.append(ToolWindowEntry(id: id, title: title, action: action))
         }
-        add("explorer", "Project") { [weak self] in self?.showAndFocusSidebarTab(.explorer) }
-        add("structure", "Structure") { [weak self] in self?.showAndFocusSidebarTab(.structure) }
+        add("explorer", "Project") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.explorer) }
+        add("structure", "Structure") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.structure) }
         if showsSourceControlTab {
-            add("changes", "Changes") { [weak self] in self?.showAndFocusSidebarTab(.changes) }
+            add("changes", "Changes") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.changes) }
         }
-        add("breakpoints", "Breakpoints") { [weak self] in self?.showAndFocusSidebarTab(.breakpoints) }
+        add("breakpoints", "Breakpoints") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.breakpoints) }
         if let system = projectSystems.active {
             add(system.id, system.displayName) { [weak self] in
-                guard let self, !self.isProjectSidebarVisible else {
+                guard let self, !self.sidebar.isProjectSidebarVisible else {
                     return
                 }
-                self.toggleProjectSidebar()
+                self.sidebar.toggleProjectSidebar()
             }
         }
         add("terminal", "Terminal") { [weak self] in
@@ -2262,7 +2223,7 @@ public final class IDEWorkspace {
     public func showFileStructure() {
         guard sharedPalette(for: host(for: workbench.activePaneID)).presentFileSymbols() else {
             // Fall back to the sidebar Structure tab rather than silently doing nothing.
-            showAndFocusSidebarTab(.structure)
+            sidebar.showAndFocusSidebarTab(.structure)
             return
         }
     }
@@ -2637,7 +2598,7 @@ public final class IDEWorkspace {
 
     /// Shows the Changes tab of the left sidebar (branch, commit and the changed files).
     func showSourceControl() {
-        showSidebarTab(.changes)
+        sidebar.showSidebarTab(.changes)
     }
 
     /// The file behind the active editor, when it is inside the open git repository.
@@ -2943,7 +2904,7 @@ public final class IDEWorkspace {
     }
 
     func toggleSourceControl() {
-        toggleSidebarTab(.changes)
+        sidebar.toggleSidebarTab(.changes)
     }
 
     func showProblems() {
@@ -3012,36 +2973,6 @@ public final class IDEWorkspace {
 
     func requestTerminalFocus() {
         bottomPanel.requestFocus()
-    }
-
-    /// Moves the keyboard into the sidebar tab that is showing. Mouse clicks on the tab bar use
-    /// ``showSidebarTab`` instead, so typing in the editor is not stolen.
-    func requestSidebarFocus() {
-        pendingSidebarFocusTab = activeSidebarTab
-        sidebarFocusRequestID += 1
-    }
-
-    /// True when this tab should take the keyboard; clears the pending request so a later remount
-    /// (clicking the tab) does not steal it back.
-    func consumeSidebarFocusIfNeeded(for tab: IDESidebarTab) -> Bool {
-        guard pendingSidebarFocusTab == tab else {
-            return false
-        }
-        pendingSidebarFocusTab = nil
-        return true
-    }
-
-    func requestProjectSidebarFocus() {
-        wantsProjectSidebarFocus = true
-        projectSidebarFocusRequestID += 1
-    }
-
-    func consumeProjectSidebarFocusIfNeeded() -> Bool {
-        guard wantsProjectSidebarFocus else {
-            return false
-        }
-        wantsProjectSidebarFocus = false
-        return true
     }
 
     /// Opens a Go to Definition target. A file already open is focused without reloading it, so a
@@ -3283,122 +3214,8 @@ public final class IDEWorkspace {
         toggleBottomToolWindow(.debug)
     }
 
-    private struct HiddenToolWindows {
-        var sidebar: Bool
-        var gradle: Bool
-        var bottomPanel: Bool
-    }
-
-    @ObservationIgnored private var hiddenToolWindows: HiddenToolWindows?
-
-    /// IntelliJ's Hide All Tool Windows (⇧⌘F12): hides the sidebars and the bottom panel, and
-    /// the next press brings back exactly the ones that were showing.
-    func toggleAllToolWindows() {
-        // The terminal is the window in Terminal mode; this is about the editor's tool windows.
-        leaveTerminalModeForEditor()
-        if let saved = hiddenToolWindows {
-            IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
-                isSidebarVisible = saved.sidebar
-                isProjectSidebarVisible = saved.gradle
-                isTerminalVisible = saved.bottomPanel
-            }
-            hiddenToolWindows = nil
-            persistence.save()
-            return
-        }
-        let saved = HiddenToolWindows(
-            sidebar: isSidebarVisible,
-            gradle: isProjectSidebarVisible,
-            bottomPanel: isTerminalVisible
-        )
-        guard saved.sidebar || saved.gradle || saved.bottomPanel else {
-            return
-        }
-        hiddenToolWindows = saved
-        IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
-            isSidebarVisible = false
-            isProjectSidebarVisible = false
-            isTerminalVisible = false
-            isBottomPanelExpanded = false
-        }
-        focusActiveEditor()
-        persistence.save()
-    }
-
-    public func toggleSidebar() {
-        IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isSidebarVisible.toggle() }
-        if isSidebarVisible {
-            requestSidebarFocus()
-        } else {
-            pendingSidebarFocusTab = nil
-            focusActiveEditor()
-        }
-    }
-
     public func toggleStructureSidebar() {
-        toggleSidebarTab(.structure)
-    }
-
-    /// Shows the sidebar on `tab`, reopening it if it was closed. Does not move the keyboard: the
-    /// tab bar uses this so a click while typing does not steal the editor.
-    func showSidebarTab(_ tab: IDESidebarTab) {
-        guard isSidebarTabAvailable(tab) else {
-            return
-        }
-        IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
-            closedSidebarTabs.remove(tab)
-            selectedSidebarTab = tab
-            isSidebarVisible = true
-        }
-        IDESidebarTabs.descriptor(for: tab)?.onShow(self)
-        persistence.save()
-    }
-
-    /// Shows `tab` and moves the keyboard into it (Go to Tool Window, Select In, the tab's shortcut).
-    func showAndFocusSidebarTab(_ tab: IDESidebarTab) {
-        showSidebarTab(tab)
-        requestSidebarFocus()
-    }
-
-    /// Tool-window behavior (IntelliJ): the shortcut of the tab being shown hides the sidebar, the
-    /// shortcut of any other tab switches to it. Showing focuses the pane; hiding restores the editor.
-    func toggleSidebarTab(_ tab: IDESidebarTab) {
-        if showsSidebar && activeSidebarTab == tab {
-            IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isSidebarVisible = false }
-            pendingSidebarFocusTab = nil
-            persistence.save()
-            focusActiveEditor()
-        } else {
-            showAndFocusSidebarTab(tab)
-        }
-    }
-
-    /// Reveal and create commands act on the Explorer, whatever tab the sidebar was on.
-    private func showExplorer() {
-        IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
-            selectedSidebarTab = .explorer
-            isSidebarVisible = true
-        }
-    }
-
-    func closeSidebarTab(_ tab: IDESidebarTab) {
-        guard tab.isClosable else {
-            return
-        }
-        closedSidebarTabs.insert(tab)
-        if selectedSidebarTab == tab { selectedSidebarTab = .explorer }
-        persistence.save()
-    }
-
-    public func toggleProjectSidebar() {
-        IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isProjectSidebarVisible.toggle() }
-        if isProjectSidebarVisible {
-            requestProjectSidebarFocus()
-        } else {
-            wantsProjectSidebarFocus = false
-            focusActiveEditor()
-        }
-        persistence.save()
+        sidebar.toggleSidebarTab(.structure)
     }
 
     /// Whether a tool-window stripe button for `tab` should read as open: the bottom panel is
@@ -3448,7 +3265,7 @@ public final class IDEWorkspace {
             NSWorkspace.shared.activateFileViewerSelecting([url])
             return
         }
-        showExplorer()
+        sidebar.showExplorer()
         revealForExplorer(url: url, centered: false)
     }
 
@@ -3961,8 +3778,8 @@ public final class IDEWorkspace {
     }
 
     func seedPanelWidths(from session: IDEWindowSession) {
-        sidebarWidth = session.sidebarWidth
-        projectSidebarWidth = session.projectSidebarWidth
+        sidebar.sidebarWidth = session.sidebarWidth
+        sidebar.projectSidebarWidth = session.projectSidebarWidth
     }
 
     private func wireAdapter() {
@@ -5156,7 +4973,7 @@ public final class IDEWorkspace {
     }
 
     private func dismissProjectChrome() {
-        isSidebarVisible = false
+        sidebar.isSidebarVisible = false
         findInFiles.isVisible = false
         closeUsages()
         closeTypeHierarchy()
@@ -5423,11 +5240,11 @@ public final class IDEWorkspace {
         [
             EditorCommand(id: "app.splitRight", title: "Split Editor Right", group: "View") { [weak self] in self?.tabs.splitRight() },
             EditorCommand(id: "app.splitDown", title: "Split Editor Down", group: "View") { [weak self] in self?.tabs.splitDown() },
-            EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View") { [weak self] in self?.toggleSidebar() },
+            EditorCommand(id: "app.toggleSidebar", title: "Toggle Sidebar", group: "View") { [weak self] in self?.sidebar.toggleSidebar() },
             EditorCommand(id: "app.toggleStructure", title: "Toggle Structure", group: "View",
                           shortcutDisplay: "⌘7") { [weak self] in self?.toggleStructureSidebar() },
             EditorCommand(id: "app.toggleGradleSidebar", title: "Toggle Gradle Sidebar", group: "View") { [weak self] in
-                self?.toggleProjectSidebar()
+                self?.sidebar.toggleProjectSidebar()
             },
             EditorCommand(id: "app.toggleAgent", title: "Toggle Agent", group: "View") { [weak self] in self?.toggleAgentPanel() },
             EditorCommand(id: "app.toggleAIMode", title: "Toggle AI Mode", group: "View") { [weak self] in self?.toggleAIMode() },
@@ -5574,7 +5391,7 @@ public final class IDEWorkspace {
                               guard let self, self.isSidebarTabAvailable(.github) else {
                                   return
                               }
-                              self.showAndFocusSidebarTab(.github)
+                              self.sidebar.showAndFocusSidebarTab(.github)
                           },
             EditorCommand(id: "app.git.pull", title: "Git: Update Project (Pull)", group: "Git") { [weak self] in self?.pullProject() },
             EditorCommand(id: "app.git.push", title: "Git: Push", group: "Git") { [weak self] in self?.pushProject() },
@@ -5634,7 +5451,7 @@ public final class IDEWorkspace {
                 self?.tabs.focusAdjacentPane(forward: false)
             },
             EditorCommand(id: "app.view.hideAllToolWindows", title: "View: Hide All Tool Windows", group: "View") { [weak self] in
-                self?.toggleAllToolWindows()
+                self?.sidebar.toggleAllToolWindows()
             },
             EditorCommand(id: "app.view.zoomIn", title: "View: Zoom In", group: "View") { [weak self] in self?.zoomIn() },
             EditorCommand(id: "app.view.zoomOut", title: "View: Zoom Out", group: "View") { [weak self] in self?.zoomOut() },
@@ -6018,7 +5835,7 @@ public final class IDEWorkspace {
 
     private func scheduleStructureRebuild(after delay: Duration) {
         let textView = host(for: workbench.activePaneID).textView
-        guard showsStructureSidebar else {
+        guard sidebar.showsStructureSidebar else {
             documentSettle.cancel("structure", for: textView)
             return
         }
@@ -6034,7 +5851,7 @@ public final class IDEWorkspace {
         // A provider that asks a language server needs the document, not just its text (F26).
         let document = adapter.currentDocument
         documentSettle.schedule(textView: textView, id: "structure", phase: .visible, after: delay) { [weak self] textView, snapshot in
-            guard let self, self.showsStructureSidebar else {
+            guard let self, self.sidebar.showsStructureSidebar else {
                 return
             }
             self.structureRefreshesStarted += 1
@@ -6061,7 +5878,7 @@ public final class IDEWorkspace {
     /// selection follows without a parse. A tree for other text (another pane, a file switched
     /// to) is rebuilt; one for older text of this buffer is left to the edit's pending rebuild.
     func noteStructureCaretMoved(in textView: TextView) {
-        guard showsStructureSidebar else {
+        guard sidebar.showsStructureSidebar else {
             return
         }
         guard let built = structureBuiltFor, built.view == ObjectIdentifier(textView) else {
@@ -6114,7 +5931,7 @@ public final class IDEWorkspace {
         guard let directory = directory ?? explorerCreationDirectory() else {
             return
         }
-        showExplorer()
+        sidebar.showExplorer()
         createExplorerItem(in: directory, isDirectory: false)
     }
 
@@ -6123,7 +5940,7 @@ public final class IDEWorkspace {
         guard let directory = directory ?? explorerCreationDirectory() else {
             return
         }
-        showExplorer()
+        sidebar.showExplorer()
         createExplorerItem(in: directory, isDirectory: true)
     }
 
@@ -6330,9 +6147,9 @@ public final class IDEWorkspace {
             NSWorkspace.shared.activateFileViewerSelecting([url])
             return
         }
-        showExplorer()
+        sidebar.showExplorer()
         revealForExplorer(url: url, centered: true)
-        requestSidebarFocus()
+        sidebar.requestSidebarFocus()
     }
 
     private func autoRevealActiveDocumentIfNeeded() {
@@ -6352,13 +6169,13 @@ public final class IDEWorkspace {
 
     /// Go to Package lands here: the Explorer selects the directory, including a flattened package row.
     private func revealPackage(_ url: URL) {
-        showExplorer()
+        sidebar.showExplorer()
         revealForExplorer(url: url, centered: true)
     }
 
     private func revealInSidebar(_ url: URL) {
         if project.rootURL != nil {
-            showExplorer()
+            sidebar.showExplorer()
             expandForExplorer(url: url)
         } else {
             NSWorkspace.shared.activateFileViewerSelecting([url])

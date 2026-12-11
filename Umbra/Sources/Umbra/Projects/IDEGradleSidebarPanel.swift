@@ -209,8 +209,8 @@ struct IDEGradleSidebarPanel: View {
                     isBusy: gradle.isBusy,
                     runningTaskPaths: Set(gradle.runningTasks),
                     actions: treeActions,
-                    focusRequestID: workspace.projectSidebarFocusRequestID,
-                    consumeFocus: { workspace.consumeProjectSidebarFocusIfNeeded() },
+                    focusRequestID: workspace.sidebar.projectSidebarFocusRequestID,
+                    consumeFocus: { workspace.sidebar.consumeProjectSidebarFocusIfNeeded() },
                     onEscape: { workspace.focusActiveEditor() }
                 )
             } else {

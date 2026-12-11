@@ -200,7 +200,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testHideAllToolWindowsLeavesTerminalMode() {
         let workspace = makeWorkspace(startingIn: .terminal)
 
-        workspace.toggleAllToolWindows()
+        workspace.sidebar.toggleAllToolWindows()
 
         XCTAssertEqual(workspace.windowMode, .editor)
         XCTAssertFalse(workspace.isBottomPanelExpanded)

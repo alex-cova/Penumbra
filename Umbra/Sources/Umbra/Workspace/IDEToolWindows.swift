@@ -101,7 +101,7 @@ extension IDEWorkspace {
     var toolWindows: [IDEToolWindow] {
         var windows: [IDEToolWindow] = []
         if showsLeadingToolWindows {
-            for (index, tab) in sidebarTabs.enumerated() {
+            for (index, tab) in sidebar.sidebarTabs.enumerated() {
                 windows.append(sidebarToolWindow(tab, order: IDEToolWindow.Order.sidebarTabs + index))
             }
             windows.append(IDEToolWindow(
@@ -135,8 +135,8 @@ extension IDEWorkspace {
         return IDEToolWindow(
             id: tab == .explorer ? "explorer" : tab.rawValue, systemImage: tab.systemImage, title: tab.title,
             shortcut: descriptor?.shortcut, tint: descriptor?.tint ?? .secondary, placement: .leadingTop,
-            isOpen: showsSidebar && activeSidebarTab == tab,
-            toggle: { [weak self] in self?.toggleSidebarTab(tab) },
+            isOpen: sidebar.showsSidebar && sidebar.activeSidebarTab == tab,
+            toggle: { [weak self] in self?.sidebar.toggleSidebarTab(tab) },
             order: order
         )
     }

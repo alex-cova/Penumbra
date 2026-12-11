@@ -112,7 +112,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(asked, 0)
         XCTAssertNil(workspace.project.rootURL)
         XCTAssertTrue(workspace.showsWelcome)
-        XCTAssertFalse(workspace.isSidebarVisible)
+        XCTAssertFalse(workspace.sidebar.isSidebarVisible)
         assertTerminalsAreHome()
     }
 

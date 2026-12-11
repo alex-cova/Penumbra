@@ -41,7 +41,7 @@ final class IDEConcurrentEditStressTests: XCTestCase, @unchecked Sendable {
         let finish: @MainActor (URL) async -> Void = { url in
             await self.workspace.openDocument(from: url)
             self.textView = self.workspace.host(for: self.workspace.workbench.activePaneID).textView
-            self.workspace.showSidebarTab(.structure)
+            self.workspace.sidebar.showSidebarTab(.structure)
             await self.settle()
             // The rebuild is scheduled, not started: quiet does not imply it fired yet (under TSan,
             // the scheduled rebuild lands after the quiet window). Wait for the tree itself, with a

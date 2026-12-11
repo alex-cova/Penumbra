@@ -250,10 +250,10 @@ final class IDELanguageModuleTests: XCTestCase {
 
     func testAFreshWindowOffersEveryTabButChangesWithoutARepository() {
         let workspace = makeWorkspace()
-        XCTAssertEqual(workspace.sidebarTabs.map(\.rawValue), ["explorer", "structure", "breakpoints", "bookmarks", "history", "database"])
+        XCTAssertEqual(workspace.sidebar.sidebarTabs.map(\.rawValue), ["explorer", "structure", "breakpoints", "bookmarks", "history", "database"])
         XCTAssertFalse(workspace.isSidebarTabAvailable(.changes))
         XCTAssertFalse(workspace.isSidebarTabAvailable(IDESidebarTab(rawValue: "mystery")))
-        XCTAssertEqual(workspace.activeSidebarTab, .explorer)
+        XCTAssertEqual(workspace.sidebar.activeSidebarTab, .explorer)
     }
 
     func testSavedSessionsStillDecodeTheirSidebarTabs() throws {
@@ -269,7 +269,7 @@ final class IDELanguageModuleTests: XCTestCase {
         let legacy = try JSONDecoder().decode(IDEWindowSession.self, from: Data(json.replacingOccurrences(of: "\"breakpoints\"", with: "\"mystery\"").utf8))
         XCTAssertEqual(legacy.sidebarTab?.rawValue, "mystery")
         let workspace = makeWorkspace()
-        XCTAssertFalse(workspace.sidebarTabs.contains(IDESidebarTab(rawValue: "mystery")))
+        XCTAssertFalse(workspace.sidebar.sidebarTabs.contains(IDESidebarTab(rawValue: "mystery")))
     }
 
     func testTheExplorerIsTheOnlyTabThatCannotBeClosed() {

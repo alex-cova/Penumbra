@@ -8,7 +8,7 @@ struct IDELeftSidebar: View {
 
     var body: some View {
         let _ = IDEBodyDiagnostics.note("IDELeftSidebar")
-        let active = workspace.activeSidebarTab
+        let active = workspace.sidebar.activeSidebarTab
         VStack(spacing: 0) {
             IDESidebarTabBar()
 
@@ -39,18 +39,18 @@ private struct IDESidebarTabBar: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
-        let active = workspace.activeSidebarTab
+        let active = workspace.sidebar.activeSidebarTab
         HStack(spacing: IDEAppearance.Spacing.xxs) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: IDEAppearance.Spacing.xxs) {
-                        ForEach(workspace.sidebarTabs) { tab in
+                        ForEach(workspace.sidebar.sidebarTabs) { tab in
                             IDESidebarTabItem(
                                 tab: tab,
                                 isSelected: tab == active,
                                 badge: badge(for: tab),
-                                onSelect: { workspace.showSidebarTab(tab) },
-                                onClose: { workspace.closeSidebarTab(tab) }
+                                onSelect: { workspace.sidebar.showSidebarTab(tab) },
+                                onClose: { workspace.sidebar.closeSidebarTab(tab) }
                             )
                             .id(tab)
                         }
@@ -64,8 +64,8 @@ private struct IDESidebarTabBar: View {
             }
 
             addMenu
-                .disabled(workspace.reopenableSidebarTabs.isEmpty)
-                .opacity(workspace.reopenableSidebarTabs.isEmpty ? IDEAppearance.Opacity.disabled : 1)
+                .disabled(workspace.sidebar.reopenableSidebarTabs.isEmpty)
+                .opacity(workspace.sidebar.reopenableSidebarTabs.isEmpty ? IDEAppearance.Opacity.disabled : 1)
         }
         .padding(.horizontal, IDEAppearance.Spacing.xs)
         .frame(height: IDEAppearance.Spacing.tabHeight + 2)
@@ -78,9 +78,9 @@ private struct IDESidebarTabBar: View {
 
     private var addMenu: some View {
         IDEIconMenu(systemImage: "plus", help: "Add Tab") {
-            ForEach(workspace.reopenableSidebarTabs) { tab in
+            ForEach(workspace.sidebar.reopenableSidebarTabs) { tab in
                 Button {
-                    workspace.showSidebarTab(tab)
+                    workspace.sidebar.showSidebarTab(tab)
                 } label: {
                     Label(tab.title, systemImage: tab.systemImage)
                 }

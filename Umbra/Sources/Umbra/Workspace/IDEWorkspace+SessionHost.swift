@@ -24,17 +24,17 @@ extension IDEWorkspace: IDESessionHost {
             databaseConsoles: databaseSupport.consolesByDocumentID.isEmpty ? nil : databaseSupport.consolesByDocumentID,
             databaseExplorer: databaseSupport.explorerState,
             projectRootBookmark: project.makeBookmarkData(),
-            sidebarWidth: sidebarWidth ?? self.sidebarWidth,
-            isSidebarVisible: isSidebarVisible,
-            projectSidebarWidth: projectSidebarWidth ?? self.projectSidebarWidth,
-            isProjectSidebarVisible: isProjectSidebarVisible,
+            sidebarWidth: sidebarWidth ?? self.sidebar.sidebarWidth,
+            isSidebarVisible: sidebar.isSidebarVisible,
+            projectSidebarWidth: projectSidebarWidth ?? self.sidebar.projectSidebarWidth,
+            isProjectSidebarVisible: sidebar.isProjectSidebarVisible,
             isTerminalVisible: isTerminalVisible,
             terminalHeight: terminalHeight ?? self.terminalHeight,
             terminalTabs: shells.isEmpty ? nil : shells,
             selectedTerminalTabID: selectedShell,
             dockerContext: dockerContext.isEmpty ? nil : dockerContext,
-            sidebarTab: selectedSidebarTab,
-            closedSidebarTabs: closedSidebarTabs.sorted { $0.rawValue < $1.rawValue },
+            sidebarTab: sidebar.selectedSidebarTab,
+            closedSidebarTabs: sidebar.closedSidebarTabs.sorted { $0.rawValue < $1.rawValue },
             isAgentPanelVisible: agent.isPanelVisible && !agent.settings.opensAsPage,
             agentPanelWidth: agentPanelWidth,
             agentChats: agent.restorableTabs.ids,
@@ -68,11 +68,11 @@ extension IDEWorkspace: IDESessionHost {
     // swiftlint:disable:next function_body_length
     func loadSession(_ session: IDEWindowSession) {
         databaseSupport.explorerState = session.databaseExplorer ?? .init()
-        isSidebarVisible = false
-        selectedSidebarTab = session.sidebarTab ?? .explorer
-        closedSidebarTabs = Set(session.closedSidebarTabs ?? []).subtracting([.explorer])
+        sidebar.isSidebarVisible = false
+        sidebar.selectedSidebarTab = session.sidebarTab ?? .explorer
+        sidebar.closedSidebarTabs = Set(session.closedSidebarTabs ?? []).subtracting([.explorer])
         seedPanelWidths(from: session)
-        isProjectSidebarVisible = session.isProjectSidebarVisible
+        sidebar.isProjectSidebarVisible = session.isProjectSidebarVisible
         // The bottom panel always starts collapsed, whatever the window was showing when it was
         // closed or the app quit; its height and shell are still restored for the next open.
         isTerminalVisible = false
@@ -96,8 +96,8 @@ extension IDEWorkspace: IDESessionHost {
         applyProjectRoot(restoredRoot)
         if hasOpenProject {
             // A reopened project shows its Explorer, as Open Folder does.
-            isSidebarVisible = true
-            selectedSidebarTab = .explorer
+            sidebar.isSidebarVisible = true
+            sidebar.selectedSidebarTab = .explorer
         }
         agentPanelWidth = session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth
         isRestoringAIMode = true
