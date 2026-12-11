@@ -239,7 +239,7 @@ private struct IDEJavaProfilingSection: View {
                 detail: "Each line of an open Java file gets its share of the profile you are looking at, and the hottest lines are tinted. It " +
                     "replaces the Git blame column while it is showing."
             )
-            .onChange(of: preferences.javaProfileLineHints) { workspace.profileLineHintsPreferenceChanged() }
+            .onChange(of: preferences.javaProfileLineHints) { workspace.profiler.lineHintsPreferenceChanged() }
             IDESettingsToggle("Open the Recording After a Run", isOn: $preferences.javaProfileOpensRecording)
             IDEPreferencesStepper(
                 title: "Ask Before Reading Over",

@@ -368,14 +368,14 @@ final class IDEProfileRoutingTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(profileDocuments(workspace).count, 1)
         let document = try XCTUnwrap(profileDocuments(workspace).first)
         XCTAssertEqual(document.displayName, "run.jfr")
-        XCTAssertNotNil(workspace.profileSessionStore.session(for: document.id))
+        XCTAssertNotNil(workspace.profiler.sessions.session(for: document.id))
 
         await workspace.openDocument(from: url)
         XCTAssertEqual(profileDocuments(workspace).count, 1, "the same recording reuses its tab")
 
         workspace.closeTab(document.id)
         XCTAssertTrue(profileDocuments(workspace).isEmpty)
-        XCTAssertTrue(workspace.profileSessionStore.isEmpty, "closing frees the session")
+        XCTAssertTrue(workspace.profiler.sessions.isEmpty, "closing frees the session")
     }
 
     func testARenamedRecordingIsFoundByItsMagicAndATextFileNamedJFRStaysText() async throws {
@@ -383,10 +383,10 @@ final class IDEProfileRoutingTests: XCTestCase, @unchecked Sendable {
         workspace.bootstrap()
         defer { workspace.teardown() }
         let renamed = try write("capture.bin", bytes: [0x46, 0x4C, 0x52, 0x00, 0x00, 0x02])
-        XCTAssertTrue(IDEWorkspace.isFlightRecording(renamed))
+        XCTAssertTrue(IDEProfilerController.isFlightRecording(renamed))
         let notes = directory.appendingPathComponent("notes.jfr")
         try "these are just notes about the flight recorder\n".write(to: notes, atomically: true, encoding: .utf8)
-        XCTAssertFalse(IDEWorkspace.isFlightRecording(notes))
+        XCTAssertFalse(IDEProfilerController.isFlightRecording(notes))
 
         await workspace.openDocument(from: notes)
         XCTAssertTrue(profileDocuments(workspace).isEmpty)
@@ -417,7 +417,7 @@ final class IDEProfileRoutingTests: XCTestCase, @unchecked Sendable {
         let pane = workspace.workbench.activePane
         workspace.showDocument(in: pane, host: workspace.host(for: pane.id))
         try await waitUntil { self.profileDocuments(workspace).isEmpty }
-        XCTAssertTrue(workspace.profileSessionStore.isEmpty)
+        XCTAssertTrue(workspace.profiler.sessions.isEmpty)
     }
 
     func testRunRecordingsShareTheirFolder() throws {
@@ -425,9 +425,9 @@ final class IDEProfileRoutingTests: XCTestCase, @unchecked Sendable {
         try FileManager.default.createDirectory(at: runs, withIntermediateDirectories: true)
         try Data(count: 100).write(to: runs.appendingPathComponent("app-test-1.jfr"))
         try Data(count: 500).write(to: runs.appendingPathComponent("app-test-2.jfr"))
-        let found = IDEWorkspace.recordings(sharingFolderWith: runs.appendingPathComponent("app-test-1.jfr"))
+        let found = IDEProfilerController.recordings(sharingFolderWith: runs.appendingPathComponent("app-test-1.jfr"))
         XCTAssertEqual(found.map(\.lastPathComponent), ["app-test-2.jfr", "app-test-1.jfr"], "the largest first")
         let loose = try write("x.jfr", bytes: [0x46, 0x4C, 0x52, 0x00])
-        XCTAssertEqual(IDEWorkspace.recordings(sharingFolderWith: loose), [loose])
+        XCTAssertEqual(IDEProfilerController.recordings(sharingFolderWith: loose), [loose])
     }
 }

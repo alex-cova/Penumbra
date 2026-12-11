@@ -249,7 +249,7 @@ final class IDEInstrumentedRunWorkspaceTests: XCTestCase, @unchecked Sendable {
         let session = try XCTUnwrap(workspace.startRunSession(configuration))
         // The profiler tab opens when the program starts, with live charts; the same tab then reads
         // the recording.
-        let watching = await waitUntil { self.workspace.profileSessionStore.allSessions.contains { $0.live != nil } }
+        let watching = await waitUntil { self.workspace.profiler.sessions.allSessions.contains { $0.live != nil } }
         XCTAssertTrue(watching, session.log.plainText)
         let ended = await waitUntil { !session.isActive }
         XCTAssertTrue(ended, session.log.plainText)
@@ -263,7 +263,7 @@ final class IDEInstrumentedRunWorkspaceTests: XCTestCase, @unchecked Sendable {
         let document = try XCTUnwrap(workspace.workbench.allDocuments().first { $0.contentKind == .profile })
         XCTAssertEqual(document.displayName, "Profile: Spin")
         XCTAssertTrue(document.url?.path.contains("/Profiles/") == true)
-        let profiler = try XCTUnwrap(workspace.profileSessionStore.session(for: document.id))
+        let profiler = try XCTUnwrap(workspace.profiler.sessions.session(for: document.id))
         let showing = workspace.host(for: workspace.workbench.activePaneID).profileViewer
         XCTAssertTrue(showing.session === profiler, "the viewer is over the editor")
         let ready = await waitUntil { profiler.phase == .ready }
@@ -274,7 +274,7 @@ final class IDEInstrumentedRunWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         // The run left a record beside its recording, with the stack depth the recorder was asked for,
         // and the recording has times for the timeline.
-        let recent = try XCTUnwrap(workspace.recentProfiles().first)
+        let recent = try XCTUnwrap(workspace.profiler.recentProfiles().first)
         XCTAssertEqual(recent.title, "Spin")
         XCTAssertEqual(recent.info?.label, "Spin")
         XCTAssertNotNil(recent.info?.finishedAt)

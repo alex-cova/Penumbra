@@ -155,8 +155,8 @@ final class IDEProfileLineHintsEditorTests: XCTestCase, @unchecked Sendable {
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
         XCTAssertFalse(textView.hasGutterAnnotations)
 
-        workspace.profileHints.show(costs(), title: "run.jfr")
-        XCTAssertTrue(workspace.profileHintsOwnAnnotations(of: file))
+        workspace.profiler.hints.show(costs(), title: "run.jfr")
+        XCTAssertTrue(workspace.profiler.hintsOwnAnnotations(of: file))
         workspace.refreshAnnotationColumnsInOpenEditors()
         XCTAssertTrue(textView.hasGutterAnnotations)
         XCTAssertEqual(textView.gutterAnnotationForTesting(atRow: 5)?.text, "80.0%")
@@ -173,18 +173,18 @@ final class IDEProfileLineHintsEditorTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(textView.lineBackgrounds.isEmpty)
         IDEPreferences.shared.javaProfileLineHints = true
 
-        workspace.profileHints.clear()
+        workspace.profiler.hints.clear()
         workspace.refreshAnnotationColumnsInOpenEditors()
         XCTAssertFalse(textView.hasGutterAnnotations)
-        XCTAssertFalse(workspace.profileHintsOwnAnnotations(of: file))
+        XCTAssertFalse(workspace.profiler.hintsOwnAnnotations(of: file))
     }
 
     func testAFileWithNoCostsIsLeftToBlame() async throws {
         let other = base.appendingPathComponent("app/Other.java")
         try "class Other {}\n".write(to: other, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: other)
-        workspace.profileHints.show(costs(), title: "run.jfr")
-        XCTAssertFalse(workspace.profileHintsOwnAnnotations(of: other))
+        workspace.profiler.hints.show(costs(), title: "run.jfr")
+        XCTAssertFalse(workspace.profiler.hintsOwnAnnotations(of: other))
         workspace.refreshAnnotationColumnsInOpenEditors()
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
         XCTAssertFalse(textView.hasGutterAnnotations)
