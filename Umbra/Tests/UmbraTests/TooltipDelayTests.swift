@@ -6,24 +6,28 @@ import XCTest
 
 /// Tooltips wait half a second by default, and Umbra's setting reaches every kind of tooltip.
 @MainActor
-final class TooltipDelayTests: XCTestCase {
+final class TooltipDelayTests: XCTestCase, @unchecked Sendable {
     private var original: IDEPreferencesSnapshot?
     private var originalNativeDelay: Any?
 
     override func setUp() {
         super.setUp()
-        original = IDEPreferences.shared.snapshot()
-        originalNativeDelay = UserDefaults.standard.object(forKey: "NSInitialToolTipDelay")
+        MainActor.assumeIsolated {
+            original = IDEPreferences.shared.snapshot()
+            originalNativeDelay = UserDefaults.standard.object(forKey: "NSInitialToolTipDelay")
+        }
     }
 
     override func tearDown() {
-        if let original {
-            IDEPreferences.shared.restore(from: original)
-        }
-        if let originalNativeDelay {
-            UserDefaults.standard.set(originalNativeDelay, forKey: "NSInitialToolTipDelay")
-        } else {
-            UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay")
+        MainActor.assumeIsolated {
+            if let original {
+                IDEPreferences.shared.restore(from: original)
+            }
+            if let originalNativeDelay {
+                UserDefaults.standard.set(originalNativeDelay, forKey: "NSInitialToolTipDelay")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "NSInitialToolTipDelay")
+            }
         }
         super.tearDown()
     }

@@ -9,30 +9,34 @@ import XCTest
 /// `docs/audit/core-editor/evidence/unsaved-project-search-fixture.swift`). Autosave is off so the
 /// buffer stays unsaved for the whole test.
 @MainActor
-final class IDEFindInFilesUnsavedTests: XCTestCase {
+final class IDEFindInFilesUnsavedTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedAutosave = true
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedAutosave = IDEPreferences.shared.saveWhenIdle
-        IDEPreferences.shared.saveWhenIdle = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("find-unsaved-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.openProjectFolder(directory)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedAutosave = IDEPreferences.shared.saveWhenIdle
+            IDEPreferences.shared.saveWhenIdle = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("find-unsaved-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.openProjectFolder(directory)
+        }
         try await Task.sleep(for: .milliseconds(300))
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEPreferences.shared.saveWhenIdle = savedAutosave
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEPreferences.shared.saveWhenIdle = savedAutosave
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func eventually(_ message: String, seconds: Double = 5, _ condition: () -> Bool) async {

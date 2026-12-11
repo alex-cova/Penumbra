@@ -8,7 +8,7 @@ private final class TestClock: @unchecked Sendable {
 }
 
 @MainActor
-final class IDEACPAdapterManagerTests: XCTestCase {
+final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
     private struct Harness {
         let root: ACPTestRoot
         let fetcher: ACPFixtureFetcher
@@ -21,11 +21,17 @@ final class IDEACPAdapterManagerTests: XCTestCase {
     private var harnesses: [Harness] = []
     private var savedShared: IDEACPAdapterManager!
 
-    override func setUp() async throws { savedShared = IDEACPAdapterManager.shared }
+    override func setUp() async throws {
+        await MainActor.run {
+     savedShared = IDEACPAdapterManager.shared 
+        }
+    }
     override func tearDown() async throws {
-        IDEACPAdapterManager.shared = savedShared
-        harnesses.forEach { $0.root.cleanUp() }
-        harnesses = []
+        await MainActor.run {
+            IDEACPAdapterManager.shared = savedShared
+            harnesses.forEach { $0.root.cleanUp() }
+            harnesses = []
+        }
     }
 
     private func harness(

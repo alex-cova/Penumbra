@@ -5,16 +5,20 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEAgentStashAndPreviewTests: XCTestCase {
+final class IDEAgentStashAndPreviewTests: XCTestCase, @unchecked Sendable {
     private var folder: URL!
 
     override func setUpWithError() throws {
-        folder = FileManager.default.temporaryDirectory.appendingPathComponent("stash-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            folder = FileManager.default.temporaryDirectory.appendingPathComponent("stash-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: folder)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     private func image(_ byte: UInt8) -> IDEAttachedImage {

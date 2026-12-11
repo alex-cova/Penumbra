@@ -5,14 +5,18 @@ import XCTest
 
 /// Run and tests for Swift through SwiftPM, against a fake `swift` on PATH.
 @MainActor
-final class IDESwiftRunProviderTests: XCTestCase {
+final class IDESwiftRunProviderTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 
@@ -32,7 +36,7 @@ final class IDESwiftRunProviderTests: XCTestCase {
     import XCTest
     @testable import App
 
-    final class MathTests: XCTestCase {
+    final class MathTests: XCTestCase, @unchecked Sendable {
         func testAdd() { XCTAssertEqual(1 + 1, 2) }
         func testSubtract() { XCTAssertEqual(2 - 1, 1) }
         func helper() {}

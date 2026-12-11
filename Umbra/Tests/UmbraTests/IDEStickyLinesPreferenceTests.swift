@@ -5,21 +5,25 @@ import XCTest
 
 /// Settings switch sticky lines on and off per editor, for all languages or one.
 @MainActor
-final class IDEStickyLinesPreferenceTests: XCTestCase {
+final class IDEStickyLinesPreferenceTests: XCTestCase, @unchecked Sendable {
     private var original: (show: Bool, maximum: Int, disabled: [String])?
 
     override func setUp() {
         super.setUp()
-        let preferences = IDEPreferences.shared
-        original = (preferences.showStickyLines, preferences.maximumStickyLines, preferences.stickyLinesDisabledLanguages)
+        MainActor.assumeIsolated {
+            let preferences = IDEPreferences.shared
+            original = (preferences.showStickyLines, preferences.maximumStickyLines, preferences.stickyLinesDisabledLanguages)
+        }
     }
 
     override func tearDown() {
-        if let original {
-            let preferences = IDEPreferences.shared
-            preferences.showStickyLines = original.show
-            preferences.maximumStickyLines = original.maximum
-            preferences.stickyLinesDisabledLanguages = original.disabled
+        MainActor.assumeIsolated {
+            if let original {
+                let preferences = IDEPreferences.shared
+                preferences.showStickyLines = original.show
+                preferences.maximumStickyLines = original.maximum
+                preferences.stickyLinesDisabledLanguages = original.disabled
+            }
         }
         super.tearDown()
     }

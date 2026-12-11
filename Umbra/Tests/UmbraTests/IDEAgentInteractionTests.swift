@@ -4,27 +4,31 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEAgentInteractionTests: XCTestCase {
+final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var storeDirectory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-interaction-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project", isDirectory: true)
-        storeDirectory = base.appendingPathComponent("store", isDirectory: true)
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            let base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-interaction-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project", isDirectory: true)
+            storeDirectory = base.appendingPathComponent("store", isDirectory: true)
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let base = project?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: base) }
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let base = project?.deletingLastPathComponent() { try? FileManager.default.removeItem(at: base) }
+        }
     }
 
     private func makeController(_ turns: [MockTurn]) -> (IDEAgentController, MockLLMClient) {

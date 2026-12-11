@@ -6,14 +6,16 @@ import XCTest
 /// `IDEProjectConsoleView` draws a log that drops its oldest lines once it holds `maxLines`. The
 /// view must follow line numbers, not positions in the log, or it stops drawing when the log is full.
 @MainActor
-final class IDEProjectConsoleViewTests: XCTestCase {
+final class IDEProjectConsoleViewTests: XCTestCase, @unchecked Sendable {
     private var textView: NSTextView!
     private var coordinator: IDEProjectConsoleView.Coordinator!
 
     override func setUp() {
-        textView = NSTextView()
-        coordinator = IDEProjectConsoleView.Coordinator()
-        coordinator.textView = textView
+        MainActor.assumeIsolated {
+            textView = NSTextView()
+            coordinator = IDEProjectConsoleView.Coordinator()
+            coordinator.textView = textView
+        }
     }
 
     private func render(_ log: IDEProjectConsoleLog) {

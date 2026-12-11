@@ -7,18 +7,23 @@ import XCTest
 
 /// The blame column, revision blame, hidden revisions and "show in log", against a scratch repository.
 @MainActor
-final class IDEBlameControllerTests: XCTestCase {
+final class IDEBlameControllerTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
     private var snapshotRoots: [String] = []
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath),
-                          "git is not installed at \(SystemGitRunner.executablePath)")
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-blame-model-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory: URL = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath),
+                              "git is not installed at \(SystemGitRunner.executablePath)")
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-blame-model-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            self.directory = directory
+            return directory
+        }
+        let runner = SystemGitRunner()
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -26,11 +31,13 @@ final class IDEBlameControllerTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
-        // Snapshots go to the real cache: leave nothing of ours behind.
-        for root in snapshotRoots {
-            try? FileManager.default.removeItem(
-                at: IDEGitRevisionFiles.defaultCacheRoot.appendingPathComponent(IDEGitRevisionFiles.repositoryKey(root)))
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+            // Snapshots go to the real cache: leave nothing of ours behind.
+            for root in snapshotRoots {
+                try? FileManager.default.removeItem(
+                    at: IDEGitRevisionFiles.defaultCacheRoot.appendingPathComponent(IDEGitRevisionFiles.repositoryKey(root)))
+            }
         }
     }
 

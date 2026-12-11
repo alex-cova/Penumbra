@@ -21,7 +21,7 @@ private func waitUntil(_ condition: () -> Bool, seconds: Double = 15, file: Stat
 // MARK: - Coverage controller
 
 @MainActor
-final class IDECoverageControllerTests: XCTestCase {
+final class IDECoverageControllerTests: XCTestCase, @unchecked Sendable {
     private let source = URL(fileURLWithPath: "/project/src/main/java/app/Calc.java")
 
     private func snapshot() throws -> IDECoverageSnapshot {
@@ -155,16 +155,20 @@ final class IDECoverageControllerTests: XCTestCase {
 // MARK: - Profiler session
 
 @MainActor
-final class IDEProfilerSessionTests: XCTestCase {
+final class IDEProfilerSessionTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("profiler-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("profiler-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     /// A JDK home whose `bin/jfr` is a shell script: `summary` prints a table, `print` prints the
@@ -281,7 +285,7 @@ final class IDEProfilerSessionTests: XCTestCase {
 // MARK: - Flame graph layout
 
 @MainActor
-final class IDEFlameGraphLayoutTests: XCTestCase {
+final class IDEFlameGraphLayoutTests: XCTestCase, @unchecked Sendable {
     func testOnlyBoxesWiderThanAPixelAreLaidOutAndHitTestingFindsThem() {
         let symbols = JavaProfileSymbols()
         func frame(_ name: String) -> Int32 {
@@ -326,18 +330,22 @@ final class IDEFlameGraphLayoutTests: XCTestCase {
 // MARK: - Opening recordings
 
 @MainActor
-final class IDEProfileRoutingTests: XCTestCase {
+final class IDEProfileRoutingTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("route-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("route-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func profileDocuments(_ workspace: IDEWorkspace) -> [WorkbenchDocument] {

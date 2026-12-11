@@ -5,29 +5,33 @@ import XCTest
 /// Run through a real `IDEWorkspace` and a real JDK: the validation, the JDK choice, the launch and
 /// the console. Skipped on a machine with no JDK.
 @MainActor
-final class IDERunWorkspaceTests: XCTestCase {
+final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("run-workspace-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.runConfigurationStore = JavaRunConfigurationCatalog(
-            store: JavaRunConfigurationStore(storeURL: base.appendingPathComponent("store.json"))
-        )
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("run-workspace-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.runConfigurationStore = JavaRunConfigurationCatalog(
+                store: JavaRunConfigurationStore(storeURL: base.appendingPathComponent("store.json"))
+            )
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func requireJDK() async throws -> JDKInstallation {

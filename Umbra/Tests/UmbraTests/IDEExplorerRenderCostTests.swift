@@ -7,27 +7,31 @@ import XCTest
 /// moves the selection, and a tick of a sidebar-width drag. Needs a window server, so it runs only
 /// with `UMBRA_UI_TESTS=1`.
 @MainActor
-final class IDEExplorerRenderCostTests: XCTestCase {
+final class IDEExplorerRenderCostTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUp() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
-            "set UMBRA_UI_TESTS=1 to run tests that need a window server"
-        )
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("explorer-cost-\(UUID().uuidString)", isDirectory: true)
-        for folder in 0..<40 {
-            let sub = directory.appendingPathComponent("package\(folder)", isDirectory: true)
-            try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
-            for file in 0..<50 {
-                try Data().write(to: sub.appendingPathComponent("SomeReasonablyNamedClass\(file).java"))
+        try await MainActor.run {
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
+                "set UMBRA_UI_TESTS=1 to run tests that need a window server"
+            )
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("explorer-cost-\(UUID().uuidString)", isDirectory: true)
+            for folder in 0..<40 {
+                let sub = directory.appendingPathComponent("package\(folder)", isDirectory: true)
+                try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+                for file in 0..<50 {
+                    try Data().write(to: sub.appendingPathComponent("SomeReasonablyNamedClass\(file).java"))
+                }
             }
         }
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func milliseconds(_ work: () -> Void) -> Double {

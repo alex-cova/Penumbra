@@ -7,14 +7,18 @@ import XCTest
 /// The generic layers phase 5 added under the Gradle and Java code: project systems, run providers,
 /// run sessions that know no Java type, and the Java provider's answers about a file.
 @MainActor
-final class IDEProjectAndRunProviderTests: XCTestCase {
+final class IDEProjectAndRunProviderTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

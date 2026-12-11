@@ -11,7 +11,7 @@ private final class Counter: @unchecked Sendable {
 }
 
 @MainActor
-final class IDEThemeStoreTests: XCTestCase {
+final class IDEThemeStoreTests: XCTestCase, @unchecked Sendable {
     private let store = IDEThemeStore.shared
     private var savedScheme: IDEUIColorScheme!
     private var savedFamily = ""
@@ -21,16 +21,20 @@ final class IDEThemeStoreTests: XCTestCase {
     private var dark: IDEUIColorScheme { IDEUmbraUIColorScheme.shared }
 
     override func setUp() {
-        savedScheme = store.scheme
-        savedFamily = store.fontFamily
-        savedSize = store.fontSize
-        store.setScheme(dark)
+        MainActor.assumeIsolated {
+            savedScheme = store.scheme
+            savedFamily = store.fontFamily
+            savedSize = store.fontSize
+            store.setScheme(dark)
+        }
     }
 
     override func tearDown() {
-        store.setScheme(savedScheme)
-        store.setFontFamily(savedFamily)
-        store.setFontSize(savedSize)
+        MainActor.assumeIsolated {
+            store.setScheme(savedScheme)
+            store.setFontFamily(savedFamily)
+            store.setFontSize(savedSize)
+        }
     }
 
     func testReadingATokenIsTrackedAndAChangeNotifiesOnce() {

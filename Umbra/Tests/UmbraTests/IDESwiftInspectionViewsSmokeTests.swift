@@ -7,19 +7,23 @@ import XCTest
 /// Hosts Settings ▸ Swift ▸ Inspections and the Inspect Code sheet on a Swift request, so a crash or an empty render
 /// shows up in the test run. `UMBRA_VIEW_SNAPSHOTS=<folder>` keeps the images.
 @MainActor
-final class IDESwiftInspectionViewsSmokeTests: XCTestCase {
+final class IDESwiftInspectionViewsSmokeTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        workspace = IDEWorkspace()
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            workspace = IDEWorkspace()
+        }
     }
 
     override func tearDown() {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

@@ -7,17 +7,20 @@ import XCTest
 
 /// Merge, rebase and conflict resolution through the model and the merge tab, with real git.
 @MainActor
-final class IDEGitStatusOperationsTests: XCTestCase {
+final class IDEGitStatusOperationsTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-model-ops-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-model-ops-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -25,8 +28,10 @@ final class IDEGitStatusOperationsTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func git(_ args: String...) async throws {

@@ -6,19 +6,21 @@ import XCTest
 /// A Git action names the entry the user picked. Following a symlink on the way to the repository
 /// path made Discard and Stage act on the link's target, which lost the target's uncommitted work.
 @MainActor
-final class IDEGitSymlinkEntryTests: XCTestCase {
+final class IDEGitSymlinkEntryTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var root: URL!
     private var workspace: IDEWorkspace!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-entry-\(UUID().uuidString)", isDirectory: true)
-        root = base.appendingPathComponent("repo", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-entry-\(UUID().uuidString)", isDirectory: true)
+            root = base.appendingPathComponent("repo", isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"],
                      ["config", "commit.gpgsign", "false"]] {
             try await git(args)
@@ -26,10 +28,12 @@ final class IDEGitSymlinkEntryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let base { try? FileManager.default.removeItem(at: base) }
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let base { try? FileManager.default.removeItem(at: base) }
+        }
     }
 
     // MARK: - Actions

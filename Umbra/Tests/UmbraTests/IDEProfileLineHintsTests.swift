@@ -5,7 +5,7 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEProfileLineHintsTests: XCTestCase {
+final class IDEProfileLineHintsTests: XCTestCase, @unchecked Sendable {
     private func costs() -> JavaLineProfile {
         // A profile with two classes; `app.Order` has a hot line 12, a warm 20 and a cold 30.
         let symbols = JavaProfileSymbols()
@@ -111,25 +111,29 @@ final class IDEProfileLineHintsTests: XCTestCase {
 
 /// The hints in a real editor: the annotation column, the tint, and blame staying out of the way.
 @MainActor
-final class IDEProfileLineHintsEditorTests: XCTestCase {
+final class IDEProfileLineHintsEditorTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
     private var base: URL!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("hints-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: base.appendingPathComponent("app"), withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.project.setRoot(base)
-        IDEPreferences.shared.javaProfileLineHints = true
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("hints-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: base.appendingPathComponent("app"), withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.project.setRoot(base)
+            IDEPreferences.shared.javaProfileLineHints = true
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func costs() -> JavaLineProfile {

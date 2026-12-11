@@ -4,7 +4,7 @@ import XCTest
 @testable import Umbra
 
 /// Which pairs, closing braces and tag helpers each language gets from the Smart Keys settings.
-final class IDESmartKeysConfigurationTests: XCTestCase {
+final class IDESmartKeysConfigurationTests: XCTestCase, @unchecked Sendable {
     private func leadings(_ language: String?, _ switches: IDESmartKeysConfiguration.Switches = .init()) -> [String] {
         IDESmartKeysConfiguration.make(language: language, switches: switches).characterPairs.map(\.leading)
     }
@@ -71,17 +71,21 @@ final class IDESmartKeysConfigurationTests: XCTestCase {
 }
 
 @MainActor
-final class IDESmartKeysPreferenceTests: XCTestCase {
+final class IDESmartKeysPreferenceTests: XCTestCase, @unchecked Sendable {
     private var original: IDEPreferencesSnapshot?
 
     override func setUp() {
         super.setUp()
-        original = IDEPreferences.shared.snapshot()
+        MainActor.assumeIsolated {
+            original = IDEPreferences.shared.snapshot()
+        }
     }
 
     override func tearDown() {
-        if let original {
-            IDEPreferences.shared.restore(from: original)
+        MainActor.assumeIsolated {
+            if let original {
+                IDEPreferences.shared.restore(from: original)
+            }
         }
         super.tearDown()
     }

@@ -6,28 +6,32 @@ import XCTest
 
 /// The chat's permission modes and rules, through a real window and the real tools.
 @MainActor
-final class IDEAgentPermissionsTests: XCTestCase {
+final class IDEAgentPermissionsTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-permissions-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project", isDirectory: true)
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
-        try "alpha\nbeta\n".write(to: project.appendingPathComponent("B.txt"), atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-permissions-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project", isDirectory: true)
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+            try "alpha\nbeta\n".write(to: project.appendingPathComponent("B.txt"), atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeController(_ turns: [MockTurn], mode: PermissionMode) -> IDEAgentController {

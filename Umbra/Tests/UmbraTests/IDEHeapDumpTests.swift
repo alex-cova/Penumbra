@@ -128,16 +128,20 @@ private func waitUntil(_ condition: () -> Bool, seconds: Double = 10, file: Stat
 }
 
 @MainActor
-final class IDEHeapDumpSessionTests: XCTestCase {
+final class IDEHeapDumpSessionTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func dump() throws -> URL {
@@ -243,18 +247,22 @@ final class IDEHeapDumpSessionTests: XCTestCase {
 }
 
 @MainActor
-final class IDEHeapDumpRoutingTests: XCTestCase {
+final class IDEHeapDumpRoutingTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-route-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-route-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func heapDocuments(_ workspace: IDEWorkspace) -> [WorkbenchDocument] {
@@ -349,16 +357,20 @@ private final class CancellationFlag: @unchecked Sendable {
 /// `UMBRA_HPROF` when set (a real dump), the tiny one otherwise; `UMBRA_VIEW_SNAPSHOTS=<dir>` keeps
 /// the images.
 @MainActor
-final class IDEHeapDumpViewsSmokeTests: XCTestCase {
+final class IDEHeapDumpViewsSmokeTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-views-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-views-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func render(_ session: IDEHeapDumpSession, name: String, size: NSSize = NSSize(width: 1100, height: 720)) throws -> Double {
@@ -429,16 +441,20 @@ final class IDEHeapDumpViewsSmokeTests: XCTestCase {
 }
 
 @MainActor
-final class IDEHeapObjectExplorerTests: XCTestCase {
+final class IDEHeapObjectExplorerTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-objects-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-objects-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func readySession() async throws -> IDEHeapDumpSession {
@@ -571,7 +587,7 @@ final class IDEHeapObjectExplorerTests: XCTestCase {
 /// an index built for it (`PerfHarness heap-dump-index <file> --into <dir> --keep`, release, since
 /// a debug build of a large index takes minutes). `UMBRA_VIEW_SNAPSHOTS=<dir>` keeps the images.
 @MainActor
-final class IDEHeapObjectsRealDumpTests: XCTestCase {
+final class IDEHeapObjectsRealDumpTests: XCTestCase, @unchecked Sendable {
     func testBrowsingARealDump() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["UMBRA_HPROF"], let root = environment["UMBRA_HEAP_INDEX_ROOT"] else {
@@ -688,16 +704,20 @@ final class IDEHeapObjectsRealDumpTests: XCTestCase {
 
 
 @MainActor
-final class IDEHeapDominatorUITests: XCTestCase {
+final class IDEHeapDominatorUITests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-dominators-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-dominators-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func indexedSession() async throws -> IDEHeapDumpSession {
@@ -803,7 +823,7 @@ final class IDEHeapDominatorUITests: XCTestCase {
 
 
 @MainActor
-final class IDEHeapWeakReachabilityTests: XCTestCase {
+final class IDEHeapWeakReachabilityTests: XCTestCase, @unchecked Sendable {
     func testOnlyWeaklyHeldObjectsAreTheirOwnBucketWithAWeakPath() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-weak-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -849,7 +869,7 @@ final class IDEHeapWeakReachabilityTests: XCTestCase {
 
 
 @MainActor
-final class IDEHeapReportsUITests: XCTestCase {
+final class IDEHeapReportsUITests: XCTestCase, @unchecked Sendable {
     func testSuspectsLoadWithTheIndexAndReportsAndThreadsFillIn() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-reports-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -888,18 +908,22 @@ final class IDEHeapReportsUITests: XCTestCase {
 }
 
 @MainActor
-final class IDEHeapDumpPhase5Tests: XCTestCase {
+final class IDEHeapDumpPhase5Tests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-p5-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-p5-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func heapDocuments(_ workspace: IDEWorkspace) -> [WorkbenchDocument] {
@@ -992,7 +1016,7 @@ final class IDEHeapDumpPhase5Tests: XCTestCase {
 /// the whole window's layout far past the window, so only the prompt showed and the toolbar, tabs
 /// and the tab's own mode picker were out of reach.
 @MainActor
-final class IDEHeapDumpViewerSizingTests: XCTestCase {
+final class IDEHeapDumpViewerSizingTests: XCTestCase, @unchecked Sendable {
     func testNoModeGrowsThePaneItCovers() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-sizing-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

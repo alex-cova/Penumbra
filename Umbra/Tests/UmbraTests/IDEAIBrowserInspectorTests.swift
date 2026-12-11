@@ -6,14 +6,18 @@ import XCTest
 
 /// The Browser tab's picker and notes, against a real `WebPage` loading fixture HTML.
 @MainActor
-final class IDEAIBrowserInspectorTests: XCTestCase {
+final class IDEAIBrowserInspectorTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 
@@ -272,7 +276,7 @@ final class IDEAIBrowserInspectorTests: XCTestCase {
 
 /// The notes store and what is sent to the page: pure.
 @MainActor
-final class IDEAIBrowserAnnotationsTests: XCTestCase {
+final class IDEAIBrowserAnnotationsTests: XCTestCase, @unchecked Sendable {
     private func element(_ selector: String = "#a", text: String = "Hello") -> IDEAIElementInfo {
         IDEAIElementInfo(
             selector: selector, tag: "button", id: "a", classes: ["btn"], role: "button", label: "Hello", text: text,

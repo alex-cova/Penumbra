@@ -7,14 +7,18 @@ import XCTest
 
 /// Diagram tabs in the workspace: opening, reusing, loading, closing and not leaking.
 @MainActor
-final class IDEDiagramTabTests: XCTestCase {
+final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

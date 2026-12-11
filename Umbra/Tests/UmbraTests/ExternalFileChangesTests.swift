@@ -8,26 +8,30 @@ import XCTest
 /// save-time conflict. Changes are fed to the sync as the watcher's batches would be, so these do
 /// not depend on FSEvents timing; the last test goes through the real watcher.
 @MainActor
-final class ExternalFileChangesTests: XCTestCase {
+final class ExternalFileChangesTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedPolicy: IDEExternalChangePolicy = .always
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedPolicy = IDEPreferences.shared.externalChangePolicy
-        IDEPreferences.shared.externalChangePolicy = .always
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("ext-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedPolicy = IDEPreferences.shared.externalChangePolicy
+            IDEPreferences.shared.externalChangePolicy = .always
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("ext-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEPreferences.shared.externalChangePolicy = savedPolicy
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEPreferences.shared.externalChangePolicy = savedPolicy
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     // MARK: Helpers

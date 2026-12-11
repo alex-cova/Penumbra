@@ -6,22 +6,26 @@ import XCTest
 
 /// Settings › Java › Inspections stores rule codes, and only the severities that differ from a default.
 @MainActor
-final class IDEInspectionPreferencesTests: XCTestCase {
+final class IDEInspectionPreferencesTests: XCTestCase, @unchecked Sendable {
     private var originalDisabled: Set<String> = []
     private var originalSeverities: [String: String] = [:]
     private let preferences = IDEPreferences.shared
 
     override func setUp() {
         super.setUp()
-        // `IDEPreferences.shared` writes to `UserDefaults.standard`; put back what the developer had.
-        originalDisabled = preferences.javaDisabledInspections
-        originalSeverities = preferences.javaInspectionSeverities
-        preferences.resetJavaInspections()
+        MainActor.assumeIsolated {
+            // `IDEPreferences.shared` writes to `UserDefaults.standard`; put back what the developer had.
+            originalDisabled = preferences.javaDisabledInspections
+            originalSeverities = preferences.javaInspectionSeverities
+            preferences.resetJavaInspections()
+        }
     }
 
     override func tearDown() {
-        preferences.javaDisabledInspections = originalDisabled
-        preferences.javaInspectionSeverities = originalSeverities
+        MainActor.assumeIsolated {
+            preferences.javaDisabledInspections = originalDisabled
+            preferences.javaInspectionSeverities = originalSeverities
+        }
         super.tearDown()
     }
 
@@ -67,24 +71,28 @@ final class IDEInspectionPreferencesTests: XCTestCase {
 
 /// A window's Java services follow the inspection settings, and re-analyse only on a real change.
 @MainActor
-final class IDEInspectionConfigurationFlowTests: XCTestCase {
+final class IDEInspectionConfigurationFlowTests: XCTestCase, @unchecked Sendable {
     private var originalDisabled: Set<String> = []
     private var originalSeverities: [String: String] = [:]
     private var window: IDEWorkspace?
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        originalDisabled = IDEPreferences.shared.javaDisabledInspections
-        originalSeverities = IDEPreferences.shared.javaInspectionSeverities
-        IDEPreferences.shared.resetJavaInspections()
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            originalDisabled = IDEPreferences.shared.javaDisabledInspections
+            originalSeverities = IDEPreferences.shared.javaInspectionSeverities
+            IDEPreferences.shared.resetJavaInspections()
+        }
     }
 
     override func tearDown() {
-        IDEPreferences.shared.javaDisabledInspections = originalDisabled
-        IDEPreferences.shared.javaInspectionSeverities = originalSeverities
-        if let window { IDEWindowRegistry.shared.unregister(window) }
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEPreferences.shared.javaDisabledInspections = originalDisabled
+            IDEPreferences.shared.javaInspectionSeverities = originalSeverities
+            if let window { IDEWindowRegistry.shared.unregister(window) }
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

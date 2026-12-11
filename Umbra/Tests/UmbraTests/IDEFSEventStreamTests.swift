@@ -6,7 +6,7 @@ import XCTest
 /// something this suite can fake), so these use generous timeouts and only assert that the events
 /// that matter eventually show up. Some `xctest` host processes receive no FSEvents callbacks at
 /// all; those tests skip rather than fail when nothing arrives.
-final class IDEFSEventStreamTests: XCTestCase {
+final class IDEFSEventStreamTests: XCTestCase, @unchecked Sendable {
     private func tempDirectory() -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -94,16 +94,20 @@ final class IDEFSEventStreamTests: XCTestCase {
 
 /// The batches subscribers see: project paths, open files outside the project, ignored folders.
 @MainActor
-final class IDEProjectWatcherTests: XCTestCase {
+final class IDEProjectWatcherTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUp() async throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await MainActor.run {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() async throws {
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func folder(_ name: String) throws -> URL {

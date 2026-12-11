@@ -9,16 +9,22 @@ import XCTest
 /// providers, the generic providers and the dependency filter are all in the path. This is as far as the
 /// editor workflow can be driven without a live `TextView`; the controller-level popup and gutter are not covered.
 @MainActor
-final class SpringEditorIntegrationTests: XCTestCase {
+final class SpringEditorIntegrationTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
     private var services: IDEIntelligenceServices!
 
     override func setUp() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-int-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
-        services = IDEIntelligenceServices()
+        try await MainActor.run {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-int-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
+            services = IDEIntelligenceServices()
+        }
     }
-    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() async throws {
+        await MainActor.run {
+     try? FileManager.default.removeItem(at: root) 
+        }
+    }
 
     private func project(_ source: String, profiles: Set<String>? = nil) async throws -> (URL, SpringWorkspaceIndexer) {
         let url = root.appendingPathComponent("src/main/java/app/A.java").standardizedFileURL
@@ -180,18 +186,24 @@ final class SpringEditorIntegrationTests: XCTestCase {
 // MARK: - Configuration files through the real registry and engines
 
 @MainActor
-final class SpringConfigEditorIntegrationTests: XCTestCase {
+final class SpringConfigEditorIntegrationTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
     private var services: IDEIntelligenceServices!
 
     override func setUp() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-cfg-int-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/resources"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("meta/META-INF"), withIntermediateDirectories: true)
-        services = IDEIntelligenceServices()
+        try await MainActor.run {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-cfg-int-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/resources"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("meta/META-INF"), withIntermediateDirectories: true)
+            services = IDEIntelligenceServices()
+        }
     }
-    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() async throws {
+        await MainActor.run {
+     try? FileManager.default.removeItem(at: root) 
+        }
+    }
 
     private func write(_ rel: String, _ text: String) throws -> URL {
         let u = root.appendingPathComponent(rel)
@@ -293,16 +305,22 @@ enum SpringConfigTestMetadata {
 // MARK: - Phase 4: reusable architecture exercised by Spring, through the real registry
 
 @MainActor
-final class SpringArchitectureIntegrationTests: XCTestCase {
+final class SpringArchitectureIntegrationTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
     private var services: IDEIntelligenceServices!
 
     override func setUp() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-arch-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
-        services = IDEIntelligenceServices()
+        try await MainActor.run {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-arch-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
+            services = IDEIntelligenceServices()
+        }
     }
-    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() async throws {
+        await MainActor.run {
+     try? FileManager.default.removeItem(at: root) 
+        }
+    }
 
     private func write(_ name: String, _ text: String) throws -> URL {
         let u = root.appendingPathComponent("src/main/java/app/\(name).java")

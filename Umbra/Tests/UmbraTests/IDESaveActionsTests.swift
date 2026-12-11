@@ -5,7 +5,7 @@ import XCTest
 @testable import Umbra
 
 /// The pure side of Actions on Save: which rows changed, which spaces go, where a line break is added.
-final class IDESaveActionsTests: XCTestCase {
+final class IDESaveActionsTests: XCTestCase, @unchecked Sendable {
     private func apply(_ replacements: [IDESaveActions.Replacement], to text: String) -> String {
         var result = text as NSString
         for replacement in replacements.sorted(by: { $0.range.location > $1.range.location }) {
@@ -127,48 +127,52 @@ final class IDESaveActionsTests: XCTestCase {
 
 /// The pipeline in a real workspace: the order, the scope, the languages and reasons it skips.
 @MainActor
-final class IDESaveActionsWorkspaceTests: XCTestCase {
+final class IDESaveActionsWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var saved: [(String, Any)] = []
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        let p = IDEPreferences.shared
-        saved = [
-            ("reformatOnSave", p.reformatOnSave), ("whole", p.reformatsWholeFileOnSave), ("cleanup", p.codeCleanupOnSave),
-            ("strip", p.stripTrailingWhitespaceOnSave), ("caret", p.keepsTrailingWhitespaceOnCaretLine),
-            ("newline", p.ensureNewlineAtEndOfFile), ("imports", p.javaOptimizeImportsOnSave)
-        ]
-        p.reformatOnSave = false
-        p.reformatsWholeFileOnSave = false
-        p.codeCleanupOnSave = false
-        p.stripTrailingWhitespaceOnSave = .off
-        p.keepsTrailingWhitespaceOnCaretLine = true
-        p.ensureNewlineAtEndOfFile = false
-        p.javaOptimizeImportsOnSave = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("saveactions-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            let p = IDEPreferences.shared
+            saved = [
+                ("reformatOnSave", p.reformatOnSave), ("whole", p.reformatsWholeFileOnSave), ("cleanup", p.codeCleanupOnSave),
+                ("strip", p.stripTrailingWhitespaceOnSave), ("caret", p.keepsTrailingWhitespaceOnCaretLine),
+                ("newline", p.ensureNewlineAtEndOfFile), ("imports", p.javaOptimizeImportsOnSave)
+            ]
+            p.reformatOnSave = false
+            p.reformatsWholeFileOnSave = false
+            p.codeCleanupOnSave = false
+            p.stripTrailingWhitespaceOnSave = .off
+            p.keepsTrailingWhitespaceOnCaretLine = true
+            p.ensureNewlineAtEndOfFile = false
+            p.javaOptimizeImportsOnSave = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("saveactions-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        let p = IDEPreferences.shared
-        for (key, value) in saved {
-            switch key {
-            case "reformatOnSave": p.reformatOnSave = value as! Bool
-            case "whole": p.reformatsWholeFileOnSave = value as! Bool
-            case "cleanup": p.codeCleanupOnSave = value as! Bool
-            case "strip": p.stripTrailingWhitespaceOnSave = value as! IDEStripWhitespaceScope
-            case "caret": p.keepsTrailingWhitespaceOnCaretLine = value as! Bool
-            case "newline": p.ensureNewlineAtEndOfFile = value as! Bool
-            default: p.javaOptimizeImportsOnSave = value as! Bool
+        await MainActor.run {
+            workspace?.teardown()
+            let p = IDEPreferences.shared
+            for (key, value) in saved {
+                switch key {
+                case "reformatOnSave": p.reformatOnSave = value as! Bool
+                case "whole": p.reformatsWholeFileOnSave = value as! Bool
+                case "cleanup": p.codeCleanupOnSave = value as! Bool
+                case "strip": p.stripTrailingWhitespaceOnSave = value as! IDEStripWhitespaceScope
+                case "caret": p.keepsTrailingWhitespaceOnCaretLine = value as! Bool
+                case "newline": p.ensureNewlineAtEndOfFile = value as! Bool
+                default: p.javaOptimizeImportsOnSave = value as! Bool
+                }
             }
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
         }
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
     }
 
     private func write(_ name: String, _ text: String) throws -> URL {

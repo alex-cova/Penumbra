@@ -4,7 +4,7 @@ import XCTest
 
 /// The tab-drag math ported from Silica, and the workspace tab moves behind it.
 @MainActor
-final class IDETabDragTests: XCTestCase {
+final class IDETabDragTests: XCTestCase, @unchecked Sendable {
     private let ids = (0..<4).map { _ in UUID() }
 
     private func bar(scrollOffset: CGFloat = 0, barWidth: CGFloat = 400) -> IDETabBarLayout {
@@ -126,14 +126,18 @@ final class IDETabDragTests: XCTestCase {
 }
 
 @MainActor
-final class IDEWorkspaceTabMoveTests: XCTestCase {
+final class IDEWorkspaceTabMoveTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 
@@ -224,7 +228,7 @@ final class IDEWorkspaceTabMoveTests: XCTestCase {
 }
 
 @MainActor
-final class IDEBottomPanelClampTests: XCTestCase {
+final class IDEBottomPanelClampTests: XCTestCase, @unchecked Sendable {
     func testStoredHeightIsClampedToTheColumn() {
         let model = IDEBottomPanelModel()
         model.height = 900

@@ -13,24 +13,28 @@ import XCTest
 ///
 /// Needs an installed JDK whose `ct.sym` holds release 8 (skipped otherwise).
 @MainActor
-final class IDEJavaPlatformReleaseIntegrationTests: XCTestCase {
+final class IDEJavaPlatformReleaseIntegrationTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspaces: [IDEWorkspace] = []
 
     override func setUp() async throws {
-        guard let jdk = JDKLocator().select(), JDKPlatformRoot.supportedReleases(of: jdk).contains(8) || jdk.featureVersion == 8 else {
-            throw XCTSkip("needs an installed JDK whose ct.sym holds release 8")
+        try await MainActor.run {
+            guard let jdk = JDKLocator().select(), JDKPlatformRoot.supportedReleases(of: jdk).contains(8) || jdk.featureVersion == 8 else {
+                throw XCTSkip("needs an installed JDK whose ct.sym holds release 8")
+            }
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("java-release-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("java-release-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {
-        for workspace in workspaces { workspace.teardown() }
-        workspaces = []
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            for workspace in workspaces { workspace.teardown() }
+            workspaces = []
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private final class Recorder {

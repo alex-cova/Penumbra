@@ -8,14 +8,18 @@ import XCTest
 /// anything, trust, a fake `xcodebuild` on PATH, and the compiler's problems. Projects come from
 /// the New Project wizard's own templates, so the two are checked against each other.
 @MainActor
-final class IDEXcodeProjectSystemTests: XCTestCase {
+final class IDEXcodeProjectSystemTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

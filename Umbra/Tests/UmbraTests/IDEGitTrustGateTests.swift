@@ -8,20 +8,23 @@ import XCTest
 /// staging runs clean filters, committing runs hooks. Reading it never asks (see
 /// `GitUntrustedConfigTests` in the library suite).
 @MainActor
-final class IDEGitTrustGateTests: XCTestCase {
+final class IDEGitTrustGateTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var directory: URL!
     private var markers: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
-        base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-trust-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        directory = base.appendingPathComponent("repo", isDirectory: true)
-        markers = base.appendingPathComponent("markers", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
+            base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-trust-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            directory = base.appendingPathComponent("repo", isDirectory: true)
+            markers = base.appendingPathComponent("markers", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
         }
@@ -32,7 +35,9 @@ final class IDEGitTrustGateTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let base { try? FileManager.default.removeItem(at: base) }
+        await MainActor.run {
+            if let base { try? FileManager.default.removeItem(at: base) }
+        }
     }
 
     private func installHook(_ name: String) throws {

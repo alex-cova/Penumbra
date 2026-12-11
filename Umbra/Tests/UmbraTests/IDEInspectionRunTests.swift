@@ -6,7 +6,7 @@ import XCTest
 
 /// The Problems tab for an Inspect Code run: the grouped tree, the marks on results, the tabs.
 @MainActor
-final class IDEInspectionRunTests: XCTestCase {
+final class IDEInspectionRunTests: XCTestCase, @unchecked Sendable {
     private func finding(
         _ rule: JavaInspectionRule, _ message: String, line: Int, severity: JavaInspection.Severity? = nil
     ) -> JavaInspection {
@@ -155,21 +155,25 @@ final class IDEInspectionRunTests: XCTestCase {
 
 /// An Inspect Code run through a real window: closed files from disk, the open buffer's text, a fix.
 @MainActor
-final class IDEInspectCodeWorkspaceTests: XCTestCase {
+final class IDEInspectCodeWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var window: IDEWorkspace?
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("inspect-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory.appendingPathComponent("src"), withIntermediateDirectories: true)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("inspect-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: directory.appendingPathComponent("src"), withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        if let window { IDEWindowRegistry.shared.unregister(window) }
-        try? FileManager.default.removeItem(at: directory)
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            if let window { IDEWindowRegistry.shared.unregister(window) }
+            try? FileManager.default.removeItem(at: directory)
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

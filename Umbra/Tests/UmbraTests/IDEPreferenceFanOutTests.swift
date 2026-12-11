@@ -4,28 +4,32 @@ import XCTest
 
 /// A preference changed in one window's Settings or menus must reach the editors of every window.
 @MainActor
-final class IDEPreferenceFanOutTests: XCTestCase {
+final class IDEPreferenceFanOutTests: XCTestCase, @unchecked Sendable {
     private var originalShowMinimap = false
     private var originalTabWidth = 4
     private var registered: [IDEWorkspace] = []
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        // `IDEPreferences.shared` writes every change to `UserDefaults.standard`; put back what
-        // the developer had so running the tests does not change their settings.
-        originalShowMinimap = IDEPreferences.shared.showMinimap
-        originalTabWidth = IDEPreferences.shared.tabWidth
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            // `IDEPreferences.shared` writes every change to `UserDefaults.standard`; put back what
+            // the developer had so running the tests does not change their settings.
+            originalShowMinimap = IDEPreferences.shared.showMinimap
+            originalTabWidth = IDEPreferences.shared.tabWidth
+        }
     }
 
     override func tearDown() {
-        IDEPreferences.shared.showMinimap = originalShowMinimap
-        IDEPreferences.shared.tabWidth = originalTabWidth
-        for workspace in registered {
-            IDEWindowRegistry.shared.unregister(workspace)
+        MainActor.assumeIsolated {
+            IDEPreferences.shared.showMinimap = originalShowMinimap
+            IDEPreferences.shared.tabWidth = originalTabWidth
+            for workspace in registered {
+                IDEWindowRegistry.shared.unregister(workspace)
+            }
+            registered = []
+            IDEWorkspace.isSessionPersistenceEnabled = true
         }
-        registered = []
-        IDEWorkspace.isSessionPersistenceEnabled = true
         super.tearDown()
     }
 

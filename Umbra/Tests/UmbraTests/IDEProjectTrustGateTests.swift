@@ -7,17 +7,21 @@ import XCTest
 /// case pins a row of the matrix (fast path, missing prompt, yes/no, stale generation) so a
 /// later edit cannot silently change what is remembered.
 @MainActor
-final class IDEProjectTrustGateTests: XCTestCase {
+final class IDEProjectTrustGateTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IDEProjectTrustGateTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("IDEProjectTrustGateTests-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func store() -> ProjectTrustStore {

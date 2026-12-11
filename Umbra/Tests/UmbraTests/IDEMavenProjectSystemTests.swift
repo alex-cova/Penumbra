@@ -6,7 +6,7 @@ import XCTest
 /// Maven as a project system: detection, a native POM read, the trust gate, downloads, re-reads and
 /// goal reports. Nothing here runs a real `mvn`.
 @MainActor
-final class IDEMavenProjectSystemTests: XCTestCase {
+final class IDEMavenProjectSystemTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var maven: IDEMavenProjectSystem!
     private var java: IDEJavaSupport?
@@ -15,20 +15,24 @@ final class IDEMavenProjectSystemTests: XCTestCase {
     private var prompts: PromptCount!
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-maven-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        prompts = PromptCount()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-maven-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            prompts = PromptCount()
+        }
     }
 
     override func tearDown() async throws {
-        maven?.stop()
-        java?.teardown()
-        java = nil
-        maven = nil
-        try? FileManager.default.removeItem(at: directory)
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        await MainActor.run {
+            maven?.stop()
+            java?.teardown()
+            java = nil
+            maven = nil
+            try? FileManager.default.removeItem(at: directory)
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
     }
 
     private func waitUntil(seconds: Double = 8, _ condition: @MainActor () -> Bool) async -> Bool {

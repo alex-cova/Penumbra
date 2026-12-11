@@ -6,16 +6,20 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEJavaMembersPaletteSourceTests: XCTestCase {
+final class IDEJavaMembersPaletteSourceTests: XCTestCase, @unchecked Sendable {
     private var scratch: URL!
 
     override func setUpWithError() throws {
-        scratch = FileManager.default.temporaryDirectory.appendingPathComponent("members-palette-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            scratch = FileManager.default.temporaryDirectory.appendingPathComponent("members-palette-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: scratch)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: scratch)
+        }
     }
 
     private final class Opened: @unchecked Sendable {

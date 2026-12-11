@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 @testable import Umbra
 
-final class IDEAgentPricesTests: XCTestCase {
+final class IDEAgentPricesTests: XCTestCase, @unchecked Sendable {
     func testLongestPrefixWinsAndUnknownModelsHaveNoPrice() {
         let prices = IDEAgentPrices(text: "gpt-4o 2.5 1.25 10\ngpt-4o-mini 0.15 0.075 0.6\n")
         XCTAssertEqual(prices.entry(for: "gpt-4o-2024-08-06")?.prefix, "gpt-4o")
@@ -46,7 +46,7 @@ final class IDEAgentPricesTests: XCTestCase {
     }
 }
 
-final class IDEAgentPromptsTests: XCTestCase {
+final class IDEAgentPromptsTests: XCTestCase, @unchecked Sendable {
     func testSelectionPromptQuotesTheCodeWithItsLocationAndLeavesRoomForAQuestion() {
         let text = IDEAgentPrompts.aboutSelection(path: "src/A.java", startLine: 3, endLine: 4, text: "int a;\nint b;\n")
         XCTAssertEqual(text, "About `src/A.java`, lines 3–4:\n\n```java\nint a;\nint b;\n```\n\n")
@@ -72,17 +72,19 @@ final class IDEAgentPromptsTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentEntryPointsTests: XCTestCase {
+final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        project = FileManager.default.temporaryDirectory.appendingPathComponent("agent-entry-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            project = FileManager.default.temporaryDirectory.appendingPathComponent("agent-entry-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     /// An editor view needs the adapter that `bootstrap()` wires, which the window runs when it appears.

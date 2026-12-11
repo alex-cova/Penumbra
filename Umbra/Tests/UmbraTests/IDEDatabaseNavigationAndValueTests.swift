@@ -5,17 +5,21 @@ import XCTest
 
 /// The inspector's viewers and live reread, and following foreign keys with Back and Forward.
 @MainActor
-final class IDEDatabaseNavigationAndValueTests: XCTestCase {
+final class IDEDatabaseNavigationAndValueTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-navigation-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-navigation-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func makeSupport() -> IDEDatabaseSupport {

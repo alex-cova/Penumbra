@@ -11,48 +11,52 @@ import XCTest
 /// Needs a window server, so it runs only with `UMBRA_UI_TESTS=1`:
 /// `UMBRA_UI_TESTS=1 swift test --filter IDERootViewInvalidationTests`
 @MainActor
-final class IDERootViewInvalidationTests: XCTestCase {
+final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var window: NSWindow!
     private var keeper: IDEWorkspace!
 
     override func setUp() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
-            "set UMBRA_UI_TESTS=1 to run tests that need a window server"
-        )
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("root-view-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        // Another window is open, so this workspace starts empty instead of restoring a session.
-        keeper = IDEWorkspace()
-        IDEWindowRegistry.shared.register(keeper)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        IDEWindowRegistry.shared.register(workspace)
-        window = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: 1200, height: 800),
-            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        // The same minimum as `IDEWindowScene`: without it the window's minimum size follows the
-        // content and SwiftUI re-sets the window frame on every tick of a resize.
-        window.contentView = NSHostingView(rootView: IDERootView().environment(workspace).frame(minWidth: 960, minHeight: 640))
-        window.orderFront(nil)
+        try await MainActor.run {
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
+                "set UMBRA_UI_TESTS=1 to run tests that need a window server"
+            )
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("root-view-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            // Another window is open, so this workspace starts empty instead of restoring a session.
+            keeper = IDEWorkspace()
+            IDEWindowRegistry.shared.register(keeper)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            IDEWindowRegistry.shared.register(workspace)
+            window = NSWindow(
+                contentRect: NSRect(x: -4000, y: -4000, width: 1200, height: 800),
+                styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            // The same minimum as `IDEWindowScene`: without it the window's minimum size follows the
+            // content and SwiftUI re-sets the window frame on every tick of a resize.
+            window.contentView = NSHostingView(rootView: IDERootView().environment(workspace).frame(minWidth: 960, minHeight: 640))
+            window.orderFront(nil)
+        }
     }
 
     override func tearDown() async throws {
-        if let workspace {
-            workspace.windowWillClose()
-            window?.contentView = nil
-            window?.close()
-            workspace.teardown()
-            IDEWindowRegistry.shared.unregister(workspace)
+        await MainActor.run {
+            if let workspace {
+                workspace.windowWillClose()
+                window?.contentView = nil
+                window?.close()
+                workspace.teardown()
+                IDEWindowRegistry.shared.unregister(workspace)
+            }
+            if let keeper { IDEWindowRegistry.shared.unregister(keeper) }
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
         }
-        if let keeper { IDEWindowRegistry.shared.unregister(keeper) }
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
     }
 
     private func settle(_ seconds: Double = 0.4) async {

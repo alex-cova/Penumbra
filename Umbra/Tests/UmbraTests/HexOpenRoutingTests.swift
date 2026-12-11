@@ -6,7 +6,7 @@ import XCTest
 /// Open routing through the shipped `loadDocument` path. The classifier tests cover the pure
 /// function; these assert what a file actually becomes.
 @MainActor
-final class HexOpenRoutingTests: XCTestCase {
+final class HexOpenRoutingTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private let settings = IDEHexSettings.shared
@@ -16,29 +16,33 @@ final class HexOpenRoutingTests: XCTestCase {
     private var savedForceHex: [String] = []
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("hex-route-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        savedOpen = settings.openBinaryAsHex
-        savedSniff = settings.sniffUnknownFiles
-        savedForceText = settings.forceTextExtensions
-        savedForceHex = settings.forceHexExtensions
-        settings.openBinaryAsHex = true
-        settings.sniffUnknownFiles = true
-        settings.forceTextExtensions = []
-        settings.forceHexExtensions = []
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("hex-route-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            savedOpen = settings.openBinaryAsHex
+            savedSniff = settings.sniffUnknownFiles
+            savedForceText = settings.forceTextExtensions
+            savedForceHex = settings.forceHexExtensions
+            settings.openBinaryAsHex = true
+            settings.sniffUnknownFiles = true
+            settings.forceTextExtensions = []
+            settings.forceHexExtensions = []
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        settings.openBinaryAsHex = savedOpen
-        settings.sniffUnknownFiles = savedSniff
-        settings.forceTextExtensions = savedForceText
-        settings.forceHexExtensions = savedForceHex
-        workspace?.teardown()
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            settings.openBinaryAsHex = savedOpen
+            settings.sniffUnknownFiles = savedSniff
+            settings.forceTextExtensions = savedForceText
+            settings.forceHexExtensions = savedForceHex
+            workspace?.teardown()
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     func testKnownTextNamesOpenAsTextEvenWhenUTF8ContainsNUL() async throws {

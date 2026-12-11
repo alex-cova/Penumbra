@@ -7,17 +7,20 @@ import XCTest
 /// Audit WP7: closing a window must not kill a commit that is running, and a fetch or push must not
 /// hold Stage and Commit behind it.
 @MainActor
-final class IDEGitMutationLifetimeTests: XCTestCase {
+final class IDEGitMutationLifetimeTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
-        base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-lifetime-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        directory = base.appendingPathComponent("repo", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
+            base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-lifetime-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            directory = base.appendingPathComponent("repo", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
         }
@@ -28,7 +31,9 @@ final class IDEGitMutationLifetimeTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let base { try? FileManager.default.removeItem(at: base) }
+        await MainActor.run {
+            if let base { try? FileManager.default.removeItem(at: base) }
+        }
     }
 
     private func waitUntil(_ description: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {

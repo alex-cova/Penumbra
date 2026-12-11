@@ -7,14 +7,18 @@ import XCTest
 
 /// Run Tests with Coverage and Profile for Swift: SwiftPM through a fake `swift`, and a real `xctrace` recording.
 @MainActor
-final class IDESwiftInstrumentationTests: XCTestCase {
+final class IDESwiftInstrumentationTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

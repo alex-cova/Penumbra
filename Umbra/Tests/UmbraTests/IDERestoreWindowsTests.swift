@@ -5,17 +5,21 @@ import XCTest
 /// Launch restores every stored window: the first window queues one more for each of the others,
 /// and each of those takes its stored session when it bootstraps.
 @MainActor
-final class IDERestoreWindowsTests: XCTestCase {
+final class IDERestoreWindowsTests: XCTestCase, @unchecked Sendable {
     private var opened = 0
     private let registry = IDEWindowRegistry.shared
 
     override func setUp() {
-        registry.resetOpeningForTests()
-        opened = 0
+        MainActor.assumeIsolated {
+            registry.resetOpeningForTests()
+            opened = 0
+        }
     }
 
     override func tearDown() {
-        registry.resetOpeningForTests()
+        MainActor.assumeIsolated {
+            registry.resetOpeningForTests()
+        }
     }
 
     private func session(_ width: Double) -> IDEWindowSession {

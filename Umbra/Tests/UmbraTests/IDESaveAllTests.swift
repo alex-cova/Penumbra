@@ -8,26 +8,30 @@ import XCTest
 /// state, untitled buffers are listed instead of prompting, and a save that may not ask raises the
 /// banner for a file that changed on disk.
 @MainActor
-final class IDESaveAllTests: XCTestCase {
+final class IDESaveAllTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedPolicy: IDEExternalChangePolicy = .always
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedPolicy = IDEPreferences.shared.externalChangePolicy
-        IDEPreferences.shared.externalChangePolicy = .always
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("saveall-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedPolicy = IDEPreferences.shared.externalChangePolicy
+            IDEPreferences.shared.externalChangePolicy = .always
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("saveall-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEPreferences.shared.externalChangePolicy = savedPolicy
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEPreferences.shared.externalChangePolicy = savedPolicy
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     // MARK: Helpers

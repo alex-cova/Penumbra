@@ -4,18 +4,22 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEChangeMarkerTests: XCTestCase {
+final class IDEChangeMarkerTests: XCTestCase, @unchecked Sendable {
     private var suiteName: String!
     private var defaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
-        suiteName = "umbra.change-markers.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        MainActor.assumeIsolated {
+            suiteName = "umbra.change-markers.\(UUID().uuidString)"
+            defaults = UserDefaults(suiteName: suiteName)
+        }
     }
 
     override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
+        MainActor.assumeIsolated {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
         super.tearDown()
     }
 

@@ -9,18 +9,22 @@ import XCTest
 /// The controller driving real `run_command` calls: the card, the three answers, Stop. The scripted
 /// model never sees anything but what the tools return.
 @MainActor
-final class IDEAgentApprovalFlowTests: XCTestCase {
+final class IDEAgentApprovalFlowTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var hosts: [CommandHost] = []
 
     override func setUpWithError() throws {
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agent-flow-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("agent-flow-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: project)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: project)
+        }
     }
 
     private func makeController(_ turns: [MockTurn]) -> (IDEAgentController, MockLLMClient) {
@@ -154,7 +158,7 @@ final class IDEAgentApprovalFlowTests: XCTestCase {
 /// "Make this test pass", end to end on a real Gradle project: the scripted model reads the test,
 /// runs it (approved), fixes the code, runs it again, and the run is reverted.
 @MainActor
-final class IDEAgentGradleFixtureTests: XCTestCase {
+final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var host: CommandHost!
 
@@ -179,43 +183,47 @@ final class IDEAgentGradleFixtureTests: XCTestCase {
     }
 
     override func setUpWithError() throws {
-        guard let gradle = Self.findGradle(), Self.hasCachedJUnit(), let javaHome = Self.findJavaHome() else {
-            throw XCTSkip("needs gradle, a JDK (JAVA_HOME or SDKMAN) and JUnit 4.13.2 in ~/.gradle's cache (runs offline)")
-        }
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agent-gradle-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        let files: [String: String] = [
-            "settings.gradle": "rootProject.name = 'calc'\n",
-            "build.gradle": "plugins { id 'java' }\nrepositories { mavenCentral() }\ndependencies { testImplementation 'junit:junit:4.13.2' }\n",
-            "src/main/java/demo/Calc.java": "package demo;\n\npublic class Calc {\n    public static int add(int a, int b) {\n        return a - b;\n    }\n}\n",
-            "src/test/java/demo/CalcTest.java": """
-            package demo;
-
-            import static org.junit.Assert.assertEquals;
-            import org.junit.Test;
-
-            public class CalcTest {
-                @Test public void addsTwoNumbers() {
-                    assertEquals(5, Calc.add(2, 3));
-                }
+        try MainActor.assumeIsolated {
+            guard let gradle = Self.findGradle(), Self.hasCachedJUnit(), let javaHome = Self.findJavaHome() else {
+                throw XCTSkip("needs gradle, a JDK (JAVA_HOME or SDKMAN) and JUnit 4.13.2 in ~/.gradle's cache (runs offline)")
             }
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("agent-gradle-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            let files: [String: String] = [
+                "settings.gradle": "rootProject.name = 'calc'\n",
+                "build.gradle": "plugins { id 'java' }\nrepositories { mavenCentral() }\ndependencies { testImplementation 'junit:junit:4.13.2' }\n",
+                "src/main/java/demo/Calc.java": "package demo;\n\npublic class Calc {\n    public static int add(int a, int b) {\n        return a - b;\n    }\n}\n",
+                "src/test/java/demo/CalcTest.java": """
+                package demo;
 
-            """,
-        ]
-        for (path, text) in files {
-            let url = project.appendingPathComponent(path)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try text.write(to: url, atomically: true, encoding: .utf8)
+                import static org.junit.Assert.assertEquals;
+                import org.junit.Test;
+
+                public class CalcTest {
+                    @Test public void addsTwoNumbers() {
+                        assertEquals(5, Calc.add(2, 3));
+                    }
+                }
+
+                """,
+            ]
+            for (path, text) in files {
+                let url = project.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            }
+            host = CommandHost(root: project)
+            host.isGradle = true
+            host.gradleExecutable = gradle
+            // The app passes the window's selected JDK; commands don't inherit the app's environment.
+            host.javaHome = javaHome
         }
-        host = CommandHost(root: project)
-        host.isGradle = true
-        host.gradleExecutable = gradle
-        // The app passes the window's selected JDK; commands don't inherit the app's environment.
-        host.javaHome = javaHome
     }
 
     override func tearDownWithError() throws {
-        if let project { try? FileManager.default.removeItem(at: project) }
+        MainActor.assumeIsolated {
+            if let project { try? FileManager.default.removeItem(at: project) }
+        }
     }
 
     private func waitFor(_ message: String, timeout: Double = 120, _ condition: () -> Bool) async {

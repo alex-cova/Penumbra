@@ -9,17 +9,23 @@ import XCTest
 /// Endpoint intelligence through the real engines: the window's `IDEIntelligenceServices` (diagnostic, navigation, completion,
 /// code-action and gutter-marker registries) over Java and `.http` files written to disk and analysed by the real indexer.
 @MainActor
-final class SpringEndpointEngineTests: XCTestCase {
+final class SpringEndpointEngineTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
     private var services: IDEIntelligenceServices!
     private let web = "import org.springframework.web.bind.annotation.*;"
 
     override func setUp() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-ep-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
-        services = IDEIntelligenceServices()
+        try await MainActor.run {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-ep-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("src/main/java/app"), withIntermediateDirectories: true)
+            services = IDEIntelligenceServices()
+        }
     }
-    override func tearDown() async throws { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() async throws {
+        await MainActor.run {
+     try? FileManager.default.removeItem(at: root) 
+        }
+    }
 
     private func write(_ name: String, _ text: String) throws -> URL {
         let u = root.appendingPathComponent("src/main/java/app/\(name).java")
@@ -227,7 +233,7 @@ final class SpringEndpointEngineTests: XCTestCase {
 
 /// The tool window's Endpoints section and the workspace commands behind it.
 @MainActor
-final class SpringEndpointToolWindowTests: XCTestCase {
+final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
     private var workspace: IDEWorkspace!
 
@@ -235,35 +241,39 @@ final class SpringEndpointToolWindowTests: XCTestCase {
     private static let persistedKeys = ["com.umbra.editor.spring.endpointText", "com.umbra.editor.spring.groupEndpoints"]
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        Self.persistedKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-ep-tw-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
-        let dir = root.appendingPathComponent("src/main/java/app")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try """
-        package app;
-        import org.springframework.boot.autoconfigure.SpringBootApplication;
-        import org.springframework.web.bind.annotation.*;
-        @SpringBootApplication public class App {}
-        @RestController @RequestMapping("/api/customers") class CustomerController {
-            @GetMapping(value = "/{id}", produces = "application/json") Customer find(@PathVariable Long id) { return null; }
-            @PostMapping(consumes = "application/json") Customer create(@RequestBody Customer c) { return c; }
-            @DeleteMapping("/{id}") void delete(@PathVariable Long id) {}
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            Self.persistedKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-ep-tw-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
+            let dir = root.appendingPathComponent("src/main/java/app")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try """
+            package app;
+            import org.springframework.boot.autoconfigure.SpringBootApplication;
+            import org.springframework.web.bind.annotation.*;
+            @SpringBootApplication public class App {}
+            @RestController @RequestMapping("/api/customers") class CustomerController {
+                @GetMapping(value = "/{id}", produces = "application/json") Customer find(@PathVariable Long id) { return null; }
+                @PostMapping(consumes = "application/json") Customer create(@RequestBody Customer c) { return c; }
+                @DeleteMapping("/{id}") void delete(@PathVariable Long id) {}
+            }
+            @RestController class HealthController { @GetMapping("/health") String health() { return "ok"; } }
+            class Customer { String name; int age; }
+            """.write(to: dir.appendingPathComponent("App.java"), atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.project.setRoot(root)
         }
-        @RestController class HealthController { @GetMapping("/health") String health() { return "ok"; } }
-        class Customer { String name; int age; }
-        """.write(to: dir.appendingPathComponent("App.java"), atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.project.setRoot(root)
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        Self.persistedKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-        try? FileManager.default.removeItem(at: root)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            Self.persistedKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     private func loadedStore() async -> IDESpringStore {

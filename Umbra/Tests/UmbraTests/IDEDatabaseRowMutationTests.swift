@@ -7,17 +7,21 @@ import XCTest
 /// result grid uses: conflicts, rejected rows, and the local → submitted → committed / rolled-back
 /// states when the console has a transaction open.
 @MainActor
-final class IDEDatabaseRowMutationTests: XCTestCase {
+final class IDEDatabaseRowMutationTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-row-mutation-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-row-mutation-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func makeSupport() -> IDEDatabaseSupport {

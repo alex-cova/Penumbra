@@ -4,24 +4,28 @@ import XCTest
 /// Flatten Packages shows `com.balatro` and `com.balatro.api` as sibling rows under the
 /// source root. Opening a file under `api` must not expand the `com.balatro` row.
 @MainActor
-final class IDEFlattenedRevealTests: XCTestCase {
+final class IDEFlattenedRevealTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
 
     override func setUpWithError() throws {
-        let created = FileManager.default.temporaryDirectory
-            .appendingPathComponent("flattened-reveal-\(UUID().uuidString)")
-            .standardizedFileURL
-        let balatro = created.appendingPathComponent("src/main/java/com/balatro")
-        let api = balatro.appendingPathComponent("api")
-        try FileManager.default.createDirectory(at: api, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: balatro.appendingPathComponent("Game.java").path, contents: Data())
-        FileManager.default.createFile(atPath: api.appendingPathComponent("Api.java").path, contents: Data())
-        try Data().write(to: created.appendingPathComponent("README.md"))
-        root = created
+        try MainActor.assumeIsolated {
+            let created = FileManager.default.temporaryDirectory
+                .appendingPathComponent("flattened-reveal-\(UUID().uuidString)")
+                .standardizedFileURL
+            let balatro = created.appendingPathComponent("src/main/java/com/balatro")
+            let api = balatro.appendingPathComponent("api")
+            try FileManager.default.createDirectory(at: api, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: balatro.appendingPathComponent("Game.java").path, contents: Data())
+            FileManager.default.createFile(atPath: api.appendingPathComponent("Api.java").path, contents: Data())
+            try Data().write(to: created.appendingPathComponent("README.md"))
+            root = created
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     private func path(_ components: String...) -> String {
