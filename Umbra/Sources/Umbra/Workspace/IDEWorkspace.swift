@@ -5582,10 +5582,9 @@ public final class IDEWorkspace {
             notifyDatabaseCloseBlocker(databaseSupport.banner ?? "Review the staged database edits first.")
             return
         }
-        closeDiffSession(documentID, in: pane)
-        closeDiagramSession(documentID, in: pane)
-        closeProfileSession(documentID, in: pane)
-        closeHeapDumpSession(documentID, in: pane)
+        for closer in Self.paneSessionClosers {
+            closer(self, documentID, pane)
+        }
         let closingDocument = pane.documents.first { $0.id == documentID }
         let closingURL = closingDocument?.url
         pane.closeDocument(documentID)
@@ -5595,8 +5594,9 @@ public final class IDEWorkspace {
             if let closingDocument {
                 databaseSupport.closeConsole(workbenchID: documentID, documentID: closingDocument.documentID)
             }
-            closeHexSession(documentID)
-            closePhotoSession(documentID)
+            for closer in Self.documentSessionClosers {
+                closer(self, documentID)
+            }
             // Temporary injections die with the tab; comment injections need no cleanup.
             if let closingDocument {
                 manualInjectionStore.clear(forKey: IDEManualInjectionStore.key(

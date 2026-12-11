@@ -50,6 +50,22 @@ extension IDEWorkspace {
         },
     ]
 
+    /// What closing a tab releases from the pane it was closed in (a viewer detaches its session). Runs
+    /// for every tab, in this order, whatever its kind: the stores are keyed by document and ignore ids
+    /// they do not hold, so a tab reopened as another kind still lets go.
+    static let paneSessionClosers: [(IDEWorkspace, UUID, EditorPane) -> Void] = [
+        { $0.closeDiffSession($1, in: $2) },
+        { $0.closeDiagramSession($1, in: $2) },
+        { $0.closeProfileSession($1, in: $2) },
+        { $0.closeHeapDumpSession($1, in: $2) },
+    ]
+
+    /// What closing the last pane showing a document releases for the document itself.
+    static let documentSessionClosers: [(IDEWorkspace, UUID) -> Void] = [
+        { $0.closeHexSession($1) },
+        { $0.closePhotoSession($1) },
+    ]
+
     static let fileOpenInterceptors: [IDEFileOpenInterceptor] = [
         // A Flight Recorder file is only useful through the profiler.
         IDEFileOpenInterceptor(
