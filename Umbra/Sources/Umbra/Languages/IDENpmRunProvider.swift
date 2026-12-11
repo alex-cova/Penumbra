@@ -83,7 +83,7 @@ final class IDENpmRunProvider: IDERunProvider {
             workspace.debugger.dap.noteFailure("js-debug was not found. Set umbra.jsDebugPath to dapDebugServer.js.")
             return
         }
-        let lines = workspace.enabledLineBreakpointsByPath()
+        let lines = workspace.debugger.enabledLineBreakpointsByPath()
         Task {
             await workspace.saveAllBeforeRun()
             await workspace.debugger.dap.launchJavaScript(

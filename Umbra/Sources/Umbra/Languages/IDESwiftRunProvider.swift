@@ -377,7 +377,7 @@ final class IDESwiftRunProvider: IDERunProvider {
                 workspace.debugger.dap.noteFailure("No executable at \(binary.path).")
                 return
             }
-            let lines = workspace.enabledLineBreakpointsByPath()
+            let lines = workspace.debugger.enabledLineBreakpointsByPath()
             let root = self.swiftPM.rootURL ?? binary.deletingLastPathComponent()
             let settings = self.launchSettings(for: name)
             let userPath = UserDefaults.standard.string(forKey: "umbra.lldbDapPath")
@@ -421,7 +421,7 @@ final class IDESwiftRunProvider: IDERunProvider {
                 workspace.debugger.dap.noteFailure("The debug build did not produce a test bundle.")
                 return
             }
-            let lines = workspace.enabledLineBreakpointsByPath()
+            let lines = workspace.debugger.enabledLineBreakpointsByPath()
             let root = self.swiftPM.rootURL ?? bundle.deletingLastPathComponent()
             let userPath = UserDefaults.standard.string(forKey: "umbra.lldbDapPath")
                 ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]

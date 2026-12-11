@@ -76,7 +76,7 @@ final class IDEGradleInstrumentedRerunTests: XCTestCase, @unchecked Sendable {
 
     func testDebuggerRerunAttachesToAFreshWorkerAndStopsAtTheBreakpointAgain() async throws {
         let (scope, method) = try await alphaPassScope()
-        workspace.addBreakpoint(JavaBreakpoint(filePath: method.sourceFile.path, line: method.line))
+        workspace.debugger.addBreakpoint(JavaBreakpoint(filePath: method.sourceFile.path, line: method.line))
 
         workspace.debugTests(scope: scope, title: "SameTest.pass")
         let firstWorker = try await stopAtTheBreakpointAndIdentifyTheWorker(line: method.line)

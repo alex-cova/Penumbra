@@ -22,7 +22,7 @@ struct IDEBreakpointsPanel: View {
 
     private var groups: [Group] {
         var result: [Group] = []
-        let lines = workspace.breakpoints.filter(\.isLineBreakpoint)
+        let lines = workspace.debugger.breakpoints.filter(\.isLineBreakpoint)
         for (path, entries) in Dictionary(grouping: lines, by: \.filePath)
             .sorted(by: { displayPath($0.key).localizedStandardCompare(displayPath($1.key)) == .orderedAscending }) {
             let folder = (displayPath(path) as NSString).deletingLastPathComponent
@@ -35,7 +35,7 @@ struct IDEBreakpointsPanel: View {
             ))
         }
         func kindGroup(_ id: String, _ title: String, _ image: String, _ matches: @Sendable (JavaBreakpointKind) -> Bool) {
-            let entries = workspace.breakpoints.filter { matches($0.kind) }
+            let entries = workspace.debugger.breakpoints.filter { matches($0.kind) }
             if !entries.isEmpty {
                 result.append(Group(id: id, title: title, subtitle: nil, systemImage: image, breakpoints: entries.sorted { $0.title < $1.title }))
             }
@@ -67,7 +67,7 @@ struct IDEBreakpointsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            if workspace.breakpoints.isEmpty {
+            if workspace.debugger.breakpoints.isEmpty {
                 emptyState
             } else {
                 SplitPanes(axis: .vertical, minPrimary: 120, minSecondary: 160, storageKey: "umbra.breakpoints.detailSplit") {
@@ -84,7 +84,7 @@ struct IDEBreakpointsPanel: View {
         .ideSidebarFocus(.breakpoints, on: $isListFocused)
         .sheet(item: $newBreakpointKind) { kind in
             IDENewBreakpointSheet(kind: kind) { breakpoint in
-                workspace.addBreakpoint(breakpoint)
+                workspace.debugger.addBreakpoint(breakpoint)
             }
         }
     }
@@ -106,15 +106,15 @@ struct IDEBreakpointsPanel: View {
                 Button("Java Field Watchpoint…") { newBreakpointKind = .field }
             }
             IDEIconButton(
-                systemImage: workspace.breakpointsMuted ? "circle.slash.fill" : "circle.slash",
-                help: workspace.breakpointsMuted ? "Unmute Breakpoints" : "Mute Breakpoints"
+                systemImage: workspace.debugger.breakpointsMuted ? "circle.slash.fill" : "circle.slash",
+                help: workspace.debugger.breakpointsMuted ? "Unmute Breakpoints" : "Mute Breakpoints"
             ) {
-                workspace.toggleBreakpointsMuted()
+                workspace.debugger.toggleBreakpointsMuted()
             }
             IDEIconButton(systemImage: "trash", help: "Remove All Breakpoints") {
-                workspace.removeAllBreakpoints()
+                workspace.debugger.removeAllBreakpoints()
             }
-            .disabled(workspace.breakpoints.isEmpty)
+            .disabled(workspace.debugger.breakpoints.isEmpty)
         }
         .padding(.horizontal, IDEAppearance.Spacing.xs)
         .frame(height: IDEAppearance.Spacing.iconButton + 4)
@@ -129,15 +129,15 @@ struct IDEBreakpointsPanel: View {
                         ForEach(group.breakpoints) { breakpoint in
                             IDEBreakpointRow(
                                 breakpoint: breakpoint,
-                                isSelected: workspace.selectedBreakpointID == breakpoint.id,
-                                isMuted: workspace.breakpointsMuted,
+                                isSelected: workspace.debugger.selectedBreakpointID == breakpoint.id,
+                                isMuted: workspace.debugger.breakpointsMuted,
                                 onSelect: {
                                     isListFocused = true
-                                    workspace.selectedBreakpointID = breakpoint.id
+                                    workspace.debugger.selectedBreakpointID = breakpoint.id
                                 },
-                                onOpen: { workspace.openBreakpoint(breakpoint) },
-                                onToggle: { workspace.setBreakpointEnabled(breakpoint, enabled: !breakpoint.isEnabled) },
-                                onRemove: { workspace.removeBreakpoint(breakpoint) }
+                                onOpen: { workspace.debugger.openBreakpoint(breakpoint) },
+                                onToggle: { workspace.debugger.setBreakpointEnabled(breakpoint, enabled: !breakpoint.isEnabled) },
+                                onRemove: { workspace.debugger.removeBreakpoint(breakpoint) }
                             )
                             .id(breakpoint.id)
                         }
@@ -151,7 +151,7 @@ struct IDEBreakpointsPanel: View {
             .onKeyPress(phases: [.down, .repeat]) { press in
                 handleListKey(press)
             }
-            .onChange(of: workspace.selectedBreakpointID) { _, id in
+            .onChange(of: workspace.debugger.selectedBreakpointID) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
         }
@@ -163,22 +163,22 @@ struct IDEBreakpointsPanel: View {
         case .upArrow, .downArrow:
             typeahead.reset()
             let delta = press.key == .downArrow ? 1 : -1
-            if let next = IDEListNeighbor.move(workspace.selectedBreakpointID, in: ids, by: delta) {
-                workspace.selectedBreakpointID = next
+            if let next = IDEListNeighbor.move(workspace.debugger.selectedBreakpointID, in: ids, by: delta) {
+                workspace.debugger.selectedBreakpointID = next
             }
             return .handled
         case .return:
             typeahead.reset()
-            if let id = workspace.selectedBreakpointID,
-               let breakpoint = workspace.breakpoints.first(where: { $0.id == id }) {
-                workspace.openBreakpoint(breakpoint)
+            if let id = workspace.debugger.selectedBreakpointID,
+               let breakpoint = workspace.debugger.breakpoints.first(where: { $0.id == id }) {
+                workspace.debugger.openBreakpoint(breakpoint)
             }
             return .handled
         case .space:
             typeahead.reset()
-            if let id = workspace.selectedBreakpointID,
-               let breakpoint = workspace.breakpoints.first(where: { $0.id == id }) {
-                workspace.setBreakpointEnabled(breakpoint, enabled: !breakpoint.isEnabled)
+            if let id = workspace.debugger.selectedBreakpointID,
+               let breakpoint = workspace.debugger.breakpoints.first(where: { $0.id == id }) {
+                workspace.debugger.setBreakpointEnabled(breakpoint, enabled: !breakpoint.isEnabled)
             }
             return .handled
         case .escape:
@@ -193,10 +193,10 @@ struct IDEBreakpointsPanel: View {
             if let breakpoint = IDEListTypeahead.match(
                 query: typeahead.typed(character),
                 in: breakpoints,
-                selected: breakpoints.first { $0.id == workspace.selectedBreakpointID },
+                selected: breakpoints.first { $0.id == workspace.debugger.selectedBreakpointID },
                 title: \.title
             ) {
-                workspace.selectedBreakpointID = breakpoint.id
+                workspace.debugger.selectedBreakpointID = breakpoint.id
             }
             return .handled
         }
@@ -204,7 +204,7 @@ struct IDEBreakpointsPanel: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let id = workspace.selectedBreakpointID, let breakpoint = workspace.breakpoints.first(where: { $0.id == id }) {
+        if let id = workspace.debugger.selectedBreakpointID, let breakpoint = workspace.debugger.breakpoints.first(where: { $0.id == id }) {
             ScrollView {
                 IDEBreakpointDetail(breakpoint: breakpoint)
                     .id(breakpoint.id)
@@ -219,9 +219,9 @@ struct IDEBreakpointsPanel: View {
     }
 
     private var countLabel: String {
-        let count = workspace.breakpoints.count
+        let count = workspace.debugger.breakpoints.count
         let text = count == 1 ? "1 breakpoint" : "\(count) breakpoints"
-        return workspace.breakpointsMuted ? text + " (muted)" : text
+        return workspace.debugger.breakpointsMuted ? text + " (muted)" : text
     }
 
     private func header(_ group: Group) -> some View {
@@ -300,7 +300,7 @@ private struct IDEBreakpointDetail: View {
         .onAppear {
             let workspace = workspace
             editor = IDEBreakpointEditor(breakpoint: breakpoint) { updated in
-                workspace.updateBreakpoint(updated)
+                workspace.debugger.updateBreakpoint(updated)
             }
         }
         .onDisappear { editor?.commitDrafts() }

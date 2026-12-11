@@ -84,7 +84,7 @@ final class IDEBreakpointPopover: NSObject, NSPopoverDelegate {
     func present(breakpoint: JavaBreakpoint, workspace: IDEWorkspace, focusCondition: Bool, in textView: TextView) {
         dismiss()
         let editor = IDEBreakpointEditor(breakpoint: breakpoint) { [weak workspace] updated in
-            workspace?.updateBreakpoint(updated)
+            workspace?.debugger.updateBreakpoint(updated)
         }
         self.editor = editor
         let popover = NSPopover()
@@ -99,8 +99,8 @@ final class IDEBreakpointPopover: NSObject, NSPopoverDelegate {
             },
             onRemove: { [weak self, weak workspace] in
                 self?.dismiss()
-                if let current = workspace?.breakpoints.first(where: { $0.id == breakpoint.id }) {
-                    workspace?.removeBreakpoint(current)
+                if let current = workspace?.debugger.breakpoints.first(where: { $0.id == breakpoint.id }) {
+                    workspace?.debugger.removeBreakpoint(current)
                 }
             },
             onDone: { [weak self] in self?.dismiss() }

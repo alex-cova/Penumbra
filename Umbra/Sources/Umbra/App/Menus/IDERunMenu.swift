@@ -69,8 +69,8 @@ struct IDERunMenu: View {
         Button("View Breakpoints…", action: { workspace?.viewBreakpoints() })
             .menuShortcut(.viewBreakpoints, in: preset)
         Toggle("Mute Breakpoints", isOn: Binding(
-            get: { workspace?.breakpointsMuted ?? false },
-            set: { workspace?.setBreakpointsMuted($0) }
+            get: { workspace?.debugger.breakpointsMuted ?? false },
+            set: { workspace?.debugger.setBreakpointsMuted($0) }
         ))
         .menuShortcut(.muteBreakpoints, in: preset)
         Divider()

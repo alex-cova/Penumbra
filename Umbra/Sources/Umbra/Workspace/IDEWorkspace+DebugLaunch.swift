@@ -56,8 +56,8 @@ extension IDEWorkspace {
                 }
                 runConfigurationStore.setLast(configuration, forProject: root)
                 refreshLastRunConfiguration()
-                let breakpoints = breakpointStore.breakpoints(forProject: root)
-                let muted = breakpointsMuted
+                let breakpoints = debugger.breakpointStore.breakpoints(forProject: root)
+                let muted = debugger.breakpointsMuted
                 showBottomTab(.debug)
                 do {
                     try await debugger.java.prepareAdapter(javaHome: jdk.home)
@@ -133,11 +133,11 @@ extension IDEWorkspace {
                 }
                 runConfigurationStore.setLast(configuration, forProject: root)
                 refreshLastRunConfiguration()
-                let breakpoints = breakpointStore.breakpoints(forProject: root)
+                let breakpoints = debugger.breakpointStore.breakpoints(forProject: root)
                 showBottomTab(.debug)
                 debugger.dap.retire()
                 debugger.reconfigureSessions()
-                await debugger.java.start(launch: launch, breakpoints: breakpoints, muted: breakpointsMuted, sourceRoots: debugSourceRoots())
+                await debugger.java.start(launch: launch, breakpoints: breakpoints, muted: debugger.breakpointsMuted, sourceRoots: debugSourceRoots())
             }
         case .singleFile:
             var configuration = configuration
@@ -145,8 +145,8 @@ extension IDEWorkspace {
             configuration.jdwpPort = port
             guard let session = javaRun.startRunSession(configuration) else { return }
             debugger.debugRunSession = session
-            let breakpoints = breakpointStore.breakpoints(forProject: root)
-            let muted = breakpointsMuted
+            let breakpoints = debugger.breakpointStore.breakpoints(forProject: root)
+            let muted = debugger.breakpointsMuted
             Task { [self, session] in
                 guard let jdk = await javaRun.resolveRunJDK(for: configuration) else { return }
                 showBottomTab(.debug)
@@ -194,8 +194,8 @@ extension IDEWorkspace {
                 }
                 runConfigurationStore.setLast(configuration, forProject: root)
                 refreshLastRunConfiguration()
-                let breakpoints = breakpointStore.breakpoints(forProject: root)
-                let muted = breakpointsMuted
+                let breakpoints = debugger.breakpointStore.breakpoints(forProject: root)
+                let muted = debugger.breakpointsMuted
                 showBottomTab(.debug)
                 do {
                     try await debugger.java.prepareAdapter(javaHome: jdk.home, output: .maven)

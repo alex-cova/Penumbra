@@ -35,17 +35,18 @@ protocol IDEDebuggerHost: AnyObject {
     func showEditorHint(_ text: String)
     func cancelGradleTasks()
     func cancelMavenTasks()
-    /// A breakpoint that removes itself once hit was hit: the store and the gutters follow.
-    func debuggerRemovedBreakpointByHit(_ id: UUID)
-    func debuggerBreakpointVerificationChanged()
+    /// Redraws the breakpoint dots of every open editor after breakpoints changed or were verified.
+    func refreshBreakpointGutters()
 }
 
 /// One window's debugger: the Java (JDI) and Swift / JavaScript (DAP) sessions, stepping, the
 /// execution line, inline values, watches and the stream debugger.
 ///
-/// Breakpoints, the gutter, test runs and debug launches are still in the window
-/// (`IDEWorkspace+JavaGutter`, `+BreakpointActions`, `+Tests`, `+DebugLaunch`) and reach the
-/// sessions through here. New debugger features go in this class, not in another `IDEWorkspace`
+/// It also owns the project's breakpoints: the shared store, the observable mirror the Breakpoints
+/// tab reads, mute, and the sync to a running session. What touches editors (the gutter, toggling at
+/// the caret, the popover, the context menu) and debug launches and test runs are still in the window
+/// (`IDEWorkspace+JavaGutter`, `+BreakpointActions`, `+Tests`, `+DebugLaunch`) and reach this through
+/// `workspace.debugger`. New debugger features go in this class, not in another `IDEWorkspace`
 /// extension.
 @MainActor
 @Observable
@@ -57,12 +58,26 @@ final class IDEDebuggerController {
     let dap = DAPDebugSession()
     /// Expressions the Debug tab re-evaluates at every stop, per project (UserDefaults).
     private(set) var watches: [String] = []
+    /// The shared store (not observable). Mutate through the methods here so the mirror and a running
+    /// session follow.
+    let breakpointStore: JavaBreakpointStore
+    /// The project's breakpoints, mirrored from `breakpointStore` for the Breakpoints tab. Refreshed
+    /// by `refreshBreakpoints()` after every change to the store.
+    private(set) var breakpoints: [JavaBreakpoint] = []
+    /// Mute Breakpoints: every breakpoint stays, none stops. Mirrors the store, per project.
+    private(set) var breakpointsMuted = false
+    /// The breakpoint the Breakpoints tab shows in its detail pane.
+    var selectedBreakpointID: UUID?
     /// A Gradle run was started for debugging; Stop cancels it.
     var gradleDebugActive = false
     /// The run session of a debugged single file: the JVM the debugger is attached to, stopped with it.
     var debugRunSession: IDERunSession?
     @ObservationIgnored var streamTraceWindow: IDEStreamTraceWindowController?
     @ObservationIgnored private weak var host: (any IDEDebuggerHost)?
+
+    init(breakpointStore: JavaBreakpointStore = IDESharedServices.shared.breakpoints) {
+        self.breakpointStore = breakpointStore
+    }
 
     // MARK: - Lifecycle
 
@@ -73,7 +88,7 @@ final class IDEDebuggerController {
             self?.host?.revealDebugStop(file: file, line: line, selectsLine: false)
         }
         java.onBreakpointRemovedByHit = { [weak self] id in
-            self?.host?.debuggerRemovedBreakpointByHit(id)
+            self?.removeBreakpoint(id: id)
         }
         // An open file's imports come from its buffer, which may be ahead of the disk.
         java.importsProvider = { [weak self] path in
@@ -84,7 +99,7 @@ final class IDEDebuggerController {
         }
         java.watches = watches
         java.onBreakpointVerificationChanged = { [weak self] in
-            self?.host?.debuggerBreakpointVerificationChanged()
+            self?.host?.refreshBreakpointGutters()
         }
         java.onVariablesChanged = { [weak self] in
             self?.host?.refreshExecutionLineBackgrounds()
@@ -258,6 +273,112 @@ final class IDEDebuggerController {
         guard let textView = host?.activeEditor?.textView else { return }
         let caret = textView.caretRectInViewport(at: textView.selectedRange.location)
         menu.popUp(positioning: nil, at: NSPoint(x: caret.minX, y: caret.maxY + 2), in: textView)
+    }
+
+    // MARK: - Breakpoints
+
+    private var projectRoot: URL? { host?.projectRootURL }
+
+    /// Enabled line breakpoints, keyed by file path. Empty while breakpoints are muted.
+    func enabledLineBreakpointsByPath() -> [String: [Int]] {
+        guard !breakpointsMuted else { return [:] }
+        var lines: [String: [Int]] = [:]
+        for breakpoint in breakpoints where breakpoint.isEnabled && breakpoint.kind == .line && !breakpoint.filePath.isEmpty {
+            lines[breakpoint.filePath, default: []].append(breakpoint.line)
+        }
+        return lines
+    }
+
+    /// The breakpoints of one file, straight from the store.
+    func breakpoints(forFile url: URL) -> [JavaBreakpoint] {
+        breakpointStore.breakpoints(forFile: url, project: projectRoot)
+    }
+
+    func lineBreakpoint(at line: Int, file: URL) -> JavaBreakpoint? {
+        breakpoints(forFile: file).first { $0.line == line }
+    }
+
+    /// Reads the store into the mirror and sends the result to a running session.
+    func refreshBreakpoints() {
+        breakpoints = breakpointStore.breakpoints(forProject: projectRoot)
+        breakpointsMuted = breakpointStore.isMuted(project: projectRoot)
+        syncBreakpointsToDebugger()
+    }
+
+    /// Sends the breakpoints to a running debug session: added, changed, removed and disabled
+    /// ones reach the program without restarting it.
+    func syncBreakpointsToDebugger() {
+        if java.isActive {
+            let breakpoints = breakpoints
+            let muted = breakpointsMuted
+            Task { await java.sync(breakpoints, muted: muted) }
+        }
+        if dap.isActive {
+            let lines = enabledLineBreakpointsByPath()
+            Task { await dap.setLineBreakpoints(lines) }
+        }
+    }
+
+    func toggleBreakpoint(atLine line: Int, file url: URL) {
+        _ = breakpointStore.toggle(atLine: line, file: url, project: projectRoot)
+        refreshBreakpoints()
+    }
+
+    func addBreakpoint(_ breakpoint: JavaBreakpoint) {
+        breakpointStore.add(breakpoint, project: projectRoot)
+        changed()
+        selectedBreakpointID = breakpoint.id
+    }
+
+    func updateBreakpoint(_ breakpoint: JavaBreakpoint) {
+        breakpointStore.update(breakpoint, project: projectRoot)
+        changed()
+    }
+
+    func setBreakpointEnabled(_ breakpoint: JavaBreakpoint, enabled: Bool) {
+        breakpointStore.setEnabled(enabled, breakpointID: breakpoint.id, project: projectRoot)
+        changed()
+    }
+
+    func removeBreakpoint(_ breakpoint: JavaBreakpoint) {
+        removeBreakpoint(id: breakpoint.id)
+    }
+
+    /// Also what a breakpoint that removes itself once hit calls.
+    func removeBreakpoint(id: UUID) {
+        breakpointStore.remove(breakpointID: id, project: projectRoot)
+        changed()
+    }
+
+    func removeAllBreakpoints() {
+        breakpointStore.removeAll(project: projectRoot)
+        changed()
+    }
+
+    func setBreakpointsMuted(_ muted: Bool) {
+        breakpointStore.setMuted(muted, project: projectRoot)
+        changed()
+    }
+
+    func toggleBreakpointsMuted() {
+        setBreakpointsMuted(!breakpointsMuted)
+    }
+
+    /// Breakpoints follow edits: lines they moved to and the ones whose line was deleted.
+    func moveBreakpointLines(in file: URL, to lines: [UUID: Int], removing removed: Set<UUID>) {
+        if breakpointStore.moveLines(in: file, to: lines, removing: removed, project: projectRoot) {
+            refreshBreakpoints()
+        }
+    }
+
+    func openBreakpoint(_ breakpoint: JavaBreakpoint) {
+        host?.revealDebugStop(file: URL(fileURLWithPath: breakpoint.filePath), line: breakpoint.line, selectsLine: true)
+    }
+
+    /// The mirror, the session and the editors' gutters after a change to the store.
+    private func changed() {
+        refreshBreakpoints()
+        host?.refreshBreakpointGutters()
     }
 
     // MARK: - Evaluate
