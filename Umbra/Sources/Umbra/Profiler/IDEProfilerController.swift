@@ -7,8 +7,7 @@ import UniformTypeIdentifiers
 /// What the profiler asks of its window. `IDEWorkspace` conforms (`IDEWorkspace+ProfilerHost.swift`)
 /// and the controller holds it weakly. The window owns the tabs, the editors and the settings.
 @MainActor
-protocol IDEProfilerHost: AnyObject {
-    var projectRootURL: URL? { get }
+protocol IDEProfilerHost: IDEProjectRoot, IDEProblemReporting, IDEEditorNavigation {
     var isDarkEditorTheme: Bool { get }
     /// Where a class's source file would be, in the order they are searched.
     func debugSourceRoots() -> [URL]
@@ -16,10 +15,6 @@ protocol IDEProfilerHost: AnyObject {
     func projectJDK() async -> JDKInstallation?
     /// The source file of a project class the index knows, for a frame outside the source roots.
     func indexedSourceFile(ofClass qualifiedName: String) async -> URL?
-    func reportRunProblem(_ message: String)
-    /// Opens `file` at `line` and puts the caret there.
-    func revealSource(file: URL, line: Int)
-    func openSource(file: URL) async
     /// Opens recordings in a profile tab (or the run's live tab).
     func openProfile(recordings: [URL], title: String, runID: String?, project: URL?)
     func showJavaSettings()

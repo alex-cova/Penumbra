@@ -6,8 +6,7 @@ import JavaIntelligence
 /// provider holds it weakly, so Run never keeps a window alive. Everything the provider shows or
 /// stores goes through here: the window owns the tabs, the stores and the sheets.
 @MainActor
-protocol IDEJavaRunHost: AnyObject {
-    var projectRootURL: URL? { get }
+protocol IDEJavaRunHost: IDEProjectRoot, IDEProblemReporting {
     /// The file Run and Debug apply to: the active editor's file, as of the last availability refresh.
     var runFileURL: URL? { get }
     var runConfigurationStore: JavaRunConfigurationCatalog { get }
@@ -35,8 +34,6 @@ protocol IDEJavaRunHost: AnyObject {
     func showMavenConsole()
     func showTestResults()
     func showProblems()
-    /// Tells the user why a launch did not start (a line in the Gradle console, which is shown).
-    func reportRunProblem(_ message: String)
     /// Opens Edit Configurations on `configuration` (a new entry if it is not saved yet).
     func openRunConfigurationDraft(_ configuration: JavaRunConfiguration)
     func promptForGradleRunTask(_ prompt: IDEGradleRunTaskPrompt)

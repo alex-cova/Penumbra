@@ -39,9 +39,9 @@ extension IDEWorkspace {
             if let method = declarations.lazy.flatMap(\.methods).first(where: {
                 $0.className == type && $0.methodName == (event.methodName ?? event.name)
             }) {
-                revealDebugStop(file: method.sourceFile, line: method.line)
+                revealSource(file: method.sourceFile, line: method.line)
             } else if let declaration = declarations.first(where: { $0.qualifiedName == type }) {
-                revealDebugStop(file: declaration.sourceFile, line: 1)
+                revealSource(file: declaration.sourceFile, line: 1)
             }
         }
     }
@@ -58,7 +58,7 @@ extension IDEWorkspace {
                 for folder in source.sourceDirs {
                     let candidate = folder.appendingPathComponent(relative)
                     if FileManager.default.fileExists(atPath: candidate.path) {
-                        revealDebugStop(file: candidate, line: frame.line)
+                        revealSource(file: candidate, line: frame.line)
                         return
                     }
                 }
@@ -71,16 +71,16 @@ extension IDEWorkspace {
     func openTestSource(_ testCase: IDETestCaseResult) {
         if let file = testCase.sourceFile, let line = testCase.line, line > 0,
            FileManager.default.fileExists(atPath: file.path) {
-            revealDebugStop(file: file, line: line)
+            revealSource(file: file, line: line)
             return
         }
         Task { [self] in
             let classes = await javaSupport.allTestClasses()
             let methodName = String(testCase.name.prefix { $0 != "(" && $0 != "[" && $0 != " " })
             if let method = classes.lazy.flatMap(\.methods).first(where: { $0.className == testCase.className && $0.methodName == methodName }) {
-                revealDebugStop(file: method.sourceFile, line: method.line)
+                revealSource(file: method.sourceFile, line: method.line)
             } else if let file = testCase.sourceFile {
-                revealDebugStop(file: file, line: testCase.line ?? 1)
+                revealSource(file: file, line: testCase.line ?? 1)
             }
         }
     }
@@ -108,7 +108,7 @@ extension IDEWorkspace {
         for root in debugSourceRoots() {
             let candidate = root.appendingPathComponent(relative)
             if FileManager.default.fileExists(atPath: candidate.path) {
-                revealDebugStop(file: candidate, line: frame.line)
+                revealSource(file: candidate, line: frame.line)
                 return
             }
         }

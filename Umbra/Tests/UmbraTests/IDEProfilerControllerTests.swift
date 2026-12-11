@@ -7,14 +7,10 @@ import XCTest
 final class IDEProfilerControllerTests: XCTestCase {
 
     @MainActor
-    private final class FakeHost: IDEProfilerHost {
-        var projectRootURL: URL?
+    private final class FakeHost: FakeEditorWindow, IDEProfilerHost {
         var isDarkEditorTheme = false
         var sourceRoots: [URL] = []
         var indexed: [String: URL] = [:]
-        var problems: [String] = []
-        var revealed: [(URL, Int)] = []
-        var opened: [URL] = []
         var annotationRefreshes = 0
         var hexReopened: [UUID] = []
         var settingsShown = 0
@@ -22,9 +18,6 @@ final class IDEProfilerControllerTests: XCTestCase {
         func debugSourceRoots() -> [URL] { sourceRoots }
         func projectJDK() async -> JDKInstallation? { nil }
         func indexedSourceFile(ofClass qualifiedName: String) async -> URL? { indexed[qualifiedName] }
-        func reportRunProblem(_ message: String) { problems.append(message) }
-        func revealSource(file: URL, line: Int) { revealed.append((file, line)) }
-        func openSource(file: URL) async { opened.append(file) }
         func openProfile(recordings: [URL], title: String, runID: String?, project: URL?) {}
         func showJavaSettings() { settingsShown += 1 }
         func reopenProfileTabAsHex(documentID: UUID) { hexReopened.append(documentID) }
@@ -38,8 +31,7 @@ final class IDEProfilerControllerTests: XCTestCase {
     override func setUpWithError() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("profiler-controller-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appendingPathComponent("app"), withIntermediateDirectories: true)
-        host = FakeHost()
-        host.projectRootURL = root
+        host = FakeHost(root: root)
         host.sourceRoots = [root]
         controller = IDEProfilerController()
         controller.attach(host: host)
@@ -63,8 +55,8 @@ final class IDEProfilerControllerTests: XCTestCase {
         let file = root.appendingPathComponent("app/Spin.java")
         try "class Spin {}".write(to: file, atomically: true, encoding: .utf8)
         controller.openFrame(className: "app.Spin$Worker", line: 12)
-        XCTAssertEqual(host.revealed.map(\.0), [file])
-        XCTAssertEqual(host.revealed.map(\.1), [12])
+        XCTAssertEqual(host.revealed.map(\.file), [file])
+        XCTAssertEqual(host.revealed.map(\.line), [12])
         XCTAssertTrue(host.problems.isEmpty)
     }
 
@@ -82,8 +74,8 @@ final class IDEProfilerControllerTests: XCTestCase {
         host.indexed["app.Gen"] = generated
         controller.openFrame(className: "app.Gen$1", line: 3)
         for _ in 0..<100 where host.revealed.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(host.revealed.map(\.0), [generated])
-        XCTAssertEqual(host.revealed.map(\.1), [3])
+        XCTAssertEqual(host.revealed.map(\.file), [generated])
+        XCTAssertEqual(host.revealed.map(\.line), [3])
     }
 
     func testALibraryFrameSaysThereIsNoFileToOpen() async throws {

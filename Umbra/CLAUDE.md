@@ -56,6 +56,7 @@ Loaded when working under `Umbra/Sources/Umbra`. Moved out of the root CLAUDE.md
 
 - A `@MainActor @Observable final class IDE<Feature>Controller` that owns the feature's state and methods, in the feature's own folder, held by the workspace as a `let` (`debugger`, `coverage`, `agent`).
 - It sees the window only through a narrow `IDE<Feature>Host` protocol that it holds **weakly**; `IDEWorkspace` conforms in `Workspace/IDEWorkspace+<Feature>Host.swift`, which is glue only (open a tab, show a hint, read the active editor). Examples: `Debug/IDEDebuggerController.swift`, `Languages/IDEJavaRunHost.swift`, `Coverage/IDECoverageController.swift`.
+- Compose the host from the shared window capabilities in `Workspace/IDEWindowCapabilities.swift` (`IDEProjectRoot`, `IDEWindowAccess`, `IDEProblemReporting`, `IDEEditorAccess`, `IDEEditorNavigation`) and add only what is the feature's own; tests subclass `FakeEditorWindow` (`Tests/UmbraTests/Support`).
 - Callers (menus, views, run providers) go through `workspace.<controller>.…`; do not add forwarding methods on the workspace.
 - Tests build the controller with a fake host (`IDEDebuggerControllerTests`), no window.
 - An extension is still right for window glue that is not the feature's logic: host conformances, and menu or palette entries that route to a controller.

@@ -161,7 +161,7 @@ extension IDEWorkspace {
     }
 
     func openBookmark(_ bookmark: IDEBookmark) {
-        revealDebugStop(file: bookmark.url, line: bookmark.line, selectsLine: false)
+        revealSource(file: bookmark.url, line: bookmark.line, selectsLine: false)
     }
 
     // MARK: - From the Bookmarks tab

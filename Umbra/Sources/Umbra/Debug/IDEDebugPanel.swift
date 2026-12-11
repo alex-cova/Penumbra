@@ -369,7 +369,7 @@ private struct IDEDebugFramesList: View {
         guard frame.filePath.hasPrefix("/") else {
             return
         }
-        workspace.revealDebugStop(file: URL(fileURLWithPath: frame.filePath), line: frame.line, selectsLine: false)
+        workspace.revealSource(file: URL(fileURLWithPath: frame.filePath), line: frame.line, selectsLine: false)
     }
 
     private static func title(_ frame: JavaDebugStackFrame) -> String {
