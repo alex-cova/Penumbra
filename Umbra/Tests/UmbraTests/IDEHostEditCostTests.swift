@@ -19,7 +19,7 @@ import XCTest
 /// A bound that fails says which of the counted costs grew; the fix belongs to whatever started
 /// that work, not to the bound.
 @MainActor
-final class IDEHostEditCostTests: XCTestCase {
+final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     /// The clock every debounce of the window reads (completion, content refresh, the settle pause). It moves only
     /// when `settle()` advances it, so no request can start in the middle of a burst because one keystroke was
@@ -32,47 +32,59 @@ final class IDEHostEditCostTests: XCTestCase {
     private static let methodCount = 2_200
 
     /// Whether the thread sanitizer's runtime is loaded. A sanitized build runs the typing scenarios
-    /// five times slower, so the burst lasts longer, the adapter's one-second maximum wait flushes
-    /// more often, and the counts of incremental parses, exports and background hops grow with it.
-    /// A sanitizer run is there to find races, so under it only what does not depend on timing is
+    /// more slowly. A sanitizer run is there to find races, so under it only what does not depend on timing is
     /// held to a bound: full parses (the costly kind), main-thread buffer copies, and that a caret
     /// move parses nothing. The other counts are still printed.
     private static let isThreadSanitized = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "__tsan_init") != nil
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("hostcost-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        fixture = Self.makeJavaSource(methods: Self.methodCount)
-        let url = directory.appendingPathComponent("Big.java")
-        try fixture.write(to: url, atomically: true, encoding: .utf8)
-        clock = ManualDebounceTimer()
-        workspace = IDEWorkspace(databaseSupport: IDEDatabaseSupport(), debounceTimer: clock.timer)
-        workspace.bootstrap()
-        await workspace.openDocument(from: url)
-        textView = workspace.host(for: workspace.workbench.activePaneID).textView
-        await settle()
+        let url: URL = try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("hostcost-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            fixture = Self.makeJavaSource(methods: Self.methodCount)
+            let url = directory.appendingPathComponent("Big.java")
+            try fixture.write(to: url, atomically: true, encoding: .utf8)
+            clock = ManualDebounceTimer()
+            workspace = IDEWorkspace(databaseSupport: IDEDatabaseSupport(), debounceTimer: clock.timer)
+            workspace.bootstrap()
+            return url
+        }
+        let finish: @MainActor (URL) async throws -> Void = { url in
+            await self.workspace.openDocument(from: url)
+            let host = self.workspace.host(for: self.workspace.workbench.activePaneID)
+            self.textView = host.textView
+            let expectedLength = self.fixture.utf16.count
+            try await self.settle("loading Big.java (expected buffer length \(expectedLength))") {
+                guard let selected = self.workspace.workbench.activePane.selectedDocument else { return false }
+                return selected.url == url && host.loadedDocumentID == selected.id
+                    && host.textView.documentLength == expectedLength
+            }
+        }
+        try await finish(url)
     }
 
     override func tearDown() async throws {
-        textView = nil
-        workspace?.windowWillClose()
-        workspace = nil
-        clock = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            textView = nil
+            workspace?.windowWillClose()
+            workspace = nil
+            clock = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     // MARK: - Scenarios
 
-    /// 120 characters typed 15 ms apart inside a method body, Structure tab not showing, then a pause.
+    /// A burst of 120 characters inside a method body with Structure hidden, then a pause.
     func testTypingWithTheStructureTabHidden() async throws {
         workspace.isSidebarVisible = false
         placeCaretInsideMethod(1_100)
 
-        let cost = await measure("typing_structure_hidden") {
-            await self.type(characters: 120)
+        let cost = try await measure("typing_structure_hidden") {
+            self.type(characters: 120)
         }
 
         // Nothing here reads the Structure tree, so nothing may build it.
@@ -87,11 +99,11 @@ final class IDEHostEditCostTests: XCTestCase {
     /// The same burst with the Structure tab showing: one rebuild once typing pauses, not 120.
     func testTypingWithTheStructureTabShowing() async throws {
         workspace.showSidebarTab(.structure)
-        await settle()
+        try await settle("initial Structure outline") { self.hasCurrentOutline }
         placeCaretInsideMethod(1_100)
 
-        let cost = await measure("typing_structure_showing") {
-            await self.type(characters: 120)
+        let cost = try await measure("typing_structure_showing", requiresOutline: true) {
+            self.type(characters: 120)
         }
 
         XCTAssertNotNil(workspace.structureStore.root)
@@ -109,10 +121,10 @@ final class IDEHostEditCostTests: XCTestCase {
     /// and nothing else re-parses text that did not change.
     func testHoldingAnArrowKeyWithTheStructureTabShowing() async throws {
         workspace.showSidebarTab(.structure)
-        await settle()
+        try await settle("initial Structure outline") { self.hasCurrentOutline }
         let start = (fixture as NSString).range(of: "method1100(").location
 
-        let cost = await measure("arrow_structure_showing") {
+        let cost = try await measure("arrow_structure_showing") {
             for step in 0..<200 {
                 self.moveCaret(to: start + step)
                 try? await Task.sleep(nanoseconds: 15_000_000)
@@ -129,7 +141,7 @@ final class IDEHostEditCostTests: XCTestCase {
         workspace.isSidebarVisible = false
         let start = (fixture as NSString).range(of: "method1100(").location
 
-        let cost = await measure("arrow_structure_hidden") {
+        let cost = try await measure("arrow_structure_hidden") {
             for step in 0..<200 {
                 self.moveCaret(to: start + step)
                 try? await Task.sleep(nanoseconds: 15_000_000)
@@ -156,8 +168,7 @@ final class IDEHostEditCostTests: XCTestCase {
     /// Whole-buffer copies on the main actor stay at none: the text is built off the main actor,
     /// once per buffer generation (`TextView.materializedText`), and a caret move changes no text.
     ///
-    /// Exports of that text: 2 per typing burst (the mid-burst adapter flush and the final settle),
-    /// none per caret move.
+    /// Text exports are bounded for typing, with none expected per caret move.
     private enum Bounds {
         static let parsesPerTypingBurst = 6
         static let fullParsesPerTypingBurst = 3
@@ -182,8 +193,7 @@ final class IDEHostEditCostTests: XCTestCase {
         var detachedPeak: Int
         var keystrokeMedianMilliseconds: Double
         var keystrokeMaxMilliseconds: Double
-        /// How long `drive` took. The adapter flushes at most a second after the first unrefreshed
-        /// keystroke, so the number of mid-burst parses follows this, not the code under test.
+        /// Wall-clock time spent driving the input, excluding the settle.
         var driveSeconds: Double = 0
 
         var description: String {
@@ -210,7 +220,11 @@ final class IDEHostEditCostTests: XCTestCase {
     }
 
     /// Runs `drive`, waits for the work it caused to finish, and returns what that work cost.
-    private func measure(_ name: String, _ drive: () async -> Void) async -> Cost {
+    private func measure(
+        _ name: String,
+        requiresOutline: Bool = false,
+        _ drive: @MainActor () async -> Void
+    ) async throws -> Cost {
         keystrokeDurations = []
         let parsesBefore = SyntaxParseStatistics.counts
         let copiesBefore = textView.pieceTreeMaterializeCountForBenchmarks
@@ -223,10 +237,10 @@ final class IDEHostEditCostTests: XCTestCase {
         SyntaxParseStatistics.setObserver { incremental in
             stacks.add(incremental: incremental, symbols: Thread.callStackSymbols)
         }
+        defer { SyntaxParseStatistics.setObserver(nil) }
         await drive()
         let driveElapsed = ContinuousClock.now - driveStart
-        await settle()
-        SyntaxParseStatistics.setObserver(nil)
+        try await settle(name) { !requiresOutline || self.hasCurrentOutline }
 
         let detached = DetachedWorkStatistics.counts - detachedBefore
         let sorted = keystrokeDurations.sorted()
@@ -256,15 +270,26 @@ final class IDEHostEditCostTests: XCTestCase {
         workspace.textViewDidChangeSelection(textView)
     }
 
-    private func type(characters count: Int) async {
+    private func type(characters count: Int) {
         for index in 0..<count {
             let began = ContinuousClock.now
             textView.insertText(index % 8 == 7 ? " " : "x")
             let elapsed = ContinuousClock.now - began
             keystrokeDurations.append(Double(elapsed.components.attoseconds) / 1e15
                 + Double(elapsed.components.seconds) * 1_000)
-            try? await Task.sleep(nanoseconds: 15_000_000)
         }
+        XCTAssertEqual(textView.documentLength, fixture.utf16.count + count)
+    }
+
+    private var hasCurrentOutline: Bool {
+        guard let built = workspace.structureBuiltFor else { return false }
+        return built.view == ObjectIdentifier(textView) && built.generation == textView.contentGeneration
+            && workspace.structureStore.root != nil
+    }
+
+    private struct SettleTimeout: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
     }
 
     /// Ends the pause (advances the manual clock, repeatedly, so work that the first release schedules runs
@@ -272,7 +297,7 @@ final class IDEHostEditCostTests: XCTestCase {
     /// background hop started or running. Parses alone are not enough: on a slow build (the thread
     /// sanitizer's) the work that follows opening a file, such as semantic colours and markers,
     /// lands well after its parse and would be counted against the scenario that follows. At most 20 s.
-    private func settle() async {
+    private func settle(_ scenario: String, ready: () -> Bool = { true }) async throws {
         func activity() -> [Int] {
             let detached = DetachedWorkStatistics.counts
             return [SyntaxParseStatistics.counts.total, DocumentTextExport.materializedExportCount,
@@ -284,15 +309,26 @@ final class IDEHostEditCostTests: XCTestCase {
         while ContinuousClock.now < deadline {
             // The pause is over: every debounce that waits for the clock (and any it starts) may run now.
             clock.advance(by: 5)
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            try await Task.sleep(nanoseconds: 100_000_000)
             let now = activity()
-            if now != last {
+            if now != last || DetachedWorkStatistics.counts.inFlight != 0
+                || workspace.documentSettle.isPending(for: textView) || !ready() {
                 last = now
                 quietSince = ContinuousClock.now
             } else if ContinuousClock.now - quietSince > .milliseconds(1_500) {
                 return
             }
         }
+        let built = workspace.structureBuiltFor
+        throw SettleTimeout(message:
+            "\(scenario) did not settle within 20 s "
+            + "(documentSettlePending=\(workspace.documentSettle.isPending(for: textView)), "
+            + "detachedInFlight=\(DetachedWorkStatistics.counts.inFlight), "
+            + "structureGeneration=\(String(describing: built?.generation)), "
+            + "structureMatchesView=\(built?.view == ObjectIdentifier(textView)), "
+            + "hasOutline=\(workspace.structureStore.root != nil), "
+            + "bufferGeneration=\(textView.contentGeneration), bufferLength=\(textView.documentLength))"
+        )
     }
 
     /// The caret just after `int total = a + b;` in method `index`, which is inside its body.
