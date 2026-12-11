@@ -120,7 +120,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
     /// open (⌘N), neither the tab strip nor the stripe offers them and the panel is back on the shell.
     func testCloseFolderHidesProblemsAndDebugEvenWithAnUntitledFileOpen() {
         XCTAssertTrue(workspace.showsProblemsTab)
-        workspace.dapDebugSession.beginLaunch(of: "app")
+        workspace.debugger.dap.beginLaunch(of: "app")
         workspace.showBottomTab(.debug)
         XCTAssertTrue(workspace.showsDebugTab)
 
@@ -170,7 +170,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
 
     /// Stopping a debugger that never ran must not make the Debug tab appear.
     func testStoppingAnIdleDebuggerKeepsTheDebugTabHidden() {
-        workspace.stopDebugging()
+        workspace.debugger.stop()
 
         XCTAssertFalse(workspace.showsDebugTab)
     }
@@ -179,12 +179,12 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
     /// otherwise the adapter process and its event pumps outlive the window. (Closing the
     /// folder already retires it through `dismissProjectBottomTabs`; only teardown missed it.)
     func testTeardownStopsAnActiveDAPSession() {
-        workspace.dapDebugSession.state = .running
-        XCTAssertTrue(workspace.dapDebugSession.isActive)
+        workspace.debugger.dap.state = .running
+        XCTAssertTrue(workspace.debugger.dap.isActive)
 
         workspace.teardown()
 
-        XCTAssertEqual(workspace.dapDebugSession.state, .terminated)
+        XCTAssertEqual(workspace.debugger.dap.state, .terminated)
     }
 
     func testCloseFolderWithUnsavedChangesCancelKeepsTheFolderAndTheTerminal() async {

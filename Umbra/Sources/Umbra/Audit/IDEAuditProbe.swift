@@ -1023,8 +1023,8 @@ enum IDEAuditProbe {
             let began = DispatchTime.now().uptimeNanoseconds
             let deadline = Date().addingTimeInterval(step.seconds ?? 30)
             func reached() -> Bool {
-                let dap = workspace.dapDebugSession
-                let java = workspace.debugSession
+                let dap = workspace.debugger.dap
+                let java = workspace.debugger.java
                 if wantStop {
                     if dap.isStopped || java.isStopped { return true }
                     if case .failed = dap.state { return true }
@@ -1055,8 +1055,8 @@ enum IDEAuditProbe {
             // The Debug panel's toolbar buttons call these on the session the tool window is showing.
             let began = DispatchTime.now().uptimeNanoseconds
             let deadline = Date().addingTimeInterval(step.seconds ?? 15)
-            if workspace.dapDebugSession.presentsDebugger {
-                let session = workspace.dapDebugSession
+            if workspace.debugger.dap.presentsDebugger {
+                let session = workspace.debugger.dap
                 let line = session.frames.first?.line
                 switch step.action {
                 case "stepOver": session.stepOver()
@@ -1068,7 +1068,7 @@ enum IDEAuditProbe {
                 while Date() < deadline, session.isStopped, session.frames.first?.line == line { try? await Task.sleep(for: .milliseconds(5)) }
                 while Date() < deadline, !session.isStopped, session.isActive { try? await Task.sleep(for: .milliseconds(5)) }
             } else {
-                let session = workspace.debugSession
+                let session = workspace.debugger.java
                 let line = session.stackFrames.first?.line
                 switch step.action {
                 case "stepOver": session.stepOver()
@@ -1090,7 +1090,7 @@ enum IDEAuditProbe {
 
         case "debugEvaluate":
             let began = DispatchTime.now().uptimeNanoseconds
-            let result = await workspace.debugSession.evaluate(step.text ?? "", record: false)
+            let result = await workspace.debugger.java.evaluate(step.text ?? "", record: false)
             var state: [String: Any] = ["ok": true, "expression": step.text ?? ""]
             switch result {
             case .value(let value): state["value"] = value.value; state["type"] = value.type
@@ -1111,7 +1111,7 @@ enum IDEAuditProbe {
             return launched
 
         case "stopDebug":
-            workspace.stopDebugging()
+            workspace.debugger.stop()
             try? await Task.sleep(for: .milliseconds(800))
             var state = debugState(in: workspace)
             state["ok"] = true
@@ -2038,8 +2038,8 @@ enum IDEAuditProbe {
         let deadline = Date().addingTimeInterval(step.seconds ?? 10)
         while Date() < deadline {
             if workspace.runs.sessions.count > sessionsBefore, let session = workspace.runs.selected, !session.isActive || session.isRunning { break }
-            if workspace.window?.attachedSheet != nil || workspace.debugSession.isStopped
-                || workspace.dapDebugSession.presentsDebugger { break }
+            if workspace.window?.attachedSheet != nil || workspace.debugger.java.isStopped
+                || workspace.debugger.dap.presentsDebugger { break }
             try? await Task.sleep(for: .milliseconds(20))
         }
         entry["menuToSessionMs"] = Double(DispatchTime.now().uptimeNanoseconds - chosen) / 1e6
@@ -2051,10 +2051,10 @@ enum IDEAuditProbe {
     /// What the Debug tool window and the editor show: the session, its frames and variables, the execution-line
     /// band and the inline values in the editors, and whether the Debug tab is the one selected.
     private static func debugState(in workspace: IDEWorkspace) -> [String: Any] {
-        if workspace.dapDebugSession.presentsDebugger {
+        if workspace.debugger.dap.presentsDebugger {
             return dapDebugState(in: workspace)
         }
-        let session = workspace.debugSession
+        let session = workspace.debugger.java
         var state: [String: Any] = ["debugActive": session.isActive, "debugStopped": session.isStopped]
         switch session.state {
         case .idle: state["debugState"] = "idle"
@@ -2088,7 +2088,7 @@ enum IDEAuditProbe {
     /// The Swift and JavaScript tool window (`DAPDebugSession`), which is what Debug shows once a
     /// `lldb-dap` or js-debug launch has started.
     private static func dapDebugState(in workspace: IDEWorkspace) -> [String: Any] {
-        let session = workspace.dapDebugSession
+        let session = workspace.debugger.dap
         var state: [String: Any] = ["debugActive": session.isActive, "debugStopped": session.isStopped, "adapter": "dap"]
         switch session.state {
         case .idle: state["debugState"] = "idle"

@@ -131,7 +131,7 @@ final class IDEInlineDebugValueTests: XCTestCase {
             }
         }
         """
-        let hints = IDEWorkspace.inlineValueHints(
+        let hints = IDEDebuggerController.inlineValueHints(
             [("count", "3"), ("total", "3"), ("i", "2"), ("name", "\"x\""), ("field", "1")],
             stopLine: 9, text: text
         )
@@ -146,6 +146,6 @@ final class IDEInlineDebugValueTests: XCTestCase {
         XCTAssertEqual(byOffset[lineEnd(9)], "name = \"x\"")
         XCTAssertEqual(hints.count, 3, "a field outside the method is not shown")
         // Stopped on the signature line, only the parameter is there.
-        XCTAssertEqual(IDEWorkspace.inlineValueHints([("count", "3")], stopLine: 4, text: text).map(\.label), ["count = 3"])
+        XCTAssertEqual(IDEDebuggerController.inlineValueHints([("count", "3")], stopLine: 4, text: text).map(\.label), ["count = 3"])
     }
 }

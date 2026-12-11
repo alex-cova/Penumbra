@@ -54,18 +54,18 @@ extension IDEWorkspace {
             let muted = breakpointsMuted
             showBottomTab(.debug)
             do {
-                try await debugSession.prepareAdapter(javaHome: jdk.home)
+                try await debugger.java.prepareAdapter(javaHome: jdk.home)
             } catch {
                 reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
                 return
             }
-            gradleDebugActive = true
-            dapDebugSession.retire()
-            configureDebugSession()
+            debugger.gradleDebugActive = true
+            debugger.dap.retire()
+            debugger.reconfigureSessions()
             testResults.beginRun(label: "Debugging \(title)…", scope: scope, debug: true)
             let roots = debugSourceRoots()
             Task {
-                await debugSession.attachForGradle(
+                await debugger.java.attachForGradle(
                     suspendOnStart: false,
                     breakpoints: breakpoints,
                     muted: muted,

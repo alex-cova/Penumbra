@@ -22,7 +22,7 @@ struct IDEDebugPanel: View {
     }
 
     var body: some View {
-        if workspace.dapDebugSession.presentsDebugger, !workspace.debugSession.isActive {
+        if workspace.debugger.dap.presentsDebugger, !workspace.debugger.java.isActive {
             IDESwiftDebugPane()
         } else {
             javaBody
@@ -31,7 +31,7 @@ struct IDEDebugPanel: View {
 
     @ViewBuilder
     private var javaBody: some View {
-        let session = workspace.debugSession
+        let session = workspace.debugger.java
         VStack(spacing: 0) {
             toolbar(session)
             IDEDebugStopBanner(session: session)
@@ -102,22 +102,22 @@ struct IDEDebugPanel: View {
             IDEIconButton(systemImage: "arrow.clockwise", help: "Rerun") { workspace.rerunDebugSession() }
             IDEIconButton(systemImage: "play.fill", help: "Resume", tint: .green, isDisabled: !stopped) { session.resume() }
             IDEIconButton(systemImage: "pause.fill", help: "Pause", isDisabled: session.state != .running) { session.pause() }
-            IDEIconButton(systemImage: "stop.fill", help: "Stop", tint: .red, isDisabled: !session.isActive) { workspace.stopDebugging() }
+            IDEIconButton(systemImage: "stop.fill", help: "Stop", tint: .red, isDisabled: !session.isActive) { workspace.debugger.stop() }
             Divider().frame(height: 14)
             IDEIconButton(systemImage: "arrow.turn.down.right", help: "Step Over", isDisabled: !stopped) { session.stepOver() }
             IDEIconButton(systemImage: "arrow.down.to.line", help: "Step Into", isDisabled: !stopped) { session.stepInto() }
             IDEIconButton(systemImage: "arrow.down.to.line.compact", help: "Force Step Into", tint: .red,
                           isDisabled: !stopped) { session.forceStepInto() }
             IDEIconButton(systemImage: "arrow.down.right.and.arrow.up.left", help: "Smart Step Into",
-                          isDisabled: !stopped) { workspace.debugSmartStepInto() }
+                          isDisabled: !stopped) { workspace.debugger.smartStepInto() }
             IDEIconButton(systemImage: "arrow.up.to.line", help: "Step Out", isDisabled: !stopped) { session.stepOut() }
             IDEIconButton(systemImage: "arrow.right.to.line", help: "Run to Cursor",
-                          isDisabled: !stopped) { workspace.debugRunToCursor(force: false) }
+                          isDisabled: !stopped) { workspace.debugger.runToCursor(force: false) }
             Divider().frame(height: 14)
             IDEIconButton(systemImage: "function", help: "Evaluate Expression",
-                          isDisabled: !stopped) { workspace.showEvaluateExpression(prefill: nil) }
+                          isDisabled: !stopped) { workspace.debugger.showEvaluateExpression(prefill: nil) }
             IDEIconButton(systemImage: "arrow.uturn.backward", help: "Drop Frame", isDisabled: !stopped) { session.dropFrame() }
-            IDEIconButton(systemImage: "water.waves", help: "Trace Current Stream Chain", isDisabled: !stopped) { workspace.traceCurrentStream() }
+            IDEIconButton(systemImage: "water.waves", help: "Trace Current Stream Chain", isDisabled: !stopped) { workspace.debugger.traceCurrentStream() }
             Divider().frame(height: 14)
             IDEIconButton(systemImage: "circle.grid.2x2", help: "View Breakpoints") { workspace.viewBreakpoints() }
             IDEIconButton(
@@ -186,7 +186,7 @@ struct IDEDebugPanel: View {
                     .font(IDEAppearance.Typography.caption.weight(.semibold))
                 Spacer()
                 IDEIconButton(systemImage: "plus", help: "New Watch (type it below)", isDisabled: session.evaluationDraft.isEmpty) {
-                    workspace.addWatch(session.evaluationDraft)
+                    workspace.debugger.addWatch(session.evaluationDraft)
                 }
             }
             .ideIconButtonSize(.compact)
@@ -199,14 +199,14 @@ struct IDEDebugPanel: View {
                     .init(roots: session.variables)
                 ],
                 resetID: "\(session.selectedFrameIndex)-\(session.variables.map(\.id).joined(separator: ","))"
-                    + "-\(workspace.watches.joined(separator: ","))",
+                    + "-\(workspace.debugger.watches.joined(separator: ","))",
                 emptyMessage: session.isStopped ? "No variables in this frame." : "Variables appear when the program is paused."
-            ) { workspace.addWatch($0) }
+            ) { workspace.debugger.addWatch($0) }
         }
     }
 
     private func watchRoots(_ session: JavaDebugSession) -> [JavaDebugValue] {
-        workspace.watches.map { expression in
+        workspace.debugger.watches.map { expression in
             switch session.watchResults[expression] {
             case .value(let value)?:
                 JavaDebugValue(

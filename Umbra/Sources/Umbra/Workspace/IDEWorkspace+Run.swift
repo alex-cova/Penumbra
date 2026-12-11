@@ -120,7 +120,7 @@ extension IDEWorkspace {
     }
 
     var isRunActive: Bool {
-        runProviders.hasActiveWork || debugSession.isActive || dapDebugSession.isActive || runs.isAnyActive
+        runProviders.hasActiveWork || debugger.java.isActive || debugger.dap.isActive || runs.isAnyActive
     }
 
     public func buildGradleProject() {
@@ -149,8 +149,8 @@ extension IDEWorkspace {
     func stopRunning() {
         runProviders.stopAll()
         runs.stopAll()
-        if debugSession.isActive || dapDebugSession.isActive || gradleDebugActive || debugSession.attachOutput == .maven {
-            stopDebugging()
+        if debugger.java.isActive || debugger.dap.isActive || debugger.gradleDebugActive || debugger.java.attachOutput == .maven {
+            debugger.stop()
         }
     }
 

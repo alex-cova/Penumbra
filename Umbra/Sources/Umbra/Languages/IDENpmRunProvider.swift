@@ -74,19 +74,19 @@ final class IDENpmRunProvider: IDERunProvider {
     /// The current file, under node, through js-debug's `dapDebugServer.js`.
     private func debugFile(_ url: URL) {
         guard let workspace else { return }
-        workspace.configureDebugSession()
-        workspace.dapDebugSession.beginLaunch(of: url.lastPathComponent)
+        workspace.debugger.reconfigureSessions()
+        workspace.debugger.dap.beginLaunch(of: url.lastPathComponent)
         workspace.showBottomTab(.debug)
         let userPath = UserDefaults.standard.string(forKey: "umbra.jsDebugPath")
             ?? ProcessInfo.processInfo.environment["UMBRA_JS_DEBUG_PATH"]
         guard let script = JSDebugDiscovery.serverScript(userPath: userPath), let node = JSDebugDiscovery.node() else {
-            workspace.dapDebugSession.noteFailure("js-debug was not found. Set umbra.jsDebugPath to dapDebugServer.js.")
+            workspace.debugger.dap.noteFailure("js-debug was not found. Set umbra.jsDebugPath to dapDebugServer.js.")
             return
         }
         let lines = workspace.enabledLineBreakpointsByPath()
         Task {
             await workspace.saveAllBeforeRun()
-            await workspace.dapDebugSession.launchJavaScript(
+            await workspace.debugger.dap.launchJavaScript(
                 node: node,
                 serverScript: URL(fileURLWithPath: script),
                 program: url,

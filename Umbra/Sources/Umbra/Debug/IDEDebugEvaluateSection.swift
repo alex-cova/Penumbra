@@ -17,7 +17,7 @@ struct IDEDebugEvaluateSection: View {
                     .font(IDEAppearance.Typography.caption.weight(.semibold))
                 Spacer()
                 if !session.evaluationDraft.isEmpty {
-                    Button("Add to Watches") { workspace.addWatch(session.evaluationDraft) }
+                    Button("Add to Watches") { workspace.debugger.addWatch(session.evaluationDraft) }
                         .buttonStyle(.plain)
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -58,7 +58,7 @@ struct IDEDebugEvaluateSection: View {
                 groups: [.init(roots: evaluationRoots(session))],
                 resetID: session.evaluations.map { "\($0.id)" }.joined(separator: ","),
                 emptyMessage: session.isStopped ? "Evaluate an expression to see its value." : "Pause the program to evaluate.",
-                onAddWatch: { workspace.addWatch($0) },
+                onAddWatch: { workspace.debugger.addWatch($0) },
                 listFocus: $isEvaluateListFocused
             )
         }

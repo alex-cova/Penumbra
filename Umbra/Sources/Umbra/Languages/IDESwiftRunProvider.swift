@@ -356,8 +356,8 @@ final class IDESwiftRunProvider: IDERunProvider {
             workspace.reportRunProblem("SwiftPM is busy; wait for it or stop it first.")
             return
         }
-        workspace.configureDebugSession()
-        workspace.dapDebugSession.beginLaunch(of: name)
+        workspace.debugger.reconfigureSessions()
+        workspace.debugger.dap.beginLaunch(of: name)
         workspace.showBottomTab(.debug)
         let build = IDESwiftPMInvocation(title: "swift build --product \(name)", arguments: ["build", "--product", name])
         let locate = IDESwiftPMInvocation(
@@ -369,12 +369,12 @@ final class IDESwiftRunProvider: IDERunProvider {
             guard let self, let workspace = self.workspace else { return }
             guard outcomes.count == 2, outcomes[0].succeeded, outcomes[1].succeeded,
                   let directory = Self.binDirectory(in: outcomes[1].output) else {
-                workspace.dapDebugSession.noteFailure("The debug build did not produce a binary.")
+                workspace.debugger.dap.noteFailure("The debug build did not produce a binary.")
                 return
             }
             let binary = URL(fileURLWithPath: directory).appendingPathComponent(name)
             guard FileManager.default.isExecutableFile(atPath: binary.path) else {
-                workspace.dapDebugSession.noteFailure("No executable at \(binary.path).")
+                workspace.debugger.dap.noteFailure("No executable at \(binary.path).")
                 return
             }
             let lines = workspace.enabledLineBreakpointsByPath()
@@ -384,10 +384,10 @@ final class IDESwiftRunProvider: IDERunProvider {
                 ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
             Task {
                 guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-                    workspace.dapDebugSession.noteFailure("lldb-dap was not found.")
+                    workspace.debugger.dap.noteFailure("lldb-dap was not found.")
                     return
                 }
-                await workspace.dapDebugSession.launch(
+                await workspace.debugger.dap.launch(
                     adapterPath: adapter, program: binary, workingDirectory: settings.directory(package: root),
                     lineBreakpoints: lines, arguments: settings.programArguments
                 )
@@ -404,8 +404,8 @@ final class IDESwiftRunProvider: IDERunProvider {
             return
         }
         let filter = filters.first ?? ""
-        workspace.configureDebugSession()
-        workspace.dapDebugSession.beginLaunch(of: title)
+        workspace.debugger.reconfigureSessions()
+        workspace.debugger.dap.beginLaunch(of: title)
         workspace.showBottomTab(.debug)
         let build = IDESwiftPMInvocation(title: "swift build --build-tests", arguments: ["build", "--build-tests"])
         let locate = IDESwiftPMInvocation(
@@ -418,7 +418,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             guard outcomes.count == 2, outcomes[0].succeeded, outcomes[1].succeeded,
                   let directory = Self.binDirectory(in: outcomes[1].output),
                   let bundle = Self.testBundle(in: directory, filter: filter) else {
-                workspace.dapDebugSession.noteFailure("The debug build did not produce a test bundle.")
+                workspace.debugger.dap.noteFailure("The debug build did not produce a test bundle.")
                 return
             }
             let lines = workspace.enabledLineBreakpointsByPath()
@@ -428,14 +428,14 @@ final class IDESwiftRunProvider: IDERunProvider {
             let arguments = Self.xctestArguments(filter: filter, bundle: bundle)
             Task {
                 guard let xctest = await Self.resolveXCTest() else {
-                    workspace.dapDebugSession.noteFailure("xctest was not found.")
+                    workspace.debugger.dap.noteFailure("xctest was not found.")
                     return
                 }
                 guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-                    workspace.dapDebugSession.noteFailure("lldb-dap was not found.")
+                    workspace.debugger.dap.noteFailure("lldb-dap was not found.")
                     return
                 }
-                await workspace.dapDebugSession.launch(
+                await workspace.debugger.dap.launch(
                     adapterPath: adapter, program: URL(fileURLWithPath: xctest), workingDirectory: root,
                     lineBreakpoints: lines, arguments: arguments
                 )
