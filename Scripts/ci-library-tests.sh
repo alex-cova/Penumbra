@@ -25,8 +25,9 @@ export UMBRA_REQUIRE_JDK=1
 QUARANTINE=(
     # Passes locally, fails on the hosted runner: more provider requests than the coalescing bound.
     'EditorEventAmplificationTests/testEditsAreCoalescedBeforeTheyReachTheProviders'
-    # Passes locally, fails on the hosted runner: the synthesized gutter click does not arrive.
-    'GutterAnnotationInteractionTests/testAClickOnARowReachesTheHandlerWithItsAnnotation'
+    # Passes locally; on the hosted runner a different case fails each run, as synthesized gutter
+    # clicks do not reliably arrive.
+    'GutterAnnotationInteractionTests'
     # Passes locally, fails on the hosted runner: the legacy scroller strip has no width there.
     'OverlayScrollerTests/testLegacyStyleKeepsTheScrollerVisibleAndReservesItsStrip'
     # Passes locally, fails on the hosted runner: too few CPU samples from the profiled program.
