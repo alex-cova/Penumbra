@@ -353,19 +353,13 @@ final class IncrementalHighlightConsistencyTests: XCTestCase {
     }
 
     func testViewportPolicyOpeningABlockCommentThenScrollingDown() {
-        let original = TreeSitterPerformanceConstants.maxSyncContentLength
-        TreeSitterPerformanceConstants.maxSyncContentLength = 2_000
-        defer { TreeSitterPerformanceConstants.maxSyncContentLength = original }
-        assertConsistent(longJavaScript, .javaScript, policy: .viewport, edits: [.type("/*", at: 0), .scroll(0.5)])
+        assertConsistent(longJavaScript, .javaScript, policy: .viewport, tuning: Self.smallViewportTuning, edits: [.type("/*", at: 0), .scroll(0.5)])
     }
 
     func testViewportPolicyTypingHeadingMarkersBelowTheFold() {
-        let original = TreeSitterPerformanceConstants.maxSyncContentLength
-        TreeSitterPerformanceConstants.maxSyncContentLength = 2_000
-        defer { TreeSitterPerformanceConstants.maxSyncContentLength = original }
         let text = longMarkdown
         let target = offset(of: "Paragraph 120", in: text)
-        assertConsistent(text, .markdown, policy: .viewport, edits: [.scroll(0.6), .type("# ", at: target)])
+        assertConsistent(text, .markdown, policy: .viewport, tuning: Self.smallViewportTuning, edits: [.scroll(0.6), .type("# ", at: target)])
     }
 
     // MARK: - Synchronous keystroke parse (`PenumbraSyncKeystrokeParse`)
@@ -417,19 +411,20 @@ final class IncrementalHighlightConsistencyTests: XCTestCase {
         _ initialText: String,
         _ language: Language,
         policy: SyntaxParsePolicy = .eager,
+        tuning: TreeSitterTuning = .standard,
         modes: [Bool] = [true, false],
         edits: [Edit],
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
         for settleBetweenKeystrokes in modes {
-            let (live, liveWindow) = makeView(text: initialText, language: language, policy: policy)
+            let (live, liveWindow) = makeView(text: initialText, language: language, policy: policy, tuning: tuning)
             for edit in edits {
                 apply(edit, to: live, settle: settleBetweenKeystrokes)
             }
             settleFully(live)
             let finalText = live.text
-            let (fresh, freshWindow) = makeView(text: finalText, language: language, policy: policy)
+            let (fresh, freshWindow) = makeView(text: finalText, language: language, policy: policy, tuning: tuning)
             fresh.contentOffset = live.contentOffset
             settleFully(fresh)
             let mode = settleBetweenKeystrokes ? "settled" : "burst"
@@ -481,7 +476,14 @@ final class IncrementalHighlightConsistencyTests: XCTestCase {
         }
     }
 
-    private func makeView(text: String, language: Language, policy: SyntaxParsePolicy) -> (TextView, NSWindow) {
+    /// Documents over 2,000 units take the viewport path, so a short fixture exercises it.
+    private static var smallViewportTuning: TreeSitterTuning {
+        var tuning = TreeSitterTuning.standard
+        tuning.maxSyncContentLength = 2_000
+        return tuning
+    }
+
+    private func makeView(text: String, language: Language, policy: SyntaxParsePolicy, tuning: TreeSitterTuning = .standard) -> (TextView, NSWindow) {
         let frame = CGRect(x: 0, y: 0, width: 700, height: 500)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         let textView = TextView(frame: frame)
@@ -497,9 +499,11 @@ final class IncrementalHighlightConsistencyTests: XCTestCase {
         textView.showMethodSeparators = true
         textView.languageConfigurationOverride = language.configuration
         textView.minimapViewForTesting.debugRecordsDrawnRows = true
-        textView.setState(TextViewState(
+        let state = TextViewState(
             text: text, language: language.make(), languageProvider: language.provider, parsePolicy: policy
-        ))
+        )
+        (state.languageMode as? TreeSitterInternalLanguageMode)?.tuning = tuning
+        textView.setState(state)
         settle(textView)
         return (textView, window)
     }

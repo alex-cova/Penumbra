@@ -129,19 +129,11 @@ final class ViewportParseWindowTests: XCTestCase {
 
 @MainActor
 final class TextViewStateViewportParseTests: XCTestCase {
-    nonisolated(unsafe) private var originalFullParseLimit = 0
-    nonisolated(unsafe) private var originalWindowLimit = 0
-
-    override func setUp() {
-        super.setUp()
-        originalFullParseLimit = TreeSitterPerformanceConstants.maxSyncContentLength
-        originalWindowLimit = TreeSitterPerformanceConstants.maxViewportParseUTF16Length
-    }
-
-    override func tearDown() {
-        TreeSitterPerformanceConstants.maxSyncContentLength = originalFullParseLimit
-        TreeSitterPerformanceConstants.maxViewportParseUTF16Length = originalWindowLimit
-        super.tearDown()
+    /// Shrinks this document's limits so a short fixture takes the viewport path.
+    private func shrinkLimits(of state: TextViewState) {
+        let mode = state.languageMode as! TreeSitterInternalLanguageMode
+        mode.tuning.maxSyncContentLength = 80
+        mode.tuning.maxViewportParseUTF16Length = 80
     }
 
     func testViewportInitDoesNotParse() {
@@ -172,8 +164,6 @@ final class TextViewStateViewportParseTests: XCTestCase {
     }
 
     func testLargeFileViewportParseDoesNotCoverTheEnd() {
-        TreeSitterPerformanceConstants.maxSyncContentLength = 80
-        TreeSitterPerformanceConstants.maxViewportParseUTF16Length = 80
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 80))
         let delegate = ViewportParseDelegate()
         let finished = expectation(description: "parse finished")
@@ -184,6 +174,7 @@ final class TextViewStateViewportParseTests: XCTestCase {
 
         let text = String(repeating: "# heading with enough text\n", count: 200)
         let state = TextViewState(text: text, language: .markdown, parsePolicy: .viewport)
+        shrinkLimits(of: state)
         textView.setState(state)
         wait(for: [finished], timeout: 5)
 
@@ -197,8 +188,6 @@ final class TextViewStateViewportParseTests: XCTestCase {
     }
 
     func testReparsingALaterWindowCoversTheEnd() {
-        TreeSitterPerformanceConstants.maxSyncContentLength = 80
-        TreeSitterPerformanceConstants.maxViewportParseUTF16Length = 80
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 80))
         let delegate = ViewportParseDelegate()
         let finished = expectation(description: "initial parse finished")
@@ -210,6 +199,7 @@ final class TextViewStateViewportParseTests: XCTestCase {
         let text = String(repeating: "# heading with enough text\n", count: 200)
         let nsText = text as NSString
         let state = TextViewState(text: text, language: .markdown, parsePolicy: .viewport)
+        shrinkLimits(of: state)
         textView.setState(state)
         wait(for: [finished], timeout: 5)
 
@@ -256,8 +246,6 @@ final class TextViewStateViewportParseTests: XCTestCase {
     /// after queueing races the parse: it is either cancelled or finishes before the edit and is
     /// then edited incrementally. Both orderings must leave a parsed range inside the document.
     func testAnEditAfterQueueingAViewportParseKeepsTheParsedRangeInBounds() {
-        TreeSitterPerformanceConstants.maxSyncContentLength = 80
-        TreeSitterPerformanceConstants.maxViewportParseUTF16Length = 80
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 80))
         let delegate = ViewportParseDelegate()
         let finished = expectation(description: "initial parse finished")
@@ -268,6 +256,7 @@ final class TextViewStateViewportParseTests: XCTestCase {
 
         let text = String(repeating: "# heading with enough text\n", count: 200)
         let state = TextViewState(text: text, language: .markdown, parsePolicy: .viewport)
+        shrinkLimits(of: state)
         textView.setState(state)
         wait(for: [finished], timeout: 5)
 
@@ -297,8 +286,6 @@ final class TextViewStateViewportParseTests: XCTestCase {
     /// well past the first screen rather than `contentSize.height - frame.height`, which can be
     /// only a few points in a headless test before content size has settled.
     func testScrollingExpandsViewportParse() {
-        TreeSitterPerformanceConstants.maxSyncContentLength = 80
-        TreeSitterPerformanceConstants.maxViewportParseUTF16Length = 80
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 80))
         let delegate = ViewportParseDelegate()
         let finished = expectation(description: "initial parse finished")
@@ -310,6 +297,7 @@ final class TextViewStateViewportParseTests: XCTestCase {
         let text = String(repeating: "# heading with enough text\n", count: 200)
         let nsText = text as NSString
         let state = TextViewState(text: text, language: .markdown, parsePolicy: .viewport)
+        shrinkLimits(of: state)
         textView.setState(state)
         wait(for: [finished], timeout: 5)
 

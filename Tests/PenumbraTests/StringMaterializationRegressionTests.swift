@@ -75,20 +75,20 @@ final class StringMaterializationRegressionTests: XCTestCase {
         XCTAssertEqual(textInputView.stringView.materializeCount, 0)
     }
 
-    func testRestartingAnInterruptedParseDoesNotMaterializeTheDocument() {
-        let originalMaxSyncEditLength = TreeSitterPerformanceConstants.maxSyncEditLength
-        TreeSitterPerformanceConstants.maxSyncEditLength = 64
-        defer { TreeSitterPerformanceConstants.maxSyncEditLength = originalMaxSyncEditLength }
+    func testRestartingAnInterruptedParseDoesNotMaterializeTheDocument() throws {
+        let maxSyncEditLength = 64
 
         let textInputView = makeLargeTextInputView()
         let language = TreeSitterLanguage(tree_sitter_javascript())
         textInputView.setLanguageMode(TreeSitterLanguageMode(language: language))
+        let internalMode = try XCTUnwrap(textInputView.languageMode as? TreeSitterInternalLanguageMode)
+        internalMode.tuning.maxSyncEditLength = maxSyncEditLength
         XCTAssertEqual(textInputView.stringView.materializeCount, 0, "setLanguageMode's eager parse reads from the buffer reader, not a materialized string")
 
         // An edit at/above `maxSyncEditLength` skips the synchronous incremental reparse and
         // marks the tree not-ready, which is exactly what makes the next edit take
         // `restartSyntaxParseAfterCancelledEdit()`'s `startFullParse` branch.
-        let hugeInsertion = String(repeating: "x", count: TreeSitterPerformanceConstants.maxSyncEditLength + 1)
+        let hugeInsertion = String(repeating: "x", count: maxSyncEditLength + 1)
         textInputView.replaceText(in: NSRange(location: 0, length: 0), with: hugeInsertion)
         XCTAssertFalse(textInputView.isSyntaxTreeReady, "the large edit should have left the tree not-ready")
 

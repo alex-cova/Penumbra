@@ -70,6 +70,8 @@ final class TreeSitterInternalLanguageMode: InternalLanguageMode, @unchecked Sen
     private let operationQueue = OperationQueue()
     private let highlightQueue = OperationQueue()
     private let parseLock = NSLock()
+    /// Set by a test before the mode is used; production keeps the standard sizes.
+    var tuning = TreeSitterTuning.standard
     /// Copy of the root tree taken when the in-flight parse started; what main-thread readers get
     /// while `parseInFlight` (the parse replaces the live tree outside `parseLock`).
     private var treeSnapshotDuringParse: TreeSitterTree?
@@ -371,7 +373,7 @@ final class TreeSitterInternalLanguageMode: InternalLanguageMode, @unchecked Sen
             let deferSyncParse = !PenumbraSyncKeystrokeParse.resolved(
                 defaults: UserDefaults.standard.object(forKey: PenumbraSyncKeystrokeParse.defaultsKey) as? Bool
             )
-            if deferSyncParse || editUTF16Length > TreeSitterPerformanceConstants.maxSyncEditLength {
+            if deferSyncParse || editUTF16Length > tuning.maxSyncEditLength {
                 parseEpoch += 1
                 hasCompletedInitialParse = false
                 rootLanguageLayer.applyEditWithoutParsing(edit)
@@ -469,7 +471,7 @@ final class TreeSitterInternalLanguageMode: InternalLanguageMode, @unchecked Sen
     /// Must be called while holding `parseLock`.
     private func storeCaptureWindow(_ window: CaptureWindow) {
         captureWindows.append(window)
-        let overflow = captureWindows.count - TreeSitterPerformanceConstants.captureWindowCacheSize
+        let overflow = captureWindows.count - tuning.captureWindowCacheSize
         if overflow > 0 {
             captureWindows.removeFirst(overflow)
         }
