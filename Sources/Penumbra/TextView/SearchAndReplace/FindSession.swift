@@ -171,9 +171,12 @@ public final class FindSession {
             refreshHighlightWindow(in: source)
             return
         }
+        let limits = FindSearchEngine.limits
         highlightRefreshTask = Task { @MainActor in
             let outcome = await runDetached(priority: .userInitiated) {
-                FindSearchEngine.search(options: options, in: source, anchorLocation: anchor)
+                FindSearchEngine.withLimits(limits) {
+                    FindSearchEngine.search(options: options, in: source, anchorLocation: anchor)
+                }
             }
             guard !Task.isCancelled else { return }
             highlightRanges = outcome.highlightRanges

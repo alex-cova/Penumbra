@@ -295,15 +295,18 @@ private extension FindPanelController {
         let bufferVersion = target.findBufferVersion
         scheduler.cancel()
         replaceAllTask?.cancel()
+        let limits = FindSearchEngine.limits
         replaceAllTask = Task { @MainActor [weak self, weak target] in
             let matches: [FindReplaceMatch]
             do {
                 matches = try await runDetached(priority: .userInitiated) {
-                    try FindSearchEngine.replaceAllMatches(
-                        options: options,
-                        in: source,
-                        replacement: replacement
-                    )
+                    try FindSearchEngine.withLimits(limits) {
+                        try FindSearchEngine.replaceAllMatches(
+                            options: options,
+                            in: source,
+                            replacement: replacement
+                        )
+                    }
                 }
             } catch {
                 return

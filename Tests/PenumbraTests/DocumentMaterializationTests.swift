@@ -59,22 +59,22 @@ final class DocumentMaterializationTests: XCTestCase {
         let text = String(repeating: unit, count: 40)
         let ns = text as NSString
         for window in [7, 16, 33, 64, 101] {
-            FindSearchEngine.debugLiteralWindowUTF16 = window
-            defer { FindSearchEngine.debugLiteralWindowUTF16 = nil }
-            for query in ["needle", "🙂", "é", "needleneedle", "café"] {
-                let source = WindowedSource(text)
-                XCTAssertEqual(
-                    SelectNextOccurrence.allMatches(for: query, in: source),
-                    SelectNextOccurrence.allMatches(for: query, in: ns),
-                    "all matches of \(query) with window \(window)"
-                )
-                let length = (query as NSString).length
-                for after in stride(from: 0, to: ns.length, by: 37) {
+            FindSearchEngine.withLimits(.windows(literal: window)) {
+                for query in ["needle", "🙂", "é", "needleneedle", "café"] {
+                    let source = WindowedSource(text)
                     XCTAssertEqual(
-                        SelectNextOccurrence.nextMatch(for: query, length: length, in: source, after: after),
-                        SelectNextOccurrence.nextMatch(for: query, length: length, in: ns, after: after),
-                        "next \(query) after \(after) with window \(window)"
+                        SelectNextOccurrence.allMatches(for: query, in: source),
+                        SelectNextOccurrence.allMatches(for: query, in: ns),
+                        "all matches of \(query) with window \(window)"
                     )
+                    let length = (query as NSString).length
+                    for after in stride(from: 0, to: ns.length, by: 37) {
+                        XCTAssertEqual(
+                            SelectNextOccurrence.nextMatch(for: query, length: length, in: source, after: after),
+                            SelectNextOccurrence.nextMatch(for: query, length: length, in: ns, after: after),
+                            "next \(query) after \(after) with window \(window)"
+                        )
+                    }
                 }
             }
         }

@@ -14,7 +14,6 @@ final class FindPanelLongRegexTests: XCTestCase {
         window?.close()
         window = nil
         if let file { try? FileManager.default.removeItem(at: file) }
-        FindSearchEngine.debugRegexContiguousLimitUTF16 = nil
     }
 
     private func panel(in node: NSView) -> FindPanelBarView? {
@@ -72,11 +71,16 @@ final class FindPanelLongRegexTests: XCTestCase {
     }
 
     func testABufferPastTheWholeTextLimitSaysTheCountMayBeIncomplete() async throws {
-        FindSearchEngine.debugRegexContiguousLimitUTF16 = 1024
         let text = "START" + String(repeating: "a", count: 1_200_000) + "END"
         let (_, bar) = try await makeFileBackedView(text)
-        bar.onFindTextChanged?("(?s)START.*END")
-        await waitForLabel(bar, "0/0?")
+        // The search task the bar starts inherits the limits bound here (the scheduler carries them
+        // across its detached hop), so nothing outside this test sees the small limit.
+        var limits = FindSearchLimits.standard
+        limits.regexContiguousLimitUTF16 = 1024
+        await FindSearchEngine.withLimits(limits) {
+            bar.onFindTextChanged?("(?s)START.*END")
+            await waitForLabel(bar, "0/0?")
+        }
         XCTAssertEqual(bar.matchLabelNotice, FindSearchEngine.windowedRegexNotice)
     }
 }

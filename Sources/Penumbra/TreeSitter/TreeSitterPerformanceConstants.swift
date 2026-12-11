@@ -6,8 +6,9 @@ enum TreeSitterPerformanceConstants {
     nonisolated(unsafe) static var matchLimit = 256
 
     /// Main-thread parse abort deadline (seconds). Background parses ignore this and only stop
-    /// when the parse operation is cancelled.
-    nonisolated(unsafe) static var parserTimeout: TimeInterval = 0.05
+    /// when the parse operation is cancelled. A parser starts with this and a test sets
+    /// ``TreeSitterParser/mainThreadTimeout`` on its own parser.
+    static let parserTimeout: TimeInterval = 0.05
 
     /// UTF-16 units of inserted or deleted text above which `textDidChange` skips the
     /// synchronous incremental parse. The edit is applied to the tree (`ts_tree_edit`) and a
@@ -45,7 +46,8 @@ enum TreeSitterPerformanceConstants {
     nonisolated(unsafe) static var captureWindowCacheSize = 6
 
     /// Duration before a long parse is considered noteworthy (seconds).
-    nonisolated(unsafe) static var longParseTimeout: TimeInterval = 0.5
+    /// A parser starts with this; see ``TreeSitterParser/longParseTimeout``.
+    static let longParseTimeout: TimeInterval = 0.5
 
     static let longParseNotification = Notification.Name("Penumbra.longParseNotification")
     static let longParseFinishedNotification = Notification.Name("Penumbra.longParseFinishedNotification")
