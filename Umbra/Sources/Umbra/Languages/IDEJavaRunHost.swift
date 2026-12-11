@@ -40,8 +40,11 @@ protocol IDEJavaRunHost: AnyObject {
     /// Opens Edit Configurations on `configuration` (a new entry if it is not saved yet).
     func openRunConfigurationDraft(_ configuration: JavaRunConfiguration)
     func promptForGradleRunTask(_ prompt: IDEGradleRunTaskPrompt)
-    /// The debugger stays in the window: it is Java-only and shares the gutter and the tabs.
-    func startDebugging(_ configuration: JavaRunConfiguration)
+    /// The window's debugger: a launch attaches its sessions and reads the breakpoints.
+    var debugger: IDEDebuggerController { get }
+    func showDebugTab()
+    /// Runs `action` once unsaved buffers are written (at once when there are none): a program starts from disk.
+    func afterSavingUnsaved(_ action: @escaping @MainActor () -> Void)
     /// Opens the Coverage tab when Settings asks for it.
     func showCoverageTabIfWanted()
     /// Repaints the coverage bands of every open editor.
@@ -60,5 +63,4 @@ protocol IDEJavaRunHost: AnyObject {
     func hasLiveProfile(runID: String) -> Bool
     /// The run ended without a recording: that tab says why.
     func endLiveProfile(runID: String, failure: String)
-    func debugTests(scope: JavaTestRunScope, title: String, recording: JavaRunConfiguration?)
 }

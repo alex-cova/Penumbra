@@ -194,7 +194,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
             className: "app.FooTest", methodName: "testAdds", displayName: "testAdds()", sourceFile: testFile,
             line: 7, column: 9, framework: .junit5
         )
-        workspace.runTests(scope: .testMethod(method, taskPath: ":app:test"), title: "testAdds()")
+        workspace.javaRun.runTests(scope: .testMethod(method, taskPath: ":app:test"), title: "testAdds()")
         let recorded = try? XCTUnwrap(workspace.lastRunConfiguration)
         XCTAssertEqual(recorded?.target, .gradleTest(taskPath: ":app:test", filters: ["app.FooTest.testAdds"], sourceFile: testFile.path))
         XCTAssertEqual(recorded?.isTemporary, true)
@@ -206,14 +206,14 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         edited.isTemporary = false
         workspace.runConfigurationStore.save(edited, forProject: project)
         workspace.refreshLastRunConfiguration()
-        workspace.runTests(scope: .testMethod(method, taskPath: ":app:test"), title: "testAdds()")
+        workspace.javaRun.runTests(scope: .testMethod(method, taskPath: ":app:test"), title: "testAdds()")
         XCTAssertEqual(workspace.runConfigurations.count, 1)
         XCTAssertEqual(workspace.lastRunConfiguration?.name, "Adds")
         XCTAssertEqual(workspace.lastRunConfiguration?.isTemporary, false)
     }
 
     func testRunningAllTestsOfAModuleIsRecorded() {
-        workspace.runTests(scope: .allInModule(gradleTaskPath: ":test"), title: "all")
+        workspace.javaRun.runTests(scope: .allInModule(gradleTaskPath: ":test"), title: "all")
         XCTAssertEqual(workspace.lastRunConfiguration?.launchMode, .run)
         XCTAssertEqual(workspace.lastRunConfiguration?.displayName, "All tests (:)")
     }
