@@ -129,7 +129,7 @@ extension IDEWorkspace {
             self.replaceHeapDumpTab(sessionID: session.id, with: decompressed)
         }
         session.openSource = { [weak self] className in
-            self?.openProfileFrame(className: className, line: 0)
+            self?.profiler.openFrame(className: className, line: 0)
         }
         session.openAsHex = { [weak self, weak session] in
             guard let self, let session else { return }

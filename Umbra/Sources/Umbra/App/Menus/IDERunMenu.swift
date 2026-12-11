@@ -39,11 +39,11 @@ struct IDERunMenu: View {
             get: { IDEPreferences.shared.javaProfileLineHints },
             set: {
                 IDEPreferences.shared.javaProfileLineHints = $0
-                workspace?.profileLineHintsPreferenceChanged()
+                workspace?.profiler.lineHintsPreferenceChanged()
             }
         ))
         Menu("Recent Profiles") {
-            let recent = workspace?.recentProfiles() ?? []
+            let recent = workspace?.profiler.recentProfiles() ?? []
             if recent.isEmpty {
                 Text("No Profiles Yet")
             } else {

@@ -38,7 +38,6 @@ public final class IDEWorkspace {
     }
     /// Each diagram, Flight Recorder profile and hex tab's session, by document id (F-11).
     let diagramSessionStore = IDEDiagramSessionStore()
-    let profileSessionStore = IDEProfilerSessionStore()
     let heapDumpSessionStore = IDEHeapDumpSessionStore()
     /// Each image tab's photo-editor session, by document id. Created on entering edit mode,
     /// released when the document closes everywhere.
@@ -46,10 +45,8 @@ public final class IDEWorkspace {
     /// Documents currently showing the photo editor instead of the viewer. Keyed by document so
     /// a split showing the same image edits in both panes.
     var photoEditingDocuments: Set<UUID> = []
-    /// Line costs of the profile being looked at, shown in the Java editors beside the code.
-    let profileHints = IDEProfileLineHints()
-    /// The profile tab that feeds ``profileHints``.
-    weak var profileHintsSession: IDEProfilerSession?
+    /// The profiler: sessions, editor line hints, baselines, recents. Tab glue is in `IDEWorkspace+Profile.swift`.
+    let profiler = IDEProfilerController()
     /// Where this window's debounces (completion, content refresh, the settle pause) read the time. The machine's
     /// clock; a test passes a manual one so work after typing starts when the test says so.
     private let debounceTimer: DebounceTimer
@@ -1042,7 +1039,7 @@ public final class IDEWorkspace {
     private func configureCoreServices() {
         // The blame column and the profiler's line hints share the annotation column; a file with
         // hints is theirs until the user turns them off.
-        blame.yieldsAnnotations = { [weak self] url in self?.profileHintsOwnAnnotations(of: url) ?? false }
+        blame.yieldsAnnotations = { [weak self] url in self?.profiler.hintsOwnAnnotations(of: url) ?? false }
         configureBlame()
         changeMarkers.onChangeClicked = { [weak self] textView, click in self?.showChangePopover(click, in: textView) }
         inspections.onChange = { [weak self] in self?.javaInspectionPreferencesChanged() }
@@ -1051,6 +1048,7 @@ public final class IDEWorkspace {
         configureDiskSync()
         subscribeToProjectWatcher()
         debugger.attach(host: self)
+        profiler.attach(host: self)
         problems.onShowTestResults = { [weak self] in
             self?.showBottomTab(.testResults)
         }
@@ -1450,7 +1448,7 @@ public final class IDEWorkspace {
         databaseSupport.closeAll()
         closeAllDiffSessions()
         closeAllDiagramSessions()
-        closeAllProfileSessions()
+        profiler.sessions.closeAll()
         closeAllHeapDumpSessions()
         closeAllHexSessions()
         notifications.dismissToast()
@@ -4833,7 +4831,7 @@ public final class IDEWorkspace {
         Self.signposter.emitEvent("openDocument")
         // A Flight Recorder file is only useful through the profiler. Reopen as Hex reaches the bytes
         // through `loadDocument(openAsHex:)`, which this does not intercept.
-        if !asHex, Self.isFlightRecording(url) {
+        if !asHex, IDEProfilerController.isFlightRecording(url) {
             recordRecentFile(url)
             openProfile(file: url)
             return
@@ -7492,7 +7490,7 @@ public final class IDEWorkspace {
         )
         // `setState` cleared the blame column and the change spans; bring both back.
         blame.refresh(textView: host.textView, url: document.url, git: gitStatus, force: true)
-        applyProfileLineHints(to: host.textView, url: document.url)
+        profiler.applyLineHints(to: host.textView, url: document.url)
         applyBookmarkGutter(to: host, document: document)
         changeMarkers.refresh(textView: host.textView, url: document.url, git: gitStatus, force: true, delay: .zero)
         if pane.id == workbench.activePaneID {

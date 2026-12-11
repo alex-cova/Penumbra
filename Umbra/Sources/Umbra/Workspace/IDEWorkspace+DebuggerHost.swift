@@ -81,7 +81,7 @@ extension IDEWorkspace: IDEDebuggerHost {
         var bands = coverageLineBackgrounds(forFile: shownFile) + debugger.executionLineBackgrounds(forFile: shownFile)
         // The profiler's hot lines go where nothing else is painted: coverage and the stopped line
         // matter more, and bands may not overlap.
-        bands = profileHeatBackgrounds(forFile: shownFile, avoiding: bands) + bands
+        bands = profiler.heatBackgrounds(forFile: shownFile, avoiding: bands) + bands
         if textView.lineBackgrounds != bands { textView.lineBackgrounds = bands }
     }
 
