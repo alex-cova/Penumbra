@@ -55,7 +55,7 @@ extension IDEWorkspace {
         let logOnly = breakpoint.suspendPolicy == .none
         let color: NSColor = active ? (logOnly ? .systemOrange : .systemRed) : .systemGray
         let symbol = logOnly ? (breakpoint.isEnabled ? "diamond.fill" : "diamond") : (breakpoint.isEnabled ? "circle.fill" : "circle")
-        let verified = debugSession.isActive ? debugSession.breakpointVerification[breakpoint.id] : nil
+        let verified = debugger.java.isActive ? debugger.java.breakpointVerification[breakpoint.id] : nil
         var badge: String?
         if breakpoint.isEnabled {
             badge = breakpoint.activeCondition != nil ? "questionmark" : (verified == true ? "checkmark" : nil)

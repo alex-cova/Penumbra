@@ -60,17 +60,17 @@ extension IDEWorkspace {
                 let muted = breakpointsMuted
                 showBottomTab(.debug)
                 do {
-                    try await debugSession.prepareAdapter(javaHome: jdk.home)
+                    try await debugger.java.prepareAdapter(javaHome: jdk.home)
                 } catch {
                     reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
                     return
                 }
-                gradleDebugActive = true
-                dapDebugSession.retire()
-                configureDebugSession()
+                debugger.gradleDebugActive = true
+                debugger.dap.retire()
+                debugger.reconfigureSessions()
                 let roots = debugSourceRoots()
                 Task {
-                    await debugSession.attachForGradle(
+                    await debugger.java.attachForGradle(
                         suspendOnStart: configuration.suspendOnStart,
                         breakpoints: breakpoints,
                         muted: muted,
@@ -135,30 +135,30 @@ extension IDEWorkspace {
                 refreshLastRunConfiguration()
                 let breakpoints = breakpointStore.breakpoints(forProject: root)
                 showBottomTab(.debug)
-                dapDebugSession.retire()
-                configureDebugSession()
-                await debugSession.start(launch: launch, breakpoints: breakpoints, muted: breakpointsMuted, sourceRoots: debugSourceRoots())
+                debugger.dap.retire()
+                debugger.reconfigureSessions()
+                await debugger.java.start(launch: launch, breakpoints: breakpoints, muted: breakpointsMuted, sourceRoots: debugSourceRoots())
             }
         case .singleFile:
             var configuration = configuration
             let port = JavaDebugPortPicker.pickPort(preferred: configuration.jdwpPort)
             configuration.jdwpPort = port
             guard let session = javaRun.startRunSession(configuration) else { return }
-            debugRunSession = session
+            debugger.debugRunSession = session
             let breakpoints = breakpointStore.breakpoints(forProject: root)
             let muted = breakpointsMuted
             Task { [self, session] in
                 guard let jdk = await javaRun.resolveRunJDK(for: configuration) else { return }
                 showBottomTab(.debug)
                 do {
-                    try await debugSession.prepareAdapter(javaHome: jdk.home, output: .run)
+                    try await debugger.java.prepareAdapter(javaHome: jdk.home, output: .run)
                 } catch {
                     reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
                     return
                 }
-                dapDebugSession.retire()
-                configureDebugSession()
-                await debugSession.attachForGradle(
+                debugger.dap.retire()
+                debugger.reconfigureSessions()
+                await debugger.java.attachForGradle(
                     port: port,
                     // The JVM was started suspended so the breakpoints are in before `main`; release it, as a managed launch does.
                     suspendOnStart: false,
@@ -198,16 +198,16 @@ extension IDEWorkspace {
                 let muted = breakpointsMuted
                 showBottomTab(.debug)
                 do {
-                    try await debugSession.prepareAdapter(javaHome: jdk.home, output: .maven)
+                    try await debugger.java.prepareAdapter(javaHome: jdk.home, output: .maven)
                 } catch {
                     reportRunProblem("Could not start the debug adapter: \(error.localizedDescription)")
                     return
                 }
-                dapDebugSession.retire()
-                configureDebugSession()
+                debugger.dap.retire()
+                debugger.reconfigureSessions()
                 let roots = debugSourceRoots()
                 Task {
-                    await debugSession.attachForGradle(
+                    await debugger.java.attachForGradle(
                         suspendOnStart: configuration.suspendOnStart,
                         breakpoints: breakpoints,
                         muted: muted,

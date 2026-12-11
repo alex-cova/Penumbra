@@ -89,7 +89,7 @@ struct IDEDebugValueList: View {
     @State private var lastResetID = ""
 
     private var focus: FocusState<Bool>.Binding { listFocus ?? $localFocus }
-    private var addWatch: (String) -> Void { onAddWatch ?? { workspace.addWatch($0) } }
+    private var addWatch: (String) -> Void { onAddWatch ?? { workspace.debugger.addWatch($0) } }
 
     var body: some View {
         let rows = IDEDebugValueTree.flatten(
@@ -156,7 +156,7 @@ struct IDEDebugValueList: View {
                 }
                 if let editingWatch, row.isWatch, (row.value.name ?? row.value.expression) == editingWatch {
                     IDETextField(text: $watchDraft, placeholder: "Watch", font: IDEAppearance.Typography.monoSmall) {
-                        workspace.replaceWatch(editingWatch, with: watchDraft)
+                        workspace.debugger.replaceWatch(editingWatch, with: watchDraft)
                         self.editingWatch = nil
                     }
                     .onExitCommand { self.editingWatch = nil }
@@ -190,7 +190,7 @@ struct IDEDebugValueList: View {
     private func watchMenu(_ row: IDEDebugValueTree.Row) -> some View {
         if row.isWatch, let expression = row.value.name ?? optionalExpression(row) {
             Button("Edit Watch") { beginWatchEdit(expression) }
-            Button("Remove Watch") { workspace.removeWatch(expression) }
+            Button("Remove Watch") { workspace.debugger.removeWatch(expression) }
         }
     }
 

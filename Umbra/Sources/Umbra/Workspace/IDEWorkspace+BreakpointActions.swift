@@ -65,14 +65,14 @@ extension IDEWorkspace {
     /// Sends the breakpoints to a running debug session: added, changed, removed and disabled
     /// ones reach the program without restarting it.
     func syncBreakpointsToDebugger() {
-        if debugSession.isActive {
+        if debugger.java.isActive {
             let breakpoints = breakpoints
             let muted = breakpointsMuted
-            Task { await debugSession.sync(breakpoints, muted: muted) }
+            Task { await debugger.java.sync(breakpoints, muted: muted) }
         }
-        if dapDebugSession.isActive {
+        if debugger.dap.isActive {
             let lines = enabledLineBreakpointsByPath()
-            Task { await dapDebugSession.setLineBreakpoints(lines) }
+            Task { await debugger.dap.setLineBreakpoints(lines) }
         }
     }
 
@@ -110,7 +110,7 @@ extension IDEWorkspace {
         }
         IDERunGutterMenu.showShortcut(IDEMenuShortcuts.shortcut(for: .toggleBreakpoint, in: preset), on: toggle)
         items.append(toggle)
-        guard isDebuggerStopped else { return items }
+        guard debugger.isStopped else { return items }
 
         let selection = context.selectedRange ?? NSRange(location: location, length: 0)
         let expression: String? = {
@@ -122,31 +122,24 @@ extension IDEWorkspace {
         }()
         items.append(.separator())
         let evaluate = IDEClosureMenuItem(title: "Evaluate Expression…") { [weak self] in
-            self?.showEvaluateExpression(prefill: expression)
+            self?.debugger.showEvaluateExpression(prefill: expression)
         }
         IDERunGutterMenu.showShortcut(IDEMenuShortcuts.shortcut(for: .evaluateExpression, in: preset), on: evaluate)
         items.append(evaluate)
         if let expression {
-            items.append(IDEClosureMenuItem(title: "Add to Watches") { [weak self] in self?.addWatch(expression) })
+            items.append(IDEClosureMenuItem(title: "Add to Watches") { [weak self] in self?.debugger.addWatch(expression) })
         }
         let runToCursor = IDEClosureMenuItem(title: "Run to Cursor") { [weak self] in
-            self?.debugRunToCursor(file: url, line: line, force: false)
+            self?.debugger.runToCursor(file: url, line: line, force: false)
         }
         IDERunGutterMenu.showShortcut(IDEMenuShortcuts.shortcut(for: .debugRunToCursor, in: preset), on: runToCursor)
         items.append(runToCursor)
         items.append(IDEClosureMenuItem(title: "Force Run to Cursor") { [weak self] in
-            self?.debugRunToCursor(file: url, line: line, force: true)
+            self?.debugger.runToCursor(file: url, line: line, force: true)
         })
-        let smart = IDEClosureMenuItem(title: "Smart Step Into…") { [weak self] in self?.debugSmartStepInto() }
+        let smart = IDEClosureMenuItem(title: "Smart Step Into…") { [weak self] in self?.debugger.smartStepInto() }
         IDERunGutterMenu.showShortcut(IDEMenuShortcuts.shortcut(for: .debugSmartStepInto, in: preset), on: smart)
         items.append(smart)
         return items
-    }
-
-    /// Evaluate Expression (⌥F8) opened with `prefill` in the field.
-    func showEvaluateExpression(prefill: String?) {
-        guard isDebuggerStopped else { return }
-        showBottomTab(.debug)
-        debugSession.requestEvaluationInput(prefilledWith: prefill)
     }
 }
