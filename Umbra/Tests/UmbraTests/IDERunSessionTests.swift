@@ -5,16 +5,20 @@ import XCTest
 /// The Run tool window's session against a stand-in for `java`: a shell script in a throwaway JDK
 /// home, so the pipes, input, exit codes and Stop are the real thing without needing a JDK.
 @MainActor
-final class IDERunSessionTests: XCTestCase {
+final class IDERunSessionTests: XCTestCase, @unchecked Sendable {
     private var scratch: URL!
 
     override func setUpWithError() throws {
-        scratch = FileManager.default.temporaryDirectory.appendingPathComponent("run-session-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: scratch.appendingPathComponent("jdk/bin"), withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            scratch = FileManager.default.temporaryDirectory.appendingPathComponent("run-session-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: scratch.appendingPathComponent("jdk/bin"), withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: scratch)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: scratch)
+        }
     }
 
     /// A launch whose "java" runs `script`.

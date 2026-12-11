@@ -33,12 +33,14 @@ private final class LiveNativeHost: IDEAgentHost {
 ///
 /// A CLI that is not installed is skipped by name, never reported as passing.
 @MainActor
-final class NativeACPLiveTests: XCTestCase {
+final class NativeACPLiveTests: XCTestCase, @unchecked Sendable {
     private static let env = ProcessInfo.processInfo.environment
 
     override func setUp() async throws {
-        try XCTSkipUnless(Self.env["UMBRA_LIVE_ACP_NATIVE"] == "1",
-                          "Starts the real Kiro, Cursor and Muse CLIs; set UMBRA_LIVE_ACP_NATIVE=1 to run")
+        try await MainActor.run {
+            try XCTSkipUnless(Self.env["UMBRA_LIVE_ACP_NATIVE"] == "1",
+                              "Starts the real Kiro, Cursor and Muse CLIs; set UMBRA_LIVE_ACP_NATIVE=1 to run")
+        }
     }
 
     private func environment() async -> [String: String] {

@@ -5,17 +5,21 @@ import XCTest
 
 /// Settings store the caret shape and an optional color, and push both onto an editor.
 @MainActor
-final class IDECaretPreferenceTests: XCTestCase {
+final class IDECaretPreferenceTests: XCTestCase, @unchecked Sendable {
     private var original: IDEPreferencesSnapshot?
 
     override func setUp() {
         super.setUp()
-        original = IDEPreferences.shared.snapshot()
+        MainActor.assumeIsolated {
+            original = IDEPreferences.shared.snapshot()
+        }
     }
 
     override func tearDown() {
-        if let original {
-            IDEPreferences.shared.restore(from: original)
+        MainActor.assumeIsolated {
+            if let original {
+                IDEPreferences.shared.restore(from: original)
+            }
         }
         super.tearDown()
     }

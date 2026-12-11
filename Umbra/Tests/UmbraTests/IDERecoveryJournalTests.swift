@@ -8,19 +8,23 @@ import XCTest
 /// only entries it owns, a discard wins over a pass already writing, and a failed copy is retried
 /// while idle on a widening interval. Audit CE-23: `docs/audit/core-editor/evidence/recovery-*`.
 @MainActor
-final class IDERecoveryJournalTests: XCTestCase {
+final class IDERecoveryJournalTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var views: [TextView] = []
 
     override func setUp() async throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IDERecoveryJournalTests-\(UUID().uuidString)", isDirectory: true)
+        await MainActor.run {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("IDERecoveryJournalTests-\(UUID().uuidString)", isDirectory: true)
+        }
     }
 
     override func tearDown() async throws {
-        views = []
-        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            views = []
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func manifest(_ id: UUID) -> IDERecoveryManifest {

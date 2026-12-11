@@ -4,22 +4,26 @@ import XCTest
 
 /// Mark as Excluded: the per-project list, and what leaves excluded folders out.
 @MainActor
-final class IDEExcludedFoldersTests: XCTestCase {
+final class IDEExcludedFoldersTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var root: URL!
 
     override func setUp() async throws {
-        let created = FileManager.default.temporaryDirectory.appendingPathComponent("excluded-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
-        base = URL(fileURLWithPath: String(cString: realpath(created.path, nil)))
-        root = base.appendingPathComponent("project")
-        for file in ["src/keep.txt", "generated/drop.txt", "generated/deep/drop2.txt", "generated-not/keep2.txt"] {
-            try makeFile(root.appendingPathComponent(file))
+        try await MainActor.run {
+            let created = FileManager.default.temporaryDirectory.appendingPathComponent("excluded-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
+            base = URL(fileURLWithPath: String(cString: realpath(created.path, nil)))
+            root = base.appendingPathComponent("project")
+            for file in ["src/keep.txt", "generated/drop.txt", "generated/deep/drop2.txt", "generated-not/keep2.txt"] {
+                try makeFile(root.appendingPathComponent(file))
+            }
         }
     }
 
     override func tearDown() async throws {
-        try? FileManager.default.removeItem(at: base)
+        await MainActor.run {
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeFile(_ url: URL) throws {

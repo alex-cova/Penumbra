@@ -8,23 +8,27 @@ import XCTest
 /// The window's side of "problems after an edit": the agent changes an open file, the editor's next
 /// report arrives, and the note names the errors in it.
 @MainActor
-final class IDEAgentEditProblemsWorkspaceTests: XCTestCase {
+final class IDEAgentEditProblemsWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("editproblems-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.openProjectFolder(directory)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("editproblems-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.openProjectFolder(directory)
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func diagnostic(_ message: String, line: Int) -> Diagnostic {

@@ -9,7 +9,7 @@ import XCTest
 /// and the choices made from it, the service over a scripted `simctl`, the host bundle, how the
 /// session routes an iOS target, and, with `UMBRA_PREVIEW_INTEGRATION=1`, a real simulator.
 @MainActor
-final class IDESimulatorServiceTests: XCTestCase {
+final class IDESimulatorServiceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     private static let settingsKeys = [
@@ -19,18 +19,22 @@ final class IDESimulatorServiceTests: XCTestCase {
     ]
 
     override func setUpWithError() throws {
-        // Settings of the machine the tests run on must not decide what they assert.
-        Self.settingsKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-simulator-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            // Settings of the machine the tests run on must not decide what they assert.
+            Self.settingsKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-simulator-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        Self.settingsKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        MainActor.assumeIsolated {
+            Self.settingsKeys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     // MARK: Fakes

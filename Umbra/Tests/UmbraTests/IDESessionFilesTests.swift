@@ -5,19 +5,23 @@ import XCTest
 /// The session is split into `app.json` (shared by every window) and `windows.json` (one entry per
 /// window), migrated once from the old `session.json` and `last-window.json`.
 @MainActor
-final class IDESessionFilesTests: XCTestCase {
+final class IDESessionFilesTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var files: IDESessionFiles!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IDESessionFilesTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        files = IDESessionFiles(directory: directory)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("IDESessionFilesTests-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            files = IDESessionFiles(directory: directory)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func writeLegacy(_ session: IDELegacySession) throws {

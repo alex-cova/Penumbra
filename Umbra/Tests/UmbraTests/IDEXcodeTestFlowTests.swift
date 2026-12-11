@@ -12,14 +12,18 @@ import XCTest
 /// real toolchain when Xcode is installed (skipped otherwise), and `TEST_FIXTURES=1` refreshes
 /// `Tests/PenumbraTests/Fixtures/XcodeTests/TestResults.json` from that run.
 @MainActor
-final class IDEXcodeTestFlowTests: XCTestCase {
+final class IDEXcodeTestFlowTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

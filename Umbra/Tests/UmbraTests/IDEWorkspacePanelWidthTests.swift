@@ -5,14 +5,18 @@ import XCTest
 /// The panel widths a window saves must be the ones it shows: `saveSession()` is called from
 /// dozens of places that know nothing about the sidebar, so the workspace has to hold the widths.
 @MainActor
-final class IDEWorkspacePanelWidthTests: XCTestCase {
+final class IDEWorkspacePanelWidthTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

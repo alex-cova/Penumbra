@@ -5,28 +5,32 @@ import Penumbra
 
 /// Each kind of Java inlay hint has its own setting, and the provider reads them as they are now.
 @MainActor
-final class IDEInlayHintPreferenceTests: XCTestCase {
+final class IDEInlayHintPreferenceTests: XCTestCase, @unchecked Sendable {
     private var original: (Bool, Bool, Bool)?
     private var originalCodeVision: (Bool, Bool)?
 
     override func setUp() {
         super.setUp()
-        let preferences = IDEPreferences.shared
-        original = (preferences.javaInlayHints, preferences.javaInlayVariableTypes, preferences.javaInlayLambdaTypes)
-        originalCodeVision = (preferences.javaCodeVisionUsages, preferences.javaCodeVisionImplementations)
+        MainActor.assumeIsolated {
+            let preferences = IDEPreferences.shared
+            original = (preferences.javaInlayHints, preferences.javaInlayVariableTypes, preferences.javaInlayLambdaTypes)
+            originalCodeVision = (preferences.javaCodeVisionUsages, preferences.javaCodeVisionImplementations)
+        }
     }
 
     override func tearDown() {
-        if let original {
-            let preferences = IDEPreferences.shared
-            preferences.javaInlayHints = original.0
-            preferences.javaInlayVariableTypes = original.1
-            preferences.javaInlayLambdaTypes = original.2
-        }
-        if let originalCodeVision {
-            let preferences = IDEPreferences.shared
-            preferences.javaCodeVisionUsages = originalCodeVision.0
-            preferences.javaCodeVisionImplementations = originalCodeVision.1
+        MainActor.assumeIsolated {
+            if let original {
+                let preferences = IDEPreferences.shared
+                preferences.javaInlayHints = original.0
+                preferences.javaInlayVariableTypes = original.1
+                preferences.javaInlayLambdaTypes = original.2
+            }
+            if let originalCodeVision {
+                let preferences = IDEPreferences.shared
+                preferences.javaCodeVisionUsages = originalCodeVision.0
+                preferences.javaCodeVisionImplementations = originalCodeVision.1
+            }
         }
         super.tearDown()
     }

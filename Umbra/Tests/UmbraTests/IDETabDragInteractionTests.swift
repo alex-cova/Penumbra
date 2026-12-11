@@ -10,46 +10,50 @@ import XCTest
 /// Needs a window server: `UMBRA_UI_TESTS=1 swift test --filter IDETabDragInteractionTests`.
 /// With `UMBRA_TAB_DRAG_SNAPSHOTS=<folder>` it also writes a picture of the window mid-drag.
 @MainActor
-final class IDETabDragInteractionTests: XCTestCase {
+final class IDETabDragInteractionTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
     private var keeper: IDEWorkspace!
     private var window: NSWindow!
     private var eventNumber = 0
 
     override func setUp() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
-            "set UMBRA_UI_TESTS=1 to run tests that need a window server"
-        )
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        keeper = IDEWorkspace()
-        IDEWindowRegistry.shared.register(keeper)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        IDEWindowRegistry.shared.register(workspace)
-        window = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: 1250, height: 800),
-            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: IDERootView().environment(workspace).frame(minWidth: 960, minHeight: 640))
-        window.orderFront(nil)
-        for name in ["alpha.txt", "beta.txt", "gamma.txt", "delta.txt"] {
-            workspace.openUntitled(displayName: name, text: "text of \(name)")
+        try await MainActor.run {
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
+                "set UMBRA_UI_TESTS=1 to run tests that need a window server"
+            )
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            keeper = IDEWorkspace()
+            IDEWindowRegistry.shared.register(keeper)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            IDEWindowRegistry.shared.register(workspace)
+            window = NSWindow(
+                contentRect: NSRect(x: -4000, y: -4000, width: 1250, height: 800),
+                styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: IDERootView().environment(workspace).frame(minWidth: 960, minHeight: 640))
+            window.orderFront(nil)
+            for name in ["alpha.txt", "beta.txt", "gamma.txt", "delta.txt"] {
+                workspace.openUntitled(displayName: name, text: "text of \(name)")
+            }
         }
         await settle()
     }
 
     override func tearDown() async throws {
-        if let workspace {
-            workspace.windowWillClose()
-            window?.contentView = nil
-            window?.close()
-            workspace.teardown()
-            IDEWindowRegistry.shared.unregister(workspace)
+        await MainActor.run {
+            if let workspace {
+                workspace.windowWillClose()
+                window?.contentView = nil
+                window?.close()
+                workspace.teardown()
+                IDEWindowRegistry.shared.unregister(workspace)
+            }
+            if let keeper { IDEWindowRegistry.shared.unregister(keeper) }
+            IDEWorkspace.isSessionPersistenceEnabled = true
         }
-        if let keeper { IDEWindowRegistry.shared.unregister(keeper) }
-        IDEWorkspace.isSessionPersistenceEnabled = true
     }
 
     private func settle(_ seconds: Double = 0.5) async {

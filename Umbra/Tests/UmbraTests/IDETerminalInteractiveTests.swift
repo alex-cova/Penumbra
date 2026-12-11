@@ -5,17 +5,21 @@ import XCTest
 /// A full-screen program in the terminal, end to end: `less` through a real PTY in an
 /// `IDETerminalHostView`, driven by wheel events and a resize the way the panel delivers them.
 @MainActor
-final class IDETerminalInteractiveTests: XCTestCase {
+final class IDETerminalInteractiveTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-interactive-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-interactive-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     @discardableResult

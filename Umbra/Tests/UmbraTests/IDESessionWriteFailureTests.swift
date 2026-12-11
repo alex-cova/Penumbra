@@ -5,20 +5,24 @@ import XCTest
 /// A session write that fails (no permission, a full disk) throws, leaves the previous session
 /// file as it was, and is reported to the user once per run of failures.
 @MainActor
-final class IDESessionWriteFailureTests: XCTestCase {
+final class IDESessionWriteFailureTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var files: IDESessionFiles!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IDESessionWriteFailureTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        files = IDESessionFiles(directory: directory)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("IDESessionWriteFailureTests-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            files = IDESessionFiles(directory: directory)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     func testAnUnwritableFolderThrowsAndKeepsThePreviousSnapshot() throws {

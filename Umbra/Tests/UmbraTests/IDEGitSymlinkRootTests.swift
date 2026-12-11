@@ -7,7 +7,7 @@ import XCTest
 /// project opened through a symlink must therefore be opened as the resolved folder, or every
 /// status lookup by the user's spelling misses.
 @MainActor
-final class IDEGitSymlinkRootTests: XCTestCase {
+final class IDEGitSymlinkRootTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var real: URL!
     private var link: URL!
@@ -15,15 +15,18 @@ final class IDEGitSymlinkRootTests: XCTestCase {
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        // `base` is resolved so `real` is the true path; `link` is a genuine symlink to it.
-        base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-symlink-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        real = base.appendingPathComponent("real", isDirectory: true)
-        link = base.appendingPathComponent("link", isDirectory: false)
-        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let (real, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            // `base` is resolved so `real` is the true path; `link` is a genuine symlink to it.
+            base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-symlink-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            real = base.appendingPathComponent("real", isDirectory: true)
+            link = base.appendingPathComponent("link", isDirectory: false)
+            try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+            return (real!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: real)
         }
@@ -34,10 +37,12 @@ final class IDEGitSymlinkRootTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let base { try? FileManager.default.removeItem(at: base) }
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let base { try? FileManager.default.removeItem(at: base) }
+        }
     }
 
     private func waitUntil(_ description: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {

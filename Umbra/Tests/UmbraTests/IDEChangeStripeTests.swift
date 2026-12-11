@@ -5,7 +5,7 @@ import XCTest
 @testable import Umbra
 
 /// The block of lines a click on the change stripe means.
-final class IDEChangeHunkTests: XCTestCase {
+final class IDEChangeHunkTests: XCTestCase, @unchecked Sendable {
     private func lines(_ range: ClosedRange<Int>, edited: [Int: String] = [:]) -> String {
         range.map { edited[$0] ?? "line \($0)" }.joined(separator: "\n") + "\n"
     }
@@ -82,33 +82,37 @@ final class IDEChangeHunkTests: XCTestCase {
 
 /// The popover's actions against a real repository and a real window.
 @MainActor
-final class IDEChangeActionsTests: XCTestCase {
+final class IDEChangeActionsTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedAutosave = true
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedAutosave = IDEPreferences.shared.saveWhenIdle
-        IDEPreferences.shared.saveWhenIdle = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("change-stripe-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try git("init", "-q", "-b", "main")
-        try original.write(to: file, atomically: true, encoding: .utf8)
-        try git("add", "A.txt")
-        try git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init")
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.openProjectFolder(directory)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedAutosave = IDEPreferences.shared.saveWhenIdle
+            IDEPreferences.shared.saveWhenIdle = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("change-stripe-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try git("init", "-q", "-b", "main")
+            try original.write(to: file, atomically: true, encoding: .utf8)
+            try git("add", "A.txt")
+            try git("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init")
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.openProjectFolder(directory)
+        }
         try await Task.sleep(for: .milliseconds(300))
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEPreferences.shared.saveWhenIdle = savedAutosave
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEPreferences.shared.saveWhenIdle = savedAutosave
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private var file: URL { directory.appendingPathComponent("A.txt") }

@@ -8,7 +8,7 @@ import XCTest
 
 /// The shipped hex session, canvas, and workspace open/save/close path.
 @MainActor
-final class HexWorkspaceTests: XCTestCase {
+final class HexWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private let settings = IDEHexSettings.shared
@@ -18,27 +18,31 @@ final class HexWorkspaceTests: XCTestCase {
     private var savedInspector = true
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("hex-ws-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        savedThreshold = settings.largeFileEditThreshold
-        savedUppercase = settings.uppercaseDigits
-        savedGroupSize = settings.groupSize
-        savedInspector = settings.inspectorVisible
-        settings.largeFileEditThreshold = 256 * 1024 * 1024
-        settings.groupSize = 8
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("hex-ws-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            savedThreshold = settings.largeFileEditThreshold
+            savedUppercase = settings.uppercaseDigits
+            savedGroupSize = settings.groupSize
+            savedInspector = settings.inspectorVisible
+            settings.largeFileEditThreshold = 256 * 1024 * 1024
+            settings.groupSize = 8
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        settings.largeFileEditThreshold = savedThreshold
-        settings.uppercaseDigits = savedUppercase
-        settings.groupSize = savedGroupSize
-        settings.inspectorVisible = savedInspector
-        workspace?.teardown()
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            settings.largeFileEditThreshold = savedThreshold
+            settings.uppercaseDigits = savedUppercase
+            settings.groupSize = savedGroupSize
+            settings.inspectorVisible = savedInspector
+            workspace?.teardown()
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     func testSessionEditsSelectionSearchInspectorCopyAndBookmarks() async throws {

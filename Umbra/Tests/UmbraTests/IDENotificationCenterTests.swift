@@ -2,19 +2,23 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDENotificationCenterTests: XCTestCase {
+final class IDENotificationCenterTests: XCTestCase, @unchecked Sendable {
     private var suiteName = ""
     private var defaults: UserDefaults!
 
     override func setUp() {
         super.setUp()
-        suiteName = "IDENotificationCenterTests.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        MainActor.assumeIsolated {
+            suiteName = "IDENotificationCenterTests.\(UUID().uuidString)"
+            defaults = UserDefaults(suiteName: suiteName)
+        }
     }
 
     override func tearDown() {
-        defaults.removePersistentDomain(forName: suiteName)
-        defaults = nil
+        MainActor.assumeIsolated {
+            defaults.removePersistentDomain(forName: suiteName)
+            defaults = nil
+        }
         super.tearDown()
     }
 

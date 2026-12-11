@@ -3,19 +3,23 @@ import XCTest
 
 /// Settings takes the keyboard when it opens, and its sidebar moves like the other lists.
 @MainActor
-final class IDEPreferencesKeyboardTests: XCTestCase {
+final class IDEPreferencesKeyboardTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
     }
 
     func testArrowKeysStayOnTheEndsOfTheSettingsSidebar() {

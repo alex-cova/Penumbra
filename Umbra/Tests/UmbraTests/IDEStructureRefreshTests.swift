@@ -7,7 +7,7 @@ import XCTest
 /// The Structure tree is rebuilt only while the Structure tab shows, once typing pauses, and a
 /// caret move inside unchanged text reselects a node without building the tree again.
 @MainActor
-final class IDEStructureRefreshTests: XCTestCase {
+final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private let source = """
@@ -18,19 +18,23 @@ final class IDEStructureRefreshTests: XCTestCase {
     """
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("structure-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("structure-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func eventually(_ message: String, seconds: Double = 5, _ condition: () -> Bool) async {

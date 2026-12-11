@@ -6,7 +6,7 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDELocalHistoryIntegrationTests: XCTestCase {
+final class IDELocalHistoryIntegrationTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var historyDirectory: URL!
@@ -14,26 +14,30 @@ final class IDELocalHistoryIntegrationTests: XCTestCase {
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("local-history-it-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        historyDirectory = base.appendingPathComponent("history")
-        storeDirectory = base.appendingPathComponent("store")
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
-        try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
-        try "class B {}\n".write(to: project.appendingPathComponent("src/B.java"), atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.localHistory.enable(baseDirectory: historyDirectory)
-        workspace.project.setRoot(project)
-        workspace.localHistory.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("local-history-it-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            historyDirectory = base.appendingPathComponent("history")
+            storeDirectory = base.appendingPathComponent("store")
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
+            try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+            try "class B {}\n".write(to: project.appendingPathComponent("src/B.java"), atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.localHistory.enable(baseDirectory: historyDirectory)
+            workspace.project.setRoot(project)
+            workspace.localHistory.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private var recorder: IDELocalHistoryRecorder { workspace.localHistory }

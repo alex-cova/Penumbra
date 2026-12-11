@@ -29,7 +29,7 @@ private let fixturePage = """
 
 /// What the agent reads from the Browser tab's page, against a real `WebPage`.
 @MainActor
-final class IDEBrowserReaderTests: XCTestCase {
+final class IDEBrowserReaderTests: XCTestCase, @unchecked Sendable {
     private let base = URL(string: "http://localhost:8765/dashboard")!
 
     private func loaded() async -> IDEAIBrowserModel {
@@ -223,24 +223,28 @@ final class IDEBrowserReaderTests: XCTestCase {
 
 /// `browser_inspect` in a real chat: who is asked, who is not, and what the model gets.
 @MainActor
-final class IDEBrowserInspectToolTests: XCTestCase {
+final class IDEBrowserInspectToolTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        project = FileManager.default.temporaryDirectory.appendingPathComponent("browser-tool-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            project = FileManager.default.temporaryDirectory.appendingPathComponent("browser-tool-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        try? FileManager.default.removeItem(at: project)
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            try? FileManager.default.removeItem(at: project)
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
     }
 
     private func makeController(_ turns: [MockTurn], settings configure: (IDEAgentSettings) -> Void = { _ in }) -> (IDEAgentController, MockLLMClient) {

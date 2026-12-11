@@ -5,30 +5,34 @@ import XCTest
 /// The startup mode (Terminal, Agentic or IDE) decides what a window with nothing to restore opens
 /// as. Terminal mode is the bottom panel's shells covering the window; opening a file leaves it.
 @MainActor
-final class IDEStartupModeTests: XCTestCase {
+final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedMode: IDEStartupMode!
     private var savedEmptyFile = false
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedMode = IDEPreferences.shared.startupMode
-        savedEmptyFile = IDEPreferences.shared.opensWithEmptyFile
-        IDEPreferences.shared.opensWithEmptyFile = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("startup-mode-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedMode = IDEPreferences.shared.startupMode
+            savedEmptyFile = IDEPreferences.shared.opensWithEmptyFile
+            IDEPreferences.shared.opensWithEmptyFile = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("startup-mode-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEPreferences.shared.startupMode = savedMode
-        IDEPreferences.shared.opensWithEmptyFile = savedEmptyFile
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEPreferences.shared.startupMode = savedMode
+            IDEPreferences.shared.opensWithEmptyFile = savedEmptyFile
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func makeWorkspace(startingIn mode: IDEStartupMode) -> IDEWorkspace {

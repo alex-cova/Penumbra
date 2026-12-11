@@ -5,14 +5,18 @@ import XCTest
 /// AI mode is a window mode: it covers the editor, is saved with the window, and leaves the
 /// editor's own state alone.
 @MainActor
-final class IDEAIModeTests: XCTestCase {
+final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

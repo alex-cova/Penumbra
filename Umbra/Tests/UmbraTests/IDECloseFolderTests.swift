@@ -7,27 +7,31 @@ import XCTest
 /// Closing the last window forgets the open folder, and Close Folder asks before dropping unsaved
 /// edits and points terminals at the home directory.
 @MainActor
-final class IDECloseFolderTests: XCTestCase {
+final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("closefolder-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.project.setRoot(directory)
-        workspace.addTerminalTab(cwd: directory, saveSession: false)
-        workspace.addTerminalTab(cwd: directory.appendingPathComponent("nested"), saveSession: false)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("closefolder-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.project.setRoot(directory)
+            workspace.addTerminalTab(cwd: directory, saveSession: false)
+            workspace.addTerminalTab(cwd: directory.appendingPathComponent("nested"), saveSession: false)
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private var home: URL { FileManager.default.homeDirectoryForCurrentUser }

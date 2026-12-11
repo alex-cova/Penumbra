@@ -6,7 +6,7 @@ import XCTest
 
 /// Offsets from the agent become line/column edits; a closed file goes through `WorkspaceEdit.apply`,
 /// so that is the reference for what the translation must produce.
-final class IDEAgentEditTranslatorTests: XCTestCase {
+final class IDEAgentEditTranslatorTests: XCTestCase, @unchecked Sendable {
     private func check(_ text: String, _ edits: [AgentTextEdit], file: StaticString = #filePath, line: UInt = #line) throws {
         let expected = try AgentTextEdit.apply(edits, to: text)
         let translated = try IDEAgentEditTranslator.textEdits(edits, in: text)
@@ -70,18 +70,22 @@ private final class CreatingHost: IDEWorkspaceEditHost {
 }
 
 @MainActor
-final class WorkspaceEditCreationTests: XCTestCase {
+final class WorkspaceEditCreationTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
 
     override func setUpWithError() throws {
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("create-project-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("create-project-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        if let project { try? FileManager.default.removeItem(at: project) }
+        MainActor.assumeIsolated {
+            if let project { try? FileManager.default.removeItem(at: project) }
+        }
     }
 
     func testAnEditCanCreateAFileInANewFolder() async {
@@ -151,25 +155,29 @@ private final class ClosedHost: IDEWorkspaceEditHost {
 /// The whole path on a real workspace: the model's tool calls, the applier, the checkpoint log, and
 /// Revert Run. No editor is open, so every file is changed on disk.
 @MainActor
-final class IDEAgentEditingTests: XCTestCase {
+final class IDEAgentEditingTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agent-project-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("agent-project-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let project { try? FileManager.default.removeItem(at: project) }
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let project { try? FileManager.default.removeItem(at: project) }
+        }
     }
 
     private func write(_ path: String, _ text: String) throws {

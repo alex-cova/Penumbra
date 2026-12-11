@@ -4,23 +4,27 @@ import XCTest
 /// Go to File and symlinked folders: what a link leads to is findable under the link's own path, and a
 /// link can't make the index loop, repeat the project, or walk a tree that holds the project.
 @MainActor
-final class IDEPaletteSymlinkTests: XCTestCase {
+final class IDEPaletteSymlinkTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var root: URL!
     private var outside: URL!
 
     override func setUp() async throws {
-        let created = FileManager.default.temporaryDirectory.appendingPathComponent("palette-link-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
-        base = URL(fileURLWithPath: String(cString: realpath(created.path, nil)))
-        root = base.appendingPathComponent("project")
-        outside = base.appendingPathComponent("outside")
-        try makeFile(root.appendingPathComponent("real/inside.txt"))
-        try makeFile(outside.appendingPathComponent("nested/deep.txt"))
+        try await MainActor.run {
+            let created = FileManager.default.temporaryDirectory.appendingPathComponent("palette-link-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
+            base = URL(fileURLWithPath: String(cString: realpath(created.path, nil)))
+            root = base.appendingPathComponent("project")
+            outside = base.appendingPathComponent("outside")
+            try makeFile(root.appendingPathComponent("real/inside.txt"))
+            try makeFile(outside.appendingPathComponent("nested/deep.txt"))
+        }
     }
 
     override func tearDown() async throws {
-        try? FileManager.default.removeItem(at: base)
+        await MainActor.run {
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeFile(_ url: URL) throws {

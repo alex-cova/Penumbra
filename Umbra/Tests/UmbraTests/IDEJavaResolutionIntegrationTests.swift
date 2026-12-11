@@ -13,22 +13,26 @@ import XCTest
 /// Needs an installed JDK (skipped otherwise). Waits poll for the condition the app must reach;
 /// they are not part of what is being tested.
 @MainActor
-final class IDEJavaResolutionIntegrationTests: XCTestCase {
+final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspaces: [IDEWorkspace] = []
 
     override func setUp() async throws {
-        try XCTSkipIf(JDKLocator().select() == nil, "needs an installed JDK")
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("java-int-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory.appendingPathComponent("src/app"), withIntermediateDirectories: true)
+        try await MainActor.run {
+            try XCTSkipIf(JDKLocator().select() == nil, "needs an installed JDK")
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("java-int-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory.appendingPathComponent("src/app"), withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() async throws {
-        for workspace in workspaces { workspace.teardown() }
-        workspaces = []
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            for workspace in workspaces { workspace.teardown() }
+            workspaces = []
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     // MARK: - Helpers

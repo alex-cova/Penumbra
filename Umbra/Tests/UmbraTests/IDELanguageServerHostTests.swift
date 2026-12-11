@@ -4,19 +4,23 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDELanguageServerHostTests: XCTestCase {
+final class IDELanguageServerHostTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-lsp-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-lsp-\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: root)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: root)
+        }
         super.tearDown()
     }
 

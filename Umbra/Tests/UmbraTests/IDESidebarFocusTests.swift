@@ -5,26 +5,30 @@ import XCTest
 /// Tool-window shortcuts focus the pane they show and restore the editor when they hide it.
 /// Mouse clicks on the tab bar (`showSidebarTab`) leave the keyboard where it is.
 @MainActor
-final class IDESidebarFocusTests: XCTestCase {
+final class IDESidebarFocusTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("sidebar-focus-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.project.setRoot(directory)
-        workspace.isSidebarVisible = true
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("sidebar-focus-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.project.setRoot(directory)
+            workspace.isSidebarVisible = true
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     func testShowingASidebarTabRequestsFocusOnThatTab() {

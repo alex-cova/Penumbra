@@ -27,7 +27,7 @@ private let actPage = """
 
 /// What the agent can do to the page, against a real `WebPage`.
 @MainActor
-final class IDEBrowserActionTests: XCTestCase {
+final class IDEBrowserActionTests: XCTestCase, @unchecked Sendable {
     private let base = URL(string: "http://localhost:8765/form")!
 
     private func loaded() async -> IDEAIBrowserModel {
@@ -212,25 +212,29 @@ final class IDEBrowserActionTests: XCTestCase {
 
 /// `browser_act` in a real chat: the card, the rules, who is shown what, and the injection guard.
 @MainActor
-final class IDEBrowserActToolTests: XCTestCase {
+final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        project = FileManager.default.temporaryDirectory.appendingPathComponent("browser-act-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            project = FileManager.default.temporaryDirectory.appendingPathComponent("browser-act-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        try? FileManager.default.removeItem(at: project)
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            try? FileManager.default.removeItem(at: project)
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
     }
 
     private func writeRules(allow: [String] = [], deny: [String] = []) throws {

@@ -5,16 +5,19 @@ import XCTest
 
 /// File history and revert through `IDEGitStatusModel`, against a real scratch repository.
 @MainActor
-final class IDEGitStatusModelHistoryTests: XCTestCase {
+final class IDEGitStatusModelHistoryTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-model-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-model-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -22,7 +25,9 @@ final class IDEGitStatusModelHistoryTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func file(_ name: String) -> URL { directory.appendingPathComponent(name) }

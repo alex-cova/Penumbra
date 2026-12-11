@@ -4,7 +4,7 @@ import SwiftUI
 import XCTest
 @testable import Umbra
 
-final class IDEAgentScheduleTimingTests: XCTestCase {
+final class IDEAgentScheduleTimingTests: XCTestCase, @unchecked Sendable {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func schedule(created: Date, lastRun: Date? = nil, paused: Bool = false) -> IDEAgentSchedule {
@@ -46,28 +46,32 @@ final class IDEAgentScheduleTimingTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentSchedulerTests: XCTestCase {
+final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var storeDirectory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-schedules-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        storeDirectory = base.appendingPathComponent("store")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-schedules-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            storeDirectory = base.appendingPathComponent("store")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     /// A controller whose scheduler is driven by hand: its own loop is stopped before its first tick.
@@ -252,7 +256,7 @@ final class IDEAgentSchedulerTests: XCTestCase {
     }
 }
 
-final class IDEAgentScheduleRunLogTests: XCTestCase {
+final class IDEAgentScheduleRunLogTests: XCTestCase, @unchecked Sendable {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func run(_ chat: UUID, startedAt: Date) -> IDEAgentScheduleRun {
@@ -304,7 +308,7 @@ final class IDEAgentScheduleRunLogTests: XCTestCase {
     }
 }
 
-final class IDEAgentCommandLogTests: XCTestCase {
+final class IDEAgentCommandLogTests: XCTestCase, @unchecked Sendable {
     private func call(_ name: String, _ arguments: String, output: ToolOutput? = nil, live: String = "") -> IDEAgentEntry {
         var entry = IDEAgentEntry(kind: .toolCall(name: name), text: arguments)
         entry.output = output

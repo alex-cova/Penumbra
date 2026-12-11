@@ -11,28 +11,32 @@ import XCTest
 /// `IDEJavaSupport` before the Gradle code moved into `IDEGradleProjectSystem` (plan, phase 5), and
 /// the same assertions run against the new type: only the harness changed.
 @MainActor
-final class IDEGradleProjectSystemTests: XCTestCase {
+final class IDEGradleProjectSystemTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var harness: GradleHarness!
     private var savedAutoSync = true
 
     override func setUp() async throws {
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("gradle-system-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project", isDirectory: true)
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src/main/java"), withIntermediateDirectories: true)
-        try "class App {}".write(to: project.appendingPathComponent("src/main/java/App.java"), atomically: true, encoding: .utf8)
-        harness = GradleHarness(base: base)
-        savedAutoSync = IDEPreferences.shared.javaGradleAutoSync
-        IDEPreferences.shared.javaGradleAutoSync = true
+        try await MainActor.run {
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("gradle-system-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project", isDirectory: true)
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src/main/java"), withIntermediateDirectories: true)
+            try "class App {}".write(to: project.appendingPathComponent("src/main/java/App.java"), atomically: true, encoding: .utf8)
+            harness = GradleHarness(base: base)
+            savedAutoSync = IDEPreferences.shared.javaGradleAutoSync
+            IDEPreferences.shared.javaGradleAutoSync = true
+        }
     }
 
     override func tearDown() async throws {
-        harness.teardown()
-        harness = nil
-        IDEPreferences.shared.javaGradleAutoSync = savedAutoSync
-        try? FileManager.default.removeItem(at: base)
+        await MainActor.run {
+            harness.teardown()
+            harness = nil
+            IDEPreferences.shared.javaGradleAutoSync = savedAutoSync
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     // MARK: - Fixtures

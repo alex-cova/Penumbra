@@ -8,15 +8,19 @@ import XCTest
 /// What the modules put in the toolbar, the status bar, the View menu and the bottom panel, and that a
 /// module nobody wrote into the app's list shows up in all of them once it is registered.
 @MainActor
-final class IDEModuleContributionTests: XCTestCase {
+final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDELanguageModules.unregister(id: FakeRubyModule.id)
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDELanguageModules.unregister(id: FakeRubyModule.id)
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

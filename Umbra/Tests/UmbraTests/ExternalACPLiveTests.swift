@@ -7,7 +7,7 @@ import XCTest
 /// Skipped unless `UMBRA_LIVE_ACP=1` and the isolated adapter binaries are present, so the
 /// default suite does not download, spawn, or contact a model.
 @MainActor
-final class ExternalACPLiveTests: XCTestCase {
+final class ExternalACPLiveTests: XCTestCase, @unchecked Sendable {
     private static let environment = ProcessInfo.processInfo.environment
     /// The adapters' `node_modules/.bin`, from an isolated npm prefix
     /// (`UMBRA_LIVE_ACP_PREFIX`, default `/tmp/umbra-acp-adapters/prefix/node_modules/.bin`).
@@ -24,18 +24,20 @@ final class ExternalACPLiveTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["UMBRA_LIVE_ACP"] == "1",
-            "Live Codex and Claude Code sessions are paid and contact a model; set UMBRA_LIVE_ACP=1 to run them"
-        )
-        try XCTSkipUnless(
-            FileManager.default.isExecutableFile(atPath: codexCLI),
-            "No codex CLI: set UMBRA_LIVE_ACP_CODEX or put codex on PATH"
-        )
-        try XCTSkipUnless(
-            FileManager.default.isExecutableFile(atPath: claudeCLI),
-            "No claude CLI: set UMBRA_LIVE_ACP_CLAUDE or put claude on PATH"
-        )
+        try await MainActor.run {
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["UMBRA_LIVE_ACP"] == "1",
+                "Live Codex and Claude Code sessions are paid and contact a model; set UMBRA_LIVE_ACP=1 to run them"
+            )
+            try XCTSkipUnless(
+                FileManager.default.isExecutableFile(atPath: codexCLI),
+                "No codex CLI: set UMBRA_LIVE_ACP_CODEX or put codex on PATH"
+            )
+            try XCTSkipUnless(
+                FileManager.default.isExecutableFile(atPath: claudeCLI),
+                "No claude CLI: set UMBRA_LIVE_ACP_CLAUDE or put claude on PATH"
+            )
+        }
     }
 
     func testBothAdaptersCompleteSessionsThroughTheAgentPanel() async throws {

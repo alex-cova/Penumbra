@@ -3,26 +3,30 @@ import XCTest
 
 /// The agent showing a file, the Gradle panels, and a command tab. No shell is started.
 @MainActor
-final class IDEAgentSurfaceTests: XCTestCase {
+final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agent-surface-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
-        workspace.bootstrap()
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("agent-surface-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+            workspace.bootstrap()
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let project { try? FileManager.default.removeItem(at: project) }
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let project { try? FileManager.default.removeItem(at: project) }
+        }
     }
 
     func testShowFileFocusesAnOpenBufferWithoutReplacingItsText() async throws {

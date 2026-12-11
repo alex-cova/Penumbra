@@ -4,15 +4,19 @@ import XCTest
 
 /// What happens when a window closes or the app quits (`IDEWorkspace.teardown`, `confirmQuit`).
 @MainActor
-final class IDEWorkspaceLifecycleTests: XCTestCase {
+final class IDEWorkspaceLifecycleTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        // Never restore or overwrite the developer's real session files from a test.
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            // Never restore or overwrite the developer's real session files from a test.
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

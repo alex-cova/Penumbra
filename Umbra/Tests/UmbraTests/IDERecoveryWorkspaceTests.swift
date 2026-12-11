@@ -9,7 +9,7 @@ import XCTest
 /// would. The first is not saved or closed through the normal path (as after a crash or a kill).
 /// Audit: `docs/audit/core-editor/evidence/app-workspace-recovery-probe.swift` recorded the old loss.
 @MainActor
-final class IDERecoveryWorkspaceTests: XCTestCase {
+final class IDERecoveryWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var sessionFiles: IDESessionFiles!
     private var workspaces: [IDEWorkspace] = []
@@ -17,24 +17,28 @@ final class IDERecoveryWorkspaceTests: XCTestCase {
     private var savedAutosave = true
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedPolicy = IDEPreferences.shared.externalChangePolicy
-        IDEPreferences.shared.externalChangePolicy = .always
-        savedAutosave = IDEPreferences.shared.saveWhenIdle
-        IDEPreferences.shared.saveWhenIdle = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IDERecoveryWorkspaceTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        sessionFiles = IDESessionFiles(directory: directory.appendingPathComponent("session", isDirectory: true))
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedPolicy = IDEPreferences.shared.externalChangePolicy
+            IDEPreferences.shared.externalChangePolicy = .always
+            savedAutosave = IDEPreferences.shared.saveWhenIdle
+            IDEPreferences.shared.saveWhenIdle = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("IDERecoveryWorkspaceTests-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            sessionFiles = IDESessionFiles(directory: directory.appendingPathComponent("session", isDirectory: true))
+        }
     }
 
     override func tearDown() async throws {
-        for workspace in workspaces { workspace.teardown() }
-        workspaces = []
-        IDEPreferences.shared.externalChangePolicy = savedPolicy
-        IDEPreferences.shared.saveWhenIdle = savedAutosave
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            for workspace in workspaces { workspace.teardown() }
+            workspaces = []
+            IDEPreferences.shared.externalChangePolicy = savedPolicy
+            IDEPreferences.shared.saveWhenIdle = savedAutosave
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     // MARK: Helpers

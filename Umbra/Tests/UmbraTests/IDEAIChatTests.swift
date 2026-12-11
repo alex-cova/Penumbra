@@ -6,15 +6,19 @@ import XCTest
 
 /// Chat is a plain conversation: no project, no tools, any model. These run it against a scripted client.
 @MainActor
-final class IDEAIChatTests: XCTestCase {
+final class IDEAIChatTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("ai-chat-\(UUID().uuidString)", isDirectory: true)
+        MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("ai-chat-\(UUID().uuidString)", isDirectory: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func makeSettings() -> IDEAgentSettings {
@@ -334,7 +338,7 @@ final class IDEAIChatTests: XCTestCase {
 }
 
 /// What the sidebar lists, and how a model reads in a label.
-final class IDEAISessionsTests: XCTestCase {
+final class IDEAISessionsTests: XCTestCase, @unchecked Sendable {
     private func summary(_ title: String, _ root: String?, _ seconds: Double) -> SessionSummary {
         SessionSummary(id: UUID(), title: title, updatedAt: Date(timeIntervalSince1970: seconds), projectRoot: root)
     }
@@ -381,7 +385,7 @@ final class IDEAISessionsTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAIChatAppleTests: XCTestCase {
+final class IDEAIChatAppleTests: XCTestCase, @unchecked Sendable {
     private func makeSettings(apple: AppleModelStatus) -> IDEAgentSettings {
         let settings = IDEAgentSettings(
             defaults: UserDefaults(suiteName: "umbra.ai.chat.apple.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore())

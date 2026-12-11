@@ -4,7 +4,7 @@ import XCTest
 
 @testable import Umbra
 
-final class IDEAgentSlashInvocationTests: XCTestCase {
+final class IDEAgentSlashInvocationTests: XCTestCase, @unchecked Sendable {
     func testACommandIsANameAtTheStartFollowedBySpaceOrNothing() {
         XCTAssertEqual(IDEAgentSlashInvocation.parse("/new"), .init(name: "new", arguments: ""))
         XCTAssertEqual(IDEAgentSlashInvocation.parse("  /resume parser fix  "), .init(name: "resume", arguments: "parser fix"))
@@ -178,22 +178,28 @@ final class IDEAgentSlashInvocationTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentCommandCatalogTests: XCTestCase {
+final class IDEAgentCommandCatalogTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var home: URL!
     private var appSupport: URL!
 
     override func setUpWithError() throws {
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-catalog-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        home = base.appendingPathComponent("home")
-        appSupport = base.appendingPathComponent("support")
-        for url in [project!, home!, appSupport!] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        try MainActor.assumeIsolated {
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-catalog-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            home = base.appendingPathComponent("home")
+            appSupport = base.appendingPathComponent("support")
+            for url in [project!, home!, appSupport!] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+        }
     }
 
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: base) }
+    override func tearDownWithError() throws {
+        MainActor.assumeIsolated {
+     try? FileManager.default.removeItem(at: base) 
+        }
+    }
 
     private func write(_ text: String, _ root: URL, _ path: String) throws {
         let url = root.appendingPathComponent(path)
@@ -278,7 +284,7 @@ final class IDEAgentCommandCatalogTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentCommandRunTests: XCTestCase {
+final class IDEAgentCommandRunTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var home: URL!
@@ -286,23 +292,27 @@ final class IDEAgentCommandRunTests: XCTestCase {
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-commands-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        home = base.appendingPathComponent("home")
-        storeDirectory = base.appendingPathComponent("store")
-        for url in [project!, home!] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-        try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-commands-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            home = base.appendingPathComponent("home")
+            storeDirectory = base.appendingPathComponent("store")
+            for url in [project!, home!] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+            try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func write(_ text: String, _ path: String) throws {
@@ -714,28 +724,32 @@ final class IDEAgentCommandRunTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentPromptHistoryFlowTests: XCTestCase {
+final class IDEAgentPromptHistoryFlowTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var storeDirectory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-prompts-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        storeDirectory = base.appendingPathComponent("store")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-prompts-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            storeDirectory = base.appendingPathComponent("store")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeController(_ turns: [MockTurn] = [.text("ok"), .text("ok"), .text("ok")], store: Bool = true) -> IDEAgentController {
@@ -847,28 +861,32 @@ final class IDEAgentPromptHistoryFlowTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentCompactTests: XCTestCase {
+final class IDEAgentCompactTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var storeDirectory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-compact-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        storeDirectory = base.appendingPathComponent("store")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-compact-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            storeDirectory = base.appendingPathComponent("store")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeController(_ turns: [MockTurn], window: Int? = 32_768) -> (IDEAgentController, MockLLMClient, IDEAgentSettings) {

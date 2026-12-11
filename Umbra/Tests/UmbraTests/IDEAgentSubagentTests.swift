@@ -9,18 +9,22 @@ import XCTest
 /// Subagents with real work: a child's command asks on a card labelled with its agent, and
 /// stopping one child leaves the parent running.
 @MainActor
-final class IDEAgentSubagentTests: XCTestCase {
+final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var hosts: [CommandHost] = []
 
     override func setUpWithError() throws {
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agent-sub-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("agent-sub-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: project)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: project)
+        }
     }
 
     private func makeController(_ turns: [MockTurn]) -> IDEAgentController {

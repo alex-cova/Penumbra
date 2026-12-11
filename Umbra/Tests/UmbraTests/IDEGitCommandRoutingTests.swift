@@ -7,7 +7,7 @@ import XCTest
 @testable import Umbra
 
 /// Palette routing, list keys, and the F7 bindings. The diff view's own F7 stays a key interceptor.
-final class IDEGitCommandRoutingTests: XCTestCase {
+final class IDEGitCommandRoutingTests: XCTestCase, @unchecked Sendable {
     func testListShortcutsAreCommandSAndCommandUOnly() {
         XCTAssertEqual(IDEGitListShortcut.action(characters: "s", modifiers: .command), .stage)
         XCTAssertEqual(IDEGitListShortcut.action(characters: "S", modifiers: .command), .stage)
@@ -124,32 +124,39 @@ final class IDEGitCommandRoutingTests: XCTestCase {
 
 /// Commands against a real repository: focus, stage, and the commit refusal the model does not own.
 @MainActor
-final class IDEGitCommandFlowTests: XCTestCase {
+final class IDEGitCommandFlowTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-commands-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-commands-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
         }
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.gitStatus.setRoot(directory)
+        await MainActor.run {
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.gitStatus.setRoot(directory)
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func waitUntil(_ description: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {

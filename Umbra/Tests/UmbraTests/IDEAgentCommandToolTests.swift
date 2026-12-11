@@ -86,7 +86,7 @@ private enum GradleFixture {
     """
 }
 
-final class IDEGradleSummaryTests: XCTestCase {
+final class IDEGradleSummaryTests: XCTestCase, @unchecked Sendable {
     private let root = URL(fileURLWithPath: "/proj")
 
     private func input(_ commandLine: String = "gradle test", exit: Int32? = 1, stdout: String = "", stderr: String = "") -> IDEGradleSummary.Input {
@@ -165,7 +165,7 @@ final class IDEGradleSummaryTests: XCTestCase {
     }
 }
 
-final class IDEAgentBufferTriageTests: XCTestCase {
+final class IDEAgentBufferTriageTests: XCTestCase, @unchecked Sendable {
     private let root = URL(fileURLWithPath: "/proj")
 
     func testOnlyABufferStillHoldingTheAgentsTextIsTheAgents() {
@@ -191,7 +191,7 @@ final class IDEAgentBufferTriageTests: XCTestCase {
     }
 }
 
-final class IDEAgentLiveOutputTests: XCTestCase {
+final class IDEAgentLiveOutputTests: XCTestCase, @unchecked Sendable {
     func testKeepsTheTailOnWholeLinesAndSaysSo() {
         let lines = (1...100).map { "line \($0)" }.joined(separator: "\n")
         let kept = IDEAgentLiveOutput.append("", lines, limit: 200)
@@ -203,7 +203,7 @@ final class IDEAgentLiveOutputTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentSettingsEnvironmentTests: XCTestCase {
+final class IDEAgentSettingsEnvironmentTests: XCTestCase, @unchecked Sendable {
     func testExtraEnvironmentLinesAreParsed() {
         let settings = IDEAgentSettings(
             defaults: UserDefaults(suiteName: "umbra.agent.tests.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore())
@@ -294,19 +294,23 @@ final class CommandHost: IDEAgentHost {
 }
 
 @MainActor
-final class IDEAgentCommandToolTests: XCTestCase {
+final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var host: CommandHost!
 
     override func setUpWithError() throws {
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agent-tools-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        host = CommandHost(root: project)
+        try MainActor.assumeIsolated {
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("agent-tools-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            host = CommandHost(root: project)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: project)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: project)
+        }
     }
 
     private func support() -> IDEAgentCommandSupport {

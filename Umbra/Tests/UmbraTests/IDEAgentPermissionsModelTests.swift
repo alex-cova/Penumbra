@@ -5,19 +5,25 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEAgentPermissionsModelTests: XCTestCase {
+final class IDEAgentPermissionsModelTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var root: URL!
     private var appFile: URL!
 
     override func setUpWithError() throws {
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-perm-model-\(UUID().uuidString)", isDirectory: true)
-        root = base.appendingPathComponent("project", isDirectory: true)
-        appFile = base.appendingPathComponent("app/permissions.json")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-perm-model-\(UUID().uuidString)", isDirectory: true)
+            root = base.appendingPathComponent("project", isDirectory: true)
+            appFile = base.appendingPathComponent("app/permissions.json")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        }
     }
 
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: base) }
+    override func tearDownWithError() throws {
+        MainActor.assumeIsolated {
+     try? FileManager.default.removeItem(at: base) 
+        }
+    }
 
     private func makeModel() -> IDEAgentPermissionsModel {
         IDEAgentPermissionsModel(projectRoot: { [root] in root }, appFile: appFile)

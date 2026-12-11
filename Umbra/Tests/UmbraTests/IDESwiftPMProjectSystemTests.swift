@@ -7,14 +7,18 @@ import XCTest
 /// SwiftPM: the manifest read from `Package.swift`, `dump-package`'s JSON, trust, a fake `swift`
 /// on PATH, and the compiler's problems.
 @MainActor
-final class IDESwiftPMProjectSystemTests: XCTestCase {
+final class IDESwiftPMProjectSystemTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

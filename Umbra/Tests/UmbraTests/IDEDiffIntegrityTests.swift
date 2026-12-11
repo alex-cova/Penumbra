@@ -6,15 +6,20 @@ import XCTest
 /// Audit WP2: the diff viewer must not rewrite what it cannot read as UTF-8, and hunk staging must
 /// write the bytes git would have stored.
 @MainActor
-final class IDEDiffIntegrityTests: XCTestCase {
+final class IDEDiffIntegrityTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("diff-integrity-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory: URL = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("diff-integrity-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            self.directory = directory
+            return directory
+        }
+        let runner = SystemGitRunner()
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"],
                      ["config", "commit.gpgsign", "false"], ["config", "core.autocrlf", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -22,7 +27,9 @@ final class IDEDiffIntegrityTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func git(_ args: [String]) async throws -> String {

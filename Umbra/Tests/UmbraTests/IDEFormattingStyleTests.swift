@@ -7,28 +7,32 @@ import XCTest
 
 /// How a Java file is laid out when it is reformatted: EditorConfig first, then the editor's settings.
 @MainActor
-final class IDEFormattingStyleTests: XCTestCase {
+final class IDEFormattingStyleTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var saved: (spaces: Bool, tab: Int, guide: Int, wrap: Bool, chop: Bool, imports: Bool)!
 
     override func setUp() async throws {
-        let p = IDEPreferences.shared
-        saved = (p.useSpacesForTab, p.tabWidth, p.pageGuideColumn, p.javaWrapLongLines, p.javaChopDownLists, p.javaReformatOptimizesImports)
-        p.useSpacesForTab = true
-        p.tabWidth = 4
-        p.pageGuideColumn = 100
-        p.javaWrapLongLines = false
-        p.javaChopDownLists = false
-        p.javaReformatOptimizesImports = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("style-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await MainActor.run {
+            let p = IDEPreferences.shared
+            saved = (p.useSpacesForTab, p.tabWidth, p.pageGuideColumn, p.javaWrapLongLines, p.javaChopDownLists, p.javaReformatOptimizesImports)
+            p.useSpacesForTab = true
+            p.tabWidth = 4
+            p.pageGuideColumn = 100
+            p.javaWrapLongLines = false
+            p.javaChopDownLists = false
+            p.javaReformatOptimizesImports = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("style-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() async throws {
-        let p = IDEPreferences.shared
-        (p.useSpacesForTab, p.tabWidth, p.pageGuideColumn, p.javaWrapLongLines, p.javaChopDownLists, p.javaReformatOptimizesImports) = saved
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            let p = IDEPreferences.shared
+            (p.useSpacesForTab, p.tabWidth, p.pageGuideColumn, p.javaWrapLongLines, p.javaChopDownLists, p.javaReformatOptimizesImports) = saved
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func config(_ text: String) throws {
@@ -94,28 +98,32 @@ final class IDEFormattingStyleTests: XCTestCase {
 
 /// Reformat Code through a real window: the file's EditorConfig and the wrap setting reach the formatter.
 @MainActor
-final class IDEReformatWorkspaceTests: XCTestCase {
+final class IDEReformatWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedWrap = false
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedWrap = IDEPreferences.shared.javaWrapLongLines
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("reformat-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.openProjectFolder(directory)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedWrap = IDEPreferences.shared.javaWrapLongLines
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("reformat-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.openProjectFolder(directory)
+        }
         try await Task.sleep(for: .milliseconds(300))
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEPreferences.shared.javaWrapLongLines = savedWrap
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEPreferences.shared.javaWrapLongLines = savedWrap
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func eventually(_ message: String, seconds: Double = 10, _ condition: () -> Bool) async {

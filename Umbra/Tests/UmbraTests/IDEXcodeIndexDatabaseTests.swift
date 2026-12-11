@@ -6,18 +6,22 @@ import XCTest
 /// Generating the compilation database for an Xcode project: what is asked of `xcodebuild`, what is
 /// written where, what SourceKit-LSP is told, and what a failure leaves behind.
 @MainActor
-final class IDEXcodeIndexDatabaseTests: XCTestCase {
+final class IDEXcodeIndexDatabaseTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var caches: URL!
 
     override func setUp() async throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-xidx-\(UUID().uuidString)", isDirectory: true)
-        caches = directory.appendingPathComponent("caches", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await MainActor.run {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-xidx-\(UUID().uuidString)", isDirectory: true)
+            caches = directory.appendingPathComponent("caches", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() async throws {
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     /// A project the app's own template writes, so `findProject` and the model see a real one.

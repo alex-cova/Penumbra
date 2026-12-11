@@ -8,7 +8,7 @@ import XCTest
 
 /// The state behind the Search Structurally dialog.
 @MainActor
-final class IDEStructuralSearchModelTests: XCTestCase {
+final class IDEStructuralSearchModelTests: XCTestCase, @unchecked Sendable {
     func testThePatternIsReadAndItsVariablesBecomeRows() {
         let model = IDEStructuralSearchModel()
         model.pattern = "$x$.equals($y$)"
@@ -91,31 +91,35 @@ final class IDEStructuralSearchModelTests: XCTestCase {
 
 /// Search and replace through a real window: the project's files, unsaved buffers, the Usages tab, the preview.
 @MainActor
-final class IDEStructuralSearchWorkspaceTests: XCTestCase {
+final class IDEStructuralSearchWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedAutosave = true
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedAutosave = IDEPreferences.shared.saveWhenIdle
-        IDEPreferences.shared.saveWhenIdle = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("structural-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory.appendingPathComponent("src"), withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: directory.appendingPathComponent("build/gen"), withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.openProjectFolder(directory)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedAutosave = IDEPreferences.shared.saveWhenIdle
+            IDEPreferences.shared.saveWhenIdle = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("structural-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory.appendingPathComponent("src"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: directory.appendingPathComponent("build/gen"), withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.openProjectFolder(directory)
+        }
         try await Task.sleep(for: .milliseconds(300))
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEPreferences.shared.saveWhenIdle = savedAutosave
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEPreferences.shared.saveWhenIdle = savedAutosave
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func eventually(_ message: String, seconds: Double = 8, _ condition: () -> Bool) async {

@@ -6,26 +6,30 @@ import XCTest
 /// The New Project sheet: its model, the "open this file afterwards" hand-off and a render of the
 /// view. Set `UMBRA_VIEW_SNAPSHOTS` to a folder to keep the image.
 @MainActor
-final class IDENewProjectSheetTests: XCTestCase {
+final class IDENewProjectSheetTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-newproject-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-newproject-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
-        for key in ["template", "organization", "location"] {
-            UserDefaults.standard.removeObject(forKey: "umbra.newProject.\(key)")
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+            for key in ["template", "organization", "location"] {
+                UserDefaults.standard.removeObject(forKey: "umbra.newProject.\(key)")
+            }
         }
     }
 

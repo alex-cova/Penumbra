@@ -6,19 +6,25 @@ import XCTest
 /// Publishing's git steps through the real status model, with a local bare repository standing in
 /// for GitHub.
 @MainActor
-final class IDEGitHubPublishWorkspaceTests: XCTestCase {
+final class IDEGitHubPublishWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var bare: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed")
-        let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("github-publish-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        directory = base.appendingPathComponent("work", isDirectory: true)
-        bare = base.appendingPathComponent("bare.git", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, bare): (URL, URL) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed")
+            let base = FileManager.default.temporaryDirectory
+                .appendingPathComponent("github-publish-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            let directory = base.appendingPathComponent("work", isDirectory: true)
+            let bare = base.appendingPathComponent("bare.git", isDirectory: true)
+            self.directory = directory
+            self.bare = bare
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory, bare)
+        }
+        let runner = SystemGitRunner()
         _ = try await runner.run(["init", "-q", "--bare", "-b", "main", bare.path], in: directory)
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"],
@@ -28,7 +34,9 @@ final class IDEGitHubPublishWorkspaceTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory.deletingLastPathComponent()) }
+        }
     }
 
     private func model() async throws -> IDEGitStatusModel {

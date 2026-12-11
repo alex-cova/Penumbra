@@ -5,16 +5,22 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEIndexActivityTests: XCTestCase {
+final class IDEIndexActivityTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
 
     override func setUpWithError() throws {
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("index-activity-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("index-activity-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        }
     }
 
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: base) }
+    override func tearDownWithError() throws {
+        MainActor.assumeIsolated {
+     try? FileManager.default.removeItem(at: base) 
+        }
+    }
 
     private func project(file: String, text: String) throws -> URL {
         let root = base.appendingPathComponent("project", isDirectory: true)

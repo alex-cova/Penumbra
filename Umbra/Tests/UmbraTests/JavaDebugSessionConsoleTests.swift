@@ -5,42 +5,46 @@ import XCTest
 
 /// The debug console fed by a real JVM through the real adapter. Skips without a JDK and adapter jar.
 @MainActor
-final class JavaDebugSessionConsoleTests: XCTestCase {
+final class JavaDebugSessionConsoleTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var java: URL!
 
     override func setUpWithError() throws {
-        let jdk = try XCTUnwrap(TestJDK.discovered, "No JDK installed")
-        java = jdk.home.appendingPathComponent("bin/java")
-        let javac = jdk.home.appendingPathComponent("bin/javac")
-        guard FileManager.default.isExecutableFile(atPath: javac.path) else { throw XCTSkip("No javac in the JDK") }
-        guard JavaDebugProcessLauncher().adapterJarURL() != nil else { throw XCTSkip("Adapter jar not built") }
+        try MainActor.assumeIsolated {
+            let jdk = try XCTUnwrap(TestJDK.discovered, "No JDK installed")
+            java = jdk.home.appendingPathComponent("bin/java")
+            let javac = jdk.home.appendingPathComponent("bin/javac")
+            guard FileManager.default.isExecutableFile(atPath: javac.path) else { throw XCTSkip("No javac in the JDK") }
+            guard JavaDebugProcessLauncher().adapterJarURL() != nil else { throw XCTSkip("Adapter jar not built") }
 
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("debug-console-\(UUID().uuidString)")
-        let sources = directory.appendingPathComponent("src")
-        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
-        let source = sources.appendingPathComponent("Chatty.java")
-        try """
-        public class Chatty {
-            public static void main(String[] args) throws Exception {
-                int count = Integer.parseInt(args[0]);
-                for (int i = 0; i < count; i++) System.out.println("line " + i);
-                System.err.println("trouble");
-                System.exit(Integer.parseInt(args[1]));
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("debug-console-\(UUID().uuidString)")
+            let sources = directory.appendingPathComponent("src")
+            try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+            let source = sources.appendingPathComponent("Chatty.java")
+            try """
+            public class Chatty {
+                public static void main(String[] args) throws Exception {
+                    int count = Integer.parseInt(args[0]);
+                    for (int i = 0; i < count; i++) System.out.println("line " + i);
+                    System.err.println("trouble");
+                    System.exit(Integer.parseInt(args[1]));
+                }
             }
+            """.write(to: source, atomically: true, encoding: .utf8)
+            let compile = Process()
+            compile.executableURL = javac
+            compile.arguments = ["--release", "17", "-g", "-d", directory.appendingPathComponent("classes").path, source.path]
+            compile.standardError = Pipe()
+            try compile.run()
+            compile.waitUntilExit()
+            XCTAssertEqual(compile.terminationStatus, 0, "javac failed")
         }
-        """.write(to: source, atomically: true, encoding: .utf8)
-        let compile = Process()
-        compile.executableURL = javac
-        compile.arguments = ["--release", "17", "-g", "-d", directory.appendingPathComponent("classes").path, source.path]
-        compile.standardError = Pipe()
-        try compile.run()
-        compile.waitUntilExit()
-        XCTAssertEqual(compile.terminationStatus, 0, "javac failed")
     }
 
     override func tearDownWithError() throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        MainActor.assumeIsolated {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func run(_ session: JavaDebugSession, lines: Int, exitCode: Int) async throws {

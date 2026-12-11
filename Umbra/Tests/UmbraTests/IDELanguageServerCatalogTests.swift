@@ -7,19 +7,23 @@ import XCTest
 /// The catalog of 15 languages. Everything here is deterministic and uses no real server except the two
 /// tests marked REAL SERVER, which skip (and say so) when the binary is not installed.
 @MainActor
-final class IDELanguageServerCatalogTests: XCTestCase {
+final class IDELanguageServerCatalogTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-catalog-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-catalog-\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: root)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: root)
+        }
         super.tearDown()
     }
 
