@@ -9,7 +9,7 @@ final class LLDBDAPSpikeTests: XCTestCase {
             throw XCTSkip("Set UMBRA_LLDB_DAP=1 to run the lldb-dap spike")
         }
         let userPath = ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
-        guard let adapter = await LLDBDAPSpike.discover(userPath: userPath) else {
+        guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
             throw XCTSkip("lldb-dap was not found")
         }
         let report = await LLDBDAPSpike.run(adapterPath: adapter)
