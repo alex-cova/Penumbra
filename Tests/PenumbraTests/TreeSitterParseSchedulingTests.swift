@@ -33,24 +33,9 @@ final class TreeSitterTreeCopyTests: XCTestCase {
 
 final class TreeSitterParserTimeoutTests: XCTestCase {
     private let delegate = MockTreeSitterParserDelegate()
-    private var originalParserTimeout: TimeInterval = 0
-    private var originalLongParseTimeout: TimeInterval = 0
-
-    override func setUp() {
-        super.setUp()
-        originalParserTimeout = TreeSitterPerformanceConstants.parserTimeout
-        originalLongParseTimeout = TreeSitterPerformanceConstants.longParseTimeout
-    }
-
-    override func tearDown() {
-        TreeSitterPerformanceConstants.parserTimeout = originalParserTimeout
-        TreeSitterPerformanceConstants.longParseTimeout = originalLongParseTimeout
-        super.tearDown()
-    }
-
     func testMainThreadTimeoutAbortsALargeParse() {
-        TreeSitterPerformanceConstants.parserTimeout = 0
         let parser = TreeSitterParser(encoding: .treeSitterUTF16)
+        parser.mainThreadTimeout = 0
         parser.delegate = delegate
         parser.language = TreeSitterLanguagePointer(tree_sitter_javascript())
         let text = String(repeating: "let name = \"value\";\n", count: 8_000) as NSString
@@ -60,10 +45,10 @@ final class TreeSitterParserTimeoutTests: XCTestCase {
     }
 
     func testBackgroundParseIgnoresMainThreadTimeout() {
-        TreeSitterPerformanceConstants.parserTimeout = 0
         let finished = expectation(description: "background parse")
         DispatchQueue.global(qos: .userInitiated).async {
             let parser = TreeSitterParser(encoding: .treeSitterUTF16)
+            parser.mainThreadTimeout = 0
             parser.language = TreeSitterLanguagePointer(tree_sitter_javascript())
             let text = String(repeating: "let name = \"value\";\n", count: 2_000) as NSString
             let tree = parser.parse(text)
@@ -85,9 +70,9 @@ final class TreeSitterParserTimeoutTests: XCTestCase {
     }
 
     func testLongParseNotificationPostsWhenThresholdIsZero() {
-        TreeSitterPerformanceConstants.longParseTimeout = 0
         let posted = expectation(forNotification: TreeSitterPerformanceConstants.longParseNotification, object: nil)
         let parser = TreeSitterParser(encoding: .treeSitterUTF16)
+        parser.longParseTimeout = 0
         parser.language = TreeSitterLanguagePointer(tree_sitter_javascript())
         _ = parser.parse("let foo = 1" as NSString)
         wait(for: [posted], timeout: 2)

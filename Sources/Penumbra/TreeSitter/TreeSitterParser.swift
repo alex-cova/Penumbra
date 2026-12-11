@@ -14,6 +14,10 @@ final class TreeSitterParser {
     var shouldCancel: (() -> Bool)?
     /// True when the most recent ``parse`` returned `nil` because the progress callback aborted.
     private(set) var lastParseAborted = false
+    /// A parse on the main thread is aborted after this many seconds. Background parses ignore it.
+    var mainThreadTimeout = TreeSitterPerformanceConstants.parserTimeout
+    /// A parse that runs this long posts ``TreeSitterPerformanceConstants/longParseNotification``.
+    var longParseTimeout = TreeSitterPerformanceConstants.longParseTimeout
     var language: TreeSitterLanguagePointer? {
         didSet {
             ts_parser_set_language(pointer, language)
@@ -106,7 +110,8 @@ final class TreeSitterParser {
         lastParseAborted = false
         let box = ParseCancelBox(
             shouldCancel: shouldCancel ?? { false },
-            enforceMainThreadTimeout: Thread.isMainThread
+            mainThreadTimeout: Thread.isMainThread ? mainThreadTimeout : nil,
+            longParseTimeout: longParseTimeout
         )
         var options = TSParseOptions()
         options.payload = Unmanaged.passUnretained(box).toOpaque()
@@ -136,27 +141,30 @@ final class TreeSitterParser {
 /// Holds the cancel predicate for the duration of a `ts_parser_parse_with_options` call.
 private final class ParseCancelBox {
     let shouldCancel: () -> Bool
-    let enforceMainThreadTimeout: Bool
+    /// `nil` off the main thread: a background parse only stops when it is cancelled.
+    let mainThreadTimeout: TimeInterval?
+    let longParseTimeout: TimeInterval
     let start: CFAbsoluteTime
     var didPostLongParse = false
     var didAbort = false
 
-    init(shouldCancel: @escaping () -> Bool, enforceMainThreadTimeout: Bool) {
+    init(shouldCancel: @escaping () -> Bool, mainThreadTimeout: TimeInterval?, longParseTimeout: TimeInterval) {
         self.shouldCancel = shouldCancel
-        self.enforceMainThreadTimeout = enforceMainThreadTimeout
+        self.mainThreadTimeout = mainThreadTimeout
+        self.longParseTimeout = longParseTimeout
         self.start = CFAbsoluteTimeGetCurrent()
     }
 
     func check() -> Bool {
         let elapsed = CFAbsoluteTimeGetCurrent() - start
-        if !didPostLongParse, elapsed >= TreeSitterPerformanceConstants.longParseTimeout {
+        if !didPostLongParse, elapsed >= longParseTimeout {
             didPostLongParse = true
             NotificationCenter.default.post(
                 name: TreeSitterPerformanceConstants.longParseNotification,
                 object: nil
             )
         }
-        if enforceMainThreadTimeout, elapsed >= TreeSitterPerformanceConstants.parserTimeout {
+        if let mainThreadTimeout, elapsed >= mainThreadTimeout {
             didAbort = true
             return true
         }
@@ -173,7 +181,7 @@ private final class ParseCancelBox {
                 name: TreeSitterPerformanceConstants.longParseFinishedNotification,
                 object: nil
             )
-        } else if CFAbsoluteTimeGetCurrent() - start >= TreeSitterPerformanceConstants.longParseTimeout {
+        } else if CFAbsoluteTimeGetCurrent() - start >= longParseTimeout {
             NotificationCenter.default.post(
                 name: TreeSitterPerformanceConstants.longParseNotification,
                 object: nil

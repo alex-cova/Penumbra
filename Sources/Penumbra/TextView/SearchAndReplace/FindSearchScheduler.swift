@@ -98,6 +98,7 @@ public final class FindSearchScheduler {
         let searchSource = source
         let anchor = anchorLocation
         let gate = SearchApplyGate()
+        let limits = FindSearchEngine.limits
 
         if snapshot.query.isEmpty {
             guard isCurrent() else { return }
@@ -122,12 +123,14 @@ public final class FindSearchScheduler {
                 }
             }
             let outcome = await runDetached(priority: .userInitiated) {
-                FindSearchEngine.search(
-                    options: options,
-                    in: searchSource,
-                    anchorLocation: anchor,
-                    onProgress: applyPartial
-                )
+                FindSearchEngine.withLimits(limits) {
+                    FindSearchEngine.search(
+                        options: options,
+                        in: searchSource,
+                        anchorLocation: anchor,
+                        onProgress: applyPartial
+                    )
+                }
             }
 
             gate.finish()
