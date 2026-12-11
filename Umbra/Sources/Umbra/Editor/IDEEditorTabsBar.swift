@@ -284,8 +284,8 @@ struct IDEEditorTabsBar: View {
 
     @ViewBuilder
     private func tabMenu(for tab: IDETabRow) -> some View {
-        Button("Split Editor Right") { workspace.splitRight(in: paneID) }
-        Button("Split Editor Down") { workspace.splitDown(in: paneID) }
+        Button("Split Editor Right") { workspace.tabs.splitRight(in: paneID) }
+        Button("Split Editor Down") { workspace.tabs.splitDown(in: paneID) }
         Divider()
         Button("Rename File…") { workspace.renameTab(tab.id, in: paneID) }
         if let document = workspace.workbench.panes.flatMap(\.documents).first(where: { $0.id == tab.id }),
@@ -308,7 +308,7 @@ struct IDEEditorTabsBar: View {
             .disabled(!hasTabsToRight(tab))
         Button("Close All") { workspace.requestCloseAllTabs(in: paneID) }
         Divider()
-        Button("Unsplit") { workspace.unsplit(from: paneID) }
+        Button("Unsplit") { workspace.tabs.unsplit(from: paneID) }
             .disabled(!hasMultiplePanes)
     }
 

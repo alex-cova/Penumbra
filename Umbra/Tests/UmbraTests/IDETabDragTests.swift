@@ -147,7 +147,7 @@ final class IDEWorkspaceTabMoveTests: XCTestCase, @unchecked Sendable {
         let docs = (0..<3).map { WorkbenchDocument(displayName: "f\($0).txt", text: "text \($0)") }
         for doc in docs { workspace.workbench.openDocument(doc) }
         let firstPane = workspace.workbench.activePaneID
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         let secondPane = workspace.workbench.activePaneID
         XCTAssertNotEqual(firstPane, secondPane)
         return (workspace, firstPane, secondPane, docs)
@@ -156,7 +156,7 @@ final class IDEWorkspaceTabMoveTests: XCTestCase, @unchecked Sendable {
     func testReorderTabChangesOrderInItsPane() {
         let (workspace, firstPane, _, docs) = workspaceWithTwoPanes()
         defer { workspace.teardown() }
-        workspace.reorderTab(docs[0].id, in: firstPane, to: 2)
+        workspace.tabs.reorderTab(docs[0].id, in: firstPane, to: 2)
         let pane = workspace.workbench.layout.findPane(id: firstPane)
         XCTAssertEqual(pane?.documents.map(\.id), [docs[1].id, docs[2].id, docs[0].id])
     }
@@ -167,17 +167,17 @@ final class IDEWorkspaceTabMoveTests: XCTestCase, @unchecked Sendable {
         let target = workspace.workbench.layout.findPane(id: secondPane)
         let before = target?.documents.map(\.id) ?? []
         // The second pane starts as a copy of the first's active document; move another over, first.
-        workspace.moveTab(docs[0].id, from: firstPane, toPane: secondPane, at: 0)
+        workspace.tabs.moveTab(docs[0].id, from: firstPane, toPane: secondPane, at: 0)
         XCTAssertEqual(target?.documents.first?.id, docs[0].id)
         XCTAssertEqual(target?.documents.count, before.count + (before.contains(docs[0].id) ? 0 : 1))
-        workspace.moveTab(docs[1].id, from: firstPane, toPane: secondPane, at: 99)
+        workspace.tabs.moveTab(docs[1].id, from: firstPane, toPane: secondPane, at: 99)
         XCTAssertEqual(target?.documents.last?.id, docs[1].id, "an index past the end appends")
     }
 
     func testDroppingAtTheEndOfAnotherPaneAppendsWithoutAnIndex() {
         let (workspace, firstPane, secondPane, docs) = workspaceWithTwoPanes()
         defer { workspace.teardown() }
-        workspace.moveTab(docs[2].id, from: firstPane, toPane: secondPane)
+        workspace.tabs.moveTab(docs[2].id, from: firstPane, toPane: secondPane)
         XCTAssertEqual(workspace.workbench.layout.findPane(id: secondPane)?.documents.last?.id, docs[2].id)
     }
 
@@ -186,7 +186,7 @@ final class IDEWorkspaceTabMoveTests: XCTestCase, @unchecked Sendable {
         defer { workspace.teardown() }
         let dirty = docs[1]
         dirty.isDirty = true
-        workspace.moveTab(dirty.id, from: firstPane, toPane: secondPane)
+        workspace.tabs.moveTab(dirty.id, from: firstPane, toPane: secondPane)
         let source = workspace.workbench.layout.findPane(id: firstPane)
         let target = workspace.workbench.layout.findPane(id: secondPane)
         XCTAssertFalse(source?.documents.contains { $0.id == dirty.id } ?? true)
@@ -202,11 +202,11 @@ final class IDEWorkspaceTabMoveTests: XCTestCase, @unchecked Sendable {
         let only = WorkbenchDocument(displayName: "only.txt", text: "x")
         workspace.workbench.openDocument(only)
         let firstPane = workspace.workbench.activePaneID
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         let secondPane = workspace.workbench.activePaneID
         // The split duplicated the document into the new pane; move the first
         // pane's only tab over and back so the source empties.
-        workspace.moveTab(only.id, from: secondPane, toPane: firstPane)
+        workspace.tabs.moveTab(only.id, from: secondPane, toPane: firstPane)
         XCTAssertNil(workspace.workbench.layout.findPane(id: secondPane), "an emptied pane closes")
         XCTAssertEqual(workspace.workbench.layout.findPane(id: firstPane)?.selectedDocumentID, only.id)
     }

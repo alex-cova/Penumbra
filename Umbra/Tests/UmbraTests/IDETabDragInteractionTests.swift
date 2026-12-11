@@ -187,7 +187,7 @@ final class IDETabDragInteractionTests: XCTestCase, @unchecked Sendable {
     }
 
     func testDraggingToAnotherPanesBarInsertsWhereTheGapOpened() async throws {
-        workspace.splitRight()
+        workspace.tabs.splitRight()
         await settle()
         let panes = self.panes
         XCTAssertEqual(panes.count, 2)

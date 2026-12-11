@@ -779,9 +779,9 @@ enum IDEAuditProbe {
 
         case "splitEditor":
             if step.action == "close" {
-                workspace.closeActivePane()
+                workspace.tabs.closeActivePane()
             } else if step.action == "right" {
-                workspace.splitRight()
+                workspace.tabs.splitRight()
             }
             let buffers = workspace.workbench.panes.map { workspace.host(for: $0.id).textView.text }
             return ["ok": true, "buffers": buffers]
