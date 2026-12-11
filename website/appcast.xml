@@ -3,14 +3,14 @@
     <channel>
         <title>Umbra</title>
         <item>
-            <title>1.7.1</title>
-            <pubDate>Tue, 01 Dec 2026 06:16:35 +0000</pubDate>
+            <title>1.7.3</title>
+            <pubDate>Fri, 11 Dec 2026 18:43:11 +0000</pubDate>
             <link>https://alex-cova.github.io/Penumbra/appcast.xml</link>
-            <sparkle:version>1.7.1</sparkle:version>
-            <sparkle:shortVersionString>1.7.1</sparkle:shortVersionString>
+            <sparkle:version>1.7.3</sparkle:version>
+            <sparkle:shortVersionString>1.7.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/alex-cova/Penumbra/releases/download/1.7.1/Umbra-1.7.1-macOS.zip" length="72703216" type="application/octet-stream" sparkle:edSignature="LBfh6mSLwQqaLvn35vAWjU5uJgGhDXPaKq/DLc5oJ0H2D6YSu9rUyEr+ygfM+aBefLlN4bvW4ILidZqvVOWrAw=="/>
+            <enclosure url="https://github.com/alex-cova/Penumbra/releases/download/1.7.3/Umbra-1.7.3-macOS.zip" length="74532991" type="application/octet-stream" sparkle:edSignature="jtwce2h/Wpu+44griAmc0/NsLgCuKBJtr1iM78xtnF/7FRgStKlom/N1PEJeRbdId0Z3A6V1nq4ncJOi8oQCDg=="/>
         </item>
     </channel>
 </rss>
