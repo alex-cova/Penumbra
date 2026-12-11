@@ -14,7 +14,7 @@ struct IDESwiftDebugPane: View {
     }
 
     var body: some View {
-        let session = workspace.dapDebugSession
+        let session = workspace.debugger.dap
         VStack(spacing: 0) {
             toolbar(session)
             Divider()
@@ -61,7 +61,7 @@ struct IDESwiftDebugPane: View {
             Divider().frame(height: 14)
             tool("play.fill", "Resume", enabled: stopped, color: .green) { session.resume() }
             tool("pause.fill", "Pause", enabled: session.state == .running) { session.pause() }
-            tool("stop.fill", "Stop", enabled: session.isActive, color: .red) { workspace.stopDebugging() }
+            tool("stop.fill", "Stop", enabled: session.isActive, color: .red) { workspace.debugger.stop() }
             Divider().frame(height: 14)
             tool("arrow.turn.down.right", "Step Over", enabled: stopped) { session.stepOver() }
             tool("arrow.down.to.line", "Step Into", enabled: stopped) { session.stepInto() }

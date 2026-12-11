@@ -136,9 +136,9 @@ public final class IDEWorkspace {
     let structureStore = IDEStructureStore()
     let callHierarchy = IDECallHierarchyStore()
     let callPins = IDEHierarchyPinSet<IDECallHierarchyStore>()
-    let debugSession = JavaDebugSession()
-    /// Swift debugging through `lldb-dap`. The Debug tool window shows this while it is active.
-    let dapDebugSession = DAPDebugSession()
+    /// The debugger: Java (JDI) and Swift / JavaScript (DAP) sessions, stepping, watches. Window
+    /// glue is in `IDEWorkspace+DebuggerHost.swift`.
+    let debugger = IDEDebuggerController()
     /// The Usages tab's content (Find Usages results); empty until a search runs.
     let usages = IDEUsagesStore()
     /// The Test Results tab's content; empty until a test run finishes.
@@ -462,13 +462,10 @@ public final class IDEWorkspace {
     var breakpointsMuted = false
     /// The breakpoint the Breakpoints tab shows in its detail pane.
     var selectedBreakpointID: UUID?
-    /// Expressions the Debug tab re-evaluates at every stop, per project (UserDefaults).
-    var watches: [String] = []
     /// The Frames pane hides JDK frames when set.
     var hideLibraryFrames = false
     @ObservationIgnored let breakpointPopover = IDEBreakpointPopover()
     @ObservationIgnored let quickEvaluatePopover = IDEQuickEvaluatePopover()
-    @ObservationIgnored var streamTraceWindow: IDEStreamTraceWindowController?
     var isProjectSidebarVisible = true
     /// The explorer sidebar's width. `IDERootView` owns the drag and mirrors it here so a save made
     /// from anywhere (`saveSession()`) writes the width on screen, not the default.
@@ -611,9 +608,6 @@ public final class IDEWorkspace {
     var runConfigurations: [JavaRunConfiguration] = []
     /// Bumped by Stop. A debug launch that is still building notices and gives up.
     @ObservationIgnored var launchEpoch = 0
-    var gradleDebugActive = false
-    /// The run session of a debugged single file: the JVM the debugger is attached to, stopped with it.
-    var debugRunSession: IDERunSession?
     /// The working copy behind the Edit Configurations dialog; the dialog shows while it is set.
     var runConfigurationsEditor: IDERunConfigurationsEditor?
     /// The configuration the Edit Configurations dialog is open on. Setting one opens the dialog
@@ -779,10 +773,7 @@ public final class IDEWorkspace {
     /// The Debug tool window: a Java session, or a Swift / JavaScript / TypeScript one (the DAP
     /// session), has been started and not been dismissed.
     var showsDebugTab: Bool {
-        if case .idle = debugSession.state, !dapDebugSession.presentsDebugger {
-            return false
-        }
-        return true
+        debugger.presentsDebugger
     }
     var showsUsagesTab: Bool { usages.hasContent }
     var showsTestResultsTab: Bool { testResults.hasContent || gradle.isActive }
@@ -1067,7 +1058,7 @@ public final class IDEWorkspace {
         applyLaunchConfiguration()
         configureDiskSync()
         subscribeToProjectWatcher()
-        configureDebugSession()
+        debugger.attach(host: self)
         problems.onShowTestResults = { [weak self] in
             self?.showBottomTab(.testResults)
         }
@@ -1421,8 +1412,7 @@ public final class IDEWorkspace {
         // The services drop what they took from the environment (open-buffer lookups, consent).
         Task { [languages] in await languages.stop() }
         breakpointPopover.dismiss()
-        streamTraceWindow?.close()
-        streamTraceWindow = nil
+        debugger.teardown()
         aiBrowser?.teardown()
         aiBrowser = nil
         aiChanges.reset()
@@ -1507,8 +1497,7 @@ public final class IDEWorkspace {
     /// The DAP session needs the explicit stop: nothing else on the close path retires it, and its
     /// adapter process and event pumps would otherwise outlive the window.
     private func stopProjectActivity() {
-        debugSession.stop()
-        if dapDebugSession.isActive { dapDebugSession.stop() }
+        debugger.stopForProjectClose()
         for system in projectSystems.systems { system.cancelTasks() }
     }
 
@@ -5704,9 +5693,7 @@ public final class IDEWorkspace {
     /// finished session would keep its tab), and the panel falls back to the shell when it was
     /// showing a tab that is gone, so a later Untitled file does not show a blank Problems page.
     private func dismissProjectBottomTabs() {
-        debugSession.reset()
-        dapDebugSession.retire()
-        gradleDebugActive = false
+        debugger.resetForClosedProject()
         // What the project started or produced goes with it, as when the window closes.
         runs.reset()
         runProviders.stopAll()
@@ -6171,7 +6158,7 @@ public final class IDEWorkspace {
                 self?.runInContext(debug: true)
             },
             EditorCommand(id: "app.debug.evaluate", title: "Run: Evaluate Expression…", group: "Run") { [weak self] in
-                self?.showEvaluateExpression()
+                self?.debugger.showEvaluateExpression()
             },
             EditorCommand(id: "app.debug.quickEvaluate", title: "Run: Quick Evaluate Expression", group: "Run") { [weak self] in
                 self?.quickEvaluate()
@@ -6227,12 +6214,12 @@ public final class IDEWorkspace {
             EditorCommand(id: "app.view.zoomOut", title: "View: Zoom Out", group: "View") { [weak self] in self?.zoomOut() },
             EditorCommand(id: "app.view.resetZoom", title: "View: Actual Size", group: "View") { [weak self] in self?.resetZoom() },
             EditorCommand(id: "app.terminal.clear", title: "Terminal: Clear", group: "View") { [weak self] in self?.clearTerminal() },
-            EditorCommand(id: "app.debug.resume", title: "Debug: Resume", group: "Run") { [weak self] in self?.debugResume() },
-            EditorCommand(id: "app.debug.pause", title: "Debug: Pause", group: "Run") { [weak self] in self?.debugPause() },
-            EditorCommand(id: "app.debug.stepOver", title: "Debug: Step Over", group: "Run") { [weak self] in self?.debugStepOver() },
-            EditorCommand(id: "app.debug.stepInto", title: "Debug: Step Into", group: "Run") { [weak self] in self?.debugStepInto() },
-            EditorCommand(id: "app.debug.stepOut", title: "Debug: Step Out", group: "Run") { [weak self] in self?.debugStepOut() },
-            EditorCommand(id: "app.debug.stop", title: "Debug: Stop", group: "Run") { [weak self] in self?.stopDebugging() }
+            EditorCommand(id: "app.debug.resume", title: "Debug: Resume", group: "Run") { [weak self] in self?.debugger.resume() },
+            EditorCommand(id: "app.debug.pause", title: "Debug: Pause", group: "Run") { [weak self] in self?.debugger.pause() },
+            EditorCommand(id: "app.debug.stepOver", title: "Debug: Step Over", group: "Run") { [weak self] in self?.debugger.stepOver() },
+            EditorCommand(id: "app.debug.stepInto", title: "Debug: Step Into", group: "Run") { [weak self] in self?.debugger.stepInto() },
+            EditorCommand(id: "app.debug.stepOut", title: "Debug: Step Out", group: "Run") { [weak self] in self?.debugger.stepOut() },
+            EditorCommand(id: "app.debug.stop", title: "Debug: Stop", group: "Run") { [weak self] in self?.debugger.stop() }
         ]
     }
 
@@ -6354,7 +6341,7 @@ public final class IDEWorkspace {
         refreshLastRunConfiguration()
         refreshBreakpoints()
         refreshBookmarks()
-        loadWatches()
+        debugger.loadWatches()
         paletteController?.workspaceRoot = url
     }
 

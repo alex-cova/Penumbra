@@ -80,7 +80,7 @@ final class IDEGradleInstrumentedRerunTests: XCTestCase, @unchecked Sendable {
 
         workspace.debugTests(scope: scope, title: "SameTest.pass")
         let firstWorker = try await stopAtTheBreakpointAndIdentifyTheWorker(line: method.line)
-        workspace.debugResume()
+        workspace.debugger.resume()
         let first = try await finishedSummary(after: nil)
         XCTAssertEqual(first.state, .finished)
 
@@ -88,7 +88,7 @@ final class IDEGradleInstrumentedRerunTests: XCTestCase, @unchecked Sendable {
         workspace.javaRun.retryGradleTests(.complete)
         let secondWorker = try await stopAtTheBreakpointAndIdentifyTheWorker(line: method.line)
         XCTAssertNotEqual(secondWorker, firstWorker, "the rerun must debug a new test worker, not the one that finished")
-        workspace.debugResume()
+        workspace.debugger.resume()
         let second = try await finishedSummary(after: first.id)
         XCTAssertEqual(second.original, first.id, "the rerun is recorded against the original run")
         XCTAssertEqual(second.state, .finished)
@@ -142,14 +142,14 @@ final class IDEGradleInstrumentedRerunTests: XCTestCase, @unchecked Sendable {
     /// Waits for the debugger to stop in the test and returns the worker JVM's process id.
     private func stopAtTheBreakpointAndIdentifyTheWorker(line: Int) async throws -> String {
         let stopped = await waitUntil(seconds: 180) {
-            if case .stopped(_, let stoppedLine, _) = self.workspace.debugSession.state { return stoppedLine == line }
+            if case .stopped(_, let stoppedLine, _) = self.workspace.debugger.java.state { return stoppedLine == line }
             return false
         }
-        XCTAssertTrue(stopped, "never stopped at the breakpoint: \(workspace.debugSession.state)")
-        guard case .stopped(let file, let stoppedLine, _) = workspace.debugSession.state else { throw CancellationError() }
+        XCTAssertTrue(stopped, "never stopped at the breakpoint: \(workspace.debugger.java.state)")
+        guard case .stopped(let file, let stoppedLine, _) = workspace.debugger.java.state else { throw CancellationError() }
         XCTAssertEqual(file.lastPathComponent, "SameTest.java")
         XCTAssertEqual(stoppedLine, line)
-        XCTAssertEqual(workspace.debugSession.attachOutput, .gradle)
+        XCTAssertEqual(workspace.debugger.java.attachOutput, .gradle)
         return try await debuggedWorkerPID()
     }
 

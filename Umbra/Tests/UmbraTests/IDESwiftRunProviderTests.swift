@@ -337,7 +337,7 @@ final class IDESwiftRunProviderTests: XCTestCase, @unchecked Sendable {
         let system = IDESwiftPMProjectSystem(status: IDEProjectStatus(), trustStore: trust)
         let workspace = IDEWorkspace()
         defer {
-            workspace.dapDebugSession.stop()
+            workspace.debugger.dap.stop()
             system.stop()
             workspace.teardown()
         }
@@ -352,7 +352,7 @@ final class IDESwiftRunProviderTests: XCTestCase, @unchecked Sendable {
 
         provider.run(try document(main), mode: .debug)
         let ran = await waitUntil(seconds: 180) { FileManager.default.fileExists(atPath: out.path) }
-        XCTAssertTrue(ran, "\(workspace.dapDebugSession.state)")
+        XCTAssertTrue(ran, "\(workspace.debugger.dap.state)")
         XCTAssertEqual(try String(contentsOf: out, encoding: .utf8), "one|two\ndata")
     }
 
