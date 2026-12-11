@@ -6,7 +6,7 @@ import XCTest
 
 /// The Browser tab's notes on their way to the model: the block, the mentions, the chip, and the chat.
 @MainActor
-final class IDEAgentBrowserNotesTests: XCTestCase {
+final class IDEAgentBrowserNotesTests: XCTestCase, @unchecked Sendable {
     private let page = URL(string: "http://localhost:3000/dashboard")!
 
     private func element(
@@ -138,7 +138,7 @@ final class IDEAgentBrowserNotesTests: XCTestCase {
 
 /// A real chat in AI mode with notes on the Browser tab.
 @MainActor
-final class IDEAgentBrowserNotesChatTests: XCTestCase {
+final class IDEAgentBrowserNotesChatTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
     private let page = URL(string: "http://localhost:3000/dashboard")!
 
@@ -146,19 +146,23 @@ final class IDEAgentBrowserNotesChatTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        project = FileManager.default.temporaryDirectory.appendingPathComponent("browser-notes-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try? FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            project = FileManager.default.temporaryDirectory.appendingPathComponent("browser-notes-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try? FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDown() {
-        workspace.teardown()
-        workspace = nil
-        try? FileManager.default.removeItem(at: project)
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            try? FileManager.default.removeItem(at: project)
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

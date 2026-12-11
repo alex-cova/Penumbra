@@ -6,15 +6,18 @@ import XCTest
 /// Audit WP4: status must publish while refresh requests keep arriving, and a commit on the same
 /// branch must count as HEAD moving.
 @MainActor
-final class IDEGitRefreshLivenessTests: XCTestCase {
+final class IDEGitRefreshLivenessTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-liveness-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-liveness-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
         }
@@ -24,7 +27,9 @@ final class IDEGitRefreshLivenessTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func waitUntil(_ description: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {

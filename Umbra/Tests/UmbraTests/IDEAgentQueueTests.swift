@@ -5,27 +5,31 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEAgentQueueTests: XCTestCase {
+final class IDEAgentQueueTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-queue-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        try "alpha\nbeta\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-queue-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            try "alpha\nbeta\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeController(_ turns: [MockTurn]) -> (IDEAgentController, MockLLMClient) {
@@ -245,27 +249,31 @@ final class IDEAgentQueueTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentShellShortcutTests: XCTestCase {
+final class IDEAgentShellShortcutTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-shell-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        try "marker\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-shell-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            try "marker\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeController(_ turns: [MockTurn] = [.text("ok")]) -> (IDEAgentController, MockLLMClient) {
@@ -398,28 +406,32 @@ final class IDEAgentShellShortcutTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentNotificationTests: XCTestCase {
+final class IDEAgentNotificationTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var workspace: IDEWorkspace!
     private var notified: [(chat: UUID, title: String, detail: String?, severity: IDENotificationSeverity)] = []
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-notify-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
-        notified = []
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-notify-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+            notified = []
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeController(_ turns: [MockTurn], watching: Bool = true) -> IDEAgentController {
@@ -586,7 +598,7 @@ final class IDEAgentNotificationTests: XCTestCase {
     }
 }
 
-final class IDEAgentHistorySearchTests: XCTestCase {
+final class IDEAgentHistorySearchTests: XCTestCase, @unchecked Sendable {
     private func summary(_ title: String, _ seconds: Double) -> SessionSummary {
         SessionSummary(id: UUID(), title: title, updatedAt: Date(timeIntervalSince1970: seconds))
     }

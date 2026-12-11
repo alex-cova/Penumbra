@@ -31,24 +31,28 @@ private final class SheetTransport: LLMTransport, @unchecked Sendable {
 /// Draws AI mode offscreen so its layout can be looked at. Writes PNGs only when `AI_MODE_PNG_DIR` is set;
 /// otherwise it only checks that each view lays out to a real size.
 @MainActor
-final class IDEAIModeSnapshotTests: XCTestCase {
+final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
     private var base: URL!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("ai-snap-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: base.appendingPathComponent("MyProject"), withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("ai-snap-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: base.appendingPathComponent("MyProject"), withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func render(_ name: String, width: CGFloat = 1100, height: CGFloat = 720) async throws {

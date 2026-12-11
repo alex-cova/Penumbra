@@ -6,17 +6,21 @@ import XCTest
 
 /// SQLite needs no server, so these run the real path: catalog, session, facade, console.
 @MainActor
-final class IDESQLiteSourceTests: XCTestCase {
+final class IDESQLiteSourceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-sqlite-source-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-sqlite-source-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func makeSupport() -> IDEDatabaseSupport {

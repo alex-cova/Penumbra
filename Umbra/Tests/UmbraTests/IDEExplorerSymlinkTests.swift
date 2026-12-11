@@ -4,13 +4,15 @@ import XCTest
 /// Symlinked folders in the Explorer: they browse like folders, are read only when expanded, and no
 /// file operation follows one out of the project.
 @MainActor
-final class IDEExplorerSymlinkTests: XCTestCase {
+final class IDEExplorerSymlinkTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var root: URL!
     private var outside: URL!
 
     override func setUp() async throws {
-        try makeFixture(in: FileManager.default.temporaryDirectory)
+        try await MainActor.run {
+            try makeFixture(in: FileManager.default.temporaryDirectory)
+        }
     }
 
     private func makeFixture(in parent: URL) throws {
@@ -26,7 +28,9 @@ final class IDEExplorerSymlinkTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        try? FileManager.default.removeItem(at: base)
+        await MainActor.run {
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeFile(_ url: URL) throws {

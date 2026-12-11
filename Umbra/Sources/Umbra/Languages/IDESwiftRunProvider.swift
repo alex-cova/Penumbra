@@ -383,7 +383,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             let userPath = UserDefaults.standard.string(forKey: "umbra.lldbDapPath")
                 ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
             Task {
-                guard let adapter = await LLDBDAPSpike.discover(userPath: userPath) else {
+                guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
                     workspace.dapDebugSession.noteFailure("lldb-dap was not found.")
                     return
                 }
@@ -431,7 +431,7 @@ final class IDESwiftRunProvider: IDERunProvider {
                     workspace.dapDebugSession.noteFailure("xctest was not found.")
                     return
                 }
-                guard let adapter = await LLDBDAPSpike.discover(userPath: userPath) else {
+                guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
                     workspace.dapDebugSession.noteFailure("lldb-dap was not found.")
                     return
                 }

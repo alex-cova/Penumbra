@@ -5,16 +5,19 @@ import XCTest
 
 /// A failed or cancelled status refresh must not look like "this folder is not a repository."
 @MainActor
-final class IDEGitRefreshTests: XCTestCase {
+final class IDEGitRefreshTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-refresh-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-refresh-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -22,7 +25,9 @@ final class IDEGitRefreshTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func waitUntil(_ description: String, timeout: TimeInterval = 10, _ condition: () -> Bool) async throws {

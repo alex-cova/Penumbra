@@ -30,15 +30,19 @@ private let toolTemplate = #"{"chat_template":"{%- if tools %}# Tools{% endif %}
 private let plainTemplate = #"{"chat_template":"{% for m in messages %}{{ m.content }}{% endfor %}"}"#
 
 @MainActor
-final class IDELocalModelsStoreTests: XCTestCase {
+final class IDELocalModelsStoreTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-models-\(UUID().uuidString)", isDirectory: true)
+        MainActor.assumeIsolated {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-models-\(UUID().uuidString)", isDirectory: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     private func makeStore(
@@ -194,15 +198,21 @@ final class IDELocalModelsStoreTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentMLXSettingsTests: XCTestCase {
+final class IDEAgentMLXSettingsTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-mlx-settings-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-mlx-settings-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        }
     }
 
-    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+    override func tearDownWithError() throws {
+        MainActor.assumeIsolated {
+     try? FileManager.default.removeItem(at: root) 
+        }
+    }
 
     private func model(_ id: String, template: String) throws -> InstalledLocalModel {
         let directory = root.appendingPathComponent(LocalModelPaths.directoryName(for: id))

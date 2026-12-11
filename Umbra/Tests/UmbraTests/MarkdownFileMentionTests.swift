@@ -5,7 +5,7 @@ import XCTest
 @testable import Umbra
 
 /// `@` in a Markdown file offers project files, and "Run with Agent" builds its prompt from the buffer.
-final class MarkdownFileMentionCompletionTests: XCTestCase {
+final class MarkdownFileMentionCompletionTests: XCTestCase, @unchecked Sendable {
     private let files = ["src/ui/MainView.swift", "docs/My Notes/Plan.md", "README.md"]
 
     private func context(_ source: String, language: String? = "markdown") -> CompletionContext {
@@ -76,7 +76,7 @@ final class MarkdownFileMentionCompletionTests: XCTestCase {
     }
 }
 
-final class IDEAgentMarkdownRunPromptTests: XCTestCase {
+final class IDEAgentMarkdownRunPromptTests: XCTestCase, @unchecked Sendable {
     func testASelectionWinsOverTheFile() {
         XCTAssertEqual(IDEAgentPrompts.markdownRun(text: "# Title\n\nwhole file", selection: "  just this @A.md  \n"), "just this @A.md")
     }
@@ -95,23 +95,27 @@ final class IDEAgentMarkdownRunPromptTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAgentMarkdownRunWorkspaceTests: XCTestCase {
+final class IDEAgentMarkdownRunWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        project = FileManager.default.temporaryDirectory.appendingPathComponent("agent-md-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
-        workspace.bootstrap()
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            project = FileManager.default.temporaryDirectory.appendingPathComponent("agent-md-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+            workspace.bootstrap()
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        try? FileManager.default.removeItem(at: project)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            try? FileManager.default.removeItem(at: project)
+        }
     }
 
     func testOnlyAMarkdownTabCanRunAndItSendsTheLiveSelectionOrBuffer() async throws {

@@ -9,14 +9,18 @@ import XCTest
 
 /// npm beside Gradle: the manifest, trust, a fake `npm` on PATH, the TypeScript diagram and index.
 @MainActor
-final class IDENpmProjectSystemTests: XCTestCase {
+final class IDENpmProjectSystemTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

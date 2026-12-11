@@ -4,7 +4,7 @@ import GitIntelligence
 import XCTest
 @testable import Umbra
 
-final class IDEDeclarationHistoryTests: XCTestCase {
+final class IDEDeclarationHistoryTests: XCTestCase, @unchecked Sendable {
     private func node(_ title: String, _ kind: StructureKind, _ body: Range<Int>, _ children: [StructureNode] = []) -> StructureNode {
         StructureNode(id: title, title: title, kind: kind, nameRange: body.lowerBound..<(body.lowerBound + 1), bodyRange: body, children: children)
     }
@@ -62,17 +62,22 @@ final class IDEDeclarationHistoryTests: XCTestCase {
 
 /// `log -L` over a declaration's lines follows the method as it moves down the file.
 @MainActor
-final class IDEDeclarationHistoryGitTests: XCTestCase {
+final class IDEDeclarationHistoryGitTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath),
-                          "git is not installed at \(SystemGitRunner.executablePath)")
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-decl-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let directory: URL = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath),
+                              "git is not installed at \(SystemGitRunner.executablePath)")
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-decl-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            self.directory = directory
+            return directory
+        }
+        let runner = SystemGitRunner()
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -80,7 +85,9 @@ final class IDEDeclarationHistoryGitTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func commit(_ text: String, _ message: String) async throws {

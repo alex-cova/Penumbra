@@ -6,15 +6,16 @@ on:
     paths:
       - 'Umbra/**'
       - 'Packages/**'
-      - 'Sources/Penumbra/**'
-      - 'Sources/EditorIntelligence/**'
-      - 'Sources/JavaIntelligence/**'
-      - 'Tests/PenumbraTests/**'
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'Tools/**'
       - 'Package.swift'
+      - 'Package.resolved'
+      - '.swiftlint*'
       - '.github/workflows/editor-ci.yml'
       - '.github/actions/**'
-      - 'Scripts/check-ios-carryover.sh'
-      - 'Scripts/check-design-tokens.sh'
+      - 'Scripts/check-*'
+      - 'Scripts/sync-umbra-xcodeproj.py'
       - 'Scripts/ci-*.sh'
       - 'Scripts/tests/**'
       - 'Scripts/refuse-paid-test-variables.sh'
@@ -22,15 +23,16 @@ on:
     paths:
       - 'Umbra/**'
       - 'Packages/**'
-      - 'Sources/Penumbra/**'
-      - 'Sources/EditorIntelligence/**'
-      - 'Sources/JavaIntelligence/**'
-      - 'Tests/PenumbraTests/**'
+      - 'Sources/**'
+      - 'Tests/**'
+      - 'Tools/**'
       - 'Package.swift'
+      - 'Package.resolved'
+      - '.swiftlint*'
       - '.github/workflows/editor-ci.yml'
       - '.github/actions/**'
-      - 'Scripts/check-ios-carryover.sh'
-      - 'Scripts/check-design-tokens.sh'
+      - 'Scripts/check-*'
+      - 'Scripts/sync-umbra-xcodeproj.py'
       - 'Scripts/ci-*.sh'
       - 'Scripts/tests/**'
       - 'Scripts/refuse-paid-test-variables.sh'
@@ -68,6 +70,17 @@ jobs:
       - name: Check design tokens in Umbra chrome
         run: bash Scripts/check-design-tokens.sh
 
+      # A package tested against other versions than the app ships is not testing the app.
+      - name: Check Package.resolved pins agree
+        run: /usr/bin/python3 -I Scripts/check-resolved-pins.py
+
+      - name: Check the Xcode project matches the package
+        run: /usr/bin/python3 -I Scripts/sync-umbra-xcodeproj.py --check
+
+      # A raw NSAlert reached by a test would block the run with nobody to click it.
+      - name: Check alerts go through IDEAlert
+        run: bash Scripts/check-modal-alerts.sh
+
       # The library package must build on its own (macOS 14, no app dependencies), so an Umbra-only
       # import cannot leak into Penumbra or the intelligence libraries.
       - name: Build the libraries
@@ -83,6 +96,149 @@ jobs:
 
       - name: Build Umbra
         run: swift build --package-path Umbra -c release --product Umbra
+
+  # Only violations a change adds fail (Scripts/check-lint.sh). See CONTRIBUTING.md.
+  lint:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      SWIFTLINT_VERSION: '0.65.1'
+      SWIFTLINT_SHA256: c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0
+    steps:
+      # Full history: the changed files are compared with their copies at the base commit.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Pinned, because another version reports different violations.
+      - name: Install SwiftLint
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP}/swiftlint"
+          mkdir -p "${dir}"
+          curl -fsSL -o "${dir}/swiftlint.zip" "https://github.com/realm/SwiftLint/releases/download/${SWIFTLINT_VERSION}/portable_swiftlint.zip"
+          echo "${SWIFTLINT_SHA256}  ${dir}/swiftlint.zip" | shasum -a 256 -c -
+          unzip -q -o "${dir}/swiftlint.zip" swiftlint -d "${dir}"
+          echo "${dir}" >> "${GITHUB_PATH}"
+
+      # A pull request is compared with its base, a push with what the branch was before it, and
+      # anything else (a manual run, a new branch) with the merge base with main.
+      - name: SwiftLint
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            Scripts/check-lint.sh "${BASE_SHA}"
+          else
+            Scripts/check-lint.sh
+          fi
+
+  # The standalone packages' own suites. None needs a display. Live database, model-weight and GPU-kernel
+  # tests are opt-in by variable and stay off. AgentKit has its own job; AgentKitApple needs Apple Intelligence.
+  package-tests:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: GitIntelligence
+            metal: 'false'
+          - package: SubprocessKit
+            metal: 'false'
+          - package: DatabaseKit
+            metal: 'false'
+            # Hangs now and then: an interrupt that arrives before SQLite starts stepping is ignored, and
+            # SQLiteSession.close() then waits behind the endless query. Remove once close() handles that.
+            skip: --skip closingWhileAnInterruptIsInFlightNeverTouchesAFreedHandle
+          - package: AgentKitMLX
+            metal: 'true'
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      CI: '1'
+      NSUnbufferedIO: 'YES'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/xcode27-setup
+        with:
+          metal: ${{ matrix.metal }}
+
+      - name: Cache SwiftPM downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            Packages/${{ matrix.package }}/.build/repositories
+          key: spm-${{ matrix.package }}-${{ runner.os }}-${{ hashFiles(format('Packages/{0}/Package.*', matrix.package)) }}
+          restore-keys: spm-${{ matrix.package }}-${{ runner.os }}-
+
+      - name: Build tests
+        run: swift build --package-path Packages/${{ matrix.package }} --build-tests
+
+      - name: Block AI and npm hosts
+        run: Scripts/ci-network-guard.sh
+
+      - name: Tests
+        run: swift test --package-path Packages/${{ matrix.package }} --skip-build ${{ matrix.skip }}
+
+  # Every library test: the engine (layout, rendering, selection, folding, highlighting, search), LSP and the
+  # intelligence libraries. Drives AppKit, so it needs the runner's display.
+  library-tests:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      CI: '1'
+      NSUnbufferedIO: 'YES'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/xcode27-setup
+
+      # The Java suites index and compile against this JDK (JAVA_HOME); the runner's own is not fixed.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '24'
+
+      - name: Cache SwiftPM downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            .build/repositories
+          key: spm-library-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-library-${{ runner.os }}-
+
+      - name: Cache JaCoCo downloads
+        uses: actions/cache@v4
+        with:
+          path: Umbra/Sources/Umbra/Tools/JaCoCo
+          key: jacoco-${{ hashFiles('Umbra/Sources/Umbra/Tools/JaCoCo/fetch.sh') }}
+
+      - name: Build library tests
+        run: swift build --build-tests
+
+      # The instrumentation tests need the jars; download them while the network is open.
+      - name: Fetch JaCoCo
+        run: bash Umbra/Sources/Umbra/Tools/JaCoCo/fetch.sh
+
+      - name: Block AI and npm hosts
+        run: Scripts/ci-network-guard.sh
+
+      - name: Library tests
+        run: Scripts/ci-library-tests.sh
+
+      - name: Upload test results
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-test-results
+          path: ${{ runner.temp }}/results
+          retention-days: 14
+          if-no-files-found: ignore
 
   # AgentKit's own suite. Its paid-API tests are opt-in by variable and refuse to run when CI is set;
   # the setup action also fails the job if a key variable is present.

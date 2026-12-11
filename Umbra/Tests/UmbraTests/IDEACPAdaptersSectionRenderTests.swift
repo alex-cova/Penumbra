@@ -6,18 +6,22 @@ import XCTest
 /// Lays out the Adapters section and the approval sheet in a real window. Set `UMBRA_RENDER_DIR`
 /// to also write PNGs of what they look like.
 @MainActor
-final class IDEACPAdaptersSectionRenderTests: XCTestCase {
+final class IDEACPAdaptersSectionRenderTests: XCTestCase, @unchecked Sendable {
     private var saved: IDEACPAdapterManager!
     private var root: ACPTestRoot!
 
     override func setUp() async throws {
-        saved = IDEACPAdapterManager.shared
-        root = try ACPTestRoot()
+        try await MainActor.run {
+            saved = IDEACPAdapterManager.shared
+            root = try ACPTestRoot()
+        }
     }
 
     override func tearDown() async throws {
-        IDEACPAdapterManager.shared = saved
-        root.cleanUp()
+        await MainActor.run {
+            IDEACPAdapterManager.shared = saved
+            root.cleanUp()
+        }
     }
 
     private func render<V: View>(_ view: V, width: CGFloat, height: CGFloat, name: String) async throws {

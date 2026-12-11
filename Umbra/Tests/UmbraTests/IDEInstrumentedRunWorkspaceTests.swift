@@ -8,33 +8,37 @@ import XCTest
 /// `jfr` tools. Skipped without a JDK. Coverage fetches the pinned jars with `fetch.sh` when they
 /// are not already in the source tree (`build/` is not committed).
 @MainActor
-final class IDEInstrumentedRunWorkspaceTests: XCTestCase {
+final class IDEInstrumentedRunWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        try Self.ensureJaCoCoJars()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("instr-workspace-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        IDEJavaRunProvider.artifactsRootOverride = base.appendingPathComponent("artifacts")
-        workspace = IDEWorkspace()
-        workspace.runConfigurationStore = JavaRunConfigurationCatalog(
-            store: JavaRunConfigurationStore(storeURL: base.appendingPathComponent("store.json"))
-        )
-        workspace.project.setRoot(project)
-        workspace.bootstrap()
+        try MainActor.assumeIsolated {
+            try Self.ensureJaCoCoJars()
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("instr-workspace-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            IDEJavaRunProvider.artifactsRootOverride = base.appendingPathComponent("artifacts")
+            workspace = IDEWorkspace()
+            workspace.runConfigurationStore = JavaRunConfigurationCatalog(
+                store: JavaRunConfigurationStore(storeURL: base.appendingPathComponent("store.json"))
+            )
+            workspace.project.setRoot(project)
+            workspace.bootstrap()
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEJavaRunProvider.artifactsRootOverride = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEJavaRunProvider.artifactsRootOverride = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     /// Downloads the pinned agent and CLI when `build/` does not already hold them.

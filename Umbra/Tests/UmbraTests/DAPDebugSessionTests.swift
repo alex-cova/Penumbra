@@ -38,7 +38,7 @@ final class DAPDebugSessionTests: XCTestCase {
             throw XCTSkip("Set UMBRA_LLDB_DAP=1 to run the lldb-dap session")
         }
         let userPath = ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
-        guard let adapter = await LLDBDAPSpike.discover(userPath: userPath) else {
+        guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
             throw XCTSkip("lldb-dap was not found")
         }
         let root = FileManager.default.temporaryDirectory
@@ -170,7 +170,7 @@ final class DAPDebugSessionTests: XCTestCase {
             throw XCTSkip("Set UMBRA_LLDB_DAP=1 to run the lldb-dap session")
         }
         let userPath = ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
-        guard let adapter = await LLDBDAPSpike.discover(userPath: userPath) else {
+        guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
             throw XCTSkip("lldb-dap was not found")
         }
         return adapter

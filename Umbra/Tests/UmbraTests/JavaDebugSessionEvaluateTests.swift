@@ -6,7 +6,7 @@ import XCTest
 /// `JavaDebugSession.evaluate` against the real adapter and a real JVM: the Swift side of the
 /// protocol (state gating, frame selection, result decoding). Skips without a JDK and adapter jar.
 @MainActor
-final class JavaDebugSessionEvaluateTests: XCTestCase {
+final class JavaDebugSessionEvaluateTests: XCTestCase, @unchecked Sendable {
     private struct TestFailure: LocalizedError {
         let errorDescription: String?
     }
@@ -18,47 +18,51 @@ final class JavaDebugSessionEvaluateTests: XCTestCase {
     private var breakLine = 0
 
     override func setUpWithError() throws {
-        let jdk = try XCTUnwrap(TestJDK.discovered, "No JDK installed")
-        javaHome = jdk.home
-        java = jdk.home.appendingPathComponent("bin/java")
-        let javac = jdk.home.appendingPathComponent("bin/javac")
-        guard FileManager.default.isExecutableFile(atPath: javac.path) else { throw XCTSkip("No javac in the JDK") }
-        guard JavaDebugProcessLauncher().adapterJarURL() != nil else { throw XCTSkip("Adapter jar not built") }
+        try MainActor.assumeIsolated {
+            let jdk = try XCTUnwrap(TestJDK.discovered, "No JDK installed")
+            javaHome = jdk.home
+            java = jdk.home.appendingPathComponent("bin/java")
+            let javac = jdk.home.appendingPathComponent("bin/javac")
+            guard FileManager.default.isExecutableFile(atPath: javac.path) else { throw XCTSkip("No javac in the JDK") }
+            guard JavaDebugProcessLauncher().adapterJarURL() != nil else { throw XCTSkip("Adapter jar not built") }
 
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("debug-session-\(UUID().uuidString)")
-        let sources = directory.appendingPathComponent("src")
-        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
-        source = sources.appendingPathComponent("Session.java")
-        let text = """
-        public class Session {
-            static class Box { int width = 2; int[] cells = {5, 6}; }
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("debug-session-\(UUID().uuidString)")
+            let sources = directory.appendingPathComponent("src")
+            try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+            source = sources.appendingPathComponent("Session.java")
+            let text = """
+            public class Session {
+                static class Box { int width = 2; int[] cells = {5, 6}; }
 
-            static void inner() throws Exception {
-                Box box = new Box();
-                String name = "umbra";
-                System.out.println(name + box.width); // BREAK
-                Thread.sleep(30000);
+                static void inner() throws Exception {
+                    Box box = new Box();
+                    String name = "umbra";
+                    System.out.println(name + box.width); // BREAK
+                    Thread.sleep(30000);
+                }
+
+                public static void main(String[] args) throws Exception {
+                    inner();
+                }
             }
+            """
+            try text.write(to: source, atomically: true, encoding: .utf8)
+            breakLine = try XCTUnwrap(text.components(separatedBy: "\n").firstIndex { $0.contains("// BREAK") }) + 1
 
-            public static void main(String[] args) throws Exception {
-                inner();
-            }
+            let compile = Process()
+            compile.executableURL = javac
+            compile.arguments = ["--release", "17", "-g", "-d", directory.appendingPathComponent("classes").path, source.path]
+            compile.standardError = Pipe()
+            try compile.run()
+            compile.waitUntilExit()
+            XCTAssertEqual(compile.terminationStatus, 0, "javac failed")
         }
-        """
-        try text.write(to: source, atomically: true, encoding: .utf8)
-        breakLine = try XCTUnwrap(text.components(separatedBy: "\n").firstIndex { $0.contains("// BREAK") }) + 1
-
-        let compile = Process()
-        compile.executableURL = javac
-        compile.arguments = ["--release", "17", "-g", "-d", directory.appendingPathComponent("classes").path, source.path]
-        compile.standardError = Pipe()
-        try compile.run()
-        compile.waitUntilExit()
-        XCTAssertEqual(compile.terminationStatus, 0, "javac failed")
     }
 
     override func tearDownWithError() throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        MainActor.assumeIsolated {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func waitUntilStopped(_ session: JavaDebugSession) async throws {

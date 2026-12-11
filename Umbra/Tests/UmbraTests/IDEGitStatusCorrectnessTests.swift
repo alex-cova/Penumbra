@@ -6,15 +6,18 @@ import XCTest
 /// Audit WP3: what the porcelain letters mean in the Changes list, and what Unstage and Discard do
 /// with a staged rename.
 @MainActor
-final class IDEGitStatusCorrectnessTests: XCTestCase {
+final class IDEGitStatusCorrectnessTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-status-fix-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath))
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-status-fix-\(UUID().uuidString)", isDirectory: true).resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "T"], ["config", "user.email", "t@e.com"],
                      ["config", "commit.gpgsign", "false"], ["config", "core.autocrlf", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -22,7 +25,9 @@ final class IDEGitStatusCorrectnessTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func git(_ args: [String]) async throws -> String { try await runner.run(args, in: directory).text }

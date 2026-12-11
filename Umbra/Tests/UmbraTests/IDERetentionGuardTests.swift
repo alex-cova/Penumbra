@@ -7,14 +7,18 @@ import XCTest
 /// watchers) alive in the running app: the close guard not forwarding delegate messages, menu
 /// closures capturing the workspace, and terminal callbacks capturing it.
 @MainActor
-final class IDERetentionGuardTests: XCTestCase {
+final class IDERetentionGuardTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

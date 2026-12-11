@@ -8,7 +8,7 @@ import XCTest
 /// directory; the files are written and removed behind Umbra's back and the project watcher, the
 /// Java support and the index are the real ones.
 @MainActor
-final class IDEGeneratedSourcesTests: XCTestCase {
+final class IDEGeneratedSourcesTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var generated: URL!
@@ -16,23 +16,27 @@ final class IDEGeneratedSourcesTests: XCTestCase {
     private var savedAutoSync = true
 
     override func setUp() async throws {
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("generated-sources-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project", isDirectory: true)
-        generated = project.appendingPathComponent("build/generated/sources/annotationProcessor/java/main", isDirectory: true)
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src/main/java"), withIntermediateDirectories: true)
-        try "class App {}".write(to: project.appendingPathComponent("src/main/java/App.java"), atomically: true, encoding: .utf8)
-        harness = GradleHarness(base: base)
-        harness.forwardsFilesToJava = true
-        savedAutoSync = IDEPreferences.shared.javaGradleAutoSync
-        IDEPreferences.shared.javaGradleAutoSync = true
+        try await MainActor.run {
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("generated-sources-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project", isDirectory: true)
+            generated = project.appendingPathComponent("build/generated/sources/annotationProcessor/java/main", isDirectory: true)
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src/main/java"), withIntermediateDirectories: true)
+            try "class App {}".write(to: project.appendingPathComponent("src/main/java/App.java"), atomically: true, encoding: .utf8)
+            harness = GradleHarness(base: base)
+            harness.forwardsFilesToJava = true
+            savedAutoSync = IDEPreferences.shared.javaGradleAutoSync
+            IDEPreferences.shared.javaGradleAutoSync = true
+        }
     }
 
     override func tearDown() async throws {
-        harness.teardown()
-        harness = nil
-        IDEPreferences.shared.javaGradleAutoSync = savedAutoSync
-        try? FileManager.default.removeItem(at: base)
+        await MainActor.run {
+            harness.teardown()
+            harness = nil
+            IDEPreferences.shared.javaGradleAutoSync = savedAutoSync
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     /// A Gradle project (a fake `gradlew` that serves `model.json`) whose main source set declares

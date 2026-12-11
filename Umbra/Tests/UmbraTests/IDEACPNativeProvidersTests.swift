@@ -222,7 +222,7 @@ private final class ProviderHost: IDEAgentHost {
 
 // MARK: - Catalog, discovery, provider rules (no process)
 
-final class IDEACPNativeProviderCatalogTests: XCTestCase {
+final class IDEACPNativeProviderCatalogTests: XCTestCase, @unchecked Sendable {
     func testKiroCursorAndMuseAreNativeCLIsWithTheirDocumentedCommands() throws {
         for (id, command, args) in [("kiro", "kiro-cli", ["acp"]), ("cursor", "agent", ["acp"]), ("muse", "muse", ["acp"])] {
             let entry = try XCTUnwrap(IDEACPAdapterCatalog.entry(presetID: id))
@@ -361,21 +361,25 @@ final class IDEACPNativeProviderCatalogTests: XCTestCase {
 // MARK: - Real chats over the mock provider processes
 
 @MainActor
-final class IDEACPNativeProviderConversationTests: XCTestCase {
+final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
     private var host: ProviderHost!
     private var chats: [IDEAgentConversation] = []
 
     override func setUp() async throws {
-        project = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-acp-providers-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        try providerMockScript.write(to: project.appendingPathComponent("provider_mock.py"), atomically: true, encoding: .utf8)
-        host = ProviderHost(root: project)
+        try await MainActor.run {
+            project = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-acp-providers-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            try providerMockScript.write(to: project.appendingPathComponent("provider_mock.py"), atomically: true, encoding: .utf8)
+            host = ProviderHost(root: project)
+        }
     }
 
     override func tearDown() async throws {
-        for chat in chats { chat.teardown() }
-        try? FileManager.default.removeItem(at: project)
+        await MainActor.run {
+            for chat in chats { chat.teardown() }
+            try? FileManager.default.removeItem(at: project)
+        }
     }
 
     private var log: URL { project.appendingPathComponent("agent.log") }
@@ -695,7 +699,7 @@ final class IDEACPNativeProviderConversationTests: XCTestCase {
 
 // MARK: - Antigravity, GitHub Copilot, OpenCode, Kimi Code, Qwen Code (catalog only, no process)
 
-final class IDEACPMoreNativeProviderCatalogTests: XCTestCase {
+final class IDEACPMoreNativeProviderCatalogTests: XCTestCase, @unchecked Sendable {
     private let expected: [(id: String, name: String, command: String, args: [String])] = [
         ("antigravity", "Antigravity", "agy", ["acp"]),
         ("copilot", "GitHub Copilot", "copilot", ["--acp"]),

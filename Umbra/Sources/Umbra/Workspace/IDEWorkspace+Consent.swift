@@ -13,11 +13,13 @@ extension IDEWorkspace {
         let dirtyCount = workbench.allDocuments().filter(\.isDirty).count
         guard dirtyCount > 0 else { return true }
         var alert = IDEAlert.confirm(messageText, detail: unsavedPromptText(), confirm: confirmButtonTitle)
-        return alert.confirms()
+        return alertPresenter.confirms(&alert)
     }
 
     func presentError(_ error: Error) {
-        NSAlert(error: error).runModal()
+        var alert = IDEAlert.notice(
+            error.localizedDescription, detail: (error as NSError).localizedRecoverySuggestion, style: .warning)
+        _ = alertPresenter.runModal(&alert)
     }
 
     func promptGradleTrust(for url: URL) async -> Bool {
@@ -30,7 +32,7 @@ extension IDEWorkspace {
 
     func promptProjectTrust(message: String, detail: String) async -> Bool {
         var alert = IDEAlert.confirm(message, detail: detail, confirm: "Trust Project", cancel: "Don't Trust")
-        return await alert.confirms(in: window)
+        return await alertPresenter.confirms(&alert, in: window)
     }
 
     /// Whether the user already agreed to `topic`; never prompts.
@@ -62,7 +64,7 @@ extension IDEWorkspace {
             textView.font = .systemFont(ofSize: 11)
         }
         alert.accessory = scrollView
-        let accepted = await alert.confirms(in: window)
+        let accepted = await alertPresenter.confirms(&alert, in: window)
         if accepted {
             preferences.javaDecompilerAgreementAccepted = true
         }
@@ -75,6 +77,6 @@ extension IDEWorkspace {
         var alert = IDEAlert.notice(
             "Metal rendering was disabled", detail: "\(reason)\n\nThe editor has switched to Core Graphics.",
             style: .warning)
-        Task { await alert.present(in: window) }
+        Task { await alertPresenter.present(&alert, in: window) }
     }
 }

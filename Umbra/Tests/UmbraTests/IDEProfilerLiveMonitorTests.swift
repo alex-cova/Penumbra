@@ -6,18 +6,22 @@ import XCTest
 /// The live monitor against a real JVM: found by its `-D` marker through `jps`, read with libproc
 /// and `jcmd`, and asked for a snapshot. Skipped without a JDK that ships `jcmd`, `jps` and `jfr`.
 @MainActor
-final class IDEProfilerLiveMonitorTests: XCTestCase {
+final class IDEProfilerLiveMonitorTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var process: Process?
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("live-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        process?.terminate()
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            process?.terminate()
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func waitUntil(timeout: Double = 30, _ condition: @MainActor () -> Bool) async -> Bool {

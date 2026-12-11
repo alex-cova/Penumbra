@@ -6,7 +6,7 @@ import XCTest
 /// Named inspection profiles: the legacy keys are "Default", the others are files, and a project's
 /// `.umbra/inspections.json` wins for its window.
 @MainActor
-final class IDEInspectionProfilesTests: XCTestCase {
+final class IDEInspectionProfilesTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var suite: UserDefaults!
     private var suiteName: String!
@@ -16,20 +16,24 @@ final class IDEInspectionProfilesTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("profiles-\(UUID().uuidString)")
-        suiteName = "umbra.test.\(UUID().uuidString)"
-        suite = UserDefaults(suiteName: suiteName)
-        originalDisabled = preferences.javaDisabledInspections
-        originalSeverities = preferences.javaInspectionSeverities
-        preferences.resetJavaInspections()
+        MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("profiles-\(UUID().uuidString)")
+            suiteName = "umbra.test.\(UUID().uuidString)"
+            suite = UserDefaults(suiteName: suiteName)
+            originalDisabled = preferences.javaDisabledInspections
+            originalSeverities = preferences.javaInspectionSeverities
+            preferences.resetJavaInspections()
+        }
     }
 
     override func tearDown() {
-        preferences.javaDisabledInspections = originalDisabled
-        preferences.javaInspectionSeverities = originalSeverities
-        UserDefaults.standard.removeObject(forKey: "com.umbra.editor.javaInspectionScopedOverrides")
-        suite.removePersistentDomain(forName: suiteName)
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            preferences.javaDisabledInspections = originalDisabled
+            preferences.javaInspectionSeverities = originalSeverities
+            UserDefaults.standard.removeObject(forKey: "com.umbra.editor.javaInspectionScopedOverrides")
+            suite.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: directory)
+        }
         super.tearDown()
     }
 

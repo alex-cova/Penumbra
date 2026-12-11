@@ -74,7 +74,7 @@ for line in sys.stdin:
 """
 
 @MainActor
-final class IDEMCPStoreTests: XCTestCase {
+final class IDEMCPStoreTests: XCTestCase, @unchecked Sendable {
     private func makeStore(_ suite: String = "umbra.mcp.\(UUID().uuidString)") -> (IDEMCPStore, UserDefaults, IDEAgentMemoryKeyStore) {
         let defaults = UserDefaults(suiteName: suite)!
         let keys = IDEAgentMemoryKeyStore()
@@ -276,7 +276,7 @@ final class IDEMCPStoreTests: XCTestCase {
 
 /// The whole path with a real process: spawn, handshake, tools, a call, trust, and stopping.
 @MainActor
-final class IDEMCPManagerTests: XCTestCase {
+final class IDEMCPManagerTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
     private var script: URL!
     private var store: IDEMCPStore!
@@ -285,27 +285,31 @@ final class IDEMCPManagerTests: XCTestCase {
     private var httpServer: Process?
 
     override func setUpWithError() throws {
-        let python = "/usr/bin/python3"
-        let probe = Process()
-        probe.executableURL = URL(fileURLWithPath: python)
-        probe.arguments = ["-c", "pass"]
-        probe.standardError = Pipe()
-        guard (try? probe.run()) != nil else { throw XCTSkip("python3 is not available") }
-        probe.waitUntilExit()
-        guard probe.terminationStatus == 0 else { throw XCTSkip("python3 is not usable here") }
+        try MainActor.assumeIsolated {
+            let python = "/usr/bin/python3"
+            let probe = Process()
+            probe.executableURL = URL(fileURLWithPath: python)
+            probe.arguments = ["-c", "pass"]
+            probe.standardError = Pipe()
+            guard (try? probe.run()) != nil else { throw XCTSkip("python3 is not available") }
+            probe.waitUntilExit()
+            guard probe.terminationStatus == 0 else { throw XCTSkip("python3 is not usable here") }
 
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-manager-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        script = root.appendingPathComponent("server.py")
-        try fakeServerSource.write(to: script, atomically: true, encoding: .utf8)
-        store = IDEMCPStore(defaults: UserDefaults(suiteName: "umbra.mcp.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore())
-        manager = IDEMCPManager(store: store)
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("mcp-manager-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            script = root.appendingPathComponent("server.py")
+            try fakeServerSource.write(to: script, atomically: true, encoding: .utf8)
+            store = IDEMCPStore(defaults: UserDefaults(suiteName: "umbra.mcp.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore())
+            manager = IDEMCPManager(store: store)
+        }
     }
 
     override func tearDown() async throws {
-        if let httpServer { httpServer.terminate(); self.httpServer = nil }
-        manager?.shutdown()
-        if let root { try? FileManager.default.removeItem(at: root) }
+        await MainActor.run {
+            if let httpServer { httpServer.terminate(); self.httpServer = nil }
+            manager?.shutdown()
+            if let root { try? FileManager.default.removeItem(at: root) }
+        }
     }
 
     private func writeProjectFile(env: String = "") throws {

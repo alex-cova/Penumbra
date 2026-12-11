@@ -10,14 +10,18 @@ import XCTest
 /// `UMBRA_UI_TESTS=1 swift test --filter IDEHostedWindowRetentionTests`
 /// A failure here is a prompt to look, not proof: run it again and look at what holds the object.
 @MainActor
-final class IDEHostedWindowRetentionTests: XCTestCase {
+final class IDEHostedWindowRetentionTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

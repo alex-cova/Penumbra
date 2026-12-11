@@ -107,8 +107,8 @@ enum IDEDiagramExporter {
             do {
                 try data(for: session, format: format).write(to: url, options: .atomic)
             } catch {
-                let alert = NSAlert(error: error)
-                alert.messageText = "Could not export the diagram"
+                var alert = IDEAlert.notice(
+                    "Could not export the diagram", detail: error.localizedDescription, style: .warning)
                 alert.runModal()
             }
         }

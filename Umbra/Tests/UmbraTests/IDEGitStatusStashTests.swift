@@ -4,27 +4,32 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEGitStatusStashTests: XCTestCase {
+final class IDEGitStatusStashTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-model-stash-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-model-stash-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
         }
-        try write("a.txt", "base\n")
+        try await write("a.txt", "base\n")
         _ = try await runner.run(["add", "a.txt"], in: directory)
         _ = try await runner.run(["commit", "-q", "-m", "base"], in: directory)
     }
 
     override func tearDown() async throws {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     private func write(_ name: String, _ text: String) throws {

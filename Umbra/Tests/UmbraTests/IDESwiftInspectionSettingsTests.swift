@@ -7,7 +7,7 @@ import XCTest
 /// Swift inspection choices live in the profiles Java's do: the Default profile's `swift` section, a global profile's
 /// file and the project's `.umbra/inspections.json`.
 @MainActor
-final class IDESwiftInspectionSettingsTests: XCTestCase {
+final class IDESwiftInspectionSettingsTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var suite: UserDefaults!
     private var suiteName: String!
@@ -15,14 +15,18 @@ final class IDESwiftInspectionSettingsTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("swift-profiles-\(UUID().uuidString)")
-        suiteName = "umbra.test.\(UUID().uuidString)"
-        suite = UserDefaults(suiteName: suiteName)
+        MainActor.assumeIsolated {
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("swift-profiles-\(UUID().uuidString)")
+            suiteName = "umbra.test.\(UUID().uuidString)"
+            suite = UserDefaults(suiteName: suiteName)
+        }
     }
 
     override func tearDown() {
-        suite.removePersistentDomain(forName: suiteName)
-        try? FileManager.default.removeItem(at: directory)
+        MainActor.assumeIsolated {
+            suite.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: directory)
+        }
         super.tearDown()
     }
 

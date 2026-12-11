@@ -19,18 +19,22 @@ private final class ClosedFilesHost: IDEWorkspaceEditHost {
 }
 
 @MainActor
-final class IDEReplaceInFilesTests: XCTestCase {
+final class IDEReplaceInFilesTests: XCTestCase, @unchecked Sendable {
     private var project: URL!
 
     override func setUpWithError() throws {
-        project = FileManager.default.temporaryDirectory
-            .appendingPathComponent("replace-project-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            project = FileManager.default.temporaryDirectory
+                .appendingPathComponent("replace-project-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src"), withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        if let project { try? FileManager.default.removeItem(at: project) }
+        MainActor.assumeIsolated {
+            if let project { try? FileManager.default.removeItem(at: project) }
+        }
     }
 
     private func write(_ path: String, _ text: String) throws -> URL {

@@ -16,7 +16,7 @@ import XCTest
 /// --build-path Umbra/.build-tsan --filter IDEConcurrentEditStressTests`) a data race aborts the
 /// run, which is the assertion; the XCTest assertions below hold with and without the sanitizer.
 @MainActor
-final class IDEConcurrentEditStressTests: XCTestCase {
+final class IDEConcurrentEditStressTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var textView: TextView!
@@ -26,33 +26,41 @@ final class IDEConcurrentEditStressTests: XCTestCase {
     private static let keystrokes = 120
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("editstress-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        fixture = Self.makeJavaSource(methods: Self.methodCount)
-        let url = directory.appendingPathComponent("Big.java")
-        try fixture.write(to: url, atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        await workspace.openDocument(from: url)
-        textView = workspace.host(for: workspace.workbench.activePaneID).textView
-        workspace.showSidebarTab(.structure)
-        await settle()
-        // The rebuild is scheduled, not started: quiet does not imply it fired yet (under TSan,
-        // the scheduled rebuild lands after the quiet window). Wait for the tree itself, with a
-        // cap far beyond a sanitized small-file build; it returns the moment the tree lands.
-        await waitForCondition("the outline builds before the storm", timeout: 60) {
-            workspace.structureStore.root != nil
+        let url: URL = try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("editstress-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            fixture = Self.makeJavaSource(methods: Self.methodCount)
+            let url = directory.appendingPathComponent("Big.java")
+            try fixture.write(to: url, atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            return url
         }
+        let finish: @MainActor (URL) async -> Void = { url in
+            await self.workspace.openDocument(from: url)
+            self.textView = self.workspace.host(for: self.workspace.workbench.activePaneID).textView
+            self.workspace.showSidebarTab(.structure)
+            await self.settle()
+            // The rebuild is scheduled, not started: quiet does not imply it fired yet (under TSan,
+            // the scheduled rebuild lands after the quiet window). Wait for the tree itself, with a
+            // cap far beyond a sanitized small-file build; it returns the moment the tree lands.
+            await self.waitForCondition("the outline builds before the storm", timeout: 60) {
+                self.workspace.structureStore.root != nil
+            }
+        }
+        await finish(url)
     }
 
     override func tearDown() async throws {
-        textView = nil
-        workspace?.windowWillClose()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            textView = nil
+            workspace?.windowWillClose()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     /// 120 keystrokes with no pause between them, then a caret storm, all while the Structure

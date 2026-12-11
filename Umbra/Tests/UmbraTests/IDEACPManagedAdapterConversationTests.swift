@@ -25,7 +25,7 @@ private final class ManagedHost: IDEAgentHost {
 /// A real chat, a real process, and a managed adapter whose "node" is python3 and whose entry is
 /// a fake ACP agent. Shows how updates, rollbacks and removals behave around running chats.
 @MainActor
-final class IDEACPManagedAdapterConversationTests: XCTestCase {
+final class IDEACPManagedAdapterConversationTests: XCTestCase, @unchecked Sendable {
     private var root: ACPTestRoot!
     private var project: URL!
     private var saved: IDEACPAdapterManager!
@@ -35,25 +35,29 @@ final class IDEACPManagedAdapterConversationTests: XCTestCase {
     private var host: ManagedHost!
 
     override func setUp() async throws {
-        saved = IDEACPAdapterManager.shared
-        root = try ACPTestRoot()
-        project = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-managed-chat-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        let registry = IDEACPNpmRegistry(fetcher: ACPFixtureFetcher())
-        let installer = IDEACPAdapterInstaller(environment: .init(
-            store: root.store, registry: registry, npm: ACPFakeNpm(packages: []), locateNode: { nil },
-            smokeTest: { _ in .failed("not used") }))
-        manager = IDEACPAdapterManager(
-            store: root.store, registry: registry, installer: installer,
-            defaults: UserDefaults(suiteName: "umbra.acp.managed.\(UUID().uuidString)")!, isSandboxed: false)
-        IDEACPAdapterManager.shared = manager
+        try await MainActor.run {
+            saved = IDEACPAdapterManager.shared
+            root = try ACPTestRoot()
+            project = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-managed-chat-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+            let registry = IDEACPNpmRegistry(fetcher: ACPFixtureFetcher())
+            let installer = IDEACPAdapterInstaller(environment: .init(
+                store: root.store, registry: registry, npm: ACPFakeNpm(packages: []), locateNode: { nil },
+                smokeTest: { _ in .failed("not used") }))
+            manager = IDEACPAdapterManager(
+                store: root.store, registry: registry, installer: installer,
+                defaults: UserDefaults(suiteName: "umbra.acp.managed.\(UUID().uuidString)")!, isSandboxed: false)
+            IDEACPAdapterManager.shared = manager
+        }
     }
 
     override func tearDown() async throws {
-        controller?.teardown()
-        IDEACPAdapterManager.shared = saved
-        root.cleanUp()
-        try? FileManager.default.removeItem(at: project)
+        await MainActor.run {
+            controller?.teardown()
+            IDEACPAdapterManager.shared = saved
+            root.cleanUp()
+            try? FileManager.default.removeItem(at: project)
+        }
     }
 
     private func makeController() throws -> (IDEAgentController, IDEAgentSettings, IDEACPDefinition, URL) {

@@ -4,18 +4,22 @@ import XCTest
 /// F12: overlapping Explorer refreshes. A refresh reads the disk off the main actor and splices
 /// the listing in afterwards; when two overlap, the one that read the disk first can apply last.
 @MainActor
-final class IDEProjectModelRefreshOrderTests: XCTestCase {
+final class IDEProjectModelRefreshOrderTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
 
     override func setUpWithError() throws {
-        let created = FileManager.default.temporaryDirectory.appendingPathComponent("refresh-order-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
-        // The model spells paths the way the folder does on disk (`/private/var`, not `/var`).
-        root = URL(fileURLWithPath: String(cString: realpath(created.path, nil)))
+        try MainActor.assumeIsolated {
+            let created = FileManager.default.temporaryDirectory.appendingPathComponent("refresh-order-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
+            // The model spells paths the way the folder does on disk (`/private/var`, not `/var`).
+            root = URL(fileURLWithPath: String(cString: realpath(created.path, nil)))
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     /// Holds a refresh after it has read the disk until the test opens the gate.

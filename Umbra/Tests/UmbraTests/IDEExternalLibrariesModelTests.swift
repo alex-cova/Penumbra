@@ -3,17 +3,21 @@ import XCTest
 @testable import Umbra
 
 @MainActor
-final class IDEExternalLibrariesModelTests: XCTestCase {
+final class IDEExternalLibrariesModelTests: XCTestCase, @unchecked Sendable {
     private var scratch: URL!
 
     override func setUpWithError() throws {
-        scratch = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ext-libs-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        try MainActor.assumeIsolated {
+            scratch = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ext-libs-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: scratch)
+        MainActor.assumeIsolated {
+            try? FileManager.default.removeItem(at: scratch)
+        }
     }
 
     /// A jar with `org/x/Foo.class`, `org/x/Foo$1.class` and `META-INF/MANIFEST.MF`.

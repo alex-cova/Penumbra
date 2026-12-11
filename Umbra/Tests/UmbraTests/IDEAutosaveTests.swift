@@ -6,7 +6,7 @@ import XCTest
 
 /// Idle autosave: one counter bump per edit, one sleeping task, a save only after real quiet.
 @MainActor
-final class IDEAutosaveControllerTests: XCTestCase {
+final class IDEAutosaveControllerTests: XCTestCase, @unchecked Sendable {
     private func eventually(_ message: String = "condition never held", seconds: Double = 3, _ condition: () -> Bool) async {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition(), Date() < deadline {
@@ -107,26 +107,30 @@ final class IDEAutosaveControllerTests: XCTestCase {
 }
 
 @MainActor
-final class IDEAutosaveWorkspaceTests: XCTestCase {
+final class IDEAutosaveWorkspaceTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
     private var savedFocus = true
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        savedFocus = IDEPreferences.shared.saveOnFocusLoss
-        IDEPreferences.shared.saveOnFocusLoss = true
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("autosave-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            savedFocus = IDEPreferences.shared.saveOnFocusLoss
+            IDEPreferences.shared.saveOnFocusLoss = true
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("autosave-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEPreferences.shared.saveOnFocusLoss = savedFocus
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEPreferences.shared.saveOnFocusLoss = savedFocus
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func write(_ name: String, _ text: String) throws -> URL {

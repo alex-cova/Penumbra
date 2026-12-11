@@ -6,7 +6,7 @@ import XCTest
 
 /// Inspect Code over Swift: the same results tree, run tab and fixes as Java's, fed by the Swift engine.
 @MainActor
-final class IDESwiftInspectCodeTests: XCTestCase {
+final class IDESwiftInspectCodeTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var window: IDEWorkspace?
     private var savedSettings: [String: Any?] = [:]
@@ -19,19 +19,23 @@ final class IDESwiftInspectCodeTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        // The Swift settings live in `UserDefaults.standard`; put back what the developer had.
-        for key in Self.settingsKeys { savedSettings[key] = UserDefaults.standard.object(forKey: key) }
-        for key in Self.settingsKeys { UserDefaults.standard.removeObject(forKey: key) }
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("swift-inspect-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: directory.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            // The Swift settings live in `UserDefaults.standard`; put back what the developer had.
+            for key in Self.settingsKeys { savedSettings[key] = UserDefaults.standard.object(forKey: key) }
+            for key in Self.settingsKeys { UserDefaults.standard.removeObject(forKey: key) }
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("swift-inspect-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: directory.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() {
-        if let window { IDEWindowRegistry.shared.unregister(window) }
-        try? FileManager.default.removeItem(at: directory)
-        for key in Self.settingsKeys { UserDefaults.standard.set(savedSettings[key] ?? nil, forKey: key) }
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            if let window { IDEWindowRegistry.shared.unregister(window) }
+            try? FileManager.default.removeItem(at: directory)
+            for key in Self.settingsKeys { UserDefaults.standard.set(savedSettings[key] ?? nil, forKey: key) }
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 

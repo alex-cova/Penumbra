@@ -7,24 +7,28 @@ import XCTest
 /// F25 in the window: a file over 50 MB opens as plain text under a banner, Enable Anyway reloads it
 /// with full service, a read-only tier holds, and skipped index files are announced once.
 @MainActor
-final class LargeFileModeUmbraTests: XCTestCase {
+final class LargeFileModeUmbraTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("large-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        // 1 MB instead of 50: the same code path, without a 53 MB file taking a minute to analyse.
-        workspace.largeFileState.basePolicy = LargeFilePolicy(degradeBytes: 1_048_576, readOnlyBytes: 500 * 1_048_576)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("large-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            // 1 MB instead of 50: the same code path, without a 53 MB file taking a minute to analyse.
+            workspace.largeFileState.basePolicy = LargeFilePolicy(degradeBytes: 1_048_576, readOnlyBytes: 500 * 1_048_576)
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            workspace?.teardown()
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     private func writeSwift(_ name: String, megabytes: Int) throws -> URL {

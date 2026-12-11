@@ -10,52 +10,56 @@ import XCTest
 /// analysed by the real indexer. Layout and appearance are asserted by rendering; what cannot be shown here (interaction with a live
 /// window server) is listed in docs/SPRING_INTEGRATION.md.
 @MainActor
-final class SpringToolWindowTests: XCTestCase {
+final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
     private var root: URL!
     private var workspace: IDEWorkspace!
     private var defaults: UserDefaults!
     private var suite: String!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-tw-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
-        let sources: [(String, String, String)] = [
-            ("application", "App", """
-            package com.acme.app;
-            import org.springframework.boot.autoconfigure.SpringBootApplication;
-            import org.springframework.stereotype.*;
-            @SpringBootApplication(scanBasePackages = "com.acme") public class App {}
-            @RestController_ class OrderController { OrderController(com.acme.services.OrderService orders) {} }
-            """.replacingOccurrences(of: "@RestController_", with: "@Controller")),
-            ("services", "OrderService", """
-            package com.acme.services;
-            import org.springframework.stereotype.Service;
-            @Service public class OrderService { OrderService(com.acme.persistence.OrderRepository repo) {} }
-            """),
-            ("persistence", "OrderRepository", """
-            package com.acme.persistence;
-            import org.springframework.stereotype.Repository;
-            @Repository public class OrderRepository {}
-            """),
-        ]
-        for (module, name, text) in sources {
-            let dir = root.appendingPathComponent("\(module)/src/main/java")
-            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try text.write(to: dir.appendingPathComponent("\(name).java"), atomically: true, encoding: .utf8)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            root = FileManager.default.temporaryDirectory.appendingPathComponent("spring-tw-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
+            let sources: [(String, String, String)] = [
+                ("application", "App", """
+                package com.acme.app;
+                import org.springframework.boot.autoconfigure.SpringBootApplication;
+                import org.springframework.stereotype.*;
+                @SpringBootApplication(scanBasePackages = "com.acme") public class App {}
+                @RestController_ class OrderController { OrderController(com.acme.services.OrderService orders) {} }
+                """.replacingOccurrences(of: "@RestController_", with: "@Controller")),
+                ("services", "OrderService", """
+                package com.acme.services;
+                import org.springframework.stereotype.Service;
+                @Service public class OrderService { OrderService(com.acme.persistence.OrderRepository repo) {} }
+                """),
+                ("persistence", "OrderRepository", """
+                package com.acme.persistence;
+                import org.springframework.stereotype.Repository;
+                @Repository public class OrderRepository {}
+                """),
+            ]
+            for (module, name, text) in sources {
+                let dir = root.appendingPathComponent("\(module)/src/main/java")
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try text.write(to: dir.appendingPathComponent("\(name).java"), atomically: true, encoding: .utf8)
+            }
+            suite = "spring-tw-\(UUID().uuidString)"
+            defaults = UserDefaults(suiteName: suite)
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.project.setRoot(root)
         }
-        suite = "spring-tw-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.project.setRoot(root)
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        defaults.removePersistentDomain(forName: suite)
-        try? FileManager.default.removeItem(at: root)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
     }
 
     private func model() -> JavaGradleProjectModel {

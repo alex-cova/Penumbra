@@ -18,45 +18,58 @@ import XCTest
 /// stores (trust, JDK choice, breakpoints) are redirected under XCTest; the Gradle test history is a
 /// process-wide singleton in Application Support, so `tearDown` deletes the sessions this test made.
 @MainActor
-final class IDEGradleInstrumentedRerunTests: XCTestCase {
+final class IDEGradleInstrumentedRerunTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
     private var root: URL!
     private var savedGradleHome: String?
     private var knownSessions: Set<UUID> = []
 
     override func setUp() async throws {
-        let environment = ProcessInfo.processInfo.environment
-        guard let fixture = environment["PENUMBRA_GRADLE_WRAPPER_FIXTURE"],
-              let jdkPath = environment["PENUMBRA_GRADLE_FIXTURE_JDK"] else {
-            throw XCTSkip("Set PENUMBRA_GRADLE_WRAPPER_FIXTURE and PENUMBRA_GRADLE_FIXTURE_JDK to use the offline Gradle fixture.")
+        let (root, jdkPath) = try await MainActor.run {
+            let environment = ProcessInfo.processInfo.environment
+            guard let fixture = environment["PENUMBRA_GRADLE_WRAPPER_FIXTURE"],
+                  let jdkPath = environment["PENUMBRA_GRADLE_FIXTURE_JDK"] else {
+                throw XCTSkip("Set PENUMBRA_GRADLE_WRAPPER_FIXTURE and PENUMBRA_GRADLE_FIXTURE_JDK to use the offline Gradle fixture.")
+            }
+            try Self.ensureJaCoCoJars()
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            let root = URL(filePath: fixture).resolvingSymlinksInPath()
+            self.root = root
+            savedGradleHome = environment["GRADLE_USER_HOME"]
+            setenv("GRADLE_USER_HOME", root.appendingPathComponent("gradle-home").path, 1)
+            return (root, jdkPath)
         }
-        try Self.ensureJaCoCoJars()
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        root = URL(filePath: fixture).resolvingSymlinksInPath()
-        savedGradleHome = environment["GRADLE_USER_HOME"]
-        setenv("GRADLE_USER_HOME", root.appendingPathComponent("gradle-home").path, 1)
-        knownSessions = Set(await GradleTestHistory.shared.list(root: root).map(\.id))
-
-        IDESharedServices.shared.gradleTrust.setTrusted(true, for: root)
-        workspace = IDEWorkspace()
-        let installation = try XCTUnwrap(JDKLocator().installation(atUserSelected: URL(filePath: jdkPath)), "no JDK at \(jdkPath)")
-        workspace.javaSupport.jdk.chooseAsDefault(installation)
-        workspace.bootstrap()
-        workspace.openProjectFolder(root)
+        let sessions = await GradleTestHistory.shared.list(root: root).map(\.id)
+        try await MainActor.run {
+            knownSessions = Set(sessions)
+            IDESharedServices.shared.gradleTrust.setTrusted(true, for: root)
+            workspace = IDEWorkspace()
+            let installation = try XCTUnwrap(JDKLocator().installation(atUserSelected: URL(filePath: jdkPath)), "no JDK at \(jdkPath)")
+            workspace.javaSupport.jdk.chooseAsDefault(installation)
+            workspace.bootstrap()
+            workspace.openProjectFolder(root)
+        }
         let synced = await waitUntil(seconds: 180) { self.workspace.gradle.model?.subprojects.contains { $0.path == ":alpha" } == true }
-        XCTAssertTrue(synced, "the fixture never synced: \(self.workspace.gradle.syncState)")
+        await MainActor.run {
+            XCTAssertTrue(synced, "the fixture never synced: \(self.workspace.gradle.syncState)")
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        workspace = nil
-        if let root {
-            for summary in await GradleTestHistory.shared.list(root: root) where !knownSessions.contains(summary.id) {
+        let context = await MainActor.run { () -> (URL?, Set<UUID>) in
+            workspace?.teardown()
+            workspace = nil
+            return (root, knownSessions)
+        }
+        if let root = context.0 {
+            for summary in await GradleTestHistory.shared.list(root: root) where !context.1.contains(summary.id) {
                 try? FileManager.default.removeItem(at: GradleTestHistory.shared.directory(for: summary.id))
             }
         }
-        if let savedGradleHome { setenv("GRADLE_USER_HOME", savedGradleHome, 1) } else { unsetenv("GRADLE_USER_HOME") }
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        await MainActor.run {
+            if let savedGradleHome { setenv("GRADLE_USER_HOME", savedGradleHome, 1) } else { unsetenv("GRADLE_USER_HOME") }
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
     }
 
     // MARK: - Debugger

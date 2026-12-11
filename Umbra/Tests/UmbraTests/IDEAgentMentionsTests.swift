@@ -6,32 +6,36 @@ import XCTest
 
 /// `@` mentions in a real chat: what reaches the model, what the transcript shows, and the list.
 @MainActor
-final class IDEAgentMentionsTests: XCTestCase {
+final class IDEAgentMentionsTests: XCTestCase, @unchecked Sendable {
     private var base: URL!
     private var project: URL!
     private var storeDirectory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-mentions-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        project = base.appendingPathComponent("project")
-        storeDirectory = base.appendingPathComponent("store")
-        try FileManager.default.createDirectory(at: project.appendingPathComponent("src/util"), withIntermediateDirectories: true)
-        try "class A {}\n".write(to: project.appendingPathComponent("src/A.java"), atomically: true, encoding: .utf8)
-        try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
-        try "helper".write(to: project.appendingPathComponent("src/util/Helper.java"), atomically: true, encoding: .utf8)
-        try "TOKEN=abc\n".write(to: project.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
-        workspace = IDEWorkspace()
-        workspace.project.setRoot(project)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("agent-mentions-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            project = base.appendingPathComponent("project")
+            storeDirectory = base.appendingPathComponent("store")
+            try FileManager.default.createDirectory(at: project.appendingPathComponent("src/util"), withIntermediateDirectories: true)
+            try "class A {}\n".write(to: project.appendingPathComponent("src/A.java"), atomically: true, encoding: .utf8)
+            try "one\ntwo\nthree\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+            try "helper".write(to: project.appendingPathComponent("src/util/Helper.java"), atomically: true, encoding: .utf8)
+            try "TOKEN=abc\n".write(to: project.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+            workspace = IDEWorkspace()
+            workspace.project.setRoot(project)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func makeController(_ turns: [MockTurn]) -> (IDEAgentController, MockLLMClient) {

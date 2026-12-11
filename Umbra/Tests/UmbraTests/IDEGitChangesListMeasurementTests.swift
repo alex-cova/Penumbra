@@ -8,19 +8,22 @@ import XCTest
 /// A 2,000-file repository, an offscreen hosting view, twenty assignments to `commitMessage`
 /// (the same observation the text field's binding writes).
 @MainActor
-final class IDEGitChangesListMeasurementTests: XCTestCase {
+final class IDEGitChangesListMeasurementTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var workspace: IDEWorkspace?
     private var window: NSWindow?
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("git-list-measure-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("git-list-measure-\(UUID().uuidString)", isDirectory: true)
+                .resolvingSymlinksInPath()
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"]] {
             _ = try await runner.run(args, in: directory)
@@ -28,13 +31,15 @@ final class IDEGitChangesListMeasurementTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        window?.contentView = nil
-        window?.close()
-        window = nil
-        workspace?.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            window?.contentView = nil
+            window?.close()
+            window = nil
+            workspace?.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
     }
 
     func testTypingTheCommitMessageDoesNotRebuildChangeRows() async throws {

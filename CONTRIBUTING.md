@@ -117,8 +117,9 @@ Attribute any vendored grammar in `THIRD_PARTY_NOTICES.md`.
 ## Pull requests
 
 1. Branch from the latest `main` and keep one pull request to one problem.
-2. Match the code around you: naming, comment density and idiom. Run SwiftLint
-   (`.swiftlint.yml`) if you have it.
+2. Match the code around you: naming, comment density and idiom. CI runs SwiftLint 0.65.1 on the
+   files you changed and fails when a file breaks a rule more often than it did before. Check with
+   `Scripts/check-lint.sh` (it includes uncommitted files).
 3. Add tests for new behavior and for the bug you fixed. If you can't test something, say why.
 4. Review your own full diff before you ask others to: no credentials, no stray generated
    files, no unrelated formatting changes, no accidental changes to `Package.resolved`.

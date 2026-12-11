@@ -120,7 +120,7 @@ extension IDEWorkspace {
             confirm: "Inject", style: .informational)
         alert.accessory = popup
         Task { [weak self] in
-            guard let self, await alert.confirms(in: self.window) else { return }
+            guard let self, await self.alertPresenter.confirms(&alert, in: self.window) else { return }
             let selected = popup.indexOfSelectedItem
             guard options.indices.contains(selected), let identifier = options[selected].id else {
                 return

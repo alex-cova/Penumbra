@@ -43,23 +43,27 @@ private struct FocusProbe: View {
 /// Needs a window server, so it runs only with `UMBRA_UI_TESTS=1`:
 /// `UMBRA_UI_TESTS=1 caffeinate -u -d -i -s swift test --package-path Umbra --filter IDEViewFocusTests`
 @MainActor
-final class IDEViewFocusTests: XCTestCase {
+final class IDEViewFocusTests: XCTestCase, @unchecked Sendable {
     private var window: NSWindow!
     private var hosting: NSHostingView<AnyView>!
 
     override func setUpWithError() throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
-            "set UMBRA_UI_TESTS=1 to run tests that need a window server"
-        )
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        try MainActor.assumeIsolated {
+            try XCTSkipUnless(
+                ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
+                "set UMBRA_UI_TESTS=1 to run tests that need a window server"
+            )
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() async throws {
-        window?.close()
-        window = nil
-        hosting = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        await MainActor.run {
+            window?.close()
+            window = nil
+            hosting = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
     }
 
     private func host(_ view: some View) {

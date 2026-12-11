@@ -6,7 +6,7 @@ import XCTest
 @testable import Umbra
 
 /// The Changes preview and Show Diff build one `IDEDiffRequest`. These cases do not run git.
-final class IDEGitChangeDiffTests: XCTestCase {
+final class IDEGitChangeDiffTests: XCTestCase, @unchecked Sendable {
     private func change(
         _ path: String,
         relative: String? = nil,
@@ -138,14 +138,18 @@ final class IDEGitChangeDiffTests: XCTestCase {
 
 /// Embedded Changes sessions: the same comparison in two viewers, reloads, and cleanup.
 @MainActor
-final class IDEGitChangeDiffSessionTests: XCTestCase {
+final class IDEGitChangeDiffSessionTests: XCTestCase, @unchecked Sendable {
     override func setUp() {
         super.setUp()
-        IDEWorkspace.isSessionPersistenceEnabled = false
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+        }
     }
 
     override func tearDown() {
-        IDEWorkspace.isSessionPersistenceEnabled = true
+        MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = true
+        }
         super.tearDown()
     }
 
@@ -472,17 +476,20 @@ final class IDEGitChangeDiffSessionTests: XCTestCase {
 
 /// Show Diff and the Changes preview open the same request, including after a real status.
 @MainActor
-final class IDEGitChangeDiffIdentityTests: XCTestCase {
+final class IDEGitChangeDiffIdentityTests: XCTestCase, @unchecked Sendable {
     private let runner = SystemGitRunner()
     private var directory: URL!
     private var workspace: IDEWorkspace!
 
     override func setUp() async throws {
         try await super.setUp()
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("diff-identity-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let (directory, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory.appendingPathComponent("diff-identity-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return (directory!, runner)
+        }
         for args in [
             ["init", "-q", "-b", "main"],
             ["config", "user.name", "Test"],
@@ -496,16 +503,20 @@ final class IDEGitChangeDiffIdentityTests: XCTestCase {
         try "keep\n".write(to: directory.appendingPathComponent("keep.txt"), atomically: true, encoding: .utf8)
         _ = try await runner.run(["add", "a.txt", "note.txt", "keep.txt"], in: directory)
         _ = try await runner.run(["commit", "-q", "-m", "base"], in: directory)
-        workspace = IDEWorkspace()
-        workspace.bootstrap()
-        workspace.gitStatus.setRoot(directory)
+        await MainActor.run {
+            workspace = IDEWorkspace()
+            workspace.bootstrap()
+            workspace.gitStatus.setRoot(directory)
+        }
     }
 
     override func tearDown() async throws {
-        workspace?.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        if let directory { try? FileManager.default.removeItem(at: directory) }
+        await MainActor.run {
+            workspace?.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            if let directory { try? FileManager.default.removeItem(at: directory) }
+        }
         try await super.tearDown()
     }
 

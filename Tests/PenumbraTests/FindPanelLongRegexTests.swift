@@ -66,7 +66,8 @@ final class FindPanelLongRegexTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(view.selectedRange, whole)
-        XCTAssertEqual(bar.matchLabelText, "1/1")
+        // The match is selected before the count finishes, which reads "1/1+" until then.
+        await waitForLabel(bar, "1/1")
         XCTAssertNil(bar.matchLabelNotice)
     }
 

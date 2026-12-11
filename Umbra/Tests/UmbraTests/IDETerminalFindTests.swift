@@ -6,21 +6,25 @@ import XCTest
 /// and the routing in `IDEWorkspace.showFind` (terminal focused → terminal search, else the editor's).
 /// Mirror tabs feed text with no shell behind it, so the output is exact.
 @MainActor
-final class IDETerminalFindTests: XCTestCase {
+final class IDETerminalFindTests: XCTestCase, @unchecked Sendable {
     private var window: NSWindow!
 
     override func setUp() {
         super.setUp()
-        window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1_000, height: 600),
-            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 1_000, height: 600))
+        MainActor.assumeIsolated {
+            window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 1_000, height: 600),
+                styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 1_000, height: 600))
+        }
     }
 
     override func tearDown() {
-        window.close()
-        window = nil
+        MainActor.assumeIsolated {
+            window.close()
+            window = nil
+        }
         super.tearDown()
     }
 

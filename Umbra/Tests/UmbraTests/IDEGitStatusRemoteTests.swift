@@ -6,16 +6,19 @@ import XCTest
 /// Fetch, update, push, smart checkout, branch commands, compare and the credential/sheet plumbing
 /// of `IDEGitStatusModel`, against a scratch repository with a local bare repository as the remote.
 @MainActor
-final class IDEGitStatusRemoteTests: XCTestCase {
+final class IDEGitStatusRemoteTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
     private var remote: URL!
     private var scratch: [URL] = []
     private let runner = SystemGitRunner()
 
     override func setUp() async throws {
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
-        directory = try makeDirectory("git-model-remote")
-        remote = try makeDirectory("git-model-bare")
+        let (directory, remote, runner) = try await MainActor.run {
+            try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: SystemGitRunner.executablePath), "git is not installed at \(SystemGitRunner.executablePath)")
+            directory = try makeDirectory("git-model-remote")
+            remote = try makeDirectory("git-model-bare")
+            return (directory!, remote!, runner)
+        }
         _ = try await runner.run(["init", "-q", "--bare", "-b", "main", remote.path], in: directory)
         for args in [["init", "-q", "-b", "main"], ["config", "user.name", "Tester"],
                      ["config", "user.email", "t@example.com"], ["config", "commit.gpgsign", "false"],
@@ -25,7 +28,9 @@ final class IDEGitStatusRemoteTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        for url in scratch { try? FileManager.default.removeItem(at: url) }
+        await MainActor.run {
+            for url in scratch { try? FileManager.default.removeItem(at: url) }
+        }
     }
 
     // MARK: - Helpers

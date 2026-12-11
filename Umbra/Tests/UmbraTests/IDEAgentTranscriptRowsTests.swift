@@ -147,7 +147,7 @@ import Testing
 }
 
 @Suite struct IDEAgentChangesPillTests {
-    @Test func theLineCountsFilesAndSaysTheLinesToVoiceOver() {
+    @Test @MainActor func theLineCountsFilesAndSaysTheLinesToVoiceOver() {
         #expect(IDEAgentChangesPill.label(files: 1) == "1 file changed")
         #expect(IDEAgentChangesPill.label(files: 3) == "3 files changed")
         #expect(IDEAgentChangesPill.accessibilityLabel(files: 2, added: 12, removed: 3)

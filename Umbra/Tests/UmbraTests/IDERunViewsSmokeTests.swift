@@ -7,26 +7,30 @@ import XCTest
 /// Hosts the Run views in a window so a crash (a missing environment object, a duplicated list id)
 /// or an empty render shows up in the test run. Set `UMBRA_VIEW_SNAPSHOTS` to a folder to keep the images.
 @MainActor
-final class IDERunViewsSmokeTests: XCTestCase {
+final class IDERunViewsSmokeTests: XCTestCase, @unchecked Sendable {
     private var workspace: IDEWorkspace!
     private var base: URL!
 
     override func setUpWithError() throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        base = FileManager.default.temporaryDirectory.appendingPathComponent("run-views-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        workspace = IDEWorkspace()
-        workspace.runConfigurationStore = JavaRunConfigurationCatalog(
-            store: JavaRunConfigurationStore(storeURL: base.appendingPathComponent("store.json"))
-        )
-        workspace.project.setRoot(base)
+        try MainActor.assumeIsolated {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            base = FileManager.default.temporaryDirectory.appendingPathComponent("run-views-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+            workspace = IDEWorkspace()
+            workspace.runConfigurationStore = JavaRunConfigurationCatalog(
+                store: JavaRunConfigurationStore(storeURL: base.appendingPathComponent("store.json"))
+            )
+            workspace.project.setRoot(base)
+        }
     }
 
     override func tearDownWithError() throws {
-        workspace.teardown()
-        workspace = nil
-        IDEWorkspace.isSessionPersistenceEnabled = true
-        try? FileManager.default.removeItem(at: base)
+        MainActor.assumeIsolated {
+            workspace.teardown()
+            workspace = nil
+            IDEWorkspace.isSessionPersistenceEnabled = true
+            try? FileManager.default.removeItem(at: base)
+        }
     }
 
     private func render<Content: View>(_ view: Content, size: NSSize, name: String) throws -> NSBitmapImageRep {

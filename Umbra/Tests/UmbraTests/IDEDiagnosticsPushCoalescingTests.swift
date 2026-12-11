@@ -5,18 +5,22 @@ import XCTest
 /// Regression tests for SP-07: language-server diagnostic pushes only refresh panes displaying the
 /// pushed URI (matching across symlinked paths) and coalesce bursts into a bounded number of refreshes.
 @MainActor
-final class IDEDiagnosticsPushCoalescingTests: XCTestCase {
+final class IDEDiagnosticsPushCoalescingTests: XCTestCase, @unchecked Sendable {
     private var directory: URL!
 
     override func setUp() async throws {
-        IDEWorkspace.isSessionPersistenceEnabled = false
-        directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("umbra-diag-coalesce-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try await MainActor.run {
+            IDEWorkspace.isSessionPersistenceEnabled = false
+            directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("umbra-diag-coalesce-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
     }
 
     override func tearDown() async throws {
-        try? FileManager.default.removeItem(at: directory)
+        await MainActor.run {
+            try? FileManager.default.removeItem(at: directory)
+        }
     }
 
     func testPushingFiveHundredFilesCoalescesAndOnlyRefreshesMatchingPanes() async throws {
