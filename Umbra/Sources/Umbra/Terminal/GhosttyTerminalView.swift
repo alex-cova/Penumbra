@@ -357,14 +357,9 @@ final class GhosttyTerminalView: NSView {
             completion(false)
             return
         }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = message
-        alert.informativeText = detail
-        alert.addButton(withTitle: acceptTitle)
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: window) { response in
-            completion(response == .alertFirstButtonReturn)
+        Task {
+            var alert = IDEAlert.confirm(message, detail: detail, confirm: acceptTitle)
+            completion(await alert.confirms(in: window))
         }
     }
 

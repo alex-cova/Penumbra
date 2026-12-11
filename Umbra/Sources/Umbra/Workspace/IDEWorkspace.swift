@@ -292,6 +292,8 @@ public final class IDEWorkspace {
     /// first-responder changes target this window, not whichever one happens to be key.
     @ObservationIgnored
     weak var window: NSWindow?
+    /// Where this window's alerts go; tests replace it.
+    @ObservationIgnored var alertPresenter: any IDEAlertPresenting = IDESystemAlertPresenter()
 
     /// Names this window to `IDEOpenRouter` and the registry.
     /// Which stored window this is. A window restored from a session adopts that entry's id, so it
@@ -1728,8 +1730,8 @@ public final class IDEWorkspace {
             style: .informational,
             buttons: [.init(title: "New Window"), .init(title: "Replace This Window's Project"), .init(title: "Cancel")])
         alert.suppressionTitle = "Remember my choice"
-        Task { [weak self] in
-            let choice = await alert.present(in: self?.window)
+        Task { [weak self, alertPresenter] in
+            let choice = await alertPresenter.present(&alert, in: self?.window)
             guard let self else {
                 return
             }
@@ -2647,7 +2649,7 @@ public final class IDEWorkspace {
 
     func showGitNotice(_ title: String, _ detail: String) {
         var alert = IDEAlert.notice(title, detail: detail)
-        alert.runModal()
+        alertPresenter.runModal(&alert)
     }
 
     /// Lists the commits that touched the active file, in the bottom panel's History tab.
@@ -2752,7 +2754,7 @@ public final class IDEWorkspace {
         }
         let prompt = IDEGitDiscardPrompt.activeFile(name: name)
         var alert = IDEAlert.confirm(prompt.title, detail: prompt.detail, confirm: prompt.confirm, isDestructive: true)
-        guard alert.confirms() else {
+        guard alertPresenter.confirms(&alert) else {
             return
         }
         gitStatus.revert(
@@ -2799,7 +2801,7 @@ public final class IDEWorkspace {
             keptAsUntracked: revertable.filter { $0.indexCode == "R" || $0.indexCode == "C" }.map(\.relativePath)
         )
         var alert = IDEAlert.confirm(prompt.title, detail: prompt.detail, confirm: prompt.confirm, isDestructive: true)
-        guard alert.confirms() else {
+        guard alertPresenter.confirms(&alert) else {
             return
         }
         gitStatus.revert(
@@ -4159,7 +4161,7 @@ public final class IDEWorkspace {
                     "Reload \(document.displayName) from disk?",
                     detail: "This discards your unsaved changes to \(document.displayName). It cannot be undone.",
                     confirm: "Reload", isDestructive: true)
-                guard alert.confirms() else {
+                guard alertPresenter.confirms(&alert) else {
                     return
                 }
             }
@@ -4174,7 +4176,7 @@ public final class IDEWorkspace {
                 encoding.map { "Reopen \(document.displayName) as \($0.displayName)?" } ?? "Reload \(document.displayName) from disk?",
                 detail: "This discards your unsaved changes to \(document.displayName). It cannot be undone.",
                 confirm: encoding == nil ? "Reload" : "Reopen", isDestructive: true)
-            guard alert.confirms() else {
+            guard alertPresenter.confirms(&alert) else {
                 return
             }
         }
@@ -4204,7 +4206,7 @@ public final class IDEWorkspace {
         guard let pane = workbench.layout.findPane(id: paneID),
               let document = pane.documents.first(where: { $0.id == id }) else { return }
 
-        guard let newName = IDEAlert.promptForText(
+        guard let newName = alertPresenter.promptForText(
             "Rename File", initial: document.displayName, confirm: "Rename", width: 260) else { return }
         guard !newName.isEmpty, newName != document.displayName else {
             return
@@ -6838,7 +6840,7 @@ public final class IDEWorkspace {
         }
         var alert = IDEAlert.confirm(
             "Move “\(url.lastPathComponent)” to the Trash?", detail: details, confirm: "Move to Trash")
-        guard alert.confirms() else {
+        guard alertPresenter.confirms(&alert) else {
             return
         }
         do {

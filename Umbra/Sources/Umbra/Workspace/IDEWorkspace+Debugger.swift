@@ -756,8 +756,8 @@ extension IDEWorkspace {
     /// Force Return: asks for the value when the method returns one, then returns it.
     func debugForceReturn() {
         guard isDebuggerStopped, let window else { return }
-        Task { [weak self] in
-            guard let value = await IDEAlert.promptForText(
+        Task { [weak self, alertPresenter] in
+            guard let value = await alertPresenter.promptForText(
                 "Force Return",
                 detail: "The current method returns at once. Enter the value to return, or leave it empty for a void method.",
                 placeholder: "Return value", confirm: "Return", isMonospaced: true, in: window),

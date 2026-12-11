@@ -232,8 +232,8 @@ extension IDEWorkspace {
 
     /// One line of text in a sheet on this window; `onConfirm` gets the trimmed text.
     private func promptForText(title: String, message: String, initial: String, confirm: String, onConfirm: @escaping (String) -> Void) {
-        Task { [weak self] in
-            guard let name = await IDEAlert.promptForText(
+        Task { [weak self, alertPresenter] in
+            guard let name = await alertPresenter.promptForText(
                 title, detail: message, initial: initial, confirm: confirm, in: self?.window) else { return }
             onConfirm(name)
         }

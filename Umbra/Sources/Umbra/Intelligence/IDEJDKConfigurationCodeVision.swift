@@ -203,14 +203,13 @@ final class IDEJDKConfigurationCodeVision: CodeVisionProviding {
 
     /// Nothing is downloaded until the user says yes here.
     static func askBeforeInstalling(featureVersion: Int, window: NSWindow?) -> Bool {
-        let alert = NSAlert()
-        alert.messageText = "Install Eclipse Temurin \(featureVersion)?"
-        alert.informativeText = "Umbra will download roughly 200 MB from Eclipse Adoptium (api.adoptium.net and its GitHub releases), "
-            + "check it against the SHA-256 Adoptium publishes, and install it into ~/Library/Java/JavaVirtualMachines. "
-            + "It is not installed for other users and needs no administrator password."
-        alert.addButton(withTitle: "Install")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        var alert = IDEAlert.confirm(
+            "Install Eclipse Temurin \(featureVersion)?",
+            detail: "Umbra will download roughly 200 MB from Eclipse Adoptium (api.adoptium.net and its GitHub releases), "
+                + "check it against the SHA-256 Adoptium publishes, and install it into ~/Library/Java/JavaVirtualMachines. "
+                + "It is not installed for other users and needs no administrator password.",
+            confirm: "Install")
+        return alert.confirms()
     }
 
     private func matchingInstallation(_ requirement: JavaVersionDeclaration.Requirement) -> JDKInstallation? {

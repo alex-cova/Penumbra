@@ -126,7 +126,7 @@ extension IDEWorkspace {
             var alert = IDEAlert.confirm(
                 "\(document.displayName) changed on disk",
                 detail: "The file's size or modification time changed since it was opened.", confirm: "Overwrite")
-            guard alert.confirms() else { return .clean }
+            guard alertPresenter.confirms(&alert) else { return .clean }
             return await saveHex(document, interactive: true, overwriteChanged: true)
         } catch {
             if interactive { presentError(error) }
@@ -281,7 +281,7 @@ extension IDEWorkspace {
                 "Discard the byte edits?",
                 detail: "Decompiling reads the class file on disk, not the edited bytes.",
                 confirm: "Discard and Decompile")
-            guard alert.confirms() else { return }
+            guard alertPresenter.confirms(&alert) else { return }
         }
         guard let loaded = await loadDecompiledClass(from: url) else {
             NSSound.beep()
@@ -329,7 +329,7 @@ extension IDEWorkspace {
             "Make this file editable?",
             detail: "A save rewrites the whole file. This file is larger than the editing threshold.",
             confirm: "Make Editable")
-        guard alert.confirms() else { return }
+        guard alertPresenter.confirms(&alert) else { return }
         session.makeEditable(confirmed: true)
     }
 
