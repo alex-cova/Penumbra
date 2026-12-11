@@ -2380,7 +2380,7 @@ public final class EditorIntelligenceController {
         emptyCompletionHintTask?.cancel()
         let started = Date()
         completionTask = Task { [weak self] in
-            guard let self else {
+            guard !Task.isCancelled, let self else {
                 return
             }
             CompletionLatencyTrace.record(generation, "taskStart")
