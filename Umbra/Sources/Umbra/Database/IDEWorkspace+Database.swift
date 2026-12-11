@@ -502,7 +502,7 @@ extension IDEWorkspace {
             host.textView.gutterDecorationHandler = nil
             Task { await refreshDatabaseGutter(from: host.textView) }
         }
-        saveSession()
+        persistence.save()
     }
 
     func runDatabaseChartQuery(_ sql: String, binding: IDEDatabaseConsoleBinding) {

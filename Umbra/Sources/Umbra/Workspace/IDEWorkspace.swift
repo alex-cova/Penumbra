@@ -22,6 +22,8 @@ public final class IDEWorkspace {
     let workbench: EditorWorkbench
     /// Tabs, panes and splits over `workbench` (`IDETabsController`, host: `IDEWorkspace+TabsHost.swift`).
     let tabs: IDETabsController
+    /// When this window's session is saved, and for whom (`IDESessionController`, host glue: `IDEWorkspace+SessionHost.swift`).
+    let persistence = IDESessionController()
     let workspaceBridge = PenumbraWorkbenchWorkspaceBridge()
     let hostCache = EditorHostCache<UUID, IDEEditorPaneHost>(maxEntries: 16)
     /// Each diff and three-way merge tab's session, by its document's id (F-11).
@@ -73,7 +75,7 @@ public final class IDEWorkspace {
     @ObservationIgnored var hasPresentedMetalFailure = false
     /// The recent lists are shared by every window (`IDEAppState`), so what one window opens shows
     /// in all of them.
-    private var appState: IDEAppState { IDEAppState.shared }
+    var appState: IDEAppState { IDEAppState.shared }
     private var recentFiles: [URL] {
         get { appState.recentFiles }
         set { appState.recentFiles = newValue }
@@ -84,7 +86,7 @@ public final class IDEWorkspace {
         get { appState.recentlyEditedFiles }
         set { appState.recentlyEditedFiles = newValue }
     }
-    private var recentProjects: [URL] {
+    var recentProjects: [URL] {
         get { appState.recentProjects }
         set { appState.recentProjects = newValue }
     }
@@ -171,7 +173,7 @@ public final class IDEWorkspace {
     @ObservationIgnored var sessionRestoreTask: Task<Void, Never>?
     /// Set while a restored session's files are still being read. File-backed tabs have empty text
     /// until that read lands; laying them out empty and then again with the real text is the open.
-    @ObservationIgnored private var isRestoringFileBackedDocuments = false
+    @ObservationIgnored var isRestoringFileBackedDocuments = false
     /// Files autosave could not write and already said so about, until they save again.
     @ObservationIgnored var autosaveReportedFailures: Set<String> = []
     /// A Build Project waiting for the saves of the last second (Settings ▸ Saving).
@@ -321,7 +323,7 @@ public final class IDEWorkspace {
     /// The session this window was restored from recorded a window mode, so that mode stands and the
     /// startup mode (a default for windows with nothing to restore) does not apply.
     @ObservationIgnored
-    private var restoredSavedWindowMode = false
+    var restoredSavedWindowMode = false
     /// Window ids that have a stored session, set on the first window of a launch: recovery copies
     /// of any other window are this window's to restore. Nil for every other window.
     @ObservationIgnored var adoptsOrphanedRecovery: Set<UUID>?
@@ -329,7 +331,6 @@ public final class IDEWorkspace {
     /// The window is closing and has already dealt with its stored entry; a later save (a debounced
     /// panel resize, say) must not write it back.
     @ObservationIgnored
-    private var hasStoredSessionForClose = false
 
     /// The project folder's name, or "Umbra": what tells this window apart in the Window menu and
     /// in the native tab bar.
@@ -389,7 +390,8 @@ public final class IDEWorkspace {
         if Self.isSessionPersistenceEnabled { localHistory.enable(baseDirectory: IDELocalHistoryRecorder.defaultDirectory()) }
         agent.attach(host: self)
         tabs.attach(host: self)
-        agent.onLayoutChanged = { [weak self] in self?.saveSession() }
+        persistence.attach(host: self)
+        agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
         // The page takes the editor out of the key-view loop and its close puts it back; do it
         // before the caller focuses the editor rather than waiting for SwiftUI's next update.
         agent.onPanelVisibilityChanged = { [weak self] in self?.refreshEditorKeyLoop() }
@@ -457,14 +459,14 @@ public final class IDEWorkspace {
     /// A file to show instead of whichever editor is active. Cleared when the user picks This File or Recent Changes.
     var localHistoryFile: String?
     /// Tabs the user closed with ×; the sidebar's + menu brings them back.
-    private(set) var closedSidebarTabs: Set<IDESidebarTab> = []
+    var closedSidebarTabs: Set<IDESidebarTab> = []
     /// The Frames pane hides JDK frames when set.
     var hideLibraryFrames = false
     @ObservationIgnored let breakpointPopover = IDEBreakpointPopover()
     @ObservationIgnored let quickEvaluatePopover = IDEQuickEvaluatePopover()
     var isProjectSidebarVisible = true
     /// The explorer sidebar's width. `IDERootView` owns the drag and mirrors it here so a save made
-    /// from anywhere (`saveSession()`) writes the width on screen, not the default.
+    /// from anywhere (`persistence.save()`) writes the width on screen, not the default.
     var sidebarWidth = IDEAppearance.Spacing.sidebarWidth
     var projectSidebarWidth = IDEAppearance.Spacing.sidebarWidth
     /// The docked agent panel's width, kept with the window session.
@@ -474,7 +476,7 @@ public final class IDEWorkspace {
     private(set) var activePaneID = UUID()
     /// Mirrors whether any document is open. `hasOpenDocuments` reads the workbench, which is
     /// not observable, so this stored flag is what refreshes the welcome-vs-editor switch.
-    private(set) var showsWelcome = true
+    var showsWelcome = true
     var showsFirstRunGuide = false
     /// The agent page, or Terminal mode, covers the editor and is excluded from its key-view loop.
     var isEditorCoveredByOverlay: Bool {
@@ -507,7 +509,7 @@ public final class IDEWorkspace {
     /// The Browser tab's address, readable from anywhere before the page object exists.
     @ObservationIgnored let aiBrowserPageInfo = IDEAIBrowserPageInfo()
     /// Set while a saved window comes back, which is not a change worth saving.
-    private var isRestoringAIMode = false
+    var isRestoringAIMode = false
     /// What to do in AI mode once the folder being opened here is the project; see `applyAIOpen`.
     var pendingAIOpen: IDEAIOpenRequest?
 
@@ -515,7 +517,7 @@ public final class IDEWorkspace {
         guard !isRestoringAIMode else {
             return
         }
-        saveSession()
+        persistence.save()
     }
 
     /// A pane Settings should open on, set by whatever sent the user there; the settings view takes it.
@@ -724,13 +726,13 @@ public final class IDEWorkspace {
 
     func selectDockerContext(_ context: String) {
         dockerContext = context
-        saveSession()
+        persistence.save()
     }
     var isTerminalVisible: Bool {
         get { bottomPanel.isVisible }
         set { bottomPanel.isVisible = newValue }
     }
-    private(set) var isBottomPanelExpanded: Bool {
+    var isBottomPanelExpanded: Bool {
         get { bottomPanel.isExpanded }
         set { bottomPanel.isExpanded = newValue }
     }
@@ -789,7 +791,7 @@ public final class IDEWorkspace {
         selectedBottomTab = tab
         if !isTerminalVisible {
             IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
-            saveSession()
+            persistence.save()
         }
         if tab == .sourceControl {
             gitStatus.refresh()
@@ -1017,12 +1019,12 @@ public final class IDEWorkspace {
         configureRecoveryJournal()
         if Self.isSessionPersistenceEnabled, let session = registry.takeRestoreSession() {
             restoredFromSessionJob = true
-            adoptStoredWindow(session)
+            persistence.adopt(session)
             loadSession(session)
         } else if registry.shouldRestoreLastWindow, Self.isSessionPersistenceEnabled {
             let stored = IDEWindowSessionStore.loadAll()
             let first = stored.first ?? .empty
-            adoptStoredWindow(first)
+            persistence.adopt(first)
             // The first window of a launch also takes the recovery copies of windows that have no
             // stored session (it was never written, or a write failed).
             adoptsOrphanedRecovery = Set(stored.compactMap(\.windowID))
@@ -1536,6 +1538,10 @@ public final class IDEWorkspace {
     func selectTab(_ id: UUID, in paneID: UUID? = nil) { tabs.selectTab(id, in: paneID) }
     func closeTab(_ id: UUID, in paneID: UUID? = nil) { tabs.closeTab(id, in: paneID) }
 
+    func adoptWindowID(_ id: UUID) {
+        windowID = id
+    }
+
     /// The welcome screen shows when nothing is open (`IDETabsHost`).
     func refreshWelcome() {
         showsWelcome = !hasOpenDocuments
@@ -1693,7 +1699,7 @@ public final class IDEWorkspace {
         applyProjectRoot(url)
         showsWelcome = !hasOpenDocuments
         refreshPresentation()
-        saveSession()
+        persistence.save()
         if let request = pendingAIOpen {
             pendingAIOpen = nil
             applyAIOpen(request)
@@ -1785,7 +1791,7 @@ public final class IDEWorkspace {
     public func removeRecentFile(_ url: URL) {
         recentFiles.removeAll { $0 == url }
         recentlyEditedFiles.removeAll { $0 == url }
-        saveSession()
+        persistence.save()
     }
 
     /// ⌫ in Recent Files: forgets the file and closes its tabs. A tab with unsaved changes stays
@@ -1868,7 +1874,7 @@ public final class IDEWorkspace {
     public func removeRecentProject(_ url: URL) {
         let standardized = url.standardizedFileURL
         recentProjects.removeAll { $0.standardizedFileURL == standardized }
-        saveSession()
+        persistence.save()
     }
 
     /// Returns whether the main window may close. Saves what it can first and asks only about
@@ -1923,7 +1929,7 @@ public final class IDEWorkspace {
         openEmptyFileIfNeeded()
         showsWelcome = !hasOpenDocuments
         refreshPresentation()
-        saveSession()
+        persistence.save()
     }
 
     /// Points every shell at the directory a new tab would use (the home directory once the folder
@@ -2468,7 +2474,7 @@ public final class IDEWorkspace {
         }
         bottomPanel.place(id, beside: target, edge: edge)
         requestTerminalFocus()
-        saveSession()
+        persistence.save()
     }
 
     /// Arranges the shells as halves, thirds or quarters, opening shells to fill the panes.
@@ -2484,7 +2490,7 @@ public final class IDEWorkspace {
         }
         bottomPanel.apply(preset, filling: ids)
         requestTerminalFocus()
-        saveSession()
+        persistence.save()
     }
 
     /// Shows only `id`, with the other shells waiting in the tab bar.
@@ -2496,7 +2502,7 @@ public final class IDEWorkspace {
     func dropTerminalTab(_ id: UUID, onto target: UUID, at zone: IDEBottomPanelModel.DropZone) {
         bottomPanel.drop(id, onto: target, at: zone)
         requestTerminalFocus()
-        saveSession()
+        persistence.save()
     }
 
     /// Moves the keyboard to the pane next to the focused one.
@@ -2516,7 +2522,7 @@ public final class IDEWorkspace {
         showTerminal()
         bottomPanel.applySize(preset)
         requestTerminalFocus()
-        saveSession()
+        persistence.save()
     }
 
     /// Opens the panel over the whole editor area.
@@ -2541,7 +2547,7 @@ public final class IDEWorkspace {
         } else {
             focusActiveEditor()
         }
-        saveSession()
+        persistence.save()
     }
 
     public func showTerminal() {
@@ -2564,7 +2570,7 @@ public final class IDEWorkspace {
         bottomPanel.append(makeTerminalTab(cwd: cwd))
         requestTerminalFocus()
         if saveSession {
-            self.saveSession()
+            self.persistence.save()
         }
     }
 
@@ -2589,7 +2595,7 @@ public final class IDEWorkspace {
     /// the keyboard. The user's shell tabs are left alone. `nil` ends the command.
     func showAgentCommand(id: UUID, title: String, line: String?) {
         if bottomPanel.showAgentCommand(id: id, title: title, line: line, directory: defaultTerminalDirectory()) {
-            saveSession()
+            persistence.save()
         }
     }
 
@@ -2617,7 +2623,7 @@ public final class IDEWorkspace {
             }
         case .removed:
             requestTerminalFocus()
-            saveSession()
+            persistence.save()
         }
     }
 
@@ -2626,7 +2632,7 @@ public final class IDEWorkspace {
             return
         }
         requestTerminalFocus()
-        saveSession()
+        persistence.save()
     }
 
     /// Shows the Changes tab of the left sidebar (branch, commit and the changed files).
@@ -3297,7 +3303,7 @@ public final class IDEWorkspace {
                 isTerminalVisible = saved.bottomPanel
             }
             hiddenToolWindows = nil
-            saveSession()
+            persistence.save()
             return
         }
         let saved = HiddenToolWindows(
@@ -3316,7 +3322,7 @@ public final class IDEWorkspace {
             isBottomPanelExpanded = false
         }
         focusActiveEditor()
-        saveSession()
+        persistence.save()
     }
 
     public func toggleSidebar() {
@@ -3345,7 +3351,7 @@ public final class IDEWorkspace {
             isSidebarVisible = true
         }
         IDESidebarTabs.descriptor(for: tab)?.onShow(self)
-        saveSession()
+        persistence.save()
     }
 
     /// Shows `tab` and moves the keyboard into it (Go to Tool Window, Select In, the tab's shortcut).
@@ -3360,7 +3366,7 @@ public final class IDEWorkspace {
         if showsSidebar && activeSidebarTab == tab {
             IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isSidebarVisible = false }
             pendingSidebarFocusTab = nil
-            saveSession()
+            persistence.save()
             focusActiveEditor()
         } else {
             showAndFocusSidebarTab(tab)
@@ -3381,7 +3387,7 @@ public final class IDEWorkspace {
         }
         closedSidebarTabs.insert(tab)
         if selectedSidebarTab == tab { selectedSidebarTab = .explorer }
-        saveSession()
+        persistence.save()
     }
 
     public func toggleProjectSidebar() {
@@ -3392,7 +3398,7 @@ public final class IDEWorkspace {
             wantsProjectSidebarFocus = false
             focusActiveEditor()
         }
-        saveSession()
+        persistence.save()
     }
 
     /// Whether a tool-window stripe button for `tab` should read as open: the bottom panel is
@@ -3415,7 +3421,7 @@ public final class IDEWorkspace {
                 selectTerminalTab(id)
                 if !isTerminalVisible {
                     IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
-                    saveSession()
+                    persistence.save()
                 }
             } else {
                 selectedBottomTab = .terminal
@@ -3431,7 +3437,7 @@ public final class IDEWorkspace {
             selectedBottomTab = tab
             if !isTerminalVisible {
                 IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
-                saveSession()
+                persistence.save()
             }
         }
     }
@@ -3939,144 +3945,13 @@ public final class IDEWorkspace {
         refreshPresentation()
     }
 
-    func makeSession(
-        sidebarWidth: Double? = nil,
-        projectSidebarWidth: Double? = nil,
-        terminalHeight: Double? = nil
-    ) -> IDEWindowSession {
-        // Only one shell comes back: the selected one, else the first. Split panes and the other
-        // shells are not restored (the next launch opens one console).
-        let allShells = terminalTabs.filter { $0.agentCommandID == nil && $0.commandLaunch == nil }
-        let keptShell = allShells.first { $0.id == selectedTerminalTabID } ?? allShells.first
-        let shells = keptShell.map { [$0] } ?? []
-        let selectedShell = keptShell?.id
-        syncLiveTextForSession()
-        return IDEWindowSession(
-            windowID: windowID,
-            restoration: hasOpenDocuments && !hasOnlyUntouchedEmptyFile ? workbench.makeRestorationState() : nil,
-            databaseConsoles: databaseSupport.consolesByDocumentID.isEmpty ? nil : databaseSupport.consolesByDocumentID,
-            databaseExplorer: databaseSupport.explorerState,
-            projectRootBookmark: project.makeBookmarkData(),
-            sidebarWidth: sidebarWidth ?? self.sidebarWidth,
-            isSidebarVisible: isSidebarVisible,
-            projectSidebarWidth: projectSidebarWidth ?? self.projectSidebarWidth,
-            isProjectSidebarVisible: isProjectSidebarVisible,
-            isTerminalVisible: isTerminalVisible,
-            terminalHeight: terminalHeight ?? self.terminalHeight,
-            terminalTabs: shells.isEmpty ? nil : shells,
-            selectedTerminalTabID: selectedShell,
-            dockerContext: dockerContext.isEmpty ? nil : dockerContext,
-            sidebarTab: selectedSidebarTab,
-            closedSidebarTabs: closedSidebarTabs.sorted { $0.rawValue < $1.rawValue },
-            isAgentPanelVisible: agent.isPanelVisible && !agent.settings.opensAsPage,
-            agentPanelWidth: agentPanelWidth,
-            agentChats: agent.restorableTabs.ids,
-            agentSelectedChat: agent.restorableTabs.selected,
-            windowMode: windowMode,
-            aiTab: aiTab,
-            isAIInspectorVisible: showsAIInspector,
-            aiInspectorTab: aiInspectorTab,
-            aiInspectorWidth: aiInspectorWidth
-        )
-    }
-
-    /// A session stores a tab's text from `WorkbenchDocument.text`, which the live editor only
-    /// refreshes after a debounce or when its tab is left. Quitting soon after an edit would
-    /// otherwise restore the text the tab had before it. File-backed tabs store no text.
-    ///
-    /// Not gated on the buffer generation: other paths (mirroring edits to a split) advance
-    /// `loadedBufferGeneration` without writing `document.text`, which hid stale text here.
-    private func syncLiveTextForSession() {
-        for pane in workbench.panes {
-            guard let document = pane.selectedDocument,
-                  document.contentKind == .text,
-                  !document.isFileBacked,
-                  let host = hostCache.peek(pane.id),
-                  host.loadedDocumentID == document.id
-            else { continue }
-            syncTextViewToDocument(host.textView, document: document, from: host)
-        }
-    }
-
-    func saveSession(
-        sidebarWidth: Double? = nil,
-        projectSidebarWidth: Double? = nil,
-        terminalHeight: Double? = nil
-    ) {
-        // Recents and preferences are shared, so any window may write them. The window layout goes
-        // to this window's own entry in `windows.json`; a blank window opened next to others has
-        // none (it would only bring back an empty window).
-        guard !isTornDown, Self.isSessionPersistenceEnabled, !hasStoredSessionForClose else {
-            return
-        }
-        appState.save()
-        if isPristine {
-            IDEWindowSessionStore.remove(windowID: windowID)
-            return
-        }
-        IDEWindowSessionStore.save(makeSession(
-            sidebarWidth: sidebarWidth,
-            projectSidebarWidth: projectSidebarWidth,
-            terminalHeight: terminalHeight
-        ))
-    }
-
-    /// The window is closing. The last window with content stores itself with its folder closed, so
-    /// a Dock click opens the Welcome screen; any other window drops its entry, so the next launch
-    /// does not bring back a window that was closed on purpose. While quitting the whole list was
-    /// stored before any window closed (`IDEWindowRegistry.noteTermination`) and stays as it is.
-    func saveSessionForWindowClose() {
-        guard !isTornDown, Self.isSessionPersistenceEnabled else {
-            return
-        }
-        let registry = IDEWindowRegistry.shared
-        if registry.isTerminating {
-            return
-        }
-        hasStoredSessionForClose = true
-        // Closing was confirmed: everything was saved, or the user chose to drop what was not.
-        recoveryJournal.discardAllNow()
-        if registry.forgetsFolderWhenClosing(self) {
-            saveSessionForgettingFolder()
-        } else {
-            appState.save()
-            IDEWindowSessionStore.remove(windowID: windowID)
-        }
-    }
-
-    /// Stores this window, alone, with the folder closed. Used when the last window with content
-    /// closes, so the next open does not bring the folder or its terminal directory back.
-    func saveSessionForgettingFolder() {
-        guard !isTornDown, Self.isSessionPersistenceEnabled else {
-            return
-        }
-        appState.save()
-        IDEWindowSessionStore.replaceAll([
-            makeSession().closingFolder(homeDirectory: FileManager.default.homeDirectoryForCurrentUser)
-        ])
-    }
-
-    /// Becomes the window `session` was stored for, so later saves update that entry.
-    private func adoptStoredWindow(_ session: IDEWindowSession) {
-        if let id = session.windowID { windowID = id }
-    }
-
-    /// Restores `session` into this window as a launch would (its id, layout, tabs, reloaded files
-    /// and recovery copies) and waits for it. For tests and the full-app harness, on a workspace
-    /// that has not loaded a session yet.
-    func restoreStoredSessionAndWait(_ session: IDEWindowSession) async {
-        adoptStoredWindow(session)
-        loadSession(session)
-        await sessionRestoreTask?.value
-    }
-
     // MARK: - Private
 
     private func defaultTerminalDirectory() -> URL {
         project.rootURL ?? FileManager.default.homeDirectoryForCurrentUser
     }
 
-    private func makeTerminalTab(cwd: URL? = nil) -> IDETerminalTab {
+    func makeTerminalTab(cwd: URL? = nil) -> IDETerminalTab {
         let directory = cwd ?? defaultTerminalDirectory()
         return IDETerminalTab(
             id: UUID(),
@@ -4088,109 +3963,6 @@ public final class IDEWorkspace {
     func seedPanelWidths(from session: IDEWindowSession) {
         sidebarWidth = session.sidebarWidth
         projectSidebarWidth = session.projectSidebarWidth
-    }
-
-    // swiftlint:disable:next function_body_length
-    private func loadSession(_ session: IDEWindowSession) {
-        databaseSupport.explorerState = session.databaseExplorer ?? .init()
-        isSidebarVisible = false
-        selectedSidebarTab = session.sidebarTab ?? .explorer
-        closedSidebarTabs = Set(session.closedSidebarTabs ?? []).subtracting([.explorer])
-        seedPanelWidths(from: session)
-        isProjectSidebarVisible = session.isProjectSidebarVisible
-        // The bottom panel always starts collapsed, whatever the window was showing when it was
-        // closed or the app quit; its height and shell are still restored for the next open.
-        isTerminalVisible = false
-        isBottomPanelExpanded = false
-        terminalHeight = session.terminalHeight
-        terminalTabs = session.terminalTabs ?? []
-        dockerContext = session.dockerContext ?? ""
-        selectedTerminalTabID = session.selectedTerminalTabID
-        if let selectedID = selectedTerminalTabID,
-           !terminalTabs.contains(where: { $0.id == selectedID }) {
-            selectedTerminalTabID = terminalTabs.first?.id
-        }
-        // Same path as Open Folder, so a restored Gradle project syncs instead of only rebuilding
-        // the sidebar. `restoreRoot` alone never reached `javaSupport.setProjectRoot`.
-        // A bookmark that no longer resolves falls back to the most recent project. No bookmark
-        // means the folder was closed, so nothing is reopened.
-        var restoredRoot = project.rootURL(from: session.projectRootBookmark)
-        if restoredRoot == nil, session.projectRootBookmark != nil {
-            restoredRoot = recentProjects.first { FileManager.default.fileExists(atPath: $0.path) }
-        }
-        applyProjectRoot(restoredRoot)
-        if hasOpenProject {
-            // A reopened project shows its Explorer, as Open Folder does.
-            isSidebarVisible = true
-            selectedSidebarTab = .explorer
-        }
-        agentPanelWidth = session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth
-        isRestoringAIMode = true
-        restoredSavedWindowMode = session.windowMode != nil
-        windowMode = session.windowMode ?? .editor
-        aiTab = session.aiTab ?? .code
-        showsAIInspector = session.isAIInspectorVisible ?? false
-        aiInspectorTab = session.aiInspectorTab ?? .changes
-        aiInspectorWidth = session.aiInspectorWidth ?? IDEAIInspector.defaultWidth
-        isRestoringAIMode = false
-        if windowMode == .terminal { restoreTerminalMode() }
-        if hasOpenProject {
-            // Restoring is not a change worth saving: the rest of the window is not back yet.
-            agent.withoutLayoutNotifications {
-                agent.restoreTabs(session.agentChats ?? [], selected: session.agentSelectedChat)
-                agent.isPanelVisible = session.isAgentPanelVisible == true && !agent.settings.opensAsPage
-            }
-        }
-
-        guard let restoration = session.restoration else {
-            sessionRestoreTask = Task {
-                await restoreRecoveredDocuments()
-                rebuildLayoutHosts()
-                refreshPresentation()
-                showsWelcome = !hasOpenDocuments
-            }
-            return
-        }
-        do {
-            workbench.restore(from: restoration, languageResolver: IDELanguageSupport.languageResolver)
-            // Restored files were not opened through `openDocument`, so give each its starting point too.
-            for document in workbench.allDocuments() where document.contentKind == .text {
-                if let url = document.url { localHistory.recordBaseline(url) }
-                if let binding = session.databaseConsoles?[document.documentID.uuid] {
-                    databaseSupport.bindConsole(workbenchID: document.id, documentID: document.documentID, binding: binding)
-                }
-            }
-            isRestoringFileBackedDocuments = true
-            sessionRestoreTask = Task {
-                try? await workbench.reloadFileBackedDocuments(
-                    languageResolver: IDELanguageSupport.fileBackedLanguageResolver,
-                    languageProvider: Self.languageProvider
-                )
-                // The unsaved text of the previous run goes back over what the files hold.
-                await restoreRecoveredDocuments()
-                isRestoringFileBackedDocuments = false
-                IDELaunchSignposts.event("sessionFilesRestored")
-                rebuildLayoutHosts()
-                refreshPresentation()
-                // Tabs whose files vanished while Umbra was closed reload to empty buffers with
-                // no watcher event; mark them so the tab shows the deleted-on-disk banner.
-                markRestoredMissingFiles()
-                showsWelcome = !hasOpenDocuments
-            }
-        }
-    }
-
-    /// A window saved in Terminal mode comes back covered by its shell. This sets the state directly
-    /// instead of calling `showTerminalMode()`: the toggles save the session, and the window is only
-    /// half restored here.
-    private func restoreTerminalMode() {
-        selectedBottomTab = .terminal
-        if !terminalTabs.contains(where: { $0.agentCommandID == nil }) {
-            bottomPanel.append(makeTerminalTab(cwd: nil))
-        }
-        isTerminalVisible = true
-        isBottomPanelExpanded = true
-        requestTerminalFocus()
     }
 
     private func wireAdapter() {
@@ -5958,7 +5730,7 @@ public final class IDEWorkspace {
         }]
     }
 
-    private func applyProjectRoot(_ requested: URL?) {
+    func applyProjectRoot(_ requested: URL?) {
         IDELaunchSignposts.event("applyProjectRoot")
         // Git reports paths under the work tree's resolved spelling, so a project opened through a
         // symlink (`~/work` → `/Volumes/Data/work`) has the real folder as its root: every lookup

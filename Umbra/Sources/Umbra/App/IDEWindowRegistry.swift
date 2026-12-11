@@ -114,7 +114,7 @@ final class IDEWindowRegistry {
     }
 
     /// Called when the workspace's window closes. Its stored entry was already dealt with as it
-    /// closed (`IDEWorkspace.saveSessionForWindowClose`): dropped, or kept with the folder closed
+    /// closed (`IDEWorkspace.persistence.saveForWindowClose`): dropped, or kept with the folder closed
     /// when it was the last window with content.
     func unregister(_ workspace: IDEWorkspace) {
         entries.removeAll { $0.workspace == nil || $0.workspace === workspace }

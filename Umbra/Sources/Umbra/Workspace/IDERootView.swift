@@ -415,7 +415,7 @@ public struct IDERootView: View {
             }
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            workspace.saveSession(
+            workspace.persistence.save(
                 sidebarWidth: sidebarWidth,
                 projectSidebarWidth: projectSidebarWidth,
                 terminalHeight: workspace.terminalHeight
@@ -889,7 +889,7 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
             guard upstream.windowShouldClose?(sender) == true else { return false }
         }
         // The last window forgets its folder, so a Dock click opens the Welcome screen.
-        workspace?.saveSessionForWindowClose()
+        workspace?.persistence.saveForWindowClose()
         return true
     }
 

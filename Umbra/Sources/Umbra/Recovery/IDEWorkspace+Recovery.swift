@@ -43,7 +43,7 @@ extension IDEWorkspace {
         recoveryJournal.collect = { [weak self] in self?.recoveryCandidates() ?? [] }
         // The session names the tabs the copies go back into; without it a crash before any other
         // session write brings the copies back as new tabs, not in their places.
-        recoveryJournal.didWrite = { [weak self] in self?.saveSession() }
+        recoveryJournal.didWrite = { [weak self] in self?.persistence.save() }
         recoveryJournal.post = { [weak self] title, detail, severity in
             self?.notifications.post(title, detail: detail, category: .general, severity: severity)
         }
