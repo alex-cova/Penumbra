@@ -359,4 +359,68 @@ extension IDEWorkspace {
             notifications.post("Reloaded \(reloaded) file\(reloaded == 1 ? "" : "s") from disk", severity: .info)
         }
     }
+
+    /// Returns whether the document was written (false when there was nothing to save, the save
+    /// panel was cancelled, or the write failed).
+    @discardableResult
+    public func saveActiveDocument() async -> Bool {
+        if IDEGitSaveIntercept.shouldStage(
+            changesListFocused: isChangesListFocused,
+            command: .save,
+            preset: IDEPreferences.shared.keymapPreset
+        ) {
+            stageSelectedChanges()
+            return false
+        }
+        return await writeActiveDocument()
+    }
+
+    /// Writes the active document. Callers that are not the ⌘S Save command use this directly.
+    @discardableResult
+    func writeActiveDocument() async -> Bool {
+        guard let document = workbench.activePane.selectedDocument else {
+            return false
+        }
+        return await saveDocument(document, reason: .explicit) == .saved
+    }
+
+    /// Converts the active document to `encoding` and saves it, asking for a file name first when
+    /// it has none. The document keeps its old encoding if the save does not happen, for example
+    /// when a character has no equivalent in `encoding`.
+    public func saveActiveDocument(with encoding: TextFileEncoding) async {
+        guard let document = workbench.activePane.selectedDocument, document.contentKind == .text else {
+            return
+        }
+        let previous = document.encoding
+        document.encoding = encoding
+        if await writeActiveDocument() {
+            statusEncoding = encoding
+        } else {
+            document.encoding = previous
+            statusEncoding = previous
+        }
+    }
+
+    /// Saves an open, unsaved text buffer to its own file, wherever it is shown, for the agent: its
+    /// edits must be on disk before a command or build runs. Skips the import-optimizing on-save
+    /// step, since that would rewrite what the agent wrote. Returns whether the file was saved.
+    func saveBuffer(at url: URL) async -> Bool {
+        guard let (_, document) = paneAndDocument(matching: url), document.isDirty, document.contentKind == .text,
+              case .live = await editTarget(for: url)
+        else { return false }
+        return await saveDocument(document, reason: .agent) == .saved
+    }
+
+    public func saveActiveDocumentAs() async {
+        guard let document = workbench.activePane.selectedDocument, document.contentKind == .text else {
+            return
+        }
+        let panel = NSSavePanel()
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = document.displayName
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
+        _ = await write(document, to: url, reason: .explicit)
+    }
 }
