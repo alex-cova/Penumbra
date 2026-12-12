@@ -122,19 +122,19 @@ final class IDEAgentMarkdownRunWorkspaceTests: XCTestCase, @unchecked Sendable {
         let java = project.appendingPathComponent("A.java")
         try "class A {}\n".write(to: java, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: java)
-        XCTAssertFalse(workspace.canRunMarkdownWithAgent)
-        XCTAssertNil(workspace.activeMarkdownRunPrompt())
+        XCTAssertFalse(workspace.agentEntry.canRunMarkdown)
+        XCTAssertNil(workspace.agentEntry.activeMarkdownRunPrompt())
 
         let markdown = project.appendingPathComponent("prompt.md")
         try "---\ntitle: t\n---\nSummarize @A.java\n".write(to: markdown, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: markdown)
-        XCTAssertTrue(workspace.canRunMarkdownWithAgent)
-        XCTAssertEqual(workspace.activeMarkdownRunPrompt(), "Summarize @A.java")
+        XCTAssertTrue(workspace.agentEntry.canRunMarkdown)
+        XCTAssertEqual(workspace.agentEntry.activeMarkdownRunPrompt(), "Summarize @A.java")
 
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
         let text = (textView.text as NSString)
         textView.selectedRange = text.range(of: "Summarize")
-        XCTAssertEqual(workspace.activeMarkdownRunPrompt(), "Summarize")
+        XCTAssertEqual(workspace.agentEntry.activeMarkdownRunPrompt(), "Summarize")
     }
 
     func testTheContextMenuOffersRunWithAgentForMarkdownEvenWithoutASelection() async throws {
@@ -142,7 +142,7 @@ final class IDEAgentMarkdownRunWorkspaceTests: XCTestCase, @unchecked Sendable {
         try "hello\n".write(to: markdown, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: markdown)
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
-        let items = workspace.agentContextMenuItems(
+        let items = workspace.agentEntry.contextMenuItems(
             context: .init(location: 0, selectedRange: NSRange(location: 0, length: 0)), textView: textView, url: markdown)
         XCTAssertEqual(items.last?.title, "Run with Agent")
     }

@@ -39,7 +39,7 @@ final class IDEAgentQueueTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
     }
@@ -283,7 +283,7 @@ final class IDEAgentShellShortcutTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
     }
@@ -441,7 +441,7 @@ final class IDEAgentNotificationTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         controller.isUserWatching = { watching }
         controller.onNotify = { [unowned self] chat, title, detail, severity in notified.append((chat, title, detail, severity)) }

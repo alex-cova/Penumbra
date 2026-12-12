@@ -36,12 +36,12 @@ struct IDESpringBeanInspector: View {
 
     private func actions(_ bean: SpringBean) -> some View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
-            Button("Go to Definition") { workspace.openSpringLocation(bean.location, title: bean.name) }
-            Button("Find Usages") { workspace.findSpringBeanUsages(bean.id, in: store) }
+            Button("Go to Definition") { workspace.spring.openLocation(bean.location, title: bean.name) }
+            Button("Find Usages") { workspace.spring.findBeanUsages(bean.id, in: store) }
             Menu("Graph") {
-                Button("Show Dependencies") { workspace.openSpringBeanGraph(focus: bean.id, direction: .outgoing, store: store) }
-                Button("Show Consumers") { workspace.openSpringBeanGraph(focus: bean.id, direction: .incoming, store: store) }
-                Button("Show in Dependency Graph") { workspace.openSpringBeanGraph(focus: bean.id, direction: .both, store: store) }
+                Button("Show Dependencies") { workspace.spring.openBeanGraph(focus: bean.id, direction: .outgoing, store: store) }
+                Button("Show Consumers") { workspace.spring.openBeanGraph(focus: bean.id, direction: .incoming, store: store) }
+                Button("Show in Dependency Graph") { workspace.spring.openBeanGraph(focus: bean.id, direction: .both, store: store) }
             }
             .menuStyle(.borderlessButton).fixedSize()
         }
@@ -81,7 +81,7 @@ struct IDESpringBeanInspector: View {
     private var diagnostics: some View {
         section("Problems") {
             ForEach(Array(inspection.diagnostics.enumerated()), id: \.offset) { _, d in
-                Button { workspace.openSpringLocation(d.location, title: d.code) } label: {
+                Button { workspace.spring.openLocation(d.location, title: d.code) } label: {
                     Label(d.message, systemImage: d.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
                         .font(IDEAppearance.Typography.caption)
                         .foregroundStyle(d.severity == .error ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
@@ -96,7 +96,7 @@ struct IDESpringBeanInspector: View {
         if inspection.dependencies.isEmpty { none("Injects nothing.") }
         ForEach(Array(inspection.dependencies.enumerated()), id: \.offset) { _, dep in
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.hairline) {
-                Button { workspace.openSpringLocation(dep.point.location, title: dep.point.name) } label: {
+                Button { workspace.spring.openLocation(dep.point.location, title: dep.point.name) } label: {
                     HStack {
                         Image(systemName: statusSymbol(dep.status)).foregroundStyle(statusColor(dep.status)).accessibilityHidden(true)
                         Text("\(dep.point.name): \(dep.requiredType)").font(IDEAppearance.Typography.caption)
@@ -107,7 +107,7 @@ struct IDESpringBeanInspector: View {
                 .accessibilityLabel("\(dep.point.name), \(dep.requiredType), \(statusText(dep.status))")
                 Text(statusText(dep.status)).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted).padding(.leading, 18)
                 ForEach(dep.targets, id: \.id) { target in
-                    Button { workspace.openSpringLocation(target.location, title: target.name) } label: {
+                    Button { workspace.spring.openLocation(target.location, title: target.name) } label: {
                         Text("→ \(target.name)").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.accent)
                     }
                     .buttonStyle(.plain).padding(.leading, 18)
@@ -119,7 +119,7 @@ struct IDESpringBeanInspector: View {
     @ViewBuilder private var consumers: some View {
         if inspection.consumers.isEmpty { none("Nothing in this application injects it.") }
         ForEach(Array(inspection.consumers.enumerated()), id: \.offset) { _, c in
-            Button { workspace.openSpringLocation(c.point.location, title: c.point.name) } label: {
+            Button { workspace.spring.openLocation(c.point.location, title: c.point.name) } label: {
                 HStack {
                     Image(systemName: c.isCertain ? "arrow.down.right.circle.fill" : "arrow.down.right.circle").foregroundStyle(IDEAppearance.ColorToken.accent).accessibilityHidden(true)
                     Text("\(c.ownerName).\(c.point.name)" + (c.isCertain ? "" : " (one of several candidates)"))

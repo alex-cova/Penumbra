@@ -39,11 +39,11 @@ extension IDEWorkspace: IDESessionHost {
             agentPanelWidth: agentPanelWidth,
             agentChats: agent.restorableTabs.ids,
             agentSelectedChat: agent.restorableTabs.selected,
-            windowMode: windowMode,
-            aiTab: aiTab,
-            isAIInspectorVisible: showsAIInspector,
-            aiInspectorTab: aiInspectorTab,
-            aiInspectorWidth: aiInspectorWidth
+            windowMode: mode.current,
+            aiTab: mode.aiTab,
+            isAIInspectorVisible: mode.showsAIInspector,
+            aiInspectorTab: mode.aiInspectorTab,
+            aiInspectorWidth: mode.aiInspectorWidth
         )
     }
 
@@ -58,7 +58,7 @@ extension IDEWorkspace: IDESessionHost {
             guard let document = pane.selectedDocument,
                   document.contentKind == .text,
                   !document.isFileBacked,
-                  let host = hostCache.peek(pane.id),
+                  let host = editorHosts.peek(pane.id),
                   host.loadedDocumentID == document.id
             else { continue }
             syncTextViewToDocument(host.textView, document: document, from: host)
@@ -100,15 +100,15 @@ extension IDEWorkspace: IDESessionHost {
             sidebar.selectedSidebarTab = .explorer
         }
         agentPanelWidth = session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth
-        isRestoringAIMode = true
+        mode.isRestoring = true
         restoredSavedWindowMode = session.windowMode != nil
-        windowMode = session.windowMode ?? .editor
-        aiTab = session.aiTab ?? .code
-        showsAIInspector = session.isAIInspectorVisible ?? false
-        aiInspectorTab = session.aiInspectorTab ?? .changes
-        aiInspectorWidth = session.aiInspectorWidth ?? IDEAIInspector.defaultWidth
-        isRestoringAIMode = false
-        if windowMode == .terminal { restoreTerminalMode() }
+        mode.current = session.windowMode ?? .editor
+        mode.aiTab = session.aiTab ?? .code
+        mode.showsAIInspector = session.isAIInspectorVisible ?? false
+        mode.aiInspectorTab = session.aiInspectorTab ?? .changes
+        mode.aiInspectorWidth = session.aiInspectorWidth ?? IDEAIInspector.defaultWidth
+        mode.isRestoring = false
+        if mode.current == .terminal { restoreTerminalMode() }
         if hasOpenProject {
             // Restoring is not a change worth saving: the rest of the window is not back yet.
             agent.withoutLayoutNotifications {
@@ -156,7 +156,7 @@ extension IDEWorkspace: IDESessionHost {
     }
 
     /// A window saved in Terminal mode comes back covered by its shell. This sets the state directly
-    /// instead of calling `showTerminalMode()`: the toggles save the session, and the window is only
+    /// instead of calling `mode.showTerminalMode()`: the toggles save the session, and the window is only
     /// half restored here.
     func restoreTerminalMode() {
         bottomPanel.selectedTab = .terminal

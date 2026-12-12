@@ -45,7 +45,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         let client = client ?? MockLLMClient(turns: turns)
         let controller = IDEAgentController(
             settings: settings ?? makeSettings(), store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         return (controller, client)
     }
 
@@ -161,7 +161,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
     func testNoStoreMeansNothingIsWritten() async throws {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(settings: makeSettings(), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         await run(controller, "hello")
         XCTAssertTrue(controller.history.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: storeDirectory.path))

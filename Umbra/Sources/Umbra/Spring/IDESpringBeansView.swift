@@ -89,7 +89,7 @@ struct IDESpringBeansView: View {
         .listStyle(.plain)
         .onKeyPress(.return) {
             guard let id = store.selectedBeanID else { return .ignored }
-            workspace.openSpringBean(id, in: store)
+            workspace.spring.openBean(id, in: store)
             return .handled
         }
         .overlay {
@@ -104,12 +104,12 @@ struct IDESpringBeansView: View {
 
     @ViewBuilder
     private func beanMenu(_ id: SpringBeanID) -> some View {
-        Button("Go to Definition") { workspace.openSpringBean(id, in: store) }
-        Button("Find Usages") { workspace.findSpringBeanUsages(id, in: store) }
+        Button("Go to Definition") { workspace.spring.openBean(id, in: store) }
+        Button("Find Usages") { workspace.spring.findBeanUsages(id, in: store) }
         Divider()
-        Button("Show Dependencies in Graph") { workspace.openSpringBeanGraph(focus: id, direction: .outgoing, store: store) }
-        Button("Show Consumers in Graph") { workspace.openSpringBeanGraph(focus: id, direction: .incoming, store: store) }
-        Button("Show in Dependency Graph") { workspace.openSpringBeanGraph(focus: id, direction: .both, store: store) }
+        Button("Show Dependencies in Graph") { workspace.spring.openBeanGraph(focus: id, direction: .outgoing, store: store) }
+        Button("Show Consumers in Graph") { workspace.spring.openBeanGraph(focus: id, direction: .incoming, store: store) }
+        Button("Show in Dependency Graph") { workspace.spring.openBeanGraph(focus: id, direction: .both, store: store) }
     }
 
     @ViewBuilder

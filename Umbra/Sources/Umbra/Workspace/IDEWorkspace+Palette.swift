@@ -221,23 +221,23 @@ extension IDEWorkspace: IDEPaletteHost {
             EditorCommand(id: "app.toggleGradleSidebar", title: "Toggle Gradle Sidebar", group: "View") { [weak self] in
                 self?.sidebar.toggleProjectSidebar()
             },
-            EditorCommand(id: "app.toggleAgent", title: "Toggle Agent", group: "View") { [weak self] in self?.toggleAgentPanel() },
-            EditorCommand(id: "app.toggleAIMode", title: "Toggle AI Mode", group: "View") { [weak self] in self?.toggleAIMode() },
-            EditorCommand(id: "app.toggleTerminalMode", title: "Toggle Terminal Mode", group: "View") { [weak self] in self?.toggleTerminalMode() },
-            EditorCommand(id: "app.aiChat", title: "AI Mode: Chat", group: "View") { [weak self] in self?.showAIMode(tab: .chat) },
-            EditorCommand(id: "app.aiCode", title: "AI Mode: Code", group: "View") { [weak self] in self?.showAIMode(tab: .code) },
+            EditorCommand(id: "app.toggleAgent", title: "Toggle Agent", group: "View") { [weak self] in self?.agentEntry.togglePanel() },
+            EditorCommand(id: "app.toggleAIMode", title: "Toggle AI Mode", group: "View") { [weak self] in self?.mode.toggleAIMode() },
+            EditorCommand(id: "app.toggleTerminalMode", title: "Toggle Terminal Mode", group: "View") { [weak self] in self?.mode.toggleTerminalMode() },
+            EditorCommand(id: "app.aiChat", title: "AI Mode: Chat", group: "View") { [weak self] in self?.mode.showAIMode(tab: .chat) },
+            EditorCommand(id: "app.aiCode", title: "AI Mode: Code", group: "View") { [weak self] in self?.mode.showAIMode(tab: .code) },
             EditorCommand(id: "app.toggleAIInspector", title: "AI Mode: Toggle Changes, Plan and Browser Panel", group: "View") { [weak self] in
-                self?.toggleAIInspector()
+                self?.mode.toggleAIInspector()
             },
             EditorCommand(id: "app.aiChanges", title: "AI Mode: Show Changes", group: "View") { [weak self] in
-                self?.toggleAIInspector(tab: .changes)
+                self?.mode.toggleAIInspector(tab: .changes)
             },
-            EditorCommand(id: "app.aiPlan", title: "AI Mode: Show Plan", group: "View") { [weak self] in self?.toggleAIInspector(tab: .plan) },
+            EditorCommand(id: "app.aiPlan", title: "AI Mode: Show Plan", group: "View") { [weak self] in self?.mode.toggleAIInspector(tab: .plan) },
             EditorCommand(id: "app.aiBrowser", title: "AI Mode: Show Browser", group: "View") { [weak self] in
-                self?.toggleAIInspector(tab: .browser)
+                self?.mode.toggleAIInspector(tab: .browser)
             },
             EditorCommand(id: "app.aiBrowserSelect", title: "AI Mode: Select an Element in the Browser", group: "View") { [weak self] in
-                self?.startAIBrowserSelecting()
+                self?.aiMode.startBrowserSelecting()
             }
         ]
     }
@@ -263,33 +263,33 @@ extension IDEWorkspace: IDEPaletteHost {
     func paletteAgentCommands() -> [EditorCommand] {
         [
             EditorCommand(id: "agent.askAboutSelection", title: "Ask Agent About Selection", group: "Agent") { [weak self] in
-                self?.askAgentAboutActiveSelection()
+                self?.agentEntry.askAboutActiveSelection()
             },
             EditorCommand(id: "agent.runMarkdownFile", title: "Run Markdown with Agent", group: "Agent",
-                          shortcutDisplay: "⌃⌘↩") { [weak self] in self?.runActiveMarkdownWithAgent() },
+                          shortcutDisplay: "⌃⌘↩") { [weak self] in self?.agentEntry.runActiveMarkdown() },
             EditorCommand(id: "agent.newConversation", title: "New Agent Chat", group: "Agent",
-                          shortcutDisplay: "⌥⌘T") { [weak self] in self?.newAgentChat() },
+                          shortcutDisplay: "⌥⌘T") { [weak self] in self?.agentEntry.newChat() },
             EditorCommand(id: "agent.nextChat", title: "Next Agent Chat", group: "Agent",
-                          shortcutDisplay: "⌥⌘]") { [weak self] in self?.selectAgentChat(1) },
+                          shortcutDisplay: "⌥⌘]") { [weak self] in self?.agentEntry.selectChat(1) },
             EditorCommand(id: "agent.previousChat", title: "Previous Agent Chat", group: "Agent",
-                          shortcutDisplay: "⌥⌘[") { [weak self] in self?.selectAgentChat(-1) },
-            EditorCommand(id: "agent.clear", title: "Agent: Clear", group: "Agent") { [weak self] in self?.runAgentCommand(.clear) },
-            EditorCommand(id: "agent.resume", title: "Agent: Resume", group: "Agent") { [weak self] in self?.runAgentCommand(.resume) },
-            EditorCommand(id: "agent.rewind", title: "Agent: Rewind", group: "Agent") { [weak self] in self?.runAgentCommand(.rewind) },
-            EditorCommand(id: "agent.fork", title: "Agent: Fork", group: "Agent") { [weak self] in self?.runAgentCommand(.fork) },
-            EditorCommand(id: "agent.compact", title: "Agent: Compact", group: "Agent") { [weak self] in self?.runAgentCommand(.compact) },
-            EditorCommand(id: "agent.plan", title: "Agent: Plan", group: "Agent") { [weak self] in self?.runAgentCommand(.plan) },
-            EditorCommand(id: "agent.mode", title: "Agent: Mode", group: "Agent") { [weak self] in self?.runAgentCommand(.mode) },
+                          shortcutDisplay: "⌥⌘[") { [weak self] in self?.agentEntry.selectChat(-1) },
+            EditorCommand(id: "agent.clear", title: "Agent: Clear", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.clear) },
+            EditorCommand(id: "agent.resume", title: "Agent: Resume", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.resume) },
+            EditorCommand(id: "agent.rewind", title: "Agent: Rewind", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.rewind) },
+            EditorCommand(id: "agent.fork", title: "Agent: Fork", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.fork) },
+            EditorCommand(id: "agent.compact", title: "Agent: Compact", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.compact) },
+            EditorCommand(id: "agent.plan", title: "Agent: Plan", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.plan) },
+            EditorCommand(id: "agent.mode", title: "Agent: Mode", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.mode) },
             EditorCommand(id: "agent.permissions", title: "Agent: Permissions", group: "Agent") { [weak self] in
-                self?.runAgentCommand(.permissions)
+                self?.agentEntry.runCommand(.permissions)
             },
-            EditorCommand(id: "agent.model", title: "Agent: Model", group: "Agent") { [weak self] in self?.runAgentCommand(.model) },
-            EditorCommand(id: "agent.export", title: "Agent: Export", group: "Agent") { [weak self] in self?.runAgentCommand(.export) },
-            EditorCommand(id: "agent.init", title: "Agent: Init", group: "Agent") { [weak self] in self?.runAgentCommand(.initialize) },
-            EditorCommand(id: "agent.cost", title: "Agent: Cost", group: "Agent") { [weak self] in self?.runAgentCommand(.cost) },
-            EditorCommand(id: "agent.rename", title: "Agent: Rename", group: "Agent") { [weak self] in self?.runAgentCommand(.rename) },
-            EditorCommand(id: "agent.help", title: "Agent: Help", group: "Agent") { [weak self] in self?.runAgentCommand(.help) },
-            EditorCommand(id: "agent.history", title: "Agent: History", group: "Agent") { [weak self] in self?.runAgentCommand(.history) }
+            EditorCommand(id: "agent.model", title: "Agent: Model", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.model) },
+            EditorCommand(id: "agent.export", title: "Agent: Export", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.export) },
+            EditorCommand(id: "agent.init", title: "Agent: Init", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.initialize) },
+            EditorCommand(id: "agent.cost", title: "Agent: Cost", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.cost) },
+            EditorCommand(id: "agent.rename", title: "Agent: Rename", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.rename) },
+            EditorCommand(id: "agent.help", title: "Agent: Help", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.help) },
+            EditorCommand(id: "agent.history", title: "Agent: History", group: "Agent") { [weak self] in self?.agentEntry.runCommand(.history) }
         ]
     }
 
@@ -379,7 +379,7 @@ extension IDEWorkspace: IDEPaletteHost {
                 self?.debugger.showEvaluateExpression()
             },
             EditorCommand(id: "app.debug.quickEvaluate", title: "Run: Quick Evaluate Expression", group: "Run") { [weak self] in
-                self?.quickEvaluate()
+                self?.debugger.quickEvaluate()
             }
         ]
     }

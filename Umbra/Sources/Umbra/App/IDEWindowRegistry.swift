@@ -106,7 +106,7 @@ final class IDEWindowRegistry {
         if !restoredFromJob, let index = newWindowJobs.firstIndex(where: { $0.restore == nil }) {
             let job = newWindowJobs.remove(at: index)
             if !job.urls.isEmpty {
-                workspace.pendingAIOpen = job.aiOpen
+                workspace.aiMode.pendingOpen = job.aiOpen
                 workspace.openDroppedURLs(job.urls)
             }
         }
@@ -267,18 +267,18 @@ final class IDEWindowRegistry {
                 let target = workspace(withID: id)
                 target?.focusWindow()
                 // The folder is already open there: apply the AI request at once.
-                if let request = item.aiOpen { target?.applyAIOpen(request) }
+                if let request = item.aiOpen { target?.aiMode.applyOpen(request) }
             case .reuse(let id):
                 let target = workspace(withID: id)
-                target?.pendingAIOpen = item.aiOpen
+                target?.aiMode.pendingOpen = item.aiOpen
                 target?.openProjectFolder(item.url)
             case .replace(let id):
                 let target = workspace(withID: id)
-                target?.pendingAIOpen = item.aiOpen
+                target?.aiMode.pendingOpen = item.aiOpen
                 target?.replaceProject(with: item.url)
             case .askReplaceOrNew(let id):
                 let target = workspace(withID: id)
-                target?.pendingAIOpen = item.aiOpen
+                target?.aiMode.pendingOpen = item.aiOpen
                 target?.askHowToOpenFolder(item.url)
             case .newWindow:
                 return openNewWindow(urls: [item.url], aiOpen: item.aiOpen)

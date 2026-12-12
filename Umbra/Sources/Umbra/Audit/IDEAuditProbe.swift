@@ -49,8 +49,8 @@ final class ObservationFireCounter {
         watch("bottom.bottomPanel.selectedTab") { _ = workspace.bottomPanel.selectedTab }
         watch("bottom.expanded") { _ = workspace.bottomPanel.isExpanded }
         watch("bottom.languageModuleBottomTabs") { _ = workspace.languageModuleBottomTabs().map(\.tab) }
-        watch("bottom.showsRunTab") { _ = workspace.showsRunTab }
-        watch("bottom.showsSourceControlTab") { _ = workspace.showsSourceControlTab }
+        watch("bottom.showsRunTab") { _ = workspace.bottomTabs.isAvailable(.run) }
+        watch("bottom.showsSourceControlTab") { _ = workspace.bottomTabs.isAvailable(.sourceControl) }
         watch("git.workspaceGitStatusProperty") { _ = workspace.gitStatus }
         watch("git.isChromeVisible") { _ = workspace.gitStatus.isChromeVisible }
         watch("git.refreshState") { _ = workspace.gitStatus.refreshState }
@@ -1237,7 +1237,7 @@ enum IDEAuditProbe {
         if step.action == "new" || step.action == "stop" { _ = workspace.agent.addConversation() }
         let chat = workspace.agent.selected
         if step.action == "approve" || step.action == "stop" { chat.setMode(.acceptEdits) }
-        let context = workspace.agentEditorContext()
+        let context = workspace.agentBridge.agentEditorContext()
         let prompt = step.text ?? ""
         chat.draft = prompt
         let couldSend = chat.canSend
@@ -2071,7 +2071,7 @@ enum IDEAuditProbe {
         var bands: [[String: Any]] = []
         var hints: [[String: Any]] = []
         for pane in workspace.workbench.panes {
-            guard let textView = workspace.hostCache.peek(pane.id)?.textView else { continue }
+            guard let textView = workspace.editorHosts.peek(pane.id)?.textView else { continue }
             for band in textView.lineBackgrounds { bands.append(["line": band.line, "count": band.lineCount, "pane": "\(pane.id)".suffix(4).description]) }
             for hint in textView.supplementaryInlayHints {
                 let line = (textView.textLocation(at: hint.utf16Offset)?.lineNumber ?? -1) + 1
@@ -2108,7 +2108,7 @@ enum IDEAuditProbe {
         var bands: [[String: Any]] = []
         var hints: [[String: Any]] = []
         for pane in workspace.workbench.panes {
-            guard let textView = workspace.hostCache.peek(pane.id)?.textView else { continue }
+            guard let textView = workspace.editorHosts.peek(pane.id)?.textView else { continue }
             for band in textView.lineBackgrounds { bands.append(["line": band.line, "count": band.lineCount, "pane": "\(pane.id)".suffix(4).description]) }
             for hint in textView.supplementaryInlayHints {
                 let line = (textView.textLocation(at: hint.utf16Offset)?.lineNumber ?? -1) + 1
@@ -2621,7 +2621,7 @@ enum IDEAuditProbe {
         let tree = maven.model.map { IDEMavenTree.flatten(IDEMavenTree.build($0), expanded: [], filter: "slf4j") } ?? []
         let dependencies = tree.map { "\($0.node.title)|\($0.node.detail)" }
         let modulePath = step.path ?? ":app"
-        workspace.showMavenDependencyDiagram(modulePath: modulePath)
+        workspace.diagrams.showMavenDependencyDiagram(modulePath: modulePath)
         let drawn = Date().addingTimeInterval(20)
         var session: IDEDiagramSession?
         while Date() < drawn {
@@ -2719,7 +2719,7 @@ enum IDEAuditProbe {
     /// The library diagram the Gradle sidebar opens, including a version Gradle replaced.
     private static func gradleDiagram(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let project = step.name ?? ":app"
-        workspace.showGradleDependencyDiagram(projectPath: project)
+        workspace.diagrams.showGradleDependencyDiagram(projectPath: project)
         let deadline = Date().addingTimeInterval(step.seconds ?? 180)
         var session: IDEDiagramSession?
         while Date() < deadline {
@@ -2760,7 +2760,7 @@ enum IDEAuditProbe {
     private static func diagramSession(in workspace: IDEWorkspace) -> IDEDiagramSession? {
         for pane in workspace.workbench.panes {
             for document in pane.documents where document.contentKind == .diagram {
-                if let session = workspace.diagramSessionStore.session(for: document.id) { return session }
+                if let session = workspace.diagrams.store.session(for: document.id) { return session }
             }
         }
         return nil

@@ -175,7 +175,7 @@ extension IDEWorkspace {
             databaseSupport.banner = "MongoDB has no schema diagram."
             return
         }
-        openDiagram(IDEDatabaseDiagram.request(connection: connection))
+        diagrams.open(IDEDatabaseDiagram.request(connection: connection))
     }
 
     /// Copies one table's `CREATE TABLE` to the clipboard.
@@ -388,7 +388,7 @@ extension IDEWorkspace {
                 showDatabaseResults()
                 Task {
                     let accepted = !databaseSupport.isRunning
-                    if accepted { hostCache.peek(paneID)?.intelligenceController?.setTransientDiagnostic(nil) }
+                    if accepted { editorHosts.peek(paneID)?.intelligenceController?.setTransientDiagnostic(nil) }
                     await databaseSupport.execute(preparedStatements: prepared, binding: binding, consoleID: document.id)
                     guard accepted, isUnchanged(),
                           host.loadedDocumentID == document.id,
@@ -415,7 +415,7 @@ extension IDEWorkspace {
             }
         }
         guard let start = position(at: error.range.location), let end = position(at: NSMaxRange(error.range)),
-              let host = hostCache.peek(paneID), host.textView === textView else { return }
+              let host = editorHosts.peek(paneID), host.textView === textView else { return }
         host.intelligenceController?.setTransientDiagnostic(Diagnostic(
             severity: .error, message: error.message,
             range: EditorIntelligence.TextRange(start: start, end: end), source: "SQL Execution", code: error.code

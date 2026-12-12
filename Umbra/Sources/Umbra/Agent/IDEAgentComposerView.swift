@@ -51,11 +51,11 @@ struct IDEAgentComposerView: View {
             if !agent.selected.pendingImages.isEmpty {
                 IDEAgentImageChips(images: agent.selected.pendingImages) { agent.selected.removePendingImage($0) }
             }
-            if isAIMode, let browser = workspace.aiBrowser, !browser.annotations.userOpenItems.isEmpty {
+            if isAIMode, let browser = workspace.aiMode.browser, !browser.annotations.userOpenItems.isEmpty {
                 IDEAgentBrowserNotesChip(
                     notes: browser.annotations.userOpenItems, isAttached: agent.selected.attachesBrowserNotes,
                     toggle: { agent.selected.attachesBrowserNotes.toggle() },
-                    show: { workspace.toggleAIInspector(tab: .browser) })
+                    show: { workspace.mode.toggleAIInspector(tab: .browser) })
             }
             if composerState.isShowingSuggestions {
                 IDEAgentSuggestionList(state: composerState) { index in

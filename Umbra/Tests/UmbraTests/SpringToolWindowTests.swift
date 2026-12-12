@@ -78,7 +78,7 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
         let indexer = workspace.javaSupport.springIndexer
         await indexer.configure(model: model())
         await indexer.waitForScan()
-        let s = store ?? workspace.springStore
+        let s = store ?? workspace.spring.store
         s.refresh(indexer: indexer)
         await s.waitForLoad()
         return s
@@ -145,7 +145,7 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
     func testOnlyTheLatestOfTwoQuickRefreshesIsApplied() async throws {
         let indexer = workspace.javaSupport.springIndexer
         await indexer.configure(model: model()); await indexer.waitForScan()
-        let store = workspace.springStore
+        let store = workspace.spring.store
         store.refresh(indexer: indexer)
         store.refresh(indexer: indexer)
         await store.waitForLoad()
@@ -155,7 +155,7 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
     }
 
     func testANonSpringProjectShowsTheHonestEmptyState() async throws {
-        let store = workspace.springStore
+        let store = workspace.spring.store
         store.refresh(indexer: workspace.javaSupport.springIndexer)
         await store.waitForLoad()
         XCTAssertEqual(store.phase, .notSpring)
@@ -212,7 +212,7 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
     func testOpeningABeanNavigatesToItsSource() async throws {
         let store = await loadedStore()
         let bean = try XCTUnwrap(store.currentContext?.context.model.beans.first { $0.name == "orderRepository" })
-        workspace.openSpringBean(bean.id, in: store)
+        workspace.spring.openBean(bean.id, in: store)
         try await waitUntil { self.workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL == bean.location.url.standardizedFileURL }
         XCTAssertEqual(workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL, bean.location.url.standardizedFileURL)
     }
@@ -222,9 +222,9 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
     func testRevealCommandShowsTheSpringTabAndSelectsTheBean() async throws {
         let store = await loadedStore()
         await workspace.javaSupport.mirrorSpringModules()
-        XCTAssertTrue(workspace.hasSpringProject, "the tab is offered once a Spring module is detected")
+        XCTAssertTrue(workspace.spring.isAvailable, "the tab is offered once a Spring module is detected")
         let bean = try XCTUnwrap(store.currentContext?.context.model.beans.first { $0.name == "orderService" })
-        workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.reveal, arguments: [store.currentContext!.id, bean.id.raw]))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.reveal, arguments: [store.currentContext!.id, bean.id.raw]))
         await store.waitForLoad()
         XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .spring)
         XCTAssertEqual(store.selectedBeanID, bean.id)
@@ -236,13 +236,13 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
         let ctx = try XCTUnwrap(store.currentContext)
         let bean = try XCTUnwrap(ctx.context.model.beans.first { $0.name == "orderService" })
         func diagramTabs() -> Int { workspace.workbench.panes.flatMap(\.documents).filter { $0.contentKind == .diagram }.count }
-        workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.dependencyGraph, arguments: [ctx.id, bean.id.raw]))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.dependencyGraph, arguments: [ctx.id, bean.id.raw]))
         XCTAssertEqual(diagramTabs(), 1)
-        workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.dependencyGraph, arguments: [ctx.id, bean.id.raw]))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.dependencyGraph, arguments: [ctx.id, bean.id.raw]))
         XCTAssertEqual(diagramTabs(), 1, "the same picture selects its tab")
-        workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.contextGraph, arguments: [ctx.id]))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.contextGraph, arguments: [ctx.id]))
         XCTAssertEqual(diagramTabs(), 2)
-        workspace.performMarkerCommand(CodeActionCommand(id: "not.a.spring.command", arguments: []))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: "not.a.spring.command", arguments: []))
         XCTAssertEqual(diagramTabs(), 2, "unknown commands do nothing")
     }
 
@@ -282,9 +282,9 @@ final class SpringToolWindowTests: XCTestCase, @unchecked Sendable {
     func testTheOpenedGraphLoadsLaysOutAndExportsToPNGAndSVG() async throws {
         let store = await loadedStore()
         let ctx = try XCTUnwrap(store.currentContext)
-        workspace.openSpringBeanGraph(focus: nil, direction: .both, store: store, contextID: ctx.id)
+        workspace.spring.openBeanGraph(focus: nil, direction: .both, store: store, contextID: ctx.id)
         let document = try XCTUnwrap(workspace.workbench.panes.flatMap(\.documents).first { $0.contentKind == .diagram })
-        let session = try XCTUnwrap(workspace.diagramSessionStore.session(for: document.id))
+        let session = try XCTUnwrap(workspace.diagrams.store.session(for: document.id))
         try await waitUntil { !session.isLoading && !session.document.nodes.isEmpty }
         XCTAssertEqual(session.document.nodes.count, 4)
         XCTAssertTrue(session.document.nodes.allSatisfy { $0.frame.width > 0 && $0.frame.height > 0 }, "laid out off the main actor")

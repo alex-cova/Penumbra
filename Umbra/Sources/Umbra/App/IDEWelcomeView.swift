@@ -106,7 +106,7 @@ struct IDEWelcomeView: View {
                     cloneFromGitHub: workspace.browseGitHub,
                     newFile: workspace.newFile,
                     newProject: workspace.showNewProject,
-                    openAIMode: { workspace.showAIMode() }
+                    openAIMode: { workspace.mode.showAIMode() }
                 )
                 if !workspace.recentProjectURLs.isEmpty || !workspace.recentFileURLs.isEmpty {
                     HStack(alignment: .top, spacing: IDEAppearance.Spacing.xl) {
@@ -213,7 +213,7 @@ private struct IDEWelcomeProjectContent: View {
                     IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
                     IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: workspace.newFile)
                     IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", shortcut: nil, action: workspace.terminal.showTerminal)
-                    IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: { workspace.showAIMode(tab: .code) })
+                    IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: { workspace.mode.showAIMode(tab: .code) })
                 }
                 if !projectFiles.isEmpty {
                     VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {

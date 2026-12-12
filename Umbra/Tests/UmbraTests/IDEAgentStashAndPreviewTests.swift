@@ -71,7 +71,7 @@ final class IDEAgentStashAndPreviewTests: XCTestCase, @unchecked Sendable {
         workspace.project.setRoot(folder)
         defer { workspace.teardown() }
         let agent = IDEAgentController(settings: settings, clientFactory: { _ in MockLLMClient(turns: []) })
-        agent.attach(host: workspace)
+        agent.attach(host: workspace.agentBridge)
 
         agent.draft = "Write the migration"
         agent.selected.pendingImages = [image(7)]

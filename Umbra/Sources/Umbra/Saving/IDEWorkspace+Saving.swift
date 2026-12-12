@@ -81,7 +81,7 @@ extension IDEWorkspace {
         let panes = workbench.panes
         let ordered = panes.filter { $0.id == workbench.activePaneID } + panes.filter { $0.id != workbench.activePaneID }
         for pane in ordered {
-            if let host = hostCache.peek(pane.id), host.loadedDocumentID == document.id {
+            if let host = editorHosts.peek(pane.id), host.loadedDocumentID == document.id {
                 return (pane, host)
             }
         }
@@ -250,7 +250,7 @@ extension IDEWorkspace {
             if NSApp.modalWindow != nil { return false }
         }
         for pane in workbench.panes {
-            guard let host = hostCache.peek(pane.id) else { continue }
+            guard let host = editorHosts.peek(pane.id) else { continue }
             if host.textView.isComposingText || host.textView.hasActiveSnippetSession { return false }
         }
         return true

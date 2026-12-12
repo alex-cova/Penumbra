@@ -222,7 +222,7 @@ final class IDESwiftRunProvider: IDERunProvider {
             locations.append(IDERunnableLocation(kind: .test, line: line(of: declaration.nameBytes), title: "\(declaration.name)()"))
         }
         // SwiftUI previews of a file in a code target: the gutter opens the canvas on one.
-        if let url = document.url, workspace.canPreviewSwiftUI(file: url) {
+        if let url = document.url, workspace.swiftUIPreview.canPreview(file: url) {
             for block in SwiftPreviewExtractor.extract(from: parsed) {
                 locations.append(IDERunnableLocation(kind: .preview(index: block.index), line: block.line, title: block.displayName))
             }
@@ -262,7 +262,7 @@ final class IDESwiftRunProvider: IDERunProvider {
                 runTests(title: location.title, filters: [filter])
             }
         case .preview(let index):
-            workspace?.showSwiftUIPreview(blockIndex: index)
+            workspace?.swiftUIPreview.show(blockIndex: index)
         }
     }
 

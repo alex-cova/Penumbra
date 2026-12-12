@@ -16,10 +16,10 @@ final class IDEAgentBrowserAccess: @unchecked Sendable {
     }
 
     /// The page object, made on first use: a session that never touches the browser never pays for a web view.
-    @MainActor var browser: IDEAIBrowserModel? { host?.agentBrowser() }
+    @MainActor var browser: IDEAIBrowserModel? { host?.agentBrowserTab?.ensureBrowser() }
 
     /// Shows the Browser tab so the user can watch; `false` when this window cannot (it is in the editor).
-    @MainActor func revealForWatching() -> Bool { host?.agentRevealBrowser() ?? false }
+    @MainActor func revealForWatching() -> Bool { host?.agentBrowserTab?.revealBrowser() ?? false }
 }
 
 /// `browser_inspect`: look at the page in the user's Browser tab. A read that goes through the rules like

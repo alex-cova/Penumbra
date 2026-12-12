@@ -67,17 +67,17 @@ struct IDEBottomToolWindowDescriptor {
         IDEBottomToolWindowDescriptor(
             tab: .sourceControl, systemImage: "clock.arrow.circlepath", title: "History",
             shortcut: nil, tint: .green, order: IDEToolWindow.Order.history,
-            isAvailable: { $0.showsSourceControlTab }
+            isAvailable: { $0.bottomTabs.isAvailable(.sourceControl) }
         ),
         IDEBottomToolWindowDescriptor(
             tab: .usages, systemImage: "text.magnifyingglass", title: "Usages",
             shortcut: nil, tint: .secondary, order: IDEToolWindow.Order.usages,
-            isAvailable: { $0.showsUsagesTab }
+            isAvailable: { $0.bottomTabs.isAvailable(.usages) }
         ),
         IDEBottomToolWindowDescriptor(
             tab: .problems, systemImage: "exclamationmark.triangle", title: "Problems",
             shortcut: "⌘⇧M", tint: .orange, order: IDEToolWindow.Order.problems,
-            isAvailable: { $0.showsProblemsTab }
+            isAvailable: { $0.bottomTabs.isAvailable(.problems) }
         ),
         IDEBottomToolWindowDescriptor(
             tab: .terminal, systemImage: "terminal", title: "Terminal",

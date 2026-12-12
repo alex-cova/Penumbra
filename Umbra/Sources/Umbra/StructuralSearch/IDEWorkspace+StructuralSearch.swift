@@ -50,7 +50,7 @@ extension IDEWorkspace {
 
     private func structuralMatches(model: IDEStructuralSearchModel) async throws -> JavaStructuralSearch.Result {
         let query = model.query
-        let unsaved = agentUnsavedBuffers()
+        let unsaved = unsavedBuffers()
         let files = await structuralSearchFiles(scope: model.scope)
         guard !files.isEmpty else {
             throw JavaStructuralError.invalidPattern(project.rootURL == nil && model.scope == .project ? "Open a folder to search its files." : "There are no Java files to search.")
@@ -89,7 +89,7 @@ extension IDEWorkspace {
         let model = structuralSearch
         guard model.canReplace else { return }
         model.begin("Preparing the replacement…")
-        let unsaved = agentUnsavedBuffers()
+        let unsaved = unsavedBuffers()
         model.task = Task { [weak self] in
             guard let self else { return }
             do {

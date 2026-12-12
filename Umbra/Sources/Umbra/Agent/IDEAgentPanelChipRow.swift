@@ -50,8 +50,8 @@ struct IDEAgentPanelChipRow: View {
             } else if isAIMode {
                 IDEAIModelPicker(
                     settings: settings, choice: choice, mode: .code,
-                    onSelect: { workspace.selectAIModel($0, for: .code) },
-                    onManage: { workspace.isAIModelsPresented = true })
+                    onSelect: { workspace.aiMode.selectModel($0, for: .code) },
+                    onManage: { workspace.aiMode.isModelsPresented = true })
             } else {
                 IDEAgentModelChip(settings: settings, openSettings: openSettings)
             }

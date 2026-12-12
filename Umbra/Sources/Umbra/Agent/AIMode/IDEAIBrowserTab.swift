@@ -9,7 +9,7 @@ struct IDEAIBrowserTab: View {
 
     var body: some View {
         Group {
-            if let model = workspace.aiBrowser {
+            if let model = workspace.aiMode.browser {
                 IDEAIBrowserContent(model: model)
             } else {
                 Color.clear
@@ -17,7 +17,7 @@ struct IDEAIBrowserTab: View {
         }
         // The page is made when the tab first shows and lives until the window closes, so leaving the tab
         // or switching chats does not lose what was loaded.
-        .onAppear { workspace.ensureAIBrowser() }
+        .onAppear { workspace.aiMode.ensureBrowser() }
     }
 }
 

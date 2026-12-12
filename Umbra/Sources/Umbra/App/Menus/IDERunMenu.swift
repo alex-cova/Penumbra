@@ -117,7 +117,7 @@ struct IDERunMenu: View {
         Button("Evaluate Expression…", action: { workspace?.debugger.showEvaluateExpression() })
             .menuShortcut(.evaluateExpression, in: preset)
             .disabled(!(workspace?.debugger.isStopped ?? false))
-        Button("Quick Evaluate Expression", action: { workspace?.quickEvaluate() })
+        Button("Quick Evaluate Expression", action: { workspace?.debugger.quickEvaluate() })
             .menuShortcut(.quickEvaluate, in: preset)
             .disabled(!(workspace?.debugger.isStopped ?? false))
         Divider()

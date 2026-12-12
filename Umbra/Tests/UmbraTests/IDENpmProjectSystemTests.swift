@@ -686,15 +686,15 @@ final class IDENpmProjectSystemTests: XCTestCase, @unchecked Sendable {
         try "export class Greeter { greet(): void {} }\n".write(to: source, atomically: false, encoding: .utf8)
         workspace.npm.projectDidChange(root: directory)
 
-        workspace.openDiagram(IDENpmProjectSystem.dependenciesDiagramRequest())
+        workspace.diagrams.open(IDENpmProjectSystem.dependenciesDiagramRequest())
         let npmDocument = try XCTUnwrap(workspace.workbench.allDocuments().first { $0.contentKind == .diagram })
-        let npmSession = try XCTUnwrap(workspace.diagramSessionStore.session(for: npmDocument.id))
+        let npmSession = try XCTUnwrap(workspace.diagrams.store.session(for: npmDocument.id))
         let npmLoaded = await waitUntil { npmSession.loadedAt != nil }
         XCTAssertTrue(npmLoaded)
         XCTAssertTrue(npmSession.document.nodes.contains { $0.key == "npm:demo" && $0.subtitle == "package" })
 
         let standardized = source.standardizedFileURL
-        workspace.openDiagram(IDEDiagramRequest(
+        workspace.diagrams.open(IDEDiagramRequest(
             id: "typescript:classes:" + standardized.path,
             title: "Classes: Greeter.ts",
             symbolName: "square.stack.3d.up",
@@ -703,7 +703,7 @@ final class IDENpmProjectSystemTests: XCTestCase, @unchecked Sendable {
         let typescriptDocument = try XCTUnwrap(
             workspace.workbench.allDocuments().first { $0.displayName == "Classes: Greeter.ts" }
         )
-        let typescriptSession = try XCTUnwrap(workspace.diagramSessionStore.session(for: typescriptDocument.id))
+        let typescriptSession = try XCTUnwrap(workspace.diagrams.store.session(for: typescriptDocument.id))
         let typescriptLoaded = await waitUntil { typescriptSession.loadedAt != nil }
         XCTAssertTrue(typescriptLoaded)
         XCTAssertTrue(typescriptSession.document.nodes.contains { $0.title == "Greeter" && $0.kind == .classType })

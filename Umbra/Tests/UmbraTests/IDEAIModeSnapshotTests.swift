@@ -142,8 +142,8 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
             try? await Task.sleep(for: .milliseconds(10))
         }
         try await renderDocked("docked-changes-line")
-        XCTAssertEqual(workspace.aiChanges.totals.added, 2)
-        XCTAssertEqual(workspace.aiChanges.totals.removed, 1)
+        XCTAssertEqual(workspace.aiMode.changes.totals.added, 2)
+        XCTAssertEqual(workspace.aiMode.changes.totals.removed, 1)
 
         // Reverted, nothing is left to show.
         let cards = workspace.agent.entries.filter { $0.kind == .changes }.map(\.id)
@@ -171,15 +171,15 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         }
 
         workspace.agent.isFindFieldFocused = true
-        workspace.showFind()
+        workspace.bufferFind.showFind()
         XCTAssertEqual(workspace.agent.findRequest, 1)
         XCTAssertTrue(workspace.agent.isFindBarOpen)
         try await renderDocked("docked-find-minimap")
 
         workspace.agent.isFindFieldFocused = false
-        workspace.showAIMode(tab: .chat)
+        workspace.mode.showAIMode(tab: .chat)
         workspace.agent.isFindFieldFocused = true
-        workspace.showFind()
+        workspace.bufferFind.showFind()
         XCTAssertEqual(workspace.agent.findRequest, 1, "AI mode's Chat is not the agent panel")
     }
 
@@ -221,7 +221,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
     }
 
     func testChatEmptyAndWithAConversation() async throws {
-        workspace.showAIMode(tab: .chat)
+        workspace.mode.showAIMode(tab: .chat)
         try await render("chat-empty")
 
         let settings = workspace.agent.settings
@@ -248,7 +248,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         let choice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
         workspace.agent.newChatChoice = choice
         workspace.agent.selected.modelChoice = choice
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         workspace.agent.draft = "What is in this project?"
         workspace.agent.send()
         for _ in 0..<300 where workspace.agent.isRunning { try? await Task.sleep(for: .milliseconds(10)) }
@@ -256,7 +256,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
     }
 
     func testCodeWithNoProjectAndWithAProject() async throws {
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         try await render("code-no-project")
 
         workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
@@ -281,7 +281,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         let choice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
         workspace.agent.newChatChoice = choice
         workspace.agent.selected.modelChoice = choice
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         workspace.agent.draft = "Change the second line of A.txt"
         workspace.agent.send()
         for _ in 0..<500 where workspace.agent.isRunning || !workspace.agent.entries.contains(where: { $0.kind == .changes }) {
@@ -289,26 +289,26 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         }
         XCTAssertEqual(IDEAIChangedFiles.summarize(workspace.agent.entries).map(\.path), ["A.txt"])
 
-        workspace.showsAIInspector = true
+        workspace.mode.showsAIInspector = true
         for tab in IDEAIInspectorTab.allCases {
-            workspace.aiInspectorTab = tab
+            workspace.mode.aiInspectorTab = tab
             try await render("inspector-\(tab.rawValue)")
             if tab == .changes {
                 // The tab works the diff out itself once it shows (render waits for it).
-                XCTAssertEqual(workspace.aiChanges.results["A.txt"]?.diff?.added, 1)
-                XCTAssertEqual(workspace.aiChanges.results["A.txt"]?.diff?.removed, 1)
+                XCTAssertEqual(workspace.aiMode.changes.results["A.txt"]?.diff?.added, 1)
+                XCTAssertEqual(workspace.aiMode.changes.results["A.txt"]?.diff?.removed, 1)
             }
         }
-        XCTAssertNotNil(workspace.aiBrowser, "showing the Browser tab made its page")
-        XCTAssertEqual(workspace.aiBrowser?.hasStarted, false, "and nothing was loaded")
+        XCTAssertNotNil(workspace.aiMode.browser, "showing the Browser tab made its page")
+        XCTAssertEqual(workspace.aiMode.browser?.hasStarted, false, "and nothing was loaded")
     }
 
     /// The Browser tab with notes on the page and select mode on.
     func testTheBrowserTabWithNotes() async throws {
-        workspace.showAIMode(tab: .code)
-        workspace.showsAIInspector = true
-        workspace.aiInspectorTab = .browser
-        let model = try XCTUnwrap(workspace.ensureAIBrowser())
+        workspace.mode.showAIMode(tab: .code)
+        workspace.mode.showsAIInspector = true
+        workspace.mode.aiInspectorTab = .browser
+        let model = try XCTUnwrap(workspace.aiMode.ensureBrowser())
         await model.load(
             html: "<!doctype html><title>Dashboard</title><body style='font:14px sans-serif'><h1>Dashboard</h1><button id='save'>Save</button></body>",
             baseURL: URL(string: "http://localhost:3000/dashboard")!)
@@ -336,10 +336,10 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         let choice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
         workspace.agent.newChatChoice = choice
         workspace.agent.selected.modelChoice = choice
-        workspace.showAIMode(tab: .code)
-        workspace.showsAIInspector = true
-        workspace.aiInspectorTab = .browser
-        let model = try XCTUnwrap(workspace.ensureAIBrowser())
+        workspace.mode.showAIMode(tab: .code)
+        workspace.mode.showsAIInspector = true
+        workspace.mode.aiInspectorTab = .browser
+        let model = try XCTUnwrap(workspace.aiMode.ensureBrowser())
         await model.load(
             html: "<!doctype html><title>Form</title><body style='font:14px sans-serif'><h1>Settings</h1><button>Save</button></body>",
             baseURL: URL(string: "http://localhost:3000/settings")!)

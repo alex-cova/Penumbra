@@ -83,14 +83,14 @@ enum IDESidebarTabs {
             IDESidebarTabDescriptor(
                 tab: .changes, title: "Changes", systemImage: "arrow.triangle.branch", order: Order.changes,
                 shortcut: "⌃⌘G", tint: .green,
-                isAvailable: { $0.showsSourceControlTab },
+                isAvailable: { $0.bottomTabs.isAvailable(.sourceControl) },
                 badge: { $0.gitStatus.changes.count },
                 onShow: { $0.gitStatus.refresh() },
                 content: { AnyView(IDEChangesPanel(gitStatus: $0.gitStatus)) }
             ),
             IDESidebarTabDescriptor(
                 tab: .github, title: "GitHub", systemImage: "point.3.connected.trianglepath.dotted",
-                order: Order.github, isAvailable: { $0.showsSourceControlTab },
+                order: Order.github, isAvailable: { $0.bottomTabs.isAvailable(.sourceControl) },
                 content: { AnyView(IDEGitHubToolWindow(workspace: $0, accounts: .shared, model: $0.github)) }
             ),
             IDESidebarTabDescriptor(

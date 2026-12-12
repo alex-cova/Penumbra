@@ -44,7 +44,7 @@ final class IDEPreferenceFanOutTests: XCTestCase, @unchecked Sendable {
     }
 
     private func editor(of workspace: IDEWorkspace) -> TextViewProbe {
-        let textView = workspace.host(for: workspace.activePaneID).textView
+        let textView = workspace.host(for: workspace.tabs.activePaneID).textView
         return TextViewProbe(showMinimap: textView.showMinimap)
     }
 

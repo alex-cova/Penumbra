@@ -563,7 +563,7 @@ struct IDEEditorPaneView: View {
                     }
                 }
                 .overlay {
-                    if workspace.activePaneID != paneID {
+                    if workspace.tabs.activePaneID != paneID {
                         Rectangle()
                             .strokeBorder(IDEAppearance.ColorToken.border, lineWidth: 1)
                     }

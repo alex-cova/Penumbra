@@ -41,7 +41,7 @@ final class IDEAgentEditProblemsWorkspaceTests: XCTestCase, @unchecked Sendable 
         try text.write(to: url, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: url)
         let deadline = Date().addingTimeInterval(5)
-        while workspace.agentOpenFilePaths().isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        while workspace.agentBridge.agentOpenFilePaths().isEmpty, Date() < deadline { try await Task.sleep(for: .milliseconds(20)) }
         return url.standardizedFileURL
     }
 
@@ -62,7 +62,7 @@ final class IDEAgentEditProblemsWorkspaceTests: XCTestCase, @unchecked Sendable 
             self.workspace.problems.setEditorDiagnostics([self.diagnostic("cannot find symbol", line: 0)], for: url)
         }
         let started = Date()
-        let note = await workspace.agentProblemsAfterEdit(relativePaths: ["A.txt"], timeout: 3)
+        let note = await workspace.agentBridge.agentProblemsAfterEdit(relativePaths: ["A.txt"], timeout: 3)
         XCTAssertEqual(note?.contains("A.txt:1: cannot find symbol"), true, note ?? "nil")
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 0.2, "it waited for the new report")
         XCTAssertLessThan(Date().timeIntervalSince(started), 2)
@@ -75,7 +75,7 @@ final class IDEAgentEditProblemsWorkspaceTests: XCTestCase, @unchecked Sendable 
         workspace.problems.noteAgentEdit(of: url)
 
         let started = Date()
-        let note = await workspace.agentProblemsAfterEdit(relativePaths: ["B.txt"], timeout: 0.3)
+        let note = await workspace.agentBridge.agentProblemsAfterEdit(relativePaths: ["B.txt"], timeout: 0.3)
         XCTAssertNil(note, "the only report describes the text before the edit")
         XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(started), 0.25, "it did wait")
     }
@@ -86,7 +86,7 @@ final class IDEAgentEditProblemsWorkspaceTests: XCTestCase, @unchecked Sendable 
         workspace.problems.setEditorDiagnostics([], for: url)
         XCTAssertTrue(workspace.problems.hasEditorReportSinceAgentEdit(for: url))
 
-        try await workspace.agentReplaceText(
+        try await workspace.agentBridge.agentReplaceText(
             relativePath: "D.txt", expecting: "one\n", edits: [AgentTextEdit(location: 0, length: 3, replacement: "two")])
         // The write marked the file; the editor's own analysis of the new text then brings the answer.
         let deadline = Date().addingTimeInterval(5)
@@ -96,7 +96,7 @@ final class IDEAgentEditProblemsWorkspaceTests: XCTestCase, @unchecked Sendable 
         XCTAssertTrue(workspace.problems.hasEditorReportSinceAgentEdit(for: url), "the editor reported on the new text")
 
         let created = directory.appendingPathComponent("New.txt").standardizedFileURL
-        try await workspace.agentCreateFile(relativePath: "New.txt", contents: "x")
+        try await workspace.agentBridge.agentCreateFile(relativePath: "New.txt", contents: "x")
         XCTAssertFalse(workspace.problems.hasEditorReportSinceAgentEdit(for: created) && workspace.problems.hasEditorReport(for: created) == false,
                        "a created file is marked too")
     }
@@ -105,13 +105,13 @@ final class IDEAgentEditProblemsWorkspaceTests: XCTestCase, @unchecked Sendable 
         _ = try await openFile("C.txt", "one\n")
         try await settle()
         let started = Date()
-        let note = await workspace.agentProblemsAfterEdit(relativePaths: ["C.txt"], timeout: 3)
+        let note = await workspace.agentBridge.agentProblemsAfterEdit(relativePaths: ["C.txt"], timeout: 3)
         XCTAssertNil(note)
         XCTAssertLessThan(Date().timeIntervalSince(started), 0.5)
     }
 
     func testAClosedFileHasNothingToReport() async {
-        let note = await workspace.agentProblemsAfterEdit(relativePaths: ["Nowhere.txt"], timeout: 1)
+        let note = await workspace.agentBridge.agentProblemsAfterEdit(relativePaths: ["Nowhere.txt"], timeout: 1)
         XCTAssertNil(note)
     }
 }

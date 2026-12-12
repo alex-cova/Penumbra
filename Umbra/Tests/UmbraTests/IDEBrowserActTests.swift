@@ -251,15 +251,15 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
     }
 
     private func open(_ address: String) async throws {
-        let browser = try XCTUnwrap(workspace.ensureAIBrowser())
+        let browser = try XCTUnwrap(workspace.aiMode.ensureBrowser())
         await browser.load(html: actPage, baseURL: try XCTUnwrap(URL(string: address)))
-        for _ in 0..<200 where workspace.aiBrowserPageInfo.url == nil { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<200 where workspace.aiMode.browserPageInfo.url == nil { try? await Task.sleep(for: .milliseconds(10)) }
         for _ in 0..<200 {
             if await browser.inspector("return window.__umbra && window.__umbra.act ? 'yes' : 'no'") == "yes" { break }
             try? await Task.sleep(for: .milliseconds(20))
@@ -290,7 +290,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
 
     func testAClickAsksFirstNamingTheElementAndRunsOnlyWhenApproved() async throws {
         try await open("http://localhost:8765/form")
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         let (controller, client) = makeController([act(##"{"action":"click","selector":"#save"}"##), .text("done")])
         run(controller)
         await waitFor("the card appears") { self.entry(controller, "browser_act")?.approval != nil }
@@ -298,7 +298,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(request.command, "Click button “Save” on http://localhost:8765/form")
         XCTAssertEqual(request.suggestedRule, "browser_act(http://localhost:8765/*)")
         XCTAssertTrue(request.notes.contains { $0.contains("runs as you") })
-        let browser = try XCTUnwrap(workspace.aiBrowser)
+        let browser = try XCTUnwrap(workspace.aiMode.browser)
         let before = await pageText(browser, "out")
         XCTAssertEqual(before, "", "nothing happens before the answer")
 
@@ -311,18 +311,18 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
         guard case .toolOutput(_, let seen)? = client.requests.last?.items.last else { return XCTFail("missing output") }
         XCTAssertTrue(seen.contains("<untrusted source=\"browser:localhost\">"))
         XCTAssertTrue(seen.contains("Clicked button \"Save\"."))
-        XCTAssertTrue(workspace.showsAIInspector && workspace.aiInspectorTab == .browser, "the tab was brought up so the user could watch")
+        XCTAssertTrue(workspace.mode.showsAIInspector && workspace.mode.aiInspectorTab == .browser, "the tab was brought up so the user could watch")
     }
 
     func testDenyingClicksNothing() async throws {
         try await open("http://localhost:8765/form")
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         let (controller, _) = makeController([act(##"{"action":"click","selector":"#save"}"##), .text("ok")])
         run(controller)
         await waitFor("the card appears") { self.entry(controller, "browser_act")?.approval != nil }
         controller.decide(callID: "a1", .deny(note: "not that button"))
         await waitFor("the run ends") { !controller.isRunning }
-        let browser = try XCTUnwrap(workspace.aiBrowser)
+        let browser = try XCTUnwrap(workspace.aiMode.browser)
         let out = await pageText(browser, "out")
         XCTAssertEqual(out, "")
         XCTAssertTrue(entry(controller, "browser_act")?.output?.text.contains("not that button") == true)
@@ -330,7 +330,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
 
     func testFromTheEditorTheAgentDoesNotActBecauseTheUserCouldNotWatch() async throws {
         try await open("http://localhost:8765/form")
-        XCTAssertFalse(workspace.isAIMode)
+        XCTAssertFalse(workspace.mode.isAIMode)
         try writeRules(allow: ["browser_act(http://localhost:*/*)"])
         let (controller, _) = makeController([act(##"{"action":"click","selector":"#save"}"##), .text("ok")])
         run(controller)
@@ -338,22 +338,22 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
         let output = try XCTUnwrap(entry(controller, "browser_act")?.output)
         XCTAssertTrue(output.isError)
         XCTAssertTrue(output.text.contains("The Browser tab is not showing"), output.text)
-        let browser = try XCTUnwrap(workspace.aiBrowser)
+        let browser = try XCTUnwrap(workspace.aiMode.browser)
         let out = await pageText(browser, "out")
         XCTAssertEqual(out, "", "nothing was clicked")
-        XCTAssertFalse(workspace.isAIMode, "and the window was not pulled into AI mode")
+        XCTAssertFalse(workspace.mode.isAIMode, "and the window was not pulled into AI mode")
     }
 
     func testAnAllowRuleRunsALocalActionWithoutACardEvenAfterReadingThePage() async throws {
         try writeRules(allow: ["browser_act(http://localhost:*/*)"])
         try await open("http://localhost:8765/form")
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         let (controller, _) = makeController([inspect(), act(##"{"action":"click","selector":"#save"}"##), .text("done")])
         run(controller)
         await waitFor("the run ends") { !controller.isRunning && self.entry(controller, "browser_act")?.output != nil }
         XCTAssertNil(entry(controller, "browser_act")?.approval)
         XCTAssertNil(entry(controller, "browser_act")?.approvalOutcome, "no card: the page is on this Mac")
-        let browser = try XCTUnwrap(workspace.aiBrowser)
+        let browser = try XCTUnwrap(workspace.aiMode.browser)
         let out = await pageText(browser, "out")
         XCTAssertEqual(out, "saved")
     }
@@ -361,14 +361,14 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
     func testAfterReadingAPageFromTheWebAnActionAsksAgainEvenWithAnAllowRule() async throws {
         try writeRules(allow: ["browser_inspect(https://example.com/*)", "browser_act(https://example.com/*)"])
         try await open("https://example.com/form")
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         let (controller, _) = makeController([inspect(), act(##"{"action":"click","selector":"#save"}"##), .text("done")])
         run(controller)
         await waitFor("the action's card appears") { self.entry(controller, "browser_act")?.approval != nil }
         XCTAssertNil(entry(controller, "browser_inspect")?.approval, "the read was allowed by its rule")
         let request = try XCTUnwrap(entry(controller, "browser_act")?.approval)
         XCTAssertTrue(request.notes.contains { $0.contains("can carry instructions aimed at the agent") }, "\(request.notes)")
-        let browser = try XCTUnwrap(workspace.aiBrowser)
+        let browser = try XCTUnwrap(workspace.aiMode.browser)
         let before = await pageText(browser, "out")
         XCTAssertEqual(before, "")
         controller.decide(callID: "a1", .deny(note: nil))
@@ -378,7 +378,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
     func testWithoutReadingFirstAnAllowedActionOnASiteRunsWithoutACard() async throws {
         try writeRules(allow: ["browser_act(https://example.com/*)"])
         try await open("https://example.com/form")
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         let (controller, _) = makeController([act(##"{"action":"click","selector":"#save"}"##), .text("done")])
         run(controller)
         await waitFor("the run ends") { !controller.isRunning && self.entry(controller, "browser_act")?.output != nil }
@@ -387,7 +387,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
 
     func testANavigationCardShowsTheAddressForEditingAndUsesTheTargetsSite() async throws {
         try await open("http://localhost:8765/form")
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         let (controller, _) = makeController([act(##"{"action":"navigate","url":"https://example.org/docs"}"##), .text("ok")])
         run(controller)
         await waitFor("the card appears") { self.entry(controller, "browser_act")?.approval != nil }
@@ -401,7 +401,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
 
     func testBadCallsAreAnsweredBeforeAnyCard() async throws {
         try await open("http://localhost:8765/form")
-        workspace.showAIMode(tab: .code)
+        workspace.mode.showAIMode(tab: .code)
         let calls = [
             (##"{"action":"navigate","url":"javascript:alert(1)"}"##, "http"),
             (##"{"action":"navigate","url":"file:///etc/passwd"}"##, "http"),
@@ -446,7 +446,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
     }
 
     func testTheArgumentParserReadsEachAction() throws {
-        let tool = IDEBrowserActTool(access: IDEAgentBrowserAccess(host: workspace, info: workspace.aiBrowserPageInfo))
+        let tool = IDEBrowserActTool(access: IDEAgentBrowserAccess(host: workspace.agentBridge, info: workspace.aiMode.browserPageInfo))
         func parse(_ json: String) throws -> IDEAIBrowserAction { try tool.parse(try ToolArguments(json: json)) }
         XCTAssertEqual(try parse(##"{"action":"click","ref":"e12"}"##), .click(target: "e12"))
         XCTAssertEqual(try parse(##"{"action":"click","selector":".go"}"##), .click(target: ".go"))
@@ -464,7 +464,7 @@ final class IDEBrowserActToolTests: XCTestCase, @unchecked Sendable {
 
     func testTheGuardTreatsOnlyPagesOnThisMacAsSafeToActOnAfterUntrustedReads() throws {
         let info = IDEAIBrowserPageInfo()
-        let tool = IDEBrowserActTool(access: IDEAgentBrowserAccess(host: workspace, info: info))
+        let tool = IDEBrowserActTool(access: IDEAgentBrowserAccess(host: workspace.agentBridge, info: info))
         func asks(_ json: String) throws -> Bool { tool.asksAfterUntrustedContent(for: try ToolArguments(json: json)) }
         info.set(URL(string: "http://localhost:3000/"))
         XCTAssertFalse(try asks(##"{"action":"click","ref":"e1"}"##))

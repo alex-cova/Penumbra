@@ -37,7 +37,7 @@ struct IDEAIInspector: View {
         VStack(spacing: 0) {
             tabBar
             Group {
-                switch workspace.aiInspectorTab {
+                switch workspace.mode.aiInspectorTab {
                 case .changes: IDEAIChangesTab()
                 case .plan: IDEAIPlanTab()
                 case .browser: IDEAIBrowserTab()
@@ -54,13 +54,13 @@ struct IDEAIInspector: View {
             ForEach(IDEAIInspectorTab.allCases) { tab in
                 IDEAIInspectorTabItem(
                     tab: tab,
-                    isSelected: tab == workspace.aiInspectorTab,
+                    isSelected: tab == workspace.mode.aiInspectorTab,
                     badge: badge(for: tab),
-                    onSelect: { workspace.aiInspectorTab = tab })
+                    onSelect: { workspace.mode.aiInspectorTab = tab })
             }
             Spacer(minLength: 0)
             IDEIconButton(systemImage: "xmark", help: "Hide Changes, Plan and Browser") {
-                workspace.showsAIInspector = false
+                workspace.mode.showsAIInspector = false
             }
         }
         .ideIconButtonSize(.compact)

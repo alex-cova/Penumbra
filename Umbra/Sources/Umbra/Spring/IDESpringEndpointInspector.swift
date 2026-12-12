@@ -42,8 +42,8 @@ struct IDESpringEndpointInspector: View {
 
     private var actions: some View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
-            Button("Go to Handler") { workspace.openSpringLocation(endpoint.handlerLocation, title: endpoint.handlerTitle) }
-            Button("Generate HTTP Request") { workspace.generateSpringHTTPRequest(endpoint, config: store.snapshot?.config) }
+            Button("Go to Handler") { workspace.spring.openLocation(endpoint.handlerLocation, title: endpoint.handlerTitle) }
+            Button("Generate HTTP Request") { workspace.spring.generateHTTPRequest(endpoint, config: store.snapshot?.config) }
             Menu("More") { IDESpringEndpointActions(endpoint: endpoint, store: store) }
                 .menuStyle(.borderlessButton).fixedSize()
         }
@@ -87,7 +87,7 @@ struct IDESpringEndpointInspector: View {
 
     private var problemList: some View {
         ForEach(Array(problems.enumerated()), id: \.offset) { _, d in
-            Button { workspace.openSpringLocation(d.location, title: d.code) } label: {
+            Button { workspace.spring.openLocation(d.location, title: d.code) } label: {
                 Label(d.message, systemImage: d.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(d.severity == .error ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
@@ -99,7 +99,7 @@ struct IDESpringEndpointInspector: View {
 
     private var parameterList: some View {
         ForEach(Array(endpoint.parameters.enumerated()), id: \.offset) { _, p in
-            Button { workspace.openSpringLocation(p.location, title: p.name) } label: {
+            Button { workspace.spring.openLocation(p.location, title: p.name) } label: {
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.hairline) {
                     Text("\(p.bindingName): \(p.type)").font(IDEAppearance.Typography.caption.monospaced())
                         .foregroundStyle(IDEAppearance.ColorToken.foreground).lineLimit(1)
@@ -139,7 +139,7 @@ struct IDESpringEndpointInspector: View {
 
     private var exceptionHandlers: some View {
         ForEach(Array(endpoint.exceptionHandlers.enumerated()), id: \.offset) { _, h in
-            Button { workspace.openSpringLocation(h.location, title: h.method) } label: {
+            Button { workspace.spring.openLocation(h.location, title: h.method) } label: {
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.hairline) {
                     Text("\(h.owner.split(separator: ".").last.map(String.init) ?? h.owner).\(h.method)")
                         .font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.foreground)
@@ -162,7 +162,7 @@ struct IDESpringEndpointInspector: View {
     private func link(_ label: String, _ value: String, _ location: SpringSourceLocation) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: IDEAppearance.Spacing.xs) {
             Text(label).foregroundStyle(IDEAppearance.ColorToken.muted).frame(width: 96, alignment: .leading)
-            Button { workspace.openSpringLocation(location, title: value) } label: {
+            Button { workspace.spring.openLocation(location, title: value) } label: {
                 Text(value).foregroundStyle(IDEAppearance.ColorToken.accent).lineLimit(2).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)

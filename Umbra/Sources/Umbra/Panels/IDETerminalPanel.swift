@@ -580,7 +580,7 @@ struct IDETerminalPanel: View {
                 IDETerminalLayoutMenu()
                 // In Terminal mode the panel is the window: it is not resized, expanded or closed
                 // from here (the toolbar leads to the editor).
-                if !workspace.isTerminalMode {
+                if !workspace.mode.isTerminalMode {
                     IDEIconButton(
                         systemImage: workspace.bottomPanel.isExpanded
                             ? "arrow.down.right.and.arrow.up.left"
@@ -605,7 +605,7 @@ struct IDETerminalPanel: View {
                     IDEDockerPanel()
                 }
 
-                if workspace.showsProblemsTab {
+                if workspace.bottomTabs.isAvailable(.problems) {
                     IDEProblemsPanel()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .opacity(workspace.bottomTabs.isSelected(.problems) ? 1 : 0)
@@ -613,7 +613,7 @@ struct IDETerminalPanel: View {
                         .accessibilityHidden(!workspace.bottomTabs.isSelected(.problems))
                 }
 
-                if workspace.showsUsagesTab {
+                if workspace.bottomTabs.isAvailable(.usages) {
                     IDEUsagesPanel()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .opacity(workspace.bottomTabs.isSelected(.usages) ? 1 : 0)
@@ -621,7 +621,7 @@ struct IDETerminalPanel: View {
                         .accessibilityHidden(!workspace.bottomTabs.isSelected(.usages))
                 }
 
-                if workspace.showsSourceControlTab {
+                if workspace.bottomTabs.isAvailable(.sourceControl) {
                     IDESourceControlPanel(gitStatus: workspace.gitStatus)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .opacity(workspace.bottomTabs.isSelected(.sourceControl) ? 1 : 0)
@@ -900,7 +900,7 @@ private struct IDETerminalLayoutMenu: View {
                 }
             }
             // The window is the panel in Terminal mode: its size is not a choice there.
-            if !workspace.isTerminalMode {
+            if !workspace.mode.isTerminalMode {
                 Section("Size") {
                     Toggle("Fullscreen", isOn: Binding(
                         get: { workspace.bottomPanel.isExpanded },

@@ -47,10 +47,10 @@ public struct IDERootView: View {
         _aiInspectorWidth = State(initialValue: session.aiInspectorWidth ?? IDEAIInspector.defaultWidth)
     }
 
-    private var isAIMode: Bool { workspace.isAIMode }
+    private var isAIMode: Bool { workspace.mode.isAIMode }
     /// The terminal covers the window: the sidebars, side panels and status bar step aside, and the
     /// expanded bottom panel (below) is the content.
-    private var isTerminalMode: Bool { workspace.isTerminalMode }
+    private var isTerminalMode: Bool { workspace.mode.isTerminalMode }
     private var isAgentPageShown: Bool { workspace.agent.coversEditor && workspace.hasOpenProject && !isAIMode }
     private var isAgentDocked: Bool {
         workspace.agent.isPanelVisible && !workspace.agent.settings.opensAsPage && workspace.hasOpenProject
@@ -59,8 +59,8 @@ public struct IDERootView: View {
 
     public var body: some View {
         let _ = IDEBodyDiagnostics.note("IDERootView")
-        let _ = workspace.layoutEpoch
-        let _ = workspace.windowMode
+        let _ = workspace.editorHosts.layoutEpoch
+        let _ = workspace.mode.current
         let _ = workspace.showsWelcome
         VStack(spacing: 0) {
             // Full screen: the native tab bar is the topmost strip and the toolbar row sits under it.
@@ -118,7 +118,7 @@ public struct IDERootView: View {
                             // A folder alone is not a document. The workbench always has an empty
                             // pane, so showing it here paints a text editor with no tab and no text.
                             if workspace.hasOpenDocuments {
-                                IDEEditorLayoutNode(layout: workspace.editorLayout, epoch: workspace.layoutEpoch, isRoot: true)
+                                IDEEditorLayoutNode(layout: workspace.editorLayout, epoch: workspace.editorHosts.layoutEpoch, isRoot: true)
                                     .coordinateSpace(name: IDEEditorTabsBar.panesSpace)
                                     // The tab being dragged, over the panes it can be dropped on.
                                     .overlay(alignment: .topLeading) { IDETabDragGhostLayer() }
@@ -132,7 +132,7 @@ public struct IDERootView: View {
                         .overlay {
                             if isAgentPageShown {
                                 // Expanded chat covers the editor, which stays mounted. Side Panel docks it.
-                                IDEAgentPage(agent: workspace.agent, onClose: workspace.hideAgentPage)
+                                IDEAgentPage(agent: workspace.agent, onClose: workspace.agentEntry.hidePage)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                                     .ideTransition(.opacity)
                             }
@@ -181,10 +181,10 @@ public struct IDERootView: View {
                     workspace.editorAreaSize = $0
                 }
 
-                if workspace.isSwiftUIPreviewVisible, !isTerminalMode, let preview = workspace.swiftUIPreview {
+                if workspace.swiftUIPreview.isVisible, !isTerminalMode, let preview = workspace.swiftUIPreview.session {
                     IDESidebarResizeHandle(width: $swiftUIPreviewWidth, edge: .trailing)
 
-                    IDESwiftUIPreviewPanel(session: preview, onClose: workspace.hideSwiftUIPreview)
+                    IDESwiftUIPreviewPanel(session: preview, onClose: workspace.swiftUIPreview.hide)
                         .frame(width: swiftUIPreviewWidth)
                         .idePanel()
                         .ideTransition(.opacity)
@@ -229,7 +229,7 @@ public struct IDERootView: View {
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentPageShown)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.bottomPanel.isVisible)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.bottomPanel.isExpanded)
-            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isSwiftUIPreviewVisible)
+            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.swiftUIPreview.isVisible)
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentDocked)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsProjectSidebar)
             // AI mode covers the editor, which stays mounted: its carets and scroll positions survive.
@@ -390,7 +390,7 @@ public struct IDERootView: View {
             sidebarWidth = workspace.sidebar.sidebarWidth
             projectSidebarWidth = workspace.sidebar.projectSidebarWidth
             agentPanelWidth = workspace.agentPanelWidth
-            aiInspectorWidth = workspace.aiInspectorWidth
+            aiInspectorWidth = workspace.mode.aiInspectorWidth
             workspace.focusActiveEditor()
         }
         .onChange(of: sidebarWidth) { _, newWidth in
@@ -403,7 +403,7 @@ public struct IDERootView: View {
             workspace.agentPanelWidth = newWidth
         }
         .onChange(of: aiInspectorWidth) { _, newWidth in
-            workspace.aiInspectorWidth = newWidth
+            workspace.mode.aiInspectorWidth = newWidth
         }
         // Building and writing the session is far too heavy to do on every tick of a resize drag,
         // so it waits for the sizes to settle. `task(id:)` cancels the pending save on each change.

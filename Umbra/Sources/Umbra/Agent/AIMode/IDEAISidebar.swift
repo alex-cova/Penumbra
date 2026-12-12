@@ -15,14 +15,14 @@ struct IDEAISidebar: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: IDEAppearance.Spacing.xs) {
-                IDEAISidebarAction(title: workspace.aiTab == .chat ? "New Chat" : "New Session", systemImage: "plus", action: startNew)
+                IDEAISidebarAction(title: workspace.mode.aiTab == .chat ? "New Chat" : "New Session", systemImage: "plus", action: startNew)
                 searchField
             }
             .padding(IDEAppearance.Spacing.sm)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-                    switch workspace.aiTab {
+                    switch workspace.mode.aiTab {
                     case .code: IDEAICodeList(query: query, highlightedSavedID: highlightedSavedID)
                     case .chat: IDEAIChatList(query: query, highlightedSavedID: highlightedSavedID)
                     }
@@ -40,7 +40,7 @@ struct IDEAISidebar: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(IDEAppearance.ColorToken.panel)
-        .onChange(of: workspace.aiTab) { _, _ in highlightedSavedID = nil }
+        .onChange(of: workspace.mode.aiTab) { _, _ in highlightedSavedID = nil }
         .onChange(of: query) { _, _ in
             if let highlightedSavedID, !keyboardRows.contains(.saved(highlightedSavedID)) {
                 self.highlightedSavedID = nil
@@ -53,7 +53,7 @@ struct IDEAISidebar: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: IDEAppearance.IconSize.toolbarGlyph - 1))
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
-            TextField(workspace.aiTab == .chat ? "Search chats" : "Search sessions", text: $query)
+            TextField(workspace.mode.aiTab == .chat ? "Search chats" : "Search sessions", text: $query)
                 .textFieldStyle(.plain)
                 .font(IDEAppearance.Typography.caption)
                 .focused($isSearchFocused)
@@ -84,7 +84,7 @@ struct IDEAISidebar: View {
     private func startNew() {
         query = ""
         highlightedSavedID = nil
-        switch workspace.aiTab {
+        switch workspace.mode.aiTab {
         case .code:
             workspace.agent.newConversation()
             workspace.agent.composerFocusRequest += 1
@@ -94,7 +94,7 @@ struct IDEAISidebar: View {
     }
 
     private var keyboardRows: [IDEAISidebarKeyboard.Row] {
-        switch workspace.aiTab {
+        switch workspace.mode.aiTab {
         case .chat:
             let chat = workspace.aiChat
             return IDEAISidebarKeyboard.chatOrder(
@@ -123,7 +123,7 @@ struct IDEAISidebar: View {
 
     private var currentRow: IDEAISidebarKeyboard.Row? {
         if let highlightedSavedID { return .saved(highlightedSavedID) }
-        switch workspace.aiTab {
+        switch workspace.mode.aiTab {
         case .chat: return .open(workspace.aiChat.selectedID)
         case .code: return .open(workspace.agent.selectedID)
         }
@@ -164,7 +164,7 @@ struct IDEAISidebar: View {
 
     private var titlesByRow: [IDEAISidebarKeyboard.Row: String] {
         var titles: [IDEAISidebarKeyboard.Row: String] = [:]
-        switch workspace.aiTab {
+        switch workspace.mode.aiTab {
         case .chat:
             let chat = workspace.aiChat
             for conversation in IDEAIChatList.openChats(in: chat, query: query) {
@@ -201,7 +201,7 @@ struct IDEAISidebar: View {
         switch row {
         case .open(let id):
             highlightedSavedID = nil
-            switch workspace.aiTab {
+            switch workspace.mode.aiTab {
             case .chat: workspace.aiChat.select(id)
             case .code: workspace.agent.select(id)
             }
@@ -213,7 +213,7 @@ struct IDEAISidebar: View {
     private func activate(_ row: IDEAISidebarKeyboard.Row?) {
         guard case .saved(let id) = row else { return }
         highlightedSavedID = nil
-        switch workspace.aiTab {
+        switch workspace.mode.aiTab {
         case .chat:
             workspace.aiChat.resume(id)
         case .code:
@@ -224,7 +224,7 @@ struct IDEAISidebar: View {
                 if isCurrent(group) {
                     workspace.agent.resume(id)
                 } else {
-                    workspace.openProjectInAIMode(URL(fileURLWithPath: group.projectRoot), resumeChat: id)
+                    workspace.aiMode.openProject(URL(fileURLWithPath: group.projectRoot), resumeChat: id)
                 }
             }
         }
@@ -276,10 +276,10 @@ private struct IDEAIProjectsSection: View {
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .textCase(.uppercase)
                 .padding(.horizontal, IDEAppearance.Spacing.xs)
-            IDEAISidebarAction(title: "Open Folder…", systemImage: "folder", action: workspace.chooseProjectInAIMode)
+            IDEAISidebarAction(title: "Open Folder…", systemImage: "folder", action: workspace.aiMode.chooseProject)
             ForEach(workspace.recentProjectURLs.prefix(6), id: \.self) { url in
                 IDEAISidebarAction(title: url.lastPathComponent, systemImage: "shippingbox") {
-                    workspace.openProjectInAIMode(url)
+                    workspace.aiMode.openProject(url)
                 }
                 .help(url.path)
             }
@@ -389,7 +389,7 @@ private struct IDEAISessionGroupView: View {
         if isCurrent {
             agent.resume(row.id)
         } else {
-            workspace.openProjectInAIMode(URL(fileURLWithPath: group.projectRoot), resumeChat: row.id)
+            workspace.aiMode.openProject(URL(fileURLWithPath: group.projectRoot), resumeChat: row.id)
         }
     }
 
@@ -398,7 +398,7 @@ private struct IDEAISessionGroupView: View {
             agent.newConversation()
             agent.composerFocusRequest += 1
         } else {
-            workspace.openProjectInAIMode(URL(fileURLWithPath: group.projectRoot))
+            workspace.aiMode.openProject(URL(fileURLWithPath: group.projectRoot))
         }
     }
 }

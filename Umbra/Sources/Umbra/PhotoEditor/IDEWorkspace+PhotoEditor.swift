@@ -52,7 +52,7 @@ extension IDEWorkspace {
         // The mirror only judges when it knows this pane: before the first `refreshPresentation`
         // it doesn't, and the tree is all there is. Either way the mirror is touched, which is
         // what subscribes the caller to tab switches.
-        if let tabs = tabsByPane[paneID] {
+        if let tabs = tabs.rowsByPane[paneID] {
             guard tabs.contains(where: \.isSelected) else { return nil }
         }
         return document

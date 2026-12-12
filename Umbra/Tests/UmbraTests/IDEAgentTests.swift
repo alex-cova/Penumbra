@@ -637,7 +637,7 @@ final class IDEAgentControllerTests: XCTestCase {
             let workspace = IDEWorkspace()
             workspace.project.setRoot(project)
             weakWorkspace = workspace
-            controller.attach(host: workspace)
+            controller.attach(host: workspace.agentBridge)
             controller.draft = "go"
             controller.send()
             await eventually("streaming starts") { controller.entries.contains { $0.kind == .assistant } }
@@ -661,7 +661,7 @@ final class IDEAgentControllerTests: XCTestCase {
             let workspace = IDEWorkspace()
             workspace.project.setRoot(project)
             weakWorkspace = workspace
-            controller.attach(host: workspace)
+            controller.attach(host: workspace.agentBridge)
             controller.draft = "go"
             controller.send()
             await eventually("run ends") { !controller.isRunning }

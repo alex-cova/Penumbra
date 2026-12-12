@@ -45,7 +45,7 @@ final class IDEAgentMentionsTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
     }

@@ -97,7 +97,7 @@ struct IDEAgentPlanCard: View {
                 Spacer()
                 if let plan = entry.planText {
                     IDEIconButton(systemImage: "square.and.pencil", help: "Open the plan in an editor tab") {
-                        workspace.agentOpenText(title: "Plan", text: plan)
+                        workspace.agentBridge.agentOpenText(title: "Plan", text: plan)
                     }
                     .ideIconButtonSize(.compact)
                 }

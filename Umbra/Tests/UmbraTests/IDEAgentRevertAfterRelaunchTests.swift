@@ -53,7 +53,7 @@ final class IDEAgentRevertAfterRelaunchTests: XCTestCase, @unchecked Sendable {
                 if failingClient { throw CocoaError(.fileNoSuchFile) }
                 return client
             })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return controller
     }

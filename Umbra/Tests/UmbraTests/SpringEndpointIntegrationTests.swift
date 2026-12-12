@@ -283,7 +283,7 @@ final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
         let indexer = workspace.javaSupport.springIndexer
         await indexer.configure(model: model)
         await indexer.waitForScan()
-        let s = workspace.springStore
+        let s = workspace.spring.store
         s.refresh(indexer: indexer)
         await s.waitForLoad()
         return s
@@ -338,7 +338,7 @@ final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
         await workspace.javaSupport.mirrorSpringModules()
         let endpoint = try XCTUnwrap(store.endpointRows.first { $0.handler == "create" })
         store.endpointFilter.text = "zzz-nothing-matches"
-        workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.revealEndpoint, arguments: [endpoint.contextID, endpoint.id.raw]))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.revealEndpoint, arguments: [endpoint.contextID, endpoint.id.raw]))
         await store.waitForLoad()
         XCTAssertEqual(workspace.sidebar.selectedSidebarTab, .spring)
         XCTAssertEqual(store.section, .endpoints)
@@ -349,7 +349,7 @@ final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
     func testGoToHandlerOpensTheSourceAtTheHandler() async throws {
         let store = await loadedStore()
         let endpoint = try XCTUnwrap(store.endpointRows.first { $0.handler == "health" })
-        workspace.openSpringLocation(endpoint.handlerLocation, title: endpoint.handlerTitle)
+        workspace.spring.openLocation(endpoint.handlerLocation, title: endpoint.handlerTitle)
         try await waitUntil { self.workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL == endpoint.handlerLocation.url }
         XCTAssertEqual(workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL, endpoint.handlerLocation.url)
     }
@@ -357,7 +357,7 @@ final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
     func testGenerateHTTPRequestOpensAnUnsavedHttpBufferAndSendsNothing() async throws {
         let store = await loadedStore()
         let endpoint = try XCTUnwrap(store.endpointRows.first { $0.handler == "find" })
-        workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.generateHTTPRequest, arguments: [endpoint.contextID, endpoint.id.raw]))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.generateHTTPRequest, arguments: [endpoint.contextID, endpoint.id.raw]))
         try await waitUntil { self.workspace.workbench.activePane.selectedDocument?.displayName.hasSuffix(".http") == true }
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
         XCTAssertNil(document.url, "an untitled buffer: nothing is written to the project")
@@ -371,7 +371,7 @@ final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
 
     func testCopyCommandPutsTheRouteOnThePasteboard() async throws {
         _ = await loadedStore()
-        workspace.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.copyText, arguments: ["GET /health"]))
+        workspace.spring.performMarkerCommand(CodeActionCommand(id: SpringMarkers.Command.copyText, arguments: ["GET /health"]))
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), "GET /health")
     }
 
@@ -427,10 +427,10 @@ final class SpringEndpointToolWindowTests: XCTestCase, @unchecked Sendable {
 
     func testReturnOpensTheSelectedHandlerAndDoesNothingWithoutASelection() async throws {
         let store = await loadedStore()
-        XCTAssertFalse(workspace.openSelectedSpringEndpoint(in: store), "no selection: the key is not handled")
+        XCTAssertFalse(workspace.spring.openSelectedEndpoint(in: store), "no selection: the key is not handled")
         let endpoint = try XCTUnwrap(store.endpointRows.first { $0.handler == "delete" })
         store.selectedEndpointID = endpoint.id
-        XCTAssertTrue(workspace.openSelectedSpringEndpoint(in: store))
+        XCTAssertTrue(workspace.spring.openSelectedEndpoint(in: store))
         try await waitUntil { self.workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL == endpoint.handlerLocation.url }
     }
 

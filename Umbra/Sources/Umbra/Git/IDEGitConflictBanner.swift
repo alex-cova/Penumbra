@@ -9,7 +9,7 @@ struct IDEGitConflictBanner: View {
     let paneID: UUID
 
     var body: some View {
-        let selectedID = workspace.tabsByPane[paneID]?.first(where: \.isSelected)?.id
+        let selectedID = workspace.tabs.rowsByPane[paneID]?.first(where: \.isSelected)?.id
         let document = workspace.workbench.layout.findPane(id: paneID)?.documents.first { $0.id == selectedID }
         if let document, document.contentKind == .text, let path = document.url?.standardizedFileURL.path,
            IDEGitConflictBannerPolicy.shows(conflicted: workspace.gitStatus.conflictedPaths.contains(path)) {

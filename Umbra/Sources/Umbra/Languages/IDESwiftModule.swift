@@ -71,13 +71,13 @@ struct IDESwiftModule: IDELanguageModule {
             ),
             EditorCommand(
                 id: "swift.toggleSwiftUIPreview", title: "Swift: Toggle SwiftUI Preview", group: "Swift",
-                action: { [weak workspace] in workspace?.toggleSwiftUIPreview() }
+                action: { [weak workspace] in workspace?.swiftUIPreview.toggle() }
             ),
             EditorCommand(
                 id: "swift.refreshSwiftUIPreview", title: "Swift: Refresh SwiftUI Preview", group: "Swift",
                 action: { [weak workspace] in
-                    guard let workspace, workspace.isSwiftUIPreviewVisible else { return }
-                    workspace.swiftUIPreview?.refresh()
+                    guard let workspace, workspace.swiftUIPreview.isVisible else { return }
+                    workspace.swiftUIPreview.session?.refresh()
                 }
             ),
             EditorCommand(
@@ -88,7 +88,7 @@ struct IDESwiftModule: IDELanguageModule {
                 id: "swiftpm.showPackageDependencies", title: "SwiftPM: Show Package Dependencies", group: "Swift",
                 action: { [weak workspace] in
                     guard let workspace, workspace.swiftPM.isActive else { return }
-                    workspace.openDiagram(IDESwiftPMProjectSystem.resolvedPackagesDiagramRequest())
+                    workspace.diagrams.open(IDESwiftPMProjectSystem.resolvedPackagesDiagramRequest())
                 }
             ),
             EditorCommand(
@@ -107,9 +107,9 @@ struct IDESwiftModule: IDELanguageModule {
     }
 
     func toolbarItems(for workspace: IDEWorkspace) -> [IDEToolbarItem] {
-        guard workspace.statusLanguage == "swift", workspace.canPreviewSwiftUI || workspace.isSwiftUIPreviewVisible else { return [] }
+        guard workspace.statusLanguage == "swift", workspace.swiftUIPreview.canPreview || workspace.swiftUIPreview.isVisible else { return [] }
         return [.previewToggle(
-            id: "swift.preview", isVisible: workspace.isSwiftUIPreviewVisible, help: "Toggle SwiftUI Preview", workspace: workspace
+            id: "swift.preview", isVisible: workspace.swiftUIPreview.isVisible, help: "Toggle SwiftUI Preview", workspace: workspace
         )]
     }
 
@@ -124,7 +124,7 @@ struct IDESwiftModule: IDELanguageModule {
             IDEMenuContribution(id: "swift.run", menu: .run, order: 100) { ref in AnyView(IDESwiftRunItems(ref: ref)) },
             IDEMenuContribution(id: "swift.diagrams", menu: .tools, order: 100) { ref in AnyView(IDESwiftDiagramItems(ref: ref)) }
         ]
-        if workspace.canPreviewSwiftUI || workspace.isSwiftUIPreviewVisible {
+        if workspace.swiftUIPreview.canPreview || workspace.swiftUIPreview.isVisible {
             items.append(.previewMenuItem(id: "swift.preview", title: "SwiftUI Preview", systemImage: "swift"))
         }
         return items
@@ -185,7 +185,7 @@ extension IDEWorkspace {
             return
         }
         let standardized = url.standardizedFileURL
-        openDiagram(IDEDiagramRequest(
+        diagrams.open(IDEDiagramRequest(
             id: "swift:classes:" + standardized.path,
             title: "Classes: \(standardized.lastPathComponent)",
             symbolName: "square.stack.3d.up",
@@ -207,7 +207,7 @@ extension IDEWorkspace {
             notifications.post("This folder has no Package.swift.", category: .general)
             return
         }
-        openDiagram(IDESwiftPMProjectSystem.dependenciesDiagramRequest())
+        diagrams.open(IDESwiftPMProjectSystem.dependenciesDiagramRequest())
     }
 }
 

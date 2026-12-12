@@ -197,7 +197,7 @@ final class IDEAgentEditingTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         return controller
     }
 
@@ -320,24 +320,24 @@ final class IDEAgentEditingTests: XCTestCase, @unchecked Sendable {
     // MARK: - The real workspace's command and build hooks
 
     func testGradleOnAProjectThatIsNotGradleEndsWithANotStartedOutcomeInsteadOfHanging() async throws {
-        let outcome = await workspace.agentRunGradle(tasks: ["test"], options: [], timeout: 30)
+        let outcome = await workspace.agentBridge.agentRunGradle(tasks: ["test"], options: [], timeout: 30)
         guard case .notStarted(let reason) = outcome else { return XCTFail("expected notStarted, got \(outcome)") }
         XCTAssertTrue(reason.contains("not a Gradle project"), reason)
         XCTAssertFalse(workspace.agent.isGradleRunActive, "the flag is cleared on every exit")
     }
 
     func testFreshProblemsSaysWhyWhenNoCompilerIsConfigured() async throws {
-        let result = await workspace.agentFreshProblems(relativePaths: ["src/A.java", "notes.md"])
+        let result = await workspace.agentBridge.agentFreshProblems(relativePaths: ["src/A.java", "notes.md"])
         XCTAssertTrue(result.problems.isEmpty)
         XCTAssertNotNil(result.unavailable, "no compiler is not the same as no problems")
-        let none = await workspace.agentFreshProblems(relativePaths: ["notes.md"])
+        let none = await workspace.agentBridge.agentFreshProblems(relativePaths: ["notes.md"])
         XCTAssertNil(none.unavailable, "nothing Java was asked about, so nothing to apologise for")
     }
 
     func testTheCommandEnvironmentIsBuiltAndCarriesTheUsersExtras() async throws {
         IDEAgentSettings.shared.commandEnvironmentText = "AGENT_TEST_EXTRA=1"
         defer { IDEAgentSettings.shared.commandEnvironmentText = "" }
-        let environment = await workspace.agentCommandEnvironment()
+        let environment = await workspace.agentBridge.agentCommandEnvironment()
         XCTAssertEqual(environment["AGENT_TEST_EXTRA"], "1")
         XCTAssertEqual(environment["TERM"], "dumb")
         XCTAssertTrue(environment["PATH"]?.contains("/usr/bin") == true)
@@ -345,7 +345,7 @@ final class IDEAgentEditingTests: XCTestCase, @unchecked Sendable {
 
     func testSavingABufferThatIsNotOpenIsHarmless() async throws {
         try write("src/A.java", "class A {}\n")
-        await workspace.agentSaveBuffers(relativePaths: ["src/A.java", "does/not/exist.java"])
+        await workspace.agentBridge.agentSaveBuffers(relativePaths: ["src/A.java", "does/not/exist.java"])
         XCTAssertEqual(disk("src/A.java"), "class A {}\n")
     }
 

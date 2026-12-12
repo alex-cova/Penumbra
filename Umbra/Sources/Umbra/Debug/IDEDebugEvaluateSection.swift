@@ -54,6 +54,7 @@ struct IDEDebugEvaluateSection: View {
                 .padding(.horizontal, IDEAppearance.Spacing.sm)
                 .padding(.bottom, IDEAppearance.Spacing.xs)
             IDEDebugValueList(
+                debugger: workspace.debugger, focusEditor: workspace.focusActiveEditor,
                 session: session,
                 groups: [.init(roots: evaluationRoots(session))],
                 resetID: session.evaluations.map { "\($0.id)" }.joined(separator: ","),

@@ -68,7 +68,9 @@ enum IDEDebugValueTree {
 /// A flattened, keyboard-first tree of debugger values. Evaluate, Memory, Variables and Quick
 /// Evaluate all show one of these so expanding a node never traps arrow keys inside a disclosure.
 struct IDEDebugValueList: View {
-    @Environment(IDEWorkspace.self) private var workspace
+    let debugger: IDEDebuggerController
+    /// Escape hands the keyboard back to the editor.
+    var focusEditor: () -> Void = {}
     let session: JavaDebugSession
     let groups: [IDEDebugValueTree.Group]
     var resetID: String
@@ -89,7 +91,7 @@ struct IDEDebugValueList: View {
     @State private var lastResetID = ""
 
     private var focus: FocusState<Bool>.Binding { listFocus ?? $localFocus }
-    private var addWatch: (String) -> Void { onAddWatch ?? { workspace.debugger.addWatch($0) } }
+    private var addWatch: (String) -> Void { onAddWatch ?? { debugger.addWatch($0) } }
 
     var body: some View {
         let rows = IDEDebugValueTree.flatten(
@@ -156,7 +158,7 @@ struct IDEDebugValueList: View {
                 }
                 if let editingWatch, row.isWatch, (row.value.name ?? row.value.expression) == editingWatch {
                     IDETextField(text: $watchDraft, placeholder: "Watch", font: IDEAppearance.Typography.monoSmall) {
-                        workspace.debugger.replaceWatch(editingWatch, with: watchDraft)
+                        debugger.replaceWatch(editingWatch, with: watchDraft)
                         self.editingWatch = nil
                     }
                     .onExitCommand { self.editingWatch = nil }
@@ -190,7 +192,7 @@ struct IDEDebugValueList: View {
     private func watchMenu(_ row: IDEDebugValueTree.Row) -> some View {
         if row.isWatch, let expression = row.value.name ?? optionalExpression(row) {
             Button("Edit Watch") { beginWatchEdit(expression) }
-            Button("Remove Watch") { workspace.debugger.removeWatch(expression) }
+            Button("Remove Watch") { debugger.removeWatch(expression) }
         }
     }
 
@@ -263,7 +265,7 @@ struct IDEDebugValueList: View {
         guard escapesToEditor else {
             return .ignored
         }
-        workspace.focusActiveEditor()
+        focusEditor()
         return .handled
     }
 

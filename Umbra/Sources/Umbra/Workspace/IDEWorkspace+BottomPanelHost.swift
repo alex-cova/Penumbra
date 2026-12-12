@@ -7,29 +7,35 @@ extension IDEWorkspace: IDEBottomPanelHost {
         gitStatus.refresh()
     }
 
-    /// Whether `tab` has something to show now. Docker always does; a language module's tab is
-    /// there while the module offers it.
+    /// Whether `tab` has something to show now. Each read-only tab appears with its own content: Run
+    /// with the first program Run starts, a hierarchy once one was requested (or pinned), Debug with a
+    /// session that was not dismissed, Gradle and Maven while a sync or goal runs or has output worth
+    /// revisiting, HTTP for an `.http` file or after a request, Problems and Usages with a project
+    /// and a search. Source control waits for git's first status. Docker always has one; a language
+    /// module's own tab is there while the module offers it.
     func isBottomTabAvailable(_ tab: IDEBottomPanelTab) -> Bool {
-        if tab == .docker {
-            return true
+        switch tab {
+        case .docker: true
+        case .problems: hasOpenProject
+        case .usages: usages.hasContent
+        case .sourceControl: gitStatus.isChromeVisible
+        case .run: runs.hasContent
+        case .typeHierarchy: typeHierarchy.hasContent || !typePins.isEmpty
+        case .callHierarchy: callHierarchy.hasContent || !callPins.isEmpty
+        case .debug: debugger.presentsDebugger
+        case .testResults: testResults.hasContent || gradle.isActive
+        case .gradle: gradle.showsConsole
+        case .maven: maven.showsConsole
+        case .http: statusLanguage == "http" || httpSupport.isSending || !httpSupport.responseLog.lines.isEmpty
+        default: languageModuleBottomTabs().contains { $0.tab == tab }
         }
-        if tab == .problems {
-            return showsProblemsTab
-        }
-        if tab == .debug {
-            return showsDebugTab
-        }
-        if tab == .usages {
-            return showsUsagesTab
-        }
-        if tab == .sourceControl {
-            return showsSourceControlTab
-        }
-        return languageModuleBottomTabs().contains { $0.tab == tab }
     }
 
     /// What `IDETerminalHost` asks: show a read-only tab and reveal the panel.
     func showBottomTab(_ tab: IDEBottomPanelTab) {
         bottomTabs.show(tab)
     }
+
+    /// What `IDETerminalHost` asks: whether Changes and History appear.
+    var showsSourceControlTab: Bool { isBottomTabAvailable(.sourceControl) }
 }

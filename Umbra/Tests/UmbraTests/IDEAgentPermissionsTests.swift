@@ -42,7 +42,7 @@ final class IDEAgentPermissionsTests: XCTestCase, @unchecked Sendable {
         settings.mode = mode
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         return controller
     }
 
@@ -202,7 +202,7 @@ final class IDEAgentPermissionsTests: XCTestCase, @unchecked Sendable {
     // MARK: - Tools
 
     func testGradleToolsExposeTheCommandLineToRules() throws {
-        let support = IDEAgentCommandSupport(root: project, box: IDEAgentHostBox(workspace))
+        let support = IDEAgentCommandSupport(root: project, box: IDEAgentHostBox(workspace.agentBridge))
         let gradle = IDEGradleTool(support: support)
         XCTAssertEqual(
             gradle.permissionSubject(for: try ToolArguments(json: #"{"tasks":["build"],"options":["--info"],"reason":"r"}"#)),

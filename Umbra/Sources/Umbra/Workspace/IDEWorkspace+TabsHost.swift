@@ -4,8 +4,7 @@ import Penumbra
 /// The window's side of `IDETabsController`: glue over the hosts, the services and the chrome.
 extension IDEWorkspace: IDETabsHost {
     func discardHost(for paneID: UUID) {
-        hostCache.remove(paneID)
-        hostedPaneIDs.remove(paneID)
+        editorHosts.discard(paneID)
     }
 
     func syncWorkbenchToServices() {

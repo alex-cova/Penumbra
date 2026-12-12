@@ -41,7 +41,7 @@ struct IDETitlebarGlobalActions: View {
                 systemImage: "brain",
                 help: workspace.hasOpenProject ? "Agent" : "Open a folder to use the agent",
                 isActive: workspace.agent.isPanelVisible && workspace.hasOpenProject,
-                action: workspace.toggleAgentPanel
+                action: workspace.agentEntry.togglePanel
             )
             .disabled(!workspace.hasOpenProject)
             .accessibilityIdentifier(IDEACPAccessibility.agentToggle)
@@ -49,7 +49,7 @@ struct IDETitlebarGlobalActions: View {
             IDEIconButton(
                 systemImage: "sparkles",
                 help: "AI Mode",
-                action: { workspace.showAIMode() }
+                action: { workspace.mode.showAIMode() }
             )
 
             IDEIconButton(

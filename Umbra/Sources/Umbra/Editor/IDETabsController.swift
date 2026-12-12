@@ -41,6 +41,56 @@ final class IDETabsController {
     let workbench: EditorWorkbench
     @ObservationIgnored private weak var host: (any IDETabsHost)?
 
+    // MARK: - What the tab bars show
+
+    /// Each pane's tabs as the bars draw them, republished by `publishRows()` on every change of tabs.
+    var rowsByPane: [UUID: [IDETabRow]] = [:]
+    /// The pane the bars and layout draw as active.
+    private(set) var activePaneID = UUID()
+    /// Derived from `rowsByPane` so the toolbar's close group does not re-evaluate on every tab
+    /// click (`rowsByPane` is rewritten, and so notifies, on every `publishRows()`).
+    private(set) var hasMultiplePanes = false
+    /// The icon a tab shows in place of its file icon (a diagram's, a profile's); the window knows the kinds.
+    @ObservationIgnored var symbolName: (WorkbenchDocument) -> String? = { _ in nil }
+
+    func publishActivePane() {
+        if activePaneID != workbench.activePaneID { activePaneID = workbench.activePaneID }
+    }
+
+    /// Rebuilds the rows from the workbench, writing only what changed.
+    func publishRows() {
+        publishActivePane()
+        var rows: [UUID: [IDETabRow]] = [:]
+        for pane in workbench.panes {
+            rows[pane.id] = pane.documents.map { document in
+                IDETabRow(
+                    id: document.id,
+                    title: document.displayName,
+                    isDirty: document.isDirty,
+                    isSelected: document.id == pane.selectedDocumentID,
+                    symbolName: symbolName(document)
+                )
+            }
+        }
+        rowsByPane = rows
+        let multiplePanes = rows.count > 1
+        if hasMultiplePanes != multiplePanes { hasMultiplePanes = multiplePanes }
+    }
+
+    /// Publishes the dirty dot of the active pane's row for `document` when it differs. `nil` when the
+    /// pane has no such row; otherwise whether the row changed.
+    func publishDirtyMark(of document: WorkbenchDocument) -> Bool? {
+        let paneID = workbench.activePaneID
+        guard var rows = rowsByPane[paneID], let index = rows.firstIndex(where: { $0.id == document.id }) else {
+            return nil
+        }
+        let row = rows[index]
+        guard row.isDirty != document.isDirty else { return false }
+        rows[index] = IDETabRow(id: row.id, title: row.title, isDirty: document.isDirty, isSelected: row.isSelected, symbolName: row.symbolName)
+        rowsByPane[paneID] = rows
+        return true
+    }
+
     init(workbench: EditorWorkbench) {
         self.workbench = workbench
     }

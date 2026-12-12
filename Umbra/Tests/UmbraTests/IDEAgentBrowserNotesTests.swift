@@ -173,7 +173,7 @@ final class IDEAgentBrowserNotesChatTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
     }
@@ -185,7 +185,7 @@ final class IDEAgentBrowserNotesChatTests: XCTestCase, @unchecked Sendable {
     }
 
     private func addNote(_ text: String) throws -> IDEAIAnnotation {
-        let browser = try XCTUnwrap(workspace.ensureAIBrowser())
+        let browser = try XCTUnwrap(workspace.aiMode.ensureBrowser())
         let element = IDEAIElementInfo(
             selector: "#save", tag: "button", id: "save", classes: ["btn"], role: "button", label: "Save", text: "Save",
             html: "<button id=\"save\">Save</button>", rect: .init(x: 0, y: 0, w: 1, h: 1), styles: [:], ancestors: [],
@@ -206,7 +206,7 @@ final class IDEAgentBrowserNotesChatTests: XCTestCase, @unchecked Sendable {
         let first = try firstUserText(client)
         XCTAssertTrue(first.contains("fix my page"))
         XCTAssertTrue(first.contains("1. Note: \"Make this the primary button\""))
-        XCTAssertEqual(workspace.aiBrowser?.annotations.item(note.id)?.status, .sent)
+        XCTAssertEqual(workspace.aiMode.browser?.annotations.item(note.id)?.status, .sent)
         XCTAssertEqual(controller.entries.first { $0.kind == .user }?.attachments.first?.hasPrefix("1 browser note"), true, "the row shows what went along")
 
         await send(controller, "anything else?")
@@ -220,11 +220,11 @@ final class IDEAgentBrowserNotesChatTests: XCTestCase, @unchecked Sendable {
         controller.selected.attachesBrowserNotes = false
         await send(controller, "unrelated question")
         XCTAssertFalse(try firstUserText(client).contains("Browser notes"))
-        XCTAssertEqual(workspace.aiBrowser?.annotations.item(note.id)?.status, .open, "still open, still on the page")
+        XCTAssertEqual(workspace.aiMode.browser?.annotations.item(note.id)?.status, .open, "still open, still on the page")
 
         controller.selected.attachesBrowserNotes = true
         await send(controller, "now the notes")
-        XCTAssertEqual(workspace.aiBrowser?.annotations.item(note.id)?.status, .sent)
+        XCTAssertEqual(workspace.aiMode.browser?.annotations.item(note.id)?.status, .sent)
     }
 
     func testTheNotesAreInTheMentionList() throws {

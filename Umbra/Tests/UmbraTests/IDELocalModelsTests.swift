@@ -74,7 +74,7 @@ final class IDELocalModelsStoreTests: XCTestCase, @unchecked Sendable {
         let testStore = try XCTUnwrap(IDESharedServices.testStoreDirectory)
         let store = IDELocalModelsStore.shared
         XCTAssertEqual(store.modelsFolder, testStore.appendingPathComponent("Models", isDirectory: true))
-        XCTAssertEqual(IDEWorkspace.agentScratchFolder, testStore.appendingPathComponent("Scratch", isDirectory: true))
+        XCTAssertEqual(IDEAgentBridge.agentScratchFolder, testStore.appendingPathComponent("Scratch", isDirectory: true))
     }
 
     func testInstalledModelsAreListedAndInspected() throws {

@@ -1054,7 +1054,7 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 order: IDEToolWindow.Order.gradleSidebar
             ))
         }
-        if workspace.showsGradleConsoleTab {
+        if workspace.bottomTabs.isAvailable(.gradle) {
             windows.append(workspace.bottomToolWindow(
                 .gradle, "text.alignleft", "Gradle Console", nil, .purple, .trailingBottom,
                 order: IDEToolWindow.Order.gradleConsole
@@ -1071,7 +1071,7 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
     }
 
     func bottomTabs(for workspace: IDEWorkspace) -> [IDEBottomTabContribution] {
-        guard workspace.showsGradleConsoleTab else { return [] }
+        guard workspace.bottomTabs.isAvailable(.gradle) else { return [] }
         return [IDEBottomTabContribution(
             tab: .gradle, order: IDEBottomPanelTab.Order.gradle,
             item: { workspace in

@@ -70,7 +70,7 @@ extension IDEWorkspace: IDEProjectRoot, IDEWindowAccess, IDEProblemReporting, ID
 
     var visibleEditors: [IDEEditorHandle] {
         workbench.panes.compactMap { pane in
-            guard let textView = hostCache.peek(pane.id)?.textView else { return nil }
+            guard let textView = editorHosts.peek(pane.id)?.textView else { return nil }
             return IDEEditorHandle(textView: textView, url: pane.selectedDocument?.url)
         }
     }

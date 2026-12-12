@@ -255,15 +255,15 @@ final class IDEBrowserInspectToolTests: XCTestCase, @unchecked Sendable {
         configure(settings)
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
     }
 
     private func open(_ address: String) async throws {
-        let browser = try XCTUnwrap(workspace.ensureAIBrowser())
+        let browser = try XCTUnwrap(workspace.aiMode.ensureBrowser())
         await browser.load(html: fixturePage, baseURL: try XCTUnwrap(URL(string: address)))
-        for _ in 0..<200 where workspace.aiBrowserPageInfo.url == nil { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<200 where workspace.aiMode.browserPageInfo.url == nil { try? await Task.sleep(for: .milliseconds(10)) }
         for _ in 0..<200 {
             if await browser.inspector("return window.__umbra && window.__umbra.snapshot ? 'yes' : 'no'") == "yes" { break }
             try? await Task.sleep(for: .milliseconds(20))
@@ -358,7 +358,7 @@ final class IDEBrowserInspectToolTests: XCTestCase, @unchecked Sendable {
         XCTAssertNil(entry.approval)
         XCTAssertTrue(entry.output?.isError == true)
         XCTAssertTrue(entry.output?.text.contains("No page is open in the Browser tab") == true)
-        XCTAssertNil(workspace.aiBrowser, "asking never made a web view")
+        XCTAssertNil(workspace.aiMode.browser, "asking never made a web view")
     }
 
     func testTheToolIsOfferedInPlanModeAndOffWhenTheSettingIsOff() async throws {
@@ -389,6 +389,6 @@ final class IDEBrowserInspectToolTests: XCTestCase, @unchecked Sendable {
         let (controller, _) = makeController([.text("hi")])
         run(controller)
         await waitFor("the run ends") { !controller.isRunning }
-        XCTAssertNil(workspace.aiBrowser, "offering the tool does not create the page")
+        XCTAssertNil(workspace.aiMode.browser, "offering the tool does not create the page")
     }
 }

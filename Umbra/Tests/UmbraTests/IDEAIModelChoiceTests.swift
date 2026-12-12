@@ -291,7 +291,7 @@ final class IDEAIModelChoiceTests: XCTestCase, @unchecked Sendable {
     private func conversationController(settings: IDEAgentSettings, global: MockLLMClient) -> IDEAgentController {
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in global })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         return controller
     }
 

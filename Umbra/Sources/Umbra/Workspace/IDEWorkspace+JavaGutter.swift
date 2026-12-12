@@ -20,7 +20,7 @@ extension IDEWorkspace {
 
     /// The file the pane holding `textView` shows now.
     func documentURL(shownIn textView: TextView) -> URL? {
-        workbench.panes.first { hostCache.peek($0.id)?.textView === textView }?.selectedDocument?.url?.standardizedFileURL
+        workbench.panes.first { editorHosts.peek($0.id)?.textView === textView }?.selectedDocument?.url?.standardizedFileURL
     }
 
     func applyJavaGutter(_ gutter: JavaGutterContent, to textView: TextView) {
@@ -199,7 +199,7 @@ extension IDEWorkspace {
     }
 
     private func gutterRunDocument(file: URL, textView: TextView) -> IDERunDocument {
-        let language = workbench.panes.first { hostCache.peek($0.id)?.textView === textView }?.selectedDocument?.languageIdentifier
+        let language = workbench.panes.first { editorHosts.peek($0.id)?.textView === textView }?.selectedDocument?.languageIdentifier
         return IDERunDocument(
             url: file, languageIdentifier: language,
             caretUTF16Offset: textView.selectedRange.location, text: textView.text

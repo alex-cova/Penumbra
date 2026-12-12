@@ -1192,7 +1192,7 @@ final class IDEAgentConversation: Identifiable {
     /// The notes this message carried are marked sent, and the next message attaches open notes again.
     private func noteBrowserNotesSent(_ resolution: IDEAgentMentionResolution) {
         guard !resolution.sentNoteIDs.isEmpty else { return }
-        host?.agentMarkBrowserNotesSent(resolution.sentNoteIDs)
+        host?.agentBrowserTab?.markBrowserNotesSent(resolution.sentNoteIDs)
         attachesBrowserNotes = true
     }
 
@@ -1211,10 +1211,10 @@ final class IDEAgentConversation: Identifiable {
         sources.problems = { [weak host] in host?.agentProblems() ?? [] }
         sources.openFiles = { [weak host] in host?.agentOpenFilePaths() ?? [] }
         sources.terminalTail = { [weak host] in host?.agentTerminalTail(lines: $0) }
-        sources.browserNotes = { [weak host] in host?.agentBrowserNotes() ?? [] }
+        sources.browserNotes = { [weak host] in host?.agentBrowserTab?.browserNotes() ?? [] }
         sources.pendingBrowserNotes = { [weak self, weak host] in
             guard let self, self.attachesBrowserNotes else { return [] }
-            return (host?.agentBrowserNotes() ?? []).filter { $0.status == .open }
+            return (host?.agentBrowserTab?.browserNotes() ?? []).filter { $0.status == .open }
         }
         sources.skill = { [weak self] name in self?.commandCatalog?.skillCatalog.skill(named: name) }
         if let workspace = agentWorkspace, let host {
@@ -2024,7 +2024,7 @@ final class IDEAgentConversation: Identifiable {
         }
         if let search = IDEAgentWebSearch.tool(settings: settings) { tools.append(search) }
         if settings.webFetchEnabled { tools.append(WebFetchTool()) }
-        if settings.browserToolsEnabled, let info = host.agentBrowserPageInfo {
+        if settings.browserToolsEnabled, let info = host.agentBrowserTab?.browserPageInfo {
             let access = IDEAgentBrowserAccess(host: host, info: info)
             tools.append(IDEBrowserInspectTool(access: access))
             tools.append(IDEBrowserActTool(access: access))

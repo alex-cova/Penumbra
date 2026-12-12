@@ -70,7 +70,7 @@ final class IDEJavaDebugLaunchTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(sawActive || workspace.debugger.java.state != .idle, "the debugger never attached: \(workspace.debugger.java.state)")
         if case .failed = workspace.debugger.java.state { XCTFail("the session failed: \(workspace.debugger.java.state)") }
         XCTAssertNotNil(workspace.debugger.debugRunSession, "the debugged JVM is kept so Stop ends it")
-        XCTAssertTrue(workspace.showsDebugTab)
+        XCTAssertTrue(workspace.bottomTabs.isAvailable(.debug))
         workspace.debugger.stop()
         XCTAssertNil(workspace.debugger.debugRunSession)
     }

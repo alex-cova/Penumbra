@@ -38,7 +38,7 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         return (controller, client)
     }
 
@@ -170,7 +170,7 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
         settings.model = model
         let controller = IDEAgentController(
             settings: settings, clientFactory: { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.draft = "I want a greeting file in this project, but I have not decided its name. Use ask_user to ask me which name I want (offer two options), keep a todo checklist of your steps, then create that file with write_file containing the text hello."
         controller.send()
 

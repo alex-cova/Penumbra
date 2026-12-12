@@ -74,7 +74,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testIDEOpensTheEditorAsBefore() {
         let workspace = makeWorkspace(startingIn: .ide)
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertTrue(workspace.showsWelcome)
         XCTAssertFalse(workspace.bottomPanel.isVisible)
     }
@@ -82,8 +82,8 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testTerminalOpensAFullWindowShell() {
         let workspace = makeWorkspace(startingIn: .terminal)
 
-        XCTAssertEqual(workspace.windowMode, .terminal)
-        XCTAssertTrue(workspace.isTerminalMode)
+        XCTAssertEqual(workspace.mode.current, .terminal)
+        XCTAssertTrue(workspace.mode.isTerminalMode)
         XCTAssertTrue(workspace.bottomPanel.isVisible)
         XCTAssertTrue(workspace.bottomPanel.isExpanded)
         XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
@@ -94,9 +94,9 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testAgenticOpensAIModeOnCode() {
         let workspace = makeWorkspace(startingIn: .agentic)
 
-        XCTAssertEqual(workspace.windowMode, .ai)
-        XCTAssertEqual(workspace.aiTab, .code)
-        XCTAssertFalse(workspace.isTerminalMode)
+        XCTAssertEqual(workspace.mode.current, .ai)
+        XCTAssertEqual(workspace.mode.aiTab, .code)
+        XCTAssertFalse(workspace.mode.isTerminalMode)
     }
 
     func testOpenWithEmptyFileOnlyAppliesToIDE() {
@@ -108,7 +108,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         let terminal = makeWorkspace(startingIn: .terminal)
         XCTAssertTrue(terminal.workbench.allDocuments().isEmpty)
-        XCTAssertEqual(terminal.windowMode, .terminal)
+        XCTAssertEqual(terminal.mode.current, .terminal)
     }
 
     // MARK: Leaving and coming back
@@ -120,15 +120,15 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         await workspace.openDocument(from: url)
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertTrue(workspace.bottomPanel.isVisible, "the terminal stays, docked under the editor")
         XCTAssertFalse(workspace.bottomPanel.isExpanded)
         XCTAssertEqual(workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL, url.standardizedFileURL)
         XCTAssertFalse(workspace.isEditorCoveredByOverlay)
 
-        workspace.toggleTerminalMode()
+        workspace.mode.toggleTerminalMode()
 
-        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertEqual(workspace.mode.current, .terminal)
         XCTAssertTrue(workspace.bottomPanel.isExpanded)
         XCTAssertEqual(shellTabs(workspace).map(\.id), [shell.id], "the same shell, so nothing restarted")
     }
@@ -138,7 +138,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.newFile()
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
     }
 
     func testOpeningAFolderKeepsTerminalMode() {
@@ -146,7 +146,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.openProjectFolder(directory)
 
-        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertEqual(workspace.mode.current, .terminal)
         XCTAssertEqual(workspace.project.rootURL?.standardizedFileURL, directory.standardizedFileURL)
         workspace.teardown()
     }
@@ -154,15 +154,15 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testTheEditorButtonAndTheAIButtonLeaveTerminalMode() {
         let workspace = makeWorkspace(startingIn: .terminal)
 
-        workspace.showEditorMode()
-        XCTAssertEqual(workspace.windowMode, .editor)
+        workspace.mode.showEditorMode()
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertFalse(workspace.bottomPanel.isExpanded)
 
-        workspace.showTerminalMode()
-        XCTAssertEqual(workspace.windowMode, .terminal)
+        workspace.mode.showTerminalMode()
+        XCTAssertEqual(workspace.mode.current, .terminal)
 
-        workspace.showAIMode(tab: .code)
-        XCTAssertEqual(workspace.windowMode, .ai)
+        workspace.mode.showAIMode(tab: .code)
+        XCTAssertEqual(workspace.mode.current, .ai)
         XCTAssertFalse(workspace.bottomPanel.isExpanded, "AI mode does not sit over an expanded panel")
     }
 
@@ -171,7 +171,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.terminal.toggleTerminal()
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertFalse(workspace.bottomPanel.isVisible)
         XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
@@ -181,7 +181,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.terminal.toggleBottomPanelExpanded()
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertTrue(workspace.bottomPanel.isVisible)
         XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
@@ -192,7 +192,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.terminal.closeTerminalTab(shell.id)
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertFalse(workspace.bottomPanel.isExpanded)
         XCTAssertTrue(workspace.showsWelcome)
     }
@@ -202,7 +202,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.sidebar.toggleAllToolWindows()
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
 
@@ -211,7 +211,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.terminal.applyTerminalSize(.third)
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         XCTAssertTrue(workspace.bottomPanel.isVisible)
         XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
@@ -222,9 +222,9 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(command?.title, "Toggle Terminal Mode")
 
         command?.action()
-        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertEqual(workspace.mode.current, .terminal)
         command?.action()
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
     }
 
     // MARK: Sessions
@@ -240,10 +240,10 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(decoded.windowMode, .terminal)
 
         let second = makeWorkspace(startingIn: .ide)
-        XCTAssertEqual(second.windowMode, .editor)
+        XCTAssertEqual(second.mode.current, .editor)
         await second.persistence.restoreAndWait(decoded)
 
-        XCTAssertEqual(second.windowMode, .terminal)
+        XCTAssertEqual(second.mode.current, .terminal)
         XCTAssertTrue(second.bottomPanel.isVisible)
         XCTAssertTrue(second.bottomPanel.isExpanded)
         XCTAssertEqual(shellTabs(second).count, 1)
@@ -256,10 +256,10 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         first.windowWillClose()
 
         let second = makeWorkspace(startingIn: .terminal)
-        XCTAssertEqual(second.windowMode, .terminal)
+        XCTAssertEqual(second.mode.current, .terminal)
         await second.persistence.restoreAndWait(session)
 
-        XCTAssertEqual(second.windowMode, .editor, "a restored window keeps the mode it was saved in")
+        XCTAssertEqual(second.mode.current, .editor, "a restored window keeps the mode it was saved in")
         XCTAssertFalse(second.bottomPanel.isExpanded)
     }
 
@@ -282,7 +282,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         workspace.dismissFirstRunGuide()
 
         XCTAssertFalse(workspace.showsFirstRunGuide)
-        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertEqual(workspace.mode.current, .terminal)
     }
 
     func testClosingTheFirstRunGuideLeavesAWindowThatAlreadyHasAFileAlone() async throws {
@@ -293,7 +293,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.dismissFirstRunGuide()
 
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
     }
 
     func testChoosingIDEInTheGuideDoesNotMoveAWindowOutOfAnotherMode() {
@@ -303,6 +303,6 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.dismissFirstRunGuide()
 
-        XCTAssertEqual(workspace.windowMode, .terminal)
+        XCTAssertEqual(workspace.mode.current, .terminal)
     }
 }

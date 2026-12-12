@@ -38,12 +38,12 @@ struct IDEHTTPModule: IDELanguageModule {
     }
 
     func toolWindows(for workspace: IDEWorkspace) -> [IDEToolWindow] {
-        guard workspace.showsHTTPTab else { return [] }
+        guard workspace.bottomTabs.isAvailable(.http) else { return [] }
         return [workspace.bottomToolWindow(.http, "network", "HTTP Response", nil, .blue, .trailingBottom, order: IDEToolWindow.Order.httpResponse)]
     }
 
     func bottomTabs(for workspace: IDEWorkspace) -> [IDEBottomTabContribution] {
-        guard workspace.showsHTTPTab else { return [] }
+        guard workspace.bottomTabs.isAvailable(.http) else { return [] }
         return [IDEBottomTabContribution(
             tab: .http, order: IDEBottomPanelTab.Order.http,
             item: { workspace in

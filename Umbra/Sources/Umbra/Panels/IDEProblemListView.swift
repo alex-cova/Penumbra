@@ -55,7 +55,7 @@ struct IDEProblemListView: View {
                                             isListFocused.wrappedValue = true
                                             workspace.openProblem(row)
                                         },
-                                        onFix: { workspace.fixProblemWithAgent(row) },
+                                        onFix: { workspace.agentEntry.fixProblem(row) },
                                         onQuickFixes: [IDEProblemsStore.inspectionSource, SwiftInspection.diagnosticSource].contains(row.diagnostic.source) ? { showQuickFixes(for: row) } : nil,
                                         rule: inspectionRule(for: row),
                                         onDisableRule: { workspace.disableInspection(code: $0.code, language: $0.language) },

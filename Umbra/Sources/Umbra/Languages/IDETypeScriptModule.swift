@@ -66,7 +66,7 @@ extension IDEWorkspace {
             return
         }
         let standardized = url.standardizedFileURL
-        openDiagram(IDEDiagramRequest(
+        diagrams.open(IDEDiagramRequest(
             id: "typescript:classes:" + standardized.path,
             title: "Classes: \(standardized.lastPathComponent)",
             symbolName: "square.stack.3d.up",
@@ -79,6 +79,6 @@ extension IDEWorkspace {
             notifications.post("This folder has no package.json.", category: .general)
             return
         }
-        openDiagram(IDENpmProjectSystem.dependenciesDiagramRequest())
+        diagrams.open(IDENpmProjectSystem.dependenciesDiagramRequest())
     }
 }

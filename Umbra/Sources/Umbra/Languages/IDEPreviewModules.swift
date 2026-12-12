@@ -25,11 +25,11 @@ struct IDEMarkdownModule: IDELanguageModule {
         guard applies(workspace) else { return [] }
         let isMermaid = workspace.statusLanguage == "mermaid"
         var items: [IDEToolbarItem] = []
-        if workspace.canRunMarkdownWithAgent {
+        if workspace.agentEntry.canRunMarkdown {
             items.append(.button(
                 id: "markdown.runWithAgent", order: IDEToolbarItem.Order.agentRun, systemImage: "sparkles",
                 help: "Run with Agent (selection or whole file)", tint: IDEAppearance.ColorToken.accent,
-                action: { [weak workspace] in workspace?.runActiveMarkdownWithAgent() }
+                action: { [weak workspace] in workspace?.agentEntry.runActiveMarkdown() }
             ))
         }
         if workspace.isMarkdownPreviewVisible {
@@ -158,8 +158,8 @@ private struct IDEMarkdownRunWithAgentMenuItem: View {
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
     var body: some View {
-        Button("Run Markdown with Agent", systemImage: "sparkles", action: { workspace?.runActiveMarkdownWithAgent() })
+        Button("Run Markdown with Agent", systemImage: "sparkles", action: { workspace?.agentEntry.runActiveMarkdown() })
             .menuShortcut(.runMarkdownWithAgent, in: preset)
-            .disabled(!(workspace?.canRunMarkdownWithAgent ?? false))
+            .disabled(!(workspace?.agentEntry.canRunMarkdown ?? false))
     }
 }

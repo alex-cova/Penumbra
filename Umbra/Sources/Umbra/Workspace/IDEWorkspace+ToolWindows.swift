@@ -13,7 +13,7 @@ extension IDEWorkspace {
         }
         add("explorer", "Project") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.explorer) }
         add("structure", "Structure") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.structure) }
-        if showsSourceControlTab {
+        if bottomTabs.isAvailable(.sourceControl) {
             add("changes", "Changes") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.changes) }
         }
         add("breakpoints", "Breakpoints") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.breakpoints) }
@@ -31,37 +31,37 @@ extension IDEWorkspace {
             }
             self.bottomTabs.toggleToolWindow(.terminal)
         }
-        if showsProblemsTab {
+        if bottomTabs.isAvailable(.problems) {
             add("problems", "Problems") { [weak self] in self?.bottomTabs.show(.problems) }
         }
-        if showsSourceControlTab {
+        if bottomTabs.isAvailable(.sourceControl) {
             add("sourceControl", "History") { [weak self] in self?.bottomTabs.show(.sourceControl) }
         }
-        if showsDebugTab {
+        if bottomTabs.isAvailable(.debug) {
             add("debug", "Debug") { [weak self] in self?.bottomTabs.show(.debug) }
         }
-        if showsUsagesTab {
+        if bottomTabs.isAvailable(.usages) {
             add("usages", "Usages") { [weak self] in self?.bottomTabs.show(.usages) }
         }
-        if showsTypeHierarchyTab {
+        if bottomTabs.isAvailable(.typeHierarchy) {
             add("typeHierarchy", "Type Hierarchy") { [weak self] in self?.bottomTabs.show(.typeHierarchy) }
         }
-        if showsCallHierarchyTab {
+        if bottomTabs.isAvailable(.callHierarchy) {
             add("callHierarchy", "Call Hierarchy") { [weak self] in self?.bottomTabs.show(.callHierarchy) }
         }
-        if showsTestResultsTab {
+        if bottomTabs.isAvailable(.testResults) {
             add("testResults", "Test Results") { [weak self] in self?.bottomTabs.show(.testResults) }
         }
-        if showsRunTab {
+        if bottomTabs.isAvailable(.run) {
             add("run", "Run Output") { [weak self] in self?.bottomTabs.show(.run) }
         }
-        if showsGradleConsoleTab {
+        if bottomTabs.isAvailable(.gradle) {
             add("gradleConsole", "Gradle Output") { [weak self] in self?.bottomTabs.show(.gradle) }
         }
-        if showsMavenConsoleTab {
+        if bottomTabs.isAvailable(.maven) {
             add("mavenConsole", "Maven Output") { [weak self] in self?.bottomTabs.show(.maven) }
         }
-        if showsHTTPTab {
+        if bottomTabs.isAvailable(.http) {
             add("http", "HTTP Response") { [weak self] in self?.bottomTabs.show(.http) }
         }
         return entries

@@ -91,7 +91,7 @@ extension IDEAgentController {
         special("changes", "plusminus", "What git says changed")
         if host?.agentOpenFilePaths().isEmpty == false { special("open", "doc.on.doc", "The names of the open files") }
         special("terminal", "terminal", "The last lines of the terminal")
-        if host?.agentBrowserNotes().isEmpty == false {
+        if host?.agentBrowserTab?.browserNotes().isEmpty == false {
             special("notes", "pin", "Your notes on the Browser tab's page, with the elements they name")
             special("element", "cursorarrow.rays", "The element you picked last in the Browser tab")
         }

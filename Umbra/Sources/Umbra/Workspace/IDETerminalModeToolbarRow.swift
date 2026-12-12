@@ -28,12 +28,12 @@ struct IDETerminalModeToolbarRow: View {
                 IDEIconButton(
                     systemImage: IDEStartupMode.agentic.symbolName,
                     help: "AI Mode",
-                    action: { workspace.showAIMode(tab: .code) }
+                    action: { workspace.mode.showAIMode(tab: .code) }
                 )
                 IDEIconButton(
                     systemImage: "curlybraces",
                     help: "Back to the Editor",
-                    action: workspace.showEditorMode
+                    action: workspace.mode.showEditorMode
                 )
                 IDEIconButton(
                     systemImage: IDEStartupMode.terminal.symbolName,
