@@ -49,7 +49,7 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 
 ## What stays in the window
 
-- **Window glue extensions** (`+Palette`, `+Run`, `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
+- **Window glue extensions** (`+Palette`, `+Diff` (over `diffSessionStore`), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
 - **Small extensions** (`+Archives`, `+Hierarchies`, `+Inspections`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own.
 
 ## Measuring
@@ -60,3 +60,4 @@ Line counts of `IDEWorkspace.swift`: 7,562 before phase 1; 7,541 after phase 2; 
 Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps; 7,179 after the tabs controller; 6,951 after the session controller; 6,768 after the sidebar controller.
 6,545 after the terminal controller (start of the bottom panel work); 6,362 after the bottom-tabs controller; 5,829 after the palette controller.
 5,565 after diagrams, Spring, the SwiftUI preview, window mode, AI mode extras, Quick Evaluate, find routing and the overlay glue move out.
+4,923 after agent entry points, editor hosts, tab rows, pane lifecycle, document presentation, bottom-tab availability and the agent bridge.
