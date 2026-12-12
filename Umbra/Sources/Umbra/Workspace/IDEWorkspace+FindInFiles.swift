@@ -202,7 +202,7 @@ extension IDEWorkspace {
             )
             let files = Set(planned.entries.map(\.url)).count
             findInFiles.status = "\(planned.entries.count) replacement\(planned.entries.count == 1 ? "" : "s") in \(files) file\(files == 1 ? "" : "s"): review and apply"
-            presentWorkspaceEditPreview(plan, style: .diff) { [weak self = self] edit in
+            refactorings.presentPreview(plan, style: .diff) { [weak self = self] edit in
                 guard let self, self.findInFiles.searchGeneration == generation else {
                     var result = WorkspaceEditApplyResult()
                     for url in edit.changes.keys {
@@ -243,7 +243,7 @@ extension IDEWorkspace {
         verifiedEdit.title = "Replace in Files"
         var result = verifiedEdit.changes.isEmpty
             ? WorkspaceEditApplyResult()
-            : await applyRefactoring(verifiedEdit)
+            : await refactorings.apply(verifiedEdit)
         for (url, count) in outcome.staleCounts {
             let note = "\(count) replacement\(count == 1 ? "" : "s") skipped: the file changed since the search."
             result.failures[url] = result.failures[url].map { "\($0) \(note)" } ?? note

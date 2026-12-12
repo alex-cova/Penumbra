@@ -84,8 +84,8 @@ final class IDEFindInFilesUnsavedTests: XCTestCase, @unchecked Sendable {
         workspace.findInFiles.query = "unsavedneedle"
         workspace.findInFiles.replacement = "done"
         workspace.replaceInFiles()
-        await eventually("no preview") { workspace.workspaceEditPreview != nil }
-        let preview = try XCTUnwrap(workspace.workspaceEditPreview)
+        await eventually("no preview") { workspace.refactorings.preview != nil }
+        let preview = try XCTUnwrap(workspace.refactorings.preview)
         XCTAssertEqual(preview.plan.entries.count, 1)
         XCTAssertEqual(preview.plan.entries.first?.url.standardizedFileURL, url.standardizedFileURL)
         let applied = await preview.apply()
@@ -106,8 +106,8 @@ final class IDEFindInFilesUnsavedTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(hits.count, 1)
         workspace.findInFiles.replacement = "replacement"
         workspace.replaceInFiles()
-        await eventually("no replacement preview") { workspace.workspaceEditPreview != nil }
-        let preview = try XCTUnwrap(workspace.workspaceEditPreview)
+        await eventually("no replacement preview") { workspace.refactorings.preview != nil }
+        let preview = try XCTUnwrap(workspace.refactorings.preview)
 
         workspace.openProjectFolder(directory)
         XCTAssertTrue(workspace.findInFiles.hits.isEmpty)

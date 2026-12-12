@@ -118,7 +118,7 @@ extension IDEWorkspace {
     }
 
     /// Wires a host's search entry points (Find in Files, type/method/call hierarchies)
-    /// and code actions (commands, diagnostic titles, rename).
+    /// and code actions (commands, diagnostic titles).
     func wireSearchCallbacks(_ host: IDEEditorPaneHost) {
         host.intelligenceController?.onRequestProjectSearch = { [weak self] in
             self?.showFindInFiles()
@@ -139,71 +139,16 @@ extension IDEWorkspace {
         host.intelligenceController?.diagnosticTitleProvider = { source, code in
             IDEInspectionController.diagnosticTitle(source: source, code: code)
         }
-        host.intelligenceController?.onRequestRename = { [weak self, weak host] target, completion in
-            guard let self, let textView = host?.textView else {
-                return completion(nil)
-            }
-            self.renamePrompt.present(target: target, in: textView) { [weak host] name, includesText in
-                // The controller reads the choice when it plans, which happens inside `completion`.
-                host?.intelligenceController?.renameIncludesTextOccurrences = includesText
-                completion(name)
-            }
-        }
     }
 
-    /// Wires a host's refactoring prompts (rename plans, signatures, generation) and the
-    /// application of workspace edits, breadcrumbs, and diagnostics.
+    /// Wires a host's refactorings, breadcrumbs and diagnostics.
     func wireRefactoringCallbacks(_ host: IDEEditorPaneHost) {
-        host.intelligenceController?.onPresentRenamePlan = { [weak self] plan, apply in
-            self?.presentRenamePreview(plan, apply: apply)
-        }
-        host.intelligenceController?.onPresentWorkspaceEditPlan = { [weak self] plan, apply in
-            self?.presentWorkspaceEditPreview(plan, apply: apply)
-        }
-        host.intelligenceController?.onRequestRefactoringName = { [weak self, weak host] title, suggested, validate, completion in
-            guard let self, let textView = host?.textView else {
-                return completion(nil)
-            }
-            self.refactoringNamePrompt.present(
-                title: title, suggestedName: suggested, in: textView, validate: validate, completion: completion
-            )
-        }
-        host.intelligenceController?.onRequestRefactoringParameters = { [weak self, weak host] descriptor, completion in
-            guard let self, let textView = host?.textView else {
-                return completion(nil)
-            }
-            // Both signature forms edit a whole parameter list; Swift's carries labels and defaults, Java's a
-            // call-site value. Move Class asks for a root only when the project has more than one.
-            if descriptor.parameterKeys == ["parameters"] {
-                self.swiftSignaturePrompt.present(descriptor: descriptor, in: textView, completion: completion)
-            } else if descriptor.id == .moveClass {
-                self.moveClassPrompt.present(descriptor: descriptor, in: textView, completion: completion)
-            } else if descriptor.id == .extractInterface {
-                self.extractInterfacePrompt.present(descriptor: descriptor, in: textView, completion: completion)
-            } else {
-                self.javaSignaturePrompt.present(descriptor: descriptor, in: textView, completion: completion)
-            }
-        }
-        host.intelligenceController?.onRequestGeneration = { [weak self, weak host] menu, completion in
-            guard let self, let textView = host?.textView else {
-                return completion(nil)
-            }
-            self.generatePrompt.present(menu: menu, in: textView, completion: completion)
-        }
-        host.intelligenceController?.onApplyWorkspaceEdit = { [weak self] edit in
-            guard let self else {
-                return WorkspaceEditApplyResult()
-            }
-            return await self.applyRefactoring(edit)
-        }
+        refactorings.wire(host)
         host.intelligenceController?.onBreadcrumbsUpdated = { [weak self] segments in
             self?.structure.applySymbolBreadcrumbs(segments)
         }
         host.intelligenceController?.onDiagnosticsUpdated = { [weak self] report in
             self?.diagnostics.applyEditorReport(report)
-        }
-        host.intelligenceController?.onWorkspaceEditApplied = { [weak self] result in
-            self?.refreshAfterWorkspaceEdit(result)
         }
     }
 }

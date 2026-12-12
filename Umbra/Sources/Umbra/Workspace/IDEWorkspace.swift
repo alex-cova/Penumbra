@@ -121,6 +121,8 @@ public final class IDEWorkspace {
     let diagnostics: IDEDiagnosticsController
     /// The Structure tree and the breadcrumbs. Window glue is in `IDEWorkspace+StructureHost.swift`.
     let structure: IDEStructureController
+    /// Refactorings, their prompts, preview and undo. Window glue is in `IDEWorkspace+RefactoringHost.swift`.
+    let refactorings: IDERefactoringController
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
     /// This window's coding agent. Reaches the window only through `IDEAgentHost`, weakly.
@@ -184,8 +186,6 @@ public final class IDEWorkspace {
     let fileIndexer = IDEPaletteFileIndexer()
     /// Revisions of the project's files: saves, opens, agent writes.
     let localHistory = IDELocalHistoryRecorder()
-    /// The refactorings applied in this window, for Edit ▸ Undo <refactoring> (`IDEWorkspace+RefactoringUndo.swift`).
-    let refactoringHistory = IDERefactoringHistory()
     /// The project's files as Go to File sees them; the agent's `@` list uses it too.
     var paletteFileIndex: PaletteFileIndex { fileIndexer.index }
 
@@ -380,6 +380,7 @@ public final class IDEWorkspace {
         tabs = IDETabsController(workbench: bench)
         diffs = IDEDiffController(workbench: bench)
         diagnostics = IDEDiagnosticsController(workbench: bench, problems: problems)
+        refactorings = IDERefactoringController(workbench: bench)
         let shells = IDETerminalController(bottomPanel: bottomPanel)
         terminal = shells
         bottomTabs = IDEBottomPanelController(bottomPanel: bottomPanel, terminal: shells)
@@ -414,6 +415,7 @@ public final class IDEWorkspace {
         diagrams.attach(host: self)
         hierarchies.attach(host: self)
         structure.attach(host: self)
+        refactorings.attach(host: self)
         diagnostics.attach(host: self)
         run.attach(host: self)
         diffs.attach(host: self)
@@ -540,21 +542,8 @@ public final class IDEWorkspace {
     @ObservationIgnored var bootstrapConnectTask: Task<Void, Never>?
     /// File ▸ New Project… is showing its sheet.
     var isNewProjectSheetPresented = false
-    /// The workspace edit being previewed (rename, extract variable, …).
-    var workspaceEditPreview: IDEWorkspaceEditPreviewModel?
     /// The JWT being read (Tools ▸ Encode / Decode ▸ Decode JWT…): its sheet shows while set.
     var jwtDecoding: IDEJWTDecoding?
-    var renamePreview: IDEWorkspaceEditPreviewModel? {
-        get { workspaceEditPreview }
-        set { workspaceEditPreview = newValue }
-    }
-    @ObservationIgnored let renamePrompt = IDERenamePrompt()
-    @ObservationIgnored let refactoringNamePrompt = IDERefactoringNamePrompt()
-    @ObservationIgnored let javaSignaturePrompt = IDEJavaSignaturePrompt()
-    @ObservationIgnored let moveClassPrompt = IDEMoveClassPrompt()
-    @ObservationIgnored let extractInterfacePrompt = IDEExtractInterfacePrompt()
-    @ObservationIgnored let swiftSignaturePrompt = IDESwiftSignaturePrompt()
-    @ObservationIgnored let generatePrompt = IDEGeneratePrompt()
     /// The app's shared stores (see `IDESharedServices`): every window reads and writes the same
     /// instances, so one window's change is neither lost nor missed by another.
     /// Replaceable so a test does not write to the real store.
@@ -711,16 +700,6 @@ public final class IDEWorkspace {
         activeEditingTextView.undoManager?.undo()
     }
 
-    /// Whether ⌘Z should take back the last refactoring instead of one buffer step: the active buffer's newest undo
-    /// step is the group that refactoring made in it, so nothing was typed after it. (Switching tabs clears a pane's
-    /// undo stack, so Edit ▸ Undo <refactoring> is what reaches it then.)
-    var commandZUndoesRefactoring: Bool {
-        guard let top = refactoringHistory.undoStack.last, let document = workbench.activePane.selectedDocument,
-              document.contentKind == .text, let url = document.url, top.touches(url),
-              let manager = activeEditingTextView.undoManager, manager.canUndo else { return false }
-        return manager.undoActionName == top.name
-    }
-
     func redoActiveEditor() {
         if workbench.activePane.selectedDocument?.contentKind == .binary {
             activeHexSession()?.redo()
@@ -730,7 +709,7 @@ public final class IDEWorkspace {
     }
 
     /// The text view keyboard edits go to: a diff tab's working-tree side, else the pane's editor.
-    private var activeEditingTextView: TextView {
+    var activeEditingTextView: TextView {
         let host = host(for: workbench.activePaneID)
         return workbench.activePane.selectedDocument?.contentKind == .diff ? host.diffViewer.editingTextView : host.textView
     }
@@ -856,131 +835,6 @@ public final class IDEWorkspace {
             self?.host(for: paneID).intelligenceController?.formatDocument()
         }
         return [.separator(), item]
-    }
-
-    /// Renames the symbol at the caret (⇧F6 in the IntelliJ keymap): prompt, preview, apply.
-    func renameSymbol() {
-        _ = host(for: workbench.activePane.id).textView.perform(.rename)
-    }
-
-    /// Extracts the selected expression into a local variable (⌥⌘V in the IntelliJ keymap).
-    func extractVariable() {
-        _ = host(for: workbench.activePane.id).textView.perform(.extractVariable)
-    }
-
-    /// Extracts the selected expression into an instance field (⌥⇧⌘F).
-    func extractField() {
-        _ = host(for: workbench.activePane.id).textView.perform(.extractField)
-    }
-
-    /// Extracts the selected expression into a static final constant (⌥⌘C).
-    func extractConstant() {
-        _ = host(for: workbench.activePane.id).textView.perform(.extractConstant)
-    }
-
-    /// Extracts the selection into a new private method (⌥⌘M).
-    func extractMethod() {
-        _ = host(for: workbench.activePane.id).textView.perform(.extractMethod)
-    }
-
-    /// Encapsulates the field at the caret (⌥⌘E).
-    func encapsulateField() {
-        _ = host(for: workbench.activePane.id).textView.perform(.encapsulateField)
-    }
-
-    /// Generates getter/setter methods for the field at the caret.
-    func generateAccessors() {
-        _ = host(for: workbench.activePane.id).textView.perform(.generateAccessors)
-    }
-
-    /// Generates a constructor, getters/setters or `toString()` in the class at the caret.
-    func generate() {
-        _ = host(for: workbench.activePane.id).textView.perform(.generate)
-    }
-
-    /// Runs a refactoring by id in the active editor (the language's own, from its service).
-    func performRefactoring(_ id: RefactoringID) {
-        _ = host(for: workbench.activePane.id).intelligenceController?.performRefactoring(id)
-    }
-
-    /// Inlines the local variable at the caret (⌥⌘N).
-    func inlineVariable() {
-        _ = host(for: workbench.activePane.id).textView.perform(.inlineVariable)
-    }
-
-    /// Inlines the private method at the caret or call site (Find Action / Java menu).
-    func inlineMethod() {
-        _ = host(for: workbench.activePane.id).textView.perform(.inlineMethod)
-    }
-
-    /// Changes the method signature at the caret (⌃F6): rename, add a parameter, or remove the last.
-    func changeMethodSignature() {
-        _ = host(for: workbench.activePane.id).textView.perform(.changeSignature)
-    }
-
-    /// Moves the top-level class at the caret to another package.
-    func moveClass() {
-        _ = host(for: workbench.activePane.id).textView.perform(.moveClass)
-    }
-
-    /// Extracts an interface from the class at the caret.
-    func extractInterface() {
-        _ = host(for: workbench.activePane.id).textView.perform(.extractInterface)
-    }
-
-    /// Deletes the symbol at the caret when it has no usages.
-    func safeDelete() {
-        _ = host(for: workbench.activePane.id).textView.perform(.safeDelete)
-    }
-
-    func presentWorkspaceEditPreview(
-        _ plan: WorkspaceEditPlan,
-        style: IDEWorkspaceEditPreviewStyle = .singleLine,
-        apply: @escaping (WorkspaceEdit) async -> WorkspaceEditApplyResult
-    ) {
-        workspaceEditPreview = IDEWorkspaceEditPreviewModel(plan: plan, style: style) { [weak self] edit in
-            let result = await apply(edit)
-            self?.refreshAfterWorkspaceEdit(result)
-            return result
-        }
-    }
-
-    func dismissWorkspaceEditPreview() {
-        workspaceEditPreview = nil
-        focusActiveEditor()
-    }
-
-    func dismissRenamePreview() {
-        dismissWorkspaceEditPreview()
-    }
-
-    func presentRenamePreview(
-        _ plan: RenamePlan,
-        apply: @escaping (WorkspaceEdit) async -> WorkspaceEditApplyResult
-    ) {
-        presentWorkspaceEditPreview(plan, apply: apply)
-    }
-
-    func refreshAfterWorkspaceEdit(_ result: WorkspaceEditApplyResult) {
-        let parents = Set(
-            result.renamedFiles.flatMap { [$0.from, $0.to] }
-                + result.deletedFiles
-                + result.appliedFiles
-        ).map { $0.deletingLastPathComponent().path }
-        if !parents.isEmpty {
-            Task {
-                await project.refresh(directories: Set(parents))
-                gitStatus.refresh()
-            }
-        } else if !result.appliedFiles.isEmpty {
-            gitStatus.refresh()
-        }
-        refreshPresentation()
-    }
-
-    /// Removes unused imports from the active editor's Java file.
-    func optimizeImports() {
-        _ = host(for: workbench.activePane.id).textView.perform(.optimizeImports)
     }
 
     public func closeActiveTab() {

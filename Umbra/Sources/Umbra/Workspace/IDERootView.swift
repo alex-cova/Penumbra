@@ -352,8 +352,8 @@ public struct IDERootView: View {
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }
         .sheet(item: Binding(
-            get: { workspace.workspaceEditPreview },
-            set: { if $0 == nil { workspace.dismissWorkspaceEditPreview() } }
+            get: { workspace.refactorings.preview },
+            set: { if $0 == nil { workspace.refactorings.dismissPreview() } }
         )) { model in
             IDEWorkspaceEditPreviewSheet(model: model)
                 .environment(workspace)

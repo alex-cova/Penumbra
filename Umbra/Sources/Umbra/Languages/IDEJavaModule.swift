@@ -264,9 +264,9 @@ private struct IDEJavaCodeItems: View {
     private var workspace: IDEWorkspace? { ref.workspace }
 
     var body: some View {
-        Button("Generate…", action: { workspace?.generate() })
-        Button("Generate Getter and Setter", action: { workspace?.generateAccessors() })
-        Button("Optimize Imports", action: { workspace?.optimizeImports() })
+        Button("Generate…", action: { workspace?.refactorings.perform(.generate) })
+        Button("Generate Getter and Setter", action: { workspace?.refactorings.perform(.generateAccessors) })
+        Button("Optimize Imports", action: { workspace?.refactorings.perform(.optimizeImports) })
     }
 }
 
@@ -279,27 +279,27 @@ private struct IDEJavaRefactorItems: View {
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
     var body: some View {
-        Button("Change Method Signature…", action: { workspace?.changeMethodSignature() })
+        Button("Change Method Signature…", action: { workspace?.refactorings.perform(.changeSignature) })
         Menu("Extract") {
-            Button("Variable…", action: { workspace?.extractVariable() })
+            Button("Variable…", action: { workspace?.refactorings.perform(.extractVariable) })
                 .menuShortcut(.extractVariable, in: preset)
-            Button("Field…", action: { workspace?.extractField() })
+            Button("Field…", action: { workspace?.refactorings.perform(.extractField) })
                 .menuShortcut(.extractField, in: preset)
-            Button("Constant…", action: { workspace?.extractConstant() })
+            Button("Constant…", action: { workspace?.refactorings.perform(.extractConstant) })
                 .menuShortcut(.extractConstant, in: preset)
-            Button("Method…", action: { workspace?.extractMethod() })
+            Button("Method…", action: { workspace?.refactorings.perform(.extractMethod) })
                 .menuShortcut(.extractMethod, in: preset)
-            Button("Interface…", action: { workspace?.extractInterface() })
+            Button("Interface…", action: { workspace?.refactorings.perform(.extractInterface) })
         }
         Divider()
-        Button("Inline Variable", action: { workspace?.inlineVariable() })
+        Button("Inline Variable", action: { workspace?.refactorings.perform(.inlineVariable) })
             .menuShortcut(.inlineVariable, in: preset)
-        Button("Inline Method", action: { workspace?.inlineMethod() })
-        Button("Encapsulate Field", action: { workspace?.encapsulateField() })
+        Button("Inline Method", action: { workspace?.refactorings.perform(.inlineMethod) })
+        Button("Encapsulate Field", action: { workspace?.refactorings.perform(.encapsulateField) })
             .menuShortcut(.encapsulateField, in: preset)
         Divider()
-        Button("Move Class…", action: { workspace?.moveClass() })
-        Button("Safe Delete", action: { workspace?.safeDelete() })
+        Button("Move Class…", action: { workspace?.refactorings.perform(.moveClass) })
+        Button("Safe Delete", action: { workspace?.refactorings.perform(.safeDelete) })
     }
 }
 

@@ -31,31 +31,31 @@ struct IDESwiftModule: IDELanguageModule {
             ),
             EditorCommand(
                 id: "swift.introduceVariable", title: "Swift: Introduce Variable…", group: "Swift",
-                action: { [weak workspace] in workspace?.performRefactoring(.extractVariable) }
+                action: { [weak workspace] in workspace?.refactorings.performRefactoring(.extractVariable) }
             ),
             EditorCommand(
                 id: "swift.inlineVariable", title: "Swift: Inline Variable", group: "Swift",
-                action: { [weak workspace] in workspace?.performRefactoring(.inlineVariable) }
+                action: { [weak workspace] in workspace?.refactorings.performRefactoring(.inlineVariable) }
             ),
             EditorCommand(
                 id: "swift.changeSignature", title: "Swift: Change Function Signature…", group: "Swift",
-                action: { [weak workspace] in workspace?.performRefactoring(.changeSignature) }
+                action: { [weak workspace] in workspace?.refactorings.performRefactoring(.changeSignature) }
             ),
             EditorCommand(
                 id: "swift.extractMethod", title: "Swift: Extract Method…", group: "Swift",
-                action: { [weak workspace] in workspace?.performRefactoring(.extractMethod) }
+                action: { [weak workspace] in workspace?.refactorings.performRefactoring(.extractMethod) }
             ),
             EditorCommand(
                 id: "swift.convertIfGuard", title: "Swift: Convert Between if and guard", group: "Swift",
-                action: { [weak workspace] in workspace?.performRefactoring(.convertIfGuard) }
+                action: { [weak workspace] in workspace?.refactorings.performRefactoring(.convertIfGuard) }
             ),
             EditorCommand(
                 id: "swift.moveToExtension", title: "Swift: Move to Extension", group: "Swift",
-                action: { [weak workspace] in workspace?.performRefactoring(.moveToExtension) }
+                action: { [weak workspace] in workspace?.refactorings.performRefactoring(.moveToExtension) }
             ),
             EditorCommand(
                 id: "swift.addExplicitType", title: "Swift: Add Explicit Type", group: "Swift",
-                action: { [weak workspace] in workspace?.performRefactoring(.addExplicitType) }
+                action: { [weak workspace] in workspace?.refactorings.performRefactoring(.addExplicitType) }
             ),
             EditorCommand(
                 id: "swift.editLaunchSettings", title: "Swift: Edit Launch Settings…", group: "Swift",
@@ -223,18 +223,18 @@ private struct IDESwiftRefactorItems: View {
 
     var body: some View {
         Menu("Swift") {
-            Button("Introduce Variable…", action: { workspace?.performRefactoring(.extractVariable) })
+            Button("Introduce Variable…", action: { workspace?.refactorings.performRefactoring(.extractVariable) })
                 .menuShortcut(.extractVariable, in: preset)
-            Button("Inline Variable", action: { workspace?.performRefactoring(.inlineVariable) })
+            Button("Inline Variable", action: { workspace?.refactorings.performRefactoring(.inlineVariable) })
                 .menuShortcut(.inlineVariable, in: preset)
-            Button("Change Function Signature…", action: { workspace?.performRefactoring(.changeSignature) })
-            Button("Extract Method…", action: { workspace?.performRefactoring(.extractMethod) })
+            Button("Change Function Signature…", action: { workspace?.refactorings.performRefactoring(.changeSignature) })
+            Button("Extract Method…", action: { workspace?.refactorings.performRefactoring(.extractMethod) })
                 .menuShortcut(.extractMethod, in: preset)
             Divider()
-            Button("Convert Between if and guard", action: { workspace?.performRefactoring(.convertIfGuard) })
-            Button("Write Optional Binding Out or Shorten It", action: { workspace?.performRefactoring(.optionalBindingShorthand) })
-            Button("Add Explicit Type", action: { workspace?.performRefactoring(.addExplicitType) })
-            Button("Move to Extension", action: { workspace?.performRefactoring(.moveToExtension) })
+            Button("Convert Between if and guard", action: { workspace?.refactorings.performRefactoring(.convertIfGuard) })
+            Button("Write Optional Binding Out or Shorten It", action: { workspace?.refactorings.performRefactoring(.optionalBindingShorthand) })
+            Button("Add Explicit Type", action: { workspace?.refactorings.performRefactoring(.addExplicitType) })
+            Button("Move to Extension", action: { workspace?.refactorings.performRefactoring(.moveToExtension) })
         }
     }
 }

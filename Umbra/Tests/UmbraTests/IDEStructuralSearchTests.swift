@@ -196,8 +196,8 @@ final class IDEStructuralSearchWorkspaceTests: XCTestCase, @unchecked Sendable {
         model.replacement = "java.util.Objects.equals($x$, $y$)"
         model.isPresented = true
         workspace.replaceStructurally()
-        await eventually("no preview") { self.workspace.workspaceEditPreview != nil }
-        let preview = try XCTUnwrap(workspace.workspaceEditPreview)
+        await eventually("no preview") { self.workspace.refactorings.preview != nil }
+        let preview = try XCTUnwrap(workspace.refactorings.preview)
         XCTAssertEqual(preview.plan.entries.count, 2)
         XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), java("if (a.equals(b)) { go(); }"), "nothing changes before Apply")
         let applied = await preview.apply()

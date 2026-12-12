@@ -207,26 +207,26 @@ final class IDERefactoringTransactionTests: XCTestCase {
         let edit = WorkspaceEdit(
             changes: [first.0: first.1, second.0: second.1], fileRenames: [(a, file("src/Bee.java"))], fileDeletions: [old],
             fileCreations: [(file("src/New.java"), "class New {}\n")], title: "Rename")
-        let result = await workspace.applyRefactoring(edit)
+        let result = await workspace.refactorings.apply(edit)
         XCTAssertTrue(result.failures.isEmpty, "\(result.failures)")
         XCTAssertEqual(disk("src/Bee.java"), "class Bee {}\n")
         XCTAssertNil(disk("src/A.java"))
         XCTAssertEqual(disk("src/Use.java"), "Bee a;\n")
         XCTAssertEqual(disk("src/New.java"), "class New {}\n")
         XCTAssertNil(disk("src/Old.java"))
-        XCTAssertEqual(workspace.refactoringHistory.undoTitle, "Undo Rename")
+        XCTAssertEqual(workspace.refactorings.history.undoTitle, "Undo Rename")
 
-        let undone = await workspace.undoRefactoring()
+        let undone = await workspace.refactorings.undoRefactoring()
         XCTAssertTrue(undone)
         XCTAssertEqual(disk("src/A.java"), "class A {}\n")
         XCTAssertNil(disk("src/Bee.java"), "the renamed file is back under its old name")
         XCTAssertEqual(disk("src/Use.java"), "A a;\n")
         XCTAssertNil(disk("src/New.java"), "the created file is gone")
         XCTAssertEqual(disk("src/Old.java"), "class Old {}\n", "the deleted file is back")
-        XCTAssertNil(workspace.refactoringHistory.undoTitle)
-        XCTAssertEqual(workspace.refactoringHistory.redoTitle, "Redo Rename")
+        XCTAssertNil(workspace.refactorings.history.undoTitle)
+        XCTAssertEqual(workspace.refactorings.history.redoTitle, "Redo Rename")
 
-        let redone = await workspace.redoRefactoring()
+        let redone = await workspace.refactorings.redoRefactoring()
         XCTAssertTrue(redone)
         XCTAssertEqual(disk("src/Bee.java"), "class Bee {}\n")
         XCTAssertEqual(disk("src/Use.java"), "Bee a;\n")
@@ -245,18 +245,18 @@ final class IDERefactoringTransactionTests: XCTestCase {
         await eventually("the editor never showed the file") { host.textView.text == "class A {}\n" }
 
         let first = swap(a, at: 6, with: "Bee"), second = swap(file("src/Use.java"), at: 0, with: "Bee")
-        let result = await workspace.applyRefactoring(WorkspaceEdit(changes: [first.0: first.1, second.0: second.1], title: "Rename"))
+        let result = await workspace.refactorings.apply(WorkspaceEdit(changes: [first.0: first.1, second.0: second.1], title: "Rename"))
         XCTAssertTrue(result.failures.isEmpty, "\(result.failures)")
         XCTAssertEqual(host.textView.text, "class Bee {}\n", "the open file changed in its buffer")
         XCTAssertEqual(disk("src/Use.java"), "Bee a;\n")
         XCTAssertEqual(host.textView.undoManager?.undoActionName, "Rename", "the buffer's undo step is named for the refactoring")
-        XCTAssertTrue(workspace.commandZUndoesRefactoring, "⌘Z would take the whole refactoring back")
+        XCTAssertTrue(workspace.refactorings.commandZUndoes, "⌘Z would take the whole refactoring back")
 
-        let undone = await workspace.undoRefactoring()
+        let undone = await workspace.refactorings.undoRefactoring()
         XCTAssertTrue(undone)
         XCTAssertEqual(host.textView.text, "class A {}\n")
         XCTAssertEqual(disk("src/Use.java"), "A a;\n")
-        XCTAssertFalse(workspace.commandZUndoesRefactoring, "nothing left to take back")
+        XCTAssertFalse(workspace.refactorings.commandZUndoes, "nothing left to take back")
     }
 
     func testTypingAfterARefactoringIsUndoneFirst() async throws {
@@ -267,11 +267,11 @@ final class IDERefactoringTransactionTests: XCTestCase {
         let host = workspace.host(for: workspace.workbench.activePaneID)
         await eventually("the editor never showed the file") { host.textView.text == "class A {}\n" }
         let change = swap(a, at: 6, with: "Bee")
-        _ = await workspace.applyRefactoring(WorkspaceEdit(changes: [change.0: change.1], title: "Rename"))
-        XCTAssertTrue(workspace.commandZUndoesRefactoring)
+        _ = await workspace.refactorings.apply(WorkspaceEdit(changes: [change.0: change.1], title: "Rename"))
+        XCTAssertTrue(workspace.refactorings.commandZUndoes)
         host.textView.replace(NSRange(location: 0, length: 0), withText: "// typed\n")
-        XCTAssertFalse(workspace.commandZUndoesRefactoring, "the user's typing is the newest step: ⌘Z undoes that first")
-        XCTAssertEqual(workspace.refactoringHistory.undoTitle, "Undo Rename", "the refactoring is still on the menu")
+        XCTAssertFalse(workspace.refactorings.commandZUndoes, "the user's typing is the newest step: ⌘Z undoes that first")
+        XCTAssertEqual(workspace.refactorings.history.undoTitle, "Undo Rename", "the refactoring is still on the menu")
     }
 
     func testFilesEditedSinceAreAskedAboutAndCanBeLeftAlone() async throws {
@@ -279,23 +279,23 @@ final class IDERefactoringTransactionTests: XCTestCase {
         try write("class A {}\n", "src/A.java")
         try write("A a;\n", "src/Use.java")
         let first = swap(file("src/A.java"), at: 6, with: "Bee"), second = swap(file("src/Use.java"), at: 0, with: "Bee")
-        _ = await workspace.applyRefactoring(WorkspaceEdit(changes: [first.0: first.1, second.0: second.1], title: "Rename"))
+        _ = await workspace.refactorings.apply(WorkspaceEdit(changes: [first.0: first.1, second.0: second.1], title: "Rename"))
         try write("Bee a; // mine\n", "src/Use.java")
 
         var asked: [String] = []
-        workspace.refactoringHistory.conflictResolver = { name, files in
+        workspace.refactorings.history.conflictResolver = { name, files in
             asked = files
             XCTAssertEqual(name, "Rename")
             return .cancel
         }
-        let cancelled = await workspace.undoRefactoring()
+        let cancelled = await workspace.refactorings.undoRefactoring()
         XCTAssertFalse(cancelled)
         XCTAssertEqual(asked, ["src/Use.java"])
         XCTAssertEqual(disk("src/A.java"), "class Bee {}\n", "cancelling changes nothing")
-        XCTAssertEqual(workspace.refactoringHistory.undoTitle, "Undo Rename", "and the refactoring stays undoable")
+        XCTAssertEqual(workspace.refactorings.history.undoTitle, "Undo Rename", "and the refactoring stays undoable")
 
-        workspace.refactoringHistory.conflictResolver = { _, _ in .skipThose }
-        let partial = await workspace.undoRefactoring()
+        workspace.refactorings.history.conflictResolver = { _, _ in .skipThose }
+        let partial = await workspace.refactorings.undoRefactoring()
         XCTAssertTrue(partial)
         XCTAssertEqual(disk("src/A.java"), "class A {}\n")
         XCTAssertEqual(disk("src/Use.java"), "Bee a; // mine\n", "the file the user changed is left as it is")
@@ -306,20 +306,20 @@ final class IDERefactoringTransactionTests: XCTestCase {
         try write("class A {}\n", "src/A.java")
         let a = file("src/A.java")
         let first = swap(a, at: 6, with: "Bee")
-        _ = await workspace.applyRefactoring(WorkspaceEdit(changes: [first.0: first.1], title: "Rename"))
-        _ = await workspace.undoRefactoring()
-        XCTAssertNotNil(workspace.refactoringHistory.redoTitle)
+        _ = await workspace.refactorings.apply(WorkspaceEdit(changes: [first.0: first.1], title: "Rename"))
+        _ = await workspace.refactorings.undoRefactoring()
+        XCTAssertNotNil(workspace.refactorings.history.redoTitle)
         let second = swap(a, at: 6, with: "Cee")
-        _ = await workspace.applyRefactoring(WorkspaceEdit(changes: [second.0: second.1], title: "Change Method Signature"))
-        XCTAssertNil(workspace.refactoringHistory.redoTitle)
-        XCTAssertEqual(workspace.refactoringHistory.undoTitle, "Undo Change Method Signature")
+        _ = await workspace.refactorings.apply(WorkspaceEdit(changes: [second.0: second.1], title: "Change Method Signature"))
+        XCTAssertNil(workspace.refactorings.history.redoTitle)
+        XCTAssertEqual(workspace.refactorings.history.undoTitle, "Undo Change Method Signature")
     }
 
     func testAnEditThatFailsEntirelyIsNotRecorded() async throws {
         try makeWorkspace()
         let missing = swap(file("src/Missing.java"), at: 0, with: "x")
-        let result = await workspace.applyRefactoring(WorkspaceEdit(changes: [missing.0: missing.1], title: "Rename"))
+        let result = await workspace.refactorings.apply(WorkspaceEdit(changes: [missing.0: missing.1], title: "Rename"))
         XCTAssertFalse(result.failures.isEmpty)
-        XCTAssertNil(workspace.refactoringHistory.undoTitle)
+        XCTAssertNil(workspace.refactorings.history.undoTitle)
     }
 }
