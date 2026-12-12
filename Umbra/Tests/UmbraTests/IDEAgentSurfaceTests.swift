@@ -53,7 +53,7 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
         workspace.agentRevealGradle()
 
         XCTAssertTrue(workspace.sidebar.isProjectSidebarVisible)
-        XCTAssertTrue(workspace.isBottomTabSelected(.gradle))
+        XCTAssertTrue(workspace.bottomTabs.isSelected(.gradle))
         XCTAssertTrue(workspace.bottomPanel.isVisible)
     }
 

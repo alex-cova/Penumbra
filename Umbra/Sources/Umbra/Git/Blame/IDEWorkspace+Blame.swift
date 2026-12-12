@@ -35,7 +35,7 @@ extension IDEWorkspace {
         case .showInLog(let line, let file):
             guard !line.isUncommitted else { return }
             gitStatus.revealCommit(line.hash, inHistoryOf: workingPath(of: file))
-            showBottomTab(.sourceControl)
+            bottomTabs.show(.sourceControl)
         case .copyRevision(let hash):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(hash, forType: .string)
@@ -49,7 +49,7 @@ extension IDEWorkspace {
             openRevisionSnapshot(hash: previous.hash, relativePath: previous.path, line: line.originalLine)
         case .showLineHistory(let file, let line):
             gitStatus.showLineHistory(path: workingPath(of: file), startLine: line, endLine: line)
-            showBottomTab(.sourceControl)
+            bottomTabs.show(.sourceControl)
         }
     }
 

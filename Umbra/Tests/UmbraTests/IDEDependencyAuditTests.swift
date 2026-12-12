@@ -333,7 +333,7 @@ final class IDEDependencyAuditTests: XCTestCase {
         XCTAssertFalse(workspace.showsDependencyAuditTab)
         workspace.analyzeDependencyVulnerabilities()
         XCTAssertTrue(workspace.showsDependencyAuditTab)
-        XCTAssertTrue(workspace.isBottomTabSelected(.dependencyAudit))
+        XCTAssertTrue(workspace.bottomTabs.isSelected(.dependencyAudit))
         try await waitUntil("the audit") { workspace.dependencyAudit.state == .finished }
 
         let report = try XCTUnwrap(workspace.dependencyAudit.report)

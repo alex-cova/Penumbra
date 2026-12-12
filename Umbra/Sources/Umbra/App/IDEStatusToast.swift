@@ -45,7 +45,7 @@ struct IDEStatusToast: View {
                 let name = statusSystem?.displayName ?? "Project"
                 Button {
                     if let tab = statusSystem?.consoleTab {
-                        workspace.showBottomTab(tab)
+                        workspace.bottomTabs.show(tab)
                     }
                 } label: {
                     HStack(spacing: IDEAppearance.Spacing.sm) {

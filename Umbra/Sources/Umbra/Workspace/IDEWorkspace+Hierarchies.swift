@@ -10,12 +10,12 @@ extension IDEWorkspace {
 
         func closeUsages() {
             usages.clear()
-            deselectBottomTab(.usages)
+            bottomTabs.deselect(.usages)
         }
 
         func closeTestResults() {
             if !gradle.isActive { testResults.clear() }
-            deselectBottomTab(.testResults)
+            bottomTabs.deselect(.testResults)
         }
 
         // MARK: Type hierarchy
@@ -52,7 +52,7 @@ extension IDEWorkspace {
             }
             guard let provider = typeHierarchyProvider(kind: kind, language: languageIdentifier) else {
                 typeHierarchy.show(message: "\(kind.title) is not available for \(IDELanguageSupport.displayName(forIdentifier: languageIdentifier)) files")
-                showBottomTab(.typeHierarchy)
+                bottomTabs.show(.typeHierarchy)
                 return true
             }
             let source = textView.text
@@ -65,7 +65,7 @@ extension IDEWorkspace {
                 } else {
                     self.typeHierarchy.show(message: kind == .method ? "No method at the caret" : "No type at the caret")
                 }
-                self.showBottomTab(.typeHierarchy)
+                self.bottomTabs.show(.typeHierarchy)
             }
             return true
         }
@@ -82,7 +82,7 @@ extension IDEWorkspace {
             } else {
                 typeHierarchy.clear()
             }
-            if !showsTypeHierarchyTab { deselectBottomTab(.typeHierarchy) }
+            if !showsTypeHierarchyTab { bottomTabs.deselect(.typeHierarchy) }
         }
 
         /// Pin Tab: keeps the hierarchy on screen as a copy, so the next one opens in the live view.
@@ -94,7 +94,7 @@ extension IDEWorkspace {
 
         func unpinTypeHierarchy(_ id: UUID) {
             typePins.unpin(id)
-            if !showsTypeHierarchyTab { deselectBottomTab(.typeHierarchy) }
+            if !showsTypeHierarchyTab { bottomTabs.deselect(.typeHierarchy) }
         }
 
         /// Opens the declaration of a hierarchy node: in the project, or in an attached source. A type
@@ -131,7 +131,7 @@ extension IDEWorkspace {
             }
             guard let provider = languages.callHierarchy(for: languageIdentifier) else {
                 callHierarchy.show(message: "Call Hierarchy is not available for \(IDELanguageSupport.displayName(forIdentifier: languageIdentifier)) files")
-                showBottomTab(.callHierarchy)
+                bottomTabs.show(.callHierarchy)
                 return true
             }
             let source = textView.text
@@ -144,7 +144,7 @@ extension IDEWorkspace {
                 } else {
                     self.callHierarchy.show(message: "No method or field at the caret")
                 }
-                self.showBottomTab(.callHierarchy)
+                self.bottomTabs.show(.callHierarchy)
             }
             return true
         }
@@ -155,7 +155,7 @@ extension IDEWorkspace {
             } else {
                 callHierarchy.clear()
             }
-            if !showsCallHierarchyTab { deselectBottomTab(.callHierarchy) }
+            if !showsCallHierarchyTab { bottomTabs.deselect(.callHierarchy) }
         }
 
         func pinCallHierarchy() {
@@ -166,7 +166,7 @@ extension IDEWorkspace {
 
         func unpinCallHierarchy(_ id: UUID) {
             callPins.unpin(id)
-            if !showsCallHierarchyTab { deselectBottomTab(.callHierarchy) }
+            if !showsCallHierarchyTab { bottomTabs.deselect(.callHierarchy) }
         }
 
         /// Drops every hierarchy, live and pinned, and the tabs with them. Close Folder uses it: a
@@ -176,8 +176,8 @@ extension IDEWorkspace {
             callHierarchy.clear()
             typePins.removeAll()
             callPins.removeAll()
-            deselectBottomTab(.typeHierarchy)
-            deselectBottomTab(.callHierarchy)
+            bottomTabs.deselect(.typeHierarchy)
+            bottomTabs.deselect(.callHierarchy)
         }
 
         func openCallHierarchyNode(_ node: HierarchyItem, in store: IDECallHierarchyStore) {

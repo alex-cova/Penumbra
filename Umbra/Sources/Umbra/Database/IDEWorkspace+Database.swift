@@ -13,7 +13,7 @@ extension IDEWorkspace {
 
     func showDatabaseResults() {
         databaseSupport.showsResultsTab = true
-        showBottomTab(.databaseResults)
+        bottomTabs.show(.databaseResults)
     }
 
     func notifyDatabaseCloseBlocker(_ message: String) {
@@ -526,7 +526,7 @@ extension IDEWorkspace {
         refreshDatabaseConsoleBinding(in: workbench.activePaneID)
         guard run else { return }
         databaseSupport.showsResultsTab = true
-        showBottomTab(.databaseResults)
+        bottomTabs.show(.databaseResults)
         Task {
             await databaseSupport.execute(preparedStatements: [.init(text, parameters: parameters)],
                                           binding: binding, consoleID: selected.id)

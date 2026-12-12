@@ -2067,7 +2067,7 @@ enum IDEAuditProbe {
         }
         state["frames"] = session.stackFrames.map { "\($0.className).\($0.name):\($0.line)" }
         state["variables"] = session.variables.map { "\($0.name ?? "?") (\($0.type)) = \($0.value)" }
-        state["debugTabSelected"] = workspace.isBottomTabSelected(.debug)
+        state["debugTabSelected"] = workspace.bottomTabs.isSelected(.debug)
         var bands: [[String: Any]] = []
         var hints: [[String: Any]] = []
         for pane in workspace.workbench.panes {
@@ -2104,7 +2104,7 @@ enum IDEAuditProbe {
         }
         state["frames"] = session.frames.map { "\($0.name):\($0.line)" }
         state["variables"] = session.variables.map { "\($0.name) (\($0.type)) = \($0.value)" }
-        state["debugTabSelected"] = workspace.isBottomTabSelected(.debug)
+        state["debugTabSelected"] = workspace.bottomTabs.isSelected(.debug)
         var bands: [[String: Any]] = []
         var hints: [[String: Any]] = []
         for pane in workspace.workbench.panes {

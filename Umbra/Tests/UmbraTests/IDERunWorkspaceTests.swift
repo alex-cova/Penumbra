@@ -82,7 +82,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         let session = try XCTUnwrap(workspace.startRunSession(configuration))
         XCTAssertTrue(workspace.showsRunTab)
-        XCTAssertTrue(workspace.isBottomTabSelected(.run))
+        XCTAssertTrue(workspace.bottomTabs.isSelected(.run))
         let prompted = await waitUntil { session.isRunning && session.log.plainText.contains("Name: ") }
         XCTAssertTrue(prompted, session.log.plainText)
         XCTAssertTrue(workspace.isRunActive)

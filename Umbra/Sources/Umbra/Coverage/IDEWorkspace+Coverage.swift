@@ -9,7 +9,7 @@ extension IDEWorkspace {
     var showsCoverageTab: Bool { coverage.hasContent }
 
     func showCoverageTab() {
-        showBottomTab(.coverage)
+        bottomTabs.show(.coverage)
         bottomPanel.isVisible = true
     }
 

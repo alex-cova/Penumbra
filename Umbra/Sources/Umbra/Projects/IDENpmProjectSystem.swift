@@ -376,9 +376,9 @@ final class IDENpmProjectSystem: IDEProjectSystem {
             item: { workspace in
                 AnyView(IDEProjectTabItem(
                     title: "npm", symbol: "shippingbox",
-                    isSelected: workspace.isBottomTabSelected(.npm),
+                    isSelected: workspace.bottomTabs.isSelected(.npm),
                     isBusy: workspace.npm.isBusy,
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.npm) }
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.npm) }
                 ))
             },
             content: { workspace in

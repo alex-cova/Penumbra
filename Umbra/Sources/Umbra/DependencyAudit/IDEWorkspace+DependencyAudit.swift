@@ -15,7 +15,7 @@ extension IDEWorkspace {
             return
         }
         guard !dependencyAudit.isRunning else {
-            showBottomTab(.dependencyAudit)
+            bottomTabs.show(.dependencyAudit)
             return
         }
         let packages = dependencyAuditPackages()
@@ -26,7 +26,7 @@ extension IDEWorkspace {
                 await self?.dependencyDeclarations(for: report) ?? [:]
             }
         }
-        showBottomTab(.dependencyAudit)
+        bottomTabs.show(.dependencyAudit)
     }
 
     func stopDependencyAudit() {

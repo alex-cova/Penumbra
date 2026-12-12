@@ -153,8 +153,8 @@ extension IDEWorkspace {
     ) -> IDEToolWindow {
         IDEToolWindow(
             id: "\(tab)", systemImage: systemImage, title: title, shortcut: shortcut, tint: tint,
-            placement: placement, isOpen: isBottomToolWindowOpen(tab),
-            toggle: { [weak self] in self?.toggleBottomToolWindow(tab) },
+            placement: placement, isOpen: bottomTabs.isToolWindowOpen(tab),
+            toggle: { [weak self] in self?.bottomTabs.toggleToolWindow(tab) },
             order: order
         )
     }

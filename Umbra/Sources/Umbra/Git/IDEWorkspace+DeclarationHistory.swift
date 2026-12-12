@@ -34,7 +34,7 @@ extension IDEWorkspace {
             self.gitStatus.showLineHistory(
                 path: url.path, startLine: first + 1, endLine: max(first, last) + 1,
                 title: IDEDeclarationHistory.title(of: node, kind: kind))
-            self.showBottomTab(.sourceControl)
+            self.bottomTabs.show(.sourceControl)
         }
     }
 }

@@ -76,7 +76,7 @@ final class IDENpmRunProvider: IDERunProvider {
         guard let workspace else { return }
         workspace.debugger.reconfigureSessions()
         workspace.debugger.dap.beginLaunch(of: url.lastPathComponent)
-        workspace.showBottomTab(.debug)
+        workspace.bottomTabs.show(.debug)
         let userPath = UserDefaults.standard.string(forKey: "umbra.jsDebugPath")
             ?? ProcessInfo.processInfo.environment["UMBRA_JS_DEBUG_PATH"]
         guard let script = JSDebugDiscovery.serverScript(userPath: userPath), let node = JSDebugDiscovery.node() else {

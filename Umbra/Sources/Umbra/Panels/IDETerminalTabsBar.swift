@@ -39,8 +39,8 @@ struct IDETerminalTabsBar: View {
         var items = [StripItem(id: "docker", order: Order.docker, view: AnyView(
             IDEChromeTabItem(
                 title: "Docker",
-                isSelected: workspace.isBottomTabSelected(.docker),
-                onSelect: { workspace.showBottomTab(.docker) }
+                isSelected: workspace.bottomTabs.isSelected(.docker),
+                onSelect: { workspace.bottomTabs.show(.docker) }
             ) {
                 Image(systemName: "shippingbox")
                     .font(.system(size: IDEAppearance.IconSize.smallGlyph))
@@ -51,23 +51,23 @@ struct IDETerminalTabsBar: View {
         ))]
         if workspace.showsProblemsTab {
             items.append(StripItem(id: "problems", order: Order.problems, view: AnyView(IDEProblemsTabItem(
-                isSelected: workspace.isBottomTabSelected(.problems),
+                isSelected: workspace.bottomTabs.isSelected(.problems),
                 errorCount: workspace.problems.errorCount,
                 warningCount: workspace.problems.warningCount,
-                onSelect: { workspace.showBottomTab(.problems) }
+                onSelect: { workspace.bottomTabs.show(.problems) }
             ))))
         }
         if workspace.showsUsagesTab {
             items.append(StripItem(id: "usages", order: Order.usages, view: AnyView(IDEUsagesTabItem(
                 title: workspace.usages.isSearching ? "Usages · …" : "Usages · \(workspace.usages.count)",
-                isSelected: workspace.isBottomTabSelected(.usages),
-                onSelect: { workspace.showBottomTab(.usages) }
+                isSelected: workspace.bottomTabs.isSelected(.usages),
+                onSelect: { workspace.bottomTabs.show(.usages) }
             ))))
         }
         if workspace.showsSourceControlTab {
             items.append(StripItem(id: "sourceControl", order: Order.sourceControl, view: AnyView(IDESourceControlTabItem(
-                isSelected: workspace.isBottomTabSelected(.sourceControl),
-                onSelect: { workspace.showBottomTab(.sourceControl) }
+                isSelected: workspace.bottomTabs.isSelected(.sourceControl),
+                onSelect: { workspace.bottomTabs.show(.sourceControl) }
             ))))
         }
         for contribution in workspace.languageModuleBottomTabs() {

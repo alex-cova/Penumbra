@@ -131,9 +131,9 @@ struct IDEJavaModule: IDELanguageModule {
                 tab: .run, order: Order.run,
                 item: { workspace in
                     AnyView(IDERunTabItem(
-                        isSelected: workspace.isBottomTabSelected(.run),
+                        isSelected: workspace.bottomTabs.isSelected(.run),
                         isRunning: workspace.runs.isAnyActive,
-                        onSelect: { [weak workspace] in workspace?.showBottomTab(.run) }
+                        onSelect: { [weak workspace] in workspace?.bottomTabs.show(.run) }
                     ))
                 },
                 content: { _ in AnyView(IDERunPanel()) },
@@ -146,8 +146,8 @@ struct IDEJavaModule: IDELanguageModule {
                 item: { workspace in
                     AnyView(IDETypeHierarchyTabItem(
                         title: workspace.typeHierarchy.root.map { "Hierarchy · \($0.name)" } ?? "Hierarchy",
-                        isSelected: workspace.isBottomTabSelected(.typeHierarchy),
-                        onSelect: { [weak workspace] in workspace?.showBottomTab(.typeHierarchy) }
+                        isSelected: workspace.bottomTabs.isSelected(.typeHierarchy),
+                        onSelect: { [weak workspace] in workspace?.bottomTabs.show(.typeHierarchy) }
                     ))
                 },
                 content: { _ in AnyView(IDETypeHierarchyPanel()) }
@@ -164,8 +164,8 @@ struct IDEJavaModule: IDELanguageModule {
                         : (results.isRunning ? "Tests · …" : "Tests · \(results.passedCount)/\(total)")
                     return AnyView(IDETestResultsTabItem(
                         title: title,
-                        isSelected: workspace.isBottomTabSelected(.testResults),
-                        onSelect: { [weak workspace] in workspace?.showBottomTab(.testResults) }
+                        isSelected: workspace.bottomTabs.isSelected(.testResults),
+                        onSelect: { [weak workspace] in workspace?.bottomTabs.show(.testResults) }
                     ))
                 },
                 content: { _ in AnyView(IDETestResultsPanel()) }
@@ -186,8 +186,8 @@ struct IDEJavaModule: IDELanguageModule {
                     }
                     return AnyView(IDECoverageTabItem(
                         title: title,
-                        isSelected: workspace.isBottomTabSelected(.coverage),
-                        onSelect: { [weak workspace] in workspace?.showBottomTab(.coverage) }
+                        isSelected: workspace.bottomTabs.isSelected(.coverage),
+                        onSelect: { [weak workspace] in workspace?.bottomTabs.show(.coverage) }
                     ))
                 },
                 content: { _ in AnyView(IDECoveragePanel()) }
@@ -198,8 +198,8 @@ struct IDEJavaModule: IDELanguageModule {
                 tab: .debug, order: Order.debug,
                 item: { workspace in
                     AnyView(IDEDebugTabItem(
-                        isSelected: workspace.isBottomTabSelected(.debug),
-                        onSelect: { [weak workspace] in workspace?.showBottomTab(.debug) }
+                        isSelected: workspace.bottomTabs.isSelected(.debug),
+                        onSelect: { [weak workspace] in workspace?.bottomTabs.show(.debug) }
                     ))
                 },
                 content: { _ in AnyView(IDEDebugPanel()) }
@@ -211,8 +211,8 @@ struct IDEJavaModule: IDELanguageModule {
                 item: { workspace in
                     AnyView(IDECallHierarchyTabItem(
                         title: workspace.callHierarchy.root.map { "Calls · \($0.name)" } ?? "Calls",
-                        isSelected: workspace.isBottomTabSelected(.callHierarchy),
-                        onSelect: { [weak workspace] in workspace?.showBottomTab(.callHierarchy) }
+                        isSelected: workspace.bottomTabs.isSelected(.callHierarchy),
+                        onSelect: { [weak workspace] in workspace?.bottomTabs.show(.callHierarchy) }
                     ))
                 },
                 content: { _ in AnyView(IDECallHierarchyPanel()) }

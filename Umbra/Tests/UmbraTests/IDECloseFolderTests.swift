@@ -121,7 +121,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
     func testCloseFolderHidesProblemsAndDebugEvenWithAnUntitledFileOpen() {
         XCTAssertTrue(workspace.showsProblemsTab)
         workspace.debugger.dap.beginLaunch(of: "app")
-        workspace.showBottomTab(.debug)
+        workspace.bottomTabs.show(.debug)
         XCTAssertTrue(workspace.showsDebugTab)
 
         workspace.closeFolder()
@@ -135,7 +135,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(windows.contains("problems"))
         XCTAssertFalse(windows.contains("debug"))
 
-        workspace.showBottomTab(.problems)
+        workspace.bottomTabs.show(.problems)
         XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
     }
 
@@ -144,7 +144,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
     func testCloseFolderStopsRunsAndClearsProjectResults() {
         let session = IDERunSession(configurationID: UUID(), title: "Main", providerID: "java")
         workspace.runs.add(session)
-        workspace.showBottomTab(.run)
+        workspace.bottomTabs.show(.run)
         workspace.coverage.beginReport(message: "Building the coverage report…")
         workspace.typeHierarchy.show(
             root: HierarchyItem(id: "Base", name: "Base", kind: .classType, origin: .project), file: nil

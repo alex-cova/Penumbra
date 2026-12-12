@@ -562,17 +562,17 @@ struct IDETerminalPanel: View {
                 IDEIconButton(systemImage: "plus", help: "New Terminal Tab") {
                     workspace.terminal.addTerminalTab()
                 }
-                if workspace.isBottomTabSelected(.usages) {
+                if workspace.bottomTabs.isSelected(.usages) {
                     IDEUsagesControls()
-                } else if workspace.isBottomTabSelected(.problems) {
+                } else if workspace.bottomTabs.isSelected(.problems) {
                     IDEProblemsControls()
-                } else if workspace.isBottomTabSelected(.sourceControl) {
+                } else if workspace.bottomTabs.isSelected(.sourceControl) {
                     IDESourceControlControls()
                 } else if let controls = workspace.languageModuleBottomTabs()
                     .first(where: { $0.tab == workspace.bottomPanel.selectedTab })?.controls {
                     // A language module's tab brings its own header controls.
                     controls(workspace)
-                } else if !workspace.isBottomTabSelected(.docker) {
+                } else if !workspace.bottomTabs.isSelected(.docker) {
                     IDEIconButton(systemImage: "arrow.clockwise", help: "Restart shell") {
                         workspace.terminal.restartTerminal()
                     }
@@ -601,32 +601,32 @@ struct IDETerminalPanel: View {
             ZStack {
                 IDETerminalPanes()
 
-                if workspace.isBottomTabSelected(.docker) {
+                if workspace.bottomTabs.isSelected(.docker) {
                     IDEDockerPanel()
                 }
 
                 if workspace.showsProblemsTab {
                     IDEProblemsPanel()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .opacity(workspace.isBottomTabSelected(.problems) ? 1 : 0)
-                        .allowsHitTesting(workspace.isBottomTabSelected(.problems))
-                        .accessibilityHidden(!workspace.isBottomTabSelected(.problems))
+                        .opacity(workspace.bottomTabs.isSelected(.problems) ? 1 : 0)
+                        .allowsHitTesting(workspace.bottomTabs.isSelected(.problems))
+                        .accessibilityHidden(!workspace.bottomTabs.isSelected(.problems))
                 }
 
                 if workspace.showsUsagesTab {
                     IDEUsagesPanel()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .opacity(workspace.isBottomTabSelected(.usages) ? 1 : 0)
-                        .allowsHitTesting(workspace.isBottomTabSelected(.usages))
-                        .accessibilityHidden(!workspace.isBottomTabSelected(.usages))
+                        .opacity(workspace.bottomTabs.isSelected(.usages) ? 1 : 0)
+                        .allowsHitTesting(workspace.bottomTabs.isSelected(.usages))
+                        .accessibilityHidden(!workspace.bottomTabs.isSelected(.usages))
                 }
 
                 if workspace.showsSourceControlTab {
                     IDESourceControlPanel(gitStatus: workspace.gitStatus)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .opacity(workspace.isBottomTabSelected(.sourceControl) ? 1 : 0)
-                        .allowsHitTesting(workspace.isBottomTabSelected(.sourceControl))
-                        .accessibilityHidden(!workspace.isBottomTabSelected(.sourceControl))
+                        .opacity(workspace.bottomTabs.isSelected(.sourceControl) ? 1 : 0)
+                        .allowsHitTesting(workspace.bottomTabs.isSelected(.sourceControl))
+                        .accessibilityHidden(!workspace.bottomTabs.isSelected(.sourceControl))
                 }
 
                 // The language modules' tabs (Run, Gradle, HTTP, hierarchies, tests, debugger).

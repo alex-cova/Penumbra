@@ -137,7 +137,7 @@ extension IDEWorkspace {
         guard gitStatus.isRepository else { return }
         gitStatus.loadStashes()
         gitStatus.requestShowStashes?()
-        showBottomTab(.sourceControl)
+        bottomTabs.show(.sourceControl)
     }
 
     /// One file of a stash against the commit the stash was made on.

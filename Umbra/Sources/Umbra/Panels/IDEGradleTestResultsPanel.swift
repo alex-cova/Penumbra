@@ -17,7 +17,7 @@ struct IDEGradleTestResultsPanel: View {
             if showsLog, let log {
                 IDEGradleLogView(log: log, notes: [], fontName: workspace.preferences.fontName,
                                  fontSize: workspace.preferences.fontSize,
-                                 isVisible: workspace.isBottomToolWindowOpen(.testResults))
+                                 isVisible: workspace.bottomTabs.isToolWindowOpen(.testResults))
                     .id(ObjectIdentifier(log))
             } else if store.rows.isEmpty {
                 VStack(spacing: IDEAppearance.Spacing.xs) {

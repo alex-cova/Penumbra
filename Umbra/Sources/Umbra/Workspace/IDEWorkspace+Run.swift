@@ -15,7 +15,7 @@ extension IDEWorkspace {
 
     func closeRunSession(_ id: UUID) {
         runs.close(id)
-        if !runs.hasContent, isBottomTabSelected(.run) { deselectBottomTab(.run) }
+        if !runs.hasContent, bottomTabs.isSelected(.run) { bottomTabs.deselect(.run) }
     }
 
     /// Runs `session` again in the same tab, with the settings it has now.
@@ -126,7 +126,7 @@ extension IDEWorkspace {
     public func buildGradleProject() {
         guard let system = projectSystems.active, project.rootURL != nil else { return }
         if let tab = system.consoleTab {
-            showBottomTab(tab)
+            bottomTabs.show(tab)
         }
         system.build()
     }
