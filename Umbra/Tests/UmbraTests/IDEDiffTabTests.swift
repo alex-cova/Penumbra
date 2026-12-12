@@ -40,27 +40,27 @@ final class IDEDiffTabTests: XCTestCase, @unchecked Sendable {
         workspace.bootstrap()
         defer { workspace.teardown() }
         let diff = request("a\nb\nc\n", "a\nB\nc\nd\n")
-        workspace.openDiff(diff)
+        workspace.diffs.openDiff(diff)
         XCTAssertEqual(diffDocuments(workspace).count, 1)
         let document = try XCTUnwrap(diffDocuments(workspace).first)
         XCTAssertEqual(document.displayName, "a.txt (Test)")
-        let session = try XCTUnwrap(workspace.diffSessionStore.session(for: document.id))
+        let session = try XCTUnwrap(workspace.diffs.sessions.session(for: document.id))
         await waitForCondition(timeout: 2) { session.chunks.count == 2 }
         XCTAssertEqual(session.chunks.map(\.kind), [.modified, .inserted])
 
-        workspace.openDiff(diff)
+        workspace.diffs.openDiff(diff)
         XCTAssertEqual(diffDocuments(workspace).count, 1)
 
         workspace.closeTab(document.id)
         XCTAssertTrue(diffDocuments(workspace).isEmpty)
-        XCTAssertTrue(workspace.diffSessionStore.isEmpty)
+        XCTAssertTrue(workspace.diffs.sessions.isEmpty)
     }
 
     func testDiffTabsAreNotRestored() {
         let workspace = IDEWorkspace()
         workspace.bootstrap()
         defer { workspace.teardown() }
-        workspace.openDiff(request("x", "y"))
+        workspace.diffs.openDiff(request("x", "y"))
         let snapshot = EditorPaneSnapshot(pane: workspace.workbench.activePane)
         XCTAssertTrue(snapshot.documents.allSatisfy { $0.contentKind != .diff })
         XCTAssertNil(snapshot.selectedDocumentID.flatMap { id in snapshot.documents.first { $0.id == id }?.contentKind == .diff ? id : nil })
@@ -173,9 +173,9 @@ final class IDEDiffTabTests: XCTestCase, @unchecked Sendable {
             let workspace = IDEWorkspace()
             workspace.bootstrap()
             weakWorkspace = workspace
-            workspace.openDiff(request("a", "b"))
+            workspace.diffs.openDiff(request("a", "b"))
             let document = try XCTUnwrap(diffDocuments(workspace).first)
-            weakSession = workspace.diffSessionStore.session(for: document.id)
+            weakSession = workspace.diffs.sessions.session(for: document.id)
             await waitForCondition(timeout: 2) { weakSession?.chunks.count == 1 }
             workspace.teardown()
         }
@@ -239,7 +239,7 @@ final class IDEDiffTabTests: XCTestCase, @unchecked Sendable {
         let a = request("1", "2", title: "a")
         let b = request("3", "4", title: "b")
         let c = request("5", "6", title: "c")
-        let session = workspace.makeEmbeddedDiffSession(a, siblings: [a, b])
+        let session = workspace.diffs.makeEmbeddedDiffSession(a, siblings: [a, b])
         XCTAssertTrue(session.canMoveToFile(by: 1))
         session.show(request: c, siblings: [c])
         XCTAssertEqual(session.request.title, "c")

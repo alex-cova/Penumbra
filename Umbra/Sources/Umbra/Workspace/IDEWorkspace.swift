@@ -33,8 +33,8 @@ public final class IDEWorkspace {
     let workspaceBridge = PenumbraWorkbenchWorkspaceBridge()
     /// The panes' editor hosts and the layout epoch (`IDEEditorHostRegistry`).
     let editorHosts = IDEEditorHostRegistry()
-    /// Each diff and three-way merge tab's session, by its document's id (F-11).
-    let diffSessionStore = IDEDiffSessionStore()
+    /// Diff tabs and their sessions. Window glue is in `IDEWorkspace+DiffHost.swift`.
+    let diffs: IDEDiffController
     let hexSessionStore = IDEHexSessionStore()
     /// Temporary `Inject language…` highlights, cleared when the document closes. Owned by
     /// `IDEIntelligenceServices` (which also feeds the ⌥↩ provider); providers are cached per
@@ -374,6 +374,7 @@ public final class IDEWorkspace {
         let bench = EditorWorkbench()
         workbench = bench
         tabs = IDETabsController(workbench: bench)
+        diffs = IDEDiffController(workbench: bench)
         let shells = IDETerminalController(bottomPanel: bottomPanel)
         terminal = shells
         bottomTabs = IDEBottomPanelController(bottomPanel: bottomPanel, terminal: shells)
@@ -406,6 +407,7 @@ public final class IDEWorkspace {
         aiMode.attach(host: self)
         diagrams.attach(host: self)
         hierarchies.attach(host: self)
+        diffs.attach(host: self)
         inspectionCommands.attach(host: self)
         spring.attach(host: self)
         swiftUIPreview.attach(host: self)
@@ -447,9 +449,9 @@ public final class IDEWorkspace {
             self.github.updateRepository(self.gitStatus.repository, upstream: self.gitStatus.workspaceSnapshot?.upstream?.name)
             self.refreshBlameInOpenEditors()
             if case .unavailable = self.gitStatus.refreshState {
-                self.diffSessionStore.reloadAll()
+                self.diffs.sessions.reloadAll()
             } else {
-                self.diffSessionStore.reload(relativePaths: self.gitStatus.refreshedRelativePaths)
+                self.diffs.sessions.reload(relativePaths: self.gitStatus.refreshedRelativePaths)
             }
             if self.gitStatus.headMoved {
                 self.changeMarkers.invalidateHeadCache()
@@ -1278,7 +1280,7 @@ public final class IDEWorkspace {
         agent.teardown()
         aiChat.teardown()
         databaseSupport.closeAll()
-        closeAllDiffSessions()
+        diffs.closeAllDiffSessions()
         diagrams.closeAll()
         profiler.sessions.closeAll()
         closeAllHeapDumpSessions()

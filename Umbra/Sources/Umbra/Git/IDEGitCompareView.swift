@@ -256,6 +256,6 @@ struct IDEGitCompareView: View {
     }
 
     private func open(_ file: GitChangedFile, comparison: GitComparison) {
-        workspace.openBranchDiff(left: comparison.left, right: comparison.right, file: file)
+        workspace.diffs.openBranchDiff(left: comparison.left, right: comparison.right, file: file)
     }
 }

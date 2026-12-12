@@ -223,11 +223,11 @@ extension IDEWorkspace {
         in pane: EditorPane,
         host: IDEEditorPaneHost
     ) {
-        if let merge = diffSessionStore.mergeSession(for: document.id) {
+        if let merge = diffs.sessions.mergeSession(for: document.id) {
             showMergeDocument(merge, document: document, in: pane, host: host)
             return
         }
-        guard let session = diffSessionStore.session(for: document.id) else {
+        guard let session = diffs.sessions.session(for: document.id) else {
             return
         }
         changeMarkers.hide(on: host.textView)
@@ -243,7 +243,7 @@ extension IDEWorkspace {
         host.hideCSVTable()
         host.imageViewerController.hide()
         host.diffViewer.onJumpToSource = { [weak self] path, line in
-            self?.openDiffSource(path: path, line: line)
+            self?.diffs.openDiffSource(path: path, line: line)
         }
         host.diffViewer.show(session, preferences: preferences)
         host.loadedDocumentID = document.id

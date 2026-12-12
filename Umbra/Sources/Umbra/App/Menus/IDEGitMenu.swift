@@ -62,11 +62,11 @@ struct IDEGitMenu: View {
         Button("Copy Web Link", action: { workspace?.openActiveFileOnWeb(copy: true) })
             .disabled(!(workspace?.gitStatus.isRepository ?? false))
         Divider()
-        Button("Show Diff with HEAD", action: { workspace?.openWorkingTreeDiff(against: .head, title: "HEAD") })
+        Button("Show Diff with HEAD", action: { workspace?.diffs.openWorkingTreeDiff(against: .head, title: "HEAD") })
             .disabled(!(workspace?.gitStatus.isRepository ?? false))
         Menu("Compare with Branch") {
             ForEach(workspace?.gitStatus.branches ?? [], id: \.self) { branch in
-                Button(branch, action: { workspace?.openWorkingTreeDiff(against: .ref(branch), title: branch) })
+                Button(branch, action: { workspace?.diffs.openWorkingTreeDiff(against: .ref(branch), title: branch) })
             }
         }
         .disabled(!(workspace?.gitStatus.isRepository ?? false))

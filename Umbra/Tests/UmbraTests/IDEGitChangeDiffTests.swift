@@ -300,7 +300,7 @@ final class IDEGitChangeDiffSessionTests: XCTestCase, @unchecked Sendable {
         let changed = lines.replacingOccurrences(of: "line 40\n", with: "line FORTY\n")
         let request = IDEDiffRequest.change(path: "/repo/a.txt", relativePath: "a.txt", staged: false, isNew: false)
         func session() -> IDEDiffSession {
-            let made = workspace.makeEmbeddedDiffSession(
+            let made = workspace.diffs.makeEmbeddedDiffSession(
                 request, siblings: [request],
                 settingsPrefix: IDEDiffSettings.changesPrefix, defaultLayout: .sideBySide
             )
@@ -315,7 +315,7 @@ final class IDEGitChangeDiffSessionTests: XCTestCase, @unchecked Sendable {
         let first = session()
         let second = session()
         XCTAssertFalse(first === second)
-        XCTAssertTrue(workspace.diffSessionStore.isEmpty, "the sidebar session is not a tab")
+        XCTAssertTrue(workspace.diffs.sessions.isEmpty, "the sidebar session is not a tab")
         XCTAssertEqual(first.settings.layout, .sideBySide)
         XCTAssertEqual(second.settings.layout, .sideBySide)
         first.settings.layout = .unified
@@ -386,7 +386,7 @@ final class IDEGitChangeDiffSessionTests: XCTestCase, @unchecked Sendable {
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
         document.isDirty = true
         let path = file.standardizedFileURL.path
-        let session = workspace.makeEmbeddedDiffSession(
+        let session = workspace.diffs.makeEmbeddedDiffSession(
             IDEDiffRequest.change(path: path, relativePath: "a.txt", staged: false, isNew: false),
             siblings: [],
             settingsPrefix: IDEDiffSettings.changesPrefix,
@@ -549,8 +549,8 @@ final class IDEGitChangeDiffIdentityTests: XCTestCase, @unchecked Sendable {
         for relative in ["a.txt", "b.txt"] {
             let change = try XCTUnwrap(model.changes.first { $0.relativePath == relative })
             let preview = try XCTUnwrap(IDEGitChangeDiff.preview(of: change.path, in: model.changes))
-            workspace.openChangeDiff(path: change.path, staged: IDEGitChangeDiff.prefersStaged(change))
-            let session = try XCTUnwrap(workspace.diffSessionStore.diffs.values.first { $0.request.id == preview.request.id })
+            workspace.diffs.openChangeDiff(path: change.path, staged: IDEGitChangeDiff.prefersStaged(change))
+            let session = try XCTUnwrap(workspace.diffs.sessions.diffs.values.first { $0.request.id == preview.request.id })
             XCTAssertEqual(session.request, preview.request)
             XCTAssertEqual(session.siblings, preview.siblings)
         }

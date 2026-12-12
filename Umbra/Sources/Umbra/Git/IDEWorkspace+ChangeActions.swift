@@ -147,7 +147,7 @@ extension IDEWorkspace {
 
     /// The file against `HEAD` in a diff tab, opened on the change at `line` (0-based).
     func showDiff(ofChangeAtLine line: Int, url: URL, relativePath: String) {
-        openDiff(
+        diffs.openDiff(
             .workingTree(path: url.path, relativePath: relativePath, against: .head, revisionTitle: "HEAD"),
             revealingRightLine: line
         )

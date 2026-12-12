@@ -100,7 +100,7 @@ extension IDEWorkspace {
     ) async -> IDESaveOutcome {
         switch document.contentKind {
         case .diff:
-            guard reason.isUserSave, let session = diffSessionStore.session(for: document.id), session.isRightDirty else { return .clean }
+            guard reason.isUserSave, let session = diffs.sessions.session(for: document.id), session.isRightDirty else { return .clean }
             session.save()
             return .saved
         case .binary:

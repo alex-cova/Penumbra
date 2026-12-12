@@ -87,7 +87,7 @@ struct IDEViewMenu: View {
             .disabled(!(workspace?.hasOpenProject ?? false))
         Button("Put Label on This Version…", action: { workspace?.putLocalHistoryLabel() })
             .disabled(!(workspace?.hasOpenProject ?? false))
-        Button("Compare with Clipboard", action: { workspace?.compareActiveFileWithClipboard() })
+        Button("Compare with Clipboard", action: { workspace?.diffs.compareActiveFileWithClipboard() })
         Divider()
         Menu("Active Editor") {
             Toggle("Line Numbers", isOn: binding(\.showLineNumbersBinding))

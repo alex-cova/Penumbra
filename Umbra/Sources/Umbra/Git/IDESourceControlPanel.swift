@@ -441,7 +441,7 @@ struct IDESourceControlPanel: View {
 
     private func openCommitFile(_ file: GitChangedFile, in files: [GitChangedFile]) {
         guard let hash = gitStatus.selectedCommitHash else { return }
-        workspace.openCommitDiff(hash: hash, shortHash: shortHash(of: hash), file: file, files: files)
+        workspace.diffs.openCommitDiff(hash: hash, shortHash: shortHash(of: hash), file: file, files: files)
     }
 
     private func shortHash(of hash: String) -> String {
@@ -453,7 +453,7 @@ struct IDESourceControlPanel: View {
         guard let hash = gitStatus.selectedCommitHash, let path = gitStatus.selectedCommitFile else { return nil }
         let files = gitStatus.selectedCommitFiles
         guard let index = files.firstIndex(where: { $0.path == path }) else { return nil }
-        let requests = workspace.commitDiffRequests(hash: hash, shortHash: shortHash(of: hash), files: files)
+        let requests = workspace.diffs.commitDiffRequests(hash: hash, shortHash: shortHash(of: hash), files: files)
         guard requests.indices.contains(index) else { return nil }
         return (requests[index], requests, files)
     }

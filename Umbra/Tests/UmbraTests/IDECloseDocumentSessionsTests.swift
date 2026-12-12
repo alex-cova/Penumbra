@@ -34,11 +34,11 @@ final class IDECloseDocumentSessionsTests: XCTestCase {
     }
 
     func testClosingADiffTabDropsItsSession() throws {
-        workspace.openDiff(request())
+        workspace.diffs.openDiff(request())
         let document = try XCTUnwrap(workspace.workbench.allDocuments().first { $0.contentKind == .diff })
-        XCTAssertNotNil(workspace.diffSessionStore.session(for: document.id))
+        XCTAssertNotNil(workspace.diffs.sessions.session(for: document.id))
         workspace.closeTab(document.id)
-        XCTAssertNil(workspace.diffSessionStore.session(for: document.id))
+        XCTAssertNil(workspace.diffs.sessions.session(for: document.id))
         XCTAssertFalse(workspace.workbench.allDocuments().contains { $0.id == document.id })
     }
 

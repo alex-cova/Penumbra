@@ -48,10 +48,11 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **AI chat:** the chat (`aiChat`, `IDEAIChatController`) and the saved sessions list (`aiSessions`) were already controllers. The window's last chat glue, the Manage Models sheet flag, is `aiMode.isModelsPresented`; teardown is one `aiChat.teardown()` call.
 - **Hierarchies** (`Panels/IDEHierarchyController.swift`, `workspace.hierarchies`, host `IDEHierarchyHost`): the Type and Call Hierarchy stores, their pins, show / close / pin / open-node and the close-project reset. `IDEWorkspace+Hierarchies.swift` is gone; `closeUsages` and `closeTestResults` (two lines each over `bottomTabs`, their stores also serve Find Usages and test runs) moved to `IDEWorkspace+BottomPanelHost.swift`.
 - **Inspection commands** (`Inspections/IDEInspectionController.swift`, `workspace.inspectionCommands`, host `IDEInspectionHost`): the ⌥↩ command dispatch, the intention commands, the routes into the Java and Swift inspection settings, `focusedIntentionID` and the diagnostic titles. The profile store stays `workspace.inspections`. `IDEWorkspace+Inspections.swift` is gone; Inject Language (it needs a text view and a language-mode rebuild) is `IDEWorkspace+InjectLanguage.swift`, and `disableInspection` stays with the batch run in `+InspectCode`.
+- **Diff tabs** (`Diff/IDEDiffController.swift`, `workspace.diffs`, host `IDEDiffHost`): the diff and merge session store (`diffs.sessions`), every way of opening a diff, the sessions' file and git callbacks, closing them and Jump to Source. `IDEWorkspace+Diff.swift` keeps only the editor's context menu and Show History for Selection (they need a text view); the three-way merge stays in `Git/IDEGitStatus+Operations.swift`.
 
 ## What stays in the window
 
-- **Window glue extensions** (`+Palette`, `+Diff` (over `diffSessionStore`), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
+- **Window glue extensions** (`+Palette`, `+Diff` (the editor's Git submenu), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
 - **Small extensions** (`+Archives`, `+InjectLanguage`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own.
 
 ## Measuring
@@ -65,3 +66,4 @@ Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps
 4,923 after agent entry points, editor hosts, tab rows, pane lifecycle, document presentation, bottom-tab availability and the agent bridge.
 4,915 after the hierarchy controller.
 4,917 after the inspection controller.
+4,919 after the diff controller.

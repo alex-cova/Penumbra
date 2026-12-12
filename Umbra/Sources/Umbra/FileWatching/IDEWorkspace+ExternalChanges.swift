@@ -140,7 +140,7 @@ extension IDEWorkspace {
                 guard let data = try? Data(contentsOf: url) else { return nil }
                 return encoding.decode(data) ?? String(decoding: data, as: UTF8.self)
             }.value
-            openDiff(IDEDiffRequest(
+            diffs.openDiff(IDEDiffRequest(
                 left: IDEDiffSide(source: .text(disk ?? ""), title: "On Disk"),
                 right: IDEDiffSide(source: .workingTree(path: path), title: "Yours"),
                 filePath: path,
