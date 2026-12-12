@@ -64,7 +64,7 @@ struct IDEProblemListView: View {
                                                 workspace.inspections.edit { $0.setSeverity(.noHighlighting, for: rule) }
                                             }
                                         },
-                                        onConfigureRule: { workspace.showInspectionSettings(code: $0.code, language: $0.language) }
+                                        onConfigureRule: { workspace.inspectionCommands.showInspectionSettings(code: $0.code, language: $0.language) }
                                     )
                                     .id(row.id)
                                 }

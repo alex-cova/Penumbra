@@ -30,10 +30,10 @@ titles.
 
 **B1. Finish the neutral typing (small).**
 `Panels/IDEProblemsPanel.swift` (`inspectionRule(for:)`, `IDEProblemRowView.rule/onDisableRule/onQuietRule/onConfigureRule`)
-and `Workspace/IDEWorkspace+Inspections.swift` (`performCodeActionCommand`, `showInspectionSettings`) take
+and `Inspections/IDEInspectionController.swift` (`performCodeActionCommand`, `showInspectionSettings`) take
 `JavaInspectionRule`. Move them to `IDEInspectionRuleInfo` + language so a Swift row gets Disable inspection and
 Edit inspection settings, as Java's does. Reuse `IDEWorkspace.disableInspection(code:language:)` and
-`showInspectionSettings(code:language:)` (already written).
+`IDEInspectionController.showInspectionSettings(code:language:)` (already written).
 
 **B2. ⌥↩ extras for Swift inspections.**
 `SwiftCodeActionProvider` (+ `SwiftInspectionService.codeActions`) adds, per finding at the caret:

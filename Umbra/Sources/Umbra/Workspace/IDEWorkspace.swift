@@ -97,6 +97,8 @@ public final class IDEWorkspace {
     public let preferences = IDEPreferences.shared
     /// Which inspection profile this window analyses with (the project's own or a global one).
     let inspections = IDEWorkspaceInspections()
+    /// ⌥↩ inspection and intention commands and the way into their settings.
+    let inspectionCommands: IDEInspectionController
     /// Inspect Code results and which Problems tab shows.
     let inspectionRuns = IDEInspectionRunsStore()
     let project = IDEProjectModel()
@@ -375,6 +377,7 @@ public final class IDEWorkspace {
         let shells = IDETerminalController(bottomPanel: bottomPanel)
         terminal = shells
         bottomTabs = IDEBottomPanelController(bottomPanel: bottomPanel, terminal: shells)
+        inspectionCommands = IDEInspectionController(inspections: inspections)
         self.databaseSupport = databaseSupport
         self.debounceTimer = debounceTimer
         intelligenceServices = IDEIntelligenceServices(debounceTimer: debounceTimer)
@@ -403,6 +406,7 @@ public final class IDEWorkspace {
         aiMode.attach(host: self)
         diagrams.attach(host: self)
         hierarchies.attach(host: self)
+        inspectionCommands.attach(host: self)
         spring.attach(host: self)
         swiftUIPreview.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
@@ -488,8 +492,6 @@ public final class IDEWorkspace {
     let bufferFind = IDEBufferFindController()
     /// A pane Settings should open on, set by whatever sent the user there; the settings view takes it.
     var requestedSettingsDomain: IDEPreferencesDomain?
-    /// The intention Settings › Java › Intentions should scroll to, set by Edit intention settings.
-    var focusedIntentionID: String?
 
     func showGitHubSettings() {
         requestedSettingsDomain = .github
@@ -3338,10 +3340,10 @@ public final class IDEWorkspace {
             self?.hierarchies.showCallHierarchy() ?? false
         }
         host.intelligenceController?.onCodeActionCommand = { [weak self] command in
-            self?.performCodeActionCommand(command)
+            self?.inspectionCommands.performCodeActionCommand(command)
         }
         host.intelligenceController?.diagnosticTitleProvider = { source, code in
-            Self.diagnosticTitle(source: source, code: code)
+            IDEInspectionController.diagnosticTitle(source: source, code: code)
         }
         host.intelligenceController?.onRequestRename = { [weak self, weak host] target, completion in
             guard let self, let textView = host?.textView else {

@@ -22,7 +22,7 @@ struct IDEInspectionContextMenu: View {
             }
             if let rule = run.language.rule(code: entry.inspection.id) {
                 Button("Disable Inspection \u{201C}\(rule.title)\u{201D}") { workspace.disableInspection(code: rule.code, language: rule.language) }
-                Button("Edit Inspection Settings…") { workspace.showInspectionSettings(code: rule.code, language: rule.language) }
+                Button("Edit Inspection Settings…") { workspace.inspectionCommands.showInspectionSettings(code: rule.code, language: rule.language) }
                 Button("Run Inspection on…") { workspace.presentRunInspectionByName(rule: rule) }
             }
             Divider()
@@ -43,7 +43,7 @@ struct IDEInspectionContextMenu: View {
             Button("Include All") { run.include(keys(in: node)) }
             Divider()
             Button("Disable Inspection") { workspace.disableInspection(code: rule.code, language: rule.language) }
-            Button("Edit Inspection Settings…") { workspace.showInspectionSettings(code: rule.code, language: rule.language) }
+            Button("Edit Inspection Settings…") { workspace.inspectionCommands.showInspectionSettings(code: rule.code, language: rule.language) }
             Button("Run Inspection on…") { workspace.presentRunInspectionByName(rule: rule) }
         } else if node.kind == .file, let url = node.url {
             Button("Open File") {

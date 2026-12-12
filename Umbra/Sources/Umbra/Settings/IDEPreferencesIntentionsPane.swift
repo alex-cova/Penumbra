@@ -37,7 +37,7 @@ struct IDEPreferencesIntentionsPane: View {
             groupPicker
         }
         .onAppear { focusRequested() }
-        .onChange(of: workspace.focusedIntentionID) { _, _ in focusRequested() }
+        .onChange(of: workspace.inspectionCommands.focusedIntentionID) { _, _ in focusRequested() }
         .onChange(of: query) { _, _ in ensureVisibleSelection() }
     }
 
@@ -91,10 +91,10 @@ struct IDEPreferencesIntentionsPane: View {
     }
 
     private func focusRequested() {
-        guard let id = workspace.focusedIntentionID, let intention = JavaIntention.named(id) else {
+        guard let id = workspace.inspectionCommands.focusedIntentionID, let intention = JavaIntention.named(id) else {
             return
         }
-        workspace.focusedIntentionID = nil
+        workspace.inspectionCommands.focusedIntentionID = nil
         query = ""
         selectedCategory = intention.category
     }

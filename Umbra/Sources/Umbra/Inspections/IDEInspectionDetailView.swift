@@ -47,7 +47,7 @@ struct IDEInspectionDetailView: View {
                 }
             }
             Button("Disable Inspection") { workspace.disableInspection(code: rule.code, language: rule.language) }
-            Button("Edit Inspection Settings…") { workspace.showInspectionSettings(code: rule.code, language: rule.language) }
+            Button("Edit Inspection Settings…") { workspace.inspectionCommands.showInspectionSettings(code: rule.code, language: rule.language) }
             Button("Run Inspection on…") { workspace.presentRunInspectionByName(rule: rule) }
             Text("\(count) problem\(count == 1 ? "" : "s") selected")
                 .font(IDEAppearance.Typography.caption)

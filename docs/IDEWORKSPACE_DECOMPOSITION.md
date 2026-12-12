@@ -47,11 +47,12 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Agent host:** `IDEWorkspace` no longer conforms to `IDEAgentHost`. `workspace.agentBridge` (`Agent/IDEAgentBridge.swift`, `IDEAgentBridge`) is the object `workspace.agent` and every conversation call: editor context, edits through the live buffers, problems after an edit, Gradle and Maven runs, local history and the consent prompts. It holds the window unowned (the window owns the agent that owns it). `workspace.unsavedBuffers()` replaces `agentUnsavedBuffers()` for the window's own searches. Callers outside the agent use `workspace.agentBridge.agent…`; tests that attach a real workspace attach its bridge.
 - **AI chat:** the chat (`aiChat`, `IDEAIChatController`) and the saved sessions list (`aiSessions`) were already controllers. The window's last chat glue, the Manage Models sheet flag, is `aiMode.isModelsPresented`; teardown is one `aiChat.teardown()` call.
 - **Hierarchies** (`Panels/IDEHierarchyController.swift`, `workspace.hierarchies`, host `IDEHierarchyHost`): the Type and Call Hierarchy stores, their pins, show / close / pin / open-node and the close-project reset. `IDEWorkspace+Hierarchies.swift` is gone; `closeUsages` and `closeTestResults` (two lines each over `bottomTabs`, their stores also serve Find Usages and test runs) moved to `IDEWorkspace+BottomPanelHost.swift`.
+- **Inspection commands** (`Inspections/IDEInspectionController.swift`, `workspace.inspectionCommands`, host `IDEInspectionHost`): the ⌥↩ command dispatch, the intention commands, the routes into the Java and Swift inspection settings, `focusedIntentionID` and the diagnostic titles. The profile store stays `workspace.inspections`. `IDEWorkspace+Inspections.swift` is gone; Inject Language (it needs a text view and a language-mode rebuild) is `IDEWorkspace+InjectLanguage.swift`, and `disableInspection` stays with the batch run in `+InspectCode`.
 
 ## What stays in the window
 
 - **Window glue extensions** (`+Palette`, `+Diff` (over `diffSessionStore`), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
-- **Small extensions** (`+Archives`, `+Inspections`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own.
+- **Small extensions** (`+Archives`, `+InjectLanguage`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own.
 
 ## Measuring
 
@@ -63,3 +64,4 @@ Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps
 5,565 after diagrams, Spring, the SwiftUI preview, window mode, AI mode extras, Quick Evaluate, find routing and the overlay glue move out.
 4,923 after agent entry points, editor hosts, tab rows, pane lifecycle, document presentation, bottom-tab availability and the agent bridge.
 4,915 after the hierarchy controller.
+4,917 after the inspection controller.
