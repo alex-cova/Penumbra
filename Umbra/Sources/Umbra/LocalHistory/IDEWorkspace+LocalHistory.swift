@@ -80,7 +80,7 @@ extension IDEWorkspace {
             switch comparison {
             case .current:
                 guard let text = await store.text(of: event) else { return presentLocalHistoryUnavailable() }
-                openDiff(IDEDiffRequest(
+                diffs.openDiff(IDEDiffRequest(
                     left: IDEDiffSide(source: .text(text), title: "Revision of \(time)"),
                     right: IDEDiffSide(source: .workingTree(path: url.path), title: "Now"),
                     filePath: url.path, title: "\(url.lastPathComponent) (history)"))
@@ -88,7 +88,7 @@ extension IDEWorkspace {
                 guard let after = await store.text(of: event) ?? (event.after == nil ? "" : nil) else { return presentLocalHistoryUnavailable() }
                 let before = event.before == nil ? "" : await store.text(of: event, before: true)
                 guard let before else { return presentLocalHistoryUnavailable() }
-                openDiff(IDEDiffRequest(
+                diffs.openDiff(IDEDiffRequest(
                     left: IDEDiffSide(source: .text(before), title: event.before == nil ? "Before (new file)" : "Before"),
                     right: IDEDiffSide(source: .text(after), title: "Revision of \(time)"),
                     filePath: url.path, title: "\(url.lastPathComponent) (change)"))

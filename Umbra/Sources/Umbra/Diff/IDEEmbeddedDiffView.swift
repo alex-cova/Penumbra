@@ -67,7 +67,7 @@ struct IDEEmbeddedDiffView: NSViewRepresentable {
             }
             guard let viewer else { return }
             appliedReloadEpoch = view.reloadEpoch
-            let session = view.workspace.makeEmbeddedDiffSession(
+            let session = view.workspace.diffs.makeEmbeddedDiffSession(
                 view.request,
                 siblings: view.siblings,
                 settingsPrefix: view.settingsPrefix,
@@ -79,7 +79,7 @@ struct IDEEmbeddedDiffView: NSViewRepresentable {
             }
             self.session = session
             weak let workspace = view.workspace
-            viewer.onJumpToSource = { path, line in workspace?.openDiffSource(path: path, line: line) }
+            viewer.onJumpToSource = { path, line in workspace?.diffs.openDiffSource(path: path, line: line) }
             viewer.show(session, preferences: view.workspace.preferences)
         }
 

@@ -79,7 +79,7 @@ struct IDEChangesFileList: View, Equatable {
                                         scrollToken = row.scrollID
                                         select(change, section: .staged, in: staged)
                                     },
-                                    onOpen: { workspace.openChangeDiff(path: change.path, staged: true) },
+                                    onOpen: { workspace.diffs.openChangeDiff(path: change.path, staged: true) },
                                     onOpenFile: { Task { await workspace.openDocument(from: URL(fileURLWithPath: change.path)) } },
                                     onStage: {},
                                     onUnstage: { gitStatus.unstage(paths: actionPaths(from: change, section: .staged)) },
@@ -103,7 +103,7 @@ struct IDEChangesFileList: View, Equatable {
                                         scrollToken = row.scrollID
                                         select(change, section: .unstaged, in: unstaged)
                                     },
-                                    onOpen: { workspace.openChangeDiff(path: change.path, staged: false) },
+                                    onOpen: { workspace.diffs.openChangeDiff(path: change.path, staged: false) },
                                     onOpenFile: { Task { await workspace.openDocument(from: URL(fileURLWithPath: change.path)) } },
                                     onStage: { gitStatus.stage(paths: actionPaths(from: change, section: .unstaged)) },
                                     onUnstage: {},
@@ -206,7 +206,7 @@ struct IDEChangesFileList: View, Equatable {
         if row.section == .conflict || change.unstaged == .conflicted || change.staged == .conflicted {
             workspace.openMergeTool(forPath: row.path)
         } else {
-            workspace.openChangeDiff(path: row.path, staged: row.section == .staged)
+            workspace.diffs.openChangeDiff(path: row.path, staged: row.section == .staged)
         }
     }
 

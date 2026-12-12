@@ -497,7 +497,7 @@ struct IDEGitPushSheet: View {
     }
 
     private func open(_ file: GitChangedFile, of commit: GitCommit) {
-        workspace.openCommitDiff(
+        workspace.diffs.openCommitDiff(
             hash: commit.hash, shortHash: commit.shortHash, file: file,
             files: files[commit.hash] ?? [])
     }

@@ -258,7 +258,7 @@ struct IDEGitBranchPopup: View {
             }
             Button("Show Diff with Working Tree") {
                 isPresented = false
-                workspace.openWorkingTreeDiff(against: .ref(branch.name), title: branch.name)
+                workspace.diffs.openWorkingTreeDiff(against: .ref(branch.name), title: branch.name)
             }
         }
         if branch.kind == .remote || branch.upstream != nil {

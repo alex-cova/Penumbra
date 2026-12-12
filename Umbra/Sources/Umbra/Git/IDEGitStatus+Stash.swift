@@ -148,6 +148,6 @@ extension IDEWorkspace {
                 hash: stash.hash, label: stash.ref, path: change.file.path, oldPath: change.file.oldPath,
                 isUntracked: change.isUntracked, repositoryRoot: root)
         }
-        openDiff(request(change), siblings: gitStatus.stashFiles.map(request))
+        diffs.openDiff(request(change), siblings: gitStatus.stashFiles.map(request))
     }
 }

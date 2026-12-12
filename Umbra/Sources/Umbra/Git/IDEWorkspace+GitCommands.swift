@@ -41,7 +41,7 @@ extension IDEWorkspace {
             openMergeTool(forPath: row.path)
             return
         }
-        openChangeDiff(path: row.path, staged: row.section == .staged)
+        diffs.openChangeDiff(path: row.path, staged: row.section == .staged)
     }
 
     /// Shows Changes and moves the keyboard to the commit message, including when the tab is already visible.

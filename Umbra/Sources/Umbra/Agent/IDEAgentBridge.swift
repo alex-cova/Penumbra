@@ -185,7 +185,7 @@ final class IDEAgentBridge: IDEAgentHost {
         guard let url = try? agentURL(relativePath) else { return }
         workspace.mode.leaveAIModeForEditor()
         let name = url.lastPathComponent
-        workspace.openDiff(IDEDiffRequest(
+        workspace.diffs.openDiff(IDEDiffRequest(
             left: IDEDiffSide(source: .text(original ?? ""), title: original == nil ? "Before (new file)" : "Before the agent"),
             right: IDEDiffSide(source: .workingTree(path: url.path), title: "Now"),
             filePath: url.path,

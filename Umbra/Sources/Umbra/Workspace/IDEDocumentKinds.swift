@@ -54,7 +54,7 @@ extension IDEWorkspace {
     /// for every tab, in this order, whatever its kind: the stores are keyed by document and ignore ids
     /// they do not hold, so a tab reopened as another kind still lets go.
     static let paneSessionClosers: [(IDEWorkspace, UUID, EditorPane) -> Void] = [
-        { $0.closeDiffSession($1, in: $2) },
+        { $0.diffs.closeDiffSession($1, in: $2) },
         { $0.diagrams.close($1, in: $2) },
         { $0.closeProfileSession($1, in: $2) },
         { $0.closeHeapDumpSession($1, in: $2) },

@@ -30,7 +30,7 @@ extension IDEWorkspace {
             let path = line.originalPath.isEmpty ? nil : line.originalPath
             guard let path else { return }
             let oldPath = line.previous?.path == path ? nil : line.previous?.path
-            openDiff(IDEDiffRequest.commitFile(
+            diffs.openDiff(IDEDiffRequest.commitFile(
                 hash: line.hash, shortHash: line.shortHash, path: path, oldPath: oldPath, repositoryRoot: root))
         case .showInLog(let line, let file):
             guard !line.isUncommitted else { return }
