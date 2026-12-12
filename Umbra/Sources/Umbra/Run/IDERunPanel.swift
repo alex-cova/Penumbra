@@ -61,7 +61,7 @@ private struct IDERunSessionStrip: View {
                     ) {
                         IDERunStatusMark(session: session)
                     } trailing: {
-                        IDEChromeTabCloseButton(side: 14, onClose: { workspace.closeRunSession(session.id) })
+                        IDEChromeTabCloseButton(side: 14, onClose: { workspace.run.closeRunSession(session.id) })
                     }
                 }
             }
@@ -141,7 +141,7 @@ struct IDERunControls: View {
             if let session = workspace.runs.selected {
                 status(of: session)
                 IDEIconButton(systemImage: "arrow.clockwise", help: "Rerun") {
-                    workspace.rerun(session)
+                    workspace.run.rerun(session)
                 }
                 IDEIconButton(
                     systemImage: "stop.fill",

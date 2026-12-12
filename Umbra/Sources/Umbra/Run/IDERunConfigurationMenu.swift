@@ -8,8 +8,8 @@ struct IDERunConfigurationMenu: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
-        let configurations = workspace.runConfigurations
-        let selected = workspace.lastRunConfiguration
+        let configurations = workspace.run.runConfigurations
+        let selected = workspace.run.lastRunConfiguration
         // Shown once a project has something to pick from, or a Java file could start one.
         if !configurations.isEmpty || workspace.runEligibility.runFileCanRun {
             Menu {
@@ -32,23 +32,23 @@ struct IDERunConfigurationMenu: View {
                 }
                 Divider()
                 if let selected {
-                    Button("Run “\(selected.displayName)”") { workspace.runRunConfiguration(selected.id) }
+                    Button("Run “\(selected.displayName)”") { workspace.run.runRunConfiguration(selected.id) }
                     if selected.supportsDebugLaunch {
-                        Button("Debug “\(selected.displayName)”") { workspace.launch(selected, mode: .debug) }
+                        Button("Debug “\(selected.displayName)”") { workspace.javaRun.launch(selected, mode: .debug) }
                     }
-                    Button("Edit “\(selected.displayName)”…") { workspace.editRunConfiguration(selected.id) }
+                    Button("Edit “\(selected.displayName)”…") { workspace.run.editRunConfiguration(selected.id) }
                     if selected.isTemporary {
-                        Button("Save Configuration") { workspace.saveTemporaryRunConfiguration(selected.id) }
+                        Button("Save Configuration") { workspace.run.saveTemporaryRunConfiguration(selected.id) }
                     }
-                    Button("Duplicate") { workspace.duplicateRunConfiguration(selected.id) }
-                    Button("Delete", role: .destructive) { workspace.deleteRunConfiguration(selected.id) }
+                    Button("Duplicate") { workspace.run.duplicateRunConfiguration(selected.id) }
+                    Button("Delete", role: .destructive) { workspace.run.deleteRunConfiguration(selected.id) }
                     Divider()
                 }
-                Button("Edit Configurations…") { workspace.editRunConfiguration() }
-                Button("New Configuration…") { workspace.newRunConfiguration() }
+                Button("Edit Configurations…") { workspace.run.editRunConfiguration() }
+                Button("New Configuration…") { workspace.run.newRunConfiguration() }
             } label: {
                 HStack(spacing: 4) {
-                    if let selected, !workspace.validationProblems(for: selected).isEmpty {
+                    if let selected, !workspace.javaRun.validationProblems(for: selected).isEmpty {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 10))
                             .foregroundStyle(IDEAppearance.ColorToken.error)
@@ -71,9 +71,9 @@ struct IDERunConfigurationMenu: View {
 
     @ViewBuilder
     private func row(_ configuration: JavaRunConfiguration, selected: JavaRunConfiguration?) -> some View {
-        let broken = !workspace.validationProblems(for: configuration).isEmpty
+        let broken = !workspace.javaRun.validationProblems(for: configuration).isEmpty
         Button {
-            workspace.selectRunConfiguration(configuration.id)
+            workspace.run.selectRunConfiguration(configuration.id)
         } label: {
             if configuration.id == selected?.id {
                 Label(configuration.displayName, systemImage: "checkmark")

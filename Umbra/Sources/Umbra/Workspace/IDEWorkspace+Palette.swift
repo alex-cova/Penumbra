@@ -371,9 +371,9 @@ extension IDEWorkspace: IDEPaletteHost {
             EditorCommand(id: "app.git.pull", title: "Git: Update Project (Pull)", group: "Git") { [weak self] in self?.pullProject() },
             EditorCommand(id: "app.git.push", title: "Git: Push", group: "Git") { [weak self] in self?.pushProject() },
             EditorCommand(id: "app.git.fileHistory", title: "Git: Show History for File", group: "Git") { [weak self] in self?.showFileHistory() },
-            EditorCommand(id: "app.run.inContext", title: "Run: Run in Context", group: "Run") { [weak self] in self?.runInContext(debug: false) },
+            EditorCommand(id: "app.run.inContext", title: "Run: Run in Context", group: "Run") { [weak self] in self?.run.runInContext(debug: false) },
             EditorCommand(id: "app.run.debugInContext", title: "Run: Debug in Context", group: "Run") { [weak self] in
-                self?.runInContext(debug: true)
+                self?.run.runInContext(debug: true)
             },
             EditorCommand(id: "app.debug.evaluate", title: "Run: Evaluate Expression…", group: "Run") { [weak self] in
                 self?.debugger.showEvaluateExpression()

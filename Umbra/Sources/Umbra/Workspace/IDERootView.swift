@@ -300,20 +300,20 @@ public struct IDERootView: View {
             }
         }
         .sheet(isPresented: Binding(
-            get: { workspace.runConfigurationsEditor != nil },
-            set: { if !$0 { workspace.dismissRunConfigurationSheet() } }
+            get: { workspace.run.runConfigurationsEditor != nil },
+            set: { if !$0 { workspace.run.dismissRunConfigurationSheet() } }
         )) {
-            if let editor = workspace.runConfigurationsEditor {
+            if let editor = workspace.run.runConfigurationsEditor {
                 IDERunConfigurationsWindow(editor: editor)
                     .environment(workspace)
                     .preferredColorScheme(IDEAppearance.preferredColorScheme)
             }
         }
         .sheet(isPresented: Binding(
-            get: { workspace.gradleRunTaskPrompt != nil },
-            set: { if !$0 { workspace.dismissGradleRunTaskPrompt() } }
+            get: { workspace.run.gradleRunTaskPrompt != nil },
+            set: { if !$0 { workspace.run.dismissGradleRunTaskPrompt() } }
         )) {
-            if let prompt = workspace.gradleRunTaskPrompt {
+            if let prompt = workspace.run.gradleRunTaskPrompt {
                 IDEGradleTaskPickerSheet(prompt: prompt)
                     .environment(workspace)
                     .preferredColorScheme(IDEAppearance.preferredColorScheme)

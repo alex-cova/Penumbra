@@ -128,7 +128,7 @@ extension IDEWorkspace {
             for _ in 0..<30 {
                 guard !Task.isCancelled, let self, let system = self.projectSystems.active else { return }
                 guard case .synced = system.syncState else { return }
-                if !system.isBusy, !self.isRunActive {
+                if !system.isBusy, !self.run.isRunActive {
                     system.build()
                     return
                 }

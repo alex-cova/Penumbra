@@ -75,7 +75,7 @@ struct IDEGradleTaskPickerSheet: View {
                             }
                             .tag(task.name)
                             .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { workspace.chooseGradleRunTask(task.name) }
+                            .onTapGesture(count: 2) { workspace.run.chooseGradleRunTask(task.name) }
                         }
                     }
                 }
@@ -86,7 +86,7 @@ struct IDEGradleTaskPickerSheet: View {
                 guard let selection else {
                     return .ignored
                 }
-                workspace.chooseGradleRunTask(selection)
+                workspace.run.chooseGradleRunTask(selection)
                 return .handled
             }
             .onChange(of: query) { _, _ in
@@ -101,10 +101,10 @@ struct IDEGradleTaskPickerSheet: View {
 
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { workspace.dismissGradleRunTaskPrompt() }
+                Button("Cancel", role: .cancel) { workspace.run.dismissGradleRunTaskPrompt() }
                     .keyboardShortcut(.cancelAction)
                 Button(verb) {
-                    if let selection { workspace.chooseGradleRunTask(selection) }
+                    if let selection { workspace.run.chooseGradleRunTask(selection) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(selection == nil)

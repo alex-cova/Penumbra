@@ -7,6 +7,11 @@ import JavaIntelligence
 extension IDEWorkspace: IDEJavaRunHost {
     var projectRootURL: URL? { project.rootURL }
     var runSessions: IDERunSessions { runs }
+    var runConfigurations: [JavaRunConfiguration] { run.runConfigurations }
+
+    func refreshLastRunConfiguration() {
+        run.refreshLastRunConfiguration()
+    }
 
     func showRunTab() {
         bottomTabs.show(.run)
@@ -21,11 +26,11 @@ extension IDEWorkspace: IDEJavaRunHost {
     }
 
     func openRunConfigurationDraft(_ configuration: JavaRunConfiguration) {
-        runConfigurationDraft = configuration
+        run.runConfigurationDraft = configuration
     }
 
     func promptForGradleRunTask(_ prompt: IDEGradleRunTaskPrompt) {
-        gradleRunTaskPrompt = prompt
+        run.gradleRunTaskPrompt = prompt
     }
 
     func showCoverageTabIfWanted() {
@@ -42,19 +47,12 @@ extension IDEWorkspace: IDEJavaRunHost {
 
     // MARK: - Debug launches
 
-    /// Debug the last run configuration, else the active file's (Run ▸ Debug).
-    func debugLastConfiguration() {
-        guard var configuration = lastRunConfiguration ?? javaRun.activeRunConfiguration() else { return }
-        configuration.launchMode = .debug
-        javaRun.debugLaunch(configuration)
-    }
-
     /// Rerun in the Debug tool window: the last debugged tests, else the last configuration.
     func rerunDebugSession() {
         if testResults.lastRunWasDebug, testResults.lastScope != nil {
             rerunTests(failedOnly: false, debug: true)
         } else {
-            debugLastConfiguration()
+            run.debugLastConfiguration()
         }
     }
 }

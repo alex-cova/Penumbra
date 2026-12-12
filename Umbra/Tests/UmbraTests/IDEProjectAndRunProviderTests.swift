@@ -446,10 +446,10 @@ final class IDEProjectAndRunProviderTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
         XCTAssertNil(workspace.activeRunProvider)
-        workspace.runActiveFile()
-        workspace.debugActiveFile()
-        workspace.stopRunning()
-        XCTAssertFalse(workspace.isRunActive)
+        workspace.run.runActiveFile()
+        workspace.run.debugActiveFile()
+        workspace.run.stopRunning()
+        XCTAssertFalse(workspace.run.isRunActive)
     }
 
     // MARK: - Language lifecycle reaches Java
@@ -494,7 +494,7 @@ final class IDEProjectAndRunProviderTests: XCTestCase, @unchecked Sendable {
             _ = workspace.maven.makeSidebar()
             workspace.languages.projectDidChange(root: nil)
             workspace.projectSystems.projectDidChange(root: nil)
-            workspace.stopRunning()
+            workspace.run.stopRunning()
             workspace.teardown()
         }
         for _ in 0..<50 where weakWorkspace != nil {

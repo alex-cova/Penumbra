@@ -223,8 +223,8 @@ final class IDEInstrumentedRunWorkspaceTests: XCTestCase, @unchecked Sendable {
         try "public class Hello { public static void main(String[] a) { System.out.println(1); } }".write(to: file, atomically: true, encoding: .utf8)
         var configuration = JavaRunConfiguration(name: "Hello", target: .singleFile(path: file.path))
         configuration.instrumentation = .coverage
-        XCTAssertNil(workspace.startRunSession(configuration))
-        XCTAssertEqual(workspace.runConfigurationDraft?.id, configuration.id, "the dialog opens on the problem")
+        XCTAssertNil(workspace.javaRun.startRunSession(configuration))
+        XCTAssertEqual(workspace.run.runConfigurationDraft?.id, configuration.id, "the dialog opens on the problem")
         XCTAssertTrue(workspace.runs.sessions.isEmpty)
     }
 
@@ -246,7 +246,7 @@ final class IDEInstrumentedRunWorkspaceTests: XCTestCase, @unchecked Sendable {
         configuration.jdkHome = jdk.home.path
         configuration.instrumentation = .profile
 
-        let session = try XCTUnwrap(workspace.startRunSession(configuration))
+        let session = try XCTUnwrap(workspace.javaRun.startRunSession(configuration))
         // The profiler tab opens when the program starts, with live charts; the same tab then reads
         // the recording.
         let watching = await waitUntil { self.workspace.profiler.sessions.allSessions.contains { $0.live != nil } }
