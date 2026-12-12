@@ -15,7 +15,7 @@ struct IDEToolbarEditorRow: View {
                     hasRightPanel: workspace.projectSystems.active != nil,
                     isRightPanelOpen: workspace.sidebar.showsProjectSidebar,
                     toggleLeftPanel: workspace.sidebar.toggleSidebar,
-                    toggleBottomPanel: workspace.toggleTerminal,
+                    toggleBottomPanel: workspace.terminal.toggleTerminal,
                     toggleRightPanel: workspace.sidebar.toggleProjectSidebar
                 )
             }

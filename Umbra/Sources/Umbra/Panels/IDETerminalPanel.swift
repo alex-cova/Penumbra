@@ -560,7 +560,7 @@ struct IDETerminalPanel: View {
             HStack(spacing: IDEAppearance.Spacing.sm) {
                 IDETerminalTabsBar()
                 IDEIconButton(systemImage: "plus", help: "New Terminal Tab") {
-                    workspace.addTerminalTab()
+                    workspace.terminal.addTerminalTab()
                 }
                 if workspace.isBottomTabSelected(.usages) {
                     IDEUsagesControls()
@@ -574,7 +574,7 @@ struct IDETerminalPanel: View {
                     controls(workspace)
                 } else if !workspace.isBottomTabSelected(.docker) {
                     IDEIconButton(systemImage: "arrow.clockwise", help: "Restart shell") {
-                        workspace.restartTerminal()
+                        workspace.terminal.restartTerminal()
                     }
                 }
                 IDETerminalLayoutMenu()
@@ -587,10 +587,10 @@ struct IDETerminalPanel: View {
                             : "arrow.up.forward.square",
                         help: workspace.isBottomPanelExpanded ? "Restore Panel Size" : "Expand Over the Editor"
                     ) {
-                        workspace.toggleBottomPanelExpanded()
+                        workspace.terminal.toggleBottomPanelExpanded()
                     }
                     IDEIconButton(systemImage: "xmark", help: "Close") {
-                        workspace.hideTerminal()
+                        workspace.terminal.hideTerminal()
                     }
                 }
             }
@@ -643,7 +643,7 @@ struct IDETerminalPanel: View {
             .clipped()
         }
         .background(IDEAppearance.ColorToken.panel)
-        .onExitCommand { workspace.hideTerminal() }
+        .onExitCommand { workspace.terminal.hideTerminal() }
     }
 }
 
@@ -696,15 +696,15 @@ struct IDETerminalPanes: View {
                         takeAgentFeed: { [weak workspace = workspace] in workspace?.takeAgentCommandFeed(tabID: tab.id) ?? "" },
                         // Weak: a running shell keeps its terminal view alive, and a strong capture
                         // here would keep the whole workspace alive through it after the window closes.
-                        onTitleUpdate: { [weak workspace = workspace] in workspace?.updateTerminalTabTitle(tab.id, title: $0) },
-                        onDirectoryUpdate: { [weak workspace = workspace] in workspace?.updateTerminalTabDirectory(tab.id, url: $0) },
+                        onTitleUpdate: { [weak workspace = workspace] in workspace?.terminal.updateTerminalTabTitle(tab.id, title: $0) },
+                        onDirectoryUpdate: { [weak workspace = workspace] in workspace?.terminal.updateTerminalTabDirectory(tab.id, url: $0) },
                         onDesktopNotification: { [weak workspace = workspace] title, body in
                             workspace?.notifications.post(
                                 title.isEmpty ? "Terminal" : title,
                                 detail: body.isEmpty ? nil : body,
                                 category: .terminal)
                         },
-                        onHostCreated: { [weak workspace = workspace] in workspace?.registerTerminalHost($0, tabID: tab.id) }
+                        onHostCreated: { [weak workspace = workspace] in workspace?.terminal.registerTerminalHost($0, tabID: tab.id) }
                     )
                     .id(tab.id)
                     .frame(width: frame.width, height: max(frame.height - (isShown ? inset : 0), 0))
@@ -800,7 +800,7 @@ private struct IDETerminalDropDelegate: DropDelegate {
             guard let text = item as? String, text.hasPrefix(IDETerminalPanes.dragPrefix),
                   let id = UUID(uuidString: String(text.dropFirst(IDETerminalPanes.dragPrefix.count))) else { return }
             Task { @MainActor in
-                workspace?.dropTerminalTab(id, onto: drop.target, at: drop.zone)
+                workspace?.terminal.dropTerminalTab(id, onto: drop.target, at: drop.zone)
             }
         }
         return true
@@ -834,7 +834,7 @@ private struct IDETerminalPaneHeader: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
             // The tab's own close control, so a shell closes where it sits.
-            IDEChromeTabCloseButton(side: 14) { workspace.closeTerminalTab(tab.id) }
+            IDEChromeTabCloseButton(side: 14) { workspace.terminal.closeTerminalTab(tab.id) }
         }
         .padding(.horizontal, IDEAppearance.Spacing.sm)
         .background(isFocused ? IDEAppearance.ColorToken.tabActive : IDEAppearance.ColorToken.tabBar)
@@ -845,10 +845,10 @@ private struct IDETerminalPaneHeader: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
-            workspace.selectTerminalTab(tab.id)
-            workspace.toggleTerminalPaneZoom()
+            workspace.terminal.selectTerminalTab(tab.id)
+            workspace.terminal.toggleTerminalPaneZoom()
         }
-        .onTapGesture { workspace.selectTerminalTab(tab.id) }
+        .onTapGesture { workspace.terminal.selectTerminalTab(tab.id) }
         .onDrag {
             workspace.bottomPanel.draggedTabID = tab.id
             return NSItemProvider(object: (IDETerminalPanes.dragPrefix + tab.id.uuidString) as NSString)
@@ -864,20 +864,20 @@ struct IDETerminalTabMenu: View {
     let tabID: UUID
 
     var body: some View {
-        Button("Split Right") { workspace.splitTerminal(.trailing, with: tabID) }
-        Button("Split Down") { workspace.splitTerminal(.bottom, with: tabID) }
-        Button("Split Left") { workspace.splitTerminal(.leading, with: tabID) }
-        Button("Split Up") { workspace.splitTerminal(.top, with: tabID) }
+        Button("Split Right") { workspace.terminal.splitTerminal(.trailing, with: tabID) }
+        Button("Split Down") { workspace.terminal.splitTerminal(.bottom, with: tabID) }
+        Button("Split Left") { workspace.terminal.splitTerminal(.leading, with: tabID) }
+        Button("Split Up") { workspace.terminal.splitTerminal(.top, with: tabID) }
         Divider()
-        Button("Show Only This Tab") { workspace.showOnlyTerminalTab(tabID) }
+        Button("Show Only This Tab") { workspace.terminal.showOnlyTerminalTab(tabID) }
             .disabled(workspace.bottomPanel.tiling.paneCount < 2 && workspace.selectedTerminalTabID == tabID)
         Menu("Layout") {
             ForEach(IDETerminalTiling.Preset.allCases, id: \.self) { preset in
-                Button(preset.title) { workspace.applyTerminalLayout(preset) }
+                Button(preset.title) { workspace.terminal.applyTerminalLayout(preset) }
             }
         }
         Divider()
-        Button("Close Tab") { workspace.closeTerminalTab(tabID) }
+        Button("Close Tab") { workspace.terminal.closeTerminalTab(tabID) }
     }
 }
 
@@ -889,14 +889,14 @@ private struct IDETerminalLayoutMenu: View {
     var body: some View {
         IDEIconMenu(systemImage: "rectangle.split.3x1", help: "Terminal Layout") {
             Section("Split") {
-                Button("Split Right") { workspace.splitTerminal(.trailing) }
-                Button("Split Down") { workspace.splitTerminal(.bottom) }
-                Button("Zoom Pane") { workspace.toggleTerminalPaneZoom() }
+                Button("Split Right") { workspace.terminal.splitTerminal(.trailing) }
+                Button("Split Down") { workspace.terminal.splitTerminal(.bottom) }
+                Button("Zoom Pane") { workspace.terminal.toggleTerminalPaneZoom() }
                     .disabled(workspace.bottomPanel.tiling.paneCount < 2)
             }
             Section("Arrange") {
                 ForEach(IDETerminalTiling.Preset.allCases, id: \.self) { preset in
-                    Button(preset.title) { workspace.applyTerminalLayout(preset) }
+                    Button(preset.title) { workspace.terminal.applyTerminalLayout(preset) }
                 }
             }
             // The window is the panel in Terminal mode: its size is not a choice there.
@@ -904,12 +904,12 @@ private struct IDETerminalLayoutMenu: View {
                 Section("Size") {
                     Toggle("Fullscreen", isOn: Binding(
                         get: { workspace.isBottomPanelExpanded },
-                        set: { _ in workspace.toggleBottomPanelExpanded() }
+                        set: { _ in workspace.terminal.toggleBottomPanelExpanded() }
                     ))
                     ForEach(IDEBottomPanelSize.allCases, id: \.self) { preset in
                         Toggle(preset.title, isOn: Binding(
                             get: { !workspace.isBottomPanelExpanded && workspace.bottomPanel.sizePreset == preset },
-                            set: { _ in workspace.applyTerminalSize(preset) }
+                            set: { _ in workspace.terminal.applyTerminalSize(preset) }
                         ))
                     }
                 }

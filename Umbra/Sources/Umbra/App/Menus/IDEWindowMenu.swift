@@ -32,46 +32,46 @@ struct IDEWindowMenu: View {
         }
         Menu("Terminal") {
             Button("New Terminal Tab", systemImage: "plus.rectangle.on.rectangle") {
-                workspace?.addTerminalTab()
+                workspace?.terminal.addTerminalTab()
             }
             .menuShortcut(.newTerminalTab, in: preset)
-            Button("Clear Terminal", systemImage: "eraser", action: { workspace?.clearTerminal() })
+            Button("Clear Terminal", systemImage: "eraser", action: { workspace?.terminal.clearTerminal() })
                 .disabled(!(workspace.map { $0.isTerminalVisible && $0.isTerminalTabSelected } ?? false))
             Button("Close Terminal Tab", systemImage: "xmark.rectangle", action: {
                 if let id = workspace?.selectedTerminalTabID {
-                    workspace?.closeTerminalTab(id)
+                    workspace?.terminal.closeTerminalTab(id)
                 }
             })
-            Button("Next Terminal Tab", action: { workspace?.selectNextTerminalTab() })
+            Button("Next Terminal Tab", action: { workspace?.terminal.selectNextTerminalTab() })
                 .menuShortcut(.nextTerminalTab, in: preset)
-            Button("Previous Terminal Tab", action: { workspace?.selectPreviousTerminalTab() })
+            Button("Previous Terminal Tab", action: { workspace?.terminal.selectPreviousTerminalTab() })
                 .menuShortcut(.previousTerminalTab, in: preset)
             Menu("Terminal Layout", systemImage: "rectangle.split.3x1") {
-                Button("Split Right") { workspace?.splitTerminal(.trailing) }
+                Button("Split Right") { workspace?.terminal.splitTerminal(.trailing) }
                     .menuShortcut(.splitTerminalRight, in: preset)
-                Button("Split Down") { workspace?.splitTerminal(.bottom) }
+                Button("Split Down") { workspace?.terminal.splitTerminal(.bottom) }
                     .menuShortcut(.splitTerminalDown, in: preset)
-                Button("Split Left") { workspace?.splitTerminal(.leading) }
-                Button("Split Up") { workspace?.splitTerminal(.top) }
+                Button("Split Left") { workspace?.terminal.splitTerminal(.leading) }
+                Button("Split Up") { workspace?.terminal.splitTerminal(.top) }
                 Divider()
                 ForEach(IDETerminalTiling.Preset.allCases, id: \.self) { layout in
-                    Button(layout.title) { workspace?.applyTerminalLayout(layout) }
+                    Button(layout.title) { workspace?.terminal.applyTerminalLayout(layout) }
                 }
                 Divider()
-                Button("Zoom Pane") { workspace?.toggleTerminalPaneZoom() }
+                Button("Zoom Pane") { workspace?.terminal.toggleTerminalPaneZoom() }
                     .menuShortcut(.zoomTerminalPane, in: preset)
-                Button("Focus Pane Left") { workspace?.focusTerminalPane(toward: .leading) }
+                Button("Focus Pane Left") { workspace?.terminal.focusTerminalPane(toward: .leading) }
                     .menuShortcut(.focusTerminalLeft, in: preset)
-                Button("Focus Pane Right") { workspace?.focusTerminalPane(toward: .trailing) }
+                Button("Focus Pane Right") { workspace?.terminal.focusTerminalPane(toward: .trailing) }
                     .menuShortcut(.focusTerminalRight, in: preset)
-                Button("Focus Pane Up") { workspace?.focusTerminalPane(toward: .top) }
+                Button("Focus Pane Up") { workspace?.terminal.focusTerminalPane(toward: .top) }
                     .menuShortcut(.focusTerminalUp, in: preset)
-                Button("Focus Pane Down") { workspace?.focusTerminalPane(toward: .bottom) }
+                Button("Focus Pane Down") { workspace?.terminal.focusTerminalPane(toward: .bottom) }
                     .menuShortcut(.focusTerminalDown, in: preset)
                 Divider()
-                Button("Fullscreen") { workspace?.showTerminalFullscreen() }
+                Button("Fullscreen") { workspace?.terminal.showTerminalFullscreen() }
                 ForEach(IDEBottomPanelSize.allCases, id: \.self) { size in
-                    Button("\(size.title) of the Window") { workspace?.applyTerminalSize(size) }
+                    Button("\(size.title) of the Window") { workspace?.terminal.applyTerminalSize(size) }
                 }
             }
         }

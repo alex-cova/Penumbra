@@ -36,7 +36,7 @@ struct IDEViewMenu: View {
             Button("Toggle Agent", systemImage: "sparkles", action: { workspace?.toggleAgentPanel() })
                 .disabled(!(workspace?.hasOpenProject ?? false))
             Divider()
-            Button("Toggle Terminal", systemImage: "terminal", action: { workspace?.toggleTerminal() })
+            Button("Toggle Terminal", systemImage: "terminal", action: { workspace?.terminal.toggleTerminal() })
                 .menuShortcut(.toggleTerminal, in: preset)
             Button("Toggle Debug", systemImage: "ladybug", action: { workspace?.toggleDebugToolWindow() })
                 .menuShortcut(.toggleDebugTool, in: preset)

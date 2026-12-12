@@ -2815,14 +2815,14 @@ enum IDEAuditProbe {
         guard step.action == "pty" else {
             return ["ok": false, "error": "terminal action must be pty, sessions, colors, or unicode"]
         }
-        workspace.showTerminal()
+        workspace.terminal.showTerminal()
         let opened = Date().addingTimeInterval(step.seconds ?? 8)
         while Date() < opened {
-            if let host = workspace.activeTerminalHost(), host.isShellRunning { break }
+            if let host = workspace.terminal.activeTerminalHost(), host.isShellRunning { break }
             workspace.window?.contentView?.layoutSubtreeIfNeeded()
             try? await Task.sleep(for: .milliseconds(40))
         }
-        guard let host = workspace.activeTerminalHost(), host.isShellRunning else {
+        guard let host = workspace.terminal.activeTerminalHost(), host.isShellRunning else {
             return ["ok": false, "error": "the terminal shell did not start",
                     "visible": workspace.isTerminalVisible]
         }
@@ -3228,14 +3228,14 @@ enum IDEAuditProbe {
     /// Prints CJK, a combining character, and an emoji, checks column alignment, then copies and pastes them.
     private static func terminalUnicode(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let sample = "あe\u{0301}😀Z"
-        workspace.showTerminal()
+        workspace.terminal.showTerminal()
         let opened = Date().addingTimeInterval(step.seconds ?? 8)
         while Date() < opened {
-            if let host = workspace.activeTerminalHost(), host.isShellRunning { break }
+            if let host = workspace.terminal.activeTerminalHost(), host.isShellRunning { break }
             workspace.window?.contentView?.layoutSubtreeIfNeeded()
             try? await Task.sleep(for: .milliseconds(40))
         }
-        guard let host = workspace.activeTerminalHost(), host.isShellRunning else {
+        guard let host = workspace.terminal.activeTerminalHost(), host.isShellRunning else {
             return ["ok": false, "error": "the terminal shell did not start"]
         }
         await waitUntil(seconds: 3) { !(host.recentText(lines: 8) ?? "").isEmpty }
@@ -3293,14 +3293,14 @@ enum IDEAuditProbe {
 
     /// Prints 16-color, 256-color, and truecolor samples and reads the colors the terminal paints.
     private static func terminalColors(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
-        workspace.showTerminal()
+        workspace.terminal.showTerminal()
         let opened = Date().addingTimeInterval(step.seconds ?? 8)
         while Date() < opened {
-            if let host = workspace.activeTerminalHost(), host.isShellRunning { break }
+            if let host = workspace.terminal.activeTerminalHost(), host.isShellRunning { break }
             workspace.window?.contentView?.layoutSubtreeIfNeeded()
             try? await Task.sleep(for: .milliseconds(40))
         }
-        guard let host = workspace.activeTerminalHost(), host.isShellRunning else {
+        guard let host = workspace.terminal.activeTerminalHost(), host.isShellRunning else {
             return ["ok": false, "error": "the terminal shell did not start"]
         }
         await waitUntil(seconds: 3) { !(host.recentText(lines: 8) ?? "").isEmpty }
@@ -3328,7 +3328,7 @@ enum IDEAuditProbe {
 
     /// Opens two terminal tabs, gives each shell its own variable, switches between them, and closes one.
     private static func terminalSessions(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
-        func running() -> [IDETerminalHostView] { workspace.terminalHosts().filter(\.isShellRunning) }
+        func running() -> [IDETerminalHostView] { workspace.terminal.terminalHosts().filter(\.isShellRunning) }
         func waitRunning(_ count: Int) async -> Bool {
             let deadline = Date().addingTimeInterval(step.seconds ?? 8)
             while Date() < deadline {
@@ -3357,8 +3357,8 @@ enum IDEAuditProbe {
             return false
         }
 
-        workspace.showTerminal()
-        guard await waitRunning(1), let first = workspace.activeTerminalHost() else {
+        workspace.terminal.showTerminal()
+        guard await waitRunning(1), let first = workspace.terminal.activeTerminalHost() else {
             return ["ok": false, "error": "the first shell did not start", "tabs": workspace.terminalTabs.count]
         }
         await waitUntil(seconds: 3) { !(first.recentText(lines: 8) ?? "").isEmpty }
@@ -3366,16 +3366,16 @@ enum IDEAuditProbe {
         let firstPid = first.shellPid
         let firstMarked = await mark(first, name: "one")
         let firstID = workspace.selectedTerminalTabID
-        workspace.addTerminalTab()
+        workspace.terminal.addTerminalTab()
         guard await waitRunning(2) else {
             return ["ok": false, "error": "the second shell did not start", "running": running().count,
                     "tabs": workspace.terminalTabs.count]
         }
         await waitUntil(seconds: step.seconds ?? 8) {
-            let host = workspace.activeTerminalHost()
+            let host = workspace.terminal.activeTerminalHost()
             return host?.isShellRunning == true && host?.shellPid != firstPid
         }
-        guard let second = workspace.activeTerminalHost(), second.shellPid != firstPid else {
+        guard let second = workspace.terminal.activeTerminalHost(), second.shellPid != firstPid else {
             return ["ok": false, "error": "the second shell did not become active", "running": running().count]
         }
         await waitUntil(seconds: 3) { !(second.recentText(lines: 8) ?? "").isEmpty }
@@ -3383,13 +3383,13 @@ enum IDEAuditProbe {
         let secondPid = second.shellPid
         let secondID = workspace.selectedTerminalTabID
         let secondMarked = await mark(second, name: "two")
-        if let firstID { workspace.selectTerminalTab(firstID) }
-        await waitUntil(seconds: 2) { workspace.activeTerminalHost()?.shellPid == firstPid }
+        if let firstID { workspace.terminal.selectTerminalTab(firstID) }
+        await waitUntil(seconds: 2) { workspace.terminal.activeTerminalHost()?.shellPid == firstPid }
         let back = await again(first, name: "one", marker: "UMBRA_BACK")
-        if let secondID { workspace.selectTerminalTab(secondID) }
-        await waitUntil(seconds: 2) { workspace.activeTerminalHost()?.shellPid == secondPid }
+        if let secondID { workspace.terminal.selectTerminalTab(secondID) }
+        await waitUntil(seconds: 2) { workspace.terminal.activeTerminalHost()?.shellPid == secondPid }
         let switched = await again(second, name: "two", marker: "UMBRA_SWITCH")
-        if let secondID { workspace.closeTerminalTab(secondID) }
+        if let secondID { workspace.terminal.closeTerminalTab(secondID) }
         let closed = Date().addingTimeInterval(step.seconds ?? 8)
         while Date() < closed {
             workspace.window?.contentView?.layoutSubtreeIfNeeded()
@@ -3398,7 +3398,7 @@ enum IDEAuditProbe {
             if state == "gone" || state == "zombie" { break }
             try? await Task.sleep(for: .milliseconds(40))
         }
-        let survivor = workspace.activeTerminalHost()
+        let survivor = workspace.terminal.activeTerminalHost()
         let continued: Bool
         if let survivor {
             continued = await again(survivor, name: "one", marker: "UMBRA_LEFT")

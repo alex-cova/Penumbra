@@ -26,6 +26,8 @@ public final class IDEWorkspace {
     let persistence = IDESessionController()
     /// The left sidebar's tabs and width, the project panel and Hide All Tool Windows (`IDESidebarController`).
     let sidebar = IDESidebarController()
+    /// The bottom panel's shells and the window's terminal hosts (`IDETerminalController`).
+    let terminal: IDETerminalController
     let workspaceBridge = PenumbraWorkbenchWorkspaceBridge()
     let hostCache = EditorHostCache<UUID, IDEEditorPaneHost>(maxEntries: 16)
     /// Each diff and three-way merge tab's session, by its document's id (F-11).
@@ -381,6 +383,7 @@ public final class IDEWorkspace {
         let bench = EditorWorkbench()
         workbench = bench
         tabs = IDETabsController(workbench: bench)
+        terminal = IDETerminalController(bottomPanel: bottomPanel)
         self.databaseSupport = databaseSupport
         self.debounceTimer = debounceTimer
         intelligenceServices = IDEIntelligenceServices(debounceTimer: debounceTimer)
@@ -394,6 +397,7 @@ public final class IDEWorkspace {
         tabs.attach(host: self)
         persistence.attach(host: self)
         sidebar.attach(host: self)
+        terminal.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
         // The page takes the editor out of the key-view loop and its close puts it back; do it
         // before the caller focuses the editor rather than waiting for SwiftUI's next update.
@@ -1376,7 +1380,7 @@ public final class IDEWorkspace {
         aiBrowser = nil
         aiChanges.reset()
         stopProjectActivity()
-        terminateTerminals()
+        terminal.terminateAll()
         runs.stopAll()
         projectWatcher.onBatch = []
         projectWatcher.stop()
@@ -1422,33 +1426,6 @@ public final class IDEWorkspace {
         closeAllHexSessions()
         notifications.dismissToast()
         projectAccess.end()
-    }
-
-    /// This window's terminal hosts, weakly held (F-11). Focus wiring stays here; the list itself
-    /// lives in the registry.
-    private let terminalHostRegistry = IDETerminalHostRegistry()
-
-    /// The terminal shown now, if any.
-    func activeTerminalHost() -> IDETerminalHostView? {
-        terminalHostRegistry.activeHost()
-    }
-
-    /// Every terminal host still alive, including shells that are not the selected tab.
-    func terminalHosts() -> [IDETerminalHostView] {
-        terminalHostRegistry.allHosts()
-    }
-
-    func registerTerminalHost(_ host: IDETerminalHostView, tabID: UUID) {
-        host.onFocus = { [weak self] in
-            self?.autosaveBecauseFocusMoved()
-            // A click into another pane makes its shell the selected tab.
-            self?.bottomPanel.focus(tabID)
-        }
-        terminalHostRegistry.register(host, tabID: tabID)
-    }
-
-    private func terminateTerminals() {
-        terminalHostRegistry.terminateAll()
     }
 
     /// Stops what the current project has running: both debug sessions and any Gradle task. Used when
@@ -2400,141 +2377,6 @@ public final class IDEWorkspace {
         )
     }
 
-    func toggleBottomPanelExpanded() {
-        guard isTerminalVisible else {
-            return
-        }
-        // In Terminal mode the expanded panel is the window; restoring its size means the editor.
-        if isTerminalMode, isBottomPanelExpanded {
-            leaveTerminalModeForEditor(focusEditor: true)
-            return
-        }
-        IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isBottomPanelExpanded.toggle() }
-        if isBottomPanelExpanded {
-            // Otherwise keystrokes keep going to the editor hidden under the panel.
-            window?.makeFirstResponder(nil)
-            requestTerminalFocus()
-        }
-    }
-
-    /// Splits the focused pane. `tabID` is the tab to put on `edge` of it, or a new shell when that is
-    /// the focused tab itself (or nil).
-    func splitTerminal(_ edge: IDETerminalTiling.Edge, with tabID: UUID? = nil) {
-        showTerminal()
-        selectedBottomTab = .terminal
-        guard let target = selectedTerminalTabID ?? terminalTabs.first?.id else {
-            return
-        }
-        let id: UUID
-        if let tabID, tabID != target {
-            id = tabID
-        } else {
-            let tab = makeTerminalTab(cwd: nil)
-            terminalTabs.append(tab)
-            id = tab.id
-        }
-        bottomPanel.place(id, beside: target, edge: edge)
-        requestTerminalFocus()
-        persistence.save()
-    }
-
-    /// Arranges the shells as halves, thirds or quarters, opening shells to fill the panes.
-    func applyTerminalLayout(_ preset: IDETerminalTiling.Preset) {
-        showTerminal()
-        selectedBottomTab = .terminal
-        var ids = bottomPanel.layout.paneIDs
-        ids += terminalTabs.filter { $0.agentCommandID == nil && !ids.contains($0.id) }.map(\.id)
-        while ids.count < preset.paneCount {
-            let tab = makeTerminalTab(cwd: nil)
-            terminalTabs.append(tab)
-            ids.append(tab.id)
-        }
-        bottomPanel.apply(preset, filling: ids)
-        requestTerminalFocus()
-        persistence.save()
-    }
-
-    /// Shows only `id`, with the other shells waiting in the tab bar.
-    func showOnlyTerminalTab(_ id: UUID) {
-        bottomPanel.showOnly(id)
-        requestTerminalFocus()
-    }
-
-    func dropTerminalTab(_ id: UUID, onto target: UUID, at zone: IDEBottomPanelModel.DropZone) {
-        bottomPanel.drop(id, onto: target, at: zone)
-        requestTerminalFocus()
-        persistence.save()
-    }
-
-    /// Moves the keyboard to the pane next to the focused one.
-    func focusTerminalPane(toward edge: IDETerminalTiling.Edge) {
-        if let id = bottomPanel.neighborID(toward: edge) { selectTerminalTab(id) }
-    }
-
-    func toggleTerminalPaneZoom() {
-        bottomPanel.toggleZoom()
-        requestTerminalFocus()
-    }
-
-    /// Sizes the panel to a fraction of the editor column and shows it.
-    func applyTerminalSize(_ preset: IDEBottomPanelSize) {
-        // A size is a share of the editor column, so it means the editor is back.
-        leaveTerminalModeForEditor()
-        showTerminal()
-        bottomPanel.applySize(preset)
-        requestTerminalFocus()
-        persistence.save()
-    }
-
-    /// Opens the panel over the whole editor area.
-    func showTerminalFullscreen() {
-        showTerminal()
-        if !isBottomPanelExpanded { toggleBottomPanelExpanded() }
-    }
-
-    public func toggleTerminal() {
-        // The terminal is the window in Terminal mode: toggling it away leaves for the editor, then
-        // hides the panel below like any other toggle.
-        if isTerminalMode, isTerminalVisible { leaveTerminalModeForEditor() }
-        IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible.toggle() }
-        if !isTerminalVisible { isBottomPanelExpanded = false }
-        if isTerminalVisible {
-            // Leave the Gradle console showing if that's what's already selected; only a shell
-            // toggle (no tabs at all yet) needs a fresh tab created for it.
-            if terminalTabs.isEmpty && isTerminalTabSelected {
-                addTerminalTab(saveSession: false)
-            }
-            requestTerminalFocus()
-        } else {
-            focusActiveEditor()
-        }
-        persistence.save()
-    }
-
-    public func showTerminal() {
-        if !isTerminalVisible {
-            toggleTerminal()
-        }
-    }
-
-    func hideTerminal() {
-        if isTerminalVisible {
-            toggleTerminal()
-        }
-    }
-
-    func syncTerminalWorkingDirectory() {
-        // New tabs use `defaultTerminalDirectory()`; existing tabs keep their cwd.
-    }
-
-    func addTerminalTab(cwd: URL? = nil, saveSession: Bool = true) {
-        bottomPanel.append(makeTerminalTab(cwd: cwd))
-        requestTerminalFocus()
-        if saveSession {
-            self.persistence.save()
-        }
-    }
-
     func openDockerShell(container: IDEDockerContainer, context: String) throws {
         let cli = try IDEDockerCLI.discover()
         let executable = cli.executable
@@ -2549,7 +2391,7 @@ public final class IDEWorkspace {
         bottomPanel.append(IDETerminalTab(
             id: UUID(), title: container.name, workingDirectory: directory, commandLaunch: IDETerminalCommand(launch)
         ))
-        requestTerminalFocus()
+        terminal.requestTerminalFocus()
     }
 
     /// Shows an agent command's output on a tab of its own, opened on the first line and not given
@@ -2563,37 +2405,6 @@ public final class IDEWorkspace {
     /// The output waiting for an agent command tab, consumed once by its view.
     func takeAgentCommandFeed(tabID: UUID) -> String {
         bottomPanel.takeAgentCommandFeed(tabID: tabID)
-    }
-
-    func closeTerminalTab(_ id: UUID) {
-        // End the shell here. SwiftUI dismantles the view afterwards and asks again; a tab that
-        // only waited for that left the process running until the view happened to go away.
-        terminalHostRegistry.host(for: id)?.terminateProcess()
-        switch bottomPanel.closeTab(id) {
-        case .notFound:
-            return
-        case .lastClosed:
-            // A terminal window with no shell is an empty window: the editor (or Welcome) comes back.
-            leaveTerminalModeForEditor(focusEditor: true)
-            if let tab = languageModuleBottomTabs().first(where: \.staysWhenLastShellCloses)?.tab {
-                showBottomTab(tab)
-            } else if showsSourceControlTab {
-                showBottomTab(.sourceControl)
-            } else {
-                hideTerminal()
-            }
-        case .removed:
-            requestTerminalFocus()
-            persistence.save()
-        }
-    }
-
-    func selectTerminalTab(_ id: UUID) {
-        guard bottomPanel.selectTab(id) else {
-            return
-        }
-        requestTerminalFocus()
-        persistence.save()
     }
 
     /// Shows the Changes tab of the left sidebar (branch, commit and the changed files).
@@ -2913,7 +2724,7 @@ public final class IDEWorkspace {
 
     func toggleProblems() {
         if isTerminalVisible && isBottomTabSelected(.problems) {
-            hideTerminal()
+            terminal.hideTerminal()
         } else {
             showProblems()
         }
@@ -2940,39 +2751,6 @@ public final class IDEWorkspace {
         }
         showGradleOutput()
         projectSystems.active?.runTasks(tasks)
-    }
-
-    func restartTerminal() {
-        restartTerminalTab(selectedTerminalTabID)
-    }
-
-    /// Wipes the visible terminal's screen and scrollback; the shell redraws its prompt.
-    func clearTerminal() {
-        bottomPanel.requestClear()
-    }
-
-    func restartTerminalTab(_ id: UUID?) {
-        if bottomPanel.requestRestart(id) { requestTerminalFocus() }
-    }
-
-    func selectNextTerminalTab() {
-        if let id = bottomPanel.nextTabID() { selectTerminalTab(id) }
-    }
-
-    func selectPreviousTerminalTab() {
-        if let id = bottomPanel.previousTabID() { selectTerminalTab(id) }
-    }
-
-    func updateTerminalTabTitle(_ id: UUID, title: String) {
-        bottomPanel.updateTitle(id, to: title)
-    }
-
-    func updateTerminalTabDirectory(_ id: UUID, url: URL) {
-        bottomPanel.updateDirectory(id, to: url)
-    }
-
-    func requestTerminalFocus() {
-        bottomPanel.requestFocus()
     }
 
     /// Opens a Go to Definition target. A file already open is focused without reloading it, so a
@@ -3228,21 +3006,21 @@ public final class IDEWorkspace {
     /// panel, clicking any other one shows the panel on that tab.
     func toggleBottomToolWindow(_ tab: IDEBottomPanelTab) {
         if isBottomToolWindowOpen(tab) {
-            hideTerminal()
+            terminal.hideTerminal()
             return
         }
         switch tab {
         case .terminal:
             if let id = selectedTerminalTabID ?? terminalTabs.first?.id {
                 selectedBottomTab = .terminal
-                selectTerminalTab(id)
+                terminal.selectTerminalTab(id)
                 if !isTerminalVisible {
                     IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
                     persistence.save()
                 }
             } else {
                 selectedBottomTab = .terminal
-                addTerminalTab()
+                terminal.addTerminalTab()
             }
         case .sourceControl:
             showBottomTab(.sourceControl)
@@ -5345,7 +5123,7 @@ public final class IDEWorkspace {
             },
             EditorCommand(id: "app.showNotifications", title: "Show Notifications", group: "View") { [weak self] in self?.showNotifications() },
             EditorCommand(id: "app.toggleMetalRendering", title: "Use Metal Renderer", group: "View") { [weak self] in self?.toggleMetalRendering() },
-            EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View") { [weak self] in self?.toggleTerminal() },
+            EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View") { [weak self] in self?.terminal.toggleTerminal() },
             EditorCommand(id: "app.showDocker", title: "Show Docker", group: "View") { [weak self] in self?.showBottomTab(.docker) },
             EditorCommand(id: "app.toggleProblems", title: "Toggle Problems", group: "View") { [weak self] in self?.toggleProblems() },
             EditorCommand(id: "app.toggleSourceControl", title: "Toggle Source Control", group: "View") { [weak self] in
@@ -5357,25 +5135,25 @@ public final class IDEWorkspace {
     /// Palette commands for terminal tabs, splits, layouts, and zoom.
     private func paletteTerminalCommands() -> [EditorCommand] {
         [
-            EditorCommand(id: "app.newTerminalTab", title: "New Terminal Tab", group: "View") { [weak self] in self?.addTerminalTab() },
+            EditorCommand(id: "app.newTerminalTab", title: "New Terminal Tab", group: "View") { [weak self] in self?.terminal.addTerminalTab() },
             EditorCommand(id: "app.closeTerminalTab", title: "Close Terminal Tab", group: "View") { [weak self] in
                               guard let self, let id = self.selectedTerminalTabID else {
                                   return
                               }
-                              self.closeTerminalTab(id)
+                              self.terminal.closeTerminalTab(id)
                           },
-            EditorCommand(id: "app.nextTerminalTab", title: "Next Terminal Tab", group: "View") { [weak self] in self?.selectNextTerminalTab() },
+            EditorCommand(id: "app.nextTerminalTab", title: "Next Terminal Tab", group: "View") { [weak self] in self?.terminal.selectNextTerminalTab() },
             EditorCommand(id: "app.previousTerminalTab", title: "Previous Terminal Tab", group: "View") { [weak self] in
-                self?.selectPreviousTerminalTab()
+                self?.terminal.selectPreviousTerminalTab()
             },
             EditorCommand(id: "app.splitTerminalRight", title: "Split Terminal Right", group: "View") { [weak self] in
-                self?.splitTerminal(.trailing)
+                self?.terminal.splitTerminal(.trailing)
             },
-            EditorCommand(id: "app.splitTerminalDown", title: "Split Terminal Down", group: "View") { [weak self] in self?.splitTerminal(.bottom) },
-            EditorCommand(id: "app.zoomTerminalPane", title: "Zoom Terminal Pane", group: "View") { [weak self] in self?.toggleTerminalPaneZoom() }
+            EditorCommand(id: "app.splitTerminalDown", title: "Split Terminal Down", group: "View") { [weak self] in self?.terminal.splitTerminal(.bottom) },
+            EditorCommand(id: "app.zoomTerminalPane", title: "Zoom Terminal Pane", group: "View") { [weak self] in self?.terminal.toggleTerminalPaneZoom() }
         ] + IDETerminalTiling.Preset.allCases.map { preset in
             EditorCommand(id: "app.terminalLayout.\(preset)", title: "Terminal Layout: \(preset.title)", group: "View") { [weak self] in
-                self?.applyTerminalLayout(preset)
+                self?.terminal.applyTerminalLayout(preset)
             }
         }
     }
@@ -5456,7 +5234,7 @@ public final class IDEWorkspace {
             EditorCommand(id: "app.view.zoomIn", title: "View: Zoom In", group: "View") { [weak self] in self?.zoomIn() },
             EditorCommand(id: "app.view.zoomOut", title: "View: Zoom Out", group: "View") { [weak self] in self?.zoomOut() },
             EditorCommand(id: "app.view.resetZoom", title: "View: Actual Size", group: "View") { [weak self] in self?.resetZoom() },
-            EditorCommand(id: "app.terminal.clear", title: "Terminal: Clear", group: "View") { [weak self] in self?.clearTerminal() },
+            EditorCommand(id: "app.terminal.clear", title: "Terminal: Clear", group: "View") { [weak self] in self?.terminal.clearTerminal() },
             EditorCommand(id: "app.debug.resume", title: "Debug: Resume", group: "Run") { [weak self] in self?.debugger.resume() },
             EditorCommand(id: "app.debug.pause", title: "Debug: Pause", group: "Run") { [weak self] in self?.debugger.pause() },
             EditorCommand(id: "app.debug.stepOver", title: "Debug: Step Over", group: "Run") { [weak self] in self?.debugger.stepOver() },
@@ -5574,7 +5352,6 @@ public final class IDEWorkspace {
         subscribeToProjectWatcher()
         if let url { recordRecentProject(url) }
         projectWatcher.setRoot(url)
-        syncTerminalWorkingDirectory()
         // The project systems first: a language reads what they decided (Java skips its whole-tree
         // index when Gradle starts from a cached model). Both are synchronous, so what follows sees them.
         testResults.gradle.clear()

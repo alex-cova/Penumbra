@@ -165,7 +165,7 @@ extension IDEWorkspace: IDESessionHost {
         }
         isTerminalVisible = true
         isBottomPanelExpanded = true
-        requestTerminalFocus()
+        terminal.requestTerminalFocus()
     }
 
 

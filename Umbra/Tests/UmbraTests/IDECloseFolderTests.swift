@@ -20,8 +20,8 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
             workspace = IDEWorkspace()
             workspace.bootstrap()
             workspace.project.setRoot(directory)
-            workspace.addTerminalTab(cwd: directory, saveSession: false)
-            workspace.addTerminalTab(cwd: directory.appendingPathComponent("nested"), saveSession: false)
+            workspace.terminal.addTerminalTab(cwd: directory, saveSession: false)
+            workspace.terminal.addTerminalTab(cwd: directory.appendingPathComponent("nested"), saveSession: false)
         }
     }
 

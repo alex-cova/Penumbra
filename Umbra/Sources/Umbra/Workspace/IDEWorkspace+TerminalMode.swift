@@ -10,17 +10,17 @@ extension IDEWorkspace {
     /// Covers the window with the terminal, opening a shell when there is none. Safe to call again.
     func showTerminalMode() {
         selectedBottomTab = .terminal
-        showTerminal()
+        terminal.showTerminal()
         if !terminalTabs.contains(where: { $0.agentCommandID == nil }) {
-            addTerminalTab(saveSession: false)
+            terminal.addTerminalTab(saveSession: false)
         }
         // Expand before the mode changes: collapsing is what leaves the mode (see
         // `toggleBottomPanelExpanded`), expanding is not.
-        showTerminalFullscreen()
+        terminal.showTerminalFullscreen()
         windowMode = .terminal
         refreshEditorKeyLoop()
         window?.makeFirstResponder(nil)
-        requestTerminalFocus()
+        terminal.requestTerminalFocus()
     }
 
     /// Back to the editor with the terminal docked under it, as it was before it covered the window.
@@ -28,7 +28,7 @@ extension IDEWorkspace {
     func leaveTerminalModeForEditor(focusEditor: Bool = false) {
         guard windowMode == .terminal else { return }
         windowMode = .editor
-        if isBottomPanelExpanded { toggleBottomPanelExpanded() }
+        if isBottomPanelExpanded { terminal.toggleBottomPanelExpanded() }
         refreshEditorKeyLoop()
         if focusEditor { focusActiveEditor() }
     }
