@@ -34,7 +34,7 @@ extension IDEWorkspace {
         if let type = UTType(filenameExtension: "hprof") { panel.allowedContentTypes = [type] }
         panel.allowsOtherFileTypes = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        recordRecentFile(url)
+        recents.recordFile(url)
         openHeapDump(file: url)
     }
 

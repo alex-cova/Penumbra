@@ -91,7 +91,7 @@ extension IDEWorkspace: IDESessionHost {
         // means the folder was closed, so nothing is reopened.
         var restoredRoot = project.rootURL(from: session.projectRootBookmark)
         if restoredRoot == nil, session.projectRootBookmark != nil {
-            restoredRoot = recentProjects.first { FileManager.default.fileExists(atPath: $0.path) }
+            restoredRoot = recents.projects.first { FileManager.default.fileExists(atPath: $0.path) }
         }
         applyProjectRoot(restoredRoot)
         if hasOpenProject {

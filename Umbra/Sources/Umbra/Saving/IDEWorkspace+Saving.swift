@@ -182,7 +182,7 @@ extension IDEWorkspace {
             }
             refreshBlame(in: live.pane, force: true)
         }
-        recordRecentFile(url)
+        recents.recordFile(url)
         gitStatus.refresh()
         refreshPresentation()
         noteDocumentSaved(url)

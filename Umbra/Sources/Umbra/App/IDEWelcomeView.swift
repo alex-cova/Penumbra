@@ -108,21 +108,21 @@ struct IDEWelcomeView: View {
                     newProject: workspace.showNewProject,
                     openAIMode: { workspace.mode.showAIMode() }
                 )
-                if !workspace.recentProjectURLs.isEmpty || !workspace.recentFileURLs.isEmpty {
+                if !workspace.recents.projects.isEmpty || !workspace.recents.files.isEmpty {
                     HStack(alignment: .top, spacing: IDEAppearance.Spacing.xl) {
-                        if !workspace.recentProjectURLs.isEmpty {
+                        if !workspace.recents.projects.isEmpty {
                             IDEWelcomeRecentProjectsSection(
-                                urls: Array(workspace.recentProjectURLs.prefix(8)),
-                                onOpen: workspace.openRecentProject,
-                                onRemove: workspace.removeRecentProject
+                                urls: Array(workspace.recents.projects.prefix(8)),
+                                onOpen: workspace.recents.openProject,
+                                onRemove: workspace.recents.removeProject
                             )
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
-                        if !workspace.recentFileURLs.isEmpty {
+                        if !workspace.recents.files.isEmpty {
                             IDEWelcomeRecentFilesSection(
-                                urls: Array(workspace.recentFileURLs.prefix(8)),
-                                onOpen: workspace.openRecentFile,
-                                onRemove: workspace.removeRecentFile
+                                urls: Array(workspace.recents.files.prefix(8)),
+                                onOpen: workspace.recents.openFile,
+                                onRemove: workspace.recents.removeFile
                             )
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                         }
@@ -196,7 +196,7 @@ private struct IDEWelcomeProjectContent: View {
     /// Recent files that live inside this project.
     private var projectFiles: [URL] {
         guard let rootURL else { return [] }
-        return IDEProjectRecentFiles.files(in: rootURL, from: workspace.recentFileURLs, limit: 8)
+        return IDEProjectRecentFiles.files(in: rootURL, from: workspace.recents.files, limit: 8)
     }
 
     var body: some View {
@@ -227,8 +227,8 @@ private struct IDEWelcomeProjectContent: View {
                                     title: url.lastPathComponent,
                                     systemImage: "doc.text",
                                     path: url.path,
-                                    onOpen: { workspace.openRecentFile(url) },
-                                    onRemove: { workspace.removeRecentFile(url) }
+                                    onOpen: { workspace.recents.openFile(url) },
+                                    onRemove: { workspace.recents.removeFile(url) }
                                 )
                             }
                         }

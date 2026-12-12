@@ -27,7 +27,7 @@ extension IDEWorkspace: TextViewDelegate {
         noteCoverageEdit(in: textView)
         refreshJavaRunAvailability(from: textView)
         structure.noteEdited()
-        recordRecentlyEdited()
+        recents.recordEdited()
         // The tab dot and window chrome do not change on the second character. Rebuilding every
         // tab row here re-renders the SwiftUI shell, which lays the editor out again.
         noteActiveDocumentEdited()

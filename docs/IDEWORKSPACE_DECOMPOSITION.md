@@ -53,6 +53,7 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Diagnostics** (`Intelligence/IDEDiagnosticsController.swift`, `workspace.diagnostics`, host `IDEDiagnosticsHost`): coalescing language-server pushes, publishing the editor's report and the compiler, build and inspection results, their freshness, repainting the panes that show a file, the reaction to a reconfigured compiler or a changed Swift profile, and the open Java and Swift documents. The window stops it on teardown.
 - **Structure and breadcrumbs** (`Panels/IDEStructureController.swift`, `workspace.structure`, host `IDEStructureHost`): the Structure tree and its rebuild on the settle, the breadcrumb header (path and symbol crumbs, the dirty mark, the menus) and the File Structure rows. The window keeps its title and asks the controller to show the header.
 - **Refactoring** (`Workspace/IDERefactoringController.swift`, `workspace.refactorings`, host `IDERefactoringHost`): the commands (one `perform(_:)` in place of a method each), the prompts and their wiring to an editor, the preview sheet, applying an edit and Undo/Redo of it (was `+RefactoringUndo`, now gone). The editor's plain undo and redo stay on the window.
+- **Recent files and projects** (`App/IDERecentsController.swift`, `workspace.recents`, host `IDERecentsHost`): recording, forgetting, retargeting and opening the recent, recently edited and recent-project lists, the palette's ordering and the Recent Locations rows. The lists stay in `IDEAppState`. Jumping to a history entry is navigation and moved to `+Navigation`.
 
 ## What stays in the window
 
@@ -78,3 +79,4 @@ Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps
 1,863 after: Extract IDEDiagnosticsController from IDEWorkspace.
 1,598 after: Extract IDEStructureController from IDEWorkspace.
 1,452 after: Extract IDERefactoringController from IDEWorkspace.
+1,317 after: Extract IDERecentsController from IDEWorkspace.
