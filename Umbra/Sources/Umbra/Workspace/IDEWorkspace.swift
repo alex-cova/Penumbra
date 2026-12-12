@@ -117,6 +117,8 @@ public final class IDEWorkspace {
     /// The popover a click on the change stripe opens (`Git/IDEWorkspace+ChangeActions.swift`).
     @ObservationIgnored let changePopover = IDEChangePopoverPresenter()
     let problems = IDEProblemsStore()
+    /// Where compiler, build and server results go. Window glue is in `IDEWorkspace+DiagnosticsHost.swift`.
+    let diagnostics: IDEDiagnosticsController
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
     /// This window's coding agent. Reaches the window only through `IDEAgentHost`, weakly.
@@ -377,6 +379,7 @@ public final class IDEWorkspace {
         workbench = bench
         tabs = IDETabsController(workbench: bench)
         diffs = IDEDiffController(workbench: bench)
+        diagnostics = IDEDiagnosticsController(workbench: bench, problems: problems)
         let shells = IDETerminalController(bottomPanel: bottomPanel)
         terminal = shells
         bottomTabs = IDEBottomPanelController(bottomPanel: bottomPanel, terminal: shells)
@@ -409,6 +412,7 @@ public final class IDEWorkspace {
         aiMode.attach(host: self)
         diagrams.attach(host: self)
         hierarchies.attach(host: self)
+        diagnostics.attach(host: self)
         run.attach(host: self)
         diffs.attach(host: self)
         inspectionCommands.attach(host: self)
@@ -596,10 +600,6 @@ public final class IDEWorkspace {
     var isMarkdownPreviewSideBySide = false
     /// The SwiftUI canvas docked beside the editor.
     let swiftUIPreview = IDESwiftUIPreviewController()
-    @ObservationIgnored var pendingDiagnosticRefreshPaneIDs: Set<UUID> = []
-    @ObservationIgnored var diagnosticRefreshCoalesceTask: Task<Void, Never>?
-    @ObservationIgnored var diagnosticRefreshCoalesceInterval: Duration = .milliseconds(50)
-    @ObservationIgnored var onEditorDiagnosticsRefreshed: ((UUID) -> Void)?
     var isJSONDiagramVisible = false
     var isCSVTableVisible = false
     var statusSelectionLength: Int {
@@ -1220,106 +1220,6 @@ public final class IDEWorkspace {
         }
     }
 
-    /// A Java inspection was switched or re-graded in Settings. Every window's analysis follows,
-    /// without repainting any editor.
-    func javaInspectionPreferencesChanged() {
-        IDEWindowRegistry.shared.applyCodeInsightPreferencesToAllWindows(including: self)
-    }
-
-    /// The Swift inspection options changed (they are read when an analysis runs), so each open editor
-    /// asks for its diagnostics again. The stored index findings were computed under the old
-    /// profile, so they go and every open Swift document gets a fresh pass.
-    /// A language server pushed diagnostics for `uri`. The open editor that holds that file asks again,
-    /// so a push that arrives after the last keystroke still reaches the text view and the Problems panel.
-    /// Normalizes a file URI for matching across symlinked roots (`/var` vs `/private/var`)
-    /// and percent-encoding differences.
-    private static func canonicalDiagnosticFilePath(from uri: String) -> String? {
-        guard let url = URL(string: uri), url.isFileURL else {
-            return nil
-        }
-        return url.standardizedFileURL.resolvingSymlinksInPath().path
-    }
-
-    private static func paneDocument(
-        _ documentURL: URL,
-        matchesDiagnosticURI uri: String,
-        canonicalPath: String?
-    ) -> Bool {
-        if let canonicalPath {
-            return documentURL.standardizedFileURL.resolvingSymlinksInPath().path == canonicalPath
-        }
-        return documentURL.absoluteString == uri
-    }
-
-    /// A language server pushed diagnostics for `uri`. Only panes showing that file are marked
-    /// for refresh (compared by resolved file path so symlink spellings match), and bursts of
-    /// pushes coalesce over `diagnosticRefreshCoalesceInterval` instead of cancelling and
-    /// restarting every pane per message (SP-07).
-    func refreshEditorDiagnostics(matching uri: String) {
-        guard !uri.isEmpty, !isTornDown else {
-            return
-        }
-        let canonicalPath = Self.canonicalDiagnosticFilePath(from: uri)
-        var matchedAny = false
-        for pane in workbench.panes {
-            guard pane.selectedDocument?.contentKind == .text,
-                  let host = editorHosts.peek(pane.id),
-                  let documentURL = host.textView.documentURL ?? pane.selectedDocument?.url else { continue }
-            if Self.paneDocument(documentURL, matchesDiagnosticURI: uri, canonicalPath: canonicalPath) {
-                pendingDiagnosticRefreshPaneIDs.insert(pane.id)
-                matchedAny = true
-            }
-        }
-        guard matchedAny, diagnosticRefreshCoalesceTask == nil else {
-            return
-        }
-        let delay = diagnosticRefreshCoalesceInterval
-        diagnosticRefreshCoalesceTask = Task { [weak self] in
-            if delay > .zero {
-                try? await Task.sleep(for: delay)
-            }
-            guard !Task.isCancelled, let self, !self.isTornDown else {
-                return
-            }
-            self.diagnosticRefreshCoalesceTask = nil
-            let paneIDs = self.pendingDiagnosticRefreshPaneIDs
-            self.pendingDiagnosticRefreshPaneIDs.removeAll()
-            for pane in self.workbench.panes where paneIDs.contains(pane.id) {
-                guard let host = self.editorHosts.peek(pane.id) else { continue }
-                host.intelligenceController?.refreshDiagnostics()
-                self.onEditorDiagnosticsRefreshed?(pane.id)
-            }
-        }
-    }
-
-    func swiftInspectionPreferencesChanged() {
-        swiftSupport.inspections.clearIndexFindings()
-        // Only Swift files carry these findings. With none open (the window's first apply, before
-        // its session is restored) there is nothing to re-run or repaint, and the pass used to
-        // build every pane's host to say so.
-        let swiftDocuments = openSwiftDocuments()
-        guard !swiftDocuments.isEmpty else {
-            return
-        }
-        swiftSupport.runIndexInspections(swiftDocuments)
-        for pane in workbench.panes {
-            host(for: pane.id).intelligenceController?.refreshDiagnostics()
-        }
-    }
-
-    /// The code-insight settings that live below the text views: how soon typing triggers a re-read
-    /// of the document, and how Java's Suppress fixes silence a warning.
-    /// Directories of the synced Gradle test source sets; files in them are tests for scoped
-    /// inspection settings (without a model, a `src/test` path still counts).
-    var javaTestSourceRoots: [URL] {
-        (javaSupport.projectModel?.subprojects ?? []).flatMap(\.testSourceDirs)
-    }
-
-    /// The options the Swift inspections run with for the file at `url` under this window's active profile.
-    func swiftInspectionOptions(for url: URL?) -> SwiftInspectionOptions {
-        swiftSupport.inspectionResolver.options(for: url)
-    }
-
     // MARK: - Private
 
     func defaultTerminalDirectory() -> URL {
@@ -1389,77 +1289,6 @@ public final class IDEWorkspace {
         }
         _ = host.textView.focusTextInput()
         return true
-    }
-
-    func applyInspectionDiagnostics(_ diagnostics: [Diagnostic], for url: URL) {
-        problems.publish(DiagnosticPublication(source: .javaInspection, url: url, diagnostics: diagnostics))
-        // An empty result is only "no problems" when the missing-class checks ran.
-        Task { @MainActor [weak self] in
-            guard let self else {
-                return
-            }
-            let status = await javaSupport.resolutionStatus(for: url)
-            problems.setResolutionStatus(status, for: url)
-        }
-        noteServiceResultFreshness(url: url, source: IDEProblemsStore.inspectionSource) { [service = javaSupport.inspectionService] document in
-            await service.isFresh(document)
-        }
-        if workbench.activePane.selectedDocument?.url?.standardizedFileURL == url.standardizedFileURL {
-            host(for: workbench.activePaneID).intelligenceController?.refreshDiagnostics()
-        }
-    }
-
-    /// A build finished: list its problems and adopt them for the open editors, so a compile
-    /// paints squiggles and the error stripe where the code is, not just rows in the Problems
-    /// tab. Panes showing those files repaint once the rows are adopted.
-    func noteBuildDiagnostics(_ diagnostics: [URL: [Diagnostic]], source: String, texts: [URL: String]) {
-        problems.setBuildDiagnostics(diagnostics, source: source)
-        Task {
-            await javaSupport.buildDiagnostics.publish(texts: texts, diagnostics: diagnostics, source: source)
-            let keys = Set(diagnostics.keys.map { $0.standardizedFileURL })
-            for pane in workbench.panes {
-                guard let url = pane.selectedDocument?.url?.standardizedFileURL, keys.contains(url) else { continue }
-                host(for: pane.id).intelligenceController?.refreshDiagnostics()
-            }
-        }
-    }
-
-    /// A finished compile: list its problems, and redraw the squiggles if that file is showing.
-    func applyCompilerDiagnostics(_ diagnostics: [Diagnostic], for url: URL) {
-        problems.publish(DiagnosticPublication(source: .javac, url: url, diagnostics: diagnostics))
-        noteServiceResultFreshness(url: url, source: IDEProblemsStore.compilerSource) { [service = javaSupport.compilerDiagnostics] document in
-            await service.isFresh(document)
-        }
-        if workbench.activePane.selectedDocument?.url?.standardizedFileURL == url.standardizedFileURL {
-            host(for: workbench.activePaneID).intelligenceController?.refreshDiagnostics()
-        }
-    }
-
-    /// Records whether a just-published service result is already stale for the open file:
-    /// a file edited mid-pass gets fresh diagnostics eventually, so the panel shows the
-    /// published rows as pending rather than current. Only that source's flag moves; the
-    /// other sources keep whatever the editor refresh last reported. A file that is not
-    /// open leaves the flags alone.
-    private func noteServiceResultFreshness(
-        url: URL,
-        source: String,
-        isFresh: @escaping @Sendable (EditorIntelligence.Document) async -> Bool
-    ) {
-        Task { @MainActor [weak self] in
-            guard let self,
-                  let document = self.openJavaDocuments().first(where: { document in
-                      document.url?.standardizedFileURL == url.standardizedFileURL
-                  })
-            else { return }
-            let fresh = await isFresh(document)
-            var stale = self.problems.staleSources(for: url)
-            if fresh {
-                stale.remove(source)
-            } else {
-                stale.insert(source)
-            }
-            self.problems.setStaleSources(stale, for: url)
-        }
     }
 
     // A Gradle run ended: list the compiler errors in its output as Problems, for files open or
@@ -1546,57 +1375,6 @@ public final class IDEWorkspace {
 
     func runTestMethod(_ method: JavaTestMethod, taskPath: String) {
         javaRun.runTestMethod(method, taskPath: taskPath)
-    }
-
-    /// The compiler was pointed at a project (or turned off): earlier results no longer apply, so
-    /// start over and check what is open.
-    func compilerDidReconfigure() {
-        problems.clearCompilerDiagnostics()
-        problems.clearBuildDiagnostics()
-        Task { await javaSupport.buildDiagnostics.clearAll() }
-        host(for: workbench.activePaneID).intelligenceController?.refreshDiagnostics()
-        javaSupport.compileNow(openJavaDocuments())
-    }
-
-    /// Open Java documents with the active one first, so a save reports on what the user is
-    /// looking at before the rest.
-    func openJavaDocuments() -> [EditorIntelligence.Document] {
-        let activeURL = workbench.activePane.selectedDocument?.url?.standardizedFileURL
-        let documents = adapter?.openDocuments.filter { $0.languageIdentifier == "java" && !$0.isDependencySource } ?? []
-        return documents.sorted { lhs, _ in lhs.url?.standardizedFileURL == activeURL }
-    }
-
-    /// Open Swift documents with the active one first. A save runs the index-backed inspections
-    /// for all of them (another file can change what is unused here), never on a keystroke.
-    func openSwiftDocuments() -> [EditorIntelligence.Document] {
-        let activeURL = workbench.activePane.selectedDocument?.url?.standardizedFileURL
-        let documents = adapter?.openDocuments.filter { document in
-            document.languageIdentifier == SwiftAnalysis.languageIdentifier && !document.isDependencySource
-        } ?? []
-        return documents.sorted { lhs, _ in lhs.url?.standardizedFileURL == activeURL }
-    }
-
-    /// An index pass finished for `url`: the editor's own report carries the `swift-inspection`
-    /// rows, so refresh the panes showing the file (a save changes no text, so nothing would
-    /// otherwise re-ask). The Swift twin of `applyInspectionDiagnostics`.
-    func applySwiftInspectionDiagnostics(_ diagnostics: [Diagnostic], for url: URL) {
-        let key = url.standardizedFileURL
-        for pane in workbench.panes {
-            guard pane.selectedDocument?.url?.standardizedFileURL == key else { continue }
-            host(for: pane.id).intelligenceController?.refreshDiagnostics()
-        }
-    }
-
-    /// A save drops that file's build-output problems (the in-editor check takes over) and tells
-    /// every language service. Java recompiles the open Java files from ``documentsDidSave``.
-    func noteDocumentSaved(_ url: URL?) {
-        if let url {
-            problems.clearBuildDiagnostics(for: url)
-            Task { await javaSupport.buildDiagnostics.clear(url: url) }
-            diskSync.noteSaved(path: url.standardizedFileURL.path)
-        }
-        languages.documentsDidSave(url.map { [$0] } ?? [])
-        swiftUIPreview.noteDocumentSaved(url)
     }
 
     func javaInlayHintsPreferenceChanged() {
@@ -1687,14 +1465,6 @@ public final class IDEWorkspace {
 
     func javaCompilerDiagnosticsPreferenceChanged() {
         javaSupport.refreshCompilerDiagnostics()
-    }
-
-    func applyEditorDiagnostics(_ report: DiagnosticReport) {
-        guard let url = workbench.allDocuments().first(where: { $0.documentID == report.documentID })?.url else {
-            return
-        }
-        problems.setEditorDiagnostics(report.diagnostics, for: url)
-        problems.setStaleSources(report.staleSources, for: url)
     }
 
     /// Orders the palette's recent files: the window's open documents first, then the

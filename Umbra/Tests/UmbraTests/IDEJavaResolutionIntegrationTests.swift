@@ -69,7 +69,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
 
     private func quiet(_ workspace: IDEWorkspace) async -> [String] {
         var all: [String] = []
-        for document in workspace.openJavaDocuments() {
+        for document in workspace.diagnostics.openJavaDocuments() {
             guard let url = document.url else { continue }
             all += await workspace.javaSupport.inspectionService.quietFindings(for: url).map(\.message)
         }
@@ -78,7 +78,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
 
     private func pendingFlags(_ workspace: IDEWorkspace) async -> [Bool] {
         var flags: [Bool] = []
-        for document in workspace.openJavaDocuments() {
+        for document in workspace.diagnostics.openJavaDocuments() {
             guard let url = document.url else { continue }
             flags.append(await workspace.javaSupport.inspectionService.isResolutionPending(for: url))
         }
@@ -92,7 +92,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         return "platform=\(await index.hasPlatformClasses) complete=\(await index.classpathComplete) "
             + "sourcesVersion=\(await index.sourcesVersion) canProve=\(await index.canProveAbsence) "
             + "passes=\(await service.completedPasses) cancelled=\(await service.cancelledPasses) straddled=\(await service.straddledPasses) "
-            + "openJava=\(workspace.openJavaDocuments().map { $0.url?.lastPathComponent ?? "?" }) "
+            + "openJava=\(workspace.diagnostics.openJavaDocuments().map { $0.url?.lastPathComponent ?? "?" }) "
             + "pending=\(await pendingFlags(workspace)) "
             + "profileDisabled=\(await service.currentProfile.disabled.filter { $0.hasPrefix("unresolved") }) "
             + "severities=\(await service.currentProfile.severities.filter { $0.key.hasPrefix("unresolved") }) "
@@ -162,7 +162,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
             let source = Self.main
             let batch = await JavaBatchInspector(index: workspace.javaSupport.javaIndex).inspect(url: main, options: options) { _ in source }
             print("BATCH \(batch.map(\.message))")
-            let doc = try XCTUnwrap(workspace.openJavaDocuments().first)
+            let doc = try XCTUnwrap(workspace.diagnostics.openJavaDocuments().first)
             print("DOCTEXT elided=\(doc.contentSnapshot.isElided) length=\(doc.text.count) full=\(JavaNavigationText.fullText(of: doc).count) lang=\(doc.languageIdentifier) dep=\(doc.isDependencySource)")
         }
         assertNoFalsePositives(recorder)
@@ -220,7 +220,7 @@ final class IDEJavaResolutionIntegrationTests: XCTestCase, @unchecked Sendable {
         // Same sources again (what a model removal or a folder re-open with nothing new publishes).
         let before = await service.completedPasses
         let version = await workspace.javaSupport.javaIndex.sourcesVersion
-        workspace.javaSupport.reanalyzeInspectionsAfterIndexChange(workspace.openJavaDocuments())
+        workspace.javaSupport.reanalyzeInspectionsAfterIndexChange(workspace.diagnostics.openJavaDocuments())
         try await Task.sleep(for: .milliseconds(300))
         await service.settle()
         let afterNoop = await service.completedPasses

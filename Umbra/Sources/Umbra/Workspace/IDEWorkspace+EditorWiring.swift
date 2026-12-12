@@ -200,7 +200,7 @@ extension IDEWorkspace {
             self?.applySymbolBreadcrumbs(segments)
         }
         host.intelligenceController?.onDiagnosticsUpdated = { [weak self] report in
-            self?.applyEditorDiagnostics(report)
+            self?.diagnostics.applyEditorReport(report)
         }
         host.intelligenceController?.onWorkspaceEditApplied = { [weak self] result in
             self?.refreshAfterWorkspaceEdit(result)

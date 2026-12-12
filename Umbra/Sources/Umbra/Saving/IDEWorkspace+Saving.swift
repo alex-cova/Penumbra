@@ -423,4 +423,16 @@ extension IDEWorkspace {
         }
         _ = await write(document, to: url, reason: .explicit)
     }
+
+    /// A save drops that file's build-output problems (the in-editor check takes over) and tells
+    /// every language service. Java recompiles the open Java files from ``documentsDidSave``.
+    func noteDocumentSaved(_ url: URL?) {
+        if let url {
+            problems.clearBuildDiagnostics(for: url)
+            Task { await javaSupport.buildDiagnostics.clear(url: url) }
+            diskSync.noteSaved(path: url.standardizedFileURL.path)
+        }
+        languages.documentsDidSave(url.map { [$0] } ?? [])
+        swiftUIPreview.noteDocumentSaved(url)
+    }
 }

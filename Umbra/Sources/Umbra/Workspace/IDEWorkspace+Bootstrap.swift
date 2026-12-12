@@ -53,7 +53,7 @@ extension IDEWorkspace {
             self?.javaInlayHintsPreferenceChanged()
         }
         languageServerHost.onDiagnostics = { [weak self] uri in
-            self?.refreshEditorDiagnostics(matching: uri)
+            self?.diagnostics.refreshEditors(matching: uri)
         }
         languageServerHost.requestTrust = { [weak self] definition, url in
             guard let self, self.window != nil else {
@@ -166,10 +166,10 @@ extension IDEWorkspace {
     /// notices, diagnostics, and re-analysis after index changes.
     private func configureIntelligenceCallbacks() {
         intelligenceServices.javaSupport.openJavaDocuments = { [weak self] in
-            self?.openJavaDocuments() ?? []
+            self?.diagnostics.openJavaDocuments() ?? []
         }
         intelligenceServices.swiftSupport.openSwiftDocuments = { [weak self] in
-            self?.openSwiftDocuments() ?? []
+            self?.diagnostics.openSwiftDocuments() ?? []
         }
         intelligenceServices.swiftSupport.onOversizedFiles = { [weak self] urls in
             self?.noteOversizedSourceFiles(urls, language: "Swift")
@@ -178,16 +178,16 @@ extension IDEWorkspace {
             self?.noteOversizedSourceFiles(urls, language: "TypeScript")
         }
         intelligenceServices.swiftSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
-            self?.applySwiftInspectionDiagnostics(diagnostics, for: url)
+            self?.diagnostics.applySwiftInspectionDiagnostics(diagnostics, for: url)
         }
         intelligenceServices.javaSupport.onCompilerDiagnostics = { [weak self] url, diagnostics in
-            self?.applyCompilerDiagnostics(diagnostics, for: url)
+            self?.diagnostics.applyCompilerDiagnostics(diagnostics, for: url)
         }
         intelligenceServices.javaSupport.onInspectionDiagnostics = { [weak self] url, diagnostics in
-            self?.applyInspectionDiagnostics(diagnostics, for: url)
+            self?.diagnostics.applyInspectionDiagnostics(diagnostics, for: url)
         }
         intelligenceServices.javaSupport.onCompilerConfigured = { [weak self] in
-            self?.compilerDidReconfigure()
+            self?.diagnostics.compilerDidReconfigure()
         }
         intelligenceServices.javaSupport.configureCodeVisionReadiness()
         intelligenceServices.javaSupport.onIndexSourcesPublished = { [weak self] in
@@ -201,13 +201,13 @@ extension IDEWorkspace {
                 controller?.refreshCodeVision()
             }
             // Inspection results are only current for the sources they were judged against.
-            javaSupport.reanalyzeInspectionsAfterIndexChange(openJavaDocuments())
+            javaSupport.reanalyzeInspectionsAfterIndexChange(diagnostics.openJavaDocuments())
         }
         intelligenceServices.javaSupport.onInspectionConfigurationChanged = { [weak self] in
             guard let self else {
                 return
             }
-            javaSupport.reanalyzeInspections(openJavaDocuments())
+            javaSupport.reanalyzeInspections(diagnostics.openJavaDocuments())
         }
     }
 
@@ -502,9 +502,7 @@ extension IDEWorkspace {
     /// Stops the project-facing services: runs, previews, language services, sessions and panes.
     private func stopProjectServices() {
         runProviders.stopAll()
-        diagnosticRefreshCoalesceTask?.cancel()
-        diagnosticRefreshCoalesceTask = nil
-        pendingDiagnosticRefreshPaneIDs.removeAll()
+        diagnostics.stop()
         swiftUIPreview.stop()
         projectSystems.stop()
         intelligenceServices.javaSupport.teardown()

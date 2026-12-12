@@ -3,6 +3,7 @@ import EditorIntelligence
 import Foundation
 import JavaIntelligence
 import Penumbra
+import SwiftIntelligence
 import SwiftUI
 
 /// View toggles and their bindings, and applying preferences to the window's editors.
@@ -169,7 +170,7 @@ extension IDEWorkspace {
         )
         // The Swift choices of the same profile; open editors analyse again only when they changed.
         if swiftSupport.inspectionResolver.update(profile: inspections.activeSwiftProfile, root: project.rootURL) {
-            swiftInspectionPreferencesChanged()
+            diagnostics.swiftInspectionPreferencesChanged()
         }
     }
 
@@ -186,5 +187,24 @@ extension IDEWorkspace {
         palette.applyChromeTheme(chromeTheme)
         // Blame tints are fixed colours chosen for the scheme.
         blame.representAll()
+    }
+
+    /// A Java inspection was switched or re-graded in Settings. Every window's analysis follows,
+    /// without repainting any editor.
+    func javaInspectionPreferencesChanged() {
+        IDEWindowRegistry.shared.applyCodeInsightPreferencesToAllWindows(including: self)
+    }
+
+    /// The code-insight settings that live below the text views: how soon typing triggers a re-read
+    /// of the document, and how Java's Suppress fixes silence a warning.
+    /// Directories of the synced Gradle test source sets; files in them are tests for scoped
+    /// inspection settings (without a model, a `src/test` path still counts).
+    var javaTestSourceRoots: [URL] {
+        (javaSupport.projectModel?.subprojects ?? []).flatMap(\.testSourceDirs)
+    }
+
+    /// The options the Swift inspections run with for the file at `url` under this window's active profile.
+    func swiftInspectionOptions(for url: URL?) -> SwiftInspectionOptions {
+        swiftSupport.inspectionResolver.options(for: url)
     }
 }
