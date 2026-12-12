@@ -210,15 +210,15 @@ final class IDELanguageModuleTests: XCTestCase {
 
     func testTheHierarchyTabsComeFromTheJavaModuleOnceAskedFor() {
         let workspace = makeWorkspace()
-        workspace.typeHierarchy.show(message: "No type at the caret")
-        workspace.callHierarchy.show(message: "No method at the caret")
+        workspace.hierarchies.typeHierarchy.show(message: "No type at the caret")
+        workspace.hierarchies.callHierarchy.show(message: "No method at the caret")
         let tabs = IDEJavaModule().bottomTabs(for: workspace)
         XCTAssertEqual(tabs.map(\.tab), [.typeHierarchy, .callHierarchy])
         XCTAssertEqual(
             workspace.languageModuleBottomTabs().map(\.tab), [.typeHierarchy, .callHierarchy],
             "HTTP adds nothing here"
         )
-        workspace.typeHierarchy.clear()
+        workspace.hierarchies.typeHierarchy.clear()
         XCTAssertEqual(IDEJavaModule().bottomTabs(for: workspace).map(\.tab), [.callHierarchy])
     }
 

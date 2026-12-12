@@ -192,14 +192,14 @@ struct IDETypeHierarchyPanel: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        let store = workspace.visibleTypeHierarchy
+        let store = workspace.hierarchies.visibleTypeHierarchy
         VStack(spacing: 0) {
-            if !workspace.typePins.isEmpty {
+            if !workspace.hierarchies.typePins.isEmpty {
                 IDEHierarchyPinStrip(
-                    pins: workspace.typePins.pins.map { ($0.id, $0.title) },
-                    selected: workspace.typePins.selectedID,
-                    onSelect: { workspace.typePins.selectedID = $0 },
-                    onUnpin: { workspace.unpinTypeHierarchy($0) }
+                    pins: workspace.hierarchies.typePins.pins.map { ($0.id, $0.title) },
+                    selected: workspace.hierarchies.typePins.selectedID,
+                    onSelect: { workspace.hierarchies.typePins.selectedID = $0 },
+                    onUnpin: { workspace.hierarchies.unpinTypeHierarchy($0) }
                 )
                 Divider()
             }
@@ -237,10 +237,10 @@ struct IDETypeHierarchyPanel: View {
                 systemImage: "pin",
                 help: "Pin Tab: keep this hierarchy when the next one opens"
             ) {
-                workspace.pinTypeHierarchy()
+                workspace.hierarchies.pinTypeHierarchy()
             }
             IDEIconButton(systemImage: "xmark", help: "Close Hierarchy") {
-                workspace.closeTypeHierarchy()
+                workspace.hierarchies.closeTypeHierarchy()
             }
         }
         .ideIconButtonSize(.compact)
@@ -261,7 +261,7 @@ struct IDETypeHierarchyPanel: View {
                             store.selectedID = row.id
                             isFocused = true
                         },
-                        onOpen: { workspace.openTypeHierarchyNode(row.node, in: store) }
+                        onOpen: { workspace.hierarchies.openTypeHierarchyNode(row.node, in: store) }
                     )
                 }
             }
@@ -284,7 +284,7 @@ struct IDETypeHierarchyPanel: View {
         case .return:
             typeahead.reset()
             if let id = store.selectedID, let node = store.node(withID: id) {
-                workspace.openTypeHierarchyNode(node, in: store)
+                workspace.hierarchies.openTypeHierarchyNode(node, in: store)
             }
             return .handled
         case .downArrow:

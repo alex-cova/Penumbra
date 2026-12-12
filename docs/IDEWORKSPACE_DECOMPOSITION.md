@@ -46,11 +46,12 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Bottom tab availability:** the eleven `shows*Tab` flags are gone from `IDEWorkspace`; `workspace.bottomTabs.isAvailable(.run)` (and `.problems`, `.usages`, `.debug`, `.testResults`, `.gradle`, `.maven`, `.http`, `.typeHierarchy`, `.callHierarchy`, `.sourceControl`) is the one question, answered by one switch in `IDEWorkspace+BottomPanelHost.swift` that reads each feature's store.
 - **Agent host:** `IDEWorkspace` no longer conforms to `IDEAgentHost`. `workspace.agentBridge` (`Agent/IDEAgentBridge.swift`, `IDEAgentBridge`) is the object `workspace.agent` and every conversation call: editor context, edits through the live buffers, problems after an edit, Gradle and Maven runs, local history and the consent prompts. It holds the window unowned (the window owns the agent that owns it). `workspace.unsavedBuffers()` replaces `agentUnsavedBuffers()` for the window's own searches. Callers outside the agent use `workspace.agentBridge.agent…`; tests that attach a real workspace attach its bridge.
 - **AI chat:** the chat (`aiChat`, `IDEAIChatController`) and the saved sessions list (`aiSessions`) were already controllers. The window's last chat glue, the Manage Models sheet flag, is `aiMode.isModelsPresented`; teardown is one `aiChat.teardown()` call.
+- **Hierarchies** (`Panels/IDEHierarchyController.swift`, `workspace.hierarchies`, host `IDEHierarchyHost`): the Type and Call Hierarchy stores, their pins, show / close / pin / open-node and the close-project reset. `IDEWorkspace+Hierarchies.swift` is gone; `closeUsages` and `closeTestResults` (two lines each over `bottomTabs`, their stores also serve Find Usages and test runs) moved to `IDEWorkspace+BottomPanelHost.swift`.
 
 ## What stays in the window
 
 - **Window glue extensions** (`+Palette`, `+Diff` (over `diffSessionStore`), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
-- **Small extensions** (`+Archives`, `+Hierarchies`, `+Inspections`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own.
+- **Small extensions** (`+Archives`, `+Inspections`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own.
 
 ## Measuring
 
@@ -61,3 +62,4 @@ Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps
 6,545 after the terminal controller (start of the bottom panel work); 6,362 after the bottom-tabs controller; 5,829 after the palette controller.
 5,565 after diagrams, Spring, the SwiftUI preview, window mode, AI mode extras, Quick Evaluate, find routing and the overlay glue move out.
 4,923 after agent entry points, editor hosts, tab rows, pane lifecycle, document presentation, bottom-tab availability and the agent bridge.
+4,915 after the hierarchy controller.

@@ -169,14 +169,14 @@ struct IDECallHierarchyPanel: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        let store = workspace.visibleCallHierarchy
+        let store = workspace.hierarchies.visibleCallHierarchy
         VStack(spacing: 0) {
-            if !workspace.callPins.isEmpty {
+            if !workspace.hierarchies.callPins.isEmpty {
                 IDEHierarchyPinStrip(
-                    pins: workspace.callPins.pins.map { ($0.id, $0.title) },
-                    selected: workspace.callPins.selectedID,
-                    onSelect: { workspace.callPins.selectedID = $0 },
-                    onUnpin: { workspace.unpinCallHierarchy($0) }
+                    pins: workspace.hierarchies.callPins.pins.map { ($0.id, $0.title) },
+                    selected: workspace.hierarchies.callPins.selectedID,
+                    onSelect: { workspace.hierarchies.callPins.selectedID = $0 },
+                    onUnpin: { workspace.hierarchies.unpinCallHierarchy($0) }
                 )
                 Divider()
             }
@@ -211,10 +211,10 @@ struct IDECallHierarchyPanel: View {
                 systemImage: "pin",
                 help: "Pin Tab: keep this hierarchy when the next one opens"
             ) {
-                workspace.pinCallHierarchy()
+                workspace.hierarchies.pinCallHierarchy()
             }
             IDEIconButton(systemImage: "xmark", help: "Close Hierarchy") {
-                workspace.closeCallHierarchy()
+                workspace.hierarchies.closeCallHierarchy()
             }
         }
         .ideIconButtonSize(.compact)
@@ -249,7 +249,7 @@ struct IDECallHierarchyPanel: View {
                     .padding(.vertical, IDEAppearance.Spacing.xxs)
                     .contentShape(Rectangle())
                     // Double-tap first, or the single tap consumes the click.
-                    .onTapGesture(count: 2) { workspace.openCallHierarchyNode(row.node, in: store) }
+                    .onTapGesture(count: 2) { workspace.hierarchies.openCallHierarchyNode(row.node, in: store) }
                     .accessibilityAddTraits(.isButton)
                     .onTapGesture {
                         store.selectedID = row.node.id
@@ -275,7 +275,7 @@ struct IDECallHierarchyPanel: View {
         case .return:
             typeahead.reset()
             if let id = store.selectedID, let node = store.node(withID: id) {
-                workspace.openCallHierarchyNode(node, in: store)
+                workspace.hierarchies.openCallHierarchyNode(node, in: store)
             }
             return .handled
         case .downArrow:

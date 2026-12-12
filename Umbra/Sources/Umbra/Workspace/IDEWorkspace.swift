@@ -126,14 +126,10 @@ public final class IDEWorkspace {
     /// A `var` so tests can give the window a chat controller that talks to a scripted client.
     var aiChat = IDEAIChatController(store: IDEWorkspace.isSessionPersistenceEnabled ? IDEAIChatController.appStore() : nil)
     let aiSessions = IDEAISessions(store: IDEWorkspace.isSessionPersistenceEnabled ? IDEAgentController.appStore() : nil)
-    /// The Type Hierarchy tab's content; empty until ⌃H (or Java > Type Hierarchy) asks for one.
-    let typeHierarchy = IDETypeHierarchyStore()
-    /// Hierarchies kept with Pin Tab, and which one the tab shows (nil: the live one).
-    let typePins = IDEHierarchyPinSet<IDETypeHierarchyStore>()
+    /// Type and call hierarchy tabs, live and pinned. Window glue is in `IDEWorkspace+HierarchyHost.swift`.
+    let hierarchies = IDEHierarchyController()
     /// The Structure tool window's member tree for the type at the caret.
     let structureStore = IDEStructureStore()
-    let callHierarchy = IDECallHierarchyStore()
-    let callPins = IDEHierarchyPinSet<IDECallHierarchyStore>()
     /// The debugger: Java (JDI) and Swift / JavaScript (DAP) sessions, stepping, watches. Window
     /// glue is in `IDEWorkspace+DebuggerHost.swift`.
     let debugger = IDEDebuggerController()
@@ -406,6 +402,7 @@ public final class IDEWorkspace {
         bufferFind.attach(host: self)
         aiMode.attach(host: self)
         diagrams.attach(host: self)
+        hierarchies.attach(host: self)
         spring.attach(host: self)
         swiftUIPreview.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
@@ -686,11 +683,6 @@ public final class IDEWorkspace {
         dockerContext = context
         persistence.save()
     }
-    /// What the Type Hierarchy tab shows: the pinned hierarchy that is selected, else the live one.
-    var visibleTypeHierarchy: IDETypeHierarchyStore { typePins.visible(live: typeHierarchy) }
-    var visibleCallHierarchy: IDECallHierarchyStore { callPins.visible(live: callHierarchy) }
-
-
     var editorLayout: EditorLayout { workbench.layout }
     var hasOpenDocuments: Bool { !workbench.allDocuments().isEmpty }
     var hasOpenProject: Bool { project.rootURL != nil }
@@ -3337,13 +3329,13 @@ public final class IDEWorkspace {
             return true
         }
         host.intelligenceController?.onRequestTypeHierarchy = { [weak self] in
-            self?.showTypeHierarchy() ?? false
+            self?.hierarchies.showTypeHierarchy() ?? false
         }
         host.intelligenceController?.onRequestMethodHierarchy = { [weak self] in
-            self?.showMethodHierarchy() ?? false
+            self?.hierarchies.showMethodHierarchy() ?? false
         }
         host.intelligenceController?.onRequestCallHierarchy = { [weak self] in
-            self?.showCallHierarchy() ?? false
+            self?.hierarchies.showCallHierarchy() ?? false
         }
         host.intelligenceController?.onCodeActionCommand = { [weak self] command in
             self?.performCodeActionCommand(command)
@@ -4092,7 +4084,7 @@ public final class IDEWorkspace {
         runs.reset()
         runProviders.stopAll()
         coverage.clear()
-        closeAllHierarchies()
+        hierarchies.closeAllHierarchies()
         swiftUIPreview.reset()
         bottomTabs.fallBackFromUnavailableTabs()
     }
@@ -4101,8 +4093,8 @@ public final class IDEWorkspace {
         sidebar.isSidebarVisible = false
         findInFiles.isVisible = false
         closeUsages()
-        closeTypeHierarchy()
-        closeCallHierarchy()
+        hierarchies.closeTypeHierarchy()
+        hierarchies.closeCallHierarchy()
         closeTestResults()
         problems.clearCompilerDiagnostics()
         problems.clearBuildDiagnostics()

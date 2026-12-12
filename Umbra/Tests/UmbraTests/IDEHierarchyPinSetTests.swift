@@ -84,12 +84,12 @@ final class IDEHierarchyPinSetTests: XCTestCase {
         IDEWorkspace.isSessionPersistenceEnabled = false
         defer { IDEWorkspace.isSessionPersistenceEnabled = true }
         let workspace = IDEWorkspace()
-        workspace.typePins.pin(title: "t", store: workspace.typeHierarchy.copy())
+        workspace.hierarchies.typePins.pin(title: "t", store: workspace.hierarchies.typeHierarchy.copy())
         XCTAssertTrue(workspace.bottomTabs.isAvailable(.typeHierarchy))
         XCTAssertFalse(workspace.bottomTabs.isAvailable(.callHierarchy))
-        XCTAssertTrue(workspace.callPins.isEmpty)
-        workspace.closeAllHierarchies()
+        XCTAssertTrue(workspace.hierarchies.callPins.isEmpty)
+        workspace.hierarchies.closeAllHierarchies()
         XCTAssertFalse(workspace.bottomTabs.isAvailable(.typeHierarchy))
-        XCTAssertTrue(workspace.typePins.isEmpty)
+        XCTAssertTrue(workspace.hierarchies.typePins.isEmpty)
     }
 }
