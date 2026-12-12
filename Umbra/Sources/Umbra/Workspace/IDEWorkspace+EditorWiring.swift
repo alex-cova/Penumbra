@@ -69,7 +69,7 @@ extension IDEWorkspace {
             guard let self, let host else {
                 return
             }
-            self.notePreviewVisibility(of: host)
+            self.previews.noteVisibility(of: host)
         }
         host.markdownPreviewController.showsAppearanceToggle = true
         host.markdownPreviewController.showsSideBySideToggle = true
@@ -86,7 +86,7 @@ extension IDEWorkspace {
             if self.preferences.markdownPreview.sideBySide != sideBySide {
                 self.preferences.markdownPreview.sideBySide = sideBySide
             }
-            self.notePreviewVisibility(of: host)
+            self.previews.noteVisibility(of: host)
         }
         host.markdownPreviewController.onAppearanceOverrideChange = { [weak self] appearance in
             IDEMarkdownPreviewAppearance.stored = appearance
@@ -101,7 +101,7 @@ extension IDEWorkspace {
             guard let self, let host else {
                 return
             }
-            self.notePreviewVisibility(of: host)
+            self.previews.noteVisibility(of: host)
         }
         host.wireHTTPActions { [weak self] in
             self?.sendActiveHTTPRequest()

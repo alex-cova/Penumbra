@@ -32,15 +32,15 @@ struct IDEMarkdownModule: IDELanguageModule {
                 action: { [weak workspace] in workspace?.agentEntry.runActiveMarkdown() }
             ))
         }
-        if workspace.isMarkdownPreviewVisible {
+        if workspace.previews.isMarkdownVisible {
             items.append(.button(
                 id: "markdown.exportPDF", order: IDEToolbarItem.Order.exportPreview, systemImage: "square.and.arrow.down",
                 help: isMermaid ? "Export Mermaid Preview to PDF" : "Export Markdown Preview to PDF",
-                action: { [weak workspace] in workspace?.exportMarkdownPreviewToPDF() }
+                action: { [weak workspace] in workspace?.previews.exportMarkdownToPDF() }
             ))
         }
         items.append(.previewToggle(
-            id: "markdown.preview", isVisible: workspace.isMarkdownPreviewVisible,
+            id: "markdown.preview", isVisible: workspace.previews.isMarkdownVisible,
             help: isMermaid ? "Toggle Mermaid Preview" : "Toggle Markdown Preview", workspace: workspace
         ))
         return items
@@ -67,7 +67,7 @@ struct IDEJSONModule: IDELanguageModule {
     func toolbarItems(for workspace: IDEWorkspace) -> [IDEToolbarItem] {
         guard workspace.statusLanguage == "json" else { return [] }
         return [.previewToggle(
-            id: "json.diagram", isVisible: workspace.isJSONDiagramVisible, help: "Toggle JSON Diagram", workspace: workspace
+            id: "json.diagram", isVisible: workspace.previews.isJSONDiagramVisible, help: "Toggle JSON Diagram", workspace: workspace
         )]
     }
 
@@ -89,7 +89,7 @@ struct IDECSVModule: IDELanguageModule {
     func toolbarItems(for workspace: IDEWorkspace) -> [IDEToolbarItem] {
         guard applies(workspace) else { return [] }
         return [.previewToggle(
-            id: "csv.table", isVisible: workspace.isCSVTableVisible, help: "Toggle CSV Table", workspace: workspace
+            id: "csv.table", isVisible: workspace.previews.isCSVTableVisible, help: "Toggle CSV Table", workspace: workspace
         )]
     }
 
@@ -105,7 +105,7 @@ extension IDEToolbarItem {
     static func previewToggle(id: String, isVisible: Bool, help: String, workspace: IDEWorkspace) -> IDEToolbarItem {
         .button(
             id: id, order: Order.preview, systemImage: isVisible ? "stop.fill" : "play.fill", help: help, isActive: isVisible,
-            action: { [weak workspace] in workspace?.toggleMarkdownPreview() }
+            action: { [weak workspace] in workspace?.previews.toggleMarkdown() }
         )
     }
 }
@@ -129,7 +129,7 @@ private struct IDEPreviewMenuItem: View {
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
     var body: some View {
-        Button(title, systemImage: systemImage, action: { workspace?.toggleMarkdownPreview() })
+        Button(title, systemImage: systemImage, action: { workspace?.previews.toggleMarkdown() })
             .menuShortcut(.markdownPreview, in: preset)
     }
 }
@@ -145,7 +145,7 @@ private struct IDESideBySidePreviewMenuItem: View {
         Button(
             "Preview Side by Side",
             systemImage: "rectangle.split.2x1",
-            action: { workspace?.toggleMarkdownPreviewSideBySide() }
+            action: { workspace?.previews.toggleMarkdownSideBySide() }
         )
     }
 }
