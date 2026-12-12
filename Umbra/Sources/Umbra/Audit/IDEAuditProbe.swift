@@ -46,8 +46,8 @@ final class ObservationFireCounter {
             watch("sidebar.available.\(descriptor.tab.rawValue)") { _ = descriptor.isAvailable(workspace) }
         }
         watch("sidebar.activeSidebarTab") { _ = workspace.sidebar.activeSidebarTab }
-        watch("bottom.selectedBottomTab") { _ = workspace.selectedBottomTab }
-        watch("bottom.expanded") { _ = workspace.isBottomPanelExpanded }
+        watch("bottom.bottomPanel.selectedTab") { _ = workspace.bottomPanel.selectedTab }
+        watch("bottom.expanded") { _ = workspace.bottomPanel.isExpanded }
         watch("bottom.languageModuleBottomTabs") { _ = workspace.languageModuleBottomTabs().map(\.tab) }
         watch("bottom.showsRunTab") { _ = workspace.showsRunTab }
         watch("bottom.showsSourceControlTab") { _ = workspace.showsSourceControlTab }
@@ -57,8 +57,8 @@ final class ObservationFireCounter {
         watch("bottom.gradleBusy") { _ = workspace.gradle.isBusy }
         watch("bottom.gradleSyncState") { _ = workspace.gradle.syncState }
         watch("bottom.gradleConsoleLines") { _ = workspace.gradle.console.lines.count }
-        watch("bottom.isTerminalVisible") { _ = workspace.isTerminalVisible }
-        watch("bottom.terminalHeight") { _ = workspace.terminalHeight }
+        watch("bottom.bottomPanel.isVisible") { _ = workspace.bottomPanel.isVisible }
+        watch("bottom.bottomPanel.height") { _ = workspace.bottomPanel.height }
     }
 }
 
@@ -647,7 +647,7 @@ enum IDEAuditProbe {
             ]
 
         case "palette":
-            let terminalWasVisible = workspace.isTerminalVisible
+            let terminalWasVisible = workspace.bottomPanel.isVisible
             switch step.action {
             case "findAction": workspace.showCommandPalette()
             case "goToFile": workspace.showQuickOpen()
@@ -676,12 +676,12 @@ enum IDEAuditProbe {
                     if let line = step.count { return location(in: workspace)["line"] as? Int == line }
                     return true
                 }
-                return workspace.isTerminalVisible != terminalWasVisible
+                return workspace.bottomPanel.isVisible != terminalWasVisible
             }
             let opened = workspace.workbench.activePane.selectedDocument?.url?.lastPathComponent ?? ""
             return ["ok": entered == query && !palette.isPresented, "query": entered, "file": opened,
                     "line": location(in: workspace)["line"] as? Int ?? 0,
-                    "terminalToggled": workspace.isTerminalVisible != terminalWasVisible]
+                    "terminalToggled": workspace.bottomPanel.isVisible != terminalWasVisible]
 
         case "closeTab":
             workspace.closeActiveTab()
@@ -2824,7 +2824,7 @@ enum IDEAuditProbe {
         }
         guard let host = workspace.terminal.activeTerminalHost(), host.isShellRunning else {
             return ["ok": false, "error": "the terminal shell did not start",
-                    "visible": workspace.isTerminalVisible]
+                    "visible": workspace.bottomPanel.isVisible]
         }
         await waitUntil(seconds: 3) { !(host.recentText(lines: 8) ?? "").isEmpty }
         try? await Task.sleep(for: .milliseconds(200))
@@ -2842,8 +2842,8 @@ enum IDEAuditProbe {
         let sawFirst = await send("printf 'UMBRA_SIZE_A:%s\\n' \"$(/bin/stty size)\"") { size(after: "UMBRA_SIZE_A:", in: screen()) != nil }
         let before = host.terminalGrid
         let firstSize = size(after: "UMBRA_SIZE_A:", in: screen())
-        let taller = workspace.terminalHeight < 280
-        workspace.terminalHeight = taller ? 480 : 140
+        let taller = workspace.bottomPanel.height < 280
+        workspace.bottomPanel.height = taller ? 480 : 140
         workspace.window?.contentView?.layoutSubtreeIfNeeded()
         let resized = Date().addingTimeInterval(step.seconds ?? 8)
         while Date() < resized {
@@ -2876,7 +2876,7 @@ enum IDEAuditProbe {
             "sizeAfter": secondSize.map { "\($0.rows) \($0.cols)" } ?? "",
             "rowsBefore": before.rows, "colsBefore": before.cols,
             "rowsAfter": after.rows, "colsAfter": after.cols,
-            "height": workspace.terminalHeight,
+            "height": workspace.bottomPanel.height,
             "text": String(screen().suffix(600)),
         ]
     }
@@ -3359,17 +3359,17 @@ enum IDEAuditProbe {
 
         workspace.terminal.showTerminal()
         guard await waitRunning(1), let first = workspace.terminal.activeTerminalHost() else {
-            return ["ok": false, "error": "the first shell did not start", "tabs": workspace.terminalTabs.count]
+            return ["ok": false, "error": "the first shell did not start", "tabs": workspace.bottomPanel.tabs.count]
         }
         await waitUntil(seconds: 3) { !(first.recentText(lines: 8) ?? "").isEmpty }
         try? await Task.sleep(for: .milliseconds(200))
         let firstPid = first.shellPid
         let firstMarked = await mark(first, name: "one")
-        let firstID = workspace.selectedTerminalTabID
+        let firstID = workspace.bottomPanel.selectedTabID
         workspace.terminal.addTerminalTab()
         guard await waitRunning(2) else {
             return ["ok": false, "error": "the second shell did not start", "running": running().count,
-                    "tabs": workspace.terminalTabs.count]
+                    "tabs": workspace.bottomPanel.tabs.count]
         }
         await waitUntil(seconds: step.seconds ?? 8) {
             let host = workspace.terminal.activeTerminalHost()
@@ -3381,7 +3381,7 @@ enum IDEAuditProbe {
         await waitUntil(seconds: 3) { !(second.recentText(lines: 8) ?? "").isEmpty }
         try? await Task.sleep(for: .milliseconds(200))
         let secondPid = second.shellPid
-        let secondID = workspace.selectedTerminalTabID
+        let secondID = workspace.bottomPanel.selectedTabID
         let secondMarked = await mark(second, name: "two")
         if let firstID { workspace.terminal.selectTerminalTab(firstID) }
         await waitUntil(seconds: 2) { workspace.terminal.activeTerminalHost()?.shellPid == firstPid }
@@ -3407,7 +3407,7 @@ enum IDEAuditProbe {
         }
         let secondState = Self.processState(secondPid)
         let secondGone = secondState == "gone" || secondState == "zombie"
-        let tabs = workspace.terminalTabs.count
+        let tabs = workspace.bottomPanel.tabs.count
         return [
             "ok": firstMarked && secondMarked && back && switched && continued && secondGone
                 && survivor?.shellPid == firstPid && survivor?.isShellRunning == true && tabs == 1,

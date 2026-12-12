@@ -24,7 +24,7 @@ final class IDEWorkspacePanelWidthTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         workspace.sidebar.sidebarWidth = 333
         workspace.sidebar.projectSidebarWidth = 277
-        workspace.terminalHeight = 410
+        workspace.bottomPanel.height = 410
 
         let session = workspace.makeSession()
 

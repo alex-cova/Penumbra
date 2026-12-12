@@ -569,7 +569,7 @@ struct IDETerminalPanel: View {
                 } else if workspace.isBottomTabSelected(.sourceControl) {
                     IDESourceControlControls()
                 } else if let controls = workspace.languageModuleBottomTabs()
-                    .first(where: { $0.tab == workspace.selectedBottomTab })?.controls {
+                    .first(where: { $0.tab == workspace.bottomPanel.selectedTab })?.controls {
                     // A language module's tab brings its own header controls.
                     controls(workspace)
                 } else if !workspace.isBottomTabSelected(.docker) {
@@ -582,10 +582,10 @@ struct IDETerminalPanel: View {
                 // from here (the toolbar leads to the editor).
                 if !workspace.isTerminalMode {
                     IDEIconButton(
-                        systemImage: workspace.isBottomPanelExpanded
+                        systemImage: workspace.bottomPanel.isExpanded
                             ? "arrow.down.right.and.arrow.up.left"
                             : "arrow.up.forward.square",
-                        help: workspace.isBottomPanelExpanded ? "Restore Panel Size" : "Expand Over the Editor"
+                        help: workspace.bottomPanel.isExpanded ? "Restore Panel Size" : "Expand Over the Editor"
                     ) {
                         workspace.terminal.toggleBottomPanelExpanded()
                     }
@@ -631,7 +631,7 @@ struct IDETerminalPanel: View {
 
                 // The language modules' tabs (Run, Gradle, HTTP, hierarchies, tests, debugger).
                 ForEach(workspace.languageModuleBottomTabs(), id: \.tab) { contribution in
-                    let isSelected = workspace.selectedBottomTab == contribution.tab
+                    let isSelected = workspace.bottomPanel.selectedTab == contribution.tab
                     contribution.content(workspace)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .opacity(isSelected ? 1 : 0)
@@ -673,22 +673,22 @@ struct IDETerminalPanes: View {
             let showsHeaders = panel.isShellSelected && panel.tiling.paneCount > 1
             let inset = showsHeaders ? headerHeight : 0
             ZStack(alignment: .topLeading) {
-                ForEach(workspace.terminalTabs) { tab in
+                ForEach(workspace.bottomPanel.tabs) { tab in
                     let rect = rects[tab.id]
                     let frame = rect ?? bounds
                     let isShown = rect != nil
-                    let isSelected = isShown && tab.id == workspace.selectedTerminalTabID
+                    let isSelected = isShown && tab.id == workspace.bottomPanel.selectedTabID
                     IDETerminalHostRepresentable(
                         tabID: tab.id,
                         workingDirectory: tab.workingDirectory,
                         commandLaunch: tab.commandLaunch,
-                        isActive: workspace.isTerminalVisible && isSelected,
-                        isColumnVisible: workspace.isTerminalVisible && isShown,
+                        isActive: workspace.bottomPanel.isVisible && isSelected,
+                        isColumnVisible: workspace.bottomPanel.isVisible && isShown,
                         terminalSettings: workspace.preferences.terminal,
                         editorFontName: workspace.preferences.fontName,
                         editorFontSize: workspace.preferences.fontSize,
                         uiColorSchemeID: workspace.preferences.uiColorSchemeID,
-                        focusRequestID: workspace.terminalFocusRequestID,
+                        focusRequestID: workspace.bottomPanel.focusRequestID,
                         restartRequestID: tab.restartRequestID,
                         clearRequestID: tab.clearRequestID,
                         mirrorsOutput: tab.agentCommandID != nil,
@@ -716,8 +716,8 @@ struct IDETerminalPanes: View {
 
                 if showsHeaders {
                     ForEach(layout.paneIDs, id: \.self) { id in
-                        if let rect = rects[id], let tab = workspace.terminalTabs.first(where: { $0.id == id }) {
-                            IDETerminalPaneHeader(tab: tab, isFocused: id == workspace.selectedTerminalTabID)
+                        if let rect = rects[id], let tab = workspace.bottomPanel.tabs.first(where: { $0.id == id }) {
+                            IDETerminalPaneHeader(tab: tab, isFocused: id == workspace.bottomPanel.selectedTabID)
                                 .frame(width: rect.width, height: headerHeight)
                                 .offset(x: rect.minX, y: rect.minY)
                         }
@@ -870,7 +870,7 @@ struct IDETerminalTabMenu: View {
         Button("Split Up") { workspace.terminal.splitTerminal(.top, with: tabID) }
         Divider()
         Button("Show Only This Tab") { workspace.terminal.showOnlyTerminalTab(tabID) }
-            .disabled(workspace.bottomPanel.tiling.paneCount < 2 && workspace.selectedTerminalTabID == tabID)
+            .disabled(workspace.bottomPanel.tiling.paneCount < 2 && workspace.bottomPanel.selectedTabID == tabID)
         Menu("Layout") {
             ForEach(IDETerminalTiling.Preset.allCases, id: \.self) { preset in
                 Button(preset.title) { workspace.terminal.applyTerminalLayout(preset) }
@@ -903,12 +903,12 @@ private struct IDETerminalLayoutMenu: View {
             if !workspace.isTerminalMode {
                 Section("Size") {
                     Toggle("Fullscreen", isOn: Binding(
-                        get: { workspace.isBottomPanelExpanded },
+                        get: { workspace.bottomPanel.isExpanded },
                         set: { _ in workspace.terminal.toggleBottomPanelExpanded() }
                     ))
                     ForEach(IDEBottomPanelSize.allCases, id: \.self) { preset in
                         Toggle(preset.title, isOn: Binding(
-                            get: { !workspace.isBottomPanelExpanded && workspace.bottomPanel.sizePreset == preset },
+                            get: { !workspace.bottomPanel.isExpanded && workspace.bottomPanel.sizePreset == preset },
                             set: { _ in workspace.terminal.applyTerminalSize(preset) }
                         ))
                     }

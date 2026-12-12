@@ -44,7 +44,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         other.bootstrap()
         workspace.newFile()
         workspace.terminal.addTerminalTab(saveSession: false)
-        let terminalID = try XCTUnwrap(workspace.selectedTerminalTabID)
+        let terminalID = try XCTUnwrap(workspace.bottomPanel.selectedTabID)
         let toolIDs = workspace.toolWindows.map(\.id)
         let terminalIndex = try XCTUnwrap(toolIDs.firstIndex(of: "terminal"))
         XCTAssertEqual(toolIDs.dropFirst(terminalIndex + 1).first, "docker")
@@ -52,10 +52,10 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         workspace.setToolWindow("docker", open: true)
         XCTAssertTrue(workspace.isBottomToolWindowOpen(.docker))
         workspace.terminal.toggleBottomPanelExpanded()
-        XCTAssertTrue(workspace.isBottomPanelExpanded)
+        XCTAssertTrue(workspace.bottomPanel.isExpanded)
         workspace.setToolWindow("terminal", open: true)
         XCTAssertTrue(workspace.isBottomToolWindowOpen(.terminal))
-        XCTAssertEqual(workspace.selectedTerminalTabID, terminalID)
+        XCTAssertEqual(workspace.bottomPanel.selectedTabID, terminalID)
 
         workspace.selectDockerContext("desktop-linux")
         other.selectDockerContext("test-ssh")
@@ -211,19 +211,19 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
     func testSelectingATabIsOneCallForEveryTab() {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
-        XCTAssertFalse(workspace.isTerminalVisible)
+        XCTAssertFalse(workspace.bottomPanel.isVisible)
         workspace.showBottomTab(.problems)
-        XCTAssertFalse(workspace.isTerminalVisible, "Problems belongs to a project: no folder, no tab")
+        XCTAssertFalse(workspace.bottomPanel.isVisible, "Problems belongs to a project: no folder, no tab")
         workspace.project.setRoot(FileManager.default.temporaryDirectory)
         workspace.showBottomTab(.problems)
-        XCTAssertTrue(workspace.isTerminalVisible, "Showing a tab reveals the panel")
+        XCTAssertTrue(workspace.bottomPanel.isVisible, "Showing a tab reveals the panel")
         XCTAssertTrue(workspace.isBottomTabSelected(.problems))
         XCTAssertFalse(workspace.isBottomTabSelected(.usages))
 
         workspace.deselectBottomTab(.usages)
         XCTAssertTrue(workspace.isBottomTabSelected(.problems), "Closing another tab leaves this one")
         workspace.deselectBottomTab(.problems)
-        XCTAssertTrue(workspace.isTerminalTabSelected, "The shell takes over")
+        XCTAssertTrue(workspace.bottomPanel.isShellSelected, "The shell takes over")
     }
 
     func testChoosingAShellLeavesAnyReadOnlyTab() {
@@ -231,12 +231,12 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         defer { workspace.teardown() }
         workspace.showBottomTab(.problems)
         workspace.terminal.addTerminalTab(saveSession: false)
-        XCTAssertTrue(workspace.isTerminalTabSelected)
+        XCTAssertTrue(workspace.bottomPanel.isShellSelected)
 
         workspace.showBottomTab(.usages)
-        let first = workspace.terminalTabs[0].id
+        let first = workspace.bottomPanel.tabs[0].id
         workspace.terminal.selectTerminalTab(first)
-        XCTAssertTrue(workspace.isTerminalTabSelected)
+        XCTAssertTrue(workspace.bottomPanel.isShellSelected)
     }
 
     func testTheRunGradleAndHTTPTabsBringTheirOwnHeaderControls() {
@@ -349,10 +349,10 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(workspace.isBottomToolWindowOpen(FakeRubyModule.tab))
         // Closing the last shell keeps the panel on a tab that asked to stay.
         workspace.terminal.addTerminalTab(saveSession: false)
-        XCTAssertTrue(workspace.isTerminalTabSelected)
-        workspace.terminal.closeTerminalTab(workspace.terminalTabs[0].id)
+        XCTAssertTrue(workspace.bottomPanel.isShellSelected)
+        workspace.terminal.closeTerminalTab(workspace.bottomPanel.tabs[0].id)
         XCTAssertTrue(workspace.isBottomTabSelected(FakeRubyModule.tab))
-        XCTAssertTrue(workspace.isTerminalVisible)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
         // Left sidebar.
         XCTAssertEqual(IDESidebarTabs.descriptor(for: FakeRubyModule.sidebar)?.title, "Gems")
         XCTAssertTrue(workspace.isSidebarTabAvailable(FakeRubyModule.sidebar))

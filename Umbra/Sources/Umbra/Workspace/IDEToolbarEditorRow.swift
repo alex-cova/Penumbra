@@ -11,7 +11,7 @@ struct IDEToolbarEditorRow: View {
                 IDETitlebarPanelToggles(
                     hasContent: workspace.hasOpenProject || workspace.hasOpenDocuments,
                     isLeftPanelOpen: workspace.sidebar.showsSidebar,
-                    isBottomPanelOpen: workspace.isTerminalVisible,
+                    isBottomPanelOpen: workspace.bottomPanel.isVisible,
                     hasRightPanel: workspace.projectSystems.active != nil,
                     isRightPanelOpen: workspace.sidebar.showsProjectSidebar,
                     toggleLeftPanel: workspace.sidebar.toggleSidebar,

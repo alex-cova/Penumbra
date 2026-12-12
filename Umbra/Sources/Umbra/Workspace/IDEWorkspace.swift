@@ -531,7 +531,7 @@ public final class IDEWorkspace {
 
     /// AI mode covers the editor, so its text view must leave the key-view loop.
     func prepareForAIMode() {
-        isBottomPanelExpanded = false
+        bottomPanel.isExpanded = false
         refreshEditorKeyLoop()
         window?.makeFirstResponder(nil)
     }
@@ -718,36 +718,6 @@ public final class IDEWorkspace {
         dockerContext = context
         persistence.save()
     }
-    var isTerminalVisible: Bool {
-        get { bottomPanel.isVisible }
-        set { bottomPanel.isVisible = newValue }
-    }
-    var isBottomPanelExpanded: Bool {
-        get { bottomPanel.isExpanded }
-        set { bottomPanel.isExpanded = newValue }
-    }
-    var terminalHeight: Double {
-        get { bottomPanel.height }
-        set { bottomPanel.height = newValue }
-    }
-    var terminalFocusRequestID: UInt64 {
-        get { bottomPanel.focusRequestID }
-        set { bottomPanel.focusRequestID = newValue }
-    }
-    var terminalTabs: [IDETerminalTab] {
-        get { bottomPanel.tabs }
-        set { bottomPanel.tabs = newValue }
-    }
-    var selectedTerminalTabID: UUID? {
-        get { bottomPanel.selectedTabID }
-        set { bottomPanel.selectedTabID = newValue }
-    }
-    /// Which tab the bottom panel is showing. Not persisted in the session -- each launch starts on
-    /// a shell (or no terminal at all).
-    var selectedBottomTab: IDEBottomPanelTab {
-        get { bottomPanel.selectedTab }
-        set { bottomPanel.selectedTab = newValue }
-    }
     /// The Run tab appears with the first program Run starts, and stays while any console is kept.
     var showsRunTab: Bool { runs.hasContent }
     /// The Type Hierarchy tab appears once a hierarchy (or a message about why there is none) has
@@ -764,12 +734,10 @@ public final class IDEWorkspace {
     }
     var showsUsagesTab: Bool { usages.hasContent }
     var showsTestResultsTab: Bool { testResults.hasContent || gradle.isActive }
-    /// True when a terminal tab (rather than one of the read-only tabs) is showing.
-    var isTerminalTabSelected: Bool { bottomPanel.isShellSelected }
 
     /// Whether `tab` is the bottom panel's selected tab (the stripe and the strip read this).
     func isBottomTabSelected(_ tab: IDEBottomPanelTab) -> Bool {
-        selectedBottomTab == tab
+        bottomPanel.selectedTab == tab
     }
 
     /// Selects `tab` and reveals the bottom panel. Every tab, built in or contributed by a language
@@ -778,9 +746,9 @@ public final class IDEWorkspace {
         if tab == .problems, !showsProblemsTab {
             return
         }
-        selectedBottomTab = tab
-        if !isTerminalVisible {
-            IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
+        bottomPanel.selectedTab = tab
+        if !bottomPanel.isVisible {
+            IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { bottomPanel.isVisible = true }
             persistence.save()
         }
         if tab == .sourceControl {
@@ -790,8 +758,8 @@ public final class IDEWorkspace {
 
     /// Takes `tab` out of the selection (it closed): back to the shell if it was the selected one.
     func deselectBottomTab(_ tab: IDEBottomPanelTab) {
-        if selectedBottomTab == tab {
-            selectedBottomTab = .terminal
+        if bottomPanel.selectedTab == tab {
+            bottomPanel.selectedTab = .terminal
         }
     }
 
@@ -2723,7 +2691,7 @@ public final class IDEWorkspace {
     }
 
     func toggleProblems() {
-        if isTerminalVisible && isBottomTabSelected(.problems) {
+        if bottomPanel.isVisible && isBottomTabSelected(.problems) {
             terminal.hideTerminal()
         } else {
             showProblems()
@@ -2980,7 +2948,7 @@ public final class IDEWorkspace {
         if horizontal {
             return paneCount * minimum <= Double(editorAreaSize.width)
         }
-        let terminal = isTerminalVisible ? IDEAppearance.Spacing.terminalMinHeight : 0
+        let terminal = bottomPanel.isVisible ? IDEAppearance.Spacing.terminalMinHeight : 0
         return paneCount * minimum + terminal <= Double(editorAreaSize.height)
     }
 
@@ -2999,7 +2967,7 @@ public final class IDEWorkspace {
     /// Whether a tool-window stripe button for `tab` should read as open: the bottom panel is
     /// showing and that tab is the selected one.
     func isBottomToolWindowOpen(_ tab: IDEBottomPanelTab) -> Bool {
-        isTerminalVisible && selectedBottomTab == tab
+        bottomPanel.isVisible && bottomPanel.selectedTab == tab
     }
 
     /// Tool-window stripe behavior (IntelliJ): clicking the open tab's button hides the bottom
@@ -3011,15 +2979,15 @@ public final class IDEWorkspace {
         }
         switch tab {
         case .terminal:
-            if let id = selectedTerminalTabID ?? terminalTabs.first?.id {
-                selectedBottomTab = .terminal
+            if let id = bottomPanel.selectedTabID ?? bottomPanel.tabs.first?.id {
+                bottomPanel.selectedTab = .terminal
                 terminal.selectTerminalTab(id)
-                if !isTerminalVisible {
-                    IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
+                if !bottomPanel.isVisible {
+                    IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { bottomPanel.isVisible = true }
                     persistence.save()
                 }
             } else {
-                selectedBottomTab = .terminal
+                bottomPanel.selectedTab = .terminal
                 terminal.addTerminalTab()
             }
         case .sourceControl:
@@ -3029,9 +2997,9 @@ public final class IDEWorkspace {
         case .http:
             showBottomTab(.http)
         default:
-            selectedBottomTab = tab
-            if !isTerminalVisible {
-                IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { isTerminalVisible = true }
+            bottomPanel.selectedTab = tab
+            if !bottomPanel.isVisible {
+                IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { bottomPanel.isVisible = true }
                 persistence.save()
             }
         }
@@ -4726,8 +4694,8 @@ public final class IDEWorkspace {
         swiftUIPreview = nil
         deselectBottomTab(.run)
         deselectBottomTab(.coverage)
-        if selectedBottomTab != .terminal, !isBottomTabAvailable(selectedBottomTab) {
-            selectedBottomTab = .terminal
+        if bottomPanel.selectedTab != .terminal, !isBottomTabAvailable(bottomPanel.selectedTab) {
+            bottomPanel.selectedTab = .terminal
         }
     }
 
@@ -5137,7 +5105,7 @@ public final class IDEWorkspace {
         [
             EditorCommand(id: "app.newTerminalTab", title: "New Terminal Tab", group: "View") { [weak self] in self?.terminal.addTerminalTab() },
             EditorCommand(id: "app.closeTerminalTab", title: "Close Terminal Tab", group: "View") { [weak self] in
-                              guard let self, let id = self.selectedTerminalTabID else {
+                              guard let self, let id = self.bottomPanel.selectedTabID else {
                                   return
                               }
                               self.terminal.closeTerminalTab(id)

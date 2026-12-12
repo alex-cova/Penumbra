@@ -141,38 +141,38 @@ public struct IDERootView: View {
                         .onDrop(of: [.fileURL], isTargeted: nil, perform: handleDrop)
                     }
                     .idePanel()
-                    .allowsHitTesting(!workspace.isBottomPanelExpanded)
-                    .accessibilityHidden(workspace.isBottomPanelExpanded)
+                    .allowsHitTesting(!workspace.bottomPanel.isExpanded)
+                    .accessibilityHidden(workspace.bottomPanel.isExpanded)
 
-                    if workspace.isTerminalVisible {
+                    if workspace.bottomPanel.isVisible {
                         IDETerminalResizeHandle(height: Binding(
-                            get: { workspace.terminalHeight },
+                            get: { workspace.bottomPanel.height },
                             set: {
                                 workspace.bottomPanel.sizePreset = nil
-                                workspace.terminalHeight = $0
+                                workspace.bottomPanel.height = $0
                             }
                         ))
-                        .allowsHitTesting(!workspace.isBottomPanelExpanded)
+                        .allowsHitTesting(!workspace.bottomPanel.isExpanded)
 
                         // The panel itself is drawn by the overlay below, so it can grow over the
                         // editor without resizing it; this only keeps its space.
-                        Color.clear.frame(height: workspace.terminalHeight)
+                        Color.clear.frame(height: workspace.bottomPanel.height)
                     }
                 }
                 .overlay(alignment: .bottom) {
                     // Always mounted: hiding the panel must not dismantle the
                     // terminal hosts, whose dismantle ends their shells. Hidden
                     // means transparent and inert, at its real height.
-                    let expanded = workspace.isBottomPanelExpanded
+                    let expanded = workspace.bottomPanel.isExpanded
                     IDETerminalPanel()
                         .frame(
-                            minHeight: expanded ? 0 : workspace.terminalHeight,
-                            maxHeight: expanded ? .infinity : workspace.terminalHeight
+                            minHeight: expanded ? 0 : workspace.bottomPanel.height,
+                            maxHeight: expanded ? .infinity : workspace.bottomPanel.height
                         )
                         .idePanel()
-                        .opacity(workspace.isTerminalVisible ? workspace.chromeOpacity : 0)
-                        .allowsHitTesting(workspace.isTerminalVisible && workspace.chromeOpacity > 0.05)
-                        .accessibilityHidden(!workspace.isTerminalVisible || workspace.chromeOpacity <= 0.05)
+                        .opacity(workspace.bottomPanel.isVisible ? workspace.chromeOpacity : 0)
+                        .allowsHitTesting(workspace.bottomPanel.isVisible && workspace.chromeOpacity > 0.05)
+                        .accessibilityHidden(!workspace.bottomPanel.isVisible || workspace.chromeOpacity <= 0.05)
                 }
                 .onGeometryChange(for: Double.self) { Double($0.size.height) } action: {
                     workspace.bottomPanel.columnHeightChanged($0)
@@ -227,8 +227,8 @@ public struct IDERootView: View {
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsSidebar)
             .ideAnimation(IDEAppearance.Motion.pane, value: isTerminalMode)
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentPageShown)
-            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isTerminalVisible)
-            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isBottomPanelExpanded)
+            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.bottomPanel.isVisible)
+            .ideAnimation(IDEAppearance.Motion.pane, value: workspace.bottomPanel.isExpanded)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.isSwiftUIPreviewVisible)
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentDocked)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsProjectSidebar)
@@ -407,7 +407,7 @@ public struct IDERootView: View {
         }
         // Building and writing the session is far too heavy to do on every tick of a resize drag,
         // so it waits for the sizes to settle. `task(id:)` cancels the pending save on each change.
-        .task(id: PanelSizes(sidebar: sidebarWidth, gradle: projectSidebarWidth, terminal: workspace.terminalHeight, agent: agentPanelWidth, aiInspector: aiInspectorWidth)) {
+        .task(id: PanelSizes(sidebar: sidebarWidth, gradle: projectSidebarWidth, terminal: workspace.bottomPanel.height, agent: agentPanelWidth, aiInspector: aiInspectorWidth)) {
             // The first run is the launch state, not a change: record it and save nothing.
             guard didRecordPanelSizes else {
                 didRecordPanelSizes = true
@@ -418,7 +418,7 @@ public struct IDERootView: View {
             workspace.persistence.save(
                 sidebarWidth: sidebarWidth,
                 projectSidebarWidth: projectSidebarWidth,
-                terminalHeight: workspace.terminalHeight
+                terminalHeight: workspace.bottomPanel.height
             )
         }
         .focusable(false)
