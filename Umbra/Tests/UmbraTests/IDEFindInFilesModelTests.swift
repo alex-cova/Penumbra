@@ -16,6 +16,17 @@ final class IDEFindInFilesModelTests: XCTestCase {
         XCTAssertFalse(query.useRegularExpression)
     }
 
+    func testChangingTheProjectCancelsThePassInFlight() async {
+        let model = IDEFindInFilesModel()
+        let task = Task { @MainActor in
+            while !Task.isCancelled { await Task.yield() }
+        }
+        model.searchTask = task
+        model.projectDidChange(root: nil)
+        XCTAssertTrue(task.isCancelled)
+        await task.value
+    }
+
     func testShowSaysWhatToDoOnlyTheFirstTime() {
         let model = IDEFindInFilesModel()
         model.show(hasProject: false)

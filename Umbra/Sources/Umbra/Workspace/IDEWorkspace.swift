@@ -708,9 +708,6 @@ public final class IDEWorkspace {
     @ObservationIgnored private var lastAutoRevealedDocumentID: UUID?
     /// The Find and Replace in Files drawer (query, scope, hits); the search itself is in `IDEWorkspace+FindInFiles.swift`.
     let findInFiles = IDEFindInFilesModel()
-    /// The find or replace pass in flight. A newer one cancels it, so the scan stops instead of
-    /// finishing and having its hits ignored.
-    var findTask: Task<Void, Never>?
     /// The Search Structurally dialog (pattern, constraints, scope); the search itself is in `IDEWorkspace+StructuralSearch.swift`.
     let structuralSearch = IDEStructuralSearchModel()
     /// The bottom panel: visibility, size, selected tab and the shell tabs (`IDEBottomPanelModel`). The
@@ -4626,7 +4623,6 @@ public final class IDEWorkspace {
         // anything else with SwiftPM. A folder opened after launch has to be able to change that.
         runProvidersStorage?.stopAll()
         runProvidersStorage = nil
-        findTask?.cancel()
         findInFiles.projectDidChange(root: url)
         externalLibraries.clear()
         localHistory.setRoot(url)
