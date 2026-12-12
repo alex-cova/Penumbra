@@ -43,7 +43,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         workspace.bootstrap()
         other.bootstrap()
         workspace.newFile()
-        workspace.addTerminalTab(saveSession: false)
+        workspace.terminal.addTerminalTab(saveSession: false)
         let terminalID = try XCTUnwrap(workspace.selectedTerminalTabID)
         let toolIDs = workspace.toolWindows.map(\.id)
         let terminalIndex = try XCTUnwrap(toolIDs.firstIndex(of: "terminal"))
@@ -51,7 +51,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
 
         workspace.setToolWindow("docker", open: true)
         XCTAssertTrue(workspace.isBottomToolWindowOpen(.docker))
-        workspace.toggleBottomPanelExpanded()
+        workspace.terminal.toggleBottomPanelExpanded()
         XCTAssertTrue(workspace.isBottomPanelExpanded)
         workspace.setToolWindow("terminal", open: true)
         XCTAssertTrue(workspace.isBottomToolWindowOpen(.terminal))
@@ -230,12 +230,12 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
         workspace.showBottomTab(.problems)
-        workspace.addTerminalTab(saveSession: false)
+        workspace.terminal.addTerminalTab(saveSession: false)
         XCTAssertTrue(workspace.isTerminalTabSelected)
 
         workspace.showBottomTab(.usages)
         let first = workspace.terminalTabs[0].id
-        workspace.selectTerminalTab(first)
+        workspace.terminal.selectTerminalTab(first)
         XCTAssertTrue(workspace.isTerminalTabSelected)
     }
 
@@ -348,9 +348,9 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(workspace.isBottomTabSelected(FakeRubyModule.tab))
         XCTAssertTrue(workspace.isBottomToolWindowOpen(FakeRubyModule.tab))
         // Closing the last shell keeps the panel on a tab that asked to stay.
-        workspace.addTerminalTab(saveSession: false)
+        workspace.terminal.addTerminalTab(saveSession: false)
         XCTAssertTrue(workspace.isTerminalTabSelected)
-        workspace.closeTerminalTab(workspace.terminalTabs[0].id)
+        workspace.terminal.closeTerminalTab(workspace.terminalTabs[0].id)
         XCTAssertTrue(workspace.isBottomTabSelected(FakeRubyModule.tab))
         XCTAssertTrue(workspace.isTerminalVisible)
         // Left sidebar.

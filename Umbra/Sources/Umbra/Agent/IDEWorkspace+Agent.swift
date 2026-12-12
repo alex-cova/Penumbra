@@ -155,7 +155,7 @@ extension IDEWorkspace: IDEAgentHost {
     }
 
     func agentTerminalTail(lines: Int) -> String? {
-        activeTerminalHost()?.recentText(lines: lines)
+        terminal.activeTerminalHost()?.recentText(lines: lines)
     }
 
     func agentFileSuggestions(query: String, limit: Int) -> [String] {

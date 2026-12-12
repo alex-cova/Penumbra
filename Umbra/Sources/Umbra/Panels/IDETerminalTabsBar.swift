@@ -12,8 +12,8 @@ struct IDETerminalTabsBar: View {
                         isSelected: workspace.isTerminalTabSelected
                             && tab.id == workspace.selectedTerminalTabID,
                         isShown: workspace.bottomPanel.visibleTabIDs.contains(tab.id),
-                        onSelect: { workspace.selectTerminalTab(tab.id) },
-                        onClose: { workspace.closeTerminalTab(tab.id) }
+                        onSelect: { workspace.terminal.selectTerminalTab(tab.id) },
+                        onClose: { workspace.terminal.closeTerminalTab(tab.id) }
                     )
                 }
                 ForEach(stripItems) { item in

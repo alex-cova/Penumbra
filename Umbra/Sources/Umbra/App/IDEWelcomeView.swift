@@ -212,7 +212,7 @@ private struct IDEWelcomeProjectContent: View {
                     IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", shortcut: "⌘P", action: workspace.showQuickOpen)
                     IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
                     IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: workspace.newFile)
-                    IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", shortcut: nil, action: workspace.showTerminal)
+                    IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", shortcut: nil, action: workspace.terminal.showTerminal)
                     IDEWelcomeActionRow(title: "AI Mode", systemImage: "bubbles.and.sparkles", shortcut: "⌃⌘I", action: { workspace.showAIMode(tab: .code) })
                 }
                 if !projectFiles.isEmpty {

@@ -169,7 +169,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testTogglingTheTerminalAwayInTerminalModeShowsTheEditorWithoutIt() {
         let workspace = makeWorkspace(startingIn: .terminal)
 
-        workspace.toggleTerminal()
+        workspace.terminal.toggleTerminal()
 
         XCTAssertEqual(workspace.windowMode, .editor)
         XCTAssertFalse(workspace.isTerminalVisible)
@@ -179,7 +179,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testRestoringThePanelSizeLeavesTerminalMode() {
         let workspace = makeWorkspace(startingIn: .terminal)
 
-        workspace.toggleBottomPanelExpanded()
+        workspace.terminal.toggleBottomPanelExpanded()
 
         XCTAssertEqual(workspace.windowMode, .editor)
         XCTAssertTrue(workspace.isTerminalVisible)
@@ -190,7 +190,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         let workspace = makeWorkspace(startingIn: .terminal)
         let shell = try XCTUnwrap(shellTabs(workspace).first)
 
-        workspace.closeTerminalTab(shell.id)
+        workspace.terminal.closeTerminalTab(shell.id)
 
         XCTAssertEqual(workspace.windowMode, .editor)
         XCTAssertFalse(workspace.isBottomPanelExpanded)
@@ -209,7 +209,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     func testAPanelSizeFromTheMenuLeavesTerminalModeAtThatSize() {
         let workspace = makeWorkspace(startingIn: .terminal)
 
-        workspace.applyTerminalSize(.third)
+        workspace.terminal.applyTerminalSize(.third)
 
         XCTAssertEqual(workspace.windowMode, .editor)
         XCTAssertTrue(workspace.isTerminalVisible)

@@ -23,6 +23,7 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Tabs and panes** (`Editor/IDETabsController.swift`, `workspace.tabs`, host `IDETabsHost`): select, close, reorder, move, split, unsplit. `selectTab` and `closeTab` remain forwards on the workspace.
 - **Session saving** (`App/IDESessionController.swift`, `workspace.persistence`, host `IDESessionHost`): when and for whom a session is written; `makeSession` / `loadSession` are the glue in `IDEWorkspace+SessionHost.swift`.
 - **Sidebars** (`Explorer/IDESidebarController.swift`, `workspace.sidebar`, host `IDESidebarHost`): left sidebar tabs, widths, focus requests, project panel visibility, Hide All Tool Windows.
+- **Terminal tabs** (`Terminal/IDETerminalController.swift`, `workspace.terminal`, host `IDETerminalHost`): panel show/hide/expand, shell tabs, splits and layouts, sizes, terminal hosts. Read-only bottom tabs stay in the window.
 - Already controllers before this: `IDECoverageController`, `IDEAgentController`, `IDEAIChatController`, `IDEAutosaveController`, `IDEBlameController`.
 
 ## Next

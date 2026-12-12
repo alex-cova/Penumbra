@@ -21,8 +21,8 @@ extension IDEWorkspace {
             self?.sidebar.showAndFocusSidebarTab(.structure)
         }))
         entries.append(("Terminal", folder.path, { [weak self] in
-            self?.showTerminal()
-            self?.addTerminalTab(cwd: folder)
+            self?.terminal.showTerminal()
+            self?.terminal.addTerminalTab(cwd: folder)
         }))
         paletteController.presentList(title: "Select In", items: entries.map { (title: $0.title, subtitle: $0.subtitle) }) { index in
             guard entries.indices.contains(index) else { return }

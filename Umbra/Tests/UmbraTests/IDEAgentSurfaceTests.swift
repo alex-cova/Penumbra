@@ -58,7 +58,7 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
     }
 
     func testACommandOpensItsOwnTerminalTabAndADenialNeverCreatesOne() throws {
-        workspace.addTerminalTab(saveSession: false)
+        workspace.terminal.addTerminalTab(saveSession: false)
         let shell = try XCTUnwrap(workspace.selectedTerminalTabID)
         let command = UUID()
 
@@ -84,17 +84,17 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(session.terminalTabs?.map(\.id), [shell])
         XCTAssertEqual(session.selectedTerminalTabID, shell)
 
-        workspace.restartTerminalTab(tab.id)
+        workspace.terminal.restartTerminalTab(tab.id)
         XCTAssertEqual(workspace.terminalTabs.first { $0.id == tab.id }?.restartRequestID, 0)
     }
 
     func testTheSessionKeepsOnlyTheSelectedShell() throws {
-        workspace.addTerminalTab(saveSession: false)
-        workspace.addTerminalTab(saveSession: false)
-        workspace.addTerminalTab(saveSession: false)
+        workspace.terminal.addTerminalTab(saveSession: false)
+        workspace.terminal.addTerminalTab(saveSession: false)
+        workspace.terminal.addTerminalTab(saveSession: false)
         let ids = workspace.terminalTabs.map(\.id)
-        workspace.applyTerminalLayout(.threeColumns)
-        workspace.selectTerminalTab(ids[1])
+        workspace.terminal.applyTerminalLayout(.threeColumns)
+        workspace.terminal.selectTerminalTab(ids[1])
 
         let session = workspace.makeSession()
         XCTAssertEqual(session.terminalTabs?.map(\.id), [ids[1]])
