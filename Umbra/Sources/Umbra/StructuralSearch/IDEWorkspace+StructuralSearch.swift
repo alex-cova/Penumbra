@@ -106,7 +106,7 @@ extension IDEWorkspace {
                 dismissStructuralSearch()
                 // The search sheet must be gone before the preview can take its place.
                 try? await Task.sleep(for: .milliseconds(150))
-                presentWorkspaceEditPreview(plan, style: .diff) { [weak self] edit in
+                refactorings.presentPreview(plan, style: .diff) { [weak self] edit in
                     guard let self else { return WorkspaceEditApplyResult() }
                     return await self.historyRecordingApplier(named: "Structural Replace").apply(edit)
                 }

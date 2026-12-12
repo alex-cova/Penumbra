@@ -52,8 +52,8 @@ struct IDEAppCommands: Commands {
                 Button("Undo") {
                     // A refactoring that was the last thing done in this buffer is taken back whole (every file it
                     // touched), not one buffer's share of it.
-                    if workspace?.commandZUndoesRefactoring == true {
-                        Task { await workspace?.undoRefactoring() }
+                    if workspace?.refactorings.commandZUndoes == true {
+                        Task { await workspace?.refactorings.undoRefactoring() }
                     } else if !NSApp.sendAction(#selector(IDEEditMenuAction.undo(_:)), to: nil, from: nil) {
                         workspace?.undoActiveEditor()
                     }
@@ -68,14 +68,14 @@ struct IDEAppCommands: Commands {
                 Divider()
                 // A pane's undo stack is cleared when its tab changes and never held the files that were closed, so
                 // these are the reliable way back from a refactoring.
-                Button(workspace?.refactoringHistory.undoTitle ?? "Undo Refactoring") {
-                    Task { await workspace?.undoRefactoring() }
+                Button(workspace?.refactorings.history.undoTitle ?? "Undo Refactoring") {
+                    Task { await workspace?.refactorings.undoRefactoring() }
                 }
-                .disabled(workspace?.refactoringHistory.undoTitle == nil)
-                Button(workspace?.refactoringHistory.redoTitle ?? "Redo Refactoring") {
-                    Task { await workspace?.redoRefactoring() }
+                .disabled(workspace?.refactorings.history.undoTitle == nil)
+                Button(workspace?.refactorings.history.redoTitle ?? "Redo Refactoring") {
+                    Task { await workspace?.refactorings.redoRefactoring() }
                 }
-                .disabled(workspace?.refactoringHistory.redoTitle == nil)
+                .disabled(workspace?.refactorings.history.redoTitle == nil)
             }
 
             CommandGroup(after: .pasteboard) {

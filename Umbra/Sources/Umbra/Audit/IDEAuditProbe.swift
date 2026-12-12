@@ -619,7 +619,7 @@ enum IDEAuditProbe {
             return await editAndWait(step, in: workspace)
 
         case "undoRefactoring":
-            let undone = await workspace.undoRefactoring()
+            let undone = await workspace.refactorings.undoRefactoring()
             try? await Task.sleep(for: .milliseconds(300))
             return ["ok": undone, "path": "IDEWorkspace.undoRefactoring (the Edit menu item's action)"]
 
@@ -692,13 +692,13 @@ enum IDEAuditProbe {
             workspace.findInFiles.query = step.text ?? ""
             workspace.findInFiles.replacement = step.name ?? ""
             workspace.replaceInFiles()
-            await waitUntil(seconds: step.seconds ?? 10) { workspace.workspaceEditPreview != nil }
-            guard let preview = workspace.workspaceEditPreview else {
+            await waitUntil(seconds: step.seconds ?? 10) { workspace.refactorings.preview != nil }
+            guard let preview = workspace.refactorings.preview else {
                 return ["ok": false, "status": workspace.findInFiles.status]
             }
             let files = preview.plan.entries.map { $0.url.lastPathComponent }
             let applied = await preview.apply()
-            if applied { workspace.dismissWorkspaceEditPreview() }
+            if applied { workspace.refactorings.dismissPreview() }
             return ["ok": applied, "files": files, "status": workspace.findInFiles.status,
                     "error": preview.errorSummary ?? ""]
 
@@ -3528,7 +3528,7 @@ enum IDEAuditProbe {
 
     /// Runs the window's own rename: the controller prepares it and plans it, the probe answers the name
     /// prompt (by wrapping `onRequestRename`) and the preview sheet (`onPresentWorkspaceEditPlan` applies),
-    /// and the edit goes through `IDEWorkspace.applyRefactoring`, which records the undo transaction.
+    /// and the edit goes through `IDERefactoringController.apply`, which records the undo transaction.
     private static func rename(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let host = workspace.host(for: workspace.workbench.activePaneID)
         guard let controller = host.intelligenceController, let newName = step.name else { return ["ok": false, "error": "no controller or name"] }
@@ -3559,22 +3559,22 @@ enum IDEAuditProbe {
             controller.onPresentWorkspaceEditPlan = originalPresent
             controller.onRenameFailed = originalFailed
         }
-        let before = workspace.refactoringHistory.undoStack.count
+        let before = workspace.refactorings.history.undoStack.count
         _ = host.textView.perform(.rename)
         let deadline = Date().addingTimeInterval(step.seconds ?? 10)
-        while Date() < deadline, workspace.refactoringHistory.undoStack.count == before {
+        while Date() < deadline, workspace.refactorings.history.undoStack.count == before {
             try? await Task.sleep(for: .milliseconds(20))
         }
-        let transaction = workspace.refactoringHistory.undoStack.last
+        let transaction = workspace.refactorings.history.undoStack.last
         return [
-            "ok": workspace.refactoringHistory.undoStack.count > before,
+            "ok": workspace.refactorings.history.undoStack.count > before,
             "transactionName": transaction?.name ?? "",
             "transactionFiles": transaction?.changes.map { ($0.original.lastPathComponent as NSString) as String } ?? [],
             "notifications": workspace.notifications.items.suffix(5).map { "\($0.title) \($0.detail ?? "")" },
             "renameFailure": failure ?? "",
             "promptAnswered": promptAnswered,
             "previewSheetBypassed": previewShown,
-            "path": "TextView.perform(.rename) → controller → IDEWorkspace.applyRefactoring (prompt answered by the probe)",
+            "path": "TextView.perform(.rename) → controller → IDERefactoringController.apply (prompt answered by the probe)",
         ]
     }
 

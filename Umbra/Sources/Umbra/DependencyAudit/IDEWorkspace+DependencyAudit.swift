@@ -108,8 +108,8 @@ extension IDEWorkspace {
             from: edits, texts: texts, title: "Update \(name.artifact) to \(version)"
         )
         let openFiles = Set(edits.map(\.file).filter { openBufferText(for: $0) != nil })
-        let result = await applyRefactoring(edit)
-        refreshAfterWorkspaceEdit(result)
+        let result = await refactorings.apply(edit)
+        refactorings.refreshAfterEdit(result)
         if let failure = result.failures.values.first, result.appliedFiles.isEmpty {
             notifications.post("Couldn't update \(name.artifact)", detail: failure, severity: .error)
             return

@@ -136,11 +136,11 @@ struct IDEWorkspaceEditPreviewSheet: View {
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Spacer()
-                Button("Cancel", role: .cancel) { workspace.dismissWorkspaceEditPreview() }
+                Button("Cancel", role: .cancel) { workspace.refactorings.dismissPreview() }
                     .keyboardShortcut(.cancelAction)
                 Button("Apply") {
                     Task {
-                        if await model.apply() { workspace.dismissWorkspaceEditPreview() }
+                        if await model.apply() { workspace.refactorings.dismissPreview() }
                     }
                 }
                 .keyboardShortcut(.defaultAction)

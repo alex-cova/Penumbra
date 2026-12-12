@@ -12,7 +12,7 @@ struct IDERefactorMenu: View {
     private var workspace: IDEWorkspace? { ref.workspace }
 
     var body: some View {
-        Button("Rename…", action: { workspace?.renameSymbol() })
+        Button("Rename…", action: { workspace?.refactorings.perform(.rename) })
             .disabled(workspace == nil)
         IDEMenuContributions(menu: .refactor, ref: ref)
     }
