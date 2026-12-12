@@ -27,12 +27,12 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Bottom panel read-through removed:** the eight forwarding properties (`isTerminalVisible`, `terminalTabs`, `selectedBottomTab`…) are gone from `IDEWorkspace`; callers read `workspace.bottomPanel` (`IDEBottomPanelModel`) directly. `IDESidebarHost` asks for the panel model.
 - **Bottom tabs** (`Panels/IDEBottomPanelController.swift`, `workspace.bottomTabs`, host `IDEBottomPanelHost`): `show`, `deselect`, `isSelected`, the tool-window stripe toggle and the fall-back to a shell when the project closes. `toolWindowEntries()` moved to `IDEWorkspace+ToolWindows.swift`. `IDETerminalHost.showBottomTab` stays as one host forward to `bottomTabs.show`.
 - **Command palette** (`Workspace/IDEPaletteController.swift`, `workspace.palette`, host `IDEPaletteHost`): creating the window's one palette, retargeting it per pane, the overlay, and every `show…` entry point (Go to File, Go to Line, Tool Window, File Structure, Recent Locations…). The ~440 lines of providers, actions and command lists moved unchanged to `IDEWorkspace+Palette.swift` as window glue; a handful of `private` members they use became internal.
+- **Find in Files pass:** the in-flight search task moved from `IDEWorkspace.findTask` to `IDEFindInFilesModel.searchTask`; a project change cancels it in the model. `IDEWorkspace+FindInFiles.swift` stays window glue (it needs the editors, git changes and excluded folders).
 - Already controllers before this: `IDECoverageController`, `IDEAgentController`, `IDEAIChatController`, `IDEAutosaveController`, `IDEBlameController`.
 
 ## Next
 
-0. Still in the window: the editor host registry (`hostCache`, `hostedPaneIDs`, `makeHost`, `layoutEpoch`, `tabsByPane`), `showDocument` / `applyState` for text tabs, and `closeDocument`'s tab-bar handling. These build and wire editors and sit on the typing and invalidation paths: measure with `IDERootViewInvalidationTests`, `IDEHostEditCostTests` and `PerfHarness enter-session` first. Bottom-panel and terminal-tab operations (`showBottomTab`, `toggleBottomToolWindow`, `addTerminalTab`), find and palette, and the editor overlays are next by size.
-
+0. Still in the window: the editor host registry (`hostCache`, `hostedPaneIDs`, `makeHost`, `layoutEpoch`, `tabsByPane`), `showDocument` / `applyState` for text tabs, and `closeDocument`'s tab-bar handling. These build and wire editors and sit on the typing and invalidation paths: measure with `IDERootViewInvalidationTests`, `IDEHostEditCostTests` and `PerfHarness enter-session` first. The `shows*Tab` flags and `isBottomTabAvailable` read every feature and stay with the window; the in-buffer find (`showFind`, which routes to the agent, the terminal, a hex tab or the editor) and the editor overlays are next by size.
 1. `quickEvaluatePopover` stays on the window: its SwiftUI content reads `IDEWorkspace`. It moves when the debug views take the controller instead of the workspace.
 2. Other candidates, by churn: diagrams (`+Diagram`), AI chat and agent glue, Spring (`+Spring`), SwiftUI preview, terminal mode.
 
@@ -42,3 +42,4 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 
 Line counts of `IDEWorkspace.swift`: 7,562 before phase 1; 7,541 after phase 2; 7,539 after the profiler. `IDEWorkspace+Profile.swift` went from 470 to 239 lines.
 Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps; 7,179 after the tabs controller; 6,951 after the session controller; 6,768 after the sidebar controller.
+6,545 after the terminal controller (start of the bottom panel work); 6,362 after the bottom-tabs controller; 5,829 after the palette controller.

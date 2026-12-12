@@ -45,7 +45,7 @@ extension IDEWorkspace {
     }
 
     func runFindInFiles() {
-        findTask?.cancel()
+        findInFiles.searchTask?.cancel()
         findInFiles.isVisible = true
         let query = findInFiles.searchQuery
         let generation = findInFiles.beginSearch()
@@ -73,7 +73,7 @@ extension IDEWorkspace {
         let filter = findInFilesFilter
         // Unsaved edits count: a file is searched as its editor has it, not as the disk does.
         let unsaved = agentUnsavedBuffers()
-        findTask = Task {
+        findInFiles.searchTask = Task {
             if Task.isCancelled {
                 findInFiles.noteCancelledSearch()
                 return
@@ -106,7 +106,7 @@ extension IDEWorkspace {
     /// are rewritten on disk. Nothing is changed until Apply, and a match whose text has changed
     /// since the search is skipped rather than overwritten.
     func replaceInFiles() {
-        findTask?.cancel()
+        findInFiles.searchTask?.cancel()
         findInFiles.isVisible = true
         findInFiles.isReplaceVisible = true
         let generation = findInFiles.beginSearch(status: "Preparing the replacement…")
@@ -136,7 +136,7 @@ extension IDEWorkspace {
         let filter = findInFilesFilter
         let replacement = findInFiles.replacement
         let unsaved = agentUnsavedBuffers()
-        findTask = Task {
+        findInFiles.searchTask = Task {
             if Task.isCancelled {
                 findInFiles.noteCancelledSearch()
                 return

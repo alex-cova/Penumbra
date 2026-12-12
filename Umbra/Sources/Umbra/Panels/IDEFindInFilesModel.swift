@@ -23,6 +23,9 @@ final class IDEFindInFilesModel {
     /// The keyboard-selected hit, kept by identity across a re-run that still contains it.
     var selectedHitID: String?
     var status = ""
+    /// The find or replace pass in flight. A newer one cancels it, so the scan stops instead of
+    /// finishing and having its hits ignored; so does a change of project.
+    @ObservationIgnored var searchTask: Task<Void, Never>?
     /// Bumped whenever a search or replacement preview is started or invalidated.
     private(set) var searchGeneration: UInt64 = 0
     /// Bumped when results or a failure land, even if the hit identities did not change.
@@ -124,6 +127,7 @@ final class IDEFindInFilesModel {
     }
 
     func projectDidChange(root: URL?) {
+        searchTask?.cancel()
         searchGeneration += 1
         editorEscapeReturnsToDrawer = false
         fail(root == nil ? "Open a folder to search the project" : "")
