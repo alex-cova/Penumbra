@@ -86,7 +86,7 @@ extension IDEWorkspace {
     /// bookmark on the caret's line (added when the line has none). "No Mnemonic" keeps the
     /// bookmark and takes its name away. A mnemonic in use moves here from its old line.
     func assignBookmarkMnemonicAtCaret() {
-        guard let target = activeBookmarkTarget(), let paletteController else { return NSSound.beep() }
+        guard let target = activeBookmarkTarget(), let paletteController = palette.current else { return NSSound.beep() }
         let root = project.rootURL
         let current = bookmarkStore.bookmark(atLine: target.line, file: target.url, project: root)
         var entries: [(title: String, subtitle: String?, mnemonic: String?)] = []
@@ -117,7 +117,7 @@ extension IDEWorkspace {
 
     /// Show Bookmarks: every bookmark of the project; the chosen one opens.
     func showBookmarksList() {
-        guard let paletteController else { return }
+        guard let paletteController = palette.current else { return }
         let ordered = bookmarkStore.ordered(project: project.rootURL)
         guard !ordered.isEmpty else { return NSSound.beep() }
         let items = ordered.map { bookmark -> (title: String, subtitle: String?) in

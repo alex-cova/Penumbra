@@ -14,7 +14,7 @@ struct IDEHelpMenu: View {
     private var preset: KeymapPreset { IDEPreferences.shared.keymapPreset }
 
     var body: some View {
-        Button("Find Action…", systemImage: "command", action: { workspace?.showCommandPalette() })
+        Button("Find Action…", systemImage: "command", action: { workspace?.palette.showCommandPalette() })
             .menuShortcut(.commandPalette, in: preset)
             .disabled(workspace == nil)
         Divider()

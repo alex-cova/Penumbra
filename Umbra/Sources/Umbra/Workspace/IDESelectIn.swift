@@ -5,7 +5,7 @@ import Penumbra
 /// tab or a terminal opened in its folder.
 extension IDEWorkspace {
     func showSelectIn() {
-        guard let url = workbench.activePane.selectedDocument?.url, let paletteController else {
+        guard let url = workbench.activePane.selectedDocument?.url, let paletteController = palette.current else {
             NSSound.beep()
             return
         }
