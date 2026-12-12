@@ -146,10 +146,10 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
         workspace.runs.add(session)
         workspace.bottomTabs.show(.run)
         workspace.coverage.beginReport(message: "Building the coverage report…")
-        workspace.typeHierarchy.show(
+        workspace.hierarchies.typeHierarchy.show(
             root: HierarchyItem(id: "Base", name: "Base", kind: .classType, origin: .project), file: nil
         )
-        workspace.pinTypeHierarchy()
+        workspace.hierarchies.pinTypeHierarchy()
         workspace.swiftUIPreview.isVisible = true
         XCTAssertTrue(workspace.bottomTabs.isAvailable(.run))
         XCTAssertTrue(workspace.showsCoverageTab)
@@ -163,7 +163,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(workspace.bottomTabs.isAvailable(.run))
         XCTAssertFalse(workspace.showsCoverageTab)
         XCTAssertFalse(workspace.bottomTabs.isAvailable(.typeHierarchy))
-        XCTAssertTrue(workspace.typePins.isEmpty)
+        XCTAssertTrue(workspace.hierarchies.typePins.isEmpty)
         XCTAssertFalse(workspace.swiftUIPreview.isVisible)
         XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
     }

@@ -145,7 +145,7 @@ struct IDEJavaModule: IDELanguageModule {
                 tab: .typeHierarchy, order: Order.typeHierarchy,
                 item: { workspace in
                     AnyView(IDETypeHierarchyTabItem(
-                        title: workspace.typeHierarchy.root.map { "Hierarchy · \($0.name)" } ?? "Hierarchy",
+                        title: workspace.hierarchies.typeHierarchy.root.map { "Hierarchy · \($0.name)" } ?? "Hierarchy",
                         isSelected: workspace.bottomTabs.isSelected(.typeHierarchy),
                         onSelect: { [weak workspace] in workspace?.bottomTabs.show(.typeHierarchy) }
                     ))
@@ -210,7 +210,7 @@ struct IDEJavaModule: IDELanguageModule {
                 tab: .callHierarchy, order: Order.callHierarchy,
                 item: { workspace in
                     AnyView(IDECallHierarchyTabItem(
-                        title: workspace.callHierarchy.root.map { "Calls · \($0.name)" } ?? "Calls",
+                        title: workspace.hierarchies.callHierarchy.root.map { "Calls · \($0.name)" } ?? "Calls",
                         isSelected: workspace.bottomTabs.isSelected(.callHierarchy),
                         onSelect: { [weak workspace] in workspace?.bottomTabs.show(.callHierarchy) }
                     ))

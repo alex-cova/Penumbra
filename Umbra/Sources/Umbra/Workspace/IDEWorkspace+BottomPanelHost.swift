@@ -20,8 +20,8 @@ extension IDEWorkspace: IDEBottomPanelHost {
         case .usages: usages.hasContent
         case .sourceControl: gitStatus.isChromeVisible
         case .run: runs.hasContent
-        case .typeHierarchy: typeHierarchy.hasContent || !typePins.isEmpty
-        case .callHierarchy: callHierarchy.hasContent || !callPins.isEmpty
+        case .typeHierarchy: hierarchies.typeHierarchy.hasContent || !hierarchies.typePins.isEmpty
+        case .callHierarchy: hierarchies.callHierarchy.hasContent || !hierarchies.callPins.isEmpty
         case .debug: debugger.presentsDebugger
         case .testResults: testResults.hasContent || gradle.isActive
         case .gradle: gradle.showsConsole
@@ -34,6 +34,18 @@ extension IDEWorkspace: IDEBottomPanelHost {
     /// What `IDETerminalHost` asks: show a read-only tab and reveal the panel.
     func showBottomTab(_ tab: IDEBottomPanelTab) {
         bottomTabs.show(tab)
+    }
+
+    // MARK: - Closing tabs that are window state
+
+    func closeUsages() {
+        usages.clear()
+        bottomTabs.deselect(.usages)
+    }
+
+    func closeTestResults() {
+        if !gradle.isActive { testResults.clear() }
+        bottomTabs.deselect(.testResults)
     }
 
     /// What `IDETerminalHost` asks: whether Changes and History appear.
