@@ -77,7 +77,7 @@ enum IDESidebarTabs {
             ),
             IDESidebarTabDescriptor(
                 tab: .structure, title: "Structure", systemImage: "list.bullet.indent", order: Order.structure,
-                shortcut: "⌘7", onShow: { $0.refreshStructure() },
+                shortcut: "⌘7", onShow: { $0.structure.refresh() },
                 content: { _ in AnyView(IDEStructurePanel()) }
             ),
             IDESidebarTabDescriptor(

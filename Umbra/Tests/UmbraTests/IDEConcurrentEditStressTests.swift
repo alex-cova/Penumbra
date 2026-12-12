@@ -47,7 +47,7 @@ final class IDEConcurrentEditStressTests: XCTestCase, @unchecked Sendable {
             // the scheduled rebuild lands after the quiet window). Wait for the tree itself, with a
             // cap far beyond a sanitized small-file build; it returns the moment the tree lands.
             await self.waitForCondition("the outline builds before the storm", timeout: 60) {
-                self.workspace.structureStore.root != nil
+                self.workspace.structure.store.root != nil
             }
         }
         await finish(url)
@@ -83,7 +83,7 @@ final class IDEConcurrentEditStressTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertEqual(textView.text.count, fixture.count + Self.keystrokes, "every keystroke lands exactly once")
         XCTAssertTrue(textView.text.contains(inserted))
-        XCTAssertNotNil(workspace.structureStore.root, "the outline rebuilds after the storm")
+        XCTAssertNotNil(workspace.structure.store.root, "the outline rebuilds after the storm")
 
         // The undo stack survived the same storm: unwinding restores the fixture byte for byte.
         var undos = 0

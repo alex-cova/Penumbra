@@ -16,7 +16,8 @@ extension IDEWorkspace {
         let textView = host(for: pane.id).textView
         let caret = textView.selectedRange.location
         // The provider the Structure tab uses, so the declaration is the one it shows.
-        let (provider, editorDocument) = structureOutlineSource()
+        let provider = outlineProvider
+        let editorDocument = self.editorDocument
         Task { [weak self, weak textView] in
             guard let snapshot = await textView?.materializedText(priority: .userInitiated) else { return }
             let text = snapshot.text
