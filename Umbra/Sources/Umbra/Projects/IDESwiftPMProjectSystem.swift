@@ -659,9 +659,9 @@ final class IDESwiftPMProjectSystem: IDEProjectSystem {
             item: { workspace in
                 AnyView(IDEProjectTabItem(
                     title: "SwiftPM", symbol: "swift",
-                    isSelected: workspace.isBottomTabSelected(.swiftPM),
+                    isSelected: workspace.bottomTabs.isSelected(.swiftPM),
                     isBusy: workspace.swiftPM.isBusy,
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.swiftPM) }
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.swiftPM) }
                 ))
             },
             content: { workspace in

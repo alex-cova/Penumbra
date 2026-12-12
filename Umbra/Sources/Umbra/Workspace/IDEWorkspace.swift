@@ -28,6 +28,8 @@ public final class IDEWorkspace {
     let sidebar = IDESidebarController()
     /// The bottom panel's shells and the window's terminal hosts (`IDETerminalController`).
     let terminal: IDETerminalController
+    /// Which bottom tab shows: the read-only tabs, the tool-window stripe, the fall-back to a shell (`IDEBottomPanelController`).
+    let bottomTabs: IDEBottomPanelController
     let workspaceBridge = PenumbraWorkbenchWorkspaceBridge()
     let hostCache = EditorHostCache<UUID, IDEEditorPaneHost>(maxEntries: 16)
     /// Each diff and three-way merge tab's session, by its document's id (F-11).
@@ -383,7 +385,9 @@ public final class IDEWorkspace {
         let bench = EditorWorkbench()
         workbench = bench
         tabs = IDETabsController(workbench: bench)
-        terminal = IDETerminalController(bottomPanel: bottomPanel)
+        let shells = IDETerminalController(bottomPanel: bottomPanel)
+        terminal = shells
+        bottomTabs = IDEBottomPanelController(bottomPanel: bottomPanel, terminal: shells)
         self.databaseSupport = databaseSupport
         self.debounceTimer = debounceTimer
         intelligenceServices = IDEIntelligenceServices(debounceTimer: debounceTimer)
@@ -398,6 +402,7 @@ public final class IDEWorkspace {
         persistence.attach(host: self)
         sidebar.attach(host: self)
         terminal.attach(host: self)
+        bottomTabs.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
         // The page takes the editor out of the key-view loop and its close puts it back; do it
         // before the caller focuses the editor rather than waiting for SwiftUI's next update.
@@ -424,7 +429,7 @@ public final class IDEWorkspace {
             self?.reloadOpenEditorsAfterGitChange()
         }
         gitStatus.onShowComparison = { [weak self] in
-            self?.showBottomTab(.sourceControl)
+            self?.bottomTabs.show(.sourceControl)
         }
         gitStatus.onGitDirectory = { [weak self] url in
             self?.projectWatcher.setGitDirectory(url)
@@ -735,34 +740,6 @@ public final class IDEWorkspace {
     var showsUsagesTab: Bool { usages.hasContent }
     var showsTestResultsTab: Bool { testResults.hasContent || gradle.isActive }
 
-    /// Whether `tab` is the bottom panel's selected tab (the stripe and the strip read this).
-    func isBottomTabSelected(_ tab: IDEBottomPanelTab) -> Bool {
-        bottomPanel.selectedTab == tab
-    }
-
-    /// Selects `tab` and reveals the bottom panel. Every tab, built in or contributed by a language
-    /// module, is shown this way.
-    func showBottomTab(_ tab: IDEBottomPanelTab) {
-        if tab == .problems, !showsProblemsTab {
-            return
-        }
-        bottomPanel.selectedTab = tab
-        if !bottomPanel.isVisible {
-            IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { bottomPanel.isVisible = true }
-            persistence.save()
-        }
-        if tab == .sourceControl {
-            gitStatus.refresh()
-        }
-    }
-
-    /// Takes `tab` out of the selection (it closed): back to the shell if it was the selected one.
-    func deselectBottomTab(_ tab: IDEBottomPanelTab) {
-        if bottomPanel.selectedTab == tab {
-            bottomPanel.selectedTab = .terminal
-        }
-    }
-
     /// Whether the "Gradle" tab should appear at all: while a sync is running, or once one has
     /// produced output worth revisiting.
     var showsGradleConsoleTab: Bool {
@@ -991,7 +968,7 @@ public final class IDEWorkspace {
         debugger.attach(host: self)
         profiler.attach(host: self)
         problems.onShowTestResults = { [weak self] in
-            self?.showBottomTab(.testResults)
+            self?.bottomTabs.show(.testResults)
         }
         intelligenceServices.markdownFileMentions.setSource { [weak self] query, limit in
             await MainActor.run { self?.agentFileSuggestions(query: query, limit: limit) ?? [] }
@@ -1099,7 +1076,7 @@ public final class IDEWorkspace {
             )
         }
         npm.onActivity = { [weak self] in
-            self?.showBottomTab(.npm)
+            self?.bottomTabs.show(.npm)
         }
         configureSwiftPMAndXcodeTrust()
     }
@@ -1125,7 +1102,7 @@ public final class IDEWorkspace {
             )
         }
         swiftPM.onActivity = { [weak self] in
-            self?.showBottomTab(.swiftPM)
+            self?.bottomTabs.show(.swiftPM)
         }
         swiftPM.bufferText = { [weak self] url in self?.openBufferText(for: url) }
         swiftPM.onBuildDiagnostics = { [weak self] diagnostics in
@@ -1160,7 +1137,7 @@ public final class IDEWorkspace {
             )
         }
         xcode.onActivity = { [weak self] in
-            self?.showBottomTab(.xcode)
+            self?.bottomTabs.show(.xcode)
         }
         xcode.bufferText = { [weak self] url in self?.openBufferText(for: url) }
         xcode.onBuildDiagnostics = { [weak self] diagnostics in
@@ -2100,70 +2077,6 @@ public final class IDEWorkspace {
         }
     }
 
-    /// The tool windows that exist right now, for Go to Tool Window. Choosing one opens it (never
-    /// toggles it shut), so the list can be used to jump between windows.
-    func toolWindowEntries() -> [ToolWindowEntry] {
-    // swiftlint:disable:previous cyclomatic_complexity function_body_length
-        var entries: [ToolWindowEntry] = []
-        func add(_ id: String, _ title: String, _ action: @escaping @MainActor @Sendable () -> Void) {
-            entries.append(ToolWindowEntry(id: id, title: title, action: action))
-        }
-        add("explorer", "Project") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.explorer) }
-        add("structure", "Structure") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.structure) }
-        if showsSourceControlTab {
-            add("changes", "Changes") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.changes) }
-        }
-        add("breakpoints", "Breakpoints") { [weak self] in self?.sidebar.showAndFocusSidebarTab(.breakpoints) }
-        if let system = projectSystems.active {
-            add(system.id, system.displayName) { [weak self] in
-                guard let self, !self.sidebar.isProjectSidebarVisible else {
-                    return
-                }
-                self.sidebar.toggleProjectSidebar()
-            }
-        }
-        add("terminal", "Terminal") { [weak self] in
-            guard let self, !self.isBottomToolWindowOpen(.terminal) else {
-                return
-            }
-            self.toggleBottomToolWindow(.terminal)
-        }
-        if showsProblemsTab {
-            add("problems", "Problems") { [weak self] in self?.showBottomTab(.problems) }
-        }
-        if showsSourceControlTab {
-            add("sourceControl", "History") { [weak self] in self?.showBottomTab(.sourceControl) }
-        }
-        if showsDebugTab {
-            add("debug", "Debug") { [weak self] in self?.showBottomTab(.debug) }
-        }
-        if showsUsagesTab {
-            add("usages", "Usages") { [weak self] in self?.showBottomTab(.usages) }
-        }
-        if showsTypeHierarchyTab {
-            add("typeHierarchy", "Type Hierarchy") { [weak self] in self?.showBottomTab(.typeHierarchy) }
-        }
-        if showsCallHierarchyTab {
-            add("callHierarchy", "Call Hierarchy") { [weak self] in self?.showBottomTab(.callHierarchy) }
-        }
-        if showsTestResultsTab {
-            add("testResults", "Test Results") { [weak self] in self?.showBottomTab(.testResults) }
-        }
-        if showsRunTab {
-            add("run", "Run Output") { [weak self] in self?.showBottomTab(.run) }
-        }
-        if showsGradleConsoleTab {
-            add("gradleConsole", "Gradle Output") { [weak self] in self?.showBottomTab(.gradle) }
-        }
-        if showsMavenConsoleTab {
-            add("mavenConsole", "Maven Output") { [weak self] in self?.showBottomTab(.maven) }
-        }
-        if showsHTTPTab {
-            add("http", "HTTP Response") { [weak self] in self?.showBottomTab(.http) }
-        }
-        return entries
-    }
-
     /// Lists the declarations of the focused file (⌘F12 in the IntelliJ keymap).
     public func showFileStructure() {
         guard sharedPalette(for: host(for: workbench.activePaneID)).presentFileSymbols() else {
@@ -2272,7 +2185,7 @@ public final class IDEWorkspace {
     }
 
     func showHTTPResponse() {
-        showBottomTab(.http)
+        bottomTabs.show(.http)
     }
 
     /// A hover window's action button. `###@scheme:` hovers offer opening the schema beside
@@ -2400,7 +2313,7 @@ public final class IDEWorkspace {
             return
         }
         gitStatus.showFileHistory(path: url.path)
-        showBottomTab(.sourceControl)
+        bottomTabs.show(.sourceControl)
     }
 
     /// Whether the active file shows the blame column (drives the menu title).
@@ -2687,11 +2600,11 @@ public final class IDEWorkspace {
     }
 
     func showProblems() {
-        showBottomTab(.problems)
+        bottomTabs.show(.problems)
     }
 
     func toggleProblems() {
-        if bottomPanel.isVisible && isBottomTabSelected(.problems) {
+        if bottomPanel.isVisible && bottomTabs.isSelected(.problems) {
             terminal.hideTerminal()
         } else {
             showProblems()
@@ -2817,7 +2730,7 @@ public final class IDEWorkspace {
     func presentNavigationChoices(_ locations: [Location], kind: NavigationKind = .definition) {
         if kind == .references, locations.contains(where: { $0.usage != nil }) {
             usages.show(locations)
-            showBottomTab(.usages)
+            bottomTabs.show(.usages)
             return
         }
         guard let paletteController else {
@@ -2957,52 +2870,11 @@ public final class IDEWorkspace {
         guard showsDebugTab else {
             return
         }
-        toggleBottomToolWindow(.debug)
+        bottomTabs.toggleToolWindow(.debug)
     }
 
     public func toggleStructureSidebar() {
         sidebar.toggleSidebarTab(.structure)
-    }
-
-    /// Whether a tool-window stripe button for `tab` should read as open: the bottom panel is
-    /// showing and that tab is the selected one.
-    func isBottomToolWindowOpen(_ tab: IDEBottomPanelTab) -> Bool {
-        bottomPanel.isVisible && bottomPanel.selectedTab == tab
-    }
-
-    /// Tool-window stripe behavior (IntelliJ): clicking the open tab's button hides the bottom
-    /// panel, clicking any other one shows the panel on that tab.
-    func toggleBottomToolWindow(_ tab: IDEBottomPanelTab) {
-        if isBottomToolWindowOpen(tab) {
-            terminal.hideTerminal()
-            return
-        }
-        switch tab {
-        case .terminal:
-            if let id = bottomPanel.selectedTabID ?? bottomPanel.tabs.first?.id {
-                bottomPanel.selectedTab = .terminal
-                terminal.selectTerminalTab(id)
-                if !bottomPanel.isVisible {
-                    IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { bottomPanel.isVisible = true }
-                    persistence.save()
-                }
-            } else {
-                bottomPanel.selectedTab = .terminal
-                terminal.addTerminalTab()
-            }
-        case .sourceControl:
-            showBottomTab(.sourceControl)
-        case .gradle:
-            showBottomTab(.gradle)
-        case .http:
-            showBottomTab(.http)
-        default:
-            bottomPanel.selectedTab = tab
-            if !bottomPanel.isVisible {
-                IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { bottomPanel.isVisible = true }
-                persistence.save()
-            }
-        }
     }
 
     /// Reveals a folder or file in the left Explorer, expanding ancestors as needed.
@@ -3556,7 +3428,7 @@ public final class IDEWorkspace {
                 return
             }
             self.usages.beginSearch(cancel: cancel)
-            self.showBottomTab(.usages)
+            self.bottomTabs.show(.usages)
         }
         host.intelligenceController?.onNavigationSearchFinished = { [weak self] kind in
             guard kind == .references else {
@@ -4244,7 +4116,7 @@ public final class IDEWorkspace {
     }
 
     func showTestResults() {
-        showBottomTab(.testResults)
+        bottomTabs.show(.testResults)
     }
 
     func openTestResult(_ result: IDETestCaseResult) {
@@ -4692,30 +4564,7 @@ public final class IDEWorkspace {
         swiftUIPreviewSwitchTask = nil
         hideSwiftUIPreview()
         swiftUIPreview = nil
-        deselectBottomTab(.run)
-        deselectBottomTab(.coverage)
-        if bottomPanel.selectedTab != .terminal, !isBottomTabAvailable(bottomPanel.selectedTab) {
-            bottomPanel.selectedTab = .terminal
-        }
-    }
-
-    private func isBottomTabAvailable(_ tab: IDEBottomPanelTab) -> Bool {
-        if tab == .docker {
-            return true
-        }
-        if tab == .problems {
-            return showsProblemsTab
-        }
-        if tab == .debug {
-            return showsDebugTab
-        }
-        if tab == .usages {
-            return showsUsagesTab
-        }
-        if tab == .sourceControl {
-            return showsSourceControlTab
-        }
-        return languageModuleBottomTabs().contains { $0.tab == tab }
+        bottomTabs.fallBackFromUnavailableTabs()
     }
 
     private func dismissProjectChrome() {
@@ -5092,7 +4941,7 @@ public final class IDEWorkspace {
             EditorCommand(id: "app.showNotifications", title: "Show Notifications", group: "View") { [weak self] in self?.showNotifications() },
             EditorCommand(id: "app.toggleMetalRendering", title: "Use Metal Renderer", group: "View") { [weak self] in self?.toggleMetalRendering() },
             EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View") { [weak self] in self?.terminal.toggleTerminal() },
-            EditorCommand(id: "app.showDocker", title: "Show Docker", group: "View") { [weak self] in self?.showBottomTab(.docker) },
+            EditorCommand(id: "app.showDocker", title: "Show Docker", group: "View") { [weak self] in self?.bottomTabs.show(.docker) },
             EditorCommand(id: "app.toggleProblems", title: "Toggle Problems", group: "View") { [weak self] in self?.toggleProblems() },
             EditorCommand(id: "app.toggleSourceControl", title: "Toggle Source Control", group: "View") { [weak self] in
                 self?.toggleSourceControl()
@@ -5241,11 +5090,11 @@ public final class IDEWorkspace {
     }
 
     func showGradleOutput() {
-        showBottomTab(.gradle)
+        bottomTabs.show(.gradle)
     }
 
     func showMavenOutput() {
-        showBottomTab(.maven)
+        bottomTabs.show(.maven)
     }
 
     func dismissProjectReloadBanner() {

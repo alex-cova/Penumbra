@@ -9,7 +9,7 @@ extension IDEWorkspace: IDEJavaRunHost {
     var runSessions: IDERunSessions { runs }
 
     func showRunTab() {
-        showBottomTab(.run)
+        bottomTabs.show(.run)
     }
 
     func showGradleConsole() {

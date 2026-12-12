@@ -537,9 +537,9 @@ final class IDEXcodeProjectSystem: IDEProjectSystem {
             item: { workspace in
                 AnyView(IDEProjectTabItem(
                     title: "Xcode", symbol: "hammer",
-                    isSelected: workspace.isBottomTabSelected(.xcode),
+                    isSelected: workspace.bottomTabs.isSelected(.xcode),
                     isBusy: workspace.xcode.isBusy,
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.xcode) }
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.xcode) }
                 ))
             },
             content: { workspace in

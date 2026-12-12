@@ -9,7 +9,7 @@ import Penumbra
 extension IDEWorkspace: IDEDebuggerHost {
 
     func showDebugTab() {
-        showBottomTab(.debug)
+        bottomTabs.show(.debug)
     }
 
     func showEditorHint(_ text: String) {

@@ -358,7 +358,7 @@ final class IDESwiftRunProvider: IDERunProvider {
         }
         workspace.debugger.reconfigureSessions()
         workspace.debugger.dap.beginLaunch(of: name)
-        workspace.showBottomTab(.debug)
+        workspace.bottomTabs.show(.debug)
         let build = IDESwiftPMInvocation(title: "swift build --product \(name)", arguments: ["build", "--product", name])
         let locate = IDESwiftPMInvocation(
             title: "swift build --show-bin-path",
@@ -406,7 +406,7 @@ final class IDESwiftRunProvider: IDERunProvider {
         let filter = filters.first ?? ""
         workspace.debugger.reconfigureSessions()
         workspace.debugger.dap.beginLaunch(of: title)
-        workspace.showBottomTab(.debug)
+        workspace.bottomTabs.show(.debug)
         let build = IDESwiftPMInvocation(title: "swift build --build-tests", arguments: ["build", "--build-tests"])
         let locate = IDESwiftPMInvocation(
             title: "swift build --build-tests --show-bin-path",

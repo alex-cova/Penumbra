@@ -24,6 +24,8 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Session saving** (`App/IDESessionController.swift`, `workspace.persistence`, host `IDESessionHost`): when and for whom a session is written; `makeSession` / `loadSession` are the glue in `IDEWorkspace+SessionHost.swift`.
 - **Sidebars** (`Explorer/IDESidebarController.swift`, `workspace.sidebar`, host `IDESidebarHost`): left sidebar tabs, widths, focus requests, project panel visibility, Hide All Tool Windows.
 - **Terminal tabs** (`Terminal/IDETerminalController.swift`, `workspace.terminal`, host `IDETerminalHost`): panel show/hide/expand, shell tabs, splits and layouts, sizes, terminal hosts. Read-only bottom tabs stay in the window.
+- **Bottom panel read-through removed:** the eight forwarding properties (`isTerminalVisible`, `terminalTabs`, `selectedBottomTab`…) are gone from `IDEWorkspace`; callers read `workspace.bottomPanel` (`IDEBottomPanelModel`) directly. `IDESidebarHost` asks for the panel model.
+- **Bottom tabs** (`Panels/IDEBottomPanelController.swift`, `workspace.bottomTabs`, host `IDEBottomPanelHost`): `show`, `deselect`, `isSelected`, the tool-window stripe toggle and the fall-back to a shell when the project closes. `toolWindowEntries()` moved to `IDEWorkspace+ToolWindows.swift`. `IDETerminalHost.showBottomTab` stays as one host forward to `bottomTabs.show`.
 - Already controllers before this: `IDECoverageController`, `IDEAgentController`, `IDEAIChatController`, `IDEAutosaveController`, `IDEBlameController`.
 
 ## Next

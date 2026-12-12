@@ -755,11 +755,11 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
             item: { workspace in
                 AnyView(IDEProjectTabItem(
                     title: "Maven", symbol: "shippingbox",
-                    isSelected: workspace.isBottomTabSelected(.maven),
+                    isSelected: workspace.bottomTabs.isSelected(.maven),
                     isBusy: workspace.maven.isBusy,
                     isFailed: workspace.maven.syncState.isFailed,
                     busyDescription: "reading", failedDescription: "read failed",
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.maven) }
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.maven) }
                 ))
             },
             content: { workspace in

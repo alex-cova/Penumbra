@@ -1077,11 +1077,11 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
             item: { workspace in
                 AnyView(IDEProjectTabItem(
                     title: "Gradle", symbol: "hammer",
-                    isSelected: workspace.isBottomTabSelected(.gradle),
+                    isSelected: workspace.bottomTabs.isSelected(.gradle),
                     isBusy: workspace.gradle.isBusy,
                     isFailed: workspace.gradle.syncState.isFailed,
                     busyDescription: "syncing", failedDescription: "sync failed",
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.gradle) }
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.gradle) }
                 ))
             },
             content: { workspace in
@@ -1091,7 +1091,7 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 if let log = console.sessionLog {
                     return AnyView(IDEGradleLogView(
                         log: log, notes: console.lines.map(\.text), fontName: fontName, fontSize: fontSize,
-                        isVisible: workspace.isBottomToolWindowOpen(.gradle)
+                        isVisible: workspace.bottomTabs.isToolWindowOpen(.gradle)
                     ))
                 }
                 return AnyView(IDEProjectConsoleView(log: console, fontName: fontName, fontSize: fontSize))

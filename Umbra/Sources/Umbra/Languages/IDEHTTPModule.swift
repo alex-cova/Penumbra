@@ -48,9 +48,9 @@ struct IDEHTTPModule: IDELanguageModule {
             tab: .http, order: IDEBottomPanelTab.Order.http,
             item: { workspace in
                 AnyView(IDEHTTPTabItem(
-                    isSelected: workspace.isBottomTabSelected(.http),
+                    isSelected: workspace.bottomTabs.isSelected(.http),
                     isSending: workspace.httpSupport.isSending,
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.http) }
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.http) }
                 ))
             },
             content: { workspace in

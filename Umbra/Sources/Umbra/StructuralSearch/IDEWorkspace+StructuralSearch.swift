@@ -74,7 +74,7 @@ extension IDEWorkspace {
                     return
                 }
                 usages.show(result.matches.map(Self.structuralLocation))
-                showBottomTab(.usages)
+                bottomTabs.show(.usages)
                 model.finish("\(result.matches.count) match\(result.matches.count == 1 ? "" : "es") in \(files) file\(files == 1 ? "" : "s")"
                     + (result.isTruncated ? " (stopped at the limit)" : "") + ".")
                 dismissStructuralSearch()

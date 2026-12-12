@@ -55,9 +55,9 @@ struct IDEDatabaseModule: IDELanguageModule {
             order: IDEBottomPanelTab.Order.databaseResults,
             item: { workspace in
                 AnyView(IDEDatabaseResultsTabItem(
-                    isSelected: workspace.isBottomTabSelected(.databaseResults),
+                    isSelected: workspace.bottomTabs.isSelected(.databaseResults),
                     isRunning: workspace.databaseSupport.isRunning,
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.databaseResults) }
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.databaseResults) }
                 ))
             },
             content: { workspace in

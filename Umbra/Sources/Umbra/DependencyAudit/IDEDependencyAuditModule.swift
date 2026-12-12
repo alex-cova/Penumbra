@@ -29,8 +29,8 @@ struct IDEDependencyAuditModule: IDELanguageModule {
             item: { workspace in
                 AnyView(IDEDependencyAuditTabItem(
                     model: workspace.dependencyAudit,
-                    isSelected: workspace.isBottomTabSelected(.dependencyAudit),
-                    onSelect: { [weak workspace] in workspace?.showBottomTab(.dependencyAudit) }
+                    isSelected: workspace.bottomTabs.isSelected(.dependencyAudit),
+                    onSelect: { [weak workspace] in workspace?.bottomTabs.show(.dependencyAudit) }
                 ))
             },
             content: { workspace in
