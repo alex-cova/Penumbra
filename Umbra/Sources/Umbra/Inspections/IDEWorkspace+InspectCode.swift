@@ -446,17 +446,6 @@ extension IDEWorkspace {
         }
     }
 
-    func showInspectionSettings(code: String, language: IDEInspectionLanguage) {
-        switch language {
-        case .java:
-            if let rule = JavaInspectionRule(code: code) { showInspectionSettings(for: rule) }
-        case .swift:
-            inspections.focusedRuleCode = code
-            requestedSettingsDomain = .swift
-            showSettings()
-        }
-    }
-
     // MARK: - Commit check
 
     /// Inspects staged Java and Swift files with the active profile (no project-wide rules) and counts what a

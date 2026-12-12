@@ -6,7 +6,7 @@ import JavaIntelligence
 enum IDEProblemsMarkdown {
     /// An inspection's readable name; the tool's id for everything else.
     static func origin(of diagnostic: Diagnostic) -> String {
-        diagnostic.code.flatMap { IDEWorkspace.diagnosticTitle(source: diagnostic.source, code: $0) } ?? diagnostic.source
+        diagnostic.code.flatMap { IDEInspectionController.diagnosticTitle(source: diagnostic.source, code: $0) } ?? diagnostic.source
     }
 
     /// Build messages first, then one section per file. `relativePath` names a file in a heading.

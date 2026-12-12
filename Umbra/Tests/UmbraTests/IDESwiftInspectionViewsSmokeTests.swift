@@ -66,7 +66,7 @@ final class IDESwiftInspectionViewsSmokeTests: XCTestCase, @unchecked Sendable {
     }
 
     func testTheSettingsPaneOpensOnARequestedRule() throws {
-        workspace.showInspectionSettings(code: "force-unwrap", language: .swift)
+        workspace.inspectionCommands.showInspectionSettings(code: "force-unwrap", language: .swift)
         let rep = try render(IDESwiftInspectionsSettings().frame(width: 640), size: NSSize(width: 640, height: 700), name: "swift-inspections-focused")
         XCTAssertGreaterThan(ink(rep), 0.01)
         XCTAssertNil(workspace.inspections.focusedRuleCode, "the pane took the request")
