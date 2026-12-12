@@ -119,7 +119,7 @@ extension IDEWorkspace {
         if let type = UTType(filenameExtension: "jfr") { panel.allowedContentTypes = [type] }
         panel.allowsOtherFileTypes = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        recordRecentFile(url)
+        recents.recordFile(url)
         openProfile(file: url)
     }
 

@@ -29,7 +29,7 @@ extension IDEWorkspace {
 
     /// Lists `url`'s contents in the Explorer and brings the Explorer forward.
     func openArchive(_ url: URL) {
-        recordRecentFile(url)
+        recents.recordFile(url)
         agent.dismissPage()
         leaveTerminalModeForEditor()
         externalLibraries.openArchive(url)

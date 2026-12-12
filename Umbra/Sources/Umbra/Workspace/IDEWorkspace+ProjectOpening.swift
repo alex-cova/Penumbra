@@ -116,38 +116,6 @@ extension IDEWorkspace {
         }
     }
 
-    public func openRecentFile(_ url: URL) {
-        Task { await openDocument(from: url) }
-    }
-
-    public func openRecentProject(_ url: URL) {
-        IDEWindowRegistry.shared.open(urls: [url], origin: .window(windowID))
-    }
-
-    public func removeRecentFile(_ url: URL) {
-        recentFiles.removeAll { $0 == url }
-        recentlyEditedFiles.removeAll { $0 == url }
-        persistence.save()
-    }
-
-    /// ⌫ in Recent Files: forgets the file and closes its tabs. A tab with unsaved changes stays
-    /// open, since closing one discards the edits without asking.
-    func forgetRecentFile(_ url: URL) {
-        removeRecentFile(url)
-        let path = url.standardizedFileURL.path
-        for pane in workbench.panes {
-            for document in pane.documents where document.url?.standardizedFileURL.path == path && !document.isDirty {
-                closeTab(document.id, in: pane.id)
-            }
-        }
-    }
-
-    public func removeRecentProject(_ url: URL) {
-        let standardized = url.standardizedFileURL
-        recentProjects.removeAll { $0.standardizedFileURL == standardized }
-        persistence.save()
-    }
-
     /// Returns whether the main window may close. Saves what it can first and asks only about
     /// what is still unsaved (untitled buffers, files that changed on disk, failed writes).
     func confirmCloseWindow() async -> Bool {
@@ -207,14 +175,6 @@ extension IDEWorkspace {
     /// is closed) and restarts a shell that was somewhere else.
     private func resetTerminalsToDefaultDirectory() {
         bottomPanel.resetShells(to: defaultTerminalDirectory())
-    }
-
-    public var recentFileURLs: [URL] {
-        recentFiles
-    }
-
-    public var recentProjectURLs: [URL] {
-        recentProjects
     }
 
     func openDroppedURLs(_ urls: [URL]) {
@@ -351,7 +311,7 @@ extension IDEWorkspace {
         fileIndexer.setRoot(url)
         applyExcludedFolders()
         subscribeToProjectWatcher()
-        if let url { recordRecentProject(url) }
+        if let url { recents.recordProject(url) }
         projectWatcher.setRoot(url)
         // The project systems first: a language reads what they decided (Java skips its whole-tree
         // index when Gradle starts from a cached model). Both are synchronous, so what follows sees them.

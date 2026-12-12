@@ -112,10 +112,10 @@ extension IDEWorkspace: IDEPaletteHost {
     /// windows, Recent Locations, Go to File).
     func configurePaletteNavigation(_ palette: CommandPaletteController) {
         palette.recentLocationsProvider = { [weak self] in
-            self?.recentLocationEntries() ?? []
+            self?.recents.backLocationEntries() ?? []
         }
         palette.recentEditedLocationsProvider = { [weak self] in
-            self?.recentLocationEntries(from: self?.workbench.navigationHistory.editEntries.reversed() ?? []) ?? []
+            self?.recents.editLocationEntries() ?? []
         }
         palette.onRemoveRecentLocation = { [weak self] entry in
             self?.workbench.navigationHistory.forget(url: entry.url, line: entry.line - 1)
@@ -161,10 +161,10 @@ extension IDEWorkspace: IDEPaletteHost {
             guard let self else {
                 return []
             }
-            let edited = Set(self.recentlyEditedFiles)
+            let edited = Set(self.recents.editedFiles)
             let openDocs = self.workbench.recentDocuments(limit: 30)
             let openURLs = openDocs.compactMap(\.url)
-            let ordered = Self.paletteRecentFiles(open: openURLs, closed: self.recentFiles, root: self.project.rootURL)
+            let ordered = IDERecentsController.paletteFiles(open: openURLs, closed: self.recents.files, root: self.project.rootURL)
             let docsByURL = Dictionary(
                 openDocs.compactMap { document in document.url.map { ($0, document) } }
             ) { first, _ in first }
@@ -181,7 +181,7 @@ extension IDEWorkspace: IDEPaletteHost {
             self?.workbench.activePane.selectedDocument?.url
         }
         palette.onRemoveRecentFile = { [weak self] url in
-            self?.forgetRecentFile(url)
+            self?.recents.forgetFile(url)
         }
         palette.fileIndex = fileIndexer.index
         fileIndexer.onIndexChanged = { [weak palette] index in
@@ -193,7 +193,7 @@ extension IDEWorkspace: IDEPaletteHost {
             }
             var seen = Set<URL>()
             let open = self.workbench.recentDocuments(limit: 30).compactMap(\.url)
-            return (open + self.recentFiles).filter { seen.insert($0).inserted }
+            return (open + self.recents.files).filter { seen.insert($0).inserted }
         }
     }
 

@@ -154,8 +154,7 @@ extension IDEWorkspace {
                 refreshExcludedFolders(in: root)
             }
         }
-        recentFiles = recentFiles.map { retargeted($0, from: url, to: result) }
-        recentlyEditedFiles = recentlyEditedFiles.map { retargeted($0, from: url, to: result) }
+        recents.retarget { retargeted($0, from: url, to: result) }
     }
 
     func cancelExplorerRename() {

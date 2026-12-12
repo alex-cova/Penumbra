@@ -309,4 +309,38 @@ extension IDEWorkspace {
             displayName: url.lastPathComponent
         ))
     }
+
+    func openHistoryEntry(_ entry: NavigationEntry) -> Bool {
+        guard let documentID = entry.documentID,
+              let pane = workbench.panes.first(where: { $0.documents.contains { $0.id == documentID } }) else {
+            return false
+        }
+        let host = host(for: pane.id)
+        workbench.activatePane(pane.id)
+        pane.selectDocument(documentID)
+        showDocument(in: pane, host: host)
+        refreshPresentation()
+        guard pane.selectedDocument?.contentKind == .text else {
+            if pane.selectedDocument?.contentKind == .image {
+                host.imageViewerController.focusForInteraction()
+            } else if pane.selectedDocument?.contentKind == .diagram {
+                host.diagramViewer.focus()
+            } else if pane.selectedDocument?.contentKind == .profile {
+                host.profileViewer.focus()
+            } else if pane.selectedDocument?.contentKind == .heapDump {
+                host.heapDumpViewer.focus()
+            } else if pane.selectedDocument?.contentKind == .binary {
+                host.hexViewer.focus()
+            } else {
+                host.diffViewer.focus()
+            }
+            return true
+        }
+        if let location = host.textView.location(at: entry.location) {
+            host.textView.selectedRange = NSRange(location: location, length: 0)
+            host.textView.scrollRangeToVisible(NSRange(location: location, length: 0))
+        }
+        _ = host.textView.focusTextInput()
+        return true
+    }
 }

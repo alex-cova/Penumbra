@@ -45,7 +45,7 @@ struct IDEEmptyEditorView: View {
 
     private var recentFiles: [URL] {
         guard let root = workspace.project.rootURL else { return [] }
-        return IDEProjectRecentFiles.files(in: root, from: workspace.recentFileURLs, limit: Self.recentLimit)
+        return IDEProjectRecentFiles.files(in: root, from: workspace.recents.files, limit: Self.recentLimit)
     }
 
     var body: some View {
@@ -84,7 +84,7 @@ struct IDEEmptyEditorView: View {
                         .padding(.horizontal, IDEAppearance.Spacing.md)
                     ForEach(recentFiles, id: \.path) { url in
                         IDEEmptyEditorHint(title: url.lastPathComponent, shortcut: nil, help: url.path) {
-                            workspace.openRecentFile(url)
+                            workspace.recents.openFile(url)
                         }
                     }
                 }

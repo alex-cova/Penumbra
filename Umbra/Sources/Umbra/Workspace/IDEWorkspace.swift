@@ -76,23 +76,8 @@ public final class IDEWorkspace {
     /// text view delegate: a language owns what a pause does.
     @ObservationIgnored let languageSettle = IDELanguageSettle()
     @ObservationIgnored var hasPresentedMetalFailure = false
-    /// The recent lists are shared by every window (`IDEAppState`), so what one window opens shows
-    /// in all of them.
+    /// Preferences and the recent lists are shared by every window.
     var appState: IDEAppState { IDEAppState.shared }
-    var recentFiles: [URL] {
-        get { appState.recentFiles }
-        set { appState.recentFiles = newValue }
-    }
-    /// Files edited in the editor, most recent first: the ⌘E "Show edited only" list (IntelliJ's
-    /// recently edited files, not git's).
-    var recentlyEditedFiles: [URL] {
-        get { appState.recentlyEditedFiles }
-        set { appState.recentlyEditedFiles = newValue }
-    }
-    var recentProjects: [URL] {
-        get { appState.recentProjects }
-        set { appState.recentProjects = newValue }
-    }
 
     public let preferences = IDEPreferences.shared
     /// Which inspection profile this window analyses with (the project's own or a global one).
@@ -123,6 +108,8 @@ public final class IDEWorkspace {
     let structure: IDEStructureController
     /// Refactorings, their prompts, preview and undo. Window glue is in `IDEWorkspace+RefactoringHost.swift`.
     let refactorings: IDERefactoringController
+    /// Recent files, projects and locations. Window glue is in `IDEWorkspace+RecentsHost.swift`.
+    let recents: IDERecentsController
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
     /// This window's coding agent. Reaches the window only through `IDEAgentHost`, weakly.
@@ -381,6 +368,7 @@ public final class IDEWorkspace {
         diffs = IDEDiffController(workbench: bench)
         diagnostics = IDEDiagnosticsController(workbench: bench, problems: problems)
         refactorings = IDERefactoringController(workbench: bench)
+        recents = IDERecentsController(workbench: bench)
         let shells = IDETerminalController(bottomPanel: bottomPanel)
         terminal = shells
         bottomTabs = IDEBottomPanelController(bottomPanel: bottomPanel, terminal: shells)
@@ -416,6 +404,7 @@ public final class IDEWorkspace {
         hierarchies.attach(host: self)
         structure.attach(host: self)
         refactorings.attach(host: self)
+        recents.attach(host: self)
         diagnostics.attach(host: self)
         run.attach(host: self)
         diffs.attach(host: self)
@@ -757,50 +746,6 @@ public final class IDEWorkspace {
         showsWelcome = !hasOpenDocuments
     }
 
-    /// Moves the active document to the front of the recently edited list. Runs per keystroke,
-    /// so it returns early when the file already leads the list.
-    func recordRecentlyEdited() {
-        guard let url = workbench.activePane.selectedDocument?.url, recentlyEditedFiles.first != url else {
-            return
-        }
-        recentlyEditedFiles.removeAll { $0 == url }
-        recentlyEditedFiles.insert(url, at: 0)
-        if recentlyEditedFiles.count > 30 {
-            recentlyEditedFiles.removeLast(recentlyEditedFiles.count - 30)
-        }
-    }
-
-    /// Back-stack caret positions (⌘[ history), newest first. Line text comes from an editor
-    /// currently showing the file; other rows go without it.
-    func recentLocationEntries() -> [PaletteLocationEntry] {
-        recentLocationEntries(from: workbench.navigationHistory.backEntries.reversed())
-    }
-
-    func recentLocationEntries(from entries: [NavigationEntry]) -> [PaletteLocationEntry] {
-        var textViews: [URL: TextView] = [:]
-        for pane in workbench.panes {
-            guard let url = pane.selectedDocument?.url, let host = editorHosts.peek(pane.id) else { continue }
-            textViews[url.standardizedFileURL] = host.textView
-        }
-        return entries.compactMap { entry in
-            guard let url = entry.url else {
-                return nil
-            }
-            let line = entry.location.lineNumber
-            let text = textViews[url.standardizedFileURL].flatMap { Self.lineText(line, in: $0) }
-            return PaletteLocationEntry(url: url, line: line + 1, column: entry.location.column + 1, lineText: text)
-        }
-    }
-
-    /// The text of zero-based `line`, capped so a minified file's line stays cheap to read.
-    private static func lineText(_ line: Int, in textView: TextView) -> String? {
-        guard let start = textView.location(at: TextLocation(lineNumber: line, column: 0)),
-              let next = textView.location(at: TextLocation(lineNumber: line + 1, column: 0)) else { return nil }
-        let length = min(max(next - start, 0), 240)
-        return textView.text(in: NSRange(location: start, length: length))?
-            .trimmingCharacters(in: .newlines)
-    }
-
     /// Shows the quick-fix list at the caret of the active editor (⌥↩).
     func showContextActions() {
         _ = host(for: workbench.activePane.id).textView.perform(.showContextActions)
@@ -1090,57 +1035,6 @@ public final class IDEWorkspace {
         sidebar.projectSidebarWidth = session.projectSidebarWidth
     }
 
-    func recordRecentFile(_ url: URL) {
-        recentFiles.removeAll { $0 == url }
-        recentFiles.insert(url, at: 0)
-        if recentFiles.count > 15 {
-            recentFiles = Array(recentFiles.prefix(15))
-        }
-    }
-
-    func recordRecentProject(_ url: URL) {
-        let standardized = url.standardizedFileURL
-        recentProjects.removeAll { $0.standardizedFileURL == standardized }
-        recentProjects.insert(standardized, at: 0)
-        if recentProjects.count > 15 {
-            recentProjects = Array(recentProjects.prefix(15))
-        }
-    }
-
-    func openHistoryEntry(_ entry: NavigationEntry) -> Bool {
-        guard let documentID = entry.documentID,
-              let pane = workbench.panes.first(where: { $0.documents.contains { $0.id == documentID } }) else {
-            return false
-        }
-        let host = host(for: pane.id)
-        workbench.activatePane(pane.id)
-        pane.selectDocument(documentID)
-        showDocument(in: pane, host: host)
-        refreshPresentation()
-        guard pane.selectedDocument?.contentKind == .text else {
-            if pane.selectedDocument?.contentKind == .image {
-                host.imageViewerController.focusForInteraction()
-            } else if pane.selectedDocument?.contentKind == .diagram {
-                host.diagramViewer.focus()
-            } else if pane.selectedDocument?.contentKind == .profile {
-                host.profileViewer.focus()
-            } else if pane.selectedDocument?.contentKind == .heapDump {
-                host.heapDumpViewer.focus()
-            } else if pane.selectedDocument?.contentKind == .binary {
-                host.hexViewer.focus()
-            } else {
-                host.diffViewer.focus()
-            }
-            return true
-        }
-        if let location = host.textView.location(at: entry.location) {
-            host.textView.selectedRange = NSRange(location: location, length: 0)
-            host.textView.scrollRangeToVisible(NSRange(location: location, length: 0))
-        }
-        _ = host.textView.focusTextInput()
-        return true
-    }
-
     // A Gradle run ended: list the compiler errors in its output as Problems, for files open or
     // not, and surface the tab when there are errors. Each stream is parsed on its own so a
     // compiler message and its caret line are never split by interleaved task output.
@@ -1315,35 +1209,6 @@ public final class IDEWorkspace {
 
     func javaCompilerDiagnosticsPreferenceChanged() {
         javaSupport.refreshCompilerDiagnostics()
-    }
-
-    /// Orders the palette's recent files: the window's open documents first, then the
-    /// global closed recents scoped to the open project. The closed list is shared by every
-    /// window, so without the project filter Search Everywhere's All tab lists files from
-    /// other projects. Open documents belong to the window and are always kept.
-    nonisolated static func paletteRecentFiles(open: [URL], closed: [URL], root: URL?) -> [URL] {
-        var seen = Set<URL>()
-        var ordered: [URL] = []
-        ordered.reserveCapacity(open.count + closed.count)
-        for url in open {
-            guard seen.insert(url).inserted else { continue }
-            ordered.append(url)
-        }
-        guard let root else {
-            for url in closed where seen.insert(url).inserted {
-                ordered.append(url)
-            }
-            return ordered
-        }
-        let rootPath = root.standardizedFileURL.path
-        let prefix = rootPath == "/" ? "/" : rootPath + "/"
-        for url in closed {
-            guard seen.insert(url).inserted else { continue }
-            let path = url.standardizedFileURL.path
-            guard path == rootPath || path.hasPrefix(prefix) else { continue }
-            ordered.append(url)
-        }
-        return ordered
     }
 
     func showGradleOutput() {

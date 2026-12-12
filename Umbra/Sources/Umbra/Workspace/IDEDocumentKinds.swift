@@ -76,7 +76,7 @@ extension IDEWorkspace {
                 workspace.localHistory.recordBaseline(url)
             }
         },
-        { workspace, _, url in workspace.recordRecentFile(url) },
+        { workspace, _, url in workspace.recents.recordFile(url) },
         { workspace, _, _ in workspace.agent.dismissPage() },
         { workspace, _, _ in workspace.mode.leaveTerminalModeForEditor() },
     ]
@@ -134,7 +134,7 @@ extension IDEWorkspace {
         IDEFileOpenInterceptor(
             claims: { IDEProfilerController.isFlightRecording($0) },
             open: { workspace, url in
-                workspace.recordRecentFile(url)
+                workspace.recents.recordFile(url)
                 workspace.openProfile(file: url)
             }
         ),
@@ -144,7 +144,7 @@ extension IDEWorkspace {
                 HprofDetector.isHeapDump(at: url) || (HprofDetector.hasHeapDumpExtension(url) && HprofGzip.isGzip(at: url))
             },
             open: { workspace, url in
-                workspace.recordRecentFile(url)
+                workspace.recents.recordFile(url)
                 workspace.openHeapDump(file: url)
             }
         ),
@@ -158,7 +158,7 @@ extension IDEWorkspace {
         IDEFileOpenInterceptor(
             claims: { IDEWorkspace.isSQLiteDatabase($0) },
             open: { workspace, url in
-                workspace.recordRecentFile(url)
+                workspace.recents.recordFile(url)
                 workspace.addSQLiteFiles([url])
             }
         ),

@@ -107,7 +107,7 @@ private struct IDEOpenRecentMenu: View {
                     Button(url.lastPathComponent, systemImage: "doc") {
                         if case .window(let id) = origin,
                            let target = IDEWindowRegistry.shared.workspace(withID: id) {
-                            target.openRecentFile(url)
+                            target.recents.openFile(url)
                         } else {
                             IDEWindowRegistry.shared.open(urls: [url])
                         }

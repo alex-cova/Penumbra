@@ -16,7 +16,7 @@ final class IDERecentFilesProjectFilterTests: XCTestCase {
             URL(fileURLWithPath: "/other/Main.java"),
         ]
         XCTAssertEqual(
-            IDEWorkspace.paletteRecentFiles(open: open, closed: closed, root: root),
+            IDERecentsController.paletteFiles(open: open, closed: closed, root: root),
             [root.appendingPathComponent("src/Main.java"), root.appendingPathComponent("src/Other.java")]
         )
     }
@@ -24,7 +24,7 @@ final class IDERecentFilesProjectFilterTests: XCTestCase {
     func testOpenDocumentsAreKeptEvenOutsideTheProject() {
         let external = URL(fileURLWithPath: "/tmp/notes.txt")
         XCTAssertEqual(
-            IDEWorkspace.paletteRecentFiles(open: [external], closed: [], root: root),
+            IDERecentsController.paletteFiles(open: [external], closed: [], root: root),
             [external]
         )
     }
@@ -32,13 +32,13 @@ final class IDERecentFilesProjectFilterTests: XCTestCase {
     func testDuplicatesPreferTheOpenEntry() {
         let url = root.appendingPathComponent("src/Main.java")
         XCTAssertEqual(
-            IDEWorkspace.paletteRecentFiles(open: [url], closed: [url], root: root),
+            IDERecentsController.paletteFiles(open: [url], closed: [url], root: root),
             [url]
         )
     }
 
     func testWithoutAProjectEverythingIsKept() {
         let urls = [URL(fileURLWithPath: "/a/Foo.java"), URL(fileURLWithPath: "/b/Bar.java")]
-        XCTAssertEqual(IDEWorkspace.paletteRecentFiles(open: [], closed: urls, root: nil), urls)
+        XCTAssertEqual(IDERecentsController.paletteFiles(open: [], closed: urls, root: nil), urls)
     }
 }

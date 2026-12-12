@@ -76,10 +76,10 @@ struct IDEAIProjectChip: View {
                 Text(root.path)
                 Divider()
             }
-            ForEach(workspace.recentProjectURLs.prefix(8), id: \.self) { url in
+            ForEach(workspace.recents.projects.prefix(8), id: \.self) { url in
                 Button(url.lastPathComponent) { workspace.aiMode.openProject(url) }
             }
-            if !workspace.recentProjectURLs.isEmpty { Divider() }
+            if !workspace.recents.projects.isEmpty { Divider() }
             Button("Open Folder…", action: workspace.aiMode.chooseProject)
         } label: {
             Label(name, systemImage: "folder")

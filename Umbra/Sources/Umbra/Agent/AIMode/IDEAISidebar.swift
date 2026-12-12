@@ -277,7 +277,7 @@ private struct IDEAIProjectsSection: View {
                 .textCase(.uppercase)
                 .padding(.horizontal, IDEAppearance.Spacing.xs)
             IDEAISidebarAction(title: "Open Folder…", systemImage: "folder", action: workspace.aiMode.chooseProject)
-            ForEach(workspace.recentProjectURLs.prefix(6), id: \.self) { url in
+            ForEach(workspace.recents.projects.prefix(6), id: \.self) { url in
                 IDEAISidebarAction(title: url.lastPathComponent, systemImage: "shippingbox") {
                     workspace.aiMode.openProject(url)
                 }
