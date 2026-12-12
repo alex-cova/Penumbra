@@ -53,8 +53,9 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 
 ## What stays in the window
 
-- **Window glue extensions** (`+Palette`, `+Diff` (the editor's Git submenu), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
-- **Small extensions** (`+Archives`, `+InjectLanguage`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own.
+- **Window glue extensions** (`+Palette`, `+Diff` (the editor's Git submenu and Show History for Selection), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
+- **Small extensions** (`+Archives`, `+InjectLanguage`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own. None declares stored state. `+RefactoringUndo` works over `workspace.refactoringHistory` (an `IDERefactoringHistory` model that holds the undo and redo stacks), so it is the first candidate if it grows.
+- **Beside the closing tabs:** `closeUsages` and `closeTestResults` in `+BottomPanelHost`, and Build Project and `reportRunProblem` in `+Run`.
 
 ## Measuring
 
