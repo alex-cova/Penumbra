@@ -197,7 +197,7 @@ extension IDEWorkspace {
             return await self.applyRefactoring(edit)
         }
         host.intelligenceController?.onBreadcrumbsUpdated = { [weak self] segments in
-            self?.applySymbolBreadcrumbs(segments)
+            self?.structure.applySymbolBreadcrumbs(segments)
         }
         host.intelligenceController?.onDiagnosticsUpdated = { [weak self] report in
             self?.diagnostics.applyEditorReport(report)

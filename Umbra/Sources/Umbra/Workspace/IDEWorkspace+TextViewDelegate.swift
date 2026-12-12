@@ -6,7 +6,7 @@ import SwiftUI
 extension IDEWorkspace: TextViewDelegate {
     public func textViewDidChangeSelection(_ textView: TextView) {
         updateStatus(from: textView)
-        noteStructureCaretMoved(in: textView)
+        structure.noteCaretMoved(in: textView)
     }
 
     public func textView(_ textView: TextView, didChangeContent change: TextContentChange) {
@@ -26,7 +26,7 @@ extension IDEWorkspace: TextViewDelegate {
         scheduleSemanticHighlighting(forEditedTextView: textView)
         noteCoverageEdit(in: textView)
         refreshJavaRunAvailability(from: textView)
-        noteStructureEdited()
+        structure.noteEdited()
         recordRecentlyEdited()
         // The tab dot and window chrome do not change on the second character. Rebuilding every
         // tab row here re-renders the SwiftUI shell, which lays the editor out again.

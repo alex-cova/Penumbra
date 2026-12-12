@@ -215,10 +215,10 @@ private struct IDEStatusBarBreadcrumb: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
-        let headerContext = workspace.headerContext
+        let headerContext = workspace.structure.headerContext
         let marksModified = workspace.preferences.markModifiedTabs
-        let makeMenu = workspace.breadcrumbMenu
-        let onSelect = workspace.selectBreadcrumb
+        let makeMenu = workspace.structure.breadcrumbMenu
+        let onSelect = workspace.structure.selectBreadcrumb
         let items = headerContext.items
         if !items.isEmpty {
             HStack(spacing: IDEAppearance.Spacing.xs) {

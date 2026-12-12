@@ -88,7 +88,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         }
 
         // Nothing here reads the Structure tree, so nothing may build it.
-        XCTAssertNil(workspace.structureStore.root)
+        XCTAssertNil(workspace.structure.store.root)
         // One settle's worth of semantic / marker / inspection passes, never one per keystroke.
         if !Self.isThreadSanitized { XCTAssertLessThanOrEqual(cost.parses.total, Bounds.parsesPerTypingBurst, "\(cost)") }
         XCTAssertLessThanOrEqual(cost.parses.full, Bounds.fullParsesPerTypingBurst, "\(cost)")
@@ -106,7 +106,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
             self.type(characters: 120)
         }
 
-        XCTAssertNotNil(workspace.structureStore.root)
+        XCTAssertNotNil(workspace.structure.store.root)
         if !Self.isThreadSanitized {
             XCTAssertLessThanOrEqual(
                 cost.parses.total, Bounds.parsesPerTypingBurst + Bounds.parsesForAShowingStructureTab, "\(cost)")
@@ -282,9 +282,9 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
     }
 
     private var hasCurrentOutline: Bool {
-        guard let built = workspace.structureBuiltFor else { return false }
+        guard let built = workspace.structure.builtFor else { return false }
         return built.view == ObjectIdentifier(textView) && built.generation == textView.contentGeneration
-            && workspace.structureStore.root != nil
+            && workspace.structure.store.root != nil
     }
 
     private struct SettleTimeout: LocalizedError {
@@ -319,14 +319,14 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
                 return
             }
         }
-        let built = workspace.structureBuiltFor
+        let built = workspace.structure.builtFor
         throw SettleTimeout(message:
             "\(scenario) did not settle within 20 s "
             + "(documentSettlePending=\(workspace.documentSettle.isPending(for: textView)), "
             + "detachedInFlight=\(DetachedWorkStatistics.counts.inFlight), "
             + "structureGeneration=\(String(describing: built?.generation)), "
             + "structureMatchesView=\(built?.view == ObjectIdentifier(textView)), "
-            + "hasOutline=\(workspace.structureStore.root != nil), "
+            + "hasOutline=\(workspace.structure.store.root != nil), "
             + "bufferGeneration=\(textView.contentGeneration), bufferLength=\(textView.documentLength))"
         )
     }

@@ -9,7 +9,7 @@ struct IDEStructurePanel: View {
 
     var body: some View {
         let _ = IDEBodyDiagnostics.note("IDEStructurePanel")
-        let store = workspace.structureStore
+        let store = workspace.structure.store
         VStack(alignment: .leading, spacing: 0) {
             if let root = store.root {
                 tree(store, root: root)
@@ -20,7 +20,7 @@ struct IDEStructurePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(IDEAppearance.ColorToken.panel)
         // Edits and caret moves do nothing while this tab is hidden; the tree is built when it appears.
-        .onAppear { workspace.refreshStructure() }
+        .onAppear { workspace.structure.refresh() }
         .ideSidebarFocus(.structure, on: $isFocused)
     }
 
@@ -36,7 +36,7 @@ struct IDEStructurePanel: View {
                         onSelect: {
                             store.select(row.id)
                             isFocused = true
-                            workspace.selectStructureNode(row.node)
+                            workspace.structure.selectNode(row.node)
                         }
                     )
                     .contextMenu {
@@ -68,7 +68,7 @@ struct IDEStructurePanel: View {
         case .return:
             typeahead.reset()
             if let id = store.selectedID, let node = store.node(withID: id) {
-                workspace.selectStructureNode(node)
+                workspace.structure.selectNode(node)
             }
             return .handled
         case .downArrow:
@@ -198,7 +198,7 @@ private struct IDEStructureRowView: View {
     IDEStructurePanel()
         .environment({
             let workspace = IDEWorkspace()
-            workspace.structureStore.show(
+            workspace.structure.store.show(
                 root: StructureNode(
                     id: "type-0",
                     title: "Outer<T>",

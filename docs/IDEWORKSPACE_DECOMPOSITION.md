@@ -51,6 +51,7 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Diff tabs** (`Diff/IDEDiffController.swift`, `workspace.diffs`, host `IDEDiffHost`): the diff and merge session store (`diffs.sessions`), every way of opening a diff, the sessions' file and git callbacks, closing them and Jump to Source. `IDEWorkspace+Diff.swift` keeps only the editor's context menu and Show History for Selection (they need a text view); the three-way merge stays in `Git/IDEGitStatus+Operations.swift`.
 - **Run** (`Run/IDERunController.swift`, `workspace.run`, host `IDERunControllerHost`): the picker's configurations and the last one, the Edit Configurations dialog, the Gradle task prompt, temporary configurations, the Run tab's sessions, Run / Debug / Run in Context / Stop and the toolbar help. It launches through `IDEJavaLaunching`, which `IDEJavaRunProvider` conforms to. The plain forwards to `javaRun` are gone (callers use `workspace.javaRun`), as are the unused `showMainRunMenu` and the window's unread `launchEpoch`. `IDEWorkspace+Run.swift` keeps Build Project and `reportRunProblem`.
 - **Diagnostics** (`Intelligence/IDEDiagnosticsController.swift`, `workspace.diagnostics`, host `IDEDiagnosticsHost`): coalescing language-server pushes, publishing the editor's report and the compiler, build and inspection results, their freshness, repainting the panes that show a file, the reaction to a reconfigured compiler or a changed Swift profile, and the open Java and Swift documents. The window stops it on teardown.
+- **Structure and breadcrumbs** (`Panels/IDEStructureController.swift`, `workspace.structure`, host `IDEStructureHost`): the Structure tree and its rebuild on the settle, the breadcrumb header (path and symbol crumbs, the dirty mark, the menus) and the File Structure rows. The window keeps its title and asks the controller to show the header.
 
 ## What stays in the window
 
@@ -74,3 +75,4 @@ Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps
 4,899 after the run controller.
 2,093 after the glue moved out of the class body.
 1,863 after: Extract IDEDiagnosticsController from IDEWorkspace.
+1,598 after: Extract IDEStructureController from IDEWorkspace.

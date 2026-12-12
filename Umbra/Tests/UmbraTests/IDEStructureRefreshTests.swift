@@ -59,10 +59,10 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(workspace.sidebar.showsStructureSidebar)
 
         textView.replace(NSRange(location: textView.documentLength, length: 0), withText: "\n// edit")
-        workspace.noteStructureEdited()
+        workspace.structure.noteEdited()
         try await Task.sleep(nanoseconds: 800_000_000)
 
-        XCTAssertNil(workspace.structureStore.root, "a hidden Structure tab must cost no parse")
+        XCTAssertNil(workspace.structure.store.root, "a hidden Structure tab must cost no parse")
     }
 
     func testShowingTheStructureTabBuildsTheTree() async throws {
@@ -70,23 +70,23 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
 
         workspace.sidebar.showSidebarTab(.structure)
 
-        await eventually("the Structure tree never appeared") { workspace.structureStore.root != nil }
-        XCTAssertEqual(workspace.structureStore.root?.title.contains("Alpha"), true)
+        await eventually("the Structure tree never appeared") { workspace.structure.store.root != nil }
+        XCTAssertEqual(workspace.structure.store.root?.title.contains("Alpha"), true)
     }
 
     func testACaretMoveInsideUnchangedTextReselectsWithoutRebuilding() async throws {
         let textView = try await openJavaFile()
         workspace.sidebar.showSidebarTab(.structure)
-        await eventually("the Structure tree never appeared", seconds: 8) { workspace.structureStore.root != nil }
-        let rootBefore = workspace.structureStore.root
+        await eventually("the Structure tree never appeared", seconds: 8) { workspace.structure.store.root != nil }
+        let rootBefore = workspace.structure.store.root
         let twoOffset = (source as NSString).range(of: "two").location
 
         textView.selectedRange = NSRange(location: twoOffset + 1, length: 0)
-        workspace.noteStructureCaretMoved(in: textView)
+        workspace.structure.noteCaretMoved(in: textView)
 
-        let selected = workspace.structureStore.selectedID.flatMap { workspace.structureStore.node(withID: $0) }
+        let selected = workspace.structure.store.selectedID.flatMap { workspace.structure.store.node(withID: $0) }
         XCTAssertEqual(selected?.title.contains("two"), true, "selected \(String(describing: selected?.title))")
-        XCTAssertEqual(workspace.structureStore.root?.id, rootBefore?.id)
+        XCTAssertEqual(workspace.structure.store.root?.id, rootBefore?.id)
     }
 
     /// With no tree built yet (the first build is still running, say) every caret move used to start
@@ -96,18 +96,18 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
         let textView = try await openJavaFile()
         workspace.sidebar.isSidebarVisible = true
         workspace.sidebar.selectedSidebarTab = .structure
-        XCTAssertNil(workspace.structureStore.root)
-        let before = workspace.structureRefreshesStarted
+        XCTAssertNil(workspace.structure.store.root)
+        let before = workspace.structure.refreshesStarted
 
         for step in 0..<60 {
             textView.selectedRange = NSRange(location: step, length: 0)
-            workspace.noteStructureCaretMoved(in: textView)
+            workspace.structure.noteCaretMoved(in: textView)
             try await Task.sleep(nanoseconds: 4_000_000)
         }
 
-        XCTAssertEqual(workspace.structureRefreshesStarted - before, 0, "a caret move started a rebuild before the pause")
-        await eventually("the tree never appeared after the pause", seconds: 8) { workspace.structureStore.root != nil }
-        XCTAssertLessThanOrEqual(workspace.structureRefreshesStarted - before, 1, "more than one rebuild for one pause")
+        XCTAssertEqual(workspace.structure.refreshesStarted - before, 0, "a caret move started a rebuild before the pause")
+        await eventually("the tree never appeared after the pause", seconds: 8) { workspace.structure.store.root != nil }
+        XCTAssertLessThanOrEqual(workspace.structure.refreshesStarted - before, 1, "more than one rebuild for one pause")
     }
 
     /// F-16: a language with no dedicated provider (Python — pylsp is down in tests, so the
@@ -119,26 +119,26 @@ final class IDEStructureRefreshTests: XCTestCase, @unchecked Sendable {
         try "def greet(name):\n    return name\n".write(to: url, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: url)
         workspace.sidebar.showSidebarTab(.structure)
-        await eventually("no fallback outline for Python", seconds: 10) { workspace.structureStore.root != nil }
+        await eventually("no fallback outline for Python", seconds: 10) { workspace.structure.store.root != nil }
         // The generic declaration table also outlines the module root, so `greet` nests under it.
         func titles(_ node: StructureNode) -> [String] {
             [node.title] + node.children.flatMap(titles)
         }
-        let shown = workspace.structureStore.root.map(titles) ?? []
+        let shown = workspace.structure.store.root.map(titles) ?? []
         XCTAssertTrue(shown.contains("greet"), "outline shows \(shown)")
     }
 
     func testAnEditRebuildsTheTreeAfterThePause() async throws {
         let textView = try await openJavaFile()
         workspace.sidebar.showSidebarTab(.structure)
-        await eventually("the Structure tree never appeared") { workspace.structureStore.root != nil }
+        await eventually("the Structure tree never appeared") { workspace.structure.store.root != nil }
 
         textView.replace(NSRange(location: (source as NSString).range(of: "}\n}").location + 2, length: 0),
                          withText: "    void three() {}\n")
-        workspace.noteStructureEdited()
+        workspace.structure.noteEdited()
 
         await eventually("the new member never showed up", seconds: 8) {
-            workspace.structureStore.root?.children.contains { $0.title.contains("three") } == true
+            workspace.structure.store.root?.children.contains { $0.title.contains("three") } == true
         }
     }
 }

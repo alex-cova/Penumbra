@@ -54,7 +54,7 @@ extension IDEWorkspace: IDEPaletteHost {
         }
         palette.symbolsExcludedDocuments = { [weak self] in await MainActor.run { self?.openJavaDocumentIDs() ?? [] } }
         palette.toolWindowEntriesProvider = { [weak self] in self?.toolWindowEntries() ?? [] }
-        palette.fileStructureEntriesProvider = { [weak self] in await self?.fileStructureEntries() }
+        palette.fileStructureEntriesProvider = { [weak self] in await self?.structure.fileStructureEntries() }
         palette.activeDocumentIDProvider = { [weak self] in self?.workbench.activePane.selectedDocument?.documentID }
         configurePaletteDocumentActions(palette)
     }

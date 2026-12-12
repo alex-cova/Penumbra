@@ -94,7 +94,7 @@ extension IDEWorkspace {
             host.intelligenceController?.refreshDiagnostics()
             host.intelligenceController?.refreshBreadcrumbs()
         }
-        refreshStructure()
+        structure.refresh()
         updateStatus(from: host.textView)
         refreshPresentation()
         Task { await workspaceBridge.syncPane(workbench.activePane) }

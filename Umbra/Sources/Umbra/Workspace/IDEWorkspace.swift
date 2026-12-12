@@ -119,6 +119,8 @@ public final class IDEWorkspace {
     let problems = IDEProblemsStore()
     /// Where compiler, build and server results go. Window glue is in `IDEWorkspace+DiagnosticsHost.swift`.
     let diagnostics: IDEDiagnosticsController
+    /// The Structure tree and the breadcrumbs. Window glue is in `IDEWorkspace+StructureHost.swift`.
+    let structure: IDEStructureController
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
     /// This window's coding agent. Reaches the window only through `IDEAgentHost`, weakly.
@@ -134,8 +136,6 @@ public final class IDEWorkspace {
     let aiSessions = IDEAISessions(store: IDEWorkspace.isSessionPersistenceEnabled ? IDEAgentController.appStore() : nil)
     /// Type and call hierarchy tabs, live and pinned. Window glue is in `IDEWorkspace+HierarchyHost.swift`.
     let hierarchies = IDEHierarchyController()
-    /// The Structure tool window's member tree for the type at the caret.
-    let structureStore = IDEStructureStore()
     /// The debugger: Java (JDI) and Swift / JavaScript (DAP) sessions, stepping, watches. Window
     /// glue is in `IDEWorkspace+DebuggerHost.swift`.
     let debugger = IDEDebuggerController()
@@ -389,6 +389,7 @@ public final class IDEWorkspace {
         intelligenceServices = IDEIntelligenceServices(debounceTimer: debounceTimer)
         let settle = DocumentSettleCoordinator(timer: debounceTimer)
         documentSettle = settle
+        structure = IDEStructureController(settle: settle)
         overlays = IDEEditorOverlayController(settle: settle)
         reference.workspace = self
         testResults.gradle.onGutterResultsChanged = { [weak self] in self?.refreshGradleResultGutter() }
@@ -412,6 +413,7 @@ public final class IDEWorkspace {
         aiMode.attach(host: self)
         diagrams.attach(host: self)
         hierarchies.attach(host: self)
+        structure.attach(host: self)
         diagnostics.attach(host: self)
         run.attach(host: self)
         diffs.attach(host: self)
@@ -500,7 +502,6 @@ public final class IDEWorkspace {
     }
 
     var windowTitle = "Umbra"
-    var headerContext = IDEHeaderContext()
     /// Standardized paths of the open files with unsaved changes (Mark Modified in the Explorer).
     var unsavedPaths: Set<String> = []
     /// The caret position for the status bar (see ``IDEEditorPosition``). `statusLine`,
@@ -535,11 +536,6 @@ public final class IDEWorkspace {
     @ObservationIgnored let documentSettle: DocumentSettleCoordinator
     /// Semantic colours, gutter markers and the name-index overlay painted over the editors.
     @ObservationIgnored let overlays: IDEEditorOverlayController
-    /// The buffer the Structure tree on screen was built from. A caret move inside that same text
-    /// reselects a node of the tree it already has, without a parse.
-    @ObservationIgnored private(set) var structureBuiltFor: (view: ObjectIdentifier, generation: UInt64)?
-    /// Structure rebuilds started, for the tests that hold typing and caret moves to a number of them.
-    @ObservationIgnored private(set) var structureRefreshesStarted = 0
     /// Connects the workspace bridge, the index and the Java overlay at launch; cancelled by `teardown()`.
     @ObservationIgnored var bootstrapConnectTask: Task<Void, Never>?
     /// File ▸ New Project… is showing its sheet.
@@ -1527,26 +1523,10 @@ public final class IDEWorkspace {
     }
 
     private func syncHeaderContext() {
-        if let document = workbench.activePane.selectedDocument {
-            let title = "\(document.displayName) · \(projectTitle)"
-            if windowTitle != title { windowTitle = title }
-            let pathItems = pathBreadcrumbItems(for: document)
-            let symbolItems = headerContext.documentID == document.id ? headerContext.symbolItems : []
-            let newContext = IDEHeaderContext(
-                documentID: document.id,
-                pathItems: pathItems,
-                symbolItems: symbolItems,
-                isDirty: document.isDirty
-            )
-            if headerContext != newContext {
-                headerContext = newContext
-            }
-        } else {
-            if windowTitle != projectTitle { windowTitle = projectTitle }
-            if headerContext != IDEHeaderContext() {
-                headerContext = IDEHeaderContext()
-            }
-        }
+        let document = workbench.activePane.selectedDocument
+        let title = document.map { "\($0.displayName) · \(projectTitle)" } ?? projectTitle
+        if windowTitle != title { windowTitle = title }
+        structure.showHeader(for: document)
     }
 
     /// Publishes the dirty dot the first time a document changes, and does nothing after that.
@@ -1555,258 +1535,13 @@ public final class IDEWorkspace {
               let rowChanged = tabs.publishDirtyMark(of: document) else {
             return
         }
-        let headerChanged = headerContext.documentID == document.id && headerContext.isDirty != document.isDirty
-        guard rowChanged || headerChanged else {
-            return
-        }
+        _ = structure.publishDirtyMark(of: document)
         if rowChanged {
             updateUnsavedMarkers()
         }
-        if headerChanged {
-            headerContext = IDEHeaderContext(
-                documentID: headerContext.documentID,
-                pathItems: headerContext.pathItems,
-                symbolItems: headerContext.symbolItems,
-                isDirty: document.isDirty
-            )
-        }
-    }
-
-    /// What a click on a breadcrumb segment opens: the folder's contents, the file's siblings, or
-    /// the Java type around a symbol. `nil` means there is nothing to list, so the segment acts
-    /// directly (`selectBreadcrumb`).
-    func breadcrumbMenu(for item: IDEBreadcrumbItem) async -> NSMenu? {
-        let open: (URL) -> Void = { [weak self] url in
-            Task { await self?.openDocument(from: url) }
-        }
-        switch item.target {
-        case .folder(let url):
-            return IDEBreadcrumbMenu.directoryMenu(
-                url,
-                current: workbench.activePane.selectedDocument?.url,
-                onOpen: open
-            ) { [weak self] in self?.revealInSidebar(url) }
-        case .file(let url):
-            return IDEBreadcrumbMenu.directoryMenu(
-                url.deletingLastPathComponent(),
-                current: url,
-                onOpen: open
-            ) { [weak self] in self?.revealInSidebar(url) }
-        case .package(let url):
-            return IDEBreadcrumbMenu.packageMenu(
-                url,
-                current: workbench.activePane.selectedDocument?.url,
-                node: project.node(at: url.path),
-                onOpen: open
-            ) { [weak self] directory in self?.revealInSidebar(directory) }
-        case .symbol(let range):
-            return await structureBreadcrumbMenu(for: range)
-        }
-    }
-
-    func selectBreadcrumb(_ item: IDEBreadcrumbItem) {
-        switch item.target {
-        case .folder(let url), .file(let url), .package(let url):
-            revealInSidebar(url)
-        case .symbol(let range):
-            jumpToSymbol(range)
-        }
-    }
-
-    /// The outline provider of the active language and the editor's document for it: what the
-    /// Structure tab asks, for features that need the same declarations (Show History for Method).
-    func structureOutlineSource() -> (provider: any StructureProviding, document: EditorIntelligence.Document?) {
-        let provider: any StructureProviding = languages.structure(for: statusLanguage)
-            ?? SymbolStructureProvider(
-                index: intelligenceServices.symbolIndex, parser: intelligenceServices.workbenchParser
-            )
-        return (provider, adapter.currentDocument)
-    }
-
-    /// The type a breadcrumb symbol names (or the type enclosing it) with all its members, the symbol
-    /// checked. A language without a structure provider has no member outline here and returns `nil`.
-    private func structureBreadcrumbMenu(for range: EditorIntelligence.TextRange) async -> NSMenu? {
-        let provider: any StructureProviding = languages.structure(for: statusLanguage)
-            ?? SymbolStructureProvider(
-                index: intelligenceServices.symbolIndex, parser: intelligenceServices.workbenchParser
-            )
-        let text = host(for: workbench.activePaneID).textView.text
-        guard let roots = await provider.allStructure(forSource: text, document: adapter.currentDocument) else {
-            return nil
-        }
-        let utf16Offset = min(max(range.start.utf16Offset, 0), text.utf16.count)
-        // The path from a root to the segment's declaration, found by its name's start.
-        guard let chain = StructureNode.path(toNameAt: utf16Offset, in: roots), let target = chain.last else {
-            return nil
-        }
-        let container = target.kind == .type ? target : (chain.dropLast().last ?? target)
-        return IDEBreadcrumbMenu.structureMenu(container, selectedID: target.id) { [weak self] node in
-            self?.selectStructureNode(node)
-        }
-    }
-
-    /// File Structure (⌘F12) rows for the focused file: every type and member in source order,
-    /// `nil` for a language without a structure provider, so the symbol index answers.
-    func fileStructureEntries() async -> [FileStructureEntry]? {
-        guard let provider = languages.structure(for: statusLanguage) else {
-            return nil
-        }
-        let textView = host(for: workbench.activePaneID).textView
-        let text = textView.text
-        guard let roots = await provider.allStructure(forSource: text, document: adapter.currentDocument) else {
-            return nil
-        }
-        var entries: [FileStructureEntry] = []
-        func visit(_ node: StructureNode) {
-            let range = NSRange(location: node.nameRange.lowerBound, length: node.nameRange.count)
-            entries.append(FileStructureEntry(
-                id: node.id,
-                title: node.title,
-                subtitle: String(describing: node.kind)
-            ) { [weak self] in self?.jumpToSymbol(range) })
-            for child in node.children { visit(child) }
-        }
-        for root in roots { visit(root) }
-        return entries
-    }
-
-    func selectStructureNode(_ node: StructureNode) {
-        jumpToSymbol(NSRange(location: node.nameRange.lowerBound, length: node.nameRange.count))
-    }
-
-    /// Rebuilds the Structure tree from the active editor. Only does anything while the Structure tab
-    /// is showing: the tree has no other reader, and a parse per edit or caret move for a hidden
-    /// panel is pure cost. Showing the tab (`onShow`, the panel's `onAppear`) calls this again,
-    /// immediately; an edit waits for the settle.
-    func refreshStructure() {
-        scheduleStructureRebuild(after: .zero)
-    }
-
-    /// An edit: rebuild the tree once typing pauses, if anyone is looking at it.
-    func noteStructureEdited() {
-        scheduleStructureRebuild(after: settleDelay)
-    }
-
-    private func scheduleStructureRebuild(after delay: Duration) {
-        let textView = host(for: workbench.activePaneID).textView
-        guard sidebar.showsStructureSidebar else {
-            documentSettle.cancel("structure", for: textView)
-            return
-        }
-        // A language with no dedicated provider falls back to the workspace symbol index (F-16):
-        // the same symbols completion reads, so the tab shows an outline with no new parse. When
-        // the index has not landed yet the provider reads through the shared workbench parser the
-        // indexer uses, so the snapshot is still parsed once. "No outline" now means the file
-        // holds no declarations, not that the language is unsupported.
-        let provider: any StructureProviding = languages.structure(for: statusLanguage)
-            ?? SymbolStructureProvider(
-                index: intelligenceServices.symbolIndex, parser: intelligenceServices.workbenchParser
-            )
-        // A provider that asks a language server needs the document, not just its text (F26).
-        let document = adapter.currentDocument
-        documentSettle.schedule(textView: textView, id: "structure", phase: .visible, after: delay) { [weak self] textView, snapshot in
-            guard let self, self.sidebar.showsStructureSidebar else {
-                return
-            }
-            self.structureRefreshesStarted += 1
-            let caret = snapshot.caretUTF16
-            let root = await runDetached(priority: .userInitiated) { () -> StructureNode? in
-                guard !Task.isCancelled else {
-                    return nil
-                }
-                return await provider.structure(forSource: snapshot.text, document: document, atUTF16Offset: caret)
-            }
-            guard !Task.isCancelled, textView.contentGeneration == snapshot.generation else {
-                return
-            }
-            self.structureBuiltFor = (ObjectIdentifier(textView), snapshot.generation)
-            guard let root else {
-                self.structureStore.show(message: "No type at the caret")
-                return
-            }
-            self.structureStore.show(root: root, selectedID: root.deepestNode(containing: caret).id)
-        }
-    }
-
-    /// A caret move. The tree of the text the caret is in already says which node holds it, so the
-    /// selection follows without a parse. A tree for other text (another pane, a file switched
-    /// to) is rebuilt; one for older text of this buffer is left to the edit's pending rebuild.
-    func noteStructureCaretMoved(in textView: TextView) {
-        guard sidebar.showsStructureSidebar else {
-            return
-        }
-        guard let built = structureBuiltFor, built.view == ObjectIdentifier(textView) else {
-            // No tree for this editor yet (the first build is still running, or another pane was
-            // shown): ask once typing pauses. Rebuilding on every selection change restarted a
-            // build that a keystroke later cancelled again, which on a large file never finished.
-            noteStructureEdited()
-            return
-        }
-        guard built.generation == textView.contentGeneration, let root = structureStore.root else {
-            return
-        }
-        structureStore.select(root.deepestNode(containing: textView.selectedRange.location).id)
-    }
-
-    func applySymbolBreadcrumbs(_ segments: [BreadcrumbSegment]) {
-        let items = segments.map { segment in
-            IDEBreadcrumbItem(
-                id: "symbol:\(segment.range.start.utf16Offset)-\(segment.range.end.utf16Offset):\(segment.title)",
-                title: segment.title,
-                target: .symbol(segment.range)
-            )
-        }
-        guard headerContext.symbolItems != items else {
-            return
-        }
-        headerContext.symbolItems = items
     }
 
     // MARK: - Explorer file operations
-
-    /// Folder crumbs leading to the active file, then the file itself. Under a Java or Kotlin
-    /// source root the directories below that root collapse into dotted package crumbs.
-    /// Project-relative when a folder is open; otherwise the last few parent directories.
-    private func pathBreadcrumbItems(for document: WorkbenchDocument) -> [IDEBreadcrumbItem] {
-        guard let url = document.url?.standardizedFileURL else {
-            return []
-        }
-        let directory = url.deletingLastPathComponent()
-        if let rootURL = project.rootURL {
-            let root = rootURL.standardizedFileURL
-            let directoryPath = directory.path
-            let rootPath = root.path
-            if directoryPath == rootPath || directoryPath.hasPrefix(rootPath + "/") {
-                return IDEJavaPackages.pathItems(
-                    file: url,
-                    projectRoot: root,
-                    knownSourceRoots: gradle.sourceRootPaths.union(maven.sourceRootPaths),
-                    tree: project.rootNode
-                )
-            }
-        }
-        let fileItem = IDEBreadcrumbItem(id: "file:\(url.path)", title: url.lastPathComponent, target: .file(url))
-        return ancestorFolderItems(from: directory) + [fileItem]
-    }
-
-    private func ancestorFolderItems(from directory: URL, limit: Int = 3) -> [IDEBreadcrumbItem] {
-        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        var folders: [URL] = []
-        var current = directory.standardizedFileURL
-        while folders.count < limit {
-            let path = current.path
-            if path == "/" || path == home || path.isEmpty { break }
-            folders.append(current)
-            let parent = current.deletingLastPathComponent()
-            if parent.path == path { break }
-            current = parent
-        }
-        return folders.reversed().map(folderItem)
-    }
-
-    private func folderItem(_ url: URL) -> IDEBreadcrumbItem {
-        IDEBreadcrumbItem(id: "folder:\(url.path)", title: url.lastPathComponent, target: .folder(url))
-    }
 
     func updateStatus(from textView: TextView) {
         if let document = workbench.activePane.selectedDocument, document.contentKind != .text {
