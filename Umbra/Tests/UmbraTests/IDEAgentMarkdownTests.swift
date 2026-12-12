@@ -121,7 +121,7 @@ final class IDEAgentPlanFlowTests: XCTestCase, @unchecked Sendable {
         settings.mode = .plan
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, store: store, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
     }

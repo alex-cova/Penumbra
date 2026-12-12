@@ -8,7 +8,7 @@ struct IDESpringPanel: View {
     @State private var needsRefreshOnAppear = true
 
     var body: some View {
-        let store = workspace.springStore
+        let store = workspace.spring.store
         VStack(spacing: 0) {
             header(store)
             Divider()
@@ -16,7 +16,7 @@ struct IDESpringPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(IDEAppearance.ColorToken.panel)
-        .onAppear { workspace.refreshSpring() }
+        .onAppear { workspace.spring.refresh() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Spring")
     }
@@ -58,7 +58,7 @@ struct IDESpringPanel: View {
                 message: "Spring appears here once a Gradle or Maven module has spring-context or Spring Boot on its classpath.")
         case .failed(let message):
             IDEEmptyState(symbol: "exclamationmark.triangle", title: "Spring analysis failed", message: message,
-                          actionTitle: "Try Again") { workspace.refreshSpring() }
+                          actionTitle: "Try Again") { workspace.spring.refresh() }
         default:
             if store.snapshot != nil {
                 switch store.section {
@@ -89,9 +89,9 @@ struct IDESpringApplicationsView: View {
                     .tag(data.id as String?)
                     .contextMenu {
                         if let entry = data.context.entry {
-                            Button("Go to Application Class") { workspace.openSpringLocation(entry.location, title: data.context.name) }
+                            Button("Go to Application Class") { workspace.spring.openLocation(entry.location, title: data.context.name) }
                         }
-                        Button("Show Application Context Graph") { workspace.openSpringContextGraph(contextID: data.id) }
+                        Button("Show Application Context Graph") { workspace.spring.openContextGraph(contextID: data.id) }
                     }
             }
         }

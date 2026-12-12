@@ -15,7 +15,7 @@ final class IDEAlertPresenterTests: XCTestCase {
         let presenter = ScriptedAlertPresenter([.confirm])
         let workspace = makeWorkspace(presenter)
 
-        let allowed = await workspace.agentConfirmSkillTools(
+        let allowed = await workspace.agentBridge.agentConfirmSkillTools(
             kind: "command", name: "fix", source: ".claude/commands", tools: ["Bash(swift test)"])
 
         XCTAssertTrue(allowed)
@@ -28,7 +28,7 @@ final class IDEAlertPresenterTests: XCTestCase {
         let presenter = ScriptedAlertPresenter([.decline])
         let workspace = makeWorkspace(presenter)
 
-        let allowed = await workspace.agentConfirmSkillTools(
+        let allowed = await workspace.agentBridge.agentConfirmSkillTools(
             kind: "command", name: "fix", source: ".claude/commands", tools: ["Bash(swift test)"])
 
         XCTAssertFalse(allowed)

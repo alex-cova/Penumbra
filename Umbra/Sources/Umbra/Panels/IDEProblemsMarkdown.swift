@@ -88,7 +88,7 @@ extension IDEWorkspace {
     func copyProblemsAsMarkdown() {
         let visible = visibleProblems()
         let markdown = IDEProblemsMarkdown.render(files: visible.files, messages: visible.messages) {
-            agentRelativePath($0)
+            agentEntry.relativePath($0)
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(markdown, forType: .string)

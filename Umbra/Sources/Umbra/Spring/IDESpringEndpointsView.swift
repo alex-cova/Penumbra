@@ -100,7 +100,7 @@ struct IDESpringEndpointsView: View {
         }
         .listStyle(.plain)
         .onKeyPress(.return) {
-            workspace.openSelectedSpringEndpoint(in: store) ? .handled : .ignored
+            workspace.spring.openSelectedEndpoint(in: store) ? .handled : .ignored
         }
         .overlay {
             if rows.isEmpty {
@@ -180,14 +180,14 @@ struct IDESpringEndpointActions: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
-        Button("Go to Handler") { workspace.openSpringLocation(endpoint.handlerLocation, title: endpoint.handlerTitle) }
-        Button("Go to Mapping") { workspace.openSpringLocation(endpoint.mappingLocation, title: endpoint.title) }
-        Button("Find Related References") { workspace.findSpringEndpointReferences(endpoint) }
+        Button("Go to Handler") { workspace.spring.openLocation(endpoint.handlerLocation, title: endpoint.handlerTitle) }
+        Button("Go to Mapping") { workspace.spring.openLocation(endpoint.mappingLocation, title: endpoint.title) }
+        Button("Find Related References") { workspace.spring.findEndpointReferences(endpoint) }
         Divider()
-        Button("Copy Route") { workspace.copySpringText(endpoint.route) }
-        Button("Copy HTTP Method and Route") { workspace.copySpringText(endpoint.title) }
-        Button("Generate HTTP Request") { workspace.generateSpringHTTPRequest(endpoint, config: store.snapshot?.config) }
+        Button("Copy Route") { workspace.spring.copyText(endpoint.route) }
+        Button("Copy HTTP Method and Route") { workspace.spring.copyText(endpoint.title) }
+        Button("Generate HTTP Request") { workspace.spring.generateHTTPRequest(endpoint, config: store.snapshot?.config) }
         Divider()
-        Button("Reveal in Application Context") { workspace.revealSpringApplication(endpoint.contextID, in: store) }
+        Button("Reveal in Application Context") { workspace.spring.revealApplication(endpoint.contextID, in: store) }
     }
 }

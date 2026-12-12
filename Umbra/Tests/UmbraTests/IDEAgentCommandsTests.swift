@@ -331,7 +331,7 @@ final class IDEAgentCommandRunTests: XCTestCase, @unchecked Sendable {
         let client = client ?? MockLLMClient(turns: turns)
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), commandsHome: home, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()  // no restoring of an earlier chat
         return (controller, client)
     }
@@ -760,7 +760,7 @@ final class IDEAgentPromptHistoryFlowTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(
             settings: settings, store: store ? SessionStore(directory: storeDirectory) : nil, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return controller
     }
@@ -897,7 +897,7 @@ final class IDEAgentCompactTests: XCTestCase, @unchecked Sendable {
         if let window { settings.contextWindowOverride = window }
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client, settings)
     }

@@ -254,10 +254,10 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
     func testThePanelStateIsSavedWithTheWindowAndOlderFilesLackIt() throws {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
-        XCTAssertFalse(workspace.showsAIInspector)
-        workspace.showsAIInspector = true
-        workspace.aiInspectorTab = .browser
-        workspace.aiInspectorWidth = 444
+        XCTAssertFalse(workspace.mode.showsAIInspector)
+        workspace.mode.showsAIInspector = true
+        workspace.mode.aiInspectorTab = .browser
+        workspace.mode.aiInspectorWidth = 444
 
         let session = workspace.makeSession()
         XCTAssertEqual(session.isAIInspectorVisible, true)
@@ -280,18 +280,18 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
         workspace.bootstrap()
         defer { workspace.teardown() }
 
-        workspace.toggleAIInspector(tab: .plan)
-        XCTAssertTrue(workspace.isAIMode)
-        XCTAssertEqual(workspace.aiTab, .code, "the panel is Code's")
-        XCTAssertTrue(workspace.showsAIInspector)
-        XCTAssertEqual(workspace.aiInspectorTab, .plan)
+        workspace.mode.toggleAIInspector(tab: .plan)
+        XCTAssertTrue(workspace.mode.isAIMode)
+        XCTAssertEqual(workspace.mode.aiTab, .code, "the panel is Code's")
+        XCTAssertTrue(workspace.mode.showsAIInspector)
+        XCTAssertEqual(workspace.mode.aiInspectorTab, .plan)
 
-        workspace.toggleAIInspector(tab: .browser)
-        XCTAssertTrue(workspace.showsAIInspector, "another tab switches to it")
-        XCTAssertEqual(workspace.aiInspectorTab, .browser)
+        workspace.mode.toggleAIInspector(tab: .browser)
+        XCTAssertTrue(workspace.mode.showsAIInspector, "another tab switches to it")
+        XCTAssertEqual(workspace.mode.aiInspectorTab, .browser)
 
-        workspace.toggleAIInspector(tab: .browser)
-        XCTAssertFalse(workspace.showsAIInspector, "the tab already showing hides the panel")
+        workspace.mode.toggleAIInspector(tab: .browser)
+        XCTAssertFalse(workspace.mode.showsAIInspector, "the tab already showing hides the panel")
     }
 
     func testTheBrowserIsMadeOnceAndDoesNotKeepTheWindowAlive() async {
@@ -300,14 +300,14 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
         do {
             let workspace = IDEWorkspace()
             weakWorkspace = workspace
-            let browser = workspace.ensureAIBrowser()
+            let browser = workspace.aiMode.ensureBrowser()
             XCTAssertNotNil(browser)
-            XCTAssertTrue(workspace.ensureAIBrowser() === browser, "one page per window")
+            XCTAssertTrue(workspace.aiMode.ensureBrowser() === browser, "one page per window")
             XCTAssertFalse(browser?.hasStarted ?? true, "nothing loads until an address is entered")
             weakBrowser = browser
             workspace.teardown()
-            XCTAssertNil(workspace.aiBrowser)
-            XCTAssertNil(workspace.ensureAIBrowser(), "no page is made for a closing window")
+            XCTAssertNil(workspace.aiMode.browser)
+            XCTAssertNil(workspace.aiMode.ensureBrowser(), "no page is made for a closing window")
         }
         for _ in 0..<500 where weakWorkspace != nil || weakBrowser != nil {
             try? await Task.sleep(for: .milliseconds(10))
@@ -378,7 +378,7 @@ final class IDEAIInspectorRevertTests: XCTestCase, @unchecked Sendable {
             .text("done"), .text("checked"),
         ])
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
 
         for message in ["first", "second"] {

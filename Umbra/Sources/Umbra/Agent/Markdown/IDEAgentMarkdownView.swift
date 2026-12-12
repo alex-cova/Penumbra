@@ -18,7 +18,7 @@ struct IDEAgentMarkdownView: View {
         .textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { url in
             guard let reference = IDEAgentFileLinks.reference(from: url) else { return .systemAction }
-            Task { await workspace.openAgentCitedFile(reference) }
+            Task { await workspace.agentEntry.openCitedFile(reference) }
             return .handled
         })
     }
@@ -125,9 +125,9 @@ private struct IDEAgentCodeBlock: View {
                         didCopy = false
                     }
                 }
-                action("text.insert", help: "Insert at the Caret") { _ = workspace.agentInsertAtCaret(code) }
+                action("text.insert", help: "Insert at the Caret") { _ = workspace.agentBridge.agentInsertAtCaret(code) }
                 action("plus.rectangle.on.rectangle", help: "Open in a New Tab") {
-                    workspace.agentOpenText(title: language.map { "Snippet (\($0))" } ?? "Snippet", text: code)
+                    workspace.agentBridge.agentOpenText(title: language.map { "Snippet (\($0))" } ?? "Snippet", text: code)
                 }
             }
             .padding(.horizontal, IDEAppearance.Spacing.xs)

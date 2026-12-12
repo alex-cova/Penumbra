@@ -92,7 +92,7 @@ final class IDEAgentBannerTests: XCTestCase {
         let client = OpenAIResponsesClient.meta(
             transport: transport, retry: RetryPolicy(maxRetries: 2, baseDelay: 30, maxDelay: 30, jitter: false))
         let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.newConversation()
 
         controller.draft = "hi"

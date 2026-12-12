@@ -277,8 +277,8 @@ final class HexWorkspaceTests: XCTestCase, @unchecked Sendable {
         IDEPreferences.shared.restore(from: snapshot)
         XCTAssertEqual(settings.uppercaseDigits, changed)
 
-        XCTAssertFalse(workspace.canRunMarkdownWithAgent)
-        XCTAssertFalse(workspace.agentInsertAtCaret("nope"))
+        XCTAssertFalse(workspace.agentEntry.canRunMarkdown)
+        XCTAssertFalse(workspace.agentBridge.agentInsertAtCaret("nope"))
     }
 
     func testRowMappingScrollerChromeAndClose() async throws {

@@ -193,6 +193,7 @@ struct IDEDebugPanel: View {
             .padding(.horizontal, IDEAppearance.Spacing.sm)
             .padding(.vertical, IDEAppearance.Spacing.xs)
             IDEDebugValueList(
+                debugger: workspace.debugger, focusEditor: workspace.focusActiveEditor,
                 session: session,
                 groups: [
                     .init(idPrefix: "watch:", isWatch: true, roots: watchRoots(session)),
@@ -417,6 +418,7 @@ private struct IDEDebugFrameRow: View {
 /// The Memory tab: instances of each loaded class, and the change since the previous stop. It
 /// loads at each stop only while it is showing, as IntelliJ's memory view does.
 private struct IDEDebugMemoryView: View {
+    @Environment(IDEWorkspace.self) private var workspace
     let session: JavaDebugSession
 
     @State private var counts: [JavaDebugClassCount] = []
@@ -478,6 +480,7 @@ private struct IDEDebugMemoryView: View {
                             .font(IDEAppearance.Typography.caption.weight(.semibold))
                             .padding(IDEAppearance.Spacing.xs)
                         IDEDebugValueList(
+                            debugger: workspace.debugger, focusEditor: workspace.focusActiveEditor,
                             session: session,
                             groups: [.init(roots: instances)],
                             resetID: "\(instancesOf ?? "")-\(instances.map(\.id).joined(separator: ","))",

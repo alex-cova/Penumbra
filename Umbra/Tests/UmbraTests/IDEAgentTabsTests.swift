@@ -48,7 +48,7 @@ final class IDEAgentTabsTests: XCTestCase, @unchecked Sendable {
                 defer { next += 1 }
                 return clients[min(next, clients.count - 1)]
             })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         return controller
     }
 

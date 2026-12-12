@@ -31,6 +31,11 @@ final class IDEBottomPanelController {
         self.host = host
     }
 
+    /// Whether `tab` has something to show now (the stripe, the strip and the palette ask this).
+    func isAvailable(_ tab: IDEBottomPanelTab) -> Bool {
+        host?.isBottomTabAvailable(tab) ?? false
+    }
+
     /// Whether `tab` is the bottom panel's selected tab (the stripe and the strip read this).
     func isSelected(_ tab: IDEBottomPanelTab) -> Bool {
         bottomPanel.selectedTab == tab

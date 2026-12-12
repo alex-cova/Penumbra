@@ -29,49 +29,49 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
 
     func testAWindowStartsInTheEditorAndTheModeToggles() {
         let workspace = makeWorkspace()
-        XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertFalse(workspace.isAIMode)
+        XCTAssertEqual(workspace.mode.current, .editor)
+        XCTAssertFalse(workspace.mode.isAIMode)
 
-        workspace.toggleAIMode()
-        XCTAssertTrue(workspace.isAIMode)
-        workspace.toggleAIMode()
-        XCTAssertEqual(workspace.windowMode, .editor)
+        workspace.mode.toggleAIMode()
+        XCTAssertTrue(workspace.mode.isAIMode)
+        workspace.mode.toggleAIMode()
+        XCTAssertEqual(workspace.mode.current, .editor)
     }
 
     func testShowingAIModeOpensTheRequestedTabAndKeepsItWhenGoingBackAndForth() {
         let workspace = makeWorkspace()
-        workspace.showAIMode(tab: .chat)
-        XCTAssertEqual(workspace.aiTab, .chat)
-        workspace.showEditorMode()
-        workspace.showAIMode()
-        XCTAssertEqual(workspace.aiTab, .chat, "no tab asked for: it comes back where it was")
+        workspace.mode.showAIMode(tab: .chat)
+        XCTAssertEqual(workspace.mode.aiTab, .chat)
+        workspace.mode.showEditorMode()
+        workspace.mode.showAIMode()
+        XCTAssertEqual(workspace.mode.aiTab, .chat, "no tab asked for: it comes back where it was")
 
         // Asking for a tab while already in AI mode switches it.
-        workspace.showAIMode(tab: .code)
-        XCTAssertEqual(workspace.aiTab, .code)
-        XCTAssertTrue(workspace.isAIMode)
+        workspace.mode.showAIMode(tab: .code)
+        XCTAssertEqual(workspace.mode.aiTab, .code)
+        XCTAssertTrue(workspace.mode.isAIMode)
     }
 
     func testOpeningSettingsKeepsAIMode() {
         let workspace = makeWorkspace()
-        workspace.showAIMode()
+        workspace.mode.showAIMode()
         workspace.showSettings()
-        XCTAssertTrue(workspace.isAIMode)
+        XCTAssertTrue(workspace.mode.isAIMode)
         IDESettingsPresentation.shared.clearContext()
     }
 
     func testLeavingAIModeForTheEditorNeedsNoFocusAndOnlyActsInAIMode() {
         let workspace = makeWorkspace()
-        workspace.leaveAIModeForEditor()
-        XCTAssertEqual(workspace.windowMode, .editor)
-        workspace.showAIMode()
-        workspace.leaveAIModeForEditor()
-        XCTAssertEqual(workspace.windowMode, .editor)
+        workspace.mode.leaveAIModeForEditor()
+        XCTAssertEqual(workspace.mode.current, .editor)
+        workspace.mode.showAIMode()
+        workspace.mode.leaveAIModeForEditor()
+        XCTAssertEqual(workspace.mode.current, .editor)
     }
 
     func testTheModeAndTabAreSavedWithTheWindow() throws {
         let workspace = makeWorkspace()
-        workspace.showAIMode(tab: .chat)
+        workspace.mode.showAIMode(tab: .chat)
         let session = workspace.makeSession()
         XCTAssertEqual(session.windowMode, .ai)
         XCTAssertEqual(session.aiTab, .chat)
@@ -103,12 +103,12 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(registry.command(id: "app.toggleAIMode")?.title, "Toggle AI Mode")
 
         registry.command(id: "app.aiChat")?.action()
-        XCTAssertEqual(workspace.windowMode, .ai)
-        XCTAssertEqual(workspace.aiTab, .chat)
+        XCTAssertEqual(workspace.mode.current, .ai)
+        XCTAssertEqual(workspace.mode.aiTab, .chat)
         registry.command(id: "app.aiCode")?.action()
-        XCTAssertEqual(workspace.aiTab, .code)
+        XCTAssertEqual(workspace.mode.aiTab, .code)
         registry.command(id: "app.toggleAIMode")?.action()
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
     }
 
     func testAFolderOpenedForAIModeLandsInAIModeOnTheCodeTab() throws {
@@ -118,12 +118,12 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: folder) }
 
         let workspace = makeWorkspace()
-        workspace.aiTab = .chat
-        workspace.pendingAIOpen = IDEAIOpenRequest()
+        workspace.mode.aiTab = .chat
+        workspace.aiMode.pendingOpen = IDEAIOpenRequest()
         workspace.openProjectFolder(folder)
-        XCTAssertEqual(workspace.windowMode, .ai)
-        XCTAssertEqual(workspace.aiTab, .code)
-        XCTAssertNil(workspace.pendingAIOpen, "the request is used once")
+        XCTAssertEqual(workspace.mode.current, .ai)
+        XCTAssertEqual(workspace.mode.aiTab, .code)
+        XCTAssertNil(workspace.aiMode.pendingOpen, "the request is used once")
         XCTAssertEqual(workspace.project.rootURL?.standardizedFileURL, folder.standardizedFileURL)
         workspace.teardown()
     }
@@ -136,7 +136,7 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
 
         let workspace = makeWorkspace()
         workspace.openProjectFolder(folder)
-        XCTAssertEqual(workspace.windowMode, .editor)
+        XCTAssertEqual(workspace.mode.current, .editor)
         workspace.teardown()
     }
 
@@ -148,9 +148,9 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
 
         let workspace = makeWorkspace()
         workspace.openProjectFolder(folder)
-        workspace.openProjectInAIMode(folder)
-        XCTAssertEqual(workspace.windowMode, .ai)
-        XCTAssertEqual(workspace.aiTab, .code)
+        workspace.aiMode.openProject(folder)
+        XCTAssertEqual(workspace.mode.current, .ai)
+        XCTAssertEqual(workspace.mode.aiTab, .code)
         workspace.teardown()
     }
 
@@ -163,9 +163,9 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
 
         let workspace = makeWorkspace()
         workspace.openProjectFolder(folder)
-        workspace.showAIMode()
-        await workspace.openAgentCitedFile(IDEAgentFileLinks.Reference(path: "A.txt", line: nil, column: nil))
-        XCTAssertEqual(workspace.windowMode, .editor, "a file is shown in the editor")
+        workspace.mode.showAIMode()
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "A.txt", line: nil, column: nil))
+        XCTAssertEqual(workspace.mode.current, .editor, "a file is shown in the editor")
         workspace.teardown()
     }
 
@@ -177,26 +177,26 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
     func testTheSetupSheetOpensByItselfOnceWhenTheModelIsUnusable() async {
         let workspace = makeWorkspace()
         workspace.agent.selected.modelChoice = unusableChoice
-        workspace.showAIMode(tab: .code)
-        XCTAssertNotNil(workspace.aiModelSetupHint(for: .code))
+        workspace.mode.showAIMode(tab: .code)
+        XCTAssertNotNil(workspace.aiMode.modelSetupHint(for: .code))
 
-        await workspace.offerAIModelSetupIfNeeded()
-        XCTAssertEqual(workspace.aiModelSetup, .code)
+        await workspace.aiMode.offerModelSetupIfNeeded()
+        XCTAssertEqual(workspace.aiMode.modelSetup, .code)
 
-        workspace.aiModelSetup = nil
-        await workspace.offerAIModelSetupIfNeeded()
-        XCTAssertNil(workspace.aiModelSetup, "dismissed once: it does not come back by itself")
+        workspace.aiMode.modelSetup = nil
+        await workspace.aiMode.offerModelSetupIfNeeded()
+        XCTAssertNil(workspace.aiMode.modelSetup, "dismissed once: it does not come back by itself")
 
-        workspace.requestAIModelSetup(for: .chat)
-        XCTAssertEqual(workspace.aiModelSetup, .chat, "the button and Send still open it")
+        workspace.aiMode.requestModelSetup(for: .chat)
+        XCTAssertEqual(workspace.aiMode.modelSetup, .chat, "the button and Send still open it")
     }
 
     func testTheSetupSheetStaysClosedOutsideAIMode() async {
         let workspace = makeWorkspace()
         workspace.agent.selected.modelChoice = unusableChoice
-        await workspace.offerAIModelSetupIfNeeded()
-        XCTAssertNil(workspace.aiModelSetup)
-        XCTAssertFalse(workspace.hasOfferedAIModelSetup)
+        await workspace.aiMode.offerModelSetupIfNeeded()
+        XCTAssertNil(workspace.aiMode.modelSetup)
+        XCTAssertFalse(workspace.aiMode.hasOfferedModelSetup)
     }
 
     func testChoosingAModelInTheSetupSheetSetsItForTheTabThatAsked() {
@@ -205,7 +205,7 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         defer { IDEAISettings.shared.codeChoice = saved }
         let choice = IDEAIModelChoice(provider: .ollama, model: "qwen3:8b")
 
-        workspace.selectAIModel(choice, for: .code)
+        workspace.aiMode.selectModel(choice, for: .code)
         XCTAssertEqual(workspace.agent.selected.modelChoice, choice)
         XCTAssertEqual(workspace.agent.newChatChoice, choice)
         XCTAssertEqual(IDEAISettings.shared.codeChoice, choice)

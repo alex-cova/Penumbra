@@ -23,9 +23,9 @@ struct IDEEditMenu: View {
             .menuShortcut(.copyPathReference, in: preset)
         Divider()
         Menu("Find") {
-            Button("Find…", systemImage: "magnifyingglass", action: { workspace?.showFind() })
+            Button("Find…", systemImage: "magnifyingglass", action: { workspace?.bufferFind.showFind() })
                 .menuShortcut(.find, in: preset)
-            Button("Replace…", systemImage: "arrow.left.arrow.right", action: { workspace?.showReplace() })
+            Button("Replace…", systemImage: "arrow.left.arrow.right", action: { workspace?.bufferFind.showReplace() })
                 .menuShortcut(.replace, in: preset)
             Button("Find Next") { workspace?.performEditorAction(.findNext) }
             Button("Find Previous") { workspace?.performEditorAction(.findPrevious) }

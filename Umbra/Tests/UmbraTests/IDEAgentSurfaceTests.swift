@@ -38,7 +38,7 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
         let dirty = source + "// unsaved\n"
         host.textView.text = dirty
 
-        try await workspace.agentShowFile(relativePath: "src/A.java", line: 2, column: 5)
+        try await workspace.agentBridge.agentShowFile(relativePath: "src/A.java", line: 2, column: 5)
 
         XCTAssertEqual(workspace.workbench.allDocuments().count, 1)
         XCTAssertEqual(host.textView.text, dirty)
@@ -50,7 +50,7 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
         workspace.bottomPanel.isVisible = false
         workspace.bottomPanel.selectedTab = .problems
 
-        workspace.agentRevealGradle()
+        workspace.agentBridge.agentRevealGradle()
 
         XCTAssertTrue(workspace.sidebar.isProjectSidebarVisible)
         XCTAssertTrue(workspace.bottomTabs.isSelected(.gradle))
@@ -62,8 +62,8 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
         let shell = try XCTUnwrap(workspace.bottomPanel.selectedTabID)
         let command = UUID()
 
-        workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "$ echo hello from the agent tool\n")
-        workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "hello\n")
+        workspace.agentBridge.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "$ echo hello from the agent tool\n")
+        workspace.agentBridge.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "hello\n")
 
         XCTAssertEqual(workspace.bottomPanel.tabs.count, 2)
         let tab = try XCTUnwrap(workspace.bottomPanel.tabs.last)
@@ -75,8 +75,8 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(workspace.bottomPanel.isShellSelected)
         XCTAssertEqual(workspace.takeAgentCommandFeed(tabID: tab.id), "$ echo hello from the agent tool\nhello\n")
 
-        workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: nil)
-        workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "late\n")
+        workspace.agentBridge.agentShowCommand(id: command, title: "echo hello from the agent tool", line: nil)
+        workspace.agentBridge.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "late\n")
         XCTAssertEqual(workspace.takeAgentCommandFeed(tabID: tab.id), "", "a finished command accepts nothing more")
         XCTAssertEqual(workspace.bottomPanel.tabs.count, 2)
 

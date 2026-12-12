@@ -184,7 +184,7 @@ extension IDEWorkspace: IDEWorkspaceEditHost {
         guard document.contentKind == .text else { return .unavailable("The file is open in a viewer, not a text editor.") }
         func liveHost() -> IDEEditorPaneHost? {
             for candidate in workbench.panes {
-                if let host = hostCache.peek(candidate.id), host.loadedDocumentID == document.id { return host }
+                if let host = editorHosts.peek(candidate.id), host.loadedDocumentID == document.id { return host }
             }
             return nil
         }

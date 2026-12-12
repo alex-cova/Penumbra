@@ -222,6 +222,7 @@ struct IDEDebugValueRow: View {
 
 /// The Quick Evaluate popover's content: the expression and its value, evaluated as it appears.
 private struct IDEQuickEvaluateView: View {
+    let debugger: IDEDebuggerController
     let session: JavaDebugSession
     let expression: String
 
@@ -237,6 +238,7 @@ private struct IDEQuickEvaluateView: View {
                 ProgressView().controlSize(.small)
             case .value(let value)?:
                 IDEDebugValueList(
+                    debugger: debugger,
                     session: session,
                     groups: [.init(roots: [value])],
                     resetID: value.id,
@@ -262,14 +264,13 @@ private struct IDEQuickEvaluateView: View {
 final class IDEQuickEvaluatePopover: NSObject, NSPopoverDelegate {
     private var popover: NSPopover?
 
-    func present(expression: String, session: JavaDebugSession, workspace: IDEWorkspace, in textView: TextView, at location: Int) {
+    func present(expression: String, debugger: IDEDebuggerController, in textView: TextView, at location: Int) {
         dismiss()
         let popover = NSPopover()
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(
-            rootView: IDEQuickEvaluateView(session: session, expression: expression)
-                .environment(workspace)
+            rootView: IDEQuickEvaluateView(debugger: debugger, session: debugger.java, expression: expression)
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         )
         self.popover = popover

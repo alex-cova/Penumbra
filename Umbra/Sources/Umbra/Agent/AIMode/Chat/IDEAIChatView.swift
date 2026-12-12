@@ -37,7 +37,7 @@ struct IDEAIChatView: View {
         // fades with it; the transcript slides in below.
         .ideAnimation(IDEAppearance.Motion.panel, value: conversation.isEmpty)
         .onAppear { chat.composerFocusRequest += 1 }
-        .onChange(of: chat.modelRequest) { workspace.isAIModelsPresented = true }
+        .onChange(of: chat.modelRequest) { workspace.aiMode.isModelsPresented = true }
     }
 
     // MARK: - Header
@@ -93,7 +93,7 @@ struct IDEAIChatView: View {
                 animated: motionEnabled
             )
             if let hint = conversation.setupHint {
-                IDEAISetupButton(hint: hint) { workspace.requestAIModelSetup(for: .chat) }
+                IDEAISetupButton(hint: hint) { workspace.aiMode.requestModelSetup(for: .chat) }
             }
             Spacer(minLength: 0)
         }
@@ -131,7 +131,7 @@ struct IDEAIChatView: View {
     /// With no usable model, Send asks for one instead of doing nothing.
     private func send() {
         if conversation.setupHint != nil, !conversation.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            workspace.requestAIModelSetup(for: .chat)
+            workspace.aiMode.requestModelSetup(for: .chat)
         } else {
             chat.submit()
         }
@@ -181,7 +181,7 @@ struct IDEAIChatView: View {
                 }
                 IDEAIModelPicker(
                     settings: workspace.agent.settings, choice: conversation.effectiveChoice, mode: .chat,
-                    onSelect: { workspace.selectAIModel($0, for: .chat) }, onManage: { workspace.isAIModelsPresented = true })
+                    onSelect: { workspace.aiMode.selectModel($0, for: .chat) }, onManage: { workspace.aiMode.isModelsPresented = true })
             }
         }
         .frame(maxWidth: Self.columnWidth)

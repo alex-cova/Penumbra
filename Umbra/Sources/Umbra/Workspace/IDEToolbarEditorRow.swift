@@ -33,7 +33,7 @@ struct IDEToolbarEditorRow: View {
 
             HStack(spacing: IDEAppearance.Spacing.xxs) {
                 IDEToolbarActionCluster(
-                    showsCloseGroup: workspace.hasMultiplePanes,
+                    showsCloseGroup: workspace.tabs.hasMultiplePanes,
                     items: workspace.toolbarItems(),
                     closeActivePane: workspace.tabs.closeActivePane
                 )

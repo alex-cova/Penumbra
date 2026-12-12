@@ -9,11 +9,11 @@ struct IDEEditorTabsBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var tabs: [IDETabRow] {
-        workspace.tabsByPane[paneID] ?? []
+        workspace.tabs.rowsByPane[paneID] ?? []
     }
 
     private var isActivePane: Bool {
-        workspace.activePaneID == paneID
+        workspace.tabs.activePaneID == paneID
     }
 
     /// Fixed regardless of dirty/hover state, so the tab itself never resizes as the pointer
@@ -322,7 +322,7 @@ struct IDEEditorTabsBar: View {
     }
 
     private var hasMultiplePanes: Bool {
-        workspace.tabsByPane.count > 1
+        workspace.tabs.rowsByPane.count > 1
     }
 }
 
@@ -373,7 +373,7 @@ private struct IDEEditorTabCloseButton: View {
         .environment({
             let workspace = IDEWorkspace()
             let paneID = UUID()
-            workspace.tabsByPane = [
+            workspace.tabs.rowsByPane = [
                 paneID: [
                     IDETabRow(id: UUID(), title: "sample.js", isDirty: true, isSelected: true),
                     IDETabRow(id: UUID(), title: "README.md", isDirty: false, isSelected: false)

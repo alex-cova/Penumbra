@@ -13,7 +13,7 @@ struct IDEImageViewerToolbar: View {
 
     @State private var readout = IDEImageViewerReadout()
 
-    private var host: IDEEditorPaneHost? { workspace.hostCache.peek(paneID) }
+    private var host: IDEEditorPaneHost? { workspace.editorHosts.peek(paneID) }
     private var controller: ImageViewerController? { host?.imageViewerController }
     private var document: WorkbenchDocument? {
         workspace.selectedTabDocument(in: paneID)

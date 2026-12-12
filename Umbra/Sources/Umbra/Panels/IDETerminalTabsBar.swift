@@ -49,7 +49,7 @@ struct IDETerminalTabsBar: View {
                 EmptyView()
             }
         ))]
-        if workspace.showsProblemsTab {
+        if workspace.bottomTabs.isAvailable(.problems) {
             items.append(StripItem(id: "problems", order: Order.problems, view: AnyView(IDEProblemsTabItem(
                 isSelected: workspace.bottomTabs.isSelected(.problems),
                 errorCount: workspace.problems.errorCount,
@@ -57,14 +57,14 @@ struct IDETerminalTabsBar: View {
                 onSelect: { workspace.bottomTabs.show(.problems) }
             ))))
         }
-        if workspace.showsUsagesTab {
+        if workspace.bottomTabs.isAvailable(.usages) {
             items.append(StripItem(id: "usages", order: Order.usages, view: AnyView(IDEUsagesTabItem(
                 title: workspace.usages.isSearching ? "Usages · …" : "Usages · \(workspace.usages.count)",
                 isSelected: workspace.bottomTabs.isSelected(.usages),
                 onSelect: { workspace.bottomTabs.show(.usages) }
             ))))
         }
-        if workspace.showsSourceControlTab {
+        if workspace.bottomTabs.isAvailable(.sourceControl) {
             items.append(StripItem(id: "sourceControl", order: Order.sourceControl, view: AnyView(IDESourceControlTabItem(
                 isSelected: workspace.bottomTabs.isSelected(.sourceControl),
                 onSelect: { workspace.bottomTabs.show(.sourceControl) }

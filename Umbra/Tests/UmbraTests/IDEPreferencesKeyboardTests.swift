@@ -88,7 +88,7 @@ final class IDEPreferencesKeyboardTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(workspace.isEditorCoveredByOverlay)
         XCTAssertFalse(host.textView.participatesInKeyViewLoop, "no wait for SwiftUI's next update")
 
-        workspace.hideAgentPage()
+        workspace.agentEntry.hidePage()
         XCTAssertFalse(workspace.isEditorCoveredByOverlay)
         XCTAssertTrue(host.textView.participatesInKeyViewLoop, "re-enabled before the editor is focused")
     }

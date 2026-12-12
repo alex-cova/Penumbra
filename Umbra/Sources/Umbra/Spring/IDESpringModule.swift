@@ -11,29 +11,29 @@ struct IDESpringModule: IDELanguageModule {
     var sidebarTabs: [IDESidebarTabDescriptor] {
         [IDESidebarTabDescriptor(
             tab: .spring, title: "Spring", systemImage: "leaf", order: 45, tint: .green,
-            isAvailable: { $0.hasSpringProject },
-            badge: { workspace in workspace.springStore.snapshot?.contexts.reduce(0) { $0 + $1.context.model.diagnostics.filter { $0.severity == .error }.count } ?? 0 },
-            onShow: { $0.refreshSpring() },
+            isAvailable: { $0.spring.isAvailable },
+            badge: { workspace in workspace.spring.store.snapshot?.contexts.reduce(0) { $0 + $1.context.model.diagnostics.filter { $0.severity == .error }.count } ?? 0 },
+            onShow: { $0.spring.refresh() },
             content: { _ in AnyView(IDESpringPanel()) }
         )]
     }
 
     func commands(for workspace: IDEWorkspace) -> [EditorCommand] {
-        guard workspace.hasSpringProject else { return [] }
+        guard workspace.spring.isAvailable else { return [] }
         return [
             EditorCommand(id: "app.spring.show", title: "Spring: Show Tool Window", group: "Spring",
-                          action: { [weak workspace] in workspace?.sidebar.showSidebarTab(.spring); workspace?.refreshSpring() }),
+                          action: { [weak workspace] in workspace?.sidebar.showSidebarTab(.spring); workspace?.spring.refresh() }),
             EditorCommand(id: "app.spring.contextGraph", title: "Spring: Show Application Context Graph", group: "Spring",
                           action: { [weak workspace] in
                               guard let workspace else { return }
-                              workspace.refreshSpring()
-                              if let id = workspace.springStore.currentContext?.id { workspace.openSpringContextGraph(contextID: id) }
+                              workspace.spring.refresh()
+                              if let id = workspace.spring.store.currentContext?.id { workspace.spring.openContextGraph(contextID: id) }
                           }),
             EditorCommand(id: "app.spring.beanGraph", title: "Spring: Show Bean Dependency Graph", group: "Spring",
                           action: { [weak workspace] in
                               guard let workspace else { return }
-                              workspace.refreshSpring()
-                              workspace.openSpringBeanGraph(focus: nil, direction: .both, store: workspace.springStore)
+                              workspace.spring.refresh()
+                              workspace.spring.openBeanGraph(focus: nil, direction: .both, store: workspace.spring.store)
                           }),
         ]
     }

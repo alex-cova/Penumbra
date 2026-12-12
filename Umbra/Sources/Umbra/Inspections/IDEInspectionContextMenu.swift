@@ -31,7 +31,7 @@ struct IDEInspectionContextMenu: View {
                 NSPasteboard.general.setString(entry.inspection.message, forType: .string)
             }
             Button("Fix with Agent", systemImage: "sparkles") {
-                workspace.fixProblemWithAgent(ProblemRow(url: entry.url, diagnostic: entry.inspection.asDiagnostic()))
+                workspace.agentEntry.fixProblem(ProblemRow(url: entry.url, diagnostic: entry.inspection.asDiagnostic()))
             }
         } else if node.kind == .group, let code = node.ruleCode, let rule = run.language.rule(code: code) {
             if rule.hasQuickFix {

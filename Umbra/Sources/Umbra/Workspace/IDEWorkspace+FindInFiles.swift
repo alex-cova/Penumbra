@@ -72,7 +72,7 @@ extension IDEWorkspace {
         findInFiles.resetStaleScope(root: root)
         let filter = findInFilesFilter
         // Unsaved edits count: a file is searched as its editor has it, not as the disk does.
-        let unsaved = agentUnsavedBuffers()
+        let unsaved = unsavedBuffers()
         findInFiles.searchTask = Task {
             if Task.isCancelled {
                 findInFiles.noteCancelledSearch()
@@ -135,7 +135,7 @@ extension IDEWorkspace {
         // The same filter as the search, so Replace changes exactly the files Find lists.
         let filter = findInFilesFilter
         let replacement = findInFiles.replacement
-        let unsaved = agentUnsavedBuffers()
+        let unsaved = unsavedBuffers()
         findInFiles.searchTask = Task {
             if Task.isCancelled {
                 findInFiles.noteCancelledSearch()

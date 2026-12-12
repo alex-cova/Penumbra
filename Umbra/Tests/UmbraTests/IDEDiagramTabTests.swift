@@ -64,31 +64,31 @@ final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
         workspace.bootstrap()
         defer { workspace.teardown() }
 
-        workspace.openDiagram(.classes(.project))
+        workspace.diagrams.open(.classes(.project))
         XCTAssertEqual(diagramDocuments(workspace).count, 1)
         let document = try XCTUnwrap(diagramDocuments(workspace).first)
         XCTAssertEqual(document.displayName, "Classes: Project")
-        let session = try XCTUnwrap(workspace.diagramSessionStore.session(for: document.id))
+        let session = try XCTUnwrap(workspace.diagrams.store.session(for: document.id))
         try await waitUntil { session.loadedAt != nil }
 
-        workspace.openDiagram(.classes(.project))
+        workspace.diagrams.open(.classes(.project))
         XCTAssertEqual(diagramDocuments(workspace).count, 1)
 
         workspace.closeTab(document.id)
         XCTAssertTrue(diagramDocuments(workspace).isEmpty)
-        XCTAssertTrue(workspace.diagramSessionStore.isEmpty)
+        XCTAssertTrue(workspace.diagrams.store.isEmpty)
     }
 
     func testDifferentRequestsOpenDifferentTabs() {
         let workspace = IDEWorkspace()
         workspace.bootstrap()
         defer { workspace.teardown() }
-        workspace.openDiagram(.classes(.project))
-        workspace.openDiagram(.classes(.package("com.example")))
-        workspace.openDiagram(.gradleModules)
+        workspace.diagrams.open(.classes(.project))
+        workspace.diagrams.open(.classes(.package("com.example")))
+        workspace.diagrams.open(.gradleModules)
         XCTAssertEqual(diagramDocuments(workspace).count, 3)
         XCTAssertEqual(
-            Set(diagramDocuments(workspace).compactMap { workspace.diagramSessionStore.session(for: $0.id)?.request.id }).count, 3
+            Set(diagramDocuments(workspace).compactMap { workspace.diagrams.store.session(for: $0.id)?.request.id }).count, 3
         )
     }
 
@@ -96,7 +96,7 @@ final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         workspace.bootstrap()
         defer { workspace.teardown() }
-        workspace.openDiagram(.gradleModules)
+        workspace.diagrams.open(.gradleModules)
         let snapshot = EditorPaneSnapshot(pane: workspace.workbench.activePane)
         XCTAssertTrue(snapshot.documents.allSatisfy { $0.contentKind != .diagram })
     }
@@ -105,9 +105,9 @@ final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         workspace.bootstrap()
         defer { workspace.teardown() }
-        workspace.openDiagram(.gradleModules)
+        workspace.diagrams.open(.gradleModules)
         let document = try XCTUnwrap(diagramDocuments(workspace).first)
-        let row = workspace.tabsByPane[workspace.workbench.activePane.id]?.first { $0.id == document.id }
+        let row = workspace.tabs.rowsByPane[workspace.workbench.activePane.id]?.first { $0.id == document.id }
         XCTAssertEqual(row?.symbolName, IDEDiagramRequest.gradleModules.symbolName)
     }
 
@@ -115,9 +115,9 @@ final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         workspace.bootstrap()
         defer { workspace.teardown() }
-        workspace.openDiagram(.gradleLibraries(projectPath: ":", configuration: "runtimeClasspath"))
+        workspace.diagrams.open(.gradleLibraries(projectPath: ":", configuration: "runtimeClasspath"))
         let document = try XCTUnwrap(diagramDocuments(workspace).first)
-        let session = try XCTUnwrap(workspace.diagramSessionStore.session(for: document.id))
+        let session = try XCTUnwrap(workspace.diagrams.store.session(for: document.id))
         try await waitUntil {
             if case .failed = session.state { return true }
             return false
@@ -134,9 +134,9 @@ final class IDEDiagramTabTests: XCTestCase, @unchecked Sendable {
             let workspace = IDEWorkspace()
             workspace.bootstrap()
             weakWorkspace = workspace
-            workspace.openDiagram(.classes(.project))
+            workspace.diagrams.open(.classes(.project))
             let document = try XCTUnwrap(diagramDocuments(workspace).first)
-            weakSession = workspace.diagramSessionStore.session(for: document.id)
+            weakSession = workspace.diagrams.store.session(for: document.id)
             try await waitUntil { weakSession?.loadedAt != nil }
             workspace.teardown()
         }

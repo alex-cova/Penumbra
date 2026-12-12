@@ -121,9 +121,24 @@ final class IDEDebuggerController {
         if dap.isActive { dap.stop() }
     }
 
+    /// Quick Evaluate's popover at the caret; one at a time.
+    @ObservationIgnored let quickEvaluatePopover = IDEQuickEvaluatePopover()
+
     func teardown() {
+        quickEvaluatePopover.dismiss()
         streamTraceWindow?.close()
         streamTraceWindow = nil
+    }
+
+    /// Shows the value of the selection, or of the name at the caret, in a popover (⌥⌘F8).
+    func quickEvaluate() {
+        guard isStopped, let textView = host?.activeEditor?.textView else { return }
+        let range = textView.selectedRange
+        guard let expression = IDEEvaluateExpressionScanner.expression(in: textView.text, selection: range) else {
+            host?.showEditorHint("No expression at the caret")
+            return
+        }
+        quickEvaluatePopover.present(expression: expression, debugger: self, in: textView, at: range.location)
     }
 
     // MARK: - State

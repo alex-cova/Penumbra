@@ -14,7 +14,7 @@ struct IDEAgentChangesPill: View {
         let files = IDEAIChangedFiles.summarize(conversation.entries)
         let live = files.filter { !$0.isReverted }.count
         if live > 0 {
-            let totals = workspace.aiChanges.totals
+            let totals = workspace.aiMode.changes.totals
             Button { isPresented.toggle() } label: {
                 HStack(spacing: IDEAppearance.Spacing.xs) {
                     Image(systemName: "plusminus.circle")

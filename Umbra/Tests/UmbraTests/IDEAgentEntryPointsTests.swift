@@ -103,7 +103,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
     private func controller(_ turns: [MockTurn] = [.text("ok")], settings: IDEAgentSettings? = nil) -> (IDEAgentController, MockLLMClient) {
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(settings: settings ?? makeSettings(), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         return (controller, client)
     }
 
@@ -154,7 +154,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         try "class A {}\n".write(to: file, atomically: true, encoding: .utf8)
         await workspace.openDocument(from: file)
 
-        workspace.toggleAgentPanel()
+        workspace.agentEntry.togglePanel()
         XCTAssertTrue(workspace.agent.isPanelVisible)
         XCTAssertFalse(workspace.agent.coversEditor, "docked, it leaves the editor visible")
 
@@ -169,7 +169,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
 
         workspace.agent.compose("hello", send: false)
         XCTAssertTrue(workspace.agent.isPanelVisible && !workspace.agent.coversEditor)
-        workspace.toggleAgentPanel()
+        workspace.agentEntry.togglePanel()
         XCTAssertFalse(workspace.agent.isPanelVisible, "the brain button closes it")
     }
 
@@ -177,7 +177,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         let restore = withPageLayout(true)
         defer { restore(); IDESettingsPresentation.shared.clearContext() }
         await waitForEditorSupport()
-        workspace.toggleAgentPanel()
+        workspace.agentEntry.togglePanel()
         XCTAssertTrue(workspace.agent.isPanelVisible)
         workspace.showSettings()
         XCTAssertTrue(workspace.agent.isPanelVisible)
@@ -191,13 +191,13 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         try "class A {}\n".write(to: file, atomically: true, encoding: .utf8)
         await waitForEditorSupport()
         await workspace.openDocument(from: file)
-        workspace.toggleAgentPanel()
+        workspace.agentEntry.togglePanel()
         XCTAssertTrue(workspace.agent.isPanelVisible)
         let id = try XCTUnwrap(workspace.workbench.activePane.selectedDocumentID)
         workspace.selectTab(id)
         XCTAssertFalse(workspace.agent.isPanelVisible, "clicking a tab shows the editor, as it does over Settings")
 
-        workspace.toggleAgentPanel()
+        workspace.agentEntry.togglePanel()
         await workspace.openDocument(from: file)
         XCTAssertFalse(workspace.agent.isPanelVisible, "so does opening a file")
     }
@@ -205,7 +205,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
     func testTheChatNeedsAnOpenProject() {
         let empty = IDEWorkspace()
         defer { empty.teardown() }
-        empty.toggleAgentPanel()
+        empty.agentEntry.togglePanel()
         XCTAssertFalse(empty.agent.isPanelVisible)
     }
 
@@ -255,7 +255,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
         let selected = (textView.text ?? "" as String) as NSString
         textView.selectedRange = selected.range(of: "  int a;\n  int b;\n")
-        workspace.askAgentAboutActiveSelection()
+        workspace.agentEntry.askAboutActiveSelection()
 
         XCTAssertTrue(workspace.agent.isPanelVisible)
         XCTAssertEqual(workspace.agent.draft, "About `src/A.java`, lines 2–3:\n\n```java\n  int a;\n  int b;\n```\n\n")
@@ -267,8 +267,8 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         await waitForEditorSupport()
         await workspace.openDocument(from: file)
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
-        XCTAssertTrue(workspace.agentContextMenuItems(context: .init(location: 0, selectedRange: NSRange(location: 0, length: 0)), textView: textView, url: file).isEmpty)
-        let items = workspace.agentContextMenuItems(context: .init(location: 0, selectedRange: NSRange(location: 0, length: 5)), textView: textView, url: file)
+        XCTAssertTrue(workspace.agentEntry.contextMenuItems(context: .init(location: 0, selectedRange: NSRange(location: 0, length: 0)), textView: textView, url: file).isEmpty)
+        let items = workspace.agentEntry.contextMenuItems(context: .init(location: 0, selectedRange: NSRange(location: 0, length: 5)), textView: textView, url: file)
         XCTAssertEqual(items.last?.title, "Ask Agent About Selection")
     }
 
@@ -279,7 +279,7 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(IDEAgentConversation.thinkingStatus(String(repeating: "a", count: 200)).count, "Thinking: ".count + 90)
 
         let controller = IDEAgentController(settings: makeSettings(), store: SessionStore(directory: project.appendingPathComponent("store")))
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.handle(.stateChanged(.streaming))
         controller.handle(.reasoningDelta("Reading the file."))
         XCTAssertEqual(controller.status, "Thinking: Reading the file.")
@@ -299,14 +299,14 @@ final class IDEAgentEntryPointsTests: XCTestCase, @unchecked Sendable {
         let usage = TokenUsage(inputTokens: 1_000_000, outputTokens: 500_000)
         let client = MockLLMClient(turns: [MockTurn([.textDelta("hi"), .usage(usage), .finished(.completed)])])
         let first = IDEAgentController(settings: settings, store: store, clientFactory: { _ in client })
-        first.attach(host: workspace)
+        first.attach(host: workspace.agentBridge)
         first.draft = "go"
         first.send()
         await waitIdle(first)
         XCTAssertEqual(try XCTUnwrap(first.cost), 1.0 * 1 + 0.5 * 2, accuracy: 1e-9)
 
         let second = IDEAgentController(settings: settings, store: store, clientFactory: { _ in client })
-        second.attach(host: workspace)
+        second.attach(host: workspace.agentBridge)
         second.restoreLatestIfNeeded()
         XCTAssertEqual(try XCTUnwrap(second.cost), 2.0, accuracy: 1e-9, "the total comes back with the conversation")
 

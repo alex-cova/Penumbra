@@ -9,7 +9,7 @@ struct IDELargeFileBanner: View {
 
     var body: some View {
         // Reading the tab rows re-renders this when the pane's selection changes.
-        let selectedID = workspace.tabsByPane[paneID]?.first(where: \.isSelected)?.id
+        let selectedID = workspace.tabs.rowsByPane[paneID]?.first(where: \.isSelected)?.id
         let document = workspace.workbench.layout.findPane(id: paneID)?.documents.first { $0.id == selectedID }
         if let document, let notice = document.largeFileNotice {
             HStack(spacing: IDEAppearance.Spacing.sm) {

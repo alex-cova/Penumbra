@@ -95,8 +95,8 @@ struct IDEAgentFieldRowView: View {
 
     private func send() {
         // A message that would be sent (not a /command) with no usable model asks for one first.
-        if isAIMode, !agent.draft.hasPrefix("/"), workspace.aiModelSetupHint(for: .code) != nil {
-            workspace.requestAIModelSetup(for: .code)
+        if isAIMode, !agent.draft.hasPrefix("/"), workspace.aiMode.modelSetupHint(for: .code) != nil {
+            workspace.aiMode.requestModelSetup(for: .code)
             return
         }
         agent.submit()

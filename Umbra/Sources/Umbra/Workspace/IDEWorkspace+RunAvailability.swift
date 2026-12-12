@@ -184,7 +184,7 @@ extension IDEWorkspace {
     func refreshGradleResultGutter() {
         let pane = workbench.activePane
         guard let language = pane.selectedDocument?.languageIdentifier, language == "java" || language == "kotlin",
-              let view = hostCache.peek(pane.id)?.textView else { return }
+              let view = editorHosts.peek(pane.id)?.textView else { return }
         refreshJavaRunAvailability(from: view)
     }
 

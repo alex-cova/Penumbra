@@ -137,7 +137,7 @@ extension IDEWorkspace {
 
     func closeProfileSession(_ documentID: UUID, in pane: EditorPane) {
         guard let session = profiler.removeSession(for: documentID) else { return }
-        hostCache.peek(pane.id)?.profileViewer.detach(session)
+        editorHosts.peek(pane.id)?.profileViewer.detach(session)
         session.cancel()
     }
 
@@ -194,7 +194,7 @@ extension IDEWorkspace {
     /// hot-line tint repainted.
     func refreshAnnotationColumnsInOpenEditors() {
         for pane in workbench.panes {
-            guard let textView = hostCache.peek(pane.id)?.textView,
+            guard let textView = editorHosts.peek(pane.id)?.textView,
                   pane.selectedDocument?.contentKind == .text else { continue }
             let url = pane.selectedDocument?.url
             if profiler.hintsOwnAnnotations(of: url) {

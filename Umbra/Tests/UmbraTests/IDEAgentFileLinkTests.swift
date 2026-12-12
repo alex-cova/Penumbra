@@ -149,10 +149,10 @@ final class IDEAgentFileLinkTests: XCTestCase {
         workspace.project.setRoot(project)
         workspace.bootstrap()
 
-        await workspace.openAgentCitedFile(IDEAgentFileLinks.Reference(path: "src/Missing.java", line: 1, column: nil))
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "src/Missing.java", line: 1, column: nil))
         XCTAssertNil(workspace.workbench.activePane.selectedDocument)
 
-        await workspace.openAgentCitedFile(IDEAgentFileLinks.Reference(path: path, line: 2, column: 5))
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: path, line: 2, column: 5))
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
         let host = workspace.host(for: workspace.workbench.activePaneID)
         let onLineTwo = IDEWorkspace.utf16Range(ofLine: 2, column: 5, in: source)
@@ -160,14 +160,14 @@ final class IDEAgentFileLinkTests: XCTestCase {
         XCTAssertEqual(document.selectedRange, onLineTwo)
         XCTAssertEqual(host.textView.selectedRange, onLineTwo)
 
-        await workspace.openAgentCitedFile(IDEAgentFileLinks.Reference(path: "src/main/java/com/balatro/LongArrayLock.java", line: 4, column: 1))
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "src/main/java/com/balatro/LongArrayLock.java", line: 4, column: 1))
         XCTAssertEqual(workspace.workbench.activePane.selectedDocument?.id, document.id, "the open tab is focused, not loaded again")
         let onLineFour = IDEWorkspace.utf16Range(ofLine: 4, column: 1, in: source)
         XCTAssertEqual(host.textView.selectedRange, onLineFour)
 
         let dirty = source + "// cited\n"
         host.textView.text = dirty
-        await workspace.openAgentCitedFile(IDEAgentFileLinks.Reference(path: path, line: 6, column: 3))
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: path, line: 6, column: 3))
         let inBuffer = IDEWorkspace.utf16Range(ofLine: 6, column: 3, in: dirty)
         XCTAssertNotEqual(inBuffer, IDEWorkspace.utf16Range(ofLine: 6, column: 3, in: source))
         XCTAssertEqual(host.textView.selectedRange, inBuffer, "the caret uses the unsaved text")

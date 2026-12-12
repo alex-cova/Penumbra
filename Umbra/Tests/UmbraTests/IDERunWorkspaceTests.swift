@@ -81,7 +81,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         configuration.jdkHome = jdk.home.path
 
         let session = try XCTUnwrap(workspace.startRunSession(configuration))
-        XCTAssertTrue(workspace.showsRunTab)
+        XCTAssertTrue(workspace.bottomTabs.isAvailable(.run))
         XCTAssertTrue(workspace.bottomTabs.isSelected(.run))
         let prompted = await waitUntil { session.isRunning && session.log.plainText.contains("Name: ") }
         XCTAssertTrue(prompted, session.log.plainText)
@@ -137,7 +137,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         configuration.jdkHome = nil
         XCTAssertNil(workspace.startRunSession(configuration))
         XCTAssertEqual(workspace.runConfigurationDraft?.id, configuration.id)
-        XCTAssertFalse(workspace.showsRunTab)
+        XCTAssertFalse(workspace.bottomTabs.isAvailable(.run))
         XCTAssertTrue(workspace.runs.sessions.isEmpty)
     }
 

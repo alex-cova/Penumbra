@@ -108,7 +108,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         await send(controller, "hi")
 
         let session = try XCTUnwrap(controller.currentSessionForTesting)
@@ -128,7 +128,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         await send(controller, "hi")
 
         let session = try XCTUnwrap(controller.currentSessionForTesting)
@@ -188,7 +188,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         await send(controller, "hi")
 
         let entries = controller.selected.entries
@@ -207,7 +207,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         await send(controller, "hi")
 
         let session = try XCTUnwrap(controller.currentSessionForTesting)
@@ -223,7 +223,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         await send(controller, "hi")
 
         let session = try XCTUnwrap(controller.currentSessionForTesting)
@@ -240,7 +240,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.selected.helperClientFactory = { _ in ChildClient(client: helper, model: "qwen3-coder:30b") }
         controller.selected.runLocal(prompt: "where is it?")
         for _ in 0..<500 where controller.isRunning { try? await Task.sleep(for: .milliseconds(10)) }
@@ -261,7 +261,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory),
             clientFactory: { _ in MockLLMClient(turns: []) })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.selected.runLocal(prompt: "where is it?")
         XCTAssertTrue(controller.selected.entries.contains {
             $0.kind == .notice && $0.text.contains("No helper model is set")
@@ -274,7 +274,7 @@ final class IDEAgentHelperModelTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [.text("hi")])
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.choiceClientFactory = { _, _ in client }
         controller.selected.modelChoice = IDEAIModelChoice(provider: .mlx, model: "chat-model")
         await send(controller, "hi")

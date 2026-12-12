@@ -11,13 +11,13 @@ struct IDEToolsMenu: View {
     private var workspace: IDEWorkspace? { ref.workspace }
 
     var body: some View {
-        Button("New Agent Chat", systemImage: "plus.bubble", action: { workspace?.newAgentChat() })
+        Button("New Agent Chat", systemImage: "plus.bubble", action: { workspace?.agentEntry.newChat() })
             .keyboardShortcut("t", modifiers: [.command, .option])
             .disabled(!(workspace?.hasOpenProject ?? false))
-        Button("Next Agent Chat", action: { workspace?.selectAgentChat(1) })
+        Button("Next Agent Chat", action: { workspace?.agentEntry.selectChat(1) })
             .keyboardShortcut("]", modifiers: [.command, .option])
             .disabled(!(workspace?.hasOpenProject ?? false) || (workspace?.agent.conversations.count ?? 0) < 2)
-        Button("Previous Agent Chat", action: { workspace?.selectAgentChat(-1) })
+        Button("Previous Agent Chat", action: { workspace?.agentEntry.selectChat(-1) })
             .keyboardShortcut("[", modifiers: [.command, .option])
             .disabled(!(workspace?.hasOpenProject ?? false) || (workspace?.agent.conversations.count ?? 0) < 2)
         IDEMenuContributions(menu: .tools, ref: ref)

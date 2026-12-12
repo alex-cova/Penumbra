@@ -49,19 +49,19 @@ struct IDEJavaModule: IDELanguageModule {
             EditorCommand(id: "app.java.showMavenOutput", title: "Java: Show Maven Output", group: "Java",
                           action: { [weak workspace] in workspace?.showMavenOutput() }),
             EditorCommand(id: "app.java.showClassDiagram", title: "Java: Show Class Diagram", group: "Java",
-                          action: { [weak workspace] in workspace?.showClassDiagramForActiveFile() }),
+                          action: { [weak workspace] in workspace?.diagrams.showClassDiagramForActiveFile() }),
             EditorCommand(id: "app.java.showPackageDiagram", title: "Java: Show Package Class Diagram", group: "Java",
-                          action: { [weak workspace] in workspace?.showClassDiagramForActivePackage() }),
+                          action: { [weak workspace] in workspace?.diagrams.showClassDiagramForActivePackage() }),
             EditorCommand(id: "app.java.showProjectDiagram", title: "Java: Show Project Class Diagram", group: "Java",
-                          action: { [weak workspace] in workspace?.showClassDiagramForProject() }),
+                          action: { [weak workspace] in workspace?.diagrams.showClassDiagramForProject() }),
             EditorCommand(id: "app.java.showGradleModuleDiagram", title: "Gradle: Show Module Diagram", group: "Java",
-                          action: { [weak workspace] in workspace?.showGradleModuleDiagram() }),
+                          action: { [weak workspace] in workspace?.diagrams.showGradleModuleDiagram() }),
             EditorCommand(id: "app.java.showGradleDependencyDiagram", title: "Gradle: Show Dependency Diagram", group: "Java",
-                          action: { [weak workspace] in workspace?.showGradleDependencyDiagram() }),
+                          action: { [weak workspace] in workspace?.diagrams.showGradleDependencyDiagram() }),
             EditorCommand(id: "app.java.showMavenModuleDiagram", title: "Maven: Show Module Diagram", group: "Java",
-                          action: { [weak workspace] in workspace?.showMavenModuleDiagram() }),
+                          action: { [weak workspace] in workspace?.diagrams.showMavenModuleDiagram() }),
             EditorCommand(id: "app.java.showMavenDependencyDiagram", title: "Maven: Show Dependency Diagram", group: "Java",
-                          action: { [weak workspace] in workspace?.showMavenDependencyDiagram() })
+                          action: { [weak workspace] in workspace?.diagrams.showMavenDependencyDiagram() })
         ]
     }
 
@@ -91,12 +91,12 @@ struct IDEJavaModule: IDELanguageModule {
     func toolWindows(for workspace: IDEWorkspace) -> [IDEToolWindow] {
         var windows: [IDEToolWindow] = []
         if workspace.showsLeadingToolWindows {
-            if workspace.showsDebugTab {
+            if workspace.bottomTabs.isAvailable(.debug) {
                 windows.append(workspace.bottomToolWindow(
                     .debug, "ladybug", "Debug", nil, .red, .leadingBottom, order: IDEToolWindow.Order.debug
                 ))
             }
-            if workspace.showsTestResultsTab {
+            if workspace.bottomTabs.isAvailable(.testResults) {
                 windows.append(workspace.bottomToolWindow(
                     .testResults, "flask", "Test Results", nil, .green, .leadingBottom, order: IDEToolWindow.Order.testResults
                 ))
@@ -107,13 +107,13 @@ struct IDEJavaModule: IDELanguageModule {
                     order: IDEToolWindow.Order.coverage
                 ))
             }
-            if workspace.showsTypeHierarchyTab {
+            if workspace.bottomTabs.isAvailable(.typeHierarchy) {
                 windows.append(workspace.bottomToolWindow(
                     .typeHierarchy, "list.bullet.indent", "Hierarchy", nil, .secondary, .leadingBottom,
                     order: IDEToolWindow.Order.typeHierarchy
                 ))
             }
-            if workspace.showsCallHierarchyTab {
+            if workspace.bottomTabs.isAvailable(.callHierarchy) {
                 windows.append(workspace.bottomToolWindow(
                     .callHierarchy, "phone.arrow.down.left", "Call Hierarchy", nil, .secondary, .leadingBottom,
                     order: IDEToolWindow.Order.callHierarchy
@@ -126,7 +126,7 @@ struct IDEJavaModule: IDELanguageModule {
     func bottomTabs(for workspace: IDEWorkspace) -> [IDEBottomTabContribution] {
         typealias Order = IDEBottomPanelTab.Order
         var tabs: [IDEBottomTabContribution] = []
-        if workspace.showsRunTab {
+        if workspace.bottomTabs.isAvailable(.run) {
             tabs.append(IDEBottomTabContribution(
                 tab: .run, order: Order.run,
                 item: { workspace in
@@ -140,7 +140,7 @@ struct IDEJavaModule: IDELanguageModule {
                 controls: { _ in AnyView(IDERunControls()) }
             ))
         }
-        if workspace.showsTypeHierarchyTab {
+        if workspace.bottomTabs.isAvailable(.typeHierarchy) {
             tabs.append(IDEBottomTabContribution(
                 tab: .typeHierarchy, order: Order.typeHierarchy,
                 item: { workspace in
@@ -153,7 +153,7 @@ struct IDEJavaModule: IDELanguageModule {
                 content: { _ in AnyView(IDETypeHierarchyPanel()) }
             ))
         }
-        if workspace.showsTestResultsTab {
+        if workspace.bottomTabs.isAvailable(.testResults) {
             tabs.append(IDEBottomTabContribution(
                 tab: .testResults, order: Order.testResults,
                 item: { workspace in
@@ -193,7 +193,7 @@ struct IDEJavaModule: IDELanguageModule {
                 content: { _ in AnyView(IDECoveragePanel()) }
             ))
         }
-        if workspace.showsDebugTab {
+        if workspace.bottomTabs.isAvailable(.debug) {
             tabs.append(IDEBottomTabContribution(
                 tab: .debug, order: Order.debug,
                 item: { workspace in
@@ -205,7 +205,7 @@ struct IDEJavaModule: IDELanguageModule {
                 content: { _ in AnyView(IDEDebugPanel()) }
             ))
         }
-        if workspace.showsCallHierarchyTab {
+        if workspace.bottomTabs.isAvailable(.callHierarchy) {
             tabs.append(IDEBottomTabContribution(
                 tab: .callHierarchy, order: Order.callHierarchy,
                 item: { workspace in
@@ -332,20 +332,20 @@ private struct IDEJavaDiagramItems: View {
 
     var body: some View {
         Menu("Diagrams") {
-            Button("Show Class Diagram") { workspace?.showClassDiagramForActiveFile() }
-                .disabled(!(workspace?.canShowClassDiagram ?? false))
-            Button("Show Package Class Diagram") { workspace?.showClassDiagramForActivePackage() }
-                .disabled(workspace?.activeJavaFileURL == nil)
-            Button("Show Project Class Diagram") { workspace?.showClassDiagramForProject() }
-                .disabled(!(workspace?.canShowClassDiagram ?? false))
+            Button("Show Class Diagram") { workspace?.diagrams.showClassDiagramForActiveFile() }
+                .disabled(!(workspace?.diagrams.canShowClassDiagram ?? false))
+            Button("Show Package Class Diagram") { workspace?.diagrams.showClassDiagramForActivePackage() }
+                .disabled(workspace?.diagrams.activeJavaFileURL == nil)
+            Button("Show Project Class Diagram") { workspace?.diagrams.showClassDiagramForProject() }
+                .disabled(!(workspace?.diagrams.canShowClassDiagram ?? false))
             Divider()
-            Button("Show Gradle Module Diagram") { workspace?.showGradleModuleDiagram() }
+            Button("Show Gradle Module Diagram") { workspace?.diagrams.showGradleModuleDiagram() }
                 .disabled(!(workspace?.gradle.isActive ?? false))
-            Button("Show Gradle Dependency Diagram") { workspace?.showGradleDependencyDiagram() }
+            Button("Show Gradle Dependency Diagram") { workspace?.diagrams.showGradleDependencyDiagram() }
                 .disabled(!(workspace?.gradle.isActive ?? false))
-            Button("Show Maven Module Diagram") { workspace?.showMavenModuleDiagram() }
+            Button("Show Maven Module Diagram") { workspace?.diagrams.showMavenModuleDiagram() }
                 .disabled(!(workspace?.maven.isActive ?? false) || (workspace?.gradle.isActive ?? false))
-            Button("Show Maven Dependency Diagram") { workspace?.showMavenDependencyDiagram() }
+            Button("Show Maven Dependency Diagram") { workspace?.diagrams.showMavenDependencyDiagram() }
                 .disabled(!(workspace?.maven.isActive ?? false) || (workspace?.gradle.isActive ?? false))
         }
     }

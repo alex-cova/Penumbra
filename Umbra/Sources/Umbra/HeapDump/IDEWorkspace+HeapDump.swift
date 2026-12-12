@@ -154,7 +154,7 @@ extension IDEWorkspace {
 
     func closeHeapDumpSession(_ documentID: UUID, in pane: EditorPane) {
         guard let session = heapDumpSessionStore.removeSession(for: documentID) else { return }
-        hostCache.peek(pane.id)?.heapDumpViewer.detach(session)
+        editorHosts.peek(pane.id)?.heapDumpViewer.detach(session)
         session.cancel()
     }
 

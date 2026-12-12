@@ -143,12 +143,12 @@ final class IDETerminalFindTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(host.isFindBarVisible)
 
         window.makeFirstResponder(host.terminalView)
-        workspace.showFind()
+        workspace.bufferFind.showFind()
         XCTAssertTrue(host.isFindBarVisible, "⌘F in the terminal opens the terminal's find bar")
         XCTAssertTrue(IDETerminalHostView.owning(window.firstResponder) === host)
 
         // ⌘F again from the bar's own field keeps it open and focused.
-        workspace.showFind()
+        workspace.bufferFind.showFind()
         XCTAssertTrue(host.isFindBarVisible)
         XCTAssertTrue(IDETerminalHostView.owning(window.firstResponder) === host)
     }

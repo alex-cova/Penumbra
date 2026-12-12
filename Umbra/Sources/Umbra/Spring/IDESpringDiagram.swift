@@ -43,7 +43,7 @@ enum IDESpringDiagram {
     static func load(_ request: IDEDiagramRequest, workspace: IDEWorkspace) async -> IDEDiagramLoad? {
         guard let parsed = IDESpringDiagramRequest.parse(request) else { return nil }
         let indexer = workspace.javaSupport.springIndexer
-        let options = workspace.springStore.graphOptions
+        let options = workspace.spring.store.graphOptions
         let title = request.title
         return await Task.detached(priority: .userInitiated) { () -> IDEDiagramLoad in
             let store = indexer.store

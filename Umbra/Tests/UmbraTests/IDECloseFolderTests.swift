@@ -119,17 +119,17 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
     /// Problems and Debug belong to the project: after Close Folder, even with an Untitled file
     /// open (⌘N), neither the tab strip nor the stripe offers them and the panel is back on the shell.
     func testCloseFolderHidesProblemsAndDebugEvenWithAnUntitledFileOpen() {
-        XCTAssertTrue(workspace.showsProblemsTab)
+        XCTAssertTrue(workspace.bottomTabs.isAvailable(.problems))
         workspace.debugger.dap.beginLaunch(of: "app")
         workspace.bottomTabs.show(.debug)
-        XCTAssertTrue(workspace.showsDebugTab)
+        XCTAssertTrue(workspace.bottomTabs.isAvailable(.debug))
 
         workspace.closeFolder()
         workspace.newFile()
 
         XCTAssertTrue(workspace.hasOpenDocuments)
-        XCTAssertFalse(workspace.showsProblemsTab)
-        XCTAssertFalse(workspace.showsDebugTab)
+        XCTAssertFalse(workspace.bottomTabs.isAvailable(.problems))
+        XCTAssertFalse(workspace.bottomTabs.isAvailable(.debug))
         XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
         let windows = workspace.toolWindows.map(\.id)
         XCTAssertFalse(windows.contains("problems"))
@@ -150,21 +150,21 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
             root: HierarchyItem(id: "Base", name: "Base", kind: .classType, origin: .project), file: nil
         )
         workspace.pinTypeHierarchy()
-        workspace.isSwiftUIPreviewVisible = true
-        XCTAssertTrue(workspace.showsRunTab)
+        workspace.swiftUIPreview.isVisible = true
+        XCTAssertTrue(workspace.bottomTabs.isAvailable(.run))
         XCTAssertTrue(workspace.showsCoverageTab)
-        XCTAssertTrue(workspace.showsTypeHierarchyTab)
+        XCTAssertTrue(workspace.bottomTabs.isAvailable(.typeHierarchy))
         XCTAssertTrue(session.isActive)
 
         workspace.closeFolder()
         workspace.newFile()
 
         XCTAssertFalse(session.isActive, "a program the closed project started must not keep running")
-        XCTAssertFalse(workspace.showsRunTab)
+        XCTAssertFalse(workspace.bottomTabs.isAvailable(.run))
         XCTAssertFalse(workspace.showsCoverageTab)
-        XCTAssertFalse(workspace.showsTypeHierarchyTab)
+        XCTAssertFalse(workspace.bottomTabs.isAvailable(.typeHierarchy))
         XCTAssertTrue(workspace.typePins.isEmpty)
-        XCTAssertFalse(workspace.isSwiftUIPreviewVisible)
+        XCTAssertFalse(workspace.swiftUIPreview.isVisible)
         XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
     }
 
@@ -172,7 +172,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
     func testStoppingAnIdleDebuggerKeepsTheDebugTabHidden() {
         workspace.debugger.stop()
 
-        XCTAssertFalse(workspace.showsDebugTab)
+        XCTAssertFalse(workspace.bottomTabs.isAvailable(.debug))
     }
 
     /// F-20: closing the window stops an active DAP session too, not just the Java one —

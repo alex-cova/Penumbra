@@ -23,7 +23,7 @@ struct IDESpringConfigurationView: View {
                     let configs = data.context.model.beans.filter { $0.stereotypes.contains(.configuration) }
                     if configs.isEmpty { none("None registered.") }
                     ForEach(configs, id: \.id) { bean in
-                        Button { workspace.openSpringLocation(bean.location, title: bean.name) } label: {
+                        Button { workspace.spring.openLocation(bean.location, title: bean.name) } label: {
                             Label(bean.name, systemImage: "gearshape").font(IDEAppearance.Typography.body)
                         }.buttonStyle(.plain)
                     }
@@ -32,7 +32,7 @@ struct IDESpringConfigurationView: View {
                     if config.files.isEmpty { none("No application.properties or application.yml found.") }
                     ForEach(config.files, id: \.url) { file in
                         let problems = snapshot.configDiagnostics[file.url] ?? []
-                        Button { workspace.openSpringConfigFile(file.url) } label: {
+                        Button { workspace.spring.openConfigFile(file.url) } label: {
                             HStack {
                                 Image(systemName: "doc.text").accessibilityHidden(true)
                                 VStack(alignment: .leading) {
@@ -49,17 +49,17 @@ struct IDESpringConfigurationView: View {
                     let links = data.context.model.configurationLinks
                     if links.isEmpty { none("No @Import, @ComponentScan or @ImportResource found.") }
                     ForEach(Array(links.enumerated()), id: \.offset) { _, link in
-                        Button { workspace.openSpringLocation(link.location, title: link.from) } label: {
+                        Button { workspace.spring.openLocation(link.location, title: link.from) } label: {
                             Text(describe(link)).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.foreground).multilineTextAlignment(.leading)
                         }.buttonStyle(.plain)
                     }
-                    Button("Show Application Context Graph") { workspace.openSpringContextGraph(contextID: data.id) }.controlSize(.small)
+                    Button("Show Application Context Graph") { workspace.spring.openContextGraph(contextID: data.id) }.controlSize(.small)
                 }
                 Section("Conditional configuration") {
                     let conditional = data.context.model.beans.filter { $0.certainty.isConditional || $0.certainty.isInactive }
                     if conditional.isEmpty { none("Every bean is registered unconditionally.") }
                     ForEach(conditional, id: \.id) { bean in
-                        Button { workspace.openSpringLocation(bean.location, title: bean.name) } label: {
+                        Button { workspace.spring.openLocation(bean.location, title: bean.name) } label: {
                             VStack(alignment: .leading) {
                                 Text(bean.name).font(IDEAppearance.Typography.body)
                                 Text(reasons(bean.certainty)).font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -71,7 +71,7 @@ struct IDESpringConfigurationView: View {
                     let all = snapshot.configDiagnostics.flatMap { url, list in list.map { (url, $0) } }
                     if all.isEmpty { none("No problems in the property files.") }
                     ForEach(Array(all.prefix(200).enumerated()), id: \.offset) { _, item in
-                        Button { workspace.openSpringLocation(item.1.location, title: item.1.code) } label: {
+                        Button { workspace.spring.openLocation(item.1.location, title: item.1.code) } label: {
                             Text("\(item.0.lastPathComponent): \(item.1.message)").font(IDEAppearance.Typography.caption)
                                 .foregroundStyle(item.1.severity == .error ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.foreground)
                                 .multilineTextAlignment(.leading)

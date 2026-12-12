@@ -82,9 +82,9 @@ extension View {
     /// Keeps the window's `aiChanges` diffs current for these files: worked out again off the main actor
     /// whenever the list, the run state or the project changes.
     func ideAIChangesRefresh(files: [IDEAIChangedFile], isRunning: Bool, workspace: IDEWorkspace) -> some View {
-        task(id: IDEAIChangesRefreshKey(files: files, isRunning: isRunning, root: workspace.agentProjectRoot)) {
-            await workspace.aiChanges.update(
-                files: files, root: workspace.agentProjectRoot, unsaved: workspace.agentUnsavedBuffers())
+        task(id: IDEAIChangesRefreshKey(files: files, isRunning: isRunning, root: workspace.agentBridge.agentProjectRoot)) {
+            await workspace.aiMode.changes.update(
+                files: files, root: workspace.agentBridge.agentProjectRoot, unsaved: workspace.unsavedBuffers())
         }
     }
 }
@@ -147,7 +147,7 @@ struct IDEAIChangesTab: View {
 
     private func header(files: [IDEAIChangedFile]) -> some View {
         let live = files.filter { !$0.isReverted }
-        let totals = workspace.aiChanges.totals
+        let totals = workspace.aiMode.changes.totals
         return HStack(spacing: IDEAppearance.Spacing.xs) {
             Text("\(live.count) \(live.count == 1 ? "file" : "files") changed")
                 .font(IDEAppearance.Typography.sectionHeader)
@@ -198,7 +198,7 @@ struct IDEAIChangesTab: View {
 
     private func row(for file: IDEAIChangedFile) -> some View {
         let isExpanded = expanded.contains(file.path)
-        let result = workspace.aiChanges.results[file.path]
+        let result = workspace.aiMode.changes.results[file.path]
         return VStack(alignment: .leading, spacing: 0) {
             Button {
                 isListFocused = true
@@ -246,7 +246,7 @@ struct IDEAIChangesTab: View {
                 Button("Open Diff in Editor") { openDiff(file) }
                 Button("Open File") {
                     onDismiss?()
-                    Task { await workspace.openAgentCitedFile(.init(path: file.path)) }
+                    Task { await workspace.agentEntry.openCitedFile(.init(path: file.path)) }
                 }
                 Divider()
                 Button("Copy Path") { IDEAgentPathCopy.copy(file.path) }

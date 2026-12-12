@@ -67,7 +67,7 @@ struct IDEHexModule: IDELanguageModule {
             EditorCommand(id: Self.goToOffset, title: "Go to Offset…", group: "Hex", shortcutDisplay: "⌘L") { [weak workspace] in
                 workspace?.palette.showGoToLine()
             },
-            EditorCommand(id: Self.find, title: "Find Bytes…", group: "Hex", shortcutDisplay: "⌘F") { [weak workspace] in workspace?.showFind() },
+            EditorCommand(id: Self.find, title: "Find Bytes…", group: "Hex", shortcutDisplay: "⌘F") { [weak workspace] in workspace?.bufferFind.showFind() },
             EditorCommand(id: Self.toggleInsert, title: "Toggle Insert Mode", group: "Hex") { [weak workspace] in workspace?.toggleHexInsertMode() },
             EditorCommand(id: Self.zeroSelection, title: "Zero Selection", group: "Hex") { [weak workspace] in workspace?.zeroHexSelection() },
             EditorCommand(id: Self.compareDisk, title: "Compare with Disk", group: "Hex") { [weak workspace] in workspace?.compareHexWithDisk() },

@@ -83,7 +83,7 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(
             settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
-        controller.attach(host: workspace)
+        controller.attach(host: workspace.agentBridge)
         controller.scheduler.stop()
         controller.newConversation()
         return (controller, client)

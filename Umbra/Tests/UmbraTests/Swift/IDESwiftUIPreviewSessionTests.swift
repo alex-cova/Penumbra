@@ -364,7 +364,7 @@ final class IDESwiftUIPreviewSessionTests: XCTestCase, @unchecked Sendable {
         await workspace.openDocument(from: first)
         await workspace.openDocument(from: second)
         await workspace.openDocument(from: notes)
-        XCTAssertFalse(workspace.canPreviewSwiftUI, "a text file is not previewed")
+        XCTAssertFalse(workspace.swiftUIPreview.canPreview, "a text file is not previewed")
 
         let pane = workspace.workbench.activePane
         func select(_ url: URL) throws {
@@ -373,9 +373,9 @@ final class IDESwiftUIPreviewSessionTests: XCTestCase, @unchecked Sendable {
             workspace.refreshPresentation()
         }
         try select(second)
-        XCTAssertTrue(workspace.canPreviewSwiftUI)
-        workspace.toggleSwiftUIPreview()
-        let session = try XCTUnwrap(workspace.swiftUIPreview)
+        XCTAssertTrue(workspace.swiftUIPreview.canPreview)
+        workspace.swiftUIPreview.toggle()
+        let session = try XCTUnwrap(workspace.swiftUIPreview.session)
         XCTAssertEqual(session.fileName, "Second.swift")
 
         // Another Swift file in front: its preview is asked for, after a short pause.
@@ -387,10 +387,10 @@ final class IDESwiftUIPreviewSessionTests: XCTestCase, @unchecked Sendable {
         try select(notes)
         try await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(session.fileName, "First.swift")
-        XCTAssertTrue(workspace.isSwiftUIPreviewVisible)
+        XCTAssertTrue(workspace.swiftUIPreview.isVisible)
 
-        workspace.hideSwiftUIPreview()
-        XCTAssertFalse(workspace.isSwiftUIPreviewVisible)
+        workspace.swiftUIPreview.hide()
+        XCTAssertFalse(workspace.swiftUIPreview.isVisible)
         try select(second)
         try await Task.sleep(for: .milliseconds(600))
         XCTAssertEqual(session.fileName, "First.swift", "a hidden canvas does not follow the tabs")
@@ -446,9 +446,9 @@ final class IDESwiftUIPreviewSessionTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(handled)
 
         // The eye opens the canvas on that preview.
-        workspace.showSwiftUIPreview(blockIndex: 1)
-        XCTAssertTrue(workspace.isSwiftUIPreviewVisible)
-        let session = try XCTUnwrap(workspace.swiftUIPreview)
+        workspace.swiftUIPreview.show(blockIndex: 1)
+        XCTAssertTrue(workspace.swiftUIPreview.isVisible)
+        let session = try XCTUnwrap(workspace.swiftUIPreview.session)
         XCTAssertEqual(session.selectedIndex, 1)
     }
 

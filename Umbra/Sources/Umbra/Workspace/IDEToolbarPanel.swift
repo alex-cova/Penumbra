@@ -11,9 +11,9 @@ struct IDEToolbarPanel: View {
 
     var body: some View {
         let _ = IDEBodyDiagnostics.note("IDEToolbarPanel")
-        if workspace.isAIMode {
+        if workspace.mode.isAIMode {
             IDEAIToolbarRow()
-        } else if workspace.isTerminalMode {
+        } else if workspace.mode.isTerminalMode {
             IDETerminalModeToolbarRow()
         } else {
             IDEToolbarEditorRow()
@@ -26,7 +26,7 @@ struct IDEToolbarPanel: View {
         .environment({
             let workspace = IDEWorkspace()
             let paneID = UUID()
-            workspace.tabsByPane = [
+            workspace.tabs.rowsByPane = [
                 paneID: [
                     IDETabRow(id: UUID(), title: "Editor.swift", isDirty: true, isSelected: true)
                 ]

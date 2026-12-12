@@ -299,7 +299,7 @@ extension IDEWorkspace {
     func closeHexSession(_ documentID: UUID) {
         guard let session = hexSessionStore.removeSession(for: documentID) else { return }
         for pane in workbench.panes {
-            hostCache.peek(pane.id)?.hexViewer.detach(session)
+            editorHosts.peek(pane.id)?.hexViewer.detach(session)
         }
         session.close()
     }

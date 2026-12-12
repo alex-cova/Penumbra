@@ -31,7 +31,8 @@ public final class IDEWorkspace {
     /// Which bottom tab shows: the read-only tabs, the tool-window stripe, the fall-back to a shell (`IDEBottomPanelController`).
     let bottomTabs: IDEBottomPanelController
     let workspaceBridge = PenumbraWorkbenchWorkspaceBridge()
-    let hostCache = EditorHostCache<UUID, IDEEditorPaneHost>(maxEntries: 16)
+    /// The panes' editor hosts and the layout epoch (`IDEEditorHostRegistry`).
+    let editorHosts = IDEEditorHostRegistry()
     /// Each diff and three-way merge tab's session, by its document's id (F-11).
     let diffSessionStore = IDEDiffSessionStore()
     let hexSessionStore = IDEHexSessionStore()
@@ -47,7 +48,7 @@ public final class IDEWorkspace {
         manualInjectionStore.provider(forDocumentID: document.id, url: document.url, displayName: document.displayName)
     }
     /// Each diagram, Flight Recorder profile and hex tab's session, by document id (F-11).
-    let diagramSessionStore = IDEDiagramSessionStore()
+    let diagrams = IDEDiagramController()
     let heapDumpSessionStore = IDEHeapDumpSessionStore()
     /// Each image tab's photo-editor session, by document id. Created on entering edit mode,
     /// released when the document closes everywhere.
@@ -68,8 +69,6 @@ public final class IDEWorkspace {
     var adapter: PenumbraWorkbenchEditorAdapter!
     /// The window's one command palette: creating it, retargeting it per pane, and presenting its lists (`IDEPaletteController`).
     let palette = IDEPaletteController()
-    @ObservationIgnored
-    var hostedPaneIDs: Set<UUID> = []
     /// Ranged edits an editor reported since its last `textViewDidChange`, kept only while another
     /// pane shows the same document so they can be replayed there.
     @ObservationIgnored var pendingMirrorChanges: [ObjectIdentifier: [TextContentChange]] = [:]
@@ -127,12 +126,6 @@ public final class IDEWorkspace {
     /// A `var` so tests can give the window a chat controller that talks to a scripted client.
     var aiChat = IDEAIChatController(store: IDEWorkspace.isSessionPersistenceEnabled ? IDEAIChatController.appStore() : nil)
     let aiSessions = IDEAISessions(store: IDEWorkspace.isSessionPersistenceEnabled ? IDEAgentController.appStore() : nil)
-    /// The Manage Models sheet of AI mode.
-    var isAIModelsPresented = false
-    /// The guided "Set up a model" sheet of AI mode, for the tab that asked.
-    var aiModelSetup: IDEAITab?
-    /// Set once the sheet has opened on its own, so it never opens by itself twice in a window.
-    var hasOfferedAIModelSetup = false
     /// The Type Hierarchy tab's content; empty until ⌃H (or Java > Type Hierarchy) asks for one.
     let typeHierarchy = IDETypeHierarchyStore()
     /// Hierarchies kept with Pin Tab, and which one the tab shows (nil: the live one).
@@ -395,13 +388,26 @@ public final class IDEWorkspace {
         reference.workspace = self
         testResults.gradle.onGutterResultsChanged = { [weak self] in self?.refreshGradleResultGutter() }
         if Self.isSessionPersistenceEnabled { localHistory.enable(baseDirectory: IDELocalHistoryRecorder.defaultDirectory()) }
-        agent.attach(host: self)
+        agent.attach(host: agentBridge)
         tabs.attach(host: self)
+        tabs.symbolName = { [unowned self] document in
+            document.contentKind == .diagram
+                ? self.diagrams.store.session(for: document.id)?.request.symbolName
+                : (document.contentKind == .profile ? "flame" : (document.contentKind == .heapDump ? "memorychip" : nil))
+        }
         persistence.attach(host: self)
         sidebar.attach(host: self)
         terminal.attach(host: self)
         bottomTabs.attach(host: self)
         palette.attach(host: self)
+        editorHosts.makeHost = { [unowned self] paneID in self.makeHost(paneID: paneID) }
+        mode.attach(host: self)
+        agentEntry.attach(host: self)
+        bufferFind.attach(host: self)
+        aiMode.attach(host: self)
+        diagrams.attach(host: self)
+        spring.attach(host: self)
+        swiftUIPreview.attach(host: self)
         agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
         // The page takes the editor out of the key-view loop and its close puts it back; do it
         // before the caller focuses the editor rather than waiting for SwiftUI's next update.
@@ -452,7 +458,7 @@ public final class IDEWorkspace {
     }
 
     /// The Spring tool window's state (section, application, bean filter and selection).
-    let springStore = IDESpringStore()
+    let spring = IDESpringController()
     /// The Changes file list has the keyboard. ⌘S then stages. The commit field does not set this.
     var isChangesListFocused = false
     /// What the History tab lists: the active file, one folder, or every file's recent changes.
@@ -462,58 +468,27 @@ public final class IDEWorkspace {
     /// The Frames pane hides JDK frames when set.
     var hideLibraryFrames = false
     @ObservationIgnored let breakpointPopover = IDEBreakpointPopover()
-    @ObservationIgnored let quickEvaluatePopover = IDEQuickEvaluatePopover()
     /// The docked agent panel's width, kept with the window session.
     var agentPanelWidth = IDEAppearance.Spacing.agentPanelWidth
     var chromeOpacity = 1.0
-    private(set) var layoutEpoch: UInt64 = 0
-    private(set) var activePaneID = UUID()
     /// Mirrors whether any document is open. `hasOpenDocuments` reads the workbench, which is
     /// not observable, so this stored flag is what refreshes the welcome-vs-editor switch.
     var showsWelcome = true
     var showsFirstRunGuide = false
     /// The agent page, or Terminal mode, covers the editor and is excluded from its key-view loop.
     var isEditorCoveredByOverlay: Bool {
-        (agent.coversEditor && hasOpenProject && !isAIMode) || isTerminalMode
+        (agent.coversEditor && hasOpenProject && !mode.isAIMode) || mode.isTerminalMode
     }
-    /// Editor, or AI mode over the whole window. The editor stays mounted underneath AI mode.
-    var windowMode: IDEWindowMode = .editor {
-        didSet { if oldValue != windowMode { noteAIModeChanged() } }
-    }
-    /// Which half of AI mode shows.
-    var aiTab: IDEAITab = .code {
-        didSet { if oldValue != aiTab { noteAIModeChanged() } }
-    }
-    /// Whether AI mode's list of chats is shown.
-    var showsAISidebar = true
-    /// Whether the Changes / Plan / Browser panel shows to the right of Code's conversation, and which tab.
-    var showsAIInspector = false {
-        didSet { if oldValue != showsAIInspector { noteAIModeChanged() } }
-    }
-    var aiInspectorTab: IDEAIInspectorTab = .changes {
-        didSet { if oldValue != aiInspectorTab { noteAIModeChanged() } }
-    }
-    /// The panel's width; `IDERootView` owns the drag and mirrors it here, like `agentPanelWidth`.
-    var aiInspectorWidth = IDEAIInspector.defaultWidth
-    /// What the Changes tab has worked out per file (diffs are computed off the main actor and kept here).
-    @ObservationIgnored let aiChanges = IDEAIChangesModel()
-    /// The Browser tab's page, created when the tab first shows and dropped in `teardown()`. Observed, so
-    /// the tab redraws once `ensureAIBrowser()` has made it.
-    var aiBrowser: IDEAIBrowserModel?
-    /// The Browser tab's address, readable from anywhere before the page object exists.
-    @ObservationIgnored let aiBrowserPageInfo = IDEAIBrowserPageInfo()
-    /// Set while a saved window comes back, which is not a change worth saving.
-    var isRestoringAIMode = false
-    /// What to do in AI mode once the folder being opened here is the project; see `applyAIOpen`.
-    var pendingAIOpen: IDEAIOpenRequest?
-
-    private func noteAIModeChanged() {
-        guard !isRestoringAIMode else {
-            return
-        }
-        persistence.save()
-    }
-
+    /// Editor, AI mode or Terminal mode over the whole window, and AI mode's own state.
+    let mode = IDEWindowModeController()
+    /// AI mode's Browser tab, Changes diffs, model setup and project opening.
+    let aiMode = IDEAIModeController()
+    /// The editor's "Ask Agent", "Run with Agent" and "Fix with Agent".
+    let agentEntry = IDEAgentEntryController()
+    /// What `agent` calls on this window (`IDEAgentHost`).
+    @ObservationIgnored private(set) lazy var agentBridge = IDEAgentBridge(workspace: self)
+    /// Where Find and Replace go: the chat, a terminal, a hex tab, a table or the editor.
+    let bufferFind = IDEBufferFindController()
     /// A pane Settings should open on, set by whatever sent the user there; the settings view takes it.
     var requestedSettingsDomain: IDEPreferencesDomain?
     /// The intention Settings › Java › Intentions should scroll to, set by Edit intention settings.
@@ -545,7 +520,7 @@ public final class IDEWorkspace {
         let enabled = !isEditorCoveredByOverlay
         // Only panes that already have a host: this runs during restore, and a pane that mounts
         // later is set by `IDETextViewRepresentable.updateNSView`.
-        for pane in workbench.layout.flattenedPanes() where hostedPaneIDs.contains(pane.id) {
+        for pane in workbench.layout.flattenedPanes() where editorHosts.hostedPaneIDs.contains(pane.id) {
             host(for: pane.id).textView.participatesInKeyViewLoop = enabled
         }
     }
@@ -585,7 +560,7 @@ public final class IDEWorkspace {
     /// One pause, one copy of the text, for everything the window does because typing stopped.
     @ObservationIgnored let documentSettle: DocumentSettleCoordinator
     /// Semantic colours, gutter markers and the name-index overlay painted over the editors.
-    @ObservationIgnored private let overlays: IDEEditorOverlayController
+    @ObservationIgnored let overlays: IDEEditorOverlayController
     /// The buffer the Structure tree on screen was built from. A caret move inside that same text
     /// reselects a node of the tree it already has, without a parse.
     @ObservationIgnored private(set) var structureBuiltFor: (view: ObjectIdentifier, generation: UInt64)?
@@ -672,12 +647,8 @@ public final class IDEWorkspace {
     var isMarkdownPreviewVisible = false
     /// The visible preview is showing alongside the editor rather than covering it.
     var isMarkdownPreviewSideBySide = false
-    /// The SwiftUI canvas is docked beside the editor (`IDEWorkspace+SwiftUIPreview.swift`).
-    var isSwiftUIPreviewVisible = false
-    var swiftUIPreview: IDESwiftUIPreviewSession?
-    /// The document the canvas was last asked to show, so a tab switch is told from any other change.
-    @ObservationIgnored var swiftUIPreviewDocumentID: UUID?
-    @ObservationIgnored var swiftUIPreviewSwitchTask: Task<Void, Never>?
+    /// The SwiftUI canvas docked beside the editor.
+    let swiftUIPreview = IDESwiftUIPreviewController()
     @ObservationIgnored private var pendingDiagnosticRefreshPaneIDs: Set<UUID> = []
     @ObservationIgnored private var diagnosticRefreshCoalesceTask: Task<Void, Never>?
     @ObservationIgnored var diagnosticRefreshCoalesceInterval: Duration = .milliseconds(50)
@@ -688,7 +659,6 @@ public final class IDEWorkspace {
         get { position.selectionLength }
         set { if position.selectionLength != newValue { position.selectionLength = newValue } }
     }
-    var tabsByPane: [UUID: [IDETabRow]] = [:]
     /// The editor tab being dragged, where it would land if dropped now, and the floating copy that
     /// follows the pointer. Its own object, so the pointer moving does not invalidate the workspace;
     /// the logic is in `IDEWorkspace+TabDrag.swift`.
@@ -700,9 +670,6 @@ public final class IDEWorkspace {
 
     /// Editor area size reported by the root view, for the split guard.
     @ObservationIgnored var editorAreaSize: CGSize = .zero
-    /// Derived from `tabsByPane` so the toolbar's close group does not re-evaluate on every tab
-    /// click (`tabsByPane` is rewritten, and so notifies, on every `refreshPresentation()`).
-    private(set) var hasMultiplePanes = false
     /// Standardized paths of every open document, so the Explorer can mark files open in a tab.
     private(set) var openDocumentPaths: Set<String> = []
     @ObservationIgnored private var lastAutoRevealedDocumentID: UUID?
@@ -719,45 +686,10 @@ public final class IDEWorkspace {
         dockerContext = context
         persistence.save()
     }
-    /// The Run tab appears with the first program Run starts, and stays while any console is kept.
-    var showsRunTab: Bool { runs.hasContent }
-    /// The Type Hierarchy tab appears once a hierarchy (or a message about why there is none) has
-    /// been requested, and goes when it is closed.
-    var showsTypeHierarchyTab: Bool { typeHierarchy.hasContent || !typePins.isEmpty }
-    var showsCallHierarchyTab: Bool { callHierarchy.hasContent || !callPins.isEmpty }
     /// What the Type Hierarchy tab shows: the pinned hierarchy that is selected, else the live one.
     var visibleTypeHierarchy: IDETypeHierarchyStore { typePins.visible(live: typeHierarchy) }
     var visibleCallHierarchy: IDECallHierarchyStore { callPins.visible(live: callHierarchy) }
-    /// The Debug tool window: a Java session, or a Swift / JavaScript / TypeScript one (the DAP
-    /// session), has been started and not been dismissed.
-    var showsDebugTab: Bool {
-        debugger.presentsDebugger
-    }
-    var showsUsagesTab: Bool { usages.hasContent }
-    var showsTestResultsTab: Bool { testResults.hasContent || gradle.isActive }
 
-    /// Whether the "Gradle" tab should appear at all: while a sync is running, or once one has
-    /// produced output worth revisiting.
-    var showsGradleConsoleTab: Bool {
-        gradle.showsConsole
-    }
-    /// Whether the "Maven" tab should appear: while a read or a goal is running, or once one has
-    /// produced output worth revisiting.
-    var showsMavenConsoleTab: Bool {
-        maven.showsConsole
-    }
-    /// Whether the "HTTP" tab should appear for the active `.http` file or after a request runs.
-    var showsHTTPTab: Bool {
-        statusLanguage == "http" || httpSupport.isSending || !httpSupport.responseLog.lines.isEmpty
-    }
-    /// The Problems tab belongs to a project: it is offered while a folder is open (and shows an
-    /// empty state when there is nothing to report), not for loose files or an Untitled buffer.
-    var showsProblemsTab: Bool { hasOpenProject }
-    /// Whether Changes and History should appear. A failed or still-running first status is a
-    /// repository Umbra has not finished reading, not a folder with no Git chrome.
-    var showsSourceControlTab: Bool {
-        gitStatus.isChromeVisible
-    }
 
     var editorLayout: EditorLayout { workbench.layout }
     var hasOpenDocuments: Bool { !workbench.allDocuments().isEmpty }
@@ -796,10 +728,7 @@ public final class IDEWorkspace {
 
 
     func host(for paneID: UUID) -> IDEEditorPaneHost {
-        hostedPaneIDs.insert(paneID)
-        return hostCache.host(for: paneID) {
-            makeHost(paneID: paneID)
-        }
+        editorHosts.host(for: paneID)
     }
 
     func focusActiveEditor() {
@@ -967,7 +896,7 @@ public final class IDEWorkspace {
             self?.bottomTabs.show(.testResults)
         }
         intelligenceServices.markdownFileMentions.setSource { [weak self] query, limit in
-            await MainActor.run { self?.agentFileSuggestions(query: query, limit: limit) ?? [] }
+            await MainActor.run { self?.agentBridge.agentFileSuggestions(query: query, limit: limit) ?? [] }
         }
         databaseSupport.sqlCompletionProvider = intelligenceServices.sqlCompletion
         databaseSupport.onSQLCatalogChange = { [weak self] connectionID in
@@ -1019,7 +948,7 @@ public final class IDEWorkspace {
                 return
             }
             javaGutterIconsPreferenceChanged()
-            for paneID in hostedPaneIDs {
+            for paneID in editorHosts.hostedPaneIDs {
                 let controller = host(for: paneID).intelligenceController
                 controller?.refreshInlayHints()
                 controller?.refreshCodeVision()
@@ -1211,7 +1140,7 @@ public final class IDEWorkspace {
             let model = self.javaSupport.projectModel
             self.fileIndexer.setGradleModel(model)
             self.refreshExternalLibraries()
-            if model != nil { self.reloadDiagramSessions(classes: false) }
+            if model != nil { self.diagrams.reload(classes: false) }
         }
         maven.onModelChanged = { [weak self] _ in
             guard let self else {
@@ -1220,7 +1149,7 @@ public final class IDEWorkspace {
             let model = self.javaSupport.projectModel
             self.fileIndexer.setGradleModel(model)
             self.refreshExternalLibraries()
-            if model != nil { self.reloadDiagramSessions(classes: false) }
+            if model != nil { self.diagrams.reload(classes: false) }
         }
         configureIntelligenceCallbacks()
         restoreSession()
@@ -1241,7 +1170,7 @@ public final class IDEWorkspace {
         // A window told what to open shows it; one with a saved mode keeps it. Any other has nothing to
         // take its mode from, so it opens as the user chose to open new windows.
         if !openedLaunchTargets, !restoredSavedWindowMode {
-            applyStartupModeIfNeeded()
+            mode.applyStartupModeIfNeeded()
         }
 
         navigationBuffers.workspace = self
@@ -1317,9 +1246,7 @@ public final class IDEWorkspace {
         Task { [languages] in await languages.stop() }
         breakpointPopover.dismiss()
         debugger.teardown()
-        aiBrowser?.teardown()
-        aiBrowser = nil
-        aiChanges.reset()
+        aiMode.teardown()
         stopProjectActivity()
         terminal.terminateAll()
         runs.stopAll()
@@ -1337,13 +1264,10 @@ public final class IDEWorkspace {
     /// Stops the project-facing services: runs, previews, language services, sessions and panes.
     private func stopProjectServices() {
         runProviders.stopAll()
-        swiftUIPreviewSwitchTask?.cancel()
-        swiftUIPreviewSwitchTask = nil
         diagnosticRefreshCoalesceTask?.cancel()
         diagnosticRefreshCoalesceTask = nil
         pendingDiagnosticRefreshPaneIDs.removeAll()
-        swiftUIPreview?.stop()
-        swiftUIPreview = nil
+        swiftUIPreview.stop()
         projectSystems.stop()
         intelligenceServices.javaSupport.teardown()
         languageServerHost.stop()
@@ -1361,7 +1285,7 @@ public final class IDEWorkspace {
         aiChat.teardown()
         databaseSupport.closeAll()
         closeAllDiffSessions()
-        closeAllDiagramSessions()
+        diagrams.closeAll()
         profiler.sessions.closeAll()
         closeAllHeapDumpSessions()
         closeAllHexSessions()
@@ -1393,7 +1317,7 @@ public final class IDEWorkspace {
         showsFirstRunGuide = false
         preferences.hasCompletedFirstRunGuide = true
         // The guide's first page chose a startup mode: the window it was shown in follows it.
-        applyChosenStartupModeAfterFirstRun()
+        mode.applyChosenStartupModeAfterFirstRun()
     }
 
     public func newFile() {
@@ -1452,7 +1376,7 @@ public final class IDEWorkspace {
             languageIdentifier: nil
         )
         agent.dismissPage()
-        leaveTerminalModeForEditor()
+        mode.leaveTerminalModeForEditor()
         workbench.openDocument(document)
         showsWelcome = false
         // Layout is unchanged — only the active pane's selected document is. Reloading every
@@ -1464,7 +1388,7 @@ public final class IDEWorkspace {
             setLanguage(identifier: languageIdentifier, in: pane)
         }
         activatePane(workbench.activePaneID)
-        layoutEpoch += 1
+        editorHosts.bumpLayoutEpoch()
         refreshPresentation()
         Task { await workspaceBridge.syncWorkbench(workbench) }
     }
@@ -1579,9 +1503,9 @@ public final class IDEWorkspace {
         showsWelcome = !hasOpenDocuments
         refreshPresentation()
         persistence.save()
-        if let request = pendingAIOpen {
-            pendingAIOpen = nil
-            applyAIOpen(request)
+        if let request = aiMode.pendingOpen {
+            aiMode.pendingOpen = nil
+            aiMode.applyOpen(request)
         }
         // A project the New Project wizard just made opens on its main file.
         if let file = IDENewProjectOpenRequests.take(for: url) {
@@ -1707,7 +1631,7 @@ public final class IDEWorkspace {
     func recentLocationEntries(from entries: [NavigationEntry]) -> [PaletteLocationEntry] {
         var textViews: [URL: TextView] = [:]
         for pane in workbench.panes {
-            guard let url = pane.selectedDocument?.url, let host = hostCache.peek(pane.id) else { continue }
+            guard let url = pane.selectedDocument?.url, let host = editorHosts.peek(pane.id) else { continue }
             textViews[url.standardizedFileURL] = host.textView
         }
         return entries.compactMap { entry in
@@ -2036,45 +1960,6 @@ public final class IDEWorkspace {
         closeDocument(document.id, in: workbench.activePane)
     }
 
-    public func showFind() {
-        // The agent's message field (or its find field) has the keyboard: find in the chat. AI mode's
-        // Chat tab has its own conversation and no find bar.
-        let isAIChat = windowMode == .ai && aiTab == .chat
-        if !isAIChat, window?.firstResponder is IDEAgentComposerTextView || agent.isFindFieldFocused {
-            agent.isFindBarOpen = true
-            agent.findRequest += 1
-            return
-        }
-        // The terminal (or its find bar) has the keyboard: find in that session's output, not in the
-        // editor behind it.
-        if let terminal = IDETerminalHostView.owning(window?.firstResponder) {
-            terminal.showFindBar()
-            return
-        }
-        if workbench.activePane.selectedDocument?.contentKind == .binary {
-            showHexFind()
-            return
-        }
-        // A read-only log with focus (the HTTP response) has its own find bar; the editor's
-        // would open on a view the user is not looking at.
-        if let log = NSApp.keyWindow?.firstResponder as? NSTextView, log.usesFindBar, !log.isEditable {
-            let item = NSMenuItem()
-            item.tag = NSTextFinder.Action.showFindInterface.rawValue
-            log.performFindPanelAction(item)
-            return
-        }
-        // A table preview has no editor find bar; ⌘F goes to the table's own search field.
-        if let host = hostCache.peek(workbench.activePaneID), host.isCSVTableVisible {
-            host.csvTableView.focusSearch()
-            return
-        }
-        adapter.textView?.perform(.toggleFindPanel)
-    }
-
-    public func showReplace() {
-        adapter.textView?.perform(.toggleReplacePanel)
-    }
-
     /// Next to `session.json` and `gradle-trust.json`: launch settings shouldn't reset with a cache.
     static var defaultRunConfigurationsURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -2283,7 +2168,7 @@ public final class IDEWorkspace {
     /// Re-diffs the editors that are showing, or hides the stripe when the feature or the file is out.
     private func refreshChangedLinesInOpenEditors(force: Bool, delay: Duration) {
         for pane in workbench.panes {
-            guard let host = hostCache.peek(pane.id) else { continue }
+            guard let host = editorHosts.peek(pane.id) else { continue }
             guard pane.selectedDocument?.contentKind == .text else {
                 changeMarkers.hide(on: host.textView)
                 continue
@@ -2742,7 +2627,7 @@ public final class IDEWorkspace {
         let alreadyVisible = pane.id == workbench.activePaneID && pane.selectedDocumentID == document.id
         if alreadyVisible {
             agent.dismissPage()
-            leaveTerminalModeForEditor()
+            mode.leaveTerminalModeForEditor()
             showsWelcome = false
         } else {
             selectTab(document.id, in: pane.id)
@@ -2771,7 +2656,7 @@ public final class IDEWorkspace {
 
     /// Open text files with edits not saved yet, by absolute path: what the agent reads and searches
     /// in place of the stale copy on disk. Clean files are left out, since disk already matches.
-    func agentUnsavedBuffers() -> [String: String] {
+    func unsavedBuffers() -> [String: String] {
         var buffers: [String: String] = [:]
         for document in workbench.allDocuments() where document.isDirty && document.contentKind == .text {
             guard let path = document.url?.standardizedFileURL.path else { continue }
@@ -2801,7 +2686,7 @@ public final class IDEWorkspace {
 
     /// ⌘5 in the IntelliJ keymap. There is no Debug window before a session has started.
     func toggleDebugToolWindow() {
-        guard showsDebugTab else {
+        guard bottomTabs.isAvailable(.debug) else {
             return
         }
         bottomTabs.toggleToolWindow(.debug)
@@ -2844,12 +2729,12 @@ public final class IDEWorkspace {
     public func toggleMarkdownPreview() {
         // The titlebar button and ⌘B are the file's preview: a Swift file's is the SwiftUI canvas.
         if statusLanguage == "swift" {
-            toggleSwiftUIPreview()
+            swiftUIPreview.toggle()
             return
         }
         // A hidden preview opens in the Settings ▸ Markdown layout, so the play button
         // follows the "show alongside" choice without a second step.
-        if let host = hostCache.peek(workbench.activePaneID), !host.markdownPreviewController.isVisible {
+        if let host = editorHosts.peek(workbench.activePaneID), !host.markdownPreviewController.isVisible {
             host.markdownPreviewController.setSideBySide(preferences.markdownPreview.sideBySide)
         }
         adapter.textView?.perform(.toggleMarkdownPreview)
@@ -2861,7 +2746,7 @@ public final class IDEWorkspace {
         guard MarkdownPreviewController.isPreviewableLanguage(statusLanguage.isEmpty ? nil : statusLanguage) else {
             return
         }
-        guard let host = hostCache.peek(workbench.activePaneID) else {
+        guard let host = editorHosts.peek(workbench.activePaneID) else {
             return
         }
         let controller = host.markdownPreviewController
@@ -2878,7 +2763,7 @@ public final class IDEWorkspace {
     /// The play button changed on `host`. Updates the titlebar and moves the keyboard to the
     /// diagram, or back to the editor.
     private func notePreviewVisibility(of host: IDEEditorPaneHost) {
-        guard hostCache.peek(workbench.activePaneID) === host else {
+        guard editorHosts.peek(workbench.activePaneID) === host else {
             return
         }
         isMarkdownPreviewVisible = host.markdownPreviewController.isVisible
@@ -2898,7 +2783,7 @@ public final class IDEWorkspace {
     /// The PDF is always light (white page, dark text), whatever the editor theme. No-op when the
     /// preview isn't shown (there's nothing rendered to export yet).
     public func exportMarkdownPreviewToPDF() {
-        guard let host = hostCache.peek(workbench.activePaneID),
+        guard let host = editorHosts.peek(workbench.activePaneID),
               host.markdownPreviewController.isVisible,
               let document = workbench.activePane.selectedDocument else { return }
         let controller = host.markdownPreviewController
@@ -3103,7 +2988,7 @@ public final class IDEWorkspace {
         var matchedAny = false
         for pane in workbench.panes {
             guard pane.selectedDocument?.contentKind == .text,
-                  let host = hostCache.peek(pane.id),
+                  let host = editorHosts.peek(pane.id),
                   let documentURL = host.textView.documentURL ?? pane.selectedDocument?.url else { continue }
             if Self.paneDocument(documentURL, matchesDiagnosticURI: uri, canonicalPath: canonicalPath) {
                 pendingDiagnosticRefreshPaneIDs.insert(pane.id)
@@ -3125,7 +3010,7 @@ public final class IDEWorkspace {
             let paneIDs = self.pendingDiagnosticRefreshPaneIDs
             self.pendingDiagnosticRefreshPaneIDs.removeAll()
             for pane in self.workbench.panes where paneIDs.contains(pane.id) {
-                guard let host = self.hostCache.peek(pane.id) else { continue }
+                guard let host = self.editorHosts.peek(pane.id) else { continue }
                 host.intelligenceController?.refreshDiagnostics()
                 self.onEditorDiagnosticsRefreshed?(pane.id)
             }
@@ -3170,7 +3055,7 @@ public final class IDEWorkspace {
     func applyMarkdownPreviewAppearanceToOwnHosts() {
         let appearance = IDEMarkdownPreviewAppearance.stored
         for pane in workbench.panes {
-            hostCache.peek(pane.id)?.markdownPreviewController.appearanceOverride = appearance
+            editorHosts.peek(pane.id)?.markdownPreviewController.appearanceOverride = appearance
         }
     }
 
@@ -3344,7 +3229,7 @@ public final class IDEWorkspace {
 
     /// Wires a host's intelligence controller: settings, navigation, hover, search
     /// progress, and the editor context menu.
-    private func wireIntelligenceCallbacks(_ host: IDEEditorPaneHost, paneID: UUID) {
+    func wireIntelligenceCallbacks(_ host: IDEEditorPaneHost, paneID: UUID) {
         host.intelligenceController?.onOpenInlineCompletionSettings = { [weak self] in
             self?.showSettings()
         }
@@ -3380,10 +3265,10 @@ public final class IDEWorkspace {
                 + self.editorContextMenuItems(context: context, paneID: paneID, url: url)
                 + self.copyReferenceContextMenuItems(context: context, paneID: paneID, url: url)
                 + self.diffContextMenuItems(url: url)
-                + self.diagramContextMenuItems(url: url)
+                + self.diagrams.contextMenuItems(url: url)
                 + self.inspectionContextMenuItems(url: url)
                 + self.formatDocumentContextMenuItems(textView: host.textView, paneID: paneID)
-                + self.agentContextMenuItems(context: context, textView: host.textView, url: url)
+                + self.agentEntry.contextMenuItems(context: context, textView: host.textView, url: url)
                 + self.textToolsContextMenuItems(context: context, textView: host.textView)
                 + self.localHistoryContextMenuItems(url: url)
         }
@@ -3391,7 +3276,7 @@ public final class IDEWorkspace {
 
     /// Wires a host's preview surfaces: Markdown (with appearance and layout), CSV,
     /// HTTP actions, problem navigation, Select In, and the inlay-hint toggle.
-    private func wirePreviewCallbacks(_ host: IDEEditorPaneHost) {
+    func wirePreviewCallbacks(_ host: IDEEditorPaneHost) {
         host.wireMarkdownPreview { [weak self, weak host] in
             guard let self, let host else {
                 return
@@ -3446,7 +3331,7 @@ public final class IDEWorkspace {
 
     /// Wires a host's search entry points (Find in Files, type/method/call hierarchies)
     /// and code actions (commands, diagnostic titles, rename).
-    private func wireSearchCallbacks(_ host: IDEEditorPaneHost) {
+    func wireSearchCallbacks(_ host: IDEEditorPaneHost) {
         host.intelligenceController?.onRequestProjectSearch = { [weak self] in
             self?.showFindInFiles()
             return true
@@ -3480,7 +3365,7 @@ public final class IDEWorkspace {
 
     /// Wires a host's refactoring prompts (rename plans, signatures, generation) and the
     /// application of workspace edits, breadcrumbs, and diagnostics.
-    private func wireRefactoringCallbacks(_ host: IDEEditorPaneHost) {
+    func wireRefactoringCallbacks(_ host: IDEEditorPaneHost) {
         host.intelligenceController?.onPresentRenamePlan = { [weak self] plan, apply in
             self?.presentRenamePreview(plan, apply: apply)
         }
@@ -3534,54 +3419,6 @@ public final class IDEWorkspace {
         }
     }
 
-    private func makeHost(paneID: UUID) -> IDEEditorPaneHost {
-        let pane = workbench.layout.findPane(id: paneID) ?? EditorPane(id: paneID)
-        let host = IDEEditorPaneHost(pane: pane, preferences: preferences)
-        host.textView.onMetalRenderingFailure = { [weak self] reason in
-            NSLog("Umbra: Metal disabled: %@", reason)
-            self?.presentMetalFailureOnce(reason: reason)
-        }
-        host.onActivated = { [weak self] in
-            self?.activatePane(paneID)
-        }
-        host.intelligenceController = intelligenceServices.makeController(
-            textView: host.textView,
-            adapter: adapter,
-            workspace: workspaceBridge.workspace
-        )
-        host.intelligenceController?.inlayHintsEnabled = false
-        host.intelligenceController?.onCodeVisionClick = { [weak self, weak host] entry, offset in
-            guard let self, let host else {
-                return
-            }
-            self.intelligenceServices.jdkConfigurationHints.handle(entry, at: offset, in: host.textView, workspace: self)
-        }
-        // A bound key that no layer handled is swallowed (it must not become text); say so rather
-        // than let it vanish (F28). It cannot tell "no handler" from "nothing to do here", so the
-        // wording fits both.
-        host.textView.onUnhandledKeymapAction = { [weak controller = host.intelligenceController] action in
-            controller?.showHint("\(action.title): nothing to do here")
-        }
-        // After snippets, extra carets and completion have had Escape, Find in Files takes the
-        // keyboard back if the drawer is still open from opening a hit.
-        host.textView.onUnhandledEscape = { [weak self] in
-            self?.handleEditorEscape() ?? false
-        }
-        wireIntelligenceCallbacks(host, paneID: paneID)
-        wirePreviewCallbacks(host)
-        // Find in Files (⌘⇧F) gets Umbra's own bottom panel rather than the built-in palette
-        // mode; Go to Line needs no host wiring at all — `CommandPaletteController` handles
-        // `.goToLine` natively.
-        wireSearchCallbacks(host)
-        wireRefactoringCallbacks(host)
-        palette.shared(for: host.textView)
-        preferences.apply(to: host.textView)
-        if let controller = host.intelligenceController {
-            preferences.apply(to: controller)
-        }
-        applyCodeInsightPreferences()
-        return host
-    }
 
     /// Loads `url` as an image, a hex document, or a text document, not yet attached to any pane.
     ///
@@ -4111,10 +3948,10 @@ public final class IDEWorkspace {
             diskSync.noteSaved(path: url.standardizedFileURL.path)
         }
         languages.documentsDidSave(url.map { [$0] } ?? [])
-        noteSwiftUIPreviewDocumentSaved(url)
+        swiftUIPreview.noteDocumentSaved(url)
     }
 
-    private func configureAnnotations(on controller: EditorIntelligenceController, for document: WorkbenchDocument?) {
+    func configureAnnotations(on controller: EditorIntelligenceController, for document: WorkbenchDocument?) {
         let language = document?.intelligenceLanguageIdentifier
         let supported = languages.services(for: language).contains { service in
             service.providers.inlayHints != nil && !service.unavailableFeatures.contains(.inlayHints)
@@ -4135,7 +3972,7 @@ public final class IDEWorkspace {
     }
 
     func javaInlayHintsPreferenceChanged() {
-        for paneID in hostedPaneIDs {
+        for paneID in editorHosts.hostedPaneIDs {
             guard let controller = host(for: paneID).intelligenceController else { continue }
             configureAnnotations(on: controller, for: workbench.layout.findPane(id: paneID)?.selectedDocument)
             controller.refreshInlayHints()
@@ -4212,7 +4049,7 @@ public final class IDEWorkspace {
     }
 
     func refreshJDKConfigurationHints() {
-        for paneID in hostedPaneIDs {
+        for paneID in editorHosts.hostedPaneIDs {
             guard let pane = workbench.layout.findPane(id: paneID),
                   IDEJDKConfigurationCodeVision.supports(pane.selectedDocument?.url, in: javaSupport.jdk.projectRoot)
             else { continue }
@@ -4224,184 +4061,6 @@ public final class IDEWorkspace {
         javaSupport.refreshCompilerDiagnostics()
     }
 
-    // MARK: - Editor overlays (semantic colours, gutter markers, name index)
-
-    func semanticHighlightingPreferenceChanged() {
-        for pane in workbench.panes {
-            let languageIdentifier = pane.selectedDocument?.intelligenceLanguageIdentifier
-            scheduleSemanticHighlighting(host: host(for: pane.id), languageIdentifier: languageIdentifier, delay: .zero)
-        }
-    }
-
-    /// Recolours a pane's file once typing pauses, for a language with a semantic token provider.
-    /// `delay` debounces typing; opening a file or switching to one passes 0 so the semantic colours
-    /// land with the first frames instead of repainting the tree-sitter ones later.
-    private func scheduleSemanticHighlighting(host: IDEEditorPaneHost, languageIdentifier: String?, delay: Duration? = nil) {
-        let provider = preferences.semanticHighlighting ? languages.semanticTokens(for: languageIdentifier) : nil
-        overlays.scheduleSemanticHighlighting(
-            for: host.textView, provider: provider, delay: delay ?? settleDelay)
-    }
-
-    /// Recomputes every pane's markers: after a preference change, or when the index changed so
-    /// other files' subtypes and overrides may have too.
-    func javaGutterIconsPreferenceChanged() {
-        for pane in workbench.panes {
-            scheduleLineMarkers(host: host(for: pane.id), languageIdentifier: pane.selectedDocument?.intelligenceLanguageIdentifier, delay: .zero)
-        }
-    }
-
-    /// Refreshes a pane's gutter icons once typing pauses, for a language with a line marker provider.
-    /// How long typing must stay quiet before the window's settle work runs. One delay for every
-    /// consumer; opening a file and changing a preference pass `.zero` instead.
-    var settleDelay: Duration {
-        .milliseconds(preferences.autoreparseDelayMilliseconds)
-    }
-
-    private func scheduleLineMarkers(host: IDEEditorPaneHost, languageIdentifier: String?, delay: Duration? = nil) {
-        overlays.scheduleLineMarkers(
-            for: host.textView,
-            provider: languages.lineMarkers(for: languageIdentifier),
-            kinds: preferences.enabledJavaGutterIcons,
-            disabledDescriptors: preferences.disabledMarkerDescriptorIDs,
-            languageIdentifier: languageIdentifier,
-            delay: delay ?? settleDelay
-        ) { [weak self, weak host] stack in
-            guard let self, let host else {
-                return
-            }
-            self.lineMarkerStackClicked(stack, host: host)
-        }
-    }
-
-    /// A click on the gutter icon of a line. A lone built-in marker keeps its own behaviour (↑ goes to the super method…). An
-    /// extension marker, or several markers sharing the line, open a menu of what each offers, so nothing is hidden behind the
-    /// visible icon; a lone extension marker with one action simply performs it.
-    private func lineMarkerStackClicked(_ stack: LineMarkerStack, host: IDEEditorPaneHost) {
-    // swiftlint:disable:previous cyclomatic_complexity function_body_length
-        if !stack.isStacked, stack.visible.descriptor == nil {
-            lineMarkerClicked(stack.visible, host: host)
-            return
-        }
-        let languageID = workbench.activePane.selectedDocument?.intelligenceLanguageIdentifier
-        guard let provider = languages.lineMarkers(for: languageID) else {
-            return
-        }
-        let textView = host.textView
-        let source = textView.text
-        let url = textView.documentURL
-        Task { [weak self, weak host] in
-            var sections: [(marker: LineMarker, items: [LineMarkerMenuItem])] = []
-            for marker in stack.markers {
-                var items: [LineMarkerMenuItem]
-                if marker.descriptor != nil {
-                    items = await provider.menu(for: marker, source: source, fileURL: url, documentID: DocumentID())
-                } else {
-                    items = Self.builtInMenuItems(for: marker)
-                    if marker.kind == .siblingInherited {
-                        let locations = await provider.siblingTargets(of: marker, source: source, fileURL: url, documentID: DocumentID())
-                        let siblingItem = LineMarkerMenuItem(title: "Go to implemented interface methods",
-                                                             symbolName: "arrow.up", action: .open(locations))
-                        items = locations.isEmpty ? [] : [siblingItem]
-                    }
-                }
-                if !items.isEmpty { sections.append((marker, items)) }
-            }
-            guard let self, let host, !sections.isEmpty else {
-                return
-            }
-            if sections.count == 1, sections[0].items.count == 1 {
-                self.performMarkerAction(sections[0].items[0].action, marker: sections[0].marker, host: host)
-                return
-            }
-            let menu = NSMenu()
-            menu.autoenablesItems = false
-            for (index, section) in sections.enumerated() {
-                if sections.count > 1 {
-                    if index > 0 { menu.addItem(.separator()) }
-                    menu.addItem(NSMenuItem.sectionHeader(title: section.marker.descriptor?.title ?? section.marker.tooltip))
-                }
-                for item in section.items {
-                    let menuItem = IDEClosureMenuItem(title: item.title) { [weak self, weak host] in
-                        guard let self, let host else {
-                            return
-                        }
-                        self.performMarkerAction(item.action, marker: section.marker, host: host)
-                    }
-                    if let symbol = item.symbolName { menuItem.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-                    menu.addItem(menuItem)
-                }
-            }
-            IDERunGutterMenu.popUp(menu, in: host.textView)
-        }
-    }
-
-    private static func builtInMenuItems(for marker: LineMarker) -> [LineMarkerMenuItem] {
-        switch marker.kind {
-        case .implementing, .overriding:
-            return [LineMarkerMenuItem(title: "Go to super method", symbolName: "arrow.up", action: .navigate(.superMethod))]
-        case .implemented, .overridden:
-            return [LineMarkerMenuItem(title: "Go to implementations", symbolName: "arrow.down", action: .navigate(.implementation))]
-        case .siblingInherited, .recursiveCall, .extended:
-            return []
-        }
-    }
-
-    private func performMarkerAction(_ action: LineMarkerAction, marker: LineMarker, host: IDEEditorPaneHost) {
-        switch action {
-        case .navigate(let kind):
-            host.intelligenceController?.navigate(kind: kind, atUTF16Offset: marker.anchorUTF16Offset)
-        case .open(let locations):
-            if locations.count == 1 {
-                _ = openNavigationLocation(locations[0])
-            } else if !locations.isEmpty {
-                presentNavigationChoices(locations, kind: .definition)
-            }
-        case .command(let command):
-            performMarkerCommand(command)
-        }
-    }
-
-    /// ↑ goes to the super method, ↓ lists the implementations, and a sibling marker lists the
-    /// interface methods it implements.
-    private func lineMarkerClicked(_ lineMarker: LineMarker, host: IDEEditorPaneHost) {
-        let textView = host.textView
-        switch lineMarker.kind {
-        case .implementing, .overriding:
-            host.intelligenceController?.navigate(kind: .superMethod, atUTF16Offset: lineMarker.anchorUTF16Offset)
-        case .implemented, .overridden:
-            host.intelligenceController?.navigate(kind: .implementation, atUTF16Offset: lineMarker.anchorUTF16Offset)
-        case .siblingInherited:
-            guard let provider = languages.lineMarkers(for: workbench.activePane.selectedDocument?.intelligenceLanguageIdentifier) else {
-                return
-            }
-            let source = textView.text
-            let url = textView.documentURL
-            Task { [weak self] in
-                let locations = await provider.siblingTargets(of: lineMarker, source: source, fileURL: url, documentID: DocumentID())
-                guard let self else {
-                    return
-                }
-                if locations.count == 1 {
-                    _ = self.openNavigationLocation(locations[0])
-                } else if !locations.isEmpty {
-                    self.presentNavigationChoices(locations, kind: .superMethod)
-                }
-            }
-        case .recursiveCall, .extended:
-            break
-        }
-    }
-
-    func scheduleSemanticHighlighting(forEditedTextView textView: TextView) {
-        for pane in workbench.panes {
-            let paneHost = host(for: pane.id)
-            if paneHost.textView === textView {
-                scheduleSemanticHighlighting(host: paneHost, languageIdentifier: pane.selectedDocument?.intelligenceLanguageIdentifier)
-                scheduleLineMarkers(host: paneHost, languageIdentifier: pane.selectedDocument?.intelligenceLanguageIdentifier)
-            }
-        }
-    }
-
     private func applyEditorDiagnostics(_ report: DiagnosticReport) {
         guard let url = workbench.allDocuments().first(where: { $0.documentID == report.documentID })?.url else {
             return
@@ -4410,39 +4069,6 @@ public final class IDEWorkspace {
         problems.setStaleSources(report.staleSources, for: url)
     }
 
-    func closeDocument(_ documentID: UUID, in pane: EditorPane) {
-        guard !databaseSupport.refuseDiscardingEdits(consoleID: documentID) else {
-            notifyDatabaseCloseBlocker(databaseSupport.banner ?? "Review the staged database edits first.")
-            return
-        }
-        for closer in Self.paneSessionClosers {
-            closer(self, documentID, pane)
-        }
-        let closingDocument = pane.documents.first { $0.id == documentID }
-        let closingURL = closingDocument?.url
-        pane.closeDocument(documentID)
-        let stillOpen = workbench.panes.contains { $0.documents.contains { $0.id == documentID } }
-        if !stillOpen {
-            for step in Self.documentGoneSteps {
-                step(self, documentID, closingDocument)
-            }
-        }
-        if let closingURL, paneAndDocument(matching: closingURL) == nil {
-            for step in Self.fileClosedSteps {
-                step(self, closingURL)
-            }
-        }
-        if pane.documents.isEmpty {
-            tabs.closePane(pane.id)
-            showsWelcome = !hasOpenDocuments
-            return
-        }
-        let host = host(for: pane.id)
-        showDocument(in: pane, host: host)
-        refreshPresentation()
-        focusActiveEditor()
-        Task { await workspaceBridge.syncPane(pane) }
-    }
 
     private func closeAllOpenDocuments() {
         let snapshots = workbench.panes.map { pane in
@@ -4467,10 +4093,7 @@ public final class IDEWorkspace {
         runProviders.stopAll()
         coverage.clear()
         closeAllHierarchies()
-        swiftUIPreviewSwitchTask?.cancel()
-        swiftUIPreviewSwitchTask = nil
-        hideSwiftUIPreview()
-        swiftUIPreview = nil
+        swiftUIPreview.reset()
         bottomTabs.fallBackFromUnavailableTabs()
     }
 
@@ -4486,34 +4109,6 @@ public final class IDEWorkspace {
         Task { await javaSupport.buildDiagnostics.clearAll() }
     }
 
-    /// Brings the hosts and the views in line with `workbench.layout`. `animated` runs the change of
-    /// layout through the pane animation: panes opening, closing and re-spreading. Pass it only when
-    /// `IDEEditorLayoutPaths.keepsPlaces` holds, or a pane that moves would play its own removal.
-    func rebuildLayoutHosts(animated: Bool = false) {
-        let panes = workbench.layout.flattenedPanes()
-        let live = Set(panes.map(\.id))
-        for id in hostedPaneIDs.subtracting(live) {
-            hostCache.remove(id)
-        }
-        hostedPaneIDs = live
-        // A pane's view reports its frame as it lays out, but its replacement (the tree is rebuilt
-        // with a new identity on every layout change) reports before the old view disappears, so
-        // clearing on disappear dropped the frame of a pane that survived a split.
-        editorPaneFrames = editorPaneFrames.filter { live.contains($0.key) }
-        tabBarGeometry = tabBarGeometry.filter { live.contains($0.key) }
-        for pane in panes {
-            let host = host(for: pane.id)
-            if pane.selectedDocument != nil {
-                showDocument(in: pane, host: host)
-            }
-        }
-        if animated {
-            IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { layoutEpoch += 1 }
-        } else {
-            layoutEpoch += 1
-        }
-        refreshPresentation()
-    }
 
     /// Orders the palette's recent files: the window's open documents first, then the
     /// global closed recents scoped to the open project. The closed list is shared by every
@@ -4646,51 +4241,15 @@ public final class IDEWorkspace {
         palette.projectRootChanged(url)
     }
 
-    func activatePane(_ paneID: UUID) {
-        let host = host(for: paneID)
-        let alreadyActive = workbench.activePaneID == paneID && adapter.textView === host.textView
-        let sameDocument = host.loadedDocumentID == workbench.activePane.selectedDocumentID
-        if alreadyActive && sameDocument {
-            return
-        }
-        // Sync whichever pane is currently wired up (identified by `adapter.textView`, not
-        // `workbench.activePaneID` — a caller such as `split(edge:)` may have already moved that
-        // forward) into its document before switching away, so a second pane on the same document
-        // picks up these edits instead of showing stale content.
-        if let outgoingTextView = adapter.textView, outgoingTextView !== host.textView,
-           let outgoingPane = workbench.panes.first(where: { hostCache.peek($0.id)?.textView === outgoingTextView }),
-           let outgoingHost = hostCache.peek(outgoingPane.id),
-           let outgoingDocument = outgoingPane.selectedDocument {
-            syncTextViewToDocument(outgoingTextView, document: outgoingDocument, from: outgoingHost)
-        }
-        workbench.activatePane(paneID)
-        if activePaneID != workbench.activePaneID { activePaneID = workbench.activePaneID }
-        adapter.textView = host.textView
-        host.textView.editorDelegate = adapter
-        palette.retarget(to: host.textView)
-        showDocument(in: workbench.activePane, host: host)
-        adapter.refreshCachedDocuments()
-        if workbench.activePane.selectedDocument?.contentKind != .binary {
-            host.intelligenceController?.refreshDiagnostics()
-            host.intelligenceController?.refreshBreadcrumbs()
-        }
-        refreshStructure()
-        updateStatus(from: host.textView)
-        refreshPresentation()
-        Task { await workspaceBridge.syncPane(workbench.activePane) }
-    }
 
     func refreshPresentation() {
-        if activePaneID != workbench.activePaneID { activePaneID = workbench.activePaneID }
-        tabsByPane = tabRowsByPane()
-        let multiplePanes = tabsByPane.count > 1
-        if hasMultiplePanes != multiplePanes { hasMultiplePanes = multiplePanes }
+        tabs.publishRows()
         updateUnsavedMarkers()
         let openPaths = Set(workbench.panes.flatMap(\.documents).compactMap { $0.url?.standardizedFileURL.path })
         if openPaths != openDocumentPaths { openDocumentPaths = openPaths }
         syncOpenFileRegistrations(openPaths: openPaths)
         autoRevealActiveDocumentIfNeeded()
-        let activeHost = hostCache.peek(workbench.activePaneID)
+        let activeHost = editorHosts.peek(workbench.activePaneID)
         isMarkdownPreviewVisible = activeHost?.markdownPreviewController.isVisible ?? false
         let isPreviewVisible = activeHost?.markdownPreviewController.isVisible ?? false
         let isPreviewSplit = activeHost?.markdownPreviewController.isSideBySide ?? false
@@ -4701,27 +4260,8 @@ public final class IDEWorkspace {
             statusEncoding = document.encoding
         }
         syncHexPaletteCommands()
-        noteSwiftUIPreviewActiveDocumentMayHaveChanged()
+        swiftUIPreview.noteActiveDocumentMayHaveChanged()
         syncHeaderContext()
-    }
-
-    private func tabRowsByPane() -> [UUID: [IDETabRow]] {
-        var tabs: [UUID: [IDETabRow]] = [:]
-        for pane in workbench.panes {
-            tabs[pane.id] = pane.documents.map { document in
-                IDETabRow(
-                    id: document.id,
-                    title: document.displayName,
-                    isDirty: document.isDirty,
-                    isSelected: document.id == pane.selectedDocumentID,
-                    symbolName: document.contentKind == .diagram
-                        ? diagramSessionStore.session(for: document.id)?.request.symbolName
-                        : (document.contentKind == .profile ? "flame"
-                            : (document.contentKind == .heapDump ? "memorychip" : nil))
-                )
-            }
-        }
-        return tabs
     }
 
     private func syncHeaderContext() {
@@ -4750,19 +4290,14 @@ public final class IDEWorkspace {
     /// Publishes the dirty dot the first time a document changes, and does nothing after that.
     func noteActiveDocumentEdited() {
         guard let document = workbench.activePane.selectedDocument,
-              var rows = tabsByPane[workbench.activePaneID],
-              let index = rows.firstIndex(where: { $0.id == document.id }) else {
+              let rowChanged = tabs.publishDirtyMark(of: document) else {
             return
         }
-        let row = rows[index]
-        let rowChanged = row.isDirty != document.isDirty
         let headerChanged = headerContext.documentID == document.id && headerContext.isDirty != document.isDirty
         guard rowChanged || headerChanged else {
             return
         }
         if rowChanged {
-            rows[index] = IDETabRow(id: row.id, title: row.title, isDirty: document.isDirty, isSelected: row.isSelected, symbolName: row.symbolName)
-            tabsByPane[workbench.activePaneID] = rows
             updateUnsavedMarkers()
         }
         if headerChanged {
@@ -5353,443 +4888,6 @@ public final class IDEWorkspace {
         statusSelectionLength = range.length
         refreshJavaRunAvailability(from: textView)
         refreshHTTPSendAvailability(from: textView)
-    }
-
-    /// Writes `textView`'s live content back into `document` and bumps `document.contentGeneration`
-    /// when the content actually changed, so another pane showing the same document (from a split)
-    /// can tell its own loaded content is now stale. `host` is the pane host `textView` belongs to:
-    /// its own content already reflects this generation, so it needs no reload for itself.
-    func syncTextViewToDocument(_ textView: TextView, document: WorkbenchDocument, from host: IDEEditorPaneHost) {
-        var changed = false
-        if document.isFileBacked {
-            // File-backed `document.text` is empty by design, so compare the live buffer's
-            // generation rather than treating every sync (tab switch, ⌘N) as an edit.
-            changed = host.loadedBufferGeneration != textView.contentGeneration
-        } else {
-            let newText = textView.text
-            if newText != document.text {
-                document.text = newText
-                changed = true
-            }
-        }
-        // Every caret, not only the primary one: recovery copies a background tab from this
-        // (audit CE-03/CE-23), and switching back puts them all back.
-        document.setSelectedRanges(textView.selectedRanges, primary: textView.selectedRange)
-        document.scrollOffset = textView.contentOffset
-        host.loadedBufferGeneration = textView.contentGeneration
-        if changed {
-            document.contentGeneration &+= 1
-            host.loadedGeneration = document.contentGeneration
-        }
-    }
-
-    /// Keeps the other panes showing this document in step with an edit made in `textView`:
-    /// replays the ranged edits there, or reloads them from this pane when the edit had no single
-    /// range (replace all, undo of a batch) or a pane no longer matches.
-    func mirrorEdits(from textView: TextView) {
-        let changes = pendingMirrorChanges.removeValue(forKey: ObjectIdentifier(textView)) ?? []
-        guard hostedPaneIDs.count > 1 else {
-            return
-        }
-        let hosts = workbench.panes.compactMap { pane in hostCache.peek(pane.id).map { (pane: pane, host: $0) } }
-        guard let source = hosts.first(where: { $0.host.textView === textView }),
-              let documentID = source.host.loadedDocumentID,
-              let document = source.pane.selectedDocument, document.id == documentID else { return }
-        let siblings = hosts.filter { $0.host !== source.host && $0.host.loadedDocumentID == documentID }
-        guard !siblings.isEmpty else {
-            return
-        }
-
-        var needsReload: [(pane: EditorPane, host: IDEEditorPaneHost)] = []
-        for sibling in siblings {
-            let applied = !changes.isEmpty && changes.allSatisfy { change in
-                sibling.host.textView.applyMirroredEdit(change.range, replacementText: change.replacementText)
-            }
-            if applied, sibling.host.textView.documentLength == textView.documentLength {
-                sibling.host.markdownPreviewController.refresh()
-                sibling.host.noteJSONDiagramEdited()
-                sibling.host.noteCSVTableEdited()
-                scheduleSemanticHighlighting(host: sibling.host, languageIdentifier: document.intelligenceLanguageIdentifier)
-            } else {
-                needsReload.append(sibling)
-            }
-        }
-        if needsReload.isEmpty {
-            // Every pane holds the same buffer now, so none of them is stale: without this, the
-            // next focus switch would see a newer generation and rebuild the other pane.
-            document.contentGeneration &+= 1
-            for entry in [source] + siblings {
-                entry.host.loadedGeneration = document.contentGeneration
-                entry.host.loadedBufferGeneration = entry.host.textView.contentGeneration
-            }
-            return
-        }
-        syncTextViewToDocument(textView, document: document, from: source.host)
-        for sibling in needsReload {
-            showDocument(in: sibling.pane, host: sibling.host)
-        }
-    }
-
-    /// The freshest known text for `document`: the live content of whichever open pane's host is
-    /// currently caught up with `document.contentGeneration`, then any host still showing this
-    /// document (its buffer is valid even if a sibling just bumped generation), then
-    /// `document.text`. File-backed documents keep `text` empty, so the host fallbacks are what
-    /// stop a tab/split switch from rebuilding an empty editor.
-    func sourceText(for document: WorkbenchDocument) -> String {
-        var staleHostText: String?
-        for pane in workbench.panes {
-            guard let host = hostCache.peek(pane.id),
-                  host.loadedDocumentID == document.id
-            else { continue }
-            let text = host.textView.text
-            if host.loadedGeneration == document.contentGeneration {
-                return text
-            }
-            if staleHostText == nil {
-                staleHostText = text
-            }
-        }
-        if let staleHostText {
-            return staleHostText
-        }
-        // A tab no pane shows keeps its text in the piece tree (`document.text` is empty for a
-        // file-backed document), so read it from there; the disk copy would miss edits the
-        // refactoring just applied to it.
-        if document.isFileBacked, let stored = document.storedFileBackedText() {
-            return stored
-        }
-        return document.text
-    }
-
-    /// Re-shows the auxiliary viewers (JSON diagram, CSV table) that are still
-    /// applicable, hiding the ones the new document replaced.
-    private func syncAuxiliaryViewers(for host: IDEEditorPaneHost) {
-        if host.isJSONDiagramVisible {
-            host.revealJSONDiagramIfVisible()
-        } else {
-            host.diagramViewer.hide()
-        }
-        if host.isCSVTableVisible {
-            host.revealCSVTableIfVisible()
-        }
-    }
-
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
-    func showDocument(
-        in pane: EditorPane,
-        host: IDEEditorPaneHost
-    ) {
-        guard let document = pane.selectedDocument else {
-            return
-        }
-        // What VoiceOver calls the editor's text area: the file it shows.
-        host.textView.accessibilityEditorLabel = "\(document.displayName), editor"
-        if document.contentKind != .profile { host.profileViewer.hide() }
-        if document.contentKind != .heapDump { host.heapDumpViewer.hide() }
-        if let handler = Self.documentKindHandlers[document.contentKind] {
-            handler.show(self, document, pane, host)
-            return
-        }
-        host.hexViewer.hide()
-        host.hideDiffViewer()
-        host.imageViewerController.hide()
-        host.textView.languageIdentifier = document.intelligenceLanguageIdentifier
-        host.markdownPreviewController.documentBaseURL = document.url
-        host.markdownPreviewController.closeIfNotMarkdown()
-        host.closeJSONDiagramIfNotJSON()
-        host.closeCSVTableIfNotCSV()
-        syncAuxiliaryViewers(for: host)
-        adapter.bindNavigationHistory(to: host.textView, document: document)
-        let isSameDocument = host.loadedDocumentID == document.id
-        if isSameDocument, document.pendingState == nil, host.loadedGeneration == document.contentGeneration {
-            return
-        }
-        if isSameDocument {
-            // A different pane showing this same document (from a split) just synced newer
-            // content into it. Capture this pane's own scroll/selection before reloading so
-            // `applyState` can restore them instead of jumping to wherever the other pane's
-            // cursor happens to be.
-            host.lastSelectedRange = host.textView.selectedRange
-            host.lastScrollOffset = host.textView.contentOffset
-        } else if let previousID = host.loadedDocumentID,
-           previousID != document.id,
-           let previous = pane.documents.first(where: { $0.id == previousID }),
-           previous.contentKind == .text {
-            syncTextViewToDocument(host.textView, document: previous, from: host)
-            // File-backed documents don't store text on the model. Snapshot the live buffer
-            // before this TextView is overwritten so switching back (or a sibling pane
-            // picking up edits) can restore it instead of rebuilding from empty `text`.
-            previous.pendingState = host.textView.makeCapturedState()
-        }
-        if let state = document.pendingState {
-            document.pendingState = nil
-            host.applyGate.bump()
-            applyState(state, for: document, in: pane, host: host)
-            return
-        }
-        // Untitled / empty in-memory buffers can apply on the main queue immediately. Doing
-        // this through `prepareAndApply` raced sibling panes: they would reload from empty
-        // `document.text` while this pane still held the previous file's buffer.
-        if !document.isFileBacked, document.text.isEmpty {
-            host.applyGate.bump()
-            applyState(
-                TextViewState(text: "", theme: IDEEditorTheme.shared.current),
-                for: document,
-                in: pane,
-                host: host
-            )
-            return
-        }
-        // A restored tab's bytes are still on their way. Applying the empty stand-in here builds a
-        // text state the reload throws away, and it competes with that read.
-        if isRestoringFileBackedDocuments, document.isFileBacked, document.pendingState == nil {
-            return
-        }
-        let generation = host.applyGate.bump()
-        PenumbraStateBuilder.prepareAndApply(
-            text: sourceText(for: document),
-            theme: IDEEditorTheme.shared.current,
-            lineHeightMultiplier: CGFloat(preferences.lineHeightMultiplier),
-            language: document.language,
-            languageProvider: Self.languageProvider,
-            manualInjectionProvider: manualInjectionProvider(for: document),
-            generation: generation,
-            isCurrent: { [host] gen in host.applyGate.matches(gen) },
-            apply: { [weak self, weak host] state in
-                guard let self, let host else {
-                    return
-                }
-                self.applyState(state, for: document, in: pane, host: host)
-            }
-        )
-    }
-
-    /// Puts a diff tab's viewer over the pane's editor, keeping the text document it replaces.
-    func showDiffDocument(
-        _ document: WorkbenchDocument,
-        in pane: EditorPane,
-        host: IDEEditorPaneHost
-    ) {
-        if let merge = diffSessionStore.mergeSession(for: document.id) {
-            showMergeDocument(merge, document: document, in: pane, host: host)
-            return
-        }
-        guard let session = diffSessionStore.session(for: document.id) else {
-            return
-        }
-        changeMarkers.hide(on: host.textView)
-        if let previousID = host.loadedDocumentID,
-           previousID != document.id,
-           let previous = pane.documents.first(where: { $0.id == previousID }),
-           previous.contentKind == .text {
-            syncTextViewToDocument(host.textView, document: previous, from: host)
-            previous.pendingState = host.textView.makeCapturedState()
-        }
-        host.markdownPreviewController.closeIfNotMarkdown()
-        host.hideJSONDiagram()
-        host.hideCSVTable()
-        host.imageViewerController.hide()
-        host.diffViewer.onJumpToSource = { [weak self] path, line in
-            self?.openDiffSource(path: path, line: line)
-        }
-        host.diffViewer.show(session, preferences: preferences)
-        host.loadedDocumentID = document.id
-        host.loadedGeneration = document.contentGeneration
-        if pane.id == workbench.activePaneID {
-            host.diffViewer.focus()
-        }
-    }
-
-    /// Puts a merge tab's viewer over the pane's editor, keeping the text document it replaces.
-    private func showMergeDocument(
-        _ session: IDEMergeSession,
-        document: WorkbenchDocument,
-        in pane: EditorPane,
-        host: IDEEditorPaneHost
-    ) {
-        changeMarkers.hide(on: host.textView)
-        if let previousID = host.loadedDocumentID,
-           previousID != document.id,
-           let previous = pane.documents.first(where: { $0.id == previousID }),
-           previous.contentKind == .text {
-            syncTextViewToDocument(host.textView, document: previous, from: host)
-            previous.pendingState = host.textView.makeCapturedState()
-        }
-        host.markdownPreviewController.closeIfNotMarkdown()
-        host.hideJSONDiagram()
-        host.hideCSVTable()
-        host.imageViewerController.hide()
-        host.diffViewer.show(session, preferences: preferences)
-        host.loadedDocumentID = document.id
-        host.loadedGeneration = document.contentGeneration
-        if pane.id == workbench.activePaneID {
-            host.diffViewer.focus()
-        }
-    }
-
-    /// Puts a diagram tab's viewer over the pane's editor, keeping the text document it replaces.
-    func showDiagramDocument(
-        _ document: WorkbenchDocument,
-        in pane: EditorPane,
-        host: IDEEditorPaneHost
-    ) {
-        guard let session = diagramSessionStore.session(for: document.id) else {
-            return
-        }
-        changeMarkers.hide(on: host.textView)
-        if let previousID = host.loadedDocumentID,
-           previousID != document.id,
-           let previous = pane.documents.first(where: { $0.id == previousID }),
-           previous.contentKind == .text {
-            syncTextViewToDocument(host.textView, document: previous, from: host)
-            previous.pendingState = host.textView.makeCapturedState()
-        }
-        host.markdownPreviewController.closeIfNotMarkdown()
-        host.hideJSONDiagram(hidingViewer: false)
-        host.hideCSVTable()
-        host.imageViewerController.hide()
-        host.hideDiffViewer()
-        host.diagramViewer.show(session)
-        host.loadedDocumentID = document.id
-        host.loadedGeneration = document.contentGeneration
-        if pane.id == workbench.activePaneID {
-            host.diagramViewer.focus()
-        }
-    }
-
-    /// Opens a diagram tab (already set up with its session) in the active pane.
-    func presentDiagramDocument(_ document: WorkbenchDocument) {
-        presentDiffDocument(document)
-    }
-
-    /// Opens a diff tab (already set up with its session) in the active pane.
-    func presentDiffDocument(_ document: WorkbenchDocument) {
-        workbench.openDocument(document)
-        agent.dismissPage()
-        leaveTerminalModeForEditor()
-        showsWelcome = false
-        rebuildLayoutHosts()
-        activatePane(workbench.activePaneID)
-        refreshPresentation()
-    }
-
-    /// Re-shows the tab bar after a diff tab's title changed.
-    func refreshTabPresentation() {
-        refreshPresentation()
-    }
-
-    func showImageDocument(
-        _ document: WorkbenchDocument,
-        in pane: EditorPane,
-        host: IDEEditorPaneHost
-    ) {
-        guard let url = document.url else {
-            return
-        }
-        let isSameDocument = host.loadedDocumentID == document.id
-        if isSameDocument, host.imageViewerController.isShowing(url: url) {
-            return
-        }
-        if let previousID = host.loadedDocumentID,
-           previousID != document.id,
-           let previous = pane.documents.first(where: { $0.id == previousID }),
-           previous.contentKind == .text {
-            syncTextViewToDocument(host.textView, document: previous, from: host)
-            previous.pendingState = host.textView.makeCapturedState()
-        }
-        host.markdownPreviewController.closeIfNotMarkdown()
-        host.hideJSONDiagram()
-        host.hideCSVTable()
-        changeMarkers.hide(on: host.textView)
-        host.imageViewerController.show(url: url)
-        host.loadedDocumentID = document.id
-        host.loadedGeneration = document.contentGeneration
-        if pane.id == workbench.activePaneID {
-            adapter.refreshCachedDocuments()
-            host.imageViewerController.focusForInteraction()
-        }
-    }
-
-    // swiftlint:disable:next function_body_length
-    private func applyState(
-        _ state: TextViewState,
-        for document: WorkbenchDocument,
-        in pane: EditorPane,
-        host: IDEEditorPaneHost
-    ) {
-        // A same-document refresh (another pane on the same document just synced newer content)
-        // restores this pane's own captured position; a genuine switch to a different document
-        // uses that document's last-known position instead.
-        let isSameDocumentRefresh = host.loadedDocumentID == document.id
-        host.textView.setState(state)
-        // Before preferences and editability are applied below: the tier overrides both (F25).
-        host.textView.largeFileTier = document.largeFileNotice?.tier ?? .normal
-        if isSameDocumentRefresh, let lastSelectedRange = host.lastSelectedRange {
-            host.textView.selectedRange = lastSelectedRange
-        } else if document.multipleSelectedRanges.count > 1 {
-            let length = host.textView.documentLength
-            let valid = document.multipleSelectedRanges.filter { $0.location >= 0 && $0.length >= 0 && NSMaxRange($0) <= length }
-            if valid.isEmpty {
-                host.textView.selectedRange = document.selectedRange
-            } else {
-                host.textView.selectedRanges = valid
-            }
-        } else {
-            host.textView.selectedRange = document.selectedRange
-        }
-        if isSameDocumentRefresh, let lastScrollOffset = host.lastScrollOffset {
-            host.textView.contentOffset = lastScrollOffset
-        } else if document.scrollOffset != .zero {
-            host.textView.contentOffset = document.scrollOffset
-        }
-        host.lastSelectedRange = nil
-        host.lastScrollOffset = nil
-        preferences.apply(to: host.textView)
-        let readOnlySource = document.url.map { url in
-            JavaAttachedSources.isExtractedSource(url) || DependencySourceLocation.isGeneratedInterface(url)
-        } ?? false
-        host.textView.isEditable = !readOnlySource
-        host.loadedDocumentID = document.id
-        host.loadedGeneration = document.contentGeneration
-        host.loadedBufferGeneration = host.textView.contentGeneration
-        if let controller = host.intelligenceController {
-            configureAnnotations(on: controller, for: document)
-            controller.refreshInlayHints(reusingSharedResults: true)
-            controller.refreshCodeVision(reusingSharedResults: true)
-        }
-        host.textView.layoutSubtreeIfNeeded()
-        if let pending = host.pendingReveal, pending.documentID == document.id {
-            host.pendingReveal = nil
-            host.textView.selectedRange = pending.range
-            host.textView.scrollRangeToCenter(pending.range)
-        }
-        // `setState` above does not route through `textViewDidChange`, so a preview left open
-        // from the previous document in this pane would otherwise keep showing stale content
-        // until the next keystroke.
-        host.markdownPreviewController.refresh()
-        host.refreshJSONDiagram()
-        host.refreshCSVTable()
-        scheduleSemanticHighlighting(host: host, languageIdentifier: document.intelligenceLanguageIdentifier, delay: .zero)
-        scheduleLineMarkers(host: host, languageIdentifier: document.intelligenceLanguageIdentifier, delay: .zero)
-        languageSettle.schedule(
-            for: host.textView, delay: .zero, settle: documentSettle, languages: languages, proposesEdits: false
-        )
-        // `setState` cleared the blame column and the change spans; bring both back.
-        blame.refresh(textView: host.textView, url: document.url, git: gitStatus, force: true)
-        profiler.applyLineHints(to: host.textView, url: document.url)
-        applyBookmarkGutter(to: host, document: document)
-        changeMarkers.refresh(textView: host.textView, url: document.url, git: gitStatus, force: true, delay: .zero)
-        if pane.id == workbench.activePaneID {
-            adapter.refreshCachedDocuments()
-            if host.isJSONDiagramVisible {
-                host.diagramViewer.focus()
-            } else if host.isCSVTableVisible {
-                host.csvTableView.focus()
-            } else {
-                host.textView.focusTextInputWhenReady()
-            }
-            host.intelligenceController?.refreshDiagnostics()
-        }
     }
 
     /// What every language service reads from this window: the buffers the user has open, the editor's

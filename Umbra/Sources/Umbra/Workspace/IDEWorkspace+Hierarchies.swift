@@ -82,7 +82,7 @@ extension IDEWorkspace {
             } else {
                 typeHierarchy.clear()
             }
-            if !showsTypeHierarchyTab { bottomTabs.deselect(.typeHierarchy) }
+            if !bottomTabs.isAvailable(.typeHierarchy) { bottomTabs.deselect(.typeHierarchy) }
         }
 
         /// Pin Tab: keeps the hierarchy on screen as a copy, so the next one opens in the live view.
@@ -94,7 +94,7 @@ extension IDEWorkspace {
 
         func unpinTypeHierarchy(_ id: UUID) {
             typePins.unpin(id)
-            if !showsTypeHierarchyTab { bottomTabs.deselect(.typeHierarchy) }
+            if !bottomTabs.isAvailable(.typeHierarchy) { bottomTabs.deselect(.typeHierarchy) }
         }
 
         /// Opens the declaration of a hierarchy node: in the project, or in an attached source. A type
@@ -155,7 +155,7 @@ extension IDEWorkspace {
             } else {
                 callHierarchy.clear()
             }
-            if !showsCallHierarchyTab { bottomTabs.deselect(.callHierarchy) }
+            if !bottomTabs.isAvailable(.callHierarchy) { bottomTabs.deselect(.callHierarchy) }
         }
 
         func pinCallHierarchy() {
@@ -166,7 +166,7 @@ extension IDEWorkspace {
 
         func unpinCallHierarchy(_ id: UUID) {
             callPins.unpin(id)
-            if !showsCallHierarchyTab { bottomTabs.deselect(.callHierarchy) }
+            if !bottomTabs.isAvailable(.callHierarchy) { bottomTabs.deselect(.callHierarchy) }
         }
 
         /// Drops every hierarchy, live and pinned, and the tabs with them. Close Folder uses it: a

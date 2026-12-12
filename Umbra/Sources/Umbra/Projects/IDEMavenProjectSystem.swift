@@ -731,7 +731,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
                 order: IDEToolWindow.Order.mavenSidebar
             ))
         }
-        if workspace.showsMavenConsoleTab {
+        if workspace.bottomTabs.isAvailable(.maven) {
             windows.append(workspace.bottomToolWindow(
                 .maven, "text.alignleft", "Maven Console", nil, .orange, .trailingBottom,
                 order: IDEToolWindow.Order.mavenConsole
@@ -749,7 +749,7 @@ final class IDEMavenProjectSystem: IDEProjectSystem {
     }
 
     func bottomTabs(for workspace: IDEWorkspace) -> [IDEBottomTabContribution] {
-        guard workspace.showsMavenConsoleTab else { return [] }
+        guard workspace.bottomTabs.isAvailable(.maven) else { return [] }
         return [IDEBottomTabContribution(
             tab: .maven, order: IDEBottomPanelTab.Order.maven,
             item: { workspace in

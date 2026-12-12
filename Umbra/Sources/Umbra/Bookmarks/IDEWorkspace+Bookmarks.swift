@@ -12,7 +12,7 @@ extension IDEWorkspace {
     func refreshBookmarks() {
         reloadBookmarkMirror()
         for pane in workbench.panes {
-            guard let host = hostCache.peek(pane.id) else { continue }
+            guard let host = editorHosts.peek(pane.id) else { continue }
             applyBookmarkGutter(to: host, document: pane.selectedDocument)
         }
     }

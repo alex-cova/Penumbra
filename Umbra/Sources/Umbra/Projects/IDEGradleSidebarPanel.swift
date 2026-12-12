@@ -117,7 +117,7 @@ struct IDEGradleSidebarPanel: View {
                 IDEIconButton(
                     systemImage: "point.3.connected.trianglepath.dotted",
                     help: "Show Module Diagram",
-                    action: workspace.showGradleModuleDiagram
+                    action: workspace.diagrams.showGradleModuleDiagram
                 )
                 IDEIconButton(
                     systemImage: "rectangle.expand.vertical",
@@ -242,7 +242,7 @@ struct IDEGradleSidebarPanel: View {
                 isRunFieldPresented = true
                 isRunFocused = true
             },
-            showDependencyDiagram: { workspace.showGradleDependencyDiagram(projectPath: $0) }
+            showDependencyDiagram: { workspace.diagrams.showGradleDependencyDiagram(projectPath: $0) }
         )
     }
 

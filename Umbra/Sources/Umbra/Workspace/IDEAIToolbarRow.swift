@@ -10,16 +10,16 @@ struct IDEAIToolbarRow: View {
             HStack(spacing: IDEAppearance.Spacing.xs) {
                 IDEIconButton(
                     systemImage: "sidebar.left",
-                    help: workspace.showsAISidebar ? "Hide Chats" : "Show Chats",
-                    isActive: workspace.showsAISidebar,
-                    action: { workspace.showsAISidebar.toggle() }
+                    help: workspace.mode.showsAISidebar ? "Hide Chats" : "Show Chats",
+                    isActive: workspace.mode.showsAISidebar,
+                    action: { workspace.mode.showsAISidebar.toggle() }
                 )
                 ForEach(IDEAITab.allCases) { tab in
                     IDEIconButton(
                         systemImage: tab.symbolName,
                         help: tab == .chat ? "Chat: talk to any model, no project" : "Code: an agent working in a project",
-                        isActive: workspace.aiTab == tab,
-                        action: { workspace.aiTab = tab }
+                        isActive: workspace.mode.aiTab == tab,
+                        action: { workspace.mode.aiTab = tab }
                     )
                 }
             }
@@ -27,12 +27,12 @@ struct IDEAIToolbarRow: View {
 
             HStack(spacing: IDEAppearance.Spacing.xxs) {
                 // Changes, Plan and Browser belong to Code: Chat has no project, files or plan.
-                if workspace.aiTab == .code {
+                if workspace.mode.aiTab == .code {
                     IDEIconButton(
                         systemImage: "sidebar.right",
-                        help: workspace.showsAIInspector ? "Hide Changes, Plan and Browser" : "Show Changes, Plan and Browser",
-                        isActive: workspace.showsAIInspector,
-                        action: { workspace.toggleAIInspector() }
+                        help: workspace.mode.showsAIInspector ? "Hide Changes, Plan and Browser" : "Show Changes, Plan and Browser",
+                        isActive: workspace.mode.showsAIInspector,
+                        action: { workspace.mode.toggleAIInspector() }
                     )
                 }
                 IDEIconButton(systemImage: "bolt", help: "Actions…", action: workspace.palette.showCommandPalette)
@@ -49,7 +49,7 @@ struct IDEAIToolbarRow: View {
                     systemImage: "curlybraces",
                     help: "Back to the Editor",
                     isActive: true,
-                    action: workspace.showEditorMode
+                    action: workspace.mode.showEditorMode
                 )
                 IDEIconButton(
                     systemImage: "gearshape",

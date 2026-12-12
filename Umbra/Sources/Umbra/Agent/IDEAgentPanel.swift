@@ -36,7 +36,7 @@ struct IDEAgentPanel: View {
     private var settings: IDEAgentSettings { agent.settings }
 
     private var isChecklistInInspector: Bool {
-        placement == .aiMode && workspace.showsAIInspector && workspace.aiInspectorTab == .plan
+        placement == .aiMode && workspace.mode.showsAIInspector && workspace.mode.aiInspectorTab == .plan
     }
 
     var body: some View {
@@ -346,8 +346,8 @@ struct IDEAgentPanel: View {
                 .font(IDEAppearance.Typography.brandTitle)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .multilineTextAlignment(.center)
-            if let hint = workspace.aiModelSetupHint(for: .code) {
-                IDEAISetupButton(hint: hint) { workspace.requestAIModelSetup(for: .code) }
+            if let hint = workspace.aiMode.modelSetupHint(for: .code) {
+                IDEAISetupButton(hint: hint) { workspace.aiMode.requestModelSetup(for: .code) }
             }
             Spacer(minLength: 0)
         }

@@ -55,7 +55,7 @@ extension IDEWorkspace {
     /// they do not hold, so a tab reopened as another kind still lets go.
     static let paneSessionClosers: [(IDEWorkspace, UUID, EditorPane) -> Void] = [
         { $0.closeDiffSession($1, in: $2) },
-        { $0.closeDiagramSession($1, in: $2) },
+        { $0.diagrams.close($1, in: $2) },
         { $0.closeProfileSession($1, in: $2) },
         { $0.closeHeapDumpSession($1, in: $2) },
     ]
@@ -78,7 +78,7 @@ extension IDEWorkspace {
         },
         { workspace, _, url in workspace.recordRecentFile(url) },
         { workspace, _, _ in workspace.agent.dismissPage() },
-        { workspace, _, _ in workspace.leaveTerminalModeForEditor() },
+        { workspace, _, _ in workspace.mode.leaveTerminalModeForEditor() },
     ]
 
     /// The tab is on screen and its text is synced to the language services.

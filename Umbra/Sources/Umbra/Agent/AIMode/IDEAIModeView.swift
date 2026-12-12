@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// AI mode: the window's whole content while `IDEWorkspace.windowMode == .ai`. A list on the left
+/// AI mode: the window's whole content while `IDEWorkspace.mode.current == .ai`. A list on the left
 /// (Chat and Code switch at its top) and the conversation on the right. The editor stays mounted
 /// underneath, hidden, so switching back finds it as it was.
 struct IDEAIModeView: View {
@@ -9,12 +9,12 @@ struct IDEAIModeView: View {
     @Binding var inspectorWidth: Double
 
     /// Changes, Plan and Browser sit beside Code's conversation only.
-    private var showsInspector: Bool { workspace.aiTab == .code && workspace.showsAIInspector }
+    private var showsInspector: Bool { workspace.mode.aiTab == .code && workspace.mode.showsAIInspector }
 
     var body: some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
-            if workspace.showsAISidebar {
+            if workspace.mode.showsAISidebar {
                 IDEAISidebar()
                     .frame(width: sidebarWidth)
                     .idePanel()
@@ -34,18 +34,18 @@ struct IDEAIModeView: View {
             Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
         }
         // Same spring and fade as the editor's sidebars.
-        .ideAnimation(IDEAppearance.Motion.pane, value: workspace.showsAISidebar)
+        .ideAnimation(IDEAppearance.Motion.pane, value: workspace.mode.showsAISidebar)
         .ideAnimation(IDEAppearance.Motion.pane, value: showsInspector)
         // No status bar in this mode, so the cards need their own gap at the bottom.
         .padding(.bottom, IDEAppearance.Spacing.panelGap)
-        .sheet(isPresented: Bindable(workspace).isAIModelsPresented) {
+        .sheet(isPresented: Bindable(workspace.aiMode).isModelsPresented) {
             IDEAIModelsSheet(settings: workspace.agent.settings)
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }
-        .sheet(item: Bindable(workspace).aiModelSetup) { tab in
+        .sheet(item: Bindable(workspace.aiMode).modelSetup) { tab in
             IDEAIModelSetupSheet(
                 settings: workspace.agent.settings, mode: tab == .code ? .code : .chat,
-                onUse: { workspace.selectAIModel($0, for: tab) })
+                onUse: { workspace.aiMode.selectModel($0, for: tab) })
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }
     }
@@ -57,12 +57,12 @@ struct IDEAIMainView: View {
 
     var body: some View {
         Group {
-            switch workspace.aiTab {
+            switch workspace.mode.aiTab {
             case .chat: IDEAIChatView()
             case .code: IDEAICodeView()
             }
         }
         // The first time a tab shows with no usable model, the setup sheet opens by itself.
-        .task(id: workspace.aiTab) { await workspace.offerAIModelSetupIfNeeded() }
+        .task(id: workspace.mode.aiTab) { await workspace.aiMode.offerModelSetupIfNeeded() }
     }
 }
