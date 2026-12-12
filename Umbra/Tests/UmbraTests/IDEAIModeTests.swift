@@ -99,7 +99,7 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
 
     func testTheModePaletteCommandsAreRegisteredAndWork() {
         let workspace = makeWorkspace()
-        let registry = workspace.paletteController!.commandRegistry
+        let registry = workspace.palette.current!.commandRegistry
         XCTAssertEqual(registry.command(id: "app.toggleAIMode")?.title, "Toggle AI Mode")
 
         registry.command(id: "app.aiChat")?.action()

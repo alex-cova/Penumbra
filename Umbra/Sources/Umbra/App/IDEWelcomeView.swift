@@ -209,7 +209,7 @@ private struct IDEWelcomeProjectContent: View {
                     IDEWelcomeProjectHeader(url: rootURL, branch: workspace.gitStatus.currentBranch)
                 }
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                    IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", shortcut: "⌘P", action: workspace.showQuickOpen)
+                    IDEWelcomeActionRow(title: "Go to File…", systemImage: "magnifyingglass", shortcut: "⌘P", action: workspace.palette.showQuickOpen)
                     IDEWelcomeActionRow(title: "Find in Files…", systemImage: "text.magnifyingglass", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
                     IDEWelcomeActionRow(title: "New File", systemImage: "doc.badge.plus", shortcut: "⌘N", action: workspace.newFile)
                     IDEWelcomeActionRow(title: "Open Terminal", systemImage: "terminal", shortcut: nil, action: workspace.terminal.showTerminal)

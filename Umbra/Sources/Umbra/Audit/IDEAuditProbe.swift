@@ -649,15 +649,15 @@ enum IDEAuditProbe {
         case "palette":
             let terminalWasVisible = workspace.bottomPanel.isVisible
             switch step.action {
-            case "findAction": workspace.showCommandPalette()
-            case "goToFile": workspace.showQuickOpen()
-            case "searchEverywhere": workspace.paletteController?.presentSearchEverywhere()
-            case "recentFiles": workspace.paletteController?.presentRecentFiles()
-            case "goToClass": workspace.paletteController?.presentClasses()
-            case "goToSymbol": workspace.showGoToSymbol()
+            case "findAction": workspace.palette.showCommandPalette()
+            case "goToFile": workspace.palette.showQuickOpen()
+            case "searchEverywhere": workspace.palette.current?.presentSearchEverywhere()
+            case "recentFiles": workspace.palette.current?.presentRecentFiles()
+            case "goToClass": workspace.palette.current?.presentClasses()
+            case "goToSymbol": workspace.palette.showGoToSymbol()
             default: throw ProbeError("palette needs a supported action")
             }
-            guard let palette = workspace.paletteController, let window = workspace.window, let query = step.text else {
+            guard let palette = workspace.palette.current, let window = workspace.window, let query = step.text else {
                 throw ProbeError("palette needs a window and query")
             }
             await waitUntil(seconds: 2) { (window.firstResponder as? NSTextView)?.isFieldEditor == true }

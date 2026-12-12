@@ -939,7 +939,7 @@ private final class IDEPaletteHostView: NSView {
     }
 
     func installIfNeeded() {
-        workspace?.attachPaletteOverlay(to: self)
+        workspace?.palette.attachOverlay(to: self)
     }
 
     override var acceptsFirstResponder: Bool { false }

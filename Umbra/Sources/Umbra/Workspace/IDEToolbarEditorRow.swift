@@ -43,8 +43,8 @@ struct IDEToolbarEditorRow: View {
                     notificationSymbol: workspace.notifications.bellSymbol,
                     unseenNotifications: workspace.notifications.unseenCount,
                     isNotificationsOpen: workspace.notifications.isPanelPresented,
-                    showQuickOpen: workspace.showQuickOpen,
-                    showCommandPalette: workspace.showCommandPalette,
+                    showQuickOpen: workspace.palette.showQuickOpen,
+                    showCommandPalette: workspace.palette.showCommandPalette,
                     toggleNotifications: workspace.notifications.togglePanel
                 )
             }

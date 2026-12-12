@@ -309,7 +309,7 @@ extension IDEWorkspace {
     }
 
     func syncHexPaletteCommands() {
-        guard let palette = paletteController else { return }
+        guard let palette = self.palette.current else { return }
         palette.commandRegistry.remove(ids: IDEHexModule.commandIDs)
         palette.commandRegistry.register(IDEHexModule().commands(for: self))
     }

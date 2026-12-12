@@ -65,7 +65,7 @@ struct IDEHexModule: IDELanguageModule {
                 workspace?.reopenActiveDocumentAsText()
             },
             EditorCommand(id: Self.goToOffset, title: "Go to Offset…", group: "Hex", shortcutDisplay: "⌘L") { [weak workspace] in
-                workspace?.showGoToLine()
+                workspace?.palette.showGoToLine()
             },
             EditorCommand(id: Self.find, title: "Find Bytes…", group: "Hex", shortcutDisplay: "⌘F") { [weak workspace] in workspace?.showFind() },
             EditorCommand(id: Self.toggleInsert, title: "Toggle Insert Mode", group: "Hex") { [weak workspace] in workspace?.toggleHexInsertMode() },

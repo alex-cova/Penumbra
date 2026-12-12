@@ -7,7 +7,7 @@ import Penumbra
 /// package): a list of its classes, and the chosen one opens through the ordinary definition path.
 extension IDEWorkspace {
     func showLibraryPackage(_ name: String) {
-        guard let paletteController else { return }
+        guard let paletteController = palette.current else { return }
         let index = javaSupport.javaIndex
         Task { @MainActor [weak self] in
             let stubs = await index.classes(inPackage: name)

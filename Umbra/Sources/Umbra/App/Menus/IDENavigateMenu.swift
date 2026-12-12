@@ -15,15 +15,15 @@ struct IDENavigateMenu: View {
 
     var body: some View {
         Group {
-            Button("Go to File…", action: { workspace?.showQuickOpen() })
+            Button("Go to File…", action: { workspace?.palette.showQuickOpen() })
                 .menuShortcut(.goToFile, in: preset)
-            Button("Go to Symbol…", action: { workspace?.showGoToSymbol() })
+            Button("Go to Symbol…", action: { workspace?.palette.showGoToSymbol() })
                 .menuShortcut(.goToSymbol, in: preset)
-            Button("Go to Package…", action: { workspace?.showGoToPackage() })
-            Button("Tool Window…", action: { workspace?.showToolWindows() })
-            Button("File Structure…", action: { workspace?.showFileStructure() })
+            Button("Go to Package…", action: { workspace?.palette.showGoToPackage() })
+            Button("Tool Window…", action: { workspace?.palette.showToolWindows() })
+            Button("File Structure…", action: { workspace?.palette.showFileStructure() })
                 .menuShortcut(.fileStructure, in: preset)
-            Button("Go to Line…", action: { workspace?.showGoToLine() })
+            Button("Go to Line…", action: { workspace?.palette.showGoToLine() })
                 .menuShortcut(.goToLine, in: preset)
         }
         Divider()
@@ -33,7 +33,7 @@ struct IDENavigateMenu: View {
             Button("Forward") { workspace?.performEditorAction(.navigateForward) }
                 .menuShortcut(.navigateForward, in: preset)
             Button("Last Edit Location") { workspace?.performEditorAction(.lastEditLocation) }
-            Button("Recent Locations…", action: { workspace?.showRecentLocations() })
+            Button("Recent Locations…", action: { workspace?.palette.showRecentLocations() })
                 .menuShortcut(.recentLocations, in: preset)
         }
         Divider()

@@ -15,7 +15,7 @@ struct IDETerminalModeToolbarRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: IDEAppearance.Spacing.xxs) {
-                IDEIconButton(systemImage: "bolt", help: "Actions…", action: workspace.showCommandPalette)
+                IDEIconButton(systemImage: "bolt", help: "Actions…", action: workspace.palette.showCommandPalette)
                 IDEIconButton(
                     systemImage: workspace.notifications.bellSymbol,
                     help: "Notifications",

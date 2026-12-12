@@ -218,7 +218,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
     func testThePaletteCommandToggles() {
         let workspace = makeWorkspace(startingIn: .ide)
-        let command = workspace.paletteController!.commandRegistry.command(id: "app.toggleTerminalMode")
+        let command = workspace.palette.current!.commandRegistry.command(id: "app.toggleTerminalMode")
         XCTAssertEqual(command?.title, "Toggle Terminal Mode")
 
         command?.action()

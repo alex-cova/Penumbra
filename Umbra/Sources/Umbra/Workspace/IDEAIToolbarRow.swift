@@ -35,7 +35,7 @@ struct IDEAIToolbarRow: View {
                         action: { workspace.toggleAIInspector() }
                     )
                 }
-                IDEIconButton(systemImage: "bolt", help: "Actions…", action: workspace.showCommandPalette)
+                IDEIconButton(systemImage: "bolt", help: "Actions…", action: workspace.palette.showCommandPalette)
                 IDEIconButton(
                     systemImage: workspace.notifications.bellSymbol,
                     help: "Notifications",

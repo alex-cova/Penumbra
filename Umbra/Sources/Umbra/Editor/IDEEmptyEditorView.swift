@@ -71,7 +71,7 @@ struct IDEEmptyEditorView: View {
                 header(root)
             }
             VStack(spacing: IDEAppearance.Spacing.xxs) {
-                IDEEmptyEditorHint(title: "Go to File…", shortcut: "⌘P", action: workspace.showQuickOpen)
+                IDEEmptyEditorHint(title: "Go to File…", shortcut: "⌘P", action: workspace.palette.showQuickOpen)
                 IDEEmptyEditorHint(title: "Find in Files…", shortcut: "⌘⇧F", action: workspace.showFindInFiles)
                 IDEEmptyEditorHint(title: "New File", shortcut: "⌘N", action: workspace.newFile)
             }
