@@ -84,7 +84,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(toggle?.help, "Toggle Markdown Preview")
         XCTAssertEqual(toggle?.isActive, false)
 
-        workspace.isMarkdownPreviewVisible = true
+        workspace.previews.isMarkdownVisible = true
         XCTAssertEqual(ids(workspace.toolbarItems()), ["java.runConfigurations", "markdown.exportPDF", "markdown.preview"])
         XCTAssertEqual(button("markdown.preview", in: workspace.toolbarItems())?.systemImage, "stop.fill")
         XCTAssertEqual(button("markdown.preview", in: workspace.toolbarItems())?.isActive, true)
@@ -98,7 +98,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(button("markdown.preview", in: workspace.toolbarItems())?.help, "Toggle Mermaid Preview")
         XCTAssertEqual(button("markdown.preview", in: workspace.toolbarItems())?.isActive, false)
 
-        workspace.isMarkdownPreviewVisible = true
+        workspace.previews.isMarkdownVisible = true
         XCTAssertEqual(ids(workspace.toolbarItems()), ["java.runConfigurations", "markdown.exportPDF", "markdown.preview"])
         XCTAssertEqual(button("markdown.exportPDF", in: workspace.toolbarItems())?.help, "Export Mermaid Preview to PDF")
     }
@@ -109,7 +109,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         workspace.statusLanguage = "json"
         XCTAssertEqual(ids(workspace.toolbarItems()), ["java.runConfigurations", "json.diagram"])
         XCTAssertEqual(button("json.diagram", in: workspace.toolbarItems())?.help, "Toggle JSON Diagram")
-        workspace.isJSONDiagramVisible = true
+        workspace.previews.isJSONDiagramVisible = true
         XCTAssertEqual(button("json.diagram", in: workspace.toolbarItems())?.isActive, true)
 
         for language in ["csv", "tsv"] {
@@ -161,7 +161,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
         workspace.statusLanguage = "markdown"
-        workspace.isMarkdownPreviewVisible = true
+        workspace.previews.isMarkdownVisible = true
         workspace.runEligibility.runFileCanRun = true
         let orders = workspace.toolbarItems().map(\.order)
         XCTAssertEqual(orders, orders.sorted())

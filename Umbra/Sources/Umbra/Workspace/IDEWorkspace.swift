@@ -110,6 +110,8 @@ public final class IDEWorkspace {
     let refactorings: IDERefactoringController
     /// Recent files, projects and locations. Window glue is in `IDEWorkspace+RecentsHost.swift`.
     let recents: IDERecentsController
+    /// The Markdown, JSON and CSV previews. Window glue is in `IDEWorkspace+PreviewHost.swift`.
+    let previews = IDEPreviewController()
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
     /// This window's coding agent. Reaches the window only through `IDEAgentHost`, weakly.
@@ -405,6 +407,7 @@ public final class IDEWorkspace {
         structure.attach(host: self)
         refactorings.attach(host: self)
         recents.attach(host: self)
+        previews.attach(host: self)
         diagnostics.attach(host: self)
         run.attach(host: self)
         diffs.attach(host: self)
@@ -569,13 +572,8 @@ public final class IDEWorkspace {
     let databaseSupport: IDEDatabaseSupport
     var databaseParameterPrompt: IDEDatabaseParameterPrompt?
     var databaseSchemaDraft: IDEDatabaseSchemaDraft?
-    var isMarkdownPreviewVisible = false
-    /// The visible preview is showing alongside the editor rather than covering it.
-    var isMarkdownPreviewSideBySide = false
     /// The SwiftUI canvas docked beside the editor.
     let swiftUIPreview = IDESwiftUIPreviewController()
-    var isJSONDiagramVisible = false
-    var isCSVTableVisible = false
     var statusSelectionLength: Int {
         get { position.selectionLength }
         set { if position.selectionLength != newValue { position.selectionLength = newValue } }
@@ -917,104 +915,6 @@ public final class IDEWorkspace {
         sidebar.toggleSidebarTab(.structure)
     }
 
-    public func toggleMarkdownPreview() {
-        // The titlebar button and ⌘B are the file's preview: a Swift file's is the SwiftUI canvas.
-        if statusLanguage == "swift" {
-            swiftUIPreview.toggle()
-            return
-        }
-        // A hidden preview opens in the Settings ▸ Markdown layout, so the play button
-        // follows the "show alongside" choice without a second step.
-        if let host = editorHosts.peek(workbench.activePaneID), !host.markdownPreviewController.isVisible {
-            host.markdownPreviewController.setSideBySide(preferences.markdownPreview.sideBySide)
-        }
-        adapter.textView?.perform(.toggleMarkdownPreview)
-    }
-
-    /// Shows the preview alongside the editor (switching a cover preview over without hiding),
-    /// or switches an alongside preview back to covering. The play button hides either way.
-    public func toggleMarkdownPreviewSideBySide() {
-        guard MarkdownPreviewController.isPreviewableLanguage(statusLanguage.isEmpty ? nil : statusLanguage) else {
-            return
-        }
-        guard let host = editorHosts.peek(workbench.activePaneID) else {
-            return
-        }
-        let controller = host.markdownPreviewController
-        if controller.isVisible {
-            // Staying visible keeps the caret and focus where they are; only the layout flips.
-            preferences.markdownPreview.sideBySide = !controller.isSideBySide
-        } else {
-            preferences.markdownPreview.sideBySide = true
-            controller.setSideBySide(true)
-            adapter.textView?.perform(.toggleMarkdownPreview)
-        }
-    }
-
-    /// The play button changed on `host`. Updates the titlebar and moves the keyboard to the
-    /// diagram, or back to the editor.
-    func notePreviewVisibility(of host: IDEEditorPaneHost) {
-        guard editorHosts.peek(workbench.activePaneID) === host else {
-            return
-        }
-        isMarkdownPreviewVisible = host.markdownPreviewController.isVisible
-        isMarkdownPreviewSideBySide = host.markdownPreviewController.isVisible && host.markdownPreviewController.isSideBySide
-        isJSONDiagramVisible = host.isJSONDiagramVisible
-        isCSVTableVisible = host.isCSVTableVisible
-        if host.isJSONDiagramVisible {
-            host.diagramViewer.focus()
-        } else if host.isCSVTableVisible {
-            host.csvTableView.focus()
-        } else {
-            focusActiveEditor()
-        }
-    }
-
-    /// Exports the currently visible markdown preview to a PDF the user picks a location for.
-    /// The PDF is always light (white page, dark text), whatever the editor theme. No-op when the
-    /// preview isn't shown (there's nothing rendered to export yet).
-    public func exportMarkdownPreviewToPDF() {
-        guard let host = editorHosts.peek(workbench.activePaneID),
-              host.markdownPreviewController.isVisible,
-              let document = workbench.activePane.selectedDocument else { return }
-        let controller = host.markdownPreviewController
-        let name = (document.displayName as NSString).deletingPathExtension
-
-        // The light diagrams are rendered before the panel opens; cached ones make this immediate.
-        Task { @MainActor [weak self] in
-            guard let data = await controller.exportPDFData() else {
-                return
-            }
-
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [.pdf]
-            panel.nameFieldStringValue = name
-
-            panel.begin { [weak self] response in
-                guard response == .OK, let url = panel.url else {
-                    return
-                }
-                do {
-                    try data.write(to: url, options: .atomic)
-                } catch {
-                    self?.notifications.post(
-                        "Could not save PDF",
-                        detail: error.localizedDescription,
-                        severity: .error
-                    )
-                    return
-                }
-                let folder = url.deletingLastPathComponent().lastPathComponent
-                self?.notifications.post(
-                    "PDF saved",
-                    detail: "\(url.lastPathComponent) in \(folder)",
-                    severity: .success,
-                    action: .revealInFinder(url.path)
-                )
-            }
-        }
-    }
-
     // MARK: - Private
 
     func defaultTerminalDirectory() -> URL {
@@ -1226,13 +1126,7 @@ public final class IDEWorkspace {
         if openPaths != openDocumentPaths { openDocumentPaths = openPaths }
         syncOpenFileRegistrations(openPaths: openPaths)
         autoRevealActiveDocumentIfNeeded()
-        let activeHost = editorHosts.peek(workbench.activePaneID)
-        isMarkdownPreviewVisible = activeHost?.markdownPreviewController.isVisible ?? false
-        let isPreviewVisible = activeHost?.markdownPreviewController.isVisible ?? false
-        let isPreviewSplit = activeHost?.markdownPreviewController.isSideBySide ?? false
-        isMarkdownPreviewSideBySide = isPreviewVisible && isPreviewSplit
-        isJSONDiagramVisible = activeHost?.isJSONDiagramVisible ?? false
-        isCSVTableVisible = activeHost?.isCSVTableVisible ?? false
+        previews.sync(with: activePaneHost)
         if let document = workbench.activePane.selectedDocument, document.contentKind == .text {
             statusEncoding = document.encoding
         }

@@ -101,10 +101,7 @@ extension IDEWorkspace {
 
         if pane.id == workbench.activePaneID {
             statusLanguage = identifier
-            isMarkdownPreviewVisible = host.markdownPreviewController.isVisible
-            isMarkdownPreviewSideBySide = host.markdownPreviewController.isVisible && host.markdownPreviewController.isSideBySide
-            isJSONDiagramVisible = host.isJSONDiagramVisible
-            isCSVTableVisible = host.isCSVTableVisible
+            previews.sync(with: host)
         }
         scheduleSemanticHighlighting(host: host, languageIdentifier: identifier, delay: .zero)
         Task { await workspaceBridge.syncPane(pane) }

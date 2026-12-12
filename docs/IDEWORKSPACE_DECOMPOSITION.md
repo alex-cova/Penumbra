@@ -54,12 +54,13 @@ The workspace owns the controller as a `let`; callers use `workspace.thing.…`.
 - **Structure and breadcrumbs** (`Panels/IDEStructureController.swift`, `workspace.structure`, host `IDEStructureHost`): the Structure tree and its rebuild on the settle, the breadcrumb header (path and symbol crumbs, the dirty mark, the menus) and the File Structure rows. The window keeps its title and asks the controller to show the header.
 - **Refactoring** (`Workspace/IDERefactoringController.swift`, `workspace.refactorings`, host `IDERefactoringHost`): the commands (one `perform(_:)` in place of a method each), the prompts and their wiring to an editor, the preview sheet, applying an edit and Undo/Redo of it (was `+RefactoringUndo`, now gone). The editor's plain undo and redo stay on the window.
 - **Recent files and projects** (`App/IDERecentsController.swift`, `workspace.recents`, host `IDERecentsHost`): recording, forgetting, retargeting and opening the recent, recently edited and recent-project lists, the palette's ordering and the Recent Locations rows. The lists stay in `IDEAppState`. Jumping to a history entry is navigation and moved to `+Navigation`.
+- **File previews** (`Editor/IDEPreviewController.swift`, `workspace.previews`, host `IDEPreviewHost`): the Markdown, JSON diagram and CSV table flags the titlebar reads, the Markdown toggles and the PDF export.
 
 ## What stays in the window
 
 - **Window glue extensions** (`+Palette`, `+Diff` (the editor's Git submenu and Show History for Selection), `+FindInFiles`, `+Profile`, `+EditorOverlays`, `+DocumentPresentation`, `+PaneLifecycle`, `+EditorHosts`, the `+*Host` conformances): menu, palette, tab and editor wiring that routes to a controller.
-- **Window glue moved out of the class body** (no logic changes, so these still couple to the whole window): `+Bootstrap` (wiring, build trust, bootstrap, teardown), `+ProjectOpening`, `+DocumentOpening`, `+EditorWiring`, `+Navigation`, `+Preferences` in `Workspace/`, `Git/IDEWorkspace+GitActions.swift`, `Explorer/IDEWorkspace+ExplorerOperations.swift`, `HTTP/IDEWorkspace+HTTP.swift`, and the save operations in `Saving/IDEWorkspace+Saving.swift`. A `private` member that another of these files uses became internal. Still in `IDEWorkspace.swift` and worth a controller: diagnostics, structure and breadcrumbs, refactoring prompts and previews, recent files and projects, Markdown preview.
-- **Small extensions** (`+Archives`, `+InjectLanguage`, `+CopyReference`, `+RefactoringUndo`): a few functions each over the editors; one becomes a controller when it gains state of its own. None declares stored state. `+RefactoringUndo` works over `workspace.refactoringHistory` (an `IDERefactoringHistory` model that holds the undo and redo stacks), so it is the first candidate if it grows.
+- **Window glue moved out of the class body** (no logic changes, so these still couple to the whole window): `+Bootstrap` (wiring, build trust, bootstrap, teardown), `+ProjectOpening`, `+DocumentOpening`, `+EditorWiring`, `+Navigation`, `+Preferences` in `Workspace/`, `Git/IDEWorkspace+GitActions.swift`, `Explorer/IDEWorkspace+ExplorerOperations.swift`, `HTTP/IDEWorkspace+HTTP.swift`, and the save operations in `Saving/IDEWorkspace+Saving.swift`. A `private` member that another of these files uses became internal.
+- **Small extensions** (`+Archives`, `+InjectLanguage`, `+CopyReference`): a few functions each over the editors; one becomes a controller when it gains state of its own. None declares stored state.
 - **Beside the closing tabs:** `closeUsages` and `closeTestResults` in `+BottomPanelHost`, and Build Project and `reportRunProblem` in `+Run`.
 
 ## Measuring
@@ -80,3 +81,4 @@ Later: 7,492 after the document-kind registries; 7,458 after the lifecycle steps
 1,598 after: Extract IDEStructureController from IDEWorkspace.
 1,452 after: Extract IDERefactoringController from IDEWorkspace.
 1,317 after: Extract IDERecentsController from IDEWorkspace.
+1,211 after: Extract IDEPreviewController from IDEWorkspace.
