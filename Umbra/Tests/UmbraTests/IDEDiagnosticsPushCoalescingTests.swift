@@ -32,7 +32,7 @@ final class IDEDiagnosticsPushCoalescingTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
         workspace.bootstrap()
-        workspace.diagnosticRefreshCoalesceInterval = .milliseconds(30)
+        workspace.diagnostics.refreshCoalesceInterval = .milliseconds(30)
 
         await workspace.openDocument(from: openA)
         let paneA = workspace.workbench.activePaneID
@@ -45,7 +45,7 @@ final class IDEDiagnosticsPushCoalescingTests: XCTestCase, @unchecked Sendable {
         _ = workspace.host(for: paneB)
 
         var refreshed: [UUID] = []
-        workspace.onEditorDiagnosticsRefreshed = { paneID in
+        workspace.diagnostics.onPaneRefreshed = { paneID in
             refreshed.append(paneID)
         }
 
@@ -53,11 +53,11 @@ final class IDEDiagnosticsPushCoalescingTests: XCTestCase, @unchecked Sendable {
         let canonicalOpenA = openA.resolvingSymlinksInPath()
         for i in 0..<499 {
             let unrelated = directory.appendingPathComponent("Other\(i).swift")
-            workspace.refreshEditorDiagnostics(matching: unrelated.absoluteString)
+            workspace.diagnostics.refreshEditors(matching: unrelated.absoluteString)
         }
-        workspace.refreshEditorDiagnostics(matching: openA.absoluteString)
-        workspace.refreshEditorDiagnostics(matching: canonicalOpenA.absoluteString)
-        workspace.refreshEditorDiagnostics(matching: canonicalOpenA.absoluteString)
+        workspace.diagnostics.refreshEditors(matching: openA.absoluteString)
+        workspace.diagnostics.refreshEditors(matching: canonicalOpenA.absoluteString)
+        workspace.diagnostics.refreshEditors(matching: canonicalOpenA.absoluteString)
 
         let deadline = ContinuousClock.now.advanced(by: .seconds(2))
         while refreshed.isEmpty, ContinuousClock.now < deadline {
@@ -76,19 +76,19 @@ final class IDEDiagnosticsPushCoalescingTests: XCTestCase, @unchecked Sendable {
         let workspace = IDEWorkspace()
         defer { workspace.teardown() }
         workspace.bootstrap()
-        workspace.diagnosticRefreshCoalesceInterval = .milliseconds(20)
+        workspace.diagnostics.refreshCoalesceInterval = .milliseconds(20)
 
         await workspace.openDocument(from: openA)
         _ = workspace.host(for: workspace.workbench.activePaneID)
 
         var refreshed: [UUID] = []
-        workspace.onEditorDiagnosticsRefreshed = { paneID in
+        workspace.diagnostics.onPaneRefreshed = { paneID in
             refreshed.append(paneID)
         }
 
         for i in 0..<50 {
             let unrelated = directory.appendingPathComponent("Closed\(i).swift")
-            workspace.refreshEditorDiagnostics(matching: unrelated.absoluteString)
+            workspace.diagnostics.refreshEditors(matching: unrelated.absoluteString)
         }
         try await Task.sleep(for: .milliseconds(80))
         XCTAssertTrue(refreshed.isEmpty, "pushes for non-open files must not refresh open panes")

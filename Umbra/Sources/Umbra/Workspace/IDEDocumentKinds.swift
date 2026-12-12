@@ -92,7 +92,7 @@ extension IDEWorkspace {
                 await workspace?.swiftSupport.waitForIndex()
                 await MainActor.run { [weak workspace] in
                     guard let workspace else { return }
-                    workspace.swiftSupport.runIndexInspections(workspace.openSwiftDocuments().filter { document in
+                    workspace.swiftSupport.runIndexInspections(workspace.diagnostics.openSwiftDocuments().filter { document in
                         document.url?.standardizedFileURL == opened
                     })
                 }
