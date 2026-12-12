@@ -233,25 +233,25 @@ extension IDEWorkspace {
     private func runToolbarItems() -> [IDEToolbarItem] {
         typealias Order = IDEToolbarItem.Order
         let canRun = runEligibility.runFileCanRun
-        let running = isRunActive
+        let running = run.isRunActive
         guard canRun || running else { return [] }
         var items: [IDEToolbarItem] = []
         if canRun {
             items.append(.button(
-                id: "java.run", order: Order.run, systemImage: "play.fill", help: runHelp,
-                tint: IDEAppearance.ColorToken.run, action: { [weak self] in self?.runActiveFile() }
+                id: "java.run", order: Order.run, systemImage: "play.fill", help: run.runHelp,
+                tint: IDEAppearance.ColorToken.run, action: { [weak self] in self?.run.runActiveFile() }
             ))
-            let canDebug = runFileCanDebug
+            let canDebug = run.runFileCanDebug
             items.append(.button(
-                id: "java.debug", order: Order.debug, systemImage: "ladybug.fill", help: debugHelp,
+                id: "java.debug", order: Order.debug, systemImage: "ladybug.fill", help: run.debugHelp,
                 tint: canDebug ? IDEAppearance.ColorToken.run : nil, isEnabled: canDebug,
-                action: { [weak self] in self?.debugActiveFile() }
+                action: { [weak self] in self?.run.debugActiveFile() }
             ))
         }
         items.append(.button(
             id: "java.stop", order: Order.stop, systemImage: "stop.fill", help: "Stop",
             tint: running ? IDEAppearance.ColorToken.error : nil, isEnabled: running,
-            action: { [weak self] in self?.stopRunning() }
+            action: { [weak self] in self?.run.stopRunning() }
         ))
         return items
     }

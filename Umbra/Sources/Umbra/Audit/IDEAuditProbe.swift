@@ -1101,13 +1101,13 @@ enum IDEAuditProbe {
 
         case "debugActiveFile":
             // The toolbar Debug button (`IDEWorkspace.debugActiveFile`).
-            let canDebug = workspace.runFileCanDebug
-            workspace.debugActiveFile()
+            let canDebug = workspace.run.runFileCanDebug
+            workspace.run.debugActiveFile()
             try? await Task.sleep(for: .milliseconds(200))
             var launched = debugState(in: workspace)
             launched["ok"] = canDebug
             launched["canDebug"] = canDebug
-            launched["debugHelp"] = workspace.debugHelp
+            launched["debugHelp"] = workspace.run.debugHelp
             return launched
 
         case "stopDebug":
@@ -2133,7 +2133,7 @@ enum IDEAuditProbe {
             state["sessionLog"] = String(session.log.plainText.prefix(1200))
         }
         // Why a launch did not start: the run problem goes to the Gradle console as a note and the draft opens.
-        if let draft = workspace.runConfigurationDraft {
+        if let draft = workspace.run.runConfigurationDraft {
             state["draftOpened"] = draft.displayName
             state["draftProblems"] = workspace.javaRun.validationProblems(for: draft).map(\.message)
         }
@@ -2969,8 +2969,8 @@ enum IDEAuditProbe {
     /// Saves the Gradle run, Application, and JUnit configurations and launches each one.
     private static func runGradleConfigurations(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         guard let file = step.path else { return ["ok": false, "error": "gradle needs the main source path"] }
-        workspace.editRunConfiguration()
-        guard let editor = workspace.runConfigurationsEditor else {
+        workspace.run.editRunConfiguration()
+        guard let editor = workspace.run.runConfigurationsEditor else {
             return ["ok": false, "error": "the run configuration editor did not open"]
         }
         var gradle = editor.add(kind: .gradle, target: .gradleRun(projectPath: ":", taskName: "run"), name: "Probe Gradle")
@@ -2980,9 +2980,9 @@ enum IDEAuditProbe {
         app.programArguments = "classpath-marker"
         editor.selected = app
         editor.add(kind: .junit, target: .gradleTest(taskPath: ":test", filters: ["probe.MainTest.probeAdds"], sourceFile: file), name: "Probe JUnit")
-        workspace.applyRunConfigurationEdits(editor.changes(), select: app.id)
+        workspace.run.applyRunConfigurationEdits(editor.changes(), select: app.id)
         editor.markApplied()
-        workspace.dismissRunConfigurationSheet()
+        workspace.run.dismissRunConfigurationSheet()
         let limit = step.seconds ?? 180
         let gradleRun = await launchNamed("Probe Gradle", in: workspace, seconds: limit) { text, _ in text.contains("args:gradle-marker") }
         let appRun = await launchNamed("Probe App", in: workspace, seconds: limit) { _, session in session.contains("args:classpath-marker") }
@@ -3004,8 +3004,8 @@ enum IDEAuditProbe {
         let projectPath = step.path ?? ":app"
         let taskName = step.name ?? "probeApp"
         let marker = step.text ?? "UMBRA_APP_TASK"
-        workspace.editRunConfiguration()
-        guard let editor = workspace.runConfigurationsEditor else {
+        workspace.run.editRunConfiguration()
+        guard let editor = workspace.run.runConfigurationsEditor else {
             return ["ok": false, "error": "the run configuration editor did not open"]
         }
         var config = editor.add(
@@ -3014,10 +3014,10 @@ enum IDEAuditProbe {
         config.storeAsProjectFile = true
         editor.selected = config
         let configID = config.id
-        workspace.applyRunConfigurationEdits(editor.changes(), select: configID)
+        workspace.run.applyRunConfigurationEdits(editor.changes(), select: configID)
         editor.markApplied()
-        workspace.dismissRunConfigurationSheet()
-        let saved = workspace.runConfigurations.first { $0.id == configID }
+        workspace.run.dismissRunConfigurationSheet()
+        let saved = workspace.run.runConfigurations.first { $0.id == configID }
         let target: String
         if case .gradleRun(let path, let task) = saved?.target {
             target = "\(path) \(task ?? "run")"
@@ -3076,8 +3076,8 @@ enum IDEAuditProbe {
 
     /// Saves a Maven package configuration and launches it.
     private static func runMavenConfiguration(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
-        workspace.editRunConfiguration()
-        guard let editor = workspace.runConfigurationsEditor else {
+        workspace.run.editRunConfiguration()
+        guard let editor = workspace.run.runConfigurationsEditor else {
             return ["ok": false, "error": "the run configuration editor did not open"]
         }
         let goals = step.text?.split(whereSeparator: \.isWhitespace).map(String.init) ?? []
@@ -3087,16 +3087,16 @@ enum IDEAuditProbe {
         config.storeAsProjectFile = true
         editor.selected = config
         let configID = config.id
-        workspace.applyRunConfigurationEdits(editor.changes(), select: configID)
+        workspace.run.applyRunConfigurationEdits(editor.changes(), select: configID)
         editor.markApplied()
-        workspace.dismissRunConfigurationSheet()
+        workspace.run.dismissRunConfigurationSheet()
         let marker = step.name ?? "BUILD SUCCESS"
         let run = await launchNamed("Probe Maven", in: workspace, seconds: step.seconds ?? 180) { text, _ in
             guard text.contains(marker), !workspace.maven.isRunningGoals else { return false }
             if marker == "BUILD FAILURE" { return text.contains("Maven exited") && !text.contains("Maven exited 0") }
             return marker == "BUILD SUCCESS" || text.contains("Maven exited 0")
         }
-        let saved = workspace.runConfigurations.first { $0.id == configID }
+        let saved = workspace.run.runConfigurations.first { $0.id == configID }
         let target: String
         if case .mavenGoals(let savedModule, let savedGoals) = saved?.target {
             target = "\(savedModule ?? "reactor") \(savedGoals.joined(separator: " "))"
@@ -3120,7 +3120,7 @@ enum IDEAuditProbe {
         _ name: String, in workspace: IDEWorkspace, seconds: Double,
         ready: (String, String) -> Bool
     ) async -> (found: Bool, detail: String) {
-        guard let configuration = workspace.runConfigurations.first(where: { $0.displayName == name }) else {
+        guard let configuration = workspace.run.runConfigurations.first(where: { $0.displayName == name }) else {
             return (false, "missing \(name)")
         }
         let idle = Date().addingTimeInterval(seconds)
@@ -3128,7 +3128,7 @@ enum IDEAuditProbe {
             Self.answerTrustSheet(in: workspace)
             try? await Task.sleep(for: .milliseconds(50))
         }
-        workspace.launch(configuration, mode: .run)
+        workspace.javaRun.launch(configuration, mode: .run)
         let deadline = Date().addingTimeInterval(seconds)
         var detail = ""
         while Date() < deadline {
@@ -3176,8 +3176,8 @@ enum IDEAuditProbe {
         if step.action == "maven" { return await runMavenConfiguration(step, in: workspace) }
         let file = step.path!
         let arguments = step.text ?? ""
-        workspace.editRunConfiguration()
-        guard let editor = workspace.runConfigurationsEditor else {
+        workspace.run.editRunConfiguration()
+        guard let editor = workspace.run.runConfigurationsEditor else {
             return ["ok": false, "error": "the run configuration editor did not open"]
         }
         editor.add(kind: .application, target: .classpathMain(className: "ProbeMain", sourceFile: file), name: "Probe App")
@@ -3189,12 +3189,12 @@ enum IDEAuditProbe {
         fileConfig.storeAsProjectFile = true
         editor.selected = fileConfig
         let fileID = fileConfig.id
-        workspace.applyRunConfigurationEdits(editor.changes(), select: fileID)
+        workspace.run.applyRunConfigurationEdits(editor.changes(), select: fileID)
         editor.markApplied()
-        workspace.dismissRunConfigurationSheet()
-        guard let saved = workspace.runConfigurations.first(where: { $0.id == fileID }) else {
+        workspace.run.dismissRunConfigurationSheet()
+        guard let saved = workspace.run.runConfigurations.first(where: { $0.id == fileID }) else {
             return ["ok": false, "error": "the Java file configuration was not saved",
-                    "names": workspace.runConfigurations.map(\.displayName)]
+                    "names": workspace.run.runConfigurations.map(\.displayName)]
         }
         let folder = URL(fileURLWithPath: file).deletingLastPathComponent()
             .appendingPathComponent(".umbra/runConfigurations", isDirectory: true)
@@ -3203,8 +3203,8 @@ enum IDEAuditProbe {
             let url = folder.appendingPathComponent(name)
             return try? String(contentsOf: url, encoding: .utf8)
         }.joined(separator: "\n")
-        let kinds = Set(workspace.runConfigurations.map { $0.kind.rawValue }).sorted()
-        workspace.launch(saved, mode: .run)
+        let kinds = Set(workspace.run.runConfigurations.map { $0.kind.rawValue }).sorted()
+        workspace.javaRun.launch(saved, mode: .run)
         let deadline = Date().addingTimeInterval(step.seconds ?? 90)
         var log = ""
         var status = ""

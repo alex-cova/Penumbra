@@ -80,12 +80,12 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         configuration.workingDirectory = work.path
         configuration.jdkHome = jdk.home.path
 
-        let session = try XCTUnwrap(workspace.startRunSession(configuration))
+        let session = try XCTUnwrap(workspace.javaRun.startRunSession(configuration))
         XCTAssertTrue(workspace.bottomTabs.isAvailable(.run))
         XCTAssertTrue(workspace.bottomTabs.isSelected(.run))
         let prompted = await waitUntil { session.isRunning && session.log.plainText.contains("Name: ") }
         XCTAssertTrue(prompted, session.log.plainText)
-        XCTAssertTrue(workspace.isRunActive)
+        XCTAssertTrue(workspace.run.isRunActive)
 
         session.sendInput("Ada")
         let ended = await waitUntil { !session.isActive }
@@ -97,8 +97,8 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(output.range(of: #"cwd=\S*/work\n"#, options: .regularExpression) != nil, output)
         XCTAssertTrue(output.contains("mode=test"), output)
         XCTAssertTrue(session.log.segments.contains { $0.stream == .stderr && $0.text.contains("warning") })
-        XCTAssertFalse(workspace.isRunActive)
-        XCTAssertEqual(workspace.runConfigurations.map(\.id), [configuration.id], "the run is remembered")
+        XCTAssertFalse(workspace.run.isRunActive)
+        XCTAssertEqual(workspace.run.runConfigurations.map(\.id), [configuration.id], "the run is remembered")
     }
 
     func testRerunningTakesTheSameTabAndStopsTheOldRun() async throws {
@@ -113,11 +113,11 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         """)
         var configuration = JavaRunConfiguration(name: "Wait", target: .singleFile(path: file.path))
         configuration.jdkHome = jdk.home.path
-        let first = try XCTUnwrap(workspace.startRunSession(configuration))
+        let first = try XCTUnwrap(workspace.javaRun.startRunSession(configuration))
         let up = await waitUntil { first.log.plainText.contains("up ") }
         XCTAssertTrue(up, first.log.plainText)
 
-        workspace.rerun(first)
+        workspace.run.rerun(first)
         XCTAssertEqual(workspace.runs.sessions.count, 1, "a rerun keeps its tab")
         let second = try XCTUnwrap(workspace.runs.selected)
         XCTAssertNotEqual(second.id, first.id)
@@ -126,7 +126,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         let secondUp = await waitUntil { second.log.plainText.contains("up ") }
         XCTAssertTrue(secondUp, second.log.plainText)
 
-        workspace.stopRunning()
+        workspace.run.stopRunning()
         let stopped = await waitUntil { !second.isActive }
         XCTAssertTrue(stopped)
         guard case .stopped = second.state else { return XCTFail("expected stopped, got \(second.state)") }
@@ -135,8 +135,8 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
     func testAMissingFileOpensTheEditorInsteadOfRunning() async throws {
         var configuration = JavaRunConfiguration(name: "Gone", target: .singleFile(path: project.appendingPathComponent("Gone.java").path))
         configuration.jdkHome = nil
-        XCTAssertNil(workspace.startRunSession(configuration))
-        XCTAssertEqual(workspace.runConfigurationDraft?.id, configuration.id)
+        XCTAssertNil(workspace.javaRun.startRunSession(configuration))
+        XCTAssertEqual(workspace.run.runConfigurationDraft?.id, configuration.id)
         XCTAssertFalse(workspace.bottomTabs.isAvailable(.run))
         XCTAssertTrue(workspace.runs.sessions.isEmpty)
     }
@@ -148,7 +148,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         configuration.jdkHome = jdk.home.path
         configuration.beforeLaunch = [.runConfiguration(UUID())]
         // The validator refuses it up front: the deleted configuration is a problem of the configuration.
-        XCTAssertNil(workspace.startRunSession(configuration))
+        XCTAssertNil(workspace.javaRun.startRunSession(configuration))
         XCTAssertTrue(workspace.runs.sessions.isEmpty)
     }
 
@@ -160,13 +160,13 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         var prepareConfiguration = JavaRunConfiguration(name: "Prepare", target: .singleFile(path: prepare.path))
         prepareConfiguration.jdkHome = jdk.home.path
         workspace.runConfigurationStore.save(prepareConfiguration, forProject: project)
-        workspace.refreshLastRunConfiguration()
+        workspace.run.refreshLastRunConfiguration()
 
         var mainConfiguration = JavaRunConfiguration(name: "Main", target: .singleFile(path: main.path))
         mainConfiguration.jdkHome = jdk.home.path
         mainConfiguration.beforeLaunch = [.runConfiguration(prepareConfiguration.id)]
 
-        let session = try XCTUnwrap(workspace.startRunSession(mainConfiguration))
+        let session = try XCTUnwrap(workspace.javaRun.startRunSession(mainConfiguration))
         let finished = await waitUntil { !session.isActive && !workspace.runs.isAnyActive }
         XCTAssertTrue(finished, session.log.plainText)
         XCTAssertEqual(session.state, .exited(0), session.log.plainText)
@@ -177,8 +177,8 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         // Now make the first step fail.
         prepareConfiguration.programArguments = "5"
         workspace.runConfigurationStore.save(prepareConfiguration, forProject: project)
-        workspace.refreshLastRunConfiguration()
-        let blocked = try XCTUnwrap(workspace.startRunSession(mainConfiguration, replacing: session))
+        workspace.run.refreshLastRunConfiguration()
+        let blocked = try XCTUnwrap(workspace.javaRun.startRunSession(mainConfiguration, replacing: session))
         let blockedEnded = await waitUntil { !blocked.isActive && !workspace.runs.isAnyActive }
         XCTAssertTrue(blockedEnded)
         guard case .failed(let reason) = blocked.state else { return XCTFail("expected failed, got \(blocked.state)") }
@@ -195,7 +195,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
             line: 7, column: 9, framework: .junit5
         )
         workspace.javaRun.runTests(scope: .testMethod(method, taskPath: ":app:test"), title: "testAdds()")
-        let recorded = try? XCTUnwrap(workspace.lastRunConfiguration)
+        let recorded = try? XCTUnwrap(workspace.run.lastRunConfiguration)
         XCTAssertEqual(recorded?.target, .gradleTest(taskPath: ":app:test", filters: ["app.FooTest.testAdds"], sourceFile: testFile.path))
         XCTAssertEqual(recorded?.isTemporary, true)
         XCTAssertEqual(recorded?.displayName, "FooTest.testAdds")
@@ -205,17 +205,17 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         edited.name = "Adds"
         edited.isTemporary = false
         workspace.runConfigurationStore.save(edited, forProject: project)
-        workspace.refreshLastRunConfiguration()
+        workspace.run.refreshLastRunConfiguration()
         workspace.javaRun.runTests(scope: .testMethod(method, taskPath: ":app:test"), title: "testAdds()")
-        XCTAssertEqual(workspace.runConfigurations.count, 1)
-        XCTAssertEqual(workspace.lastRunConfiguration?.name, "Adds")
-        XCTAssertEqual(workspace.lastRunConfiguration?.isTemporary, false)
+        XCTAssertEqual(workspace.run.runConfigurations.count, 1)
+        XCTAssertEqual(workspace.run.lastRunConfiguration?.name, "Adds")
+        XCTAssertEqual(workspace.run.lastRunConfiguration?.isTemporary, false)
     }
 
     func testRunningAllTestsOfAModuleIsRecorded() {
         workspace.javaRun.runTests(scope: .allInModule(gradleTaskPath: ":test"), title: "all")
-        XCTAssertEqual(workspace.lastRunConfiguration?.launchMode, .run)
-        XCTAssertEqual(workspace.lastRunConfiguration?.displayName, "All tests (:)")
+        XCTAssertEqual(workspace.run.lastRunConfiguration?.launchMode, .run)
+        XCTAssertEqual(workspace.run.lastRunConfiguration?.displayName, "All tests (:)")
     }
 
     /// Actions › Java: Run Tests with a project open and no test file focused.
@@ -234,7 +234,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(workspace.testResults.isRunning)
         XCTAssertTrue(workspace.bottomPanel.isVisible)
         XCTAssertEqual(
-            workspace.lastRunConfiguration?.target,
+            workspace.run.lastRunConfiguration?.target,
             .gradleTest(taskPath: "test", filters: [], sourceFile: nil)
         )
         // No trust prompt is wired in this test, so Gradle declines and the tab must say so
@@ -268,7 +268,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertEqual(workspace.testResults.summaryMessage, "Running FooTest…")
         XCTAssertEqual(
-            workspace.lastRunConfiguration?.target,
+            workspace.run.lastRunConfiguration?.target,
             .gradleTest(taskPath: ":app:test", filters: ["app.FooTest"], sourceFile: file.path)
         )
         _ = await waitUntil { !workspace.testResults.isRunning }
@@ -279,7 +279,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(workspace.gradle.isActive)
         workspace.runActiveJavaTests()
         XCTAssertFalse(workspace.testResults.isRunning)
-        XCTAssertNil(workspace.lastRunConfiguration)
+        XCTAssertNil(workspace.run.lastRunConfiguration)
         XCTAssertTrue(
             workspace.gradle.console.lines.contains { $0.text == "Running tests needs a Gradle project." },
             workspace.gradle.console.lines.map(\.text).joined(separator: "\n")
@@ -289,19 +289,19 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
     func testSavingFromTheDialogKeepsATemporaryConfiguration() {
         let temporary = JavaRunConfiguration(target: .gradleRun(projectPath: ":"))
         XCTAssertTrue(temporary.isTemporary)
-        workspace.runConfigurationDraft = temporary
-        let editor = try! XCTUnwrap(workspace.runConfigurationsEditor)
-        workspace.applyRunConfigurationEdits(editor.changes(), select: temporary.id)
-        workspace.dismissRunConfigurationSheet()
-        XCTAssertNil(workspace.runConfigurationDraft)
-        XCTAssertEqual(workspace.lastRunConfiguration?.id, temporary.id)
-        XCTAssertEqual(workspace.lastRunConfiguration?.isTemporary, false)
+        workspace.run.runConfigurationDraft = temporary
+        let editor = try! XCTUnwrap(workspace.run.runConfigurationsEditor)
+        workspace.run.applyRunConfigurationEdits(editor.changes(), select: temporary.id)
+        workspace.run.dismissRunConfigurationSheet()
+        XCTAssertNil(workspace.run.runConfigurationDraft)
+        XCTAssertEqual(workspace.run.lastRunConfiguration?.id, temporary.id)
+        XCTAssertEqual(workspace.run.lastRunConfiguration?.isTemporary, false)
 
         let again = JavaRunConfiguration(target: .gradleRun(projectPath: ":app"))
         workspace.runConfigurationStore.setLast(again, forProject: project)
-        workspace.refreshLastRunConfiguration()
-        workspace.saveTemporaryRunConfiguration(again.id)
-        XCTAssertEqual(workspace.runConfigurations.first { $0.id == again.id }?.isTemporary, false)
+        workspace.run.refreshLastRunConfiguration()
+        workspace.run.saveTemporaryRunConfiguration(again.id)
+        XCTAssertEqual(workspace.run.runConfigurations.first { $0.id == again.id }?.isTemporary, false)
     }
 
     // MARK: - Java 21+ instance main
@@ -320,9 +320,9 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
         """)
         var configuration = JavaRunConfiguration(name: "Compact", target: .singleFile(path: file.path))
         configuration.jdkHome = jdk.home.path
-        XCTAssertTrue(workspace.usesNewLaunchProtocol(configuration))
+        XCTAssertTrue(workspace.javaRun.usesNewLaunchProtocol(configuration))
 
-        let session = try XCTUnwrap(workspace.startRunSession(configuration))
+        let session = try XCTUnwrap(workspace.javaRun.startRunSession(configuration))
         let ended = await waitUntil { !session.isActive }
         XCTAssertTrue(ended, session.log.plainText)
         XCTAssertEqual(session.state, .exited(0), session.log.plainText)
@@ -333,12 +333,12 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
 
     func testAClassicMainDoesNotNeedTheNewProtocol() throws {
         let file = try writeJava("Classic.java", "public class Classic { public static void main(String[] args) {} }")
-        XCTAssertFalse(workspace.usesNewLaunchProtocol(JavaRunConfiguration(target: .singleFile(path: file.path))))
+        XCTAssertFalse(workspace.javaRun.usesNewLaunchProtocol(JavaRunConfiguration(target: .singleFile(path: file.path))))
         let instance = try writeJava("Inst.java", "public class Inst { void main() {} }")
-        XCTAssertTrue(workspace.usesNewLaunchProtocol(
+        XCTAssertTrue(workspace.javaRun.usesNewLaunchProtocol(
             JavaRunConfiguration(target: .classpathMain(className: "Inst", sourceFile: instance.path))
         ))
-        XCTAssertFalse(workspace.usesNewLaunchProtocol(
+        XCTAssertFalse(workspace.javaRun.usesNewLaunchProtocol(
             JavaRunConfiguration(target: .classpathMain(className: "Other", sourceFile: instance.path))
         ), "a class that is not in the file")
     }

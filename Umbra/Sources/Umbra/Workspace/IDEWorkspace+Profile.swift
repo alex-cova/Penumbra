@@ -81,7 +81,7 @@ extension IDEWorkspace {
     ) {
         guard IDEPreferences.shared.javaProfileShowsLiveCharts else { return }
         let session = profiler.makeSession(recordings: [], title: "Profile: \(title)", runID: runID)
-        session.stopRun = { [weak self] in self?.stopRunning() }
+        session.stopRun = { [weak self] in self?.run.stopRunning() }
         session.openSnapshot = { [weak self] url in
             self?.openProfile(recordings: [url], title: "Snapshot: \(title)", runID: nil, project: self?.project.rootURL)
         }

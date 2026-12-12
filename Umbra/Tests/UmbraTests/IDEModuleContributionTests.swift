@@ -139,7 +139,7 @@ final class IDEModuleContributionTests: XCTestCase, @unchecked Sendable {
         workspace.statusLanguage = "markdown"
         let session = IDERunSession(configurationID: UUID(), title: "Main", providerID: "java")
         workspace.runs.add(session)
-        XCTAssertTrue(workspace.isRunActive)
+        XCTAssertTrue(workspace.run.isRunActive)
         let stop = button("java.stop", in: workspace.toolbarItems())
         XCTAssertEqual(stop?.isEnabled, true)
         XCTAssertNotNil(stop?.tint)

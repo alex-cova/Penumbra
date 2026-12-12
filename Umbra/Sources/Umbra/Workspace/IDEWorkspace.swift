@@ -99,6 +99,8 @@ public final class IDEWorkspace {
     let inspections = IDEWorkspaceInspections()
     /// ⌥↩ inspection and intention commands and the way into their settings.
     let inspectionCommands: IDEInspectionController
+    /// Run configurations, the Run tab's actions and the dialog. Window glue is in `IDEWorkspace+RunHost.swift`.
+    let run = IDERunController()
     /// Inspect Code results and which Problems tab shows.
     let inspectionRuns = IDEInspectionRunsStore()
     let project = IDEProjectModel()
@@ -407,6 +409,7 @@ public final class IDEWorkspace {
         aiMode.attach(host: self)
         diagrams.attach(host: self)
         hierarchies.attach(host: self)
+        run.attach(host: self)
         diffs.attach(host: self)
         inspectionCommands.attach(host: self)
         spring.attach(host: self)
@@ -569,29 +572,6 @@ public final class IDEWorkspace {
     @ObservationIgnored private(set) var structureRefreshesStarted = 0
     /// Connects the workspace bridge, the index and the Java overlay at launch; cancelled by `teardown()`.
     @ObservationIgnored private var bootstrapConnectTask: Task<Void, Never>?
-    /// The last configuration Run launched in this project, restored across launches. Run Last
-    /// Configuration reruns it, whatever file is active.
-    var lastRunConfiguration: JavaRunConfiguration?
-    /// Every run configuration of the project, for the toolbar picker.
-    var runConfigurations: [JavaRunConfiguration] = []
-    /// Bumped by Stop. A debug launch that is still building notices and gives up.
-    @ObservationIgnored var launchEpoch = 0
-    /// The working copy behind the Edit Configurations dialog; the dialog shows while it is set.
-    var runConfigurationsEditor: IDERunConfigurationsEditor?
-    /// The configuration the Edit Configurations dialog is open on. Setting one opens the dialog
-    /// on it (a gutter's Modify Run Configuration…, a launch that needs fixing); `nil` closes it.
-    var runConfigurationDraft: JavaRunConfiguration? {
-        get {
-            guard let editor = runConfigurationsEditor, let id = editor.selectedConfigurationID else {
-                return nil
-            }
-            return editor.configurations.first { $0.id == id }
-        }
-        set { runConfigurationsEditor = newValue.map { makeRunConfigurationsEditor(highlighting: $0) } }
-    }
-    /// Run or Debug was pressed in a Gradle module with neither `run` nor `bootRun`: the task
-    /// picker shows while set.
-    var gradleRunTaskPrompt: IDEGradleRunTaskPrompt?
     /// File ▸ New Project… is showing its sheet.
     var isNewProjectSheetPresented = false
     /// The workspace edit being previewed (rename, extract variable, …).
@@ -4193,7 +4173,7 @@ public final class IDEWorkspace {
             }
             // A teammate's change (a pull) or a hand edit of a shared run configuration.
             if batch.paths.contains(where: { $0.contains("/\(JavaProjectRunConfigurationFolder.relativePath)/") }) {
-                self.refreshLastRunConfiguration()
+                self.run.refreshLastRunConfiguration()
             }
         }]
     }
@@ -4230,7 +4210,7 @@ public final class IDEWorkspace {
         projectSystems.projectDidChange(root: url)
         languages.projectDidChange(root: url)
         languageServerHost.projectDidChange(root: url, connections: intelligenceServices.languageServerConnections)
-        refreshLastRunConfiguration()
+        run.refreshLastRunConfiguration()
         debugger.refreshBreakpoints()
         refreshBookmarks()
         debugger.loadWatches()

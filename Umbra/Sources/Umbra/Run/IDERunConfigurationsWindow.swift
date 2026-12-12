@@ -41,7 +41,7 @@ struct IDERunConfigurationsWindow: View {
     private var allConfigurations: [JavaRunConfiguration] { editor.configurations }
 
     private func problems(of configuration: JavaRunConfiguration) -> [JavaRunConfigurationValidator.Problem] {
-        workspace.validationProblems(for: configuration, among: allConfigurations)
+        workspace.javaRun.validationProblems(for: configuration, among: allConfigurations)
     }
 
     private var list: some View {
@@ -96,7 +96,7 @@ struct IDERunConfigurationsWindow: View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             IDEIconMenu(systemImage: "plus", help: "Add New Configuration") {
                 ForEach(JavaRunConfiguration.Kind.allCases, id: \.self) { kind in
-                    Button(kind.title) { editor.add(kind: kind, target: workspace.defaultTarget(for: kind)) }
+                    Button(kind.title) { editor.add(kind: kind, target: workspace.javaRun.defaultTarget(for: kind)) }
                 }
             }
             IDEIconButton(
@@ -295,7 +295,7 @@ struct IDERunConfigurationsWindow: View {
                 }
             }
             Spacer()
-            Button("Cancel", role: .cancel) { workspace.dismissRunConfigurationSheet() }
+            Button("Cancel", role: .cancel) { workspace.run.dismissRunConfigurationSheet() }
                 .keyboardShortcut(.cancelAction)
             Button("Apply") { apply() }
                 .disabled(!editor.hasChanges)
@@ -309,7 +309,7 @@ struct IDERunConfigurationsWindow: View {
             }
             Button("OK") {
                 apply()
-                workspace.dismissRunConfigurationSheet()
+                workspace.run.dismissRunConfigurationSheet()
             }
             .keyboardShortcut(.defaultAction)
         }
@@ -317,7 +317,7 @@ struct IDERunConfigurationsWindow: View {
     }
 
     private func apply() {
-        workspace.applyRunConfigurationEdits(editor.changes(), select: editor.selectedConfigurationID)
+        workspace.run.applyRunConfigurationEdits(editor.changes(), select: editor.selectedConfigurationID)
         editor.markApplied()
     }
 
@@ -325,7 +325,7 @@ struct IDERunConfigurationsWindow: View {
         guard let id = editor.selectedConfigurationID,
               let configuration = editor.configurations.first(where: { $0.id == id }) else { return }
         apply()
-        workspace.dismissRunConfigurationSheet()
-        workspace.launch(configuration, mode: debug ? .debug : .run)
+        workspace.run.dismissRunConfigurationSheet()
+        workspace.javaRun.launch(configuration, mode: debug ? .debug : .run)
     }
 }
