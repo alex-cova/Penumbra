@@ -9,8 +9,7 @@ final class IDESidebarControllerTests: XCTestCase {
         var hasSidebarContent = true
         var hasProjectSidebarContent = true
         var available: Set<IDESidebarTab> = [.explorer, .structure]
-        var isTerminalVisible = false
-        var isBottomPanelExpanded = false
+        let bottomPanel = IDEBottomPanelModel()
         var shown: [IDESidebarTab] = []
         var editorFocuses = 0
         var terminalLeaves = 0
@@ -79,14 +78,14 @@ final class IDESidebarControllerTests: XCTestCase {
     func testHideAllToolWindowsBringsBackExactlyWhatWasShowing() {
         sidebar.isSidebarVisible = true
         sidebar.isProjectSidebarVisible = false
-        host.isTerminalVisible = true
+        host.bottomPanel.isVisible = true
         sidebar.toggleAllToolWindows()
         XCTAssertFalse(sidebar.isSidebarVisible)
-        XCTAssertFalse(host.isTerminalVisible)
+        XCTAssertFalse(host.bottomPanel.isVisible)
         sidebar.toggleAllToolWindows()
         XCTAssertTrue(sidebar.isSidebarVisible)
         XCTAssertFalse(sidebar.isProjectSidebarVisible)
-        XCTAssertTrue(host.isTerminalVisible)
+        XCTAssertTrue(host.bottomPanel.isVisible)
         XCTAssertEqual(host.terminalLeaves, 2)
     }
 }

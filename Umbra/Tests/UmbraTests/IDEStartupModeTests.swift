@@ -50,7 +50,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
     }
 
     private func shellTabs(_ workspace: IDEWorkspace) -> [IDETerminalTab] {
-        workspace.terminalTabs.filter { $0.agentCommandID == nil }
+        workspace.bottomPanel.tabs.filter { $0.agentCommandID == nil }
     }
 
     // MARK: Preference
@@ -76,7 +76,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertEqual(workspace.windowMode, .editor)
         XCTAssertTrue(workspace.showsWelcome)
-        XCTAssertFalse(workspace.isTerminalVisible)
+        XCTAssertFalse(workspace.bottomPanel.isVisible)
     }
 
     func testTerminalOpensAFullWindowShell() {
@@ -84,9 +84,9 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertEqual(workspace.windowMode, .terminal)
         XCTAssertTrue(workspace.isTerminalMode)
-        XCTAssertTrue(workspace.isTerminalVisible)
-        XCTAssertTrue(workspace.isBottomPanelExpanded)
-        XCTAssertEqual(workspace.selectedBottomTab, .terminal)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
+        XCTAssertTrue(workspace.bottomPanel.isExpanded)
+        XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
         XCTAssertEqual(shellTabs(workspace).count, 1)
         XCTAssertTrue(workspace.isEditorCoveredByOverlay, "the editor leaves the key-view loop")
     }
@@ -121,15 +121,15 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         await workspace.openDocument(from: url)
 
         XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertTrue(workspace.isTerminalVisible, "the terminal stays, docked under the editor")
-        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertTrue(workspace.bottomPanel.isVisible, "the terminal stays, docked under the editor")
+        XCTAssertFalse(workspace.bottomPanel.isExpanded)
         XCTAssertEqual(workspace.workbench.activePane.selectedDocument?.url?.standardizedFileURL, url.standardizedFileURL)
         XCTAssertFalse(workspace.isEditorCoveredByOverlay)
 
         workspace.toggleTerminalMode()
 
         XCTAssertEqual(workspace.windowMode, .terminal)
-        XCTAssertTrue(workspace.isBottomPanelExpanded)
+        XCTAssertTrue(workspace.bottomPanel.isExpanded)
         XCTAssertEqual(shellTabs(workspace).map(\.id), [shell.id], "the same shell, so nothing restarted")
     }
 
@@ -156,14 +156,14 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
 
         workspace.showEditorMode()
         XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertFalse(workspace.bottomPanel.isExpanded)
 
         workspace.showTerminalMode()
         XCTAssertEqual(workspace.windowMode, .terminal)
 
         workspace.showAIMode(tab: .code)
         XCTAssertEqual(workspace.windowMode, .ai)
-        XCTAssertFalse(workspace.isBottomPanelExpanded, "AI mode does not sit over an expanded panel")
+        XCTAssertFalse(workspace.bottomPanel.isExpanded, "AI mode does not sit over an expanded panel")
     }
 
     func testTogglingTheTerminalAwayInTerminalModeShowsTheEditorWithoutIt() {
@@ -172,8 +172,8 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         workspace.terminal.toggleTerminal()
 
         XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertFalse(workspace.isTerminalVisible)
-        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertFalse(workspace.bottomPanel.isVisible)
+        XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
 
     func testRestoringThePanelSizeLeavesTerminalMode() {
@@ -182,8 +182,8 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         workspace.terminal.toggleBottomPanelExpanded()
 
         XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertTrue(workspace.isTerminalVisible)
-        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
+        XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
 
     func testClosingTheLastShellReturnsToTheEditor() throws {
@@ -193,7 +193,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         workspace.terminal.closeTerminalTab(shell.id)
 
         XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertFalse(workspace.bottomPanel.isExpanded)
         XCTAssertTrue(workspace.showsWelcome)
     }
 
@@ -203,7 +203,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         workspace.sidebar.toggleAllToolWindows()
 
         XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
 
     func testAPanelSizeFromTheMenuLeavesTerminalModeAtThatSize() {
@@ -212,8 +212,8 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         workspace.terminal.applyTerminalSize(.third)
 
         XCTAssertEqual(workspace.windowMode, .editor)
-        XCTAssertTrue(workspace.isTerminalVisible)
-        XCTAssertFalse(workspace.isBottomPanelExpanded)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
+        XCTAssertFalse(workspace.bottomPanel.isExpanded)
     }
 
     func testThePaletteCommandToggles() {
@@ -244,8 +244,8 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         await second.persistence.restoreAndWait(decoded)
 
         XCTAssertEqual(second.windowMode, .terminal)
-        XCTAssertTrue(second.isTerminalVisible)
-        XCTAssertTrue(second.isBottomPanelExpanded)
+        XCTAssertTrue(second.bottomPanel.isVisible)
+        XCTAssertTrue(second.bottomPanel.isExpanded)
         XCTAssertEqual(shellTabs(second).count, 1)
     }
 
@@ -260,7 +260,7 @@ final class IDEStartupModeTests: XCTestCase, @unchecked Sendable {
         await second.persistence.restoreAndWait(session)
 
         XCTAssertEqual(second.windowMode, .editor, "a restored window keeps the mode it was saved in")
-        XCTAssertFalse(second.isBottomPanelExpanded)
+        XCTAssertFalse(second.bottomPanel.isExpanded)
     }
 
     func testAnOlderSessionWithoutAModeDecodesAsTheEditor() throws {

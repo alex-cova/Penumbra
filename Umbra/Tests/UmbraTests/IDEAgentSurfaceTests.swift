@@ -47,58 +47,58 @@ final class IDEAgentSurfaceTests: XCTestCase, @unchecked Sendable {
 
     func testRevealGradleShowsTheSidebarAndTheConsole() {
         workspace.sidebar.isProjectSidebarVisible = false
-        workspace.isTerminalVisible = false
-        workspace.selectedBottomTab = .problems
+        workspace.bottomPanel.isVisible = false
+        workspace.bottomPanel.selectedTab = .problems
 
         workspace.agentRevealGradle()
 
         XCTAssertTrue(workspace.sidebar.isProjectSidebarVisible)
         XCTAssertTrue(workspace.isBottomTabSelected(.gradle))
-        XCTAssertTrue(workspace.isTerminalVisible)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
     }
 
     func testACommandOpensItsOwnTerminalTabAndADenialNeverCreatesOne() throws {
         workspace.terminal.addTerminalTab(saveSession: false)
-        let shell = try XCTUnwrap(workspace.selectedTerminalTabID)
+        let shell = try XCTUnwrap(workspace.bottomPanel.selectedTabID)
         let command = UUID()
 
         workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "$ echo hello from the agent tool\n")
         workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "hello\n")
 
-        XCTAssertEqual(workspace.terminalTabs.count, 2)
-        let tab = try XCTUnwrap(workspace.terminalTabs.last)
+        XCTAssertEqual(workspace.bottomPanel.tabs.count, 2)
+        let tab = try XCTUnwrap(workspace.bottomPanel.tabs.last)
         XCTAssertNotEqual(tab.id, shell)
         XCTAssertEqual(tab.agentCommandID, command)
         XCTAssertEqual(tab.title, "echo hello from the agent tool")
-        XCTAssertEqual(workspace.selectedTerminalTabID, tab.id)
-        XCTAssertTrue(workspace.isTerminalVisible)
-        XCTAssertTrue(workspace.isTerminalTabSelected)
+        XCTAssertEqual(workspace.bottomPanel.selectedTabID, tab.id)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
+        XCTAssertTrue(workspace.bottomPanel.isShellSelected)
         XCTAssertEqual(workspace.takeAgentCommandFeed(tabID: tab.id), "$ echo hello from the agent tool\nhello\n")
 
         workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: nil)
         workspace.agentShowCommand(id: command, title: "echo hello from the agent tool", line: "late\n")
         XCTAssertEqual(workspace.takeAgentCommandFeed(tabID: tab.id), "", "a finished command accepts nothing more")
-        XCTAssertEqual(workspace.terminalTabs.count, 2)
+        XCTAssertEqual(workspace.bottomPanel.tabs.count, 2)
 
         let session = workspace.makeSession()
         XCTAssertEqual(session.terminalTabs?.map(\.id), [shell])
         XCTAssertEqual(session.selectedTerminalTabID, shell)
 
         workspace.terminal.restartTerminalTab(tab.id)
-        XCTAssertEqual(workspace.terminalTabs.first { $0.id == tab.id }?.restartRequestID, 0)
+        XCTAssertEqual(workspace.bottomPanel.tabs.first { $0.id == tab.id }?.restartRequestID, 0)
     }
 
     func testTheSessionKeepsOnlyTheSelectedShell() throws {
         workspace.terminal.addTerminalTab(saveSession: false)
         workspace.terminal.addTerminalTab(saveSession: false)
         workspace.terminal.addTerminalTab(saveSession: false)
-        let ids = workspace.terminalTabs.map(\.id)
+        let ids = workspace.bottomPanel.tabs.map(\.id)
         workspace.terminal.applyTerminalLayout(.threeColumns)
         workspace.terminal.selectTerminalTab(ids[1])
 
         let session = workspace.makeSession()
         XCTAssertEqual(session.terminalTabs?.map(\.id), [ids[1]])
         XCTAssertEqual(session.selectedTerminalTabID, ids[1])
-        XCTAssertEqual(workspace.terminalTabs.count, 3, "the window itself keeps every shell")
+        XCTAssertEqual(workspace.bottomPanel.tabs.count, 3, "the window itself keeps every shell")
     }
 }

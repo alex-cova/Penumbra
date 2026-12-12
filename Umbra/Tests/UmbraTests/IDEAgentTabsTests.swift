@@ -531,7 +531,7 @@ final class IDEAgentTabsTests: XCTestCase, @unchecked Sendable {
     }
 
     func testASessionFileFromBeforeChatTabsStillLoads() throws {
-        let old = #"{"sidebarWidth": 250, "isSidebarVisible": true, "terminalHeight": 200}"#
+        let old = #"{"sidebarWidth": 250, "isSidebarVisible": true, "bottomPanel.height": 200}"#
         let decoded = try JSONDecoder().decode(IDEWindowSession.self, from: Data(old.utf8))
         XCTAssertEqual(decoded.sidebarWidth, 250)
         XCTAssertNil(decoded.isAgentPanelVisible)

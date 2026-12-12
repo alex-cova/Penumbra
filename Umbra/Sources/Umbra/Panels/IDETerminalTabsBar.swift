@@ -6,11 +6,11 @@ struct IDETerminalTabsBar: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: IDEAppearance.Spacing.xs) {
-                ForEach(workspace.terminalTabs) { tab in
+                ForEach(workspace.bottomPanel.tabs) { tab in
                     IDETerminalTabItem(
                         tab: tab,
-                        isSelected: workspace.isTerminalTabSelected
-                            && tab.id == workspace.selectedTerminalTabID,
+                        isSelected: workspace.bottomPanel.isShellSelected
+                            && tab.id == workspace.bottomPanel.selectedTabID,
                         isShown: workspace.bottomPanel.visibleTabIDs.contains(tab.id),
                         onSelect: { workspace.terminal.selectTerminalTab(tab.id) },
                         onClose: { workspace.terminal.closeTerminalTab(tab.id) }

@@ -12,7 +12,7 @@ struct IDEBottomPanelTab: Hashable, CustomStringConvertible {
 
     var description: String { id }
 
-    /// A shell -- which one is `IDEWorkspace.selectedTerminalTabID`.
+    /// A shell -- which one is `IDEWorkspace.bottomPanel.selectedTabID`.
     static let terminal = IDEBottomPanelTab("terminal")
     static let docker = IDEBottomPanelTab("docker")
     static let sourceControl = IDEBottomPanelTab("sourceControl")

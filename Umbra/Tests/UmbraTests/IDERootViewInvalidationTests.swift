@@ -217,7 +217,7 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(clicks["IDERootView"], 0, "a tab click does not re-evaluate the root")
         XCTAssertEqual(clicks["IDEEditorLayoutNode"], 0, "or the editor layout")
         _ = await evaluations("toggling the sidebar") { workspace.sidebar.isSidebarVisible.toggle() }
-        _ = await evaluations("toggling the bottom terminal") { workspace.isTerminalVisible.toggle() }
+        _ = await evaluations("toggling the bottom terminal") { workspace.bottomPanel.isVisible.toggle() }
     }
 
     /// A live window resize: every tick is a synchronous layout of the whole window. Prints the body

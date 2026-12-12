@@ -10,7 +10,7 @@ extension IDEWorkspace {
 
     func showCoverageTab() {
         showBottomTab(.coverage)
-        isTerminalVisible = true
+        bottomPanel.isVisible = true
     }
 
     /// Whether the editor's theme is a dark one, for the band colours.

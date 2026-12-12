@@ -36,9 +36,9 @@ struct IDEWindowMenu: View {
             }
             .menuShortcut(.newTerminalTab, in: preset)
             Button("Clear Terminal", systemImage: "eraser", action: { workspace?.terminal.clearTerminal() })
-                .disabled(!(workspace.map { $0.isTerminalVisible && $0.isTerminalTabSelected } ?? false))
+                .disabled(!(workspace.map { $0.bottomPanel.isVisible && $0.bottomPanel.isShellSelected } ?? false))
             Button("Close Terminal Tab", systemImage: "xmark.rectangle", action: {
-                if let id = workspace?.selectedTerminalTabID {
+                if let id = workspace?.bottomPanel.selectedTabID {
                     workspace?.terminal.closeTerminalTab(id)
                 }
             })

@@ -13,8 +13,8 @@ extension IDEWorkspace: IDESessionHost {
     ) -> IDEWindowSession {
         // Only one shell comes back: the selected one, else the first. Split panes and the other
         // shells are not restored (the next launch opens one console).
-        let allShells = terminalTabs.filter { $0.agentCommandID == nil && $0.commandLaunch == nil }
-        let keptShell = allShells.first { $0.id == selectedTerminalTabID } ?? allShells.first
+        let allShells = bottomPanel.tabs.filter { $0.agentCommandID == nil && $0.commandLaunch == nil }
+        let keptShell = allShells.first { $0.id == bottomPanel.selectedTabID } ?? allShells.first
         let shells = keptShell.map { [$0] } ?? []
         let selectedShell = keptShell?.id
         syncLiveTextForSession()
@@ -28,8 +28,8 @@ extension IDEWorkspace: IDESessionHost {
             isSidebarVisible: sidebar.isSidebarVisible,
             projectSidebarWidth: projectSidebarWidth ?? self.sidebar.projectSidebarWidth,
             isProjectSidebarVisible: sidebar.isProjectSidebarVisible,
-            isTerminalVisible: isTerminalVisible,
-            terminalHeight: terminalHeight ?? self.terminalHeight,
+            isTerminalVisible: bottomPanel.isVisible,
+            terminalHeight: terminalHeight ?? bottomPanel.height,
             terminalTabs: shells.isEmpty ? nil : shells,
             selectedTerminalTabID: selectedShell,
             dockerContext: dockerContext.isEmpty ? nil : dockerContext,
@@ -75,15 +75,15 @@ extension IDEWorkspace: IDESessionHost {
         sidebar.isProjectSidebarVisible = session.isProjectSidebarVisible
         // The bottom panel always starts collapsed, whatever the window was showing when it was
         // closed or the app quit; its height and shell are still restored for the next open.
-        isTerminalVisible = false
-        isBottomPanelExpanded = false
-        terminalHeight = session.terminalHeight
-        terminalTabs = session.terminalTabs ?? []
+        bottomPanel.isVisible = false
+        bottomPanel.isExpanded = false
+        bottomPanel.height = session.terminalHeight
+        bottomPanel.tabs = session.terminalTabs ?? []
         dockerContext = session.dockerContext ?? ""
-        selectedTerminalTabID = session.selectedTerminalTabID
-        if let selectedID = selectedTerminalTabID,
-           !terminalTabs.contains(where: { $0.id == selectedID }) {
-            selectedTerminalTabID = terminalTabs.first?.id
+        bottomPanel.selectedTabID = session.selectedTerminalTabID
+        if let selectedID = bottomPanel.selectedTabID,
+           !bottomPanel.tabs.contains(where: { $0.id == selectedID }) {
+            bottomPanel.selectedTabID = bottomPanel.tabs.first?.id
         }
         // Same path as Open Folder, so a restored Gradle project syncs instead of only rebuilding
         // the sidebar. `restoreRoot` alone never reached `javaSupport.setProjectRoot`.
@@ -159,12 +159,12 @@ extension IDEWorkspace: IDESessionHost {
     /// instead of calling `showTerminalMode()`: the toggles save the session, and the window is only
     /// half restored here.
     func restoreTerminalMode() {
-        selectedBottomTab = .terminal
-        if !terminalTabs.contains(where: { $0.agentCommandID == nil }) {
+        bottomPanel.selectedTab = .terminal
+        if !bottomPanel.tabs.contains(where: { $0.agentCommandID == nil }) {
             bottomPanel.append(makeTerminalTab(cwd: nil))
         }
-        isTerminalVisible = true
-        isBottomPanelExpanded = true
+        bottomPanel.isVisible = true
+        bottomPanel.isExpanded = true
         terminal.requestTerminalFocus()
     }
 

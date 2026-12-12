@@ -130,13 +130,13 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(workspace.hasOpenDocuments)
         XCTAssertFalse(workspace.showsProblemsTab)
         XCTAssertFalse(workspace.showsDebugTab)
-        XCTAssertEqual(workspace.selectedBottomTab, .terminal)
+        XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
         let windows = workspace.toolWindows.map(\.id)
         XCTAssertFalse(windows.contains("problems"))
         XCTAssertFalse(windows.contains("debug"))
 
         workspace.showBottomTab(.problems)
-        XCTAssertEqual(workspace.selectedBottomTab, .terminal)
+        XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
     }
 
     /// What the project ran or produced belongs to it: a running program is stopped and its Run tab
@@ -165,7 +165,7 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(workspace.showsTypeHierarchyTab)
         XCTAssertTrue(workspace.typePins.isEmpty)
         XCTAssertFalse(workspace.isSwiftUIPreviewVisible)
-        XCTAssertEqual(workspace.selectedBottomTab, .terminal)
+        XCTAssertEqual(workspace.bottomPanel.selectedTab, .terminal)
     }
 
     /// Stopping a debugger that never ran must not make the Debug tab appear.
@@ -203,10 +203,10 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
         try? await Task.sleep(for: .milliseconds(40))
         XCTAssertEqual(workspace.project.rootURL?.standardizedFileURL.path, directory.standardizedFileURL.path)
         XCTAssertEqual(
-            workspace.terminalTabs.map { $0.workingDirectory.standardizedFileURL.path },
+            workspace.bottomPanel.tabs.map { $0.workingDirectory.standardizedFileURL.path },
             [directory.standardizedFileURL.path, directory.appendingPathComponent("nested").standardizedFileURL.path]
         )
-        XCTAssertTrue(workspace.terminalTabs.allSatisfy { $0.restartRequestID == 0 })
+        XCTAssertTrue(workspace.bottomPanel.tabs.allSatisfy { $0.restartRequestID == 0 })
     }
 
     func testCloseFolderDontSaveDropsEditsAndResetsTerminals() async throws {
@@ -308,10 +308,10 @@ final class IDECloseFolderTests: XCTestCase, @unchecked Sendable {
 
     private func assertTerminalsAreHome() {
         let expected = home.standardizedFileURL.path
-        XCTAssertEqual(workspace.terminalTabs.count, 2)
-        XCTAssertTrue(workspace.terminalTabs.allSatisfy {
+        XCTAssertEqual(workspace.bottomPanel.tabs.count, 2)
+        XCTAssertTrue(workspace.bottomPanel.tabs.allSatisfy {
             $0.workingDirectory.standardizedFileURL.path == expected && $0.restartRequestID == 1
         })
-        XCTAssertEqual(workspace.terminalTabs.map(\.title), [IDETerminalTab.defaultTitle(for: home), IDETerminalTab.defaultTitle(for: home)])
+        XCTAssertEqual(workspace.bottomPanel.tabs.map(\.title), [IDETerminalTab.defaultTitle(for: home), IDETerminalTab.defaultTitle(for: home)])
     }
 }

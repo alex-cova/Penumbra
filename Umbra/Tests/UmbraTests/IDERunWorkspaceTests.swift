@@ -232,7 +232,7 @@ final class IDERunWorkspaceTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertEqual(workspace.testResults.summaryMessage, "Running all tests…")
         XCTAssertTrue(workspace.testResults.isRunning)
-        XCTAssertTrue(workspace.isTerminalVisible)
+        XCTAssertTrue(workspace.bottomPanel.isVisible)
         XCTAssertEqual(
             workspace.lastRunConfiguration?.target,
             .gradleTest(taskPath: "test", filters: [], sourceFile: nil)

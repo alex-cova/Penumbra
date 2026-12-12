@@ -221,7 +221,7 @@ final class IDEWorkspaceTabMoveTests: XCTestCase, @unchecked Sendable {
         workspace.editorAreaSize = CGSize(width: 800, height: 600)
         XCTAssertTrue(workspace.canSplitActivePane(along: .trailing))
         XCTAssertTrue(workspace.canSplitActivePane(along: .bottom))
-        workspace.isTerminalVisible = true
+        workspace.bottomPanel.isVisible = true
         workspace.editorAreaSize = CGSize(width: 800, height: 300)
         XCTAssertFalse(workspace.canSplitActivePane(along: .bottom), "the terminal's minimum is reserved")
     }

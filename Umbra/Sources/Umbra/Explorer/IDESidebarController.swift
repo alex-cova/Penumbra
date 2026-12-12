@@ -12,8 +12,7 @@ protocol IDESidebarHost: AnyObject {
     /// The tab's own refresh when it is shown (Changes reads git, Structure re-reads the file).
     func sidebarTabWillShow(_ tab: IDESidebarTab)
     /// The bottom panel, which Hide All Tool Windows hides together with the sidebars.
-    var isTerminalVisible: Bool { get set }
-    var isBottomPanelExpanded: Bool { get set }
+    var bottomPanel: IDEBottomPanelModel { get }
     func focusActiveEditor()
     /// The terminal is the window in Terminal mode; hiding tool windows is about the editor's.
     func leaveTerminalModeForEditor(focusEditor: Bool)
@@ -202,7 +201,7 @@ final class IDESidebarController {
             IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
                 isSidebarVisible = saved.sidebar
                 isProjectSidebarVisible = saved.gradle
-                host.isTerminalVisible = saved.bottomPanel
+                host.bottomPanel.isVisible = saved.bottomPanel
             }
             hiddenToolWindows = nil
             host.saveSession()
@@ -211,7 +210,7 @@ final class IDESidebarController {
         let saved = HiddenToolWindows(
             sidebar: isSidebarVisible,
             gradle: isProjectSidebarVisible,
-            bottomPanel: host.isTerminalVisible
+            bottomPanel: host.bottomPanel.isVisible
         )
         guard saved.sidebar || saved.gradle || saved.bottomPanel else {
             return
@@ -220,8 +219,8 @@ final class IDESidebarController {
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
             isSidebarVisible = false
             isProjectSidebarVisible = false
-            host.isTerminalVisible = false
-            host.isBottomPanelExpanded = false
+            host.bottomPanel.isVisible = false
+            host.bottomPanel.isExpanded = false
         }
         host.focusActiveEditor()
         host.saveSession()
