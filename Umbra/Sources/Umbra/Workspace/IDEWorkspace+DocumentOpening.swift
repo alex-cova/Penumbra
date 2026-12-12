@@ -1,0 +1,385 @@
+import AppKit
+import EditorIntelligence
+import Foundation
+import JavaIntelligence
+import Penumbra
+import PenumbraLanguages
+import PenumbraMarkdownLanguage
+
+/// Loading documents into tabs: new and untitled files, opening, reloading, renaming and the syntax of a tab.
+extension IDEWorkspace {
+
+    public func newFile() {
+        openUntitled(displayName: "Untitled", text: "")
+    }
+
+    /// Always Open with Empty File: a window with nothing open gets an Untitled tab in place of the
+    /// Welcome screen.
+    func openEmptyFileIfNeeded() {
+        guard preferences.opensWithEmptyFile, preferences.startupMode == .ide, !hasOpenDocuments else {
+            return
+        }
+        newFile()
+        emptyFileDocumentID = workbench.activePane.selectedDocument?.id
+    }
+
+    func discardUntouchedEmptyFile(keeping keptID: UUID) {
+        defer { emptyFileDocumentID = nil }
+        guard let emptyFileDocumentID, emptyFileDocumentID != keptID else {
+            return
+        }
+        let documents = workbench.allDocuments()
+        guard let scratch = documents.first(where: { $0.id == emptyFileDocumentID }),
+              !scratch.isDirty, scratch.url == nil,
+              let pane = workbench.panes.first(where: { $0.documents.contains { $0.id == emptyFileDocumentID } })
+        else { return }
+        closeDocument(emptyFileDocumentID, in: pane)
+    }
+
+    /// An unsaved editor tab with this text. `languageIdentifier` highlights it from the start
+    /// (e.g. the GraphQL schema preview); `nil` keeps the plain-text default of `newFile()`.
+    func openUntitled(displayName: String, text: String, inRightSplit: Bool = false, languageIdentifier: String? = nil) {
+        if inRightSplit {
+            activatePaneToTheRight()
+        }
+        let document = WorkbenchDocument(
+            displayName: displayName,
+            text: text,
+            language: nil,
+            languageIdentifier: nil
+        )
+        agent.dismissPage()
+        mode.leaveTerminalModeForEditor()
+        workbench.openDocument(document)
+        showsWelcome = false
+        // Layout is unchanged — only the active pane's selected document is. Reloading every
+        // pane here used to bump a file-backed document's `contentGeneration` and then rebuild
+        // sibling split panes from empty `document.text`, blanking both editors.
+        let pane = workbench.activePane
+        showDocument(in: pane, host: host(for: pane.id))
+        if let languageIdentifier {
+            setLanguage(identifier: languageIdentifier, in: pane)
+        }
+        activatePane(workbench.activePaneID)
+        editorHosts.bumpLayoutEpoch()
+        refreshPresentation()
+        Task { await workspaceBridge.syncWorkbench(workbench) }
+    }
+
+    /// Applies syntax highlighting inferred from a file's extension after save (e.g. untitled →
+    /// `name.md` switches to markdown). Matches ``loadDocument(from:)`` / ``setLanguage``.
+    func applyLanguageInferredFromURL(
+        _ url: URL,
+        document: WorkbenchDocument,
+        in pane: EditorPane
+    ) {
+        guard document.contentKind == .text else {
+            return
+        }
+        guard let identifier = LanguageIdentifier.identifier(for: url) else {
+            return
+        }
+        document.languageIdentifier = identifier
+        document.language = IDELanguageSupport.language(forIdentifier: identifier, fileURL: url)
+
+        let languageMode: LanguageMode
+        if let language = document.language {
+            languageMode = TreeSitterLanguageMode(language: language,
+                                                  languageProvider: Self.languageProvider,
+                                                  manualInjectionProvider: manualInjectionProvider(for: document))
+        } else {
+            languageMode = PlainTextLanguageMode()
+        }
+        let host = host(for: pane.id)
+        host.textView.languageIdentifier = identifier
+        preferences.applySmartKeys(to: host.textView)
+        host.textView.setLanguageMode(languageMode)
+        host.markdownPreviewController.documentBaseURL = url
+        host.markdownPreviewController.closeIfNotMarkdown()
+        host.closeJSONDiagramIfNotJSON()
+        host.closeCSVTableIfNotCSV()
+
+        if pane.id == workbench.activePaneID {
+            statusLanguage = identifier
+            isMarkdownPreviewVisible = host.markdownPreviewController.isVisible
+            isMarkdownPreviewSideBySide = host.markdownPreviewController.isVisible && host.markdownPreviewController.isSideBySide
+            isJSONDiagramVisible = host.isJSONDiagramVisible
+            isCSVTableVisible = host.isCSVTableVisible
+        }
+        scheduleSemanticHighlighting(host: host, languageIdentifier: identifier, delay: .zero)
+        Task { await workspaceBridge.syncPane(pane) }
+    }
+
+    /// Sets the syntax highlighting language for the given pane's selected document (the active
+    /// pane by default), the way Sublime Text's "View > Syntax" / status bar syntax picker does.
+    /// `identifier` is a ``LanguageIdentifier`` string, or `nil` for plain text — needed since
+    /// `newFile()` opens documents with no language and today gives the user no way to pick one.
+    public func setLanguage(identifier: String?, in pane: EditorPane? = nil) {
+        let targetPane = pane ?? workbench.activePane
+        guard let document = targetPane.selectedDocument else {
+            return
+        }
+        guard !IDELanguageSupport.isLanguageLocked(for: document) else {
+            return
+        }
+        document.languageIdentifier = identifier
+        document.language = IDELanguageSupport.language(forIdentifier: identifier)
+
+        let languageMode: LanguageMode
+        if let language = document.language {
+            languageMode = TreeSitterLanguageMode(language: language,
+                                                  languageProvider: Self.languageProvider,
+                                                  manualInjectionProvider: manualInjectionProvider(for: document))
+        } else {
+            languageMode = PlainTextLanguageMode()
+        }
+        let languageTextView = host(for: targetPane.id).textView
+        languageTextView.languageIdentifier = identifier
+        preferences.applySmartKeys(to: languageTextView)
+        languageTextView.setLanguageMode(languageMode)
+        host(for: targetPane.id).textView.reservedLineMarkerSlots = IDEEditorOverlayController.reservedLineMarkerSlots(
+            languageIdentifier: identifier, hasMarkerProvider: languages.lineMarkers(for: identifier) != nil
+        )
+
+        if targetPane.id == workbench.activePaneID {
+            statusLanguage = identifier ?? ""
+        }
+        Task { await workspaceBridge.syncPane(targetPane) }
+    }
+
+    /// Replaces the tab's content with what is on disk. A tab with unsaved edits asks first,
+    /// since they cannot be recovered. Every pane showing the document is refreshed.
+    ///
+    /// With `encoding` the file is read again in that encoding instead of the one it was opened in.
+    func reloadTabFromDisk(_ id: UUID, in paneID: UUID, encoding: TextFileEncoding? = nil) {
+        guard let pane = workbench.layout.findPane(id: paneID),
+              let document = pane.documents.first(where: { $0.id == id }),
+              document.url != nil else { return }
+        if document.contentKind == .binary {
+            if document.isDirty {
+                var alert = IDEAlert.confirm(
+                    "Reload \(document.displayName) from disk?",
+                    detail: "This discards your unsaved changes to \(document.displayName). It cannot be undone.",
+                    confirm: "Reload", isDestructive: true)
+                guard alertPresenter.confirms(&alert) else {
+                    return
+                }
+            }
+            Task { await reloadHexFromDisk(document) }
+            return
+        }
+        guard document.contentKind == .text else {
+            return
+        }
+        if document.isDirty {
+            var alert = IDEAlert.confirm(
+                encoding.map { "Reopen \(document.displayName) as \($0.displayName)?" } ?? "Reload \(document.displayName) from disk?",
+                detail: "This discards your unsaved changes to \(document.displayName). It cannot be undone.",
+                confirm: encoding == nil ? "Reload" : "Reopen", isDestructive: true)
+            guard alertPresenter.confirms(&alert) else {
+                return
+            }
+        }
+        Task {
+            do {
+                try await reloadDocumentFromDisk(document, encoding: encoding)
+            } catch DocumentLoadError.invalidEncoding where encoding != nil {
+                presentError(IDEEncodingError.cannotDecode(document.displayName, encoding?.displayName ?? ""))
+            } catch {
+                presentError(error)
+            }
+        }
+    }
+
+    /// Reads the active file again in `encoding` ("Reopen with Encoding").
+    func reopenActiveDocument(with encoding: TextFileEncoding) {
+        let pane = workbench.activePane
+        guard let document = pane.selectedDocument else {
+            return
+        }
+        reloadTabFromDisk(document.id, in: pane.id, encoding: encoding)
+    }
+
+    /// Renames the tab's underlying file on disk (or, for an unsaved document, just its
+    /// in-memory display name) via a simple name-prompt alert.
+    func renameTab(_ id: UUID, in paneID: UUID) {
+        guard let pane = workbench.layout.findPane(id: paneID),
+              let document = pane.documents.first(where: { $0.id == id }) else { return }
+
+        guard let newName = alertPresenter.promptForText(
+            "Rename File", initial: document.displayName, confirm: "Rename", width: 260) else { return }
+        guard !newName.isEmpty, newName != document.displayName else {
+            return
+        }
+
+        if let currentURL = document.url {
+            let destination = currentURL.deletingLastPathComponent().appendingPathComponent(newName)
+            do {
+                try FileManager.default.moveItem(at: currentURL, to: destination)
+            } catch {
+                presentError(error)
+                return
+            }
+            document.url = destination
+        }
+        document.displayName = newName
+        refreshPresentation()
+    }
+
+    /// Loads `url` as an image, a hex document, or a text document, not yet attached to any pane.
+    ///
+    /// - Parameters:
+    ///   - encoding: Read the file in exactly this encoding; bytes that do not fit are an error.
+    ///   - preferredEncoding: The encoding the file was last read in. It is tried first, and a file
+    ///     that no longer fits it (changed on disk) is detected afresh.
+    ///   - openAsHex: Skip classification and open the bytes.
+    ///   - openAsText: Skip classification and open as text, falling back to Latin-1.
+    func loadDocument(
+    // swiftlint:disable:previous cyclomatic_complexity
+        from url: URL,
+        encoding: TextFileEncoding? = nil,
+        preferring preferredEncoding: TextFileEncoding? = nil,
+        openAsHex: Bool = false,
+        openAsText: Bool = false
+    ) async throws -> WorkbenchDocument {
+        let settings = IDEHexSettings.shared
+        // A class file opens as source. Without the user's agreement to decompile, or when the
+        // bytes will not decompile, it falls through to the hex view.
+        if !openAsHex, !openAsText, Self.isDecompilableClass(url) {
+            if let decompiled = await loadDecompiledClass(from: url) {
+                return decompiled
+            }
+            return WorkbenchDocument.loadBinary(from: url)
+        }
+        let classification = BinaryContentDetector.classify(url)
+        let needsHead = !openAsHex && !openAsText
+            && !ImageContentDetector.isImageFile(url)
+            && classification == .unknown
+            && settings.sniffUnknownFiles
+        let head: Data? = needsHead ? IDEHexRouting.readHead(url) : nil
+        switch IDEHexRouting.route(
+            url: url, head: head, settings: settings, openAsHex: openAsHex, openAsText: openAsText
+        ) {
+        case .image:
+            return WorkbenchDocument.loadImage(from: url)
+        case .hex(let sniffed):
+            if sniffed { largeFileState.markSniffed(url.path) }
+            return WorkbenchDocument.loadBinary(from: url)
+        case .text:
+            do {
+                return try await loadTextDocument(from: url, encoding: encoding, preferring: preferredEncoding)
+            } catch DocumentLoadError.invalidEncoding {
+                if encoding != nil { throw DocumentLoadError.invalidEncoding }
+                if openAsText {
+                    guard let latin1 = TextFileEncoding.named("latin1") else { throw DocumentLoadError.invalidEncoding }
+                    return try await loadTextDocument(from: url, encoding: latin1, preferring: nil)
+                }
+                let ext = url.pathExtension.lowercased()
+                if !ext.isEmpty, settings.forceTextExtensions.contains(ext) {
+                    throw DocumentLoadError.invalidEncoding
+                }
+                if classification == .binary, !settings.openBinaryAsHex {
+                    throw DocumentLoadError.invalidEncoding
+                }
+                if classification == .unknown, !settings.sniffUnknownFiles {
+                    throw DocumentLoadError.invalidEncoding
+                }
+                if classification == .unknown {
+                    // The head looked like text (a BOM or low-control bytes) but the text loader
+                    // still refused it. Keep the tab text, via Latin-1, which accepts every byte.
+                    if let head, !BinaryContentDetector.looksBinary(head),
+                       let latin1 = TextFileEncoding.named("latin1") {
+                        return try await loadTextDocument(from: url, encoding: latin1, preferring: nil)
+                    }
+                    largeFileState.markSniffed(url.path)
+                }
+                // A known text type that cannot be decoded opens as hex. No sniff banner: the
+                // name already said text, and the bytes are what failed.
+                return WorkbenchDocument.loadBinary(from: url)
+            }
+        }
+    }
+
+    /// Makes the pane to the right of the active one active, splitting the active pane first when
+    /// it is the last (or only) pane — "Open In Right Split".
+    private func activatePaneToTheRight() {
+        let panes = workbench.layout.flattenedPanes()
+        if let current = panes.firstIndex(where: { $0.id == workbench.activePaneID }), current + 1 < panes.count {
+            workbench.activatePane(panes[current + 1].id)
+            return
+        }
+        // Flush the pane we're leaving so it keeps its caret and scroll position after the rebuild.
+        let sourcePane = workbench.activePane
+        if let document = sourcePane.selectedDocument {
+            syncTextViewToDocument(host(for: sourcePane.id).textView, document: document, from: host(for: sourcePane.id))
+        }
+        _ = workbench.splitActivePane(edge: .trailing)
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    func openDocument(from url: URL, selecting range: NSRange? = nil, inRightSplit: Bool = false, asHex: Bool = false) async {
+        // The start of "time to first hint" and its like; read with Instruments or `log stream --signpost`.
+        Self.signposter.emitEvent("openDocument")
+        // Files that open in a viewer of their own rather than as a tab of bytes or text.
+        if !asHex, interceptOpen(url) {
+            return
+        }
+        // Already open and loaded: focus the live buffer (keeping unsaved edits) instead of
+        // reloading from disk. A restored session placeholder (not file-backed yet) falls
+        // through and is materialised by the load below. Reload paths (Reopen with Encoding,
+        // Reload from Disk, external changes) use their own entry points and are unaffected.
+        if !asHex, !inRightSplit,
+           let (_, openDocument) = paneAndDocument(matching: url.standardizedFileURL),
+           openDocument.isFileBacked,
+           focusOpenDocument(url.standardizedFileURL, selecting: range) {
+            return
+        }
+        do {
+            let document = try await loadDocument(from: url, openAsHex: asHex)
+            // The window may have closed while the file was read: opening it now would build
+            // editors, a layout and index work for a window that is gone (F12).
+            guard !isTornDown else {
+                return
+            }
+            if inRightSplit {
+                activatePaneToTheRight()
+            }
+            workbench.openDocument(document)
+            for step in Self.documentOpenedSteps {
+                step(self, document, url)
+            }
+            if let range, document.contentKind == .text, let selected = workbench.activePane.selectedDocument {
+                selected.selectedRange = range
+            }
+            showsWelcome = false
+            rebuildLayoutHosts()
+            activatePane(workbench.activePaneID)
+            if let range, document.contentKind == .text, let selectedID = workbench.activePane.selectedDocumentID {
+                reveal(range, of: selectedID, in: host(for: workbench.activePaneID))
+            }
+            if document.contentKind == .text {
+                await workspaceBridge.syncWorkbench(workbench)
+                guard !isTornDown else {
+                    return
+                }
+            }
+            refreshPresentation()
+            for step in Self.documentSettledSteps {
+                step(self, document, url)
+            }
+        } catch {
+            guard !isTornDown else {
+                return
+            }
+            presentError(error)
+        }
+    }
+
+    /// Opens a class's file with its name selected. The index reports the name as UTF-8 byte
+    /// offsets; the editor selects in UTF-16, so convert against the file's own text.
+    /// The documents of open `.java` files: their members come from the project index, so the
+    /// Symbols tab leaves their tree-sitter symbols out.
+    func openJavaDocumentIDs() -> Set<DocumentID> {
+        Set(workbench.allDocuments().compactMap { $0.url?.pathExtension == "java" ? $0.documentID : nil })
+    }
+}
