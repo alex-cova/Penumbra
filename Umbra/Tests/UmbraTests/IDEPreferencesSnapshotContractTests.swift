@@ -10,7 +10,7 @@ final class IDEPreferencesSnapshotContractTests: XCTestCase {
     /// new key optional in `IDEPreferencesSnapshot.init(from:)` with a default instead.
     private static let requiredKeys: Set<String> = [
         "fontSize", "tabWidth", "useSpacesForTab", "wrapLines", "showLineNumbers",
-        "isLineFoldingEnabled", "showMinimap", "isMetalRenderingEnabled", "keymapPreset",
+        "isLineFoldingEnabled", "showMinimap", "keymapPreset",
     ]
 
     private func encodedObject() throws -> [String: Any] {

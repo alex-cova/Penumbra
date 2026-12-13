@@ -1,7 +1,6 @@
 import Foundation
 
-/// Gates the display-link present path. Read beside ``MetalActivation``, not inside
-/// ``MetalActivation/resolved(property:deviceAvailable:defaults:)``.
+/// Gates the display-link present path.
 public enum MetalDeferredPresent {
     public static let defaultsKey = "PenumbraMetalDeferredPresent"
 

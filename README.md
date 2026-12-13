@@ -63,7 +63,6 @@ Keys stay in the Keychain, and nothing leaves the Mac without your consent.
 
 ```bash
 ./run.sh                     # debug (swift run --package-path Umbra Umbra)
-./run.sh --no-metal          # Core Graphics renderer (Metal is the default)
 ./Scripts/build-app.sh       # release app bundle in dist/
 ```
 
@@ -97,7 +96,7 @@ The engine and the EIP connect only through `PenumbraEditorAdapter` (the `Editor
 ### Engine features
 
 - **AppKit-native.** `NSTextInputClient`, IME, smooth scrolling, configurable `Keymap` (`.default_`, `.sublime`, `.intelliJ`).
-- **Metal rendering** via `TextView.isMetalRenderingEnabled` (on by default), with a Core Graphics fallback.
+- **Metal rendering.** Text is painted on the GPU; a Mac with a Metal device is required.
 - **Large files.** mmap-backed `PieceTree` for buffers over 256 KB and `TextViewState.load`.
 - **Multi-cursor and column selection.** Option-click carets, occurrence selection, block selection, semantic expand/shrink, synchronized typing and undo.
 - **Tree-sitter highlighting.** Incremental and async, with language injection (for example CSS/JS in HTML). `TextViewState` parses off the main thread.
@@ -159,7 +158,6 @@ class EditorViewController: NSViewController {
         textView.isLineWrappingEnabled = true
         textView.showMinimap = true
         textView.isLineFoldingEnabled = true
-        textView.isMetalRenderingEnabled = true
         textView.text = """
         // Welcome to Penumbra on macOS!
         func greet(name: String) {

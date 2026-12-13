@@ -3,9 +3,9 @@ import CoreText
 import Foundation
 import simd
 
-/// Converts a `LineFragmentPaintSpec`'s decorations into Metal geometry: a 1:1 port of
-/// `LineFragmentRenderer.drawHighlightedRanges` / `drawMarkedRange` / `drawInvisibleCharacters` /
-/// `drawFoldPlaceholder` / `drawWarningBorder`, plus focus-mode alpha on the invisible-symbol glyphs.
+/// Converts a `LineFragmentPaintSpec`'s decorations into Metal geometry: highlight and marked
+/// fills, invisible-character symbols, fold placeholders, warning borders, plus focus-mode
+/// alpha on the invisible-symbol glyphs.
 ///
 /// - Filled / stroked / rounded rectangles (standard highlight, marked background, outline, fold
 ///   chip, warning border, straight underline) become `SolidInstance`s.
@@ -41,13 +41,13 @@ struct MetalDecorationGeometry: Equatable {
 }
 
 enum MetalDecorationBuilder {
-    /// Squiggle geometry, copied from `LineFragmentRenderer.drawLineHighlight(wavy:)`.
+    /// Squiggle geometry for wavy underlines.
     static let squiggleAmplitude: CGFloat = 1.5
     static let squiggleWavelength: CGFloat = 4
     static let squiggleLineWidth: CGFloat = 1.2
     static let foldChipPadding: CGFloat = 4
 
-    /// System 11 pt medium — the fold-placeholder face, matching `LineFragmentRenderer`
+    /// System 11 pt medium — the fold-placeholder face
     /// (deliberately *not* the theme font atlased).
     @MainActor
     static var foldPlaceholderFont: NSFont {

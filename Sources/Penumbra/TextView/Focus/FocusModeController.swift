@@ -1,7 +1,7 @@
 import Foundation
 
 /// Tracks which ranges of the document should stay at full opacity while Focus Mode is enabled,
-/// and caches the per-line breakdown consumed by `LayoutManager`/`LineFragmentRenderer`.
+/// and caches the per-line breakdown consumed by `LayoutManager`.
 ///
 /// Mirrors `FoldingController`'s shape (reassignable `lineManager`/`stringView`, an `isEnabled`
 /// toggle) and `HighlightService`'s per-line caching (`focusedRanges` are resolved once per
@@ -23,8 +23,7 @@ final class FocusModeController {
     /// The structural block (e.g. a Markdown fenced code block) containing a UTF-16 location, or
     /// `nil`. Such a block is focused whole instead of a paragraph or sentence.
     var blockRangeProvider: ((Int) -> NSRange?)?
-    /// `unfocusedAlpha` when enabled, `1` (no dimming) otherwise. What `LineFragmentRenderer`
-    /// should actually draw with.
+    /// `unfocusedAlpha` when enabled, `1` (no dimming) otherwise.
     var effectiveUnfocusedAlpha: CGFloat {
         isEnabled ? unfocusedAlpha : 1
     }

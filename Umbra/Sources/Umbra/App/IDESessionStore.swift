@@ -38,7 +38,6 @@ struct IDELegacySession: Codable {
             showLineNumbers: true,
             isLineFoldingEnabled: true,
             showMinimap: true,
-            isMetalRenderingEnabled: true,
             keymapPreset: .sublime
         ),
         sidebarWidth: IDEAppearance.Spacing.sidebarWidth,

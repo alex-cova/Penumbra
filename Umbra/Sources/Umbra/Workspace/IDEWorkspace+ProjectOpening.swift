@@ -328,11 +328,6 @@ extension IDEWorkspace {
 
     func applyLaunchConfiguration() {
         let arguments = CommandLine.arguments
-        if arguments.contains("--no-metal") {
-            preferences.isMetalRenderingEnabled = false
-        } else if arguments.contains("--metal") {
-            preferences.isMetalRenderingEnabled = true
-        }
         if arguments.contains("--no-metal-deferred-present") {
             UserDefaults.standard.set(false, forKey: MetalDeferredPresent.defaultsKey)
         } else if arguments.contains("--metal-deferred-present") {

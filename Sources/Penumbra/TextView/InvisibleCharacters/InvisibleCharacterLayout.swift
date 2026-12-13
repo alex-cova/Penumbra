@@ -5,8 +5,7 @@ import Foundation
 /// Shared, side-effect-free resolution of which invisible-character symbols and warning borders a
 /// line fragment needs, and where they sit horizontally (fragment-local X, in points).
 ///
-/// `LineFragmentRenderer` (Core Graphics) and `MetalDecorationBuilder` both consume this so the two
-/// paint paths cannot drift on *which* markers appear or *where*.
+/// `MetalDecorationBuilder` consumes this to decide *which* markers appear and *where*.
 struct InvisibleCharacterLayout {
     struct Mark: Equatable {
         var string: String

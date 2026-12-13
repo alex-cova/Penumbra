@@ -111,7 +111,6 @@ enum MarkdownPreviewProfile {
         // Edit to present through the controller (debounce disabled).
         let textView = TextView(frame: frame)
         textView.languageIdentifier = "markdown"
-        textView.isMetalRenderingEnabled = true
         textView.setState(TextViewState(text: text))
         let controller = MarkdownPreviewController(textView: textView)
         controller.benchmarkParseDebounceNanoseconds = 0

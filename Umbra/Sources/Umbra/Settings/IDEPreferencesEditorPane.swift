@@ -360,14 +360,6 @@ struct IDEPreferencesEditorPane: View {
             )
         }
 
-        IDESettingsSection("Rendering") {
-            IDESettingsToggle(
-                "Metal Renderer",
-                isOn: $preferences.isMetalRenderingEnabled,
-                detail: "Paints large files on the GPU."
-            )
-        }
-
         IDESettingsSection(
             "Keyboard",
             footer: "Umbra defaults to Sublime Text shortcuts. Switch to IntelliJ if that is what your muscle memory expects. Picking a Go to File " +

@@ -181,9 +181,7 @@ final class LayoutManager {
 
     // MARK: - Views
     let gutterContainerView = GutterContainerView()
-    /// Transparent Metal host. Sits behind `linesContainerView` while Metal is off, in front of it
-    /// (where the fragment views would be) once Metal is the active paint backend. Owned by
-    /// `TextInputView`.
+    /// Metal glyph canvas. Owned by `TextInputView`.
     weak var metalCanvasView: MetalTextCanvasView? {
         didSet {
             if metalCanvasView !== oldValue {
@@ -192,11 +190,10 @@ final class LayoutManager {
         }
     }
     weak var pageGuideView: PageGuideView?
-    private(set) var paintBackend: LinePaintBackend
-    private let cgPaintBackend: CGLinePaintBackend
+    private(set) var paintBackend: LinePaintBackend = NullPaintBackend()
     private var metalRenderer: MetalRenderer?
-    /// `true` when `paintBackend` is the Metal renderer. Flipped by `setMetalRenderingActive(_:)`.
-    private(set) var isMetalRenderingActive = false
+    /// Metal is the only paint backend.
+    var isMetalRenderingActive: Bool { metalRenderer != nil }
     private var metalRasterRetryCount = 0
     /// Viewport at the last Metal present, so a scroll or a resize presents in the same frame as the
     /// gutter and the canvas's new bounds.
@@ -424,7 +421,6 @@ final class LayoutManager {
     /// Test hook — the lines laid out for the current viewport.
     var visibleLineIDsForTesting: Set<DocumentLineNodeID> { visibleLineIDs }
     var currentlyVisibleLineIDs: Set<DocumentLineNodeID> { visibleLineIDs }
-    private let linesContainerView = EditorView()
     private let gutterBackgroundView = GutterBackgroundView()
     private let lineNumbersContainerView = EditorView()
     private let gutterSelectionBackgroundView = EditorView()
@@ -899,10 +895,6 @@ final class LayoutManager {
         self.caretRectService = caretRectService
         self.selectionRectService = selectionRectService
         self.highlightService = highlightService
-        let cgPaintBackend = CGLinePaintBackend(linesContainerView: linesContainerView)
-        self.cgPaintBackend = cgPaintBackend
-        self.paintBackend = cgPaintBackend
-        self.linesContainerView.isUserInteractionEnabled = false
         self.lineNumbersContainerView.isUserInteractionEnabled = false
         self.gutterContainerView.isUserInteractionEnabled = false
         self.gutterBackgroundView.isUserInteractionEnabled = false
@@ -1000,7 +992,7 @@ final class LayoutManager {
         let glyphLineIDs = lineIDs.subtracting(preservedLineIDs)
         if !glyphLineIDs.isEmpty {
             paintBackend.invalidateGlyphs(forLineIDs: glyphLineIDs)
-            if isMetalRenderingActive, let metalCanvasView {
+            if let metalCanvasView {
                 metalCanvasView.withCoalescedPresent {
                     for lineID in glyphLineIDs where visibleLineIDs.contains(lineID) {
                         upsertLineFragmentsForDisplay(lineID: lineID)
@@ -1036,7 +1028,7 @@ final class LayoutManager {
     /// synchronously per call would turn that into N separate encode + `waitUntilScheduled`
     /// cycles instead of one.
     func refreshMetalGlyphsAfterSyntaxHighlight(for lineID: DocumentLineNodeID) {
-        guard isMetalRenderingActive, visibleLineIDs.contains(lineID) else {
+        guard visibleLineIDs.contains(lineID) else {
             return
         }
         upsertLineFragmentsForDisplay(lineID: lineID)
@@ -1076,44 +1068,31 @@ final class LayoutManager {
     /// Appearance change: glyph instance colors were baked at extract time. Drop cache keys so
     /// the next layout re-extracts against the new `effectiveAppearance`.
     func invalidateMetalGlyphsForAppearanceChange() {
-        guard isMetalRenderingActive else {
-            return
-        }
         paintBackend.invalidateGlyphs(forLineIDs: visibleLineIDs)
         paintBackend.setNeedsDisplay()
     }
 
     func setNeedsDisplayOnLines() {
-        for lineController in lineControllerStorage {
-            lineController.setNeedsDisplayOnLineFragmentViews()
-        }
-        // Display-only invalidation (invisible-character toggles, marked-text changes) does not run
-        // `layoutLinesInViewport`. The CG path just re-`draw`s the fragment views; the Metal path
-        // has no views, so re-upsert a fresh spec per visible fragment (glyph extract is skipped
-        // when neither the `CTLine` identity nor the cull rect changed).
+        // Display-only invalidation does not run `layoutLinesInViewport`; re-upsert a fresh
+        // spec per visible fragment (glyph extract is skipped when neither the `CTLine`
+        // identity nor the cull rect changed).
         upsertVisibleFragmentsForDisplayInvalidation()
         paintBackend.setNeedsDisplay()
     }
 
-    /// Glyph instance colors Metal currently holds for `lineID` (or every fragment when `nil`),
-    /// empty when Metal is not active. Debug/test only.
+    /// Glyph instance colors Metal currently holds for `lineID` (or every fragment when `nil`).
+    /// Debug/test only.
     func metalDebugGlyphColors(forLineID lineID: DocumentLineNodeID? = nil) -> [SIMD4<Float>] {
-        guard isMetalRenderingActive else {
-            return []
-        }
-        return metalRenderer?.debugGlyphColors(forLineID: lineID) ?? []
+        metalRenderer?.debugGlyphColors(forLineID: lineID) ?? []
     }
 
     func metalDebugGlyphOrigins(forLineID lineID: DocumentLineNodeID? = nil) -> [SIMD2<Float>] {
-        guard isMetalRenderingActive else {
-            return []
-        }
-        return metalRenderer?.debugGlyphOrigins(forLineID: lineID) ?? []
+        metalRenderer?.debugGlyphOrigins(forLineID: lineID) ?? []
     }
 
-    /// Debug/PerfHarness snapshot of the Metal backend, or `nil` when Metal is not active.
+    /// Debug/PerfHarness snapshot of the Metal backend.
     var metalDebugStats: MetalRenderer.DebugStats? {
-        isMetalRenderingActive ? metalRenderer?.debugStats : nil
+        metalRenderer?.debugStats
     }
 
     var metalPaintGeneration: UInt64 {
@@ -1121,50 +1100,42 @@ final class LayoutManager {
     }
 
     var metalAtlasCensus: (nonzero: Int, total: Int, pages: Int)? {
-        guard isMetalRenderingActive else {
-            return nil
-        }
-        return metalRenderer?.atlasCensus()
+        metalRenderer?.atlasCensus()
     }
 
-    /// Swap the paint backend between the CG reuse-queue and the Metal renderer. Returns `true` when
-    /// the requested state is in effect afterwards (a `true` request needs a Metal device + canvas).
+    /// Creates the Metal renderer for the current canvas. Returns whether Metal is ready.
     @discardableResult
-    func setMetalRenderingActive(_ active: Bool) -> Bool {
-        if active {
-            guard let metalCanvasView else {
-                return false
-            }
-            if metalRenderer == nil {
-                metalRenderer = MetalRenderer(canvasView: metalCanvasView)
-                metalRenderer?.onAtlasWarmed = { [weak self] in
-                    self?.setNeedsLayout()
-                    self?.textInputView?.setNeedsLayout()
-                    (self?.textInputView as? TextInputView)?.scheduleDeferredLayoutIfNeeded()
-                }
-            }
-            guard let metalRenderer else {
-                return false
-            }
-            guard !isMetalRenderingActive else {
-                return true
-            }
-            cgPaintBackend.removeFragments(ids: cgPaintBackend.trackedFragmentIDs)
-            paintBackend = metalRenderer
-            isMetalRenderingActive = true
-            metalRenderer.prewarm(font: theme.font as CTFont, scale: metalCanvasView.effectiveBackingScale)
-        } else {
-            guard isMetalRenderingActive else {
-                return true
-            }
-            metalRenderer.map { $0.removeFragments(ids: $0.trackedFragmentIDs) }
-            paintBackend = cgPaintBackend
-            isMetalRenderingActive = false
+    func ensureMetalRenderer() -> Bool {
+        guard let metalCanvasView else {
+            return false
         }
-        setupViewHierarchy()
-        updateShownViews()
-        setNeedsLayout()
-        return active == isMetalRenderingActive
+        if metalRenderer == nil {
+            metalRenderer = MetalRenderer(canvasView: metalCanvasView)
+            metalRenderer?.onAtlasWarmed = { [weak self] in
+                self?.setNeedsLayout()
+                self?.textInputView?.setNeedsLayout()
+                (self?.textInputView as? TextInputView)?.scheduleDeferredLayoutIfNeeded()
+            }
+        }
+        guard let metalRenderer else {
+            return false
+        }
+        if (paintBackend as? MetalRenderer) !== metalRenderer {
+            paintBackend.removeFragments(ids: paintBackend.trackedFragmentIDs)
+            paintBackend = metalRenderer
+            setupViewHierarchy()
+            updateShownViews()
+            setNeedsLayout()
+        }
+        metalRenderer.prewarm(font: theme.font as CTFont, scale: metalCanvasView.effectiveBackingScale)
+        return true
+    }
+
+    /// Drops the renderer after a failure. Nothing paints text from here on.
+    func disableMetalRendering() {
+        paintBackend.removeFragments(ids: paintBackend.trackedFragmentIDs)
+        paintBackend = NullPaintBackend()
+        metalRenderer = nil
     }
 
     /// Copies the right-margin hairline onto method separators. `color == nil` or `width <= 0`
@@ -1349,7 +1320,7 @@ extension LayoutManager {
                 updateLineNumberColors()
                 CATransaction.commit()
             }
-            if isMetalRenderingActive, let metalCanvasView {
+            if let metalCanvasView {
                 // Coalesce every `setNeedsDisplay` this pass triggers (`setViewport`, each
                 // `upsertFragment`) into the single present below, run *after* the disableActions
                 // transaction. `presentsWithTransaction` commits the drawable at
@@ -1375,7 +1346,7 @@ extension LayoutManager {
     /// re-drive layout (bounded) so they fill in over the next few passes. Bounded so a viewport
     /// that is genuinely all-cold doesn't spin — the rest fills in on the next real scroll.
     private func scheduleMetalRasterRetryIfNeeded() {
-        guard isMetalRenderingActive, metalRenderer?.consumePendingRasterRetry() == true else {
+        guard metalRenderer?.consumePendingRasterRetry() == true else {
             metalRasterRetryCount = 0
             return
         }
@@ -1422,12 +1393,9 @@ extension LayoutManager {
 
     private func lineBackgroundsDidChange() {
         lineBackgroundView.needsDisplay = true
-        lineBackgroundView.isHidden = lineBackgroundView.store.isEmpty || isMetalRenderingActive
+        lineBackgroundView.isHidden = true
         setNeedsLayout()
         textInputView?.setNeedsLayout()
-        guard isMetalRenderingActive else {
-            return
-        }
         updateMetalCanvasPaintSpec()
         presentMetalCanvasIfNeeded()
     }
@@ -1438,9 +1406,6 @@ extension LayoutManager {
             return
         }
         methodSeparatorView.separatorRows = rows
-        guard isMetalRenderingActive else {
-            return
-        }
         updateMetalCanvasPaintSpec()
         presentMetalCanvasIfNeeded()
     }
@@ -1684,6 +1649,7 @@ extension LayoutManager {
                lineController.topInset == nextTopInset,
                lineController.isDisplayWidthCurrent(viewportWidth: layoutBounds.width),
                lineController.typesetWindowCovers(lineLocalViewport),
+               lineController.paintedFoldPlaceholder == foldingModel?.collapsedFold(withHeaderLineID: line.id)?.placeholder,
                paintBackend.isPaintCurrent(for: fragmentIDs) {
                 appearedLineFragmentIDs.formUnion(fragmentIDs)
                 // The label is cheap and its number changes when a line above is inserted.
@@ -1735,7 +1701,7 @@ extension LayoutManager {
                     hint.localOffset > lineFragment.range.location && hint.localOffset <= lineFragment.range.upperBound
                         || hint.localOffset == 0 && lineFragment.index == 0
                 }
-                layoutLineFragmentView(
+                paintLineFragment(
                     for: lineFragmentController,
                     lineID: line.id,
                     lineLocation: lineLocation,
@@ -1767,7 +1733,6 @@ extension LayoutManager {
             }
         }
         let contentSize = contentSizeService.contentSize
-        linesContainerView.frame = CGRect(x: 0, y: 0, width: contentSize.width, height: contentSize.height)
         if !lineBackgroundView.store.isEmpty {
             lineBackgroundView.textContainerInsetTop = textContainerInset.top
             lineBackgroundView.frame = CGRect(x: 0, y: 0, width: max(contentSize.width, scrollViewWidth), height: contentSize.height)
@@ -1811,9 +1776,6 @@ extension LayoutManager {
     }
 
     private func presentMetalCanvasIfNeeded() {
-        guard isMetalRenderingActive else {
-            return
-        }
         metalCanvasView?.presentIfDirty()
     }
 
@@ -1844,9 +1806,8 @@ extension LayoutManager {
         lineNumberView.frame = CGRect(x: xPosition, y: yPosition, width: lineNumberColumnWidth, height: fontLineHeight)
     }
 
-    /// Move the transparent Metal canvas to the visible text rect (view-follows-viewport) and give
-    /// the paint backend the viewport / cull rect / backing scale for this layout pass. No-op unless
-    /// Metal is the active backend.
+    /// Move the Metal canvas to the visible text rect (view-follows-viewport) and give
+    /// the paint backend the viewport / cull rect / backing scale for this layout pass.
     ///
     /// The canvas is inset by ``totalGutterWidth`` so its opaque background solid never paints
     /// over the gutter (line numbers, fold ribbon) — see ``MetalCanvasGeometry``. Without this,
@@ -1854,7 +1815,7 @@ extension LayoutManager {
     /// gutter: it is a no-op there because the gutter's superview is the scrolling document
     /// container, not the scroll view the canvas is a fixed overlay of.
     private func layoutMetalCanvas() {
-        guard isMetalRenderingActive, let metalCanvasView else {
+        guard let metalCanvasView else {
             return
         }
         // Overlay on the scroll view covers the visible rect and stays put while
@@ -1872,7 +1833,7 @@ extension LayoutManager {
     }
 
     private func updateMetalCanvasPaintSpec() {
-        guard isMetalRenderingActive, let metalCanvasView else {
+        guard let metalCanvasView else {
             return
         }
         let isScrollViewOverlay = metalCanvasView.superview === gutterParentView
@@ -1904,8 +1865,7 @@ extension LayoutManager {
         ))
     }
 
-    /// Visible method-separator hairlines in content space. Empty when the feature is off; the
-    /// AppKit view is hidden while Metal is active, so visibility is `showMethodSeparators`.
+    /// Visible method-separator hairlines in content space. Empty when the feature is off.
     private func methodSeparatorFrames(in canvasFrame: CGRect) -> [CGRect] {
         guard showMethodSeparators else {
             return []
@@ -1915,12 +1875,8 @@ extension LayoutManager {
 
     /// Rebuild the paint spec for every visible line fragment without running a full viewport
     /// layout. Used by display-only invalidation paths (`setNeedsDisplayOnLines`,
-    /// `updateMarkedTextOnVisibleLines`). Cheap for the CG backend (it already re-`draw`s its views
-    /// from `setNeedsDisplayOnLines`) so it only runs when Metal is active.
+    /// `updateMarkedTextOnVisibleLines`).
     private func upsertVisibleFragmentsForDisplayInvalidation() {
-        guard isMetalRenderingActive else {
-            return
-        }
         for lineID in visibleLineIDs {
             upsertLineFragmentsForDisplay(lineID: lineID)
         }
@@ -1928,7 +1884,7 @@ extension LayoutManager {
     }
 
     private func upsertLineFragmentsForDisplay(lineID: DocumentLineNodeID) {
-        guard isMetalRenderingActive, let lineController = lineControllerStorage[lineID] else {
+        guard let lineController = lineControllerStorage[lineID] else {
             return
         }
         let layoutBounds = paddedInsetViewport
@@ -1937,7 +1893,7 @@ extension LayoutManager {
         let controllers = lineController.lineFragmentControllers(in: layoutBounds)
         for (index, lineFragmentController) in controllers.enumerated() {
             var frame: CGRect = .zero
-            layoutLineFragmentView(
+            paintLineFragment(
                 for: lineFragmentController,
                 lineID: lineID,
                 lineLocation: line.location,
@@ -1961,7 +1917,7 @@ extension LayoutManager {
             || !configuration.warningCharacters.isEmpty
     }
 
-    private func layoutLineFragmentView(
+    private func paintLineFragment(
         for lineFragmentController: LineFragmentController,
         lineID: DocumentLineNodeID,
         lineLocation: Int,
@@ -2025,9 +1981,6 @@ extension LayoutManager {
             isSyntaxHighlightPending: lineControllerStorage[lineID]?.isSyntaxHighlightPending ?? false
         )
         paintBackend.upsertFragment(spec)
-        if let lineFragmentView = cgPaintBackend.lineFragmentView(for: lineFragment.id) {
-            lineFragmentController.lineFragmentView = lineFragmentView
-        }
     }
 
     private func updateLineNumberColors() {
@@ -2052,7 +2005,6 @@ extension LayoutManager {
         methodSeparatorView.removeFromSuperview()
         indentGuideView.removeFromSuperview()
         metalCanvasView?.removeFromSuperview()
-        linesContainerView.removeFromSuperview()
         gutterContainerView.removeFromSuperview()
         gutterBackgroundView.removeFromSuperview()
         gutterSelectionBackgroundView.removeFromSuperview()
@@ -2063,25 +2015,15 @@ extension LayoutManager {
         gutterAnnotationView.removeFromSuperview()
         changeStripeView.removeFromSuperview()
         paintBackend.removeFragments(ids: paintBackend.trackedFragmentIDs)
-        // Add views to view hierarchy. When Metal is off the canvas sits *behind* the fragment
-        // views (which paint the glyphs). When Metal is active it is a viewport-sized overlay on
-        // the scroll view (`gutterParentView`) — a `CAMetalLayer` inside `NSClipView` does not
-        // composite, which is the blank-editor symptom.
+        // The Metal canvas is a viewport-sized overlay on the scroll view (`gutterParentView`) —
+        // a `CAMetalLayer` inside `NSClipView` does not composite, which is the blank-editor symptom.
         textInputView?.addSubview(lineSelectionBackgroundView)
         // Over the current-line band (bands are translucent), under the glyphs.
         textInputView?.addSubview(lineBackgroundView)
         // Behind the glyph canvas (and its selection overlay), in front of the line-selection band.
         textInputView?.addSubview(methodSeparatorView)
         textInputView?.addSubview(indentGuideView)
-        if isMetalRenderingActive {
-            textInputView?.addSubview(linesContainerView)
-            addMetalCanvasOverlay()
-        } else {
-            if let metalCanvasView {
-                textInputView?.addSubview(metalCanvasView)
-            }
-            textInputView?.addSubview(linesContainerView)
-        }
+        addMetalCanvasOverlay()
         gutterParentView?.addSubview(gutterContainerView)
         gutterContainerView.addSubview(gutterBackgroundView)
         gutterContainerView.addSubview(gutterSelectionBackgroundView)
@@ -2123,10 +2065,10 @@ extension LayoutManager {
         lineMarkerView.isHidden = !showsLineMarkerColumn
         gutterAnnotationView.isHidden = !hasGutterAnnotations
         changeStripeView.isHidden = !showsGutterChangeStripe
-        // Metal paints the hairline on the canvas. The AppKit view would sit under that opaque layer.
-        methodSeparatorView.isHidden = !showMethodSeparators || isMetalRenderingActive
-        indentGuideView.isHidden = !showIndentGuides || isMetalRenderingActive
-        lineBackgroundView.isHidden = lineBackgroundView.store.isEmpty || isMetalRenderingActive
+        // Metal paints these on the canvas. The AppKit views would sit under that opaque layer.
+        methodSeparatorView.isHidden = true
+        indentGuideView.isHidden = true
+        lineBackgroundView.isHidden = true
         gutterSelectionBackgroundView.isHidden = !lineSelectionDisplayType.shouldShowLineSelection || !showLineNumbers || !isEditing
         lineSelectionBackgroundView.isHidden = !lineSelectionDisplayType.shouldShowLineSelection || !isEditing || selectedLength > 0
     }

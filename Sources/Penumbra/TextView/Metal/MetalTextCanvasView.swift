@@ -33,13 +33,14 @@ protocol MetalCanvasGlyphEncoding: AnyObject {
     func notePaintCommitted()
 }
 
-/// Opaque `CAMetalLayer` host. When Metal is active `MetalRenderer` paints editor chrome and glyphs here and the
-/// `LineFragmentView`s are gone; when it is inactive the canvas is hidden and only clears.
+/// Opaque `CAMetalLayer` host. `MetalRenderer` paints editor chrome and glyphs here.
 ///
 /// `draw(_:)` is the only place that calls `nextDrawable()`. Layout updates CPU state and
 /// `setNeedsDisplay()` so a flick-scroll cannot present faster than vsync.
 final class MetalTextCanvasView: EditorView {
     var onRenderingFailure: (() -> Void)?
+    /// A dead device fails every present; report it once, until a present succeeds again.
+    private var didReportFailure = false
     /// Set by `MetalRenderer` when it becomes the active paint backend; cleared when it steps down.
     weak var glyphEncoder: MetalCanvasGlyphEncoding?
     /// Non-zero alpha texels in the last on-screen drawable, filled when drawable capture is on.
@@ -232,7 +233,7 @@ final class MetalTextCanvasView: EditorView {
             return
         }
         guard MetalContext.shared.isAvailable else {
-            onRenderingFailure?()
+            reportRenderingFailure()
             return
         }
         if !(glyphEncoder?.canAcquireWriteSlots() ?? true) {
@@ -253,6 +254,7 @@ final class MetalTextCanvasView: EditorView {
             isDisplayDirty = false
             drawableRetryCount = 0
             deferredPresentFrameCount = 0
+            didReportFailure = false
             pauseDisplayLinkIfIdle()
         } else {
             PenumbraSignposts.event("MetalCanvas.presentRetry")
@@ -263,7 +265,7 @@ final class MetalTextCanvasView: EditorView {
     private func schedulePresentRetry() {
         guard !presentRetryScheduled, drawableRetryCount < Self.maxDrawableRetries else {
             if usesDeferredPresent, deferredPresentFrameCount >= Self.maxDeferredPresentFrames {
-                onRenderingFailure?()
+                reportRenderingFailure()
             }
             return
         }
@@ -279,6 +281,15 @@ final class MetalTextCanvasView: EditorView {
                 self?.presentIfDirtyNow()
             }
         }
+    }
+
+    private func reportRenderingFailure() {
+        guard !didReportFailure else {
+            return
+        }
+        didReportFailure = true
+        displayLink?.isPaused = true
+        onRenderingFailure?()
     }
 
     /// `layerContentsRedrawPolicy = .never` does not drive `updateLayer` on its own. Layout
@@ -331,7 +342,7 @@ final class MetalTextCanvasView: EditorView {
             return
         }
         guard MetalContext.shared.isAvailable else {
-            onRenderingFailure?()
+            reportRenderingFailure()
             return
         }
         guard glyphEncoder?.canAcquireWriteSlots() ?? true else {
@@ -346,13 +357,14 @@ final class MetalTextCanvasView: EditorView {
             isDisplayDirty = false
             drawableRetryCount = 0
             deferredPresentFrameCount = 0
+            didReportFailure = false
             glyphEncoder?.notePaintCommitted()
             pauseDisplayLinkIfIdle()
         } else {
             PenumbraSignposts.event("MetalCanvas.presentRetry")
             deferredPresentFrameCount += 1
             if deferredPresentFrameCount >= Self.maxDeferredPresentFrames {
-                onRenderingFailure?()
+                reportRenderingFailure()
             }
         }
     }
@@ -556,7 +568,7 @@ private extension MetalTextCanvasView {
         let context = MetalContext.shared
         guard let commandQueue = context.commandQueue, let commandBuffer = commandQueue.makeCommandBuffer() else {
             context.markUnavailable(reason: "Failed to create Metal command buffer")
-            onRenderingFailure?()
+            reportRenderingFailure()
             return false
         }
         guard let drawable = metalLayer.nextDrawable() else {
@@ -590,7 +602,7 @@ private extension MetalTextCanvasView {
             commandBuffer.present(drawable)
             commandBuffer.commit()
             MetalWaitStats.waitUntilScheduled(commandBuffer, site: .presentScheduled)
-            onRenderingFailure?()
+            reportRenderingFailure()
             return false
         }
         let captureBuffer: MTLBuffer?

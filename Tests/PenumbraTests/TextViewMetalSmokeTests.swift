@@ -25,24 +25,12 @@ final class TextViewMetalSmokeTests: XCTestCase {
             }
             throw XCTSkip("Metal is not available")
         }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            if requiresMetal {
-                throw NSError(
-                    domain: "PenumbraTests.RequiredMetal",
-                    code: 2,
-                    userInfo: [NSLocalizedDescriptionKey: "Metal is required but disabled by the kill switch"]
-                )
-            }
-            throw XCTSkip("Metal is disabled via the UserDefaults kill switch")
-        }
     }
 
     func testTypingOneCharacterKeepsGlyphsOnLinesBelow() throws {
         try skipUnlessMetalActivatable()
         let source = (0 ..< 40).map { "let value\($0) = \($0);" }.joined(separator: "\n")
         let textView = makeFocusedTextView(text: source)
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         XCTAssertTrue(textView.isMetalRenderingActive)
@@ -72,7 +60,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.object(forKey: MetalDeferredPresent.defaultsKey), "run with the default settings")
         let source = (0 ..< 4000).map { "let value\($0) = \"héllo→\($0)\" // 日本語 line \($0)" }.joined(separator: "\n")
         let textView = makeFocusedTextView(text: source)
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         XCTAssertTrue(textView.isMetalRenderingActive)
         MetalWaitStats.reset()
@@ -99,7 +86,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         let textView = makeFocusedTextView(text: "")
         textView.isLineWrappingEnabled = wraps
         textView.setState(TextViewState(text: text, theme: DefaultTheme(), language: .javaScript, parsePolicy: .eager))
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.2)
         textView.layoutIfNeeded()
@@ -302,7 +288,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         let original = "let value = 42\nconst other = value + 1;\n"
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         textView.setState(TextViewState(text: original, theme: DefaultTheme(), language: .javaScript, parsePolicy: .eager))
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.2)
         textView.layoutIfNeeded()
@@ -319,7 +304,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
 
         let fresh = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         fresh.setState(TextViewState(text: textView.text, theme: DefaultTheme(), language: .javaScript, parsePolicy: .eager))
-        fresh.isMetalRenderingEnabled = true
         fresh.layoutIfNeeded()
         pumpMainRunLoop(for: 0.2)
         fresh.layoutIfNeeded()
@@ -334,7 +318,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
     func testTypingUnderMetalKeepsBackendActiveAndTextCorrect() throws {
         try skipUnlessMetalActivatable()
         let textView = makeFocusedTextView(text: "hello\nworld")
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         XCTAssertTrue(textView.isMetalRenderingActive)
 
@@ -344,13 +327,11 @@ final class TextViewMetalSmokeTests: XCTestCase {
 
         XCTAssertEqual(textView.text, "hello there\nworld")
         XCTAssertTrue(textView.isMetalRenderingActive)
-        XCTAssertTrue(fragmentViews(in: textView).isEmpty, "Metal owns the paint; no fragment views")
     }
 
     func testInvisibleCharacterToggleUnderMetalDoesNotCrash() throws {
         try skipUnlessMetalActivatable()
         let textView = makeFocusedTextView(text: "\tindented\n  spaced\n")
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
 
         // Display-only invalidation path: `setNeedsDisplayOnLines`, no `layoutLinesInViewport`.
@@ -367,7 +348,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
     func testMarkedTextAndUnmarkTextUnderMetalDoesNotCrash() throws {
         try skipUnlessMetalActivatable()
         let textView = makeFocusedTextView(text: "abc\ndef")
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         guard let textInputView = findTextInputView(in: textView) else {
             return XCTFail("Expected a TextInputView")
@@ -386,7 +366,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         try skipUnlessMetalActivatable()
         let body = (0..<400).map { "line number \($0) with some trailing text" }.joined(separator: "\n")
         let textView = makeFocusedTextView(text: body)
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
 
         for y: CGFloat in [0, 600, 2_400, 6_000, 1_200, 0] {
@@ -397,26 +376,11 @@ final class TextViewMetalSmokeTests: XCTestCase {
         XCTAssertTrue(textView.isMetalRenderingActive)
     }
 
-    func testTogglingMetalOffRestoresFragmentViews() throws {
-        try skipUnlessMetalActivatable()
-        let textView = makeFocusedTextView(text: "one\ntwo\nthree")
-        textView.isMetalRenderingEnabled = true
-        textView.layoutIfNeeded()
-        XCTAssertTrue(fragmentViews(in: textView).isEmpty)
-
-        textView.isMetalRenderingEnabled = false
-        textView.layoutIfNeeded()
-
-        XCTAssertFalse(textView.isMetalRenderingActive)
-        XCTAssertFalse(fragmentViews(in: textView).isEmpty, "CG path repopulates fragment views")
-    }
-
     func testTwoTextViewsShareOneGlyphAtlas() throws {
         try skipUnlessMetalActivatable()
         let first = makeFocusedTextView(text: "func first() { return 1 }")
         let second = makeFocusedTextView(text: "func second() { return 2 }")
         for textView in [first, second] {
-            textView.isMetalRenderingEnabled = true
             textView.layoutIfNeeded()
         }
         XCTAssertIdentical(MetalContext.shared.glyphAtlas, MetalContext.shared.glyphAtlas)
@@ -439,7 +403,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
             let textView = TextView(frame: CGRect(x: 0, y: 0, width: 320, height: 300))
             split.addArrangedSubview(textView)
             textView.setState(TextViewState(text: "pane \(i)\nsecond line \(i)", theme: DefaultTheme()))
-            textView.isMetalRenderingEnabled = true
             textView.layoutIfNeeded()
             textViews.append(textView)
         }
@@ -454,7 +417,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
     func testMetalGlyphSnapshotHasPaintedPixels() throws {
         try skipUnlessMetalActivatable()
         let textView = makeFocusedTextView(text: "func hello() { return 42 }")
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         Thread.sleep(forTimeInterval: 0.1)
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -475,7 +437,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
     func testLayoutPresentsGlyphInstancesOntoTheCanvas() throws {
         try skipUnlessMetalActivatable()
         let textView = makeFocusedTextView(text: "func hello() { return 42 }")
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         // Deferred present encodes on the display link, not synchronously during layout.
         let deadline = Date().addingTimeInterval(1.0)
@@ -507,7 +468,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         window.contentView = textView
         window.makeKeyAndOrderFront(nil)
         textView.setState(TextViewState(text: "func hello() { return 42 }", theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
         textView.layoutIfNeeded()
@@ -561,7 +521,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         ])
         window.makeKeyAndOrderFront(nil)
         textView.setState(TextViewState(text: "hello", theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
         window.layoutIfNeeded()
         textView.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.15))
@@ -616,7 +575,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         ])
         window.makeKeyAndOrderFront(nil)
         textView.setState(TextViewState(text: "func hello() { return 42 }\nlet x = 1", theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
         window.layoutIfNeeded()
         textView.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
@@ -687,7 +645,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
             parsePolicy: .eager
         ))
         textView.showMethodSeparators = false
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         pumpMainRunLoop(for: 0.3)
         textView.layoutIfNeeded()
@@ -728,7 +685,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         let state = TextViewState(text: text, theme: DefaultTheme(), language: .javaScript, parsePolicy: .eager)
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         textView.setState(state)
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         // The first layout's highlight runs asynchronously (the line isn't "recently edited" yet);
         // let it complete and re-present before taking the "before" snapshot.
@@ -779,7 +735,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         let state = TextViewState(text: text, theme: DefaultTheme(), language: .javaScript, parsePolicy: .eager)
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         textView.setState(state)
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         textView.layoutIfNeeded()
@@ -849,7 +804,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
     func testCanvasLeavingWindowDoesNotCrash() throws {
         try skipUnlessMetalActivatable()
         let textView = makeFocusedTextView(text: "detached")
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         // Simulate a workbench tab switch / EditorHostCache eviction.
         textView.window?.contentView = NSView()
@@ -890,7 +844,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
     func testMetalSkipsUnchangedDecorationBuilds() throws {
         try skipUnlessMetalActivatable()
         let textView = makeFocusedTextView(text: "unchanged decorations")
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         let firstBuildCount = try XCTUnwrap(textView.metalPerformanceStats?.decorationBuildCount)
 
@@ -916,7 +869,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
             language: .javaScript,
             parsePolicy: .eager
         ))
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         textView.layoutIfNeeded()
@@ -1047,7 +999,6 @@ final class TextViewMetalSmokeTests: XCTestCase {
         let textView = TextView()
         textView.translatesAutoresizingMaskIntoConstraints = false
         textView.setState(TextViewState(text: "root", theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
         let paneHost = NSView(frame: CGRect(origin: .zero, size: size))
         paneHost.addSubview(textView)
         NSLayoutConstraint.activate([
@@ -1121,17 +1072,6 @@ private extension TextViewMetalSmokeTests {
             }
         }
         return nil
-    }
-
-    func fragmentViews(in root: NSView) -> [LineFragmentView] {
-        var result: [LineFragmentView] = []
-        if let fragment = root as? LineFragmentView {
-            result.append(fragment)
-        }
-        for subview in root.subviews {
-            result.append(contentsOf: fragmentViews(in: subview))
-        }
-        return result
     }
 }
 

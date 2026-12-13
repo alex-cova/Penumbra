@@ -53,7 +53,6 @@ public final class IDEPreferences {
         static let explorerCompactMiddlePackages = "com.umbra.editor.explorerCompactMiddlePackages"
         static let explorerShowExcludedFiles = "com.umbra.editor.explorerShowExcludedFiles"
         static let explorerShowExternalLibraries = "com.umbra.editor.explorerShowExternalLibraries"
-        static let metalRendering = "com.umbra.editor.metalRendering"
         static let keymapPreset = "com.umbra.editor.keymapPreset"
         static let goToFileShortcut = "com.umbra.editor.goToFileShortcut"
         static let openFoldersIn = "com.umbra.editor.openFoldersIn"
@@ -398,10 +397,6 @@ public final class IDEPreferences {
     /// or Maven project.
     var explorerShowExternalLibraries: Bool {
         didSet { UserDefaults.standard.set(explorerShowExternalLibraries, forKey: Keys.explorerShowExternalLibraries) }
-    }
-
-    var isMetalRenderingEnabled: Bool {
-        didSet { UserDefaults.standard.set(isMetalRenderingEnabled, forKey: Keys.metalRendering) }
     }
 
     var keymapPreset: KeymapPreset {
@@ -1420,7 +1415,6 @@ public final class IDEPreferences {
         explorerCompactMiddlePackages = defaults.object(forKey: Keys.explorerCompactMiddlePackages) as? Bool ?? true
         explorerShowExcludedFiles = defaults.object(forKey: Keys.explorerShowExcludedFiles) as? Bool ?? true
         explorerShowExternalLibraries = defaults.object(forKey: Keys.explorerShowExternalLibraries) as? Bool ?? true
-        isMetalRenderingEnabled = defaults.object(forKey: Keys.metalRendering) as? Bool ?? true
         let presetRaw = defaults.string(forKey: Keys.keymapPreset) ?? KeymapPreset.sublime.rawValue
         keymapPreset = KeymapPreset(rawValue: presetRaw) ?? .sublime
         goToFileShortcut = defaults.string(forKey: Keys.goToFileShortcut).flatMap(GoToFileShortcut.init(rawValue:)) ?? .commandP
@@ -1652,7 +1646,6 @@ public final class IDEPreferences {
         textView.showMinimap = showMinimap
         textView.showsScrollers = showScrollbars
         textView.showsEditorFragmentPreview = showEditorFragmentPreview
-        textView.isMetalRenderingEnabled = isMetalRenderingEnabled
         textView.showMethodSeparators = showMethodSeparators
         textView.highlightsOccurrencesOfSelection = highlightsOccurrencesOfSelection
         applySmartKeys(to: textView)
@@ -1831,7 +1824,6 @@ public final class IDEPreferences {
             showLineNumbers: showLineNumbers,
             isLineFoldingEnabled: isLineFoldingEnabled,
             showMinimap: showMinimap,
-            isMetalRenderingEnabled: isMetalRenderingEnabled,
             keymapPreset: keymapPreset,
             showMethodSeparators: showMethodSeparators,
             highlightsOccurrencesOfSelection: highlightsOccurrencesOfSelection,
@@ -1895,7 +1887,6 @@ public final class IDEPreferences {
         showLineNumbers = snapshot.showLineNumbers
         isLineFoldingEnabled = snapshot.isLineFoldingEnabled
         showMinimap = snapshot.showMinimap
-        isMetalRenderingEnabled = snapshot.isMetalRenderingEnabled
         keymapPreset = snapshot.keymapPreset
         showMethodSeparators = snapshot.showMethodSeparators
         highlightsOccurrencesOfSelection = snapshot.highlightsOccurrencesOfSelection
@@ -1957,7 +1948,6 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
     var showLineNumbers: Bool
     var isLineFoldingEnabled: Bool
     var showMinimap: Bool
-    var isMetalRenderingEnabled: Bool
     var keymapPreset: KeymapPreset
     var showMethodSeparators: Bool
     var highlightsOccurrencesOfSelection: Bool
@@ -2019,7 +2009,6 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         showLineNumbers: Bool,
         isLineFoldingEnabled: Bool,
         showMinimap: Bool,
-        isMetalRenderingEnabled: Bool,
         keymapPreset: KeymapPreset,
         showMethodSeparators: Bool = true,
         highlightsOccurrencesOfSelection: Bool = true,
@@ -2078,7 +2067,6 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         self.showLineNumbers = showLineNumbers
         self.isLineFoldingEnabled = isLineFoldingEnabled
         self.showMinimap = showMinimap
-        self.isMetalRenderingEnabled = isMetalRenderingEnabled
         self.keymapPreset = keymapPreset
         self.showMethodSeparators = showMethodSeparators
         self.highlightsOccurrencesOfSelection = highlightsOccurrencesOfSelection
@@ -2144,7 +2132,6 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         showLineNumbers = try container.decode(Bool.self, forKey: .showLineNumbers)
         isLineFoldingEnabled = try container.decode(Bool.self, forKey: .isLineFoldingEnabled)
         showMinimap = try container.decode(Bool.self, forKey: .showMinimap)
-        isMetalRenderingEnabled = try container.decode(Bool.self, forKey: .isMetalRenderingEnabled)
         keymapPreset = try container.decode(KeymapPreset.self, forKey: .keymapPreset)
         showMethodSeparators = try container.decodeIfPresent(Bool.self, forKey: .showMethodSeparators) ?? true
         highlightsOccurrencesOfSelection = try container.decodeIfPresent(Bool.self, forKey: .highlightsOccurrencesOfSelection) ?? true

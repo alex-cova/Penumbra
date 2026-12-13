@@ -721,19 +721,16 @@ final class TextInputView: EditorView {
             }
         }
     }
-    /// Host-controlled Metal rendering preference. Defaults to `true` in production and `false`
-    /// under XCTest; still gated by `MetalActivation.resolved` (needs a device, honours the
-    /// `PenumbraMetalRendering` kill switch).
-    var isMetalRenderingEnabled = MetalActivation.defaultPropertyValue {
+    /// Always Metal: true once the renderer is created for the canvas.
+    var isMetalRenderingActive: Bool { layoutManager.isMetalRenderingActive }
+    var onMetalRenderingFailure: ((String) -> Void)? {
         didSet {
-            if isMetalRenderingEnabled != oldValue {
-                refreshMetalActivation()
+            // The renderer is created during init, before a host can listen.
+            if !isMetalRenderingActive {
+                onMetalRenderingFailure?(MetalContext.shared.failureReason ?? "Metal rendering failed")
             }
         }
     }
-    /// `true` when this instance is currently presenting the Metal canvas.
-    private(set) var isMetalRenderingActive = false
-    var onMetalRenderingFailure: ((String) -> Void)?
     let metalCanvasView = MetalTextCanvasView(frame: .zero)
 
     /// Backing-scale change: the glyph atlas keys embed the scale, so trigger a relayout that
@@ -1519,7 +1516,7 @@ final class TextInputView: EditorView {
         metalCanvasView.onRenderingFailure = { [weak self] in
             self?.handleMetalRenderingFailure()
         }
-        refreshMetalActivation()
+        setupMetalRenderer()
         editMenuController.delegate = self
         setupContentSizeObserver()
         setupGutterWidthObserver()
@@ -2385,61 +2382,35 @@ private extension TextInputView {
 // MARK: - Layout
 private extension TextInputView {
     private func layoutMetalCanvasIfNeeded() {
-        guard isMetalRenderingActive else {
-            return
-        }
         // `LayoutManager.layoutLinesInViewport` presents inside its CATransaction when layout
         // ran. If this pass did not layout, still flush a pending dirty present (unhide, scale).
         metalCanvasView.presentIfDirty()
     }
 
-    func refreshMetalActivation() {
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        // Property-off (and the process-wide kill switch) never needs a Metal device check,
-        // so default-off TextView init does not compile shaders.
-        if !isMetalRenderingEnabled || defaults == false {
-            applyMetalActivation(false)
-            return
+    func setupMetalRenderer() {
+        metalCanvasView.isHidden = false
+        if layoutManager.ensureMetalRenderer() {
+            metalCanvasView.setNeedsDisplay()
+        } else {
+            handleMetalRenderingFailure()
         }
-        let resolved = MetalActivation.resolved(
-            property: isMetalRenderingEnabled,
-            deviceAvailable: MetalContext.shared.isAvailable,
-            defaults: defaults
-        )
-        applyMetalActivation(resolved)
+        updateSelectionOverlayPresentationHost()
     }
 
     private func handleMetalRenderingFailure() {
         MetalContext.shared.markUnavailable()
+        layoutManager.disableMetalRendering()
+        metalCanvasView.isHidden = true
         onMetalRenderingFailure?(MetalContext.shared.failureReason ?? "Metal rendering failed")
-        applyMetalActivation(false)
-    }
-
-    private func applyMetalActivation(_ active: Bool) {
-        // The renderer needs a Metal device + canvas; `setMetalRenderingActive` reports what took.
-        let resolvedActive = layoutManager.setMetalRenderingActive(active) && active
-        let didChange = isMetalRenderingActive != resolvedActive
-        isMetalRenderingActive = resolvedActive
-        metalCanvasView.isHidden = !resolvedActive
-        if resolvedActive {
-            metalCanvasView.setNeedsDisplay()
-        }
-        updateSelectionOverlayPresentationHost()
-        if didChange {
-            layoutManager.setNeedsLayout()
-            setNeedsLayout()
-        }
     }
 
     func updateSelectionOverlayPresentationHost() {
         selectionOverlayController.setPresentationHost(
-            isMetalRenderingActive ? gutterParentView : nil,
+            gutterParentView,
             viewport: viewport,
             gutterWidth: totalGutterWidth
         )
-        if isMetalRenderingActive {
-            selectionOverlayController.placeAboveMetalCanvas()
-        }
+        selectionOverlayController.placeAboveMetalCanvas()
     }
 
     private func layoutPageGuideIfNeeded() {

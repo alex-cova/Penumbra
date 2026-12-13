@@ -535,15 +535,6 @@ final class LineController: @unchecked Sendable {
         lineFragmentTree.node(atIndex: index)
     }
 
-    func setNeedsDisplayOnLineFragmentViews() {
-        for (_, lineFragmentController) in lineFragmentControllers {
-            let view = lineFragmentController.lineFragmentView
-            MainActor.assumeIsolated {
-                view?.setNeedsDisplay()
-            }
-        }
-    }
-
     func setMarkedTextOnLineFragments(_ range: NSRange?) {
         for (_, lineFragmentController) in lineFragmentControllers {
             let lineFragment = lineFragmentController.lineFragment
@@ -918,11 +909,7 @@ private extension LineController {
             lineFragmentController.lineFragment = lineFragment
             return lineFragmentController
         } else {
-            let lineFragmentController = LineFragmentController(
-                lineFragment: lineFragment,
-                invisibleCharacterConfiguration: invisibleCharacterConfiguration
-            )
-            lineFragmentController.delegate = self
+            let lineFragmentController = LineFragmentController(lineFragment: lineFragment)
             lineFragmentControllers[lineFragment.id] = lineFragmentController
             applyTheme(to: lineFragmentController)
             return lineFragmentController
@@ -936,7 +923,6 @@ private extension LineController {
         let newLineFragments = typesetter.typesetLineFragments(toLocation: typesetLength)
         updateLineHeight(for: newLineFragments)
         reapplyLineFragmentToLineFragmentControllers()
-        setNeedsDisplayOnLineFragmentViews()
     }
 
     private func reapplyLineFragmentToLineFragmentControllers() {
@@ -986,6 +972,14 @@ private extension LineController {
 
 // MARK: - Fold placeholder
 extension LineController {
+    /// The placeholder the line was last painted with, `nil` when it had none.
+    var paintedFoldPlaceholder: String? {
+        guard let lastFragment = typesetter.lineFragments.last else {
+            return nil
+        }
+        return lineFragmentController(for: lastFragment).foldPlaceholderText
+    }
+
     /// Placeholder chip rect in line-local coordinates (last visual fragment).
     func foldPlaceholderRect() -> CGRect? {
         guard let lastFragment = typesetter.lineFragments.last else {
@@ -1205,14 +1199,5 @@ extension LineController {
             }
         }
         return nil
-    }
-}
-
-// MARK: - LineFragmentControllerDelegate
-extension LineController: LineFragmentControllerDelegate {
-    func string(in controller: LineFragmentController) -> String? {
-        let lineFragment = controller.lineFragment
-        let range = NSRange(location: line.location + lineFragment.visibleRange.location, length: lineFragment.visibleRange.length)
-        return stringView.substring(in: range)
     }
 }

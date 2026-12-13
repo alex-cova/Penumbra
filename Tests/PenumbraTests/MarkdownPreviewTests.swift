@@ -101,7 +101,6 @@ final class MarkdownPreviewTests: XCTestCase {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
         let controller = MarkdownPreviewController(textView: textView)
         if umbraLike {
-            textView.isMetalRenderingEnabled = true
             textView.showMinimap = true
             textView.isLineFoldingEnabled = true
             textView.showsStickyLines = true
@@ -270,10 +269,6 @@ final class MarkdownPreviewTests: XCTestCase {
         guard MetalContext.isAvailable else {
             throw XCTSkip("Metal is not available")
         }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            throw XCTSkip("Metal is disabled via UserDefaults kill switch")
-        }
 
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 320, height: 240),
@@ -282,7 +277,6 @@ final class MarkdownPreviewTests: XCTestCase {
             defer: false
         )
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
-        textView.isMetalRenderingEnabled = true
         window.contentView = textView
         window.makeKeyAndOrderFront(nil)
 
@@ -299,14 +293,11 @@ final class MarkdownPreviewTests: XCTestCase {
 
     @MainActor
     func testCGPreviewDoesNotUseMetalLayerWhenInactive() {
-        let textView = TextView(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
-        textView.isMetalRenderingEnabled = false
         let preview = MarkdownPreviewView(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
-        preview.usesMetalRendering = textView.isMetalRenderingActive
+        preview.usesMetalRendering = false
         preview.document = MarkdownPreviewDocument.parse("# Core Graphics")
         preview.layoutSubtreeIfNeeded()
 
-        XCTAssertFalse(textView.isMetalRenderingActive)
         XCTAssertFalse(preview.usesMetalRendering)
         let metalView = findMetalCanvasView(in: preview)
         XCTAssertNotNil(metalView)
@@ -449,10 +440,6 @@ final class MarkdownPreviewTests: XCTestCase {
     func testMetalPreviewActuallyPresents() throws {
         guard MetalContext.isAvailable else {
             throw XCTSkip("Metal is not available")
-        }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            throw XCTSkip("Metal is disabled via UserDefaults kill switch")
         }
 
         let window = NSWindow(
