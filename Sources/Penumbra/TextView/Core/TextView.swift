@@ -2278,22 +2278,20 @@ public struct DocumentTextExport: Sendable {
         }
     }
 
-    /// Forwards to the base scroll handling, then keeps the minimap's viewport indicator in sync.
-    /// Scrolling changes `contentOffset` without necessarily triggering a fresh `layoutSubviews()`
-    /// pass on every tick, so the minimap can't rely on that alone to stay positioned correctly.
     override open func scrollWheel(with event: NSEvent) {
         if isTypewriterScrollingEnabled {
             suspendTypewriterScrollingForUserInteraction()
             cancelAnimatedScrolling()
         }
+        let previousOffset = contentOffset
         isUserInitiatedScroll = true
         super.scrollWheel(with: event)
         isUserInitiatedScroll = false
-        if isMinimapShown {
-            minimapView.setNeedsDisplayForContentChange()
+        // A real offset change already refreshed the minimap and flashed the
+        // scrollers in onDidScroll. Still give feedback at the document edge.
+        if contentOffset == previousOffset {
+            scrollerOverlay.flash()
         }
-        // Also covers a wheel event that hit the end of the document and didn't move it.
-        scrollerOverlay.flash()
     }
 
     override open func updateTrackingAreas() {

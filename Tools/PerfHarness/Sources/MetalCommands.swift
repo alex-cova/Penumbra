@@ -35,17 +35,29 @@ enum MetalCommands {
         }
 
         let scrollableHeight = max(textView.contentSize.height - textView.frame.height, 1)
+        var offsetSeconds: [Double] = []
+        offsetSeconds.reserveCapacity(frames)
         var layoutSeconds: [Double] = []
         layoutSeconds.reserveCapacity(frames)
         for index in 0..<frames {
             let fraction = Double(index) / Double(max(frames - 1, 1))
-            textView.contentOffset = CGPoint(x: 0, y: scrollableHeight * fraction)
+            // The setter runs viewport layout and immediate Metal presentation
+            // synchronously. The subsequent parent layout is a separate cost.
+            let offset = Measurement.time {
+                textView.contentOffset = CGPoint(x: 0, y: scrollableHeight * fraction)
+            }
+            offsetSeconds.append(offset.seconds)
             let timed = Measurement.time { textView.layoutSubviews() }
             Measurement.pumpRunLoop(seconds: 0.02) // let the AppKit display pass + Metal present run
             layoutSeconds.append(timed.seconds)
         }
         Measurement.pumpRunLoop(seconds: 0.1)
 
+        let offsetP95 = percentile(offsetSeconds, 0.95)
+        let offsetP50 = percentile(offsetSeconds, 0.50)
+        ResultLog.row("scroll_frames_offset_p95", file: pathOrSynthetic, sizeBytes: UInt64(text.utf8.count),
+                      seconds: offsetP95, extra: "p50=\(fmt(offsetP50)) metalActive=\(textView.isMetalRenderingActive)")
+        warn("scroll-frames: offset p95 \(fmt(offsetP95)) p50 \(fmt(offsetP50))")
         let p95 = percentile(layoutSeconds, 0.95)
         let p50 = percentile(layoutSeconds, 0.50)
         let atlasKB = (textView.metalGlyphAtlasBytes + textView.metalColorAtlasBytes) / 1024

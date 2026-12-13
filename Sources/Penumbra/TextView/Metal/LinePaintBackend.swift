@@ -9,7 +9,7 @@ protocol LinePaintBackend: AnyObject {
     func upsertFragment(_ spec: LineFragmentPaintSpec)
     func removeFragments(ids: Set<LineFragmentID>)
     func invalidateGlyphs(forLineIDs ids: Set<DocumentLineNodeID>)
-    func setViewport(_ viewport: CGRect, canvasFrame: CGRect, scale: CGFloat)
+    func setViewport(_ viewport: CGRect, canvasFrame: CGRect, scale: CGFloat, colorSpace: NSColorSpace)
     func setCanvasPaintSpec(_ spec: CanvasPaintSpec)
     func setNeedsDisplay()
     func compactInstanceBuffers()
@@ -23,7 +23,6 @@ protocol LinePaintBackend: AnyObject {
 }
 
 struct CanvasPaintSpec {
-    var frame: CGRect
     var backgroundColor: NSColor
     var lineSelectionRect: CGRect?
     var lineSelectionColor: NSColor
@@ -144,7 +143,7 @@ final class NullPaintBackend: LinePaintBackend {
     func upsertFragment(_ spec: LineFragmentPaintSpec) {}
     func removeFragments(ids: Set<LineFragmentID>) {}
     func invalidateGlyphs(forLineIDs ids: Set<DocumentLineNodeID>) {}
-    func setViewport(_ viewport: CGRect, canvasFrame: CGRect, scale: CGFloat) {}
+    func setViewport(_ viewport: CGRect, canvasFrame: CGRect, scale: CGFloat, colorSpace: NSColorSpace) {}
     func setCanvasPaintSpec(_ spec: CanvasPaintSpec) {}
     func setNeedsDisplay() {}
     func compactInstanceBuffers() {}

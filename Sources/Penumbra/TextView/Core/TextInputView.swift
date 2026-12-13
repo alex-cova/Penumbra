@@ -910,8 +910,7 @@ final class TextInputView: EditorView {
         }
         set {
             if newValue != layoutManager.viewport {
-                layoutManager.viewport = newValue
-                layoutManager.setNeedsLayout()
+                layoutManager.setViewport(newValue)
                 // Must dirty the view: EditorView.layout does not recurse into children,
                 // and scroll updates contentOffset → viewport without a parent layout
                 // pass. Without this, layoutLinesInViewport never runs and scrolled

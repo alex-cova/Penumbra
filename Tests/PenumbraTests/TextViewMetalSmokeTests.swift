@@ -188,6 +188,57 @@ final class TextViewMetalSmokeTests: XCTestCase {
         )
     }
 
+    func testVerticalScrollDoesNotRewriteTheCanvasBackground() throws {
+        try skipUnlessMetalActivatable()
+        let source = (0..<200).map { "let value\($0) = \($0);" }.joined(separator: "\n")
+        let view = makeHighlightedMetalTextView(text: source)
+        defer { view.window?.orderOut(nil) }
+        view.lineSelectionDisplayType = .disabled
+        view.showPageGuide = false
+        view.showsIndentGuides = false
+        view.showMethodSeparators = false
+        view.layoutIfNeeded()
+        pumpMainRunLoop()
+        let input = try XCTUnwrap(findTextInputView(in: view))
+        let before = try XCTUnwrap(input.metalDebugStats)
+        for step in 1...12 {
+            view.contentOffset = CGPoint(x: 0, y: CGFloat(step * 12))
+            XCTAssertEqual(input.viewport.origin, view.contentOffset)
+            pumpMainRunLoop(for: 0.02)
+        }
+        let after = try XCTUnwrap(input.metalDebugStats)
+        XCTAssertGreaterThan(after.glyphPageWriteCount, before.glyphPageWriteCount)
+        XCTAssertEqual(after.solidBufferRebuildCount, before.solidBufferRebuildCount)
+    }
+
+    func testSmallVerticalStepsReuseRowsAndGlyphPagesUntilInvalidated() throws {
+        try skipUnlessMetalActivatable()
+        let source = (0..<400).map { "let row\($0) = \($0);" }.joined(separator: "\n")
+        let view = makeHighlightedMetalTextView(text: source)
+        defer { view.window?.orderOut(nil) }
+        let input = try XCTUnwrap(findTextInputView(in: view))
+        let manager = input.layoutManagerForTesting
+        view.contentOffset = CGPoint(x: 0, y: 8)
+        pumpMainRunLoop()
+        let initial = try XCTUnwrap(input.metalDebugStats)
+        let generation = input.metalPaintGeneration
+        for y in [12, 16, 20, 16, 10] {
+            view.contentOffset = CGPoint(x: 0, y: CGFloat(y))
+            XCTAssertGreaterThan(manager.reusedScrollRowCount, 4)
+            pumpMainRunLoop(for: 0.02)
+        }
+        let scrolled = try XCTUnwrap(input.metalDebugStats)
+        XCTAssertGreaterThan(input.metalPaintGeneration, generation)
+        XCTAssertEqual(scrolled.glyphPageWriteCount, initial.glyphPageWriteCount)
+        manager.setNeedsLayout()
+        view.contentOffset = CGPoint(x: 0, y: 24)
+        XCTAssertEqual(manager.reusedScrollRowCount, 0, "A pending invalidation must survive a scroll")
+        view.contentOffset = CGPoint(x: 0, y: 1600)
+        XCTAssertEqual(manager.reusedScrollRowCount, 0)
+        let location = try XCTUnwrap(view.characterIndex(at: CGPoint(x: 80, y: 270)))
+        XCTAssertFalse(view.metalDebugGlyphOrigins(atLocation: location).isEmpty)
+    }
+
     /// Lines in the layout padding band are extracted against the old cull rect, so they have no
     /// glyphs until a pass re-upserts them. Scrolling must do that, not skip them as "unchanged".
     func testScrollingInSmallStepsPaintsEveryVisibleLine() throws {
@@ -196,9 +247,9 @@ final class TextViewMetalSmokeTests: XCTestCase {
         let textView = makeHighlightedMetalTextView(text: body)
         XCTAssertTrue(textView.isMetalRenderingActive)
 
-        var offsetY: CGFloat = 0
-        for _ in 0 ..< 30 {
-            offsetY += 23
+        // Cross both cull edges repeatedly, then reverse back to the first row.
+        for step in 1...60 {
+            let offsetY = CGFloat(min(step, 60 - step) * 23)
             textView.contentOffset = CGPoint(x: 0, y: offsetY)
             textView.layoutIfNeeded()
             for probeY: CGFloat in [20, 150, 270] {

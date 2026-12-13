@@ -255,6 +255,7 @@ final class MetalTextCanvasView: EditorView {
             drawableRetryCount = 0
             deferredPresentFrameCount = 0
             didReportFailure = false
+            glyphEncoder?.notePaintCommitted()
             pauseDisplayLinkIfIdle()
         } else {
             PenumbraSignposts.event("MetalCanvas.presentRetry")
