@@ -7,10 +7,11 @@ import GitIntelligence
 /// What the agent calls on its window: editor context, writes through the live buffers, problems,
 /// builds, local history and the consent prompts. It is the `IDEAgentHost` of `workspace.agent`, a
 /// separate object so `IDEWorkspace` does not conform; it holds the window it adapts weakly, since
-/// the window owns the agent that owns it.
+/// the window owns the agent that owns it. A run that is winding down can keep this object alive
+/// after the window is gone, so every call answers with nothing, or refuses, once it is.
 @MainActor
 final class IDEAgentBridge: IDEAgentHost {
-    weak var workspace: IDEWorkspace!
+    weak var workspace: IDEWorkspace?
 
     init(workspace: IDEWorkspace) {
         self.workspace = workspace
@@ -18,13 +19,11 @@ final class IDEAgentBridge: IDEAgentHost {
 
     var agentBrowserTab: IDEAIModeController? { workspace?.aiMode }
 
-    func agentUnsavedBuffers() -> [String: String] { workspace.unsavedBuffers() }
-
+    func agentUnsavedBuffers() -> [String: String] { workspace?.unsavedBuffers() ?? [:] }
 
     /// The open project, else (in AI mode only) a scratch folder, so Code can answer without one. The
     /// docked panel and the editor's agent entry points still need a real project.
     var agentProjectRoot: URL? {
-        // The window can already be gone while its agent winds down.
         guard let workspace else { return nil }
         return workspace.project.rootURL ?? (workspace.mode.current == .ai ? Self.agentScratchFolder : nil)
     }
@@ -39,13 +38,13 @@ final class IDEAgentBridge: IDEAgentHost {
     }()
 
     func agentShowLocalHistory() {
-        workspace.showLocalHistory()
+        workspace?.showLocalHistory()
     }
 
     /// The first time `.umbra/settings.local.json` is created. Tests turn session persistence off and
     /// must not stop on a modal; they keep the notice that tells the user to add the line.
     func agentOfferGitignore(_ relativePath: String) -> Bool {
-        guard IDEWorkspace.isSessionPersistenceEnabled, let root = workspace.project.rootURL else { return false }
+        guard IDEWorkspace.isSessionPersistenceEnabled, let workspace, let root = workspace.project.rootURL else { return false }
         var alert = IDEAlert.confirm(
             "Add to .gitignore",
             detail: "\(relativePath) holds rules for you alone. Add it to .gitignore so it stays out of a shared project.",
@@ -63,6 +62,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentEditorContext() -> String {
+        guard let workspace else {
+            return ""
+        }
         var lines = ["[Editor state, for orientation only]"]
         if let url = workspace.workbench.activePane.selectedDocument?.url {
             lines.append("Active file: \(workspace.agentEntry.relativePath(url))")
@@ -81,7 +83,7 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentSelection() -> IDEAgentSelection? {
-        guard let url = workspace.workbench.activePane.selectedDocument?.url else { return nil }
+        guard let workspace, let url = workspace.workbench.activePane.selectedDocument?.url else { return nil }
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
         let range = textView.selectedRange
         guard range.length > 0, let selected = textView.text(in: range), !selected.isEmpty else { return nil }
@@ -93,16 +95,22 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentOpenText(title: String, text: String) {
+        guard let workspace else {
+            return
+        }
         // What the agent hands over is shown in the editor, so AI mode steps aside.
         workspace.mode.leaveAIModeForEditor()
         workspace.openUntitled(displayName: title, text: text)
     }
 
     func agentRecordWrite(path: String, before: String?, after: String?, source: IDELocalHistorySource, group: UUID?) {
-        workspace.localHistory.record(path: path, text: after, source: source, group: group, before: before)
+        workspace?.localHistory.record(path: path, text: after, source: source, group: group, before: before)
     }
 
     func agentInsertAtCaret(_ text: String) -> Bool {
+        guard let workspace else {
+            return false
+        }
         workspace.mode.leaveAIModeForEditor()
         guard let document = workspace.workbench.activePane.selectedDocument, document.contentKind == .text else { return false }
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
@@ -112,6 +120,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentOpenFilePaths() -> [String] {
+        guard let workspace else {
+            return []
+        }
         var seen = Set<String>()
         return workspace.workbench.allDocuments()
             .filter { $0.contentKind == .text }
@@ -121,17 +132,23 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentTerminalTail(lines: Int) -> String? {
-        workspace.terminal.activeTerminalHost()?.recentText(lines: lines)
+        workspace?.terminal.activeTerminalHost()?.recentText(lines: lines)
     }
 
     func agentFileSuggestions(query: String, limit: Int) -> [String] {
+        guard let workspace else {
+            return []
+        }
         let index = workspace.paletteFileIndex
         let open = workspace.workbench.allDocuments().compactMap(\.url)
         return index.search(query, limit: limit, boosts: open).hits.map { index.entry(at: $0.index).relativePath }
     }
 
     func agentProblems() -> [IDEAgentProblem] {
-        workspace.problems.files.flatMap { file in
+        guard let workspace else {
+            return []
+        }
+        return workspace.problems.files.flatMap { file in
             file.rows.map { row in
                 IDEAgentProblem(
                     path: workspace.agentEntry.relativePath(file.url),
@@ -147,11 +164,14 @@ final class IDEAgentBridge: IDEAgentHost {
     // MARK: - Writes
 
     private func agentURL(_ relativePath: String) throws -> URL {
-        guard let root = workspace.project.rootURL else { throw AgentWorkspaceError.readOnly }
+        guard let root = workspace?.project.rootURL else { throw AgentWorkspaceError.readOnly }
         return root.appendingPathComponent(relativePath).standardizedFileURL
     }
 
     func agentReplaceText(relativePath: String, expecting: String, edits: [AgentTextEdit]) async throws {
+        guard let workspace else {
+            throw AgentWorkspaceError.readOnly
+        }
         let url = try agentURL(relativePath)
         if workspace.workbench.allDocuments().contains(where: {
             $0.url?.standardizedFileURL.path == url.path && $0.contentKind != .text
@@ -169,6 +189,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentCreateFile(relativePath: String, contents: String) async throws {
+        guard let workspace else {
+            throw AgentWorkspaceError.readOnly
+        }
         let url = try agentURL(relativePath)
         workspace.problems.noteAgentEdit(of: url)
         let result = await IDEWorkspaceEditApplier(host: workspace).apply(WorkspaceEdit(fileCreations: [(url, contents)]))
@@ -176,13 +199,16 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentTrashFile(relativePath: String) async throws {
+        guard let workspace else {
+            throw AgentWorkspaceError.readOnly
+        }
         let url = try agentURL(relativePath)
         let result = await IDEWorkspaceEditApplier(host: workspace).apply(WorkspaceEdit(fileDeletions: [url]))
         if let failure = result.failures[url] { throw AgentWorkspaceError.writeFailed(path: relativePath, reason: failure) }
     }
 
     func agentShowDiff(relativePath: String, original: String?) {
-        guard let url = try? agentURL(relativePath) else { return }
+        guard let workspace, let url = try? agentURL(relativePath) else { return }
         workspace.mode.leaveAIModeForEditor()
         let name = url.lastPathComponent
         workspace.diffs.openDiff(IDEDiffRequest(
@@ -194,16 +220,21 @@ final class IDEAgentBridge: IDEAgentHost {
 
     // MARK: - Commands and builds
 
-    var agentIsGradleProject: Bool { workspace.gradle.isActive }
-    var agentIsMavenProject: Bool { workspace.maven.isActive && !workspace.gradle.isActive }
+    var agentIsGradleProject: Bool { workspace?.gradle.isActive ?? false }
+    var agentIsMavenProject: Bool {
+        guard let workspace else {
+            return false
+        }
+        return workspace.maven.isActive && !workspace.gradle.isActive
+    }
 
     func agentProjectTaskNames() -> [String] {
-        guard let system = workspace.projectSystems.active, !["gradle", "maven"].contains(system.id) else { return [] }
+        guard let system = workspace?.projectSystems.active, !["gradle", "maven"].contains(system.id) else { return [] }
         return system.tasks.map(\.path)
     }
 
     func agentRunProjectTask(_ name: String) async -> String {
-        guard let system = workspace.projectSystems.active, !["gradle", "maven"].contains(system.id) else {
+        guard let system = workspace?.projectSystems.active, !["gradle", "maven"].contains(system.id) else {
             return "This folder has no project tasks. Use the gradle or maven tool for those builds."
         }
         guard system.tasks.contains(where: { $0.path == name }) else {
@@ -217,21 +248,24 @@ final class IDEAgentBridge: IDEAgentHost {
     /// Java tools are offered in a Gradle project or when a Java file is open: elsewhere they would
     /// only add to the tool list a small model has to read.
     func agentJavaNavigator() -> (any IDEAgentNavigating)? {
-        guard hasAgentNavigableSource else { return nil }
+        guard let workspace, hasAgentNavigableSource else { return nil }
         return IDEEngineAgentNavigator(engine: workspace.navigationEngine)
     }
 
     func agentHoverEngine() -> HoverEngine? {
-        guard hasAgentNavigableSource else { return nil }
+        guard let workspace, hasAgentNavigableSource else { return nil }
         return workspace.hoverEngine
     }
 
     func agentRenameProvider() -> (any RenameProviding)? {
-        guard hasAgentNavigableSource else { return nil }
+        guard let workspace, hasAgentNavigableSource else { return nil }
         return workspace.languages.rename
     }
 
     private var hasAgentNavigableSource: Bool {
+        guard let workspace else {
+            return false
+        }
         let extensions = ["java", "swift", "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]
         return workspace.gradle.isActive || workspace.swiftPM.isActive || workspace.xcode.isActive || workspace.npm.isActive
             || workspace.workbench.allDocuments().contains { extensions.contains($0.url?.pathExtension.lowercased() ?? "") }
@@ -239,17 +273,17 @@ final class IDEAgentBridge: IDEAgentHost {
 
     /// The closures hold the window weakly: a running session must not keep it alive.
     func agentSymbolSearch() -> (any IDEAgentSymbolSearching)? {
-        guard hasAgentNavigableSource else { return nil }
+        guard let workspace, hasAgentNavigableSource else { return nil }
         return IDEIndexAgentSymbolSearch(
             javaIndex: workspace.javaSupport.javaIndex,
             swiftIndex: workspace.swiftSupport.index,
             typeScriptIndex: workspace.typescriptSupport.index,
             text: { [weak self] url in
-                if let open = await MainActor.run(body: { self?.workspace.openBufferText(for: url) }) { return open }
+                if let open = await MainActor.run(body: { self?.workspace?.openBufferText(for: url) }) { return open }
                 return try? String(contentsOf: url, encoding: .utf8)
             },
             structureProvider: { [weak self] language in
-                await MainActor.run { self?.workspace.languages.structure(for: language) }
+                await MainActor.run { self?.workspace?.languages.structure(for: language) }
             },
             readiness: { [weak self] in await self?.agentIndexReadiness() ?? .ready })
     }
@@ -257,6 +291,9 @@ final class IDEAgentBridge: IDEAgentHost {
     /// What is building right now: the activity the language supports report, plus walks that began
     /// outside them and a Java model that is about to replace the (still empty) source index.
     private func agentIndexReadiness() async -> IDEAgentIndexReadiness {
+        guard let workspace else {
+            return .ready
+        }
         var pending = workspace.indexActivity.active
         if workspace.javaSupport.isLoadingJavaModel { pending.insert(.javaSources) }
         if await workspace.swiftSupport.index.isBuilding { pending.insert(.swift) }
@@ -265,7 +302,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentLineText(url: URL, line: Int) -> String? {
-        guard line >= 1, let text = workspace.openBufferText(for: url) ?? (try? String(contentsOf: url, encoding: .utf8)) else { return nil }
+        guard line >= 1, let workspace,
+              let text = workspace.openBufferText(for: url) ?? (try? String(contentsOf: url, encoding: .utf8))
+        else { return nil }
         var number = 1
         for piece in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             if number == line { return String(piece) }
@@ -275,6 +314,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentCommandEnvironment() async -> [String: String] {
+        guard let workspace else {
+            return AgentCommandEnvironment.make(javaHome: nil)
+        }
         let javaHome = await workspace.javaSupport.jdk.resolveForGradle()?.installation.home
         let loginPath = await IDELoginShellPath.shared.entries()
         return AgentCommandEnvironment.make(
@@ -282,6 +324,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentSaveBuffers(relativePaths: [String]) async {
+        guard let workspace else {
+            return
+        }
         for path in relativePaths {
             guard let url = try? agentURL(path) else { continue }
             _ = await workspace.saveBuffer(at: url)
@@ -289,6 +334,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentRunGradle(tasks: [String], options: [String], timeout: TimeInterval) async -> IDEGradleRunOutcome {
+        guard let workspace else {
+            return .notStarted("The window is closed.")
+        }
         workspace.agent.isGradleRunActive = true
         defer { workspace.agent.isGradleRunActive = false }
         let arguments = options.contains("--no-configuration-cache") ? options : options + ["--no-configuration-cache"]
@@ -301,11 +349,14 @@ final class IDEAgentBridge: IDEAgentHost {
 
     func agentCancelGradle() {
         // Only a run the agent started: the user's own build is not Stop's to end.
-        guard workspace.agent.isGradleRunActive else { return }
+        guard let workspace, workspace.agent.isGradleRunActive else { return }
         workspace.gradle.cancelTasks()
     }
 
     func agentRunMaven(goals: [String], options: [String], timeout: TimeInterval) async -> IDEMavenRunOutcome {
+        guard let workspace else {
+            return .notStarted("The window is closed.")
+        }
         workspace.agent.isMavenRunActive = true
         defer { workspace.agent.isMavenRunActive = false }
         return await withCheckedContinuation { continuation in
@@ -317,39 +368,48 @@ final class IDEAgentBridge: IDEAgentHost {
 
     func agentCancelMaven() {
         // Only a run the agent started, as for Gradle.
-        guard workspace.agent.isMavenRunActive else { return }
+        guard let workspace, workspace.agent.isMavenRunActive else { return }
         workspace.maven.cancelTasks()
     }
 
     func agentRevealMaven() {
+        guard let workspace else {
+            return
+        }
         workspace.sidebar.isProjectSidebarVisible = true
         workspace.showMavenOutput()
     }
 
     func agentShowFile(relativePath: String, line: Int?, column: Int?) async throws {
-        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: relativePath, line: line, column: column))
+        await workspace?.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: relativePath, line: line, column: column))
     }
 
     func agentRevealGradle() {
+        guard let workspace else {
+            return
+        }
         workspace.sidebar.isProjectSidebarVisible = true
         workspace.showGradleOutput()
     }
 
     func agentShowCommand(id: UUID, title: String, line: String?) {
-        workspace.showAgentCommand(id: id, title: title, line: line)
+        workspace?.showAgentCommand(id: id, title: title, line: line)
     }
 
     /// One question for all the servers a project's files list, naming each command line or URL,
     /// because what runs is the program with this user's permissions, and what is contacted gets
     /// the project's headers.
     func agentConfirmGitTrust(_ repository: GitRepository) async -> Bool {
-        await workspace.gitStatus.confirmTrusted(repository)
+        guard let workspace else {
+            return false
+        }
+        return await workspace.gitStatus.confirmTrusted(repository)
     }
 
-    func agentGitRunner() -> any GitRunning { workspace.gitStatus.gitRunner }
+    func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? SystemGitRunner() }
 
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String> {
-        guard !servers.isEmpty else { return [] }
+        guard let workspace, !servers.isEmpty else { return [] }
         let listing = servers.prefix(8).map { server -> String in
             var line = "• \(server.name): \(server.displayCommand)"
             switch server.transport {
@@ -372,7 +432,7 @@ final class IDEAgentBridge: IDEAgentHost {
     /// One question for all the hooks a project's settings files list, showing each command,
     /// because what runs is a shell command with this user's permissions.
     func agentConfirmToolHooks(_ hooks: [IDEAgentHookEntry]) async -> Bool {
-        guard !hooks.isEmpty else { return false }
+        guard let workspace, !hooks.isEmpty else { return false }
         let listing = hooks.prefix(8).map { hook in
             "• \(hook.event.rawValue) \(hook.matcher.isEmpty ? "*" : hook.matcher): \(hook.command)"
         }.joined(separator: "\n") + (hooks.count > 8 ? "\n… and \(hooks.count - 8) more" : "")
@@ -388,6 +448,9 @@ final class IDEAgentBridge: IDEAgentHost {
     /// starts those calls no longer ask.
     func agentConfirmSkillTools(kind: String, name: String, source: String, tools: [String]) async -> Bool {
         guard !tools.isEmpty else { return true }
+        guard let workspace else {
+            return false
+        }
         let listing = tools.prefix(10).map { "• \($0)" }.joined(separator: "\n") + (tools.count > 10 ? "\n… and \(tools.count - 10) more" : "")
         var alert = IDEAlert.confirm(
             "This project's /\(name) \(kind) wants to pre-approve tools for the agent.",
@@ -397,6 +460,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentProblemsAfterEdit(relativePaths: [String], timeout: TimeInterval) async -> String? {
+        guard let workspace else {
+            return nil
+        }
         // Only an open file the editor already analyses has anything to report: a file written to disk,
         // or a language with no analysis, would only make this wait out its timeout.
         let open = relativePaths.compactMap { path -> (path: String, url: URL)? in
@@ -405,7 +471,7 @@ final class IDEAgentBridge: IDEAgentHost {
         }
         guard !open.isEmpty else { return nil }
         let settled = await IDEAgentEditProblems.wait(timeout: timeout) {
-            open.allSatisfy { self.workspace.problems.hasEditorReportSinceAgentEdit(for: $0.url) }
+            open.allSatisfy { workspace.problems.hasEditorReportSinceAgentEdit(for: $0.url) }
         }
         let errors = open.flatMap { file in
             workspace.problems.currentErrors(for: file.url).map {
@@ -416,6 +482,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentFreshProblems(relativePaths: [String]) async -> IDEAgentFreshProblems {
+        guard let workspace else {
+            return IDEAgentFreshProblems(unavailable: "The window is closed.")
+        }
         let javaFiles = relativePaths.filter { $0.hasSuffix(".java") }
         guard !javaFiles.isEmpty else { return IDEAgentFreshProblems() }
         guard await workspace.javaSupport.compilerDiagnostics.isEnabled else {

@@ -39,7 +39,8 @@ final class TextViewStateParsePolicyTests: XCTestCase {
         XCTAssertFalse(state.isSyntaxTreeReady)
         textView.setState(state)
         XCTAssertEqual(textView.text, "# Hello\n")
-        XCTAssertFalse(textView.isSyntaxTreeReady)
+        // The background parse may already be done here, but its callback needs the main thread.
+        XCTAssertEqual(delegate.finishCount, 0)
 
         wait(for: [finished], timeout: 5)
         XCTAssertTrue(textView.isSyntaxTreeReady)
