@@ -12,7 +12,7 @@ import simd
 /// Per fragment it keeps:
 /// - text glyph instances from `GlyphRunExtractor` (re-extracted only when the `CTLine` identity or
 ///   the cull rect changed), and
-/// - decoration geometry from `MetalDecorationBuilder` (rebuilt every upsert): rounded/stroked
+/// - decoration geometry from `MetalDecorationBuilder` (cached by decoration inputs): rounded/stroked
 ///   `SolidInstance`s, squiggle `DecorationVertex` triangles, and invisible-character / fold-text
 ///   glyphs.
 ///
@@ -126,6 +126,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
     /// Internal (not private) for the same `InstanceSlotTests` no-block contract as `PageBucket`.
     final class DecorationBuffer: @unchecked Sendable {
         private let device: MTLDevice
+        private let allocate: InstanceBufferAllocator
         private let stride: Int
         private var buffers: [MTLBuffer?] = [nil, nil, nil]
         private var capacities = [0, 0, 0]
@@ -134,7 +135,8 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         private var inFlightCounts = [0, 0, 0]
         private(set) var count = 0
 
-        init(device: MTLDevice, stride: Int) {
+        init(device: MTLDevice, stride: Int, allocate: @escaping InstanceBufferAllocator = makeSharedInstanceBuffer) {
+            self.allocate = allocate
             self.device = device
             self.stride = stride
         }
@@ -148,26 +150,24 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         /// caller can retry.
         @discardableResult
         func write<T>(_ items: [T]) -> Bool {
+            let previous = cursor
             guard advanceForWrite() else { return false }
-            count = items.count
             guard !items.isEmpty else {
+                count = 0
                 return true
             }
             let needed = items.count * stride
             if capacities[cursor] < needed {
                 let capacity = max(needed, 4096)
-                if let buffer = device.makeBuffer(length: capacity, options: .storageModeShared) {
-                    buffers[cursor] = buffer
-                    capacities[cursor] = capacity
-                } else {
-                    buffers[cursor] = nil
-                    capacities[cursor] = 0
+                guard let buffer = allocate(device, capacity) else {
+                    cursor = previous
+                    return false
                 }
+                buffers[cursor] = buffer
+                capacities[cursor] = capacity
             }
-            guard let buffer = buffers[cursor] else {
-                count = 0
-                return true
-            }
+            guard let buffer = buffers[cursor] else { return false }
+            count = items.count
             items.withUnsafeBytes { raw in
                 if let base = raw.baseAddress {
                     buffer.contents().copyMemory(from: base, byteCount: needed)
@@ -175,6 +175,8 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
             }
             return true
         }
+
+        var allocatedBytes: Int { capacities.reduce(0, +) }
 
         func compact() {
             buffers = [nil, nil, nil]
@@ -234,6 +236,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
 
     private weak var canvasView: MetalTextCanvasView?
     private let device: MTLDevice
+    private let allocate: InstanceBufferAllocator
     private let atlas: GlyphAtlas
     private let coveragePipeline: MTLRenderPipelineState
     private let colorPipeline: MTLRenderPipelineState
@@ -246,18 +249,34 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
     private var textPageOrder: [UInt32] = []
     private var overlayPageBuckets: [UInt32: PageBucket] = [:]
     private var overlayPageOrder: [UInt32] = []
-    private lazy var underlaySolidBuffer = DecorationBuffer(device: device, stride: MemoryLayout<SolidInstance>.stride)
-    private lazy var overlaySolidBuffer = DecorationBuffer(device: device, stride: MemoryLayout<SolidInstance>.stride)
-    private lazy var underlayLineBuffer = DecorationBuffer(device: device, stride: MemoryLayout<DecorationVertex>.stride)
-    private var needsGlyphBufferRebuild = false
-    private var needsDecorationBufferRebuild = false
-    /// Fragment IDs whose contribution changed since the last encode. This is the boundary used
-    /// by the partial-update path; keeping it explicit avoids turning every invalidation into an
-    /// implicit whole-viewport dirty state.
-    private var dirtyFragmentIDs = Set<LineFragmentID>()
-    private var dirtyPageIDs = Set<UInt32>()
-    private var textPageContributions: [UInt32: [LineFragmentID: [GlyphInstance]]] = [:]
-    private var overlayPageContributions: [UInt32: [LineFragmentID: [GlyphInstance]]] = [:]
+    private lazy var underlaySolidBuffer = DecorationBuffer(device: device, stride: MemoryLayout<SolidInstance>.stride, allocate: allocate)
+    private lazy var overlaySolidBuffer = DecorationBuffer(device: device, stride: MemoryLayout<SolidInstance>.stride, allocate: allocate)
+    private lazy var underlayLineBuffer = DecorationBuffer(device: device, stride: MemoryLayout<DecorationVertex>.stride, allocate: allocate)
+    private struct DecorationChanges: OptionSet {
+        let rawValue: UInt8
+        static let underlay = Self(rawValue: 1)
+        static let overlay = Self(rawValue: 2)
+        static let lines = Self(rawValue: 4)
+        static let all: Self = [.underlay, .overlay, .lines]
+
+        init(rawValue: UInt8) { self.rawValue = rawValue }
+
+        init(from old: MetalDecorationGeometry, to new: MetalDecorationGeometry) {
+            self = []
+            if old.underlaySolids != new.underlaySolids { insert(.underlay) }
+            if old.overlaySolids != new.overlaySolids { insert(.overlay) }
+            if old.underlayTriangles != new.underlayTriangles { insert(.lines) }
+        }
+    }
+
+    private var dirtyDecorations: DecorationChanges = []
+    private var dirtyTextPages = Set<UInt32>()
+    private var dirtyOverlayPages = Set<UInt32>()
+    private var needsGlyphBufferRebuild: Bool {
+        needsFullGlyphRebuild || !dirtyTextPages.isEmpty || !dirtyOverlayPages.isEmpty
+    }
+    private var textPageContributions: Contributions = [:]
+    private var overlayPageContributions: Contributions = [:]
     private var canvasUnderlaySolids: [SolidInstance] = []
     private var needsFullGlyphRebuild = false
     private var rasterBudget = GlyphRasterBudget()
@@ -276,6 +295,12 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
 
     /// Debug/PerfHarness snapshot (see `TextView.metal*` accessors and Observability in the design).
     struct DebugStats {
+        var textBucketCount = 0
+        var overlayBucketCount = 0
+        var allocatedInstanceBytes = 0
+        var glyphUploadBytes = 0
+        var glyphPageWriteCount = 0
+        var bufferAllocationFailureCount = 0
         var fragmentCount = 0
         var glyphInstanceCount = 0
         var solidInstanceCount = 0
@@ -310,8 +335,30 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
     private var glyphExtractCount = 0
     private(set) var paintGeneration: UInt64 = 0
 
+    private var glyphUploadBytes = 0
+    private var glyphPageWriteCount = 0
+    private var bufferAllocationFailureCount = 0
+
+    private func allocatedBytes(_ buckets: [UInt32: PageBucket]) -> Int {
+        var bytes = 0
+        for bucket in buckets.values {
+            for slot in bucket.buffers {
+                bytes += slot.metalBuffer.length
+                for extra in slot.overflowBuffers { bytes += extra.length }
+            }
+        }
+        return bytes
+    }
+
     var debugStats: DebugStats {
         return DebugStats(
+            textBucketCount: textPageBuckets.count,
+            overlayBucketCount: overlayPageBuckets.count,
+            allocatedInstanceBytes: allocatedBytes(textPageBuckets) + allocatedBytes(overlayPageBuckets)
+                + underlaySolidBuffer.allocatedBytes + overlaySolidBuffer.allocatedBytes + underlayLineBuffer.allocatedBytes,
+            glyphUploadBytes: glyphUploadBytes,
+            glyphPageWriteCount: glyphPageWriteCount,
+            bufferAllocationFailureCount: bufferAllocationFailureCount,
             fragmentCount: fragments.count,
             glyphInstanceCount: lastInstanceCounts.glyphs,
             solidInstanceCount: lastInstanceCounts.solids,
@@ -338,6 +385,10 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         atlas.debugCoverageTexelCensus()
     }
 
+    func debugUploadedTextGlyphs() -> [GlyphInstance] {
+        textPageOrder.flatMap { textPageBuckets[$0]?.current.instances ?? [] }
+    }
+
     /// Glyph instance colors currently held for `lineID` (all fragments of that line), or every
     /// fragment's colors when `lineID` is `nil`. Debug/test only — used to assert the white-flash
     /// regression directly instead of inferring it from pixel counts.
@@ -361,7 +412,13 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         SIMD2(0, Float(fragment.frame.minY - fragment.glyphsOrigin.y))
     }
 
-    init?(canvasView: MetalTextCanvasView, context: MetalContext = .shared, atlas: GlyphAtlas? = nil) {
+    init?(
+        canvasView: MetalTextCanvasView,
+        context: MetalContext = .shared,
+        atlas: GlyphAtlas? = nil,
+        allocate: @escaping InstanceBufferAllocator = makeSharedInstanceBuffer
+    ) {
+        self.allocate = allocate
         guard context.isAvailable,
               let device = context.device,
               let library = context.library else {
@@ -530,9 +587,8 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
                 }
             }
         }
-        if fragment.alignedGlyphs == nil
-            || fragment.glyphs != previousGlyphs
-            || previousFrame != spec.frame {
+        let realign = fragment.alignedGlyphs == nil || frameChanged || fragment.glyphs != previousGlyphs
+        if realign {
             let offset = Self.glyphOffset(of: fragment)
             fragment.alignedGlyphs = fragment.glyphs.map { instance in
                 var aligned = instance
@@ -561,23 +617,32 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         } else if previousFrame.minY != spec.frame.minY {
             fragment.decorations = fragment.builtDecorations.shiftedVertically(by: spec.frame.minY - fragment.decorationOriginY)
         }
-        let glyphsChanged = fragment.glyphs != previousGlyphs
-        let decorationsChanged = fragment.decorations != previousDecorations
-        let glyphPageContributionChanged = glyphsChanged || frameChanged
-        if glyphPageContributionChanged || decorationsChanged {
-            needsGlyphBufferRebuild = true
-            dirtyFragmentIDs.insert(spec.id)
-        }
-        if decorationsChanged {
-            needsDecorationBufferRebuild = true
-            canvasView?.setNeedsDisplay()
-        }
-        if glyphPageContributionChanged {
-            canvasView?.setNeedsDisplay()
-        }
+        let geometry = fragment.decorations
+        let textChanged = realign || geometry.symbolGlyphs != previousDecorations.symbolGlyphs
+        let overlayChanged = geometry.overlayGlyphs != previousDecorations.overlayGlyphs
+            || (frameChanged && !geometry.overlayGlyphs.isEmpty)
+        let changes = DecorationChanges(from: previousDecorations, to: geometry)
+        dirtyDecorations.formUnion(changes)
         fragments[spec.id] = fragment
-        if glyphPageContributionChanged || decorationsChanged {
-            updatePageContributions(for: spec.id, fragment: fragment)
+        if textChanged {
+            var pages: [UInt32: [GlyphInstance]] = [:]
+            for glyph in fragment.alignedGlyphs ?? fragment.glyphs where glyph.atlasPage != 0 {
+                pages[glyph.atlasPage, default: []].append(glyph)
+            }
+            for glyph in geometry.symbolGlyphs where glyph.atlasPage != 0 {
+                pages[glyph.atlasPage, default: []].append(pixelAligned(glyph))
+            }
+            Self.replaceContributions(spec.id, origin: spec.frame.origin, with: pages, in: &textPageContributions, dirty: &dirtyTextPages)
+        }
+        if overlayChanged {
+            var pages: [UInt32: [GlyphInstance]] = [:]
+            for glyph in geometry.overlayGlyphs where glyph.atlasPage != 0 {
+                pages[glyph.atlasPage, default: []].append(pixelAligned(glyph))
+            }
+            Self.replaceContributions(spec.id, origin: spec.frame.origin, with: pages, in: &overlayPageContributions, dirty: &dirtyOverlayPages)
+        }
+        if textChanged || overlayChanged || !changes.isEmpty {
+            canvasView?.setNeedsDisplay()
         }
     }
 
@@ -601,12 +666,11 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
             return
         }
         for id in ids {
-            fragments.removeValue(forKey: id)
-            dirtyFragmentIDs.insert(id)
-            removePageContributions(for: id)
+            guard let removed = fragments.removeValue(forKey: id) else { continue }
+            dirtyDecorations.formUnion(DecorationChanges(from: removed.decorations, to: MetalDecorationGeometry()))
+            Self.replaceContributions(id, origin: removed.frame.origin, with: [:], in: &textPageContributions, dirty: &dirtyTextPages)
+            Self.replaceContributions(id, origin: removed.frame.origin, with: [:], in: &overlayPageContributions, dirty: &dirtyOverlayPages)
         }
-        needsGlyphBufferRebuild = true
-        needsDecorationBufferRebuild = true
         canvasView?.setNeedsDisplay()
     }
 
@@ -618,76 +682,29 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         // policy relies on these being the last *fully highlighted* glyphs so the frame between
         // this invalidation and the next highlighted re-upsert still presents real syntax colors
         // instead of a blank gap or `theme.textColor` (the white flash).
+        // The next upsert dirties only pages whose instances actually changed.
         for (fragmentID, fragment) in fragments where ids.contains(fragment.lineID) {
             fragments[fragmentID]?.cacheKey = nil
-            for page in textPageContributions.keys where textPageContributions[page]?[fragmentID] != nil {
-                dirtyPageIDs.insert(page)
-            }
-            for page in overlayPageContributions.keys where overlayPageContributions[page]?[fragmentID] != nil {
-                dirtyPageIDs.insert(page)
-            }
         }
-        needsGlyphBufferRebuild = true
         // Do not `setNeedsDisplay` here — a deferred present would encode this pass's stale
         // frame/decorations before layout/upsert rebuilds them.
     }
 
     func canAcquireWriteSlots() -> Bool {
-        guard needsGlyphBufferRebuild || needsDecorationBufferRebuild else {
-            return true
-        }
-        let rebuildGlyphs = needsGlyphBufferRebuild
-        let rebuildSolids = needsDecorationBufferRebuild
-        var bucketsToCheck: [PageBucket] = []
-        if rebuildGlyphs, !needsFullGlyphRebuild, !dirtyPageIDs.isEmpty {
-            for pageID in dirtyPageIDs {
-                if let bucket = textPageBuckets[pageID] {
-                    bucketsToCheck.append(bucket)
-                }
-                if let bucket = overlayPageBuckets[pageID] {
-                    bucketsToCheck.append(bucket)
-                }
+        if needsFullGlyphRebuild {
+            guard textPageBuckets.values.allSatisfy({ $0.canAcquireWriteSlot() }),
+                  overlayPageBuckets.values.allSatisfy({ $0.canAcquireWriteSlot() }) else { return false }
+        } else {
+            for page in dirtyTextPages where textPageContributions[page] != nil {
+                if textPageBuckets[page]?.canAcquireWriteSlot() == false { return false }
             }
-        } else if rebuildGlyphs {
-            var textPages = Set<UInt32>()
-            var overlayPages = Set<UInt32>()
-            for fragment in fragments.values {
-                for instance in (fragment.alignedGlyphs ?? fragment.glyphs) where instance.atlasPage != 0 {
-                    textPages.insert(instance.atlasPage)
-                }
-                for instance in fragment.decorations.symbolGlyphs where instance.atlasPage != 0 {
-                    textPages.insert(instance.atlasPage)
-                }
-                for instance in fragment.decorations.overlayGlyphs where instance.atlasPage != 0 {
-                    overlayPages.insert(instance.atlasPage)
-                }
-            }
-            for pageID in textPages {
-                if let bucket = textPageBuckets[pageID] {
-                    bucketsToCheck.append(bucket)
-                }
-            }
-            for pageID in overlayPages {
-                if let bucket = overlayPageBuckets[pageID] {
-                    bucketsToCheck.append(bucket)
-                }
-            }
-            for pageID in textPageBuckets.keys where !textPages.contains(pageID) {
-                bucketsToCheck.append(textPageBuckets[pageID]!)
-            }
-            for pageID in overlayPageBuckets.keys where !overlayPages.contains(pageID) {
-                bucketsToCheck.append(overlayPageBuckets[pageID]!)
+            for page in dirtyOverlayPages where overlayPageContributions[page] != nil {
+                if overlayPageBuckets[page]?.canAcquireWriteSlot() == false { return false }
             }
         }
-        if !bucketsToCheck.allSatisfy({ $0.canAcquireWriteSlot() }) {
-            return false
-        }
-        if rebuildSolids {
-            return underlaySolidBuffer.canAcquireWriteSlot()
-                && overlaySolidBuffer.canAcquireWriteSlot()
-                && underlayLineBuffer.canAcquireWriteSlot()
-        }
-        return true
+        return (!dirtyDecorations.contains(.underlay) || underlaySolidBuffer.canAcquireWriteSlot())
+            && (!dirtyDecorations.contains(.overlay) || overlaySolidBuffer.canAcquireWriteSlot())
+            && (!dirtyDecorations.contains(.lines) || underlayLineBuffer.canAcquireWriteSlot())
     }
 
     func notePaintCommitted() {
@@ -715,9 +732,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
                 fragments[id]?.alignedGlyphs = nil
             }
             markAllContributionPagesDirty()
-            needsGlyphBufferRebuild = true
-            needsDecorationBufferRebuild = true
-            dirtyFragmentIDs.formUnion(fragments.keys)
+            dirtyDecorations = .all
         }
         guard !viewportUnchanged else {
             return
@@ -734,8 +749,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
                 fragments[id]?.decorationKey = nil
             }
             markAllContributionPagesDirty()
-            needsGlyphBufferRebuild = true
-            needsDecorationBufferRebuild = true
+            dirtyDecorations = .all
         }
         canvasView?.setOpaqueBackgroundColor(
             spec.backgroundColor,
@@ -795,7 +809,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
             return
         }
         canvasUnderlaySolids = updated
-        needsDecorationBufferRebuild = true
+        dirtyDecorations.insert(.underlay)
         canvasView?.setNeedsDisplay()
     }
 
@@ -805,9 +819,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
 
     func invalidateForLineStructureChange() {
         markAllContributionPagesDirty()
-        needsGlyphBufferRebuild = true
-        needsDecorationBufferRebuild = true
-        dirtyFragmentIDs.formUnion(fragments.keys)
+        dirtyDecorations = .all
         canvasView?.setNeedsDisplay()
     }
 
@@ -822,8 +834,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         overlaySolidBuffer.compact()
         underlayLineBuffer.compact()
         needsFullGlyphRebuild = true
-        needsGlyphBufferRebuild = true
-        needsDecorationBufferRebuild = true
+        dirtyDecorations = .all
     }
 
     // MARK: - MetalCanvasGlyphEncoding
@@ -840,12 +851,9 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         // reports false. The canvas keeps the display dirty and tries again; it does not wait.
         var appliedRebuild = true
         PenumbraSignposts.interval("MetalRenderer.draw") {
-            if needsGlyphBufferRebuild || needsDecorationBufferRebuild {
+            if needsGlyphBufferRebuild || !dirtyDecorations.isEmpty {
                 let rebuildStart = DispatchTime.now().uptimeNanoseconds
-                appliedRebuild = rebuildInstanceBuffers(
-                    rebuildGlyphs: needsGlyphBufferRebuild,
-                    rebuildSolids: needsDecorationBufferRebuild
-                )
+                appliedRebuild = rebuildInstanceBuffers()
                 lastInstanceRebuildNanos = Int(DispatchTime.now().uptimeNanoseconds &- rebuildStart)
             }
             // Drawing marks the current slot in flight. Skip it when the rebuild could not
@@ -876,10 +884,9 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         }
         recordDrawNanos(DispatchTime.now().uptimeNanoseconds &- start)
         if didDraw, appliedRebuild {
-            needsGlyphBufferRebuild = false
-            needsDecorationBufferRebuild = false
-            dirtyFragmentIDs.removeAll(keepingCapacity: true)
-            dirtyPageIDs.removeAll(keepingCapacity: true)
+            dirtyDecorations = []
+            dirtyTextPages.removeAll(keepingCapacity: true)
+            dirtyOverlayPages.removeAll(keepingCapacity: true)
             needsFullGlyphRebuild = false
             rasterBudget = GlyphRasterBudget()
         }
@@ -892,8 +899,8 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         commandBuffer: MTLCommandBuffer,
         drawableSize: CGSize
     ) -> Bool {
-        needsGlyphBufferRebuild = true
-        needsDecorationBufferRebuild = true
+        needsFullGlyphRebuild = true
+        dirtyDecorations = .all
         return encode(into: encoder, commandBuffer: commandBuffer, drawableSize: drawableSize)
     }
 
@@ -932,117 +939,73 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
             fragments[id]?.cacheKey = nil
         }
         markAllContributionPagesDirty()
-        needsGlyphBufferRebuild = true
-        needsDecorationBufferRebuild = true
+        dirtyDecorations = .all
         canvasView?.setNeedsDisplay()
     }
 }
 
 private extension MetalRenderer {
-    private func updatePageContributions(for id: LineFragmentID, fragment: GPUFragment) {
-        removePageContributions(for: id)
-        var text: [UInt32: [GlyphInstance]] = [:]
-        for instance in (fragment.alignedGlyphs ?? fragment.glyphs) where instance.atlasPage != 0 {
-            text[instance.atlasPage, default: []].append(instance)
+    // Store the ordering key with the page payload so typing can flatten a
+    // page without looking up each fragment again in two dictionaries.
+    private struct PageContribution {
+        let origin: CGPoint
+        let instances: [GlyphInstance]
+    }
+
+    private typealias Contributions = [UInt32: [LineFragmentID: PageContribution]]
+
+    private static func replaceContributions(
+        _ id: LineFragmentID,
+        origin: CGPoint,
+        with pages: [UInt32: [GlyphInstance]],
+        in contributions: inout Contributions,
+        dirty: inout Set<UInt32>
+    ) {
+        // Keep removed pages dirty until their old GPU buckets have been retired.
+        for page in Array(contributions.keys) where pages[page] == nil {
+            guard contributions[page]?.removeValue(forKey: id) != nil else { continue }
+            if contributions[page]?.isEmpty == true { contributions.removeValue(forKey: page) }
+            dirty.insert(page)
         }
-        for instance in fragment.decorations.symbolGlyphs where instance.atlasPage != 0 {
-            let aligned = pixelAligned(instance)
-            text[aligned.atlasPage, default: []].append(aligned)
-        }
-        for (page, instances) in text {
-            textPageContributions[page, default: [:]][id] = instances
-            dirtyPageIDs.insert(page)
-        }
-        var overlay: [UInt32: [GlyphInstance]] = [:]
-        for instance in fragment.decorations.overlayGlyphs where instance.atlasPage != 0 {
-            let aligned = pixelAligned(instance)
-            overlay[aligned.atlasPage, default: []].append(aligned)
-        }
-        for (page, instances) in overlay {
-            overlayPageContributions[page, default: [:]][id] = instances
-            dirtyPageIDs.insert(page)
+        for (page, instances) in pages {
+            contributions[page, default: [:]][id] = PageContribution(origin: origin, instances: instances)
+            dirty.insert(page)
         }
     }
 
-    private func removePageContributions(for id: LineFragmentID) {
-        for page in textPageContributions.keys {
-            if textPageContributions[page]?.removeValue(forKey: id) != nil {
-                dirtyPageIDs.insert(page)
-            }
-        }
-        for page in overlayPageContributions.keys {
-            if overlayPageContributions[page]?.removeValue(forKey: id) != nil {
-                dirtyPageIDs.insert(page)
-            }
-        }
-    }
-
-    /// Marks every page the contribution map covers dirty. Used when fragment state was reset
-    /// in place (scale/colorspace/font/structure): the following layout pass re-upserts visible
-    /// fragments and refreshes their contributions, and the dirty pages rewrite without the
-    /// full sort + regroup. Only compaction keeps the full flag — it rewrites bucket storage
-    /// the contribution map does not model.
     private func markAllContributionPagesDirty() {
-        dirtyPageIDs.formUnion(textPageContributions.keys)
-        dirtyPageIDs.formUnion(overlayPageContributions.keys)
+        dirtyTextPages.formUnion(textPageContributions.keys)
+        dirtyOverlayPages.formUnion(overlayPageContributions.keys)
     }
 
-    private func rebuildDirtyGlyphPages() -> Bool {
-        dirtyGlyphRebuildCount += 1
-        for pageID in dirtyPageIDs {
-            let textInstances = sortedPageInstances(textPageContributions[pageID])
-            let overlayInstances = sortedPageInstances(overlayPageContributions[pageID])
-            guard writeGlyphPage(pageID, instances: textInstances, buckets: &textPageBuckets, order: &textPageOrder),
-                  writeGlyphPage(pageID, instances: overlayInstances, buckets: &overlayPageBuckets, order: &overlayPageOrder) else {
-                return false
-            }
-        }
-        textPageOrder = textPageContributions.keys.sorted()
-        overlayPageOrder = overlayPageContributions.keys.sorted()
-        lastInstanceCounts.glyphs = textPageContributions.values.reduce(0) { pageTotal, contributions in
-            pageTotal + contributions.values.reduce(0) { $0 + $1.count }
-        } + overlayPageContributions.values.reduce(0) { pageTotal, contributions in
-            pageTotal + contributions.values.reduce(0) { $0 + $1.count }
-        }
-        return true
-    }
-
-    private func sortedPageInstances(
-        _ contributions: [LineFragmentID: [GlyphInstance]]?
-    ) -> [GlyphInstance] {
-        (contributions ?? [:])
-            .sorted { lhs, rhs in lhs.key.id < rhs.key.id }
-            .flatMap(\.value)
-    }
-
-    private func writeGlyphPage(
-        _ pageID: UInt32,
-        instances: [GlyphInstance],
+    /// Full rebuilds replay every contribution through the same ordering and
+    /// upload path as incremental edits. Completion handlers retain retired buckets.
+    private func writeGlyphPages(
+        _ pages: Set<UInt32>,
+        contributions: Contributions,
         buckets: inout [UInt32: PageBucket],
         order: inout [UInt32]
     ) -> Bool {
-        guard let texture = atlas.pageTexture(id: pageID) else {
-            buckets.removeValue(forKey: pageID)
-            return true
+        guard !pages.isEmpty else { return true }
+        for page in pages {
+            guard let entries = contributions[page], !entries.isEmpty, atlas.pageTexture(id: page) != nil else {
+                buckets.removeValue(forKey: page)
+                continue
+            }
+            guard let bucket = buckets[page] ?? makeBucket() else { return false }
+            guard bucket.advanceForWrite() else { return false }
+            let ordered = entries.sorted { lhs, rhs in
+                Self.precedes(lhs.value.origin, lhs.key, rhs.value.origin, rhs.key)
+            }
+            var instances: [GlyphInstance] = []
+            instances.reserveCapacity(ordered.reduce(0) { $0 + $1.value.instances.count })
+            for entry in ordered { instances.append(contentsOf: entry.value.instances) }
+            guard bucket.current.write(instances) else { return false }
+            buckets[page] = bucket
+            glyphPageWriteCount += 1
+            glyphUploadBytes += instances.count * MemoryLayout<GlyphInstance>.stride
         }
-        let bucket: PageBucket
-        if let existing = buckets[pageID] {
-            bucket = existing
-        } else if let created = makeBucket() {
-            buckets[pageID] = created
-            bucket = created
-        } else {
-            return true
-        }
-        guard bucket.advanceForWrite() else { return false }
-        bucket.current.write(instances)
-        _ = texture
-        if instances.isEmpty {
-            order.removeAll { $0 == pageID }
-        } else if !order.contains(pageID) {
-            order.append(pageID)
-            order.sort()
-        }
+        order = Self.deterministicPageOrder(Array(buckets.keys))
         return true
     }
 
@@ -1072,103 +1035,71 @@ private extension MetalRenderer {
         return try? device.makeRenderPipelineState(descriptor: descriptor)
     }
 
-    private func rebuildInstanceBuffers(rebuildGlyphs: Bool, rebuildSolids: Bool) -> Bool {
-        // Every slot this rebuild will write has to be free before the first write. A failure
-        // here writes nothing, so a retry is not a mix of old and new pages.
+    private func rebuildInstanceBuffers() -> Bool {
         guard canAcquireWriteSlots() else { return false }
-        // The dirty-page path covers glyphs whenever the contribution map is exact; solids are
-        // an independent write, so a decoration rebuild no longer forces a full glyph regroup.
-        if rebuildGlyphs, !needsFullGlyphRebuild, !dirtyPageIDs.isEmpty {
-            PenumbraSignposts.event("MetalRenderer.dirtyPageRebuild")
-            guard rebuildDirtyGlyphPages() else { return false }
-            if rebuildSolids {
-                guard writeSolidBuffers() else { return false }
+        // Only GPU completions can change slot availability during this synchronous
+        // main-actor pass, and they can only free slots. A failed write here is an
+        // allocation failure. Leave all dirty flags set until a complete draw.
+        if needsGlyphBufferRebuild {
+            if needsFullGlyphRebuild {
+                PenumbraSignposts.event("MetalRenderer.fullGlyphRebuild")
+                markAllContributionPagesDirty()
+                dirtyTextPages.formUnion(textPageBuckets.keys)
+                dirtyOverlayPages.formUnion(overlayPageBuckets.keys)
+                glyphBufferRebuildCount += 1
+            } else {
+                PenumbraSignposts.event("MetalRenderer.dirtyPageRebuild")
+                dirtyGlyphRebuildCount += 1
             }
-            return true
-        }
-        if rebuildGlyphs || rebuildSolids {
-            PenumbraSignposts.event("MetalRenderer.fullGlyphRebuild")
-        }
-        var textByPage: [UInt32: [GlyphInstance]] = [:]
-        var overlayByPage: [UInt32: [GlyphInstance]] = [:]
-        var underlaySolids = canvasUnderlaySolids
-        var overlaySolids: [SolidInstance] = []
-        var underlayLines: [DecorationVertex] = []
-        let orderedFragments = fragments.sorted(by: MetalRenderer.fragmentOrder).map(\.value)
-        for fragment in orderedFragments {
-            if rebuildGlyphs {
-                for instance in (fragment.alignedGlyphs ?? fragment.glyphs) where instance.atlasPage != 0 {
-                    textByPage[instance.atlasPage, default: []].append(instance)
-                }
-                for instance in fragment.decorations.symbolGlyphs where instance.atlasPage != 0 {
-                    let aligned = pixelAligned(instance)
-                    textByPage[aligned.atlasPage, default: []].append(aligned)
-                }
-                for instance in fragment.decorations.overlayGlyphs where instance.atlasPage != 0 {
-                    let aligned = pixelAligned(instance)
-                    overlayByPage[aligned.atlasPage, default: []].append(aligned)
-                }
-            }
-            if rebuildSolids {
-                underlaySolids.append(contentsOf: fragment.decorations.underlaySolids)
-                overlaySolids.append(contentsOf: fragment.decorations.overlaySolids)
-                underlayLines.append(contentsOf: fragment.decorations.underlayTriangles)
-            }
-        }
-        if rebuildGlyphs {
-            glyphBufferRebuildCount += 1
-            guard rebuildGlyphBuckets(from: textByPage, buckets: &textPageBuckets, order: &textPageOrder),
-                  rebuildGlyphBuckets(from: overlayByPage, buckets: &overlayPageBuckets, order: &overlayPageOrder) else {
+            guard writeGlyphPages(dirtyTextPages, contributions: textPageContributions,
+                                  buckets: &textPageBuckets, order: &textPageOrder),
+                  writeGlyphPages(dirtyOverlayPages, contributions: overlayPageContributions,
+                                  buckets: &overlayPageBuckets, order: &overlayPageOrder) else {
+                bufferAllocationFailureCount += 1
                 return false
             }
-            let glyphCount = textByPage.values.reduce(0) { $0 + $1.count }
-                + overlayByPage.values.reduce(0) { $0 + $1.count }
-            lastInstanceCounts.glyphs = glyphCount
+            lastInstanceCounts.glyphs = textPageBuckets.values.reduce(0) { $0 + $1.current.count }
+                + overlayPageBuckets.values.reduce(0) { $0 + $1.current.count }
         }
-        if rebuildSolids {
-            guard writeSolidBuffers(from: underlaySolids, overlay: overlaySolids, lines: underlayLines) else {
-                return false
-            }
+        if !dirtyDecorations.isEmpty, !writeDecorationBuffers() {
+            bufferAllocationFailureCount += 1
+            return false
         }
         PenumbraSignposts.event("MetalRenderer.instanceCount")
         return true
     }
 
-    /// Solids regrouped from current fragment decorations, in the same fragment order as the
-    /// full rebuild so draw order is identical on either path.
-    @discardableResult
-    private func writeSolidBuffers() -> Bool {
-        var underlaySolids = canvasUnderlaySolids
-        var overlaySolids: [SolidInstance] = []
-        var underlayLines: [DecorationVertex] = []
-        for fragment in fragments.sorted(by: MetalRenderer.fragmentOrder).map(\.value) {
-            underlaySolids.append(contentsOf: fragment.decorations.underlaySolids)
-            overlaySolids.append(contentsOf: fragment.decorations.overlaySolids)
-            underlayLines.append(contentsOf: fragment.decorations.underlayTriangles)
+    private func writeDecorationBuffers() -> Bool {
+        var underlay = canvasUnderlaySolids
+        var overlay: [SolidInstance] = []
+        var lines: [DecorationVertex] = []
+        var ordered = fragments.compactMap { id, fragment -> (LineFragmentID, CGPoint, MetalDecorationGeometry)? in
+            let geometry = fragment.decorations
+            guard (dirtyDecorations.contains(.underlay) && !geometry.underlaySolids.isEmpty)
+                || (dirtyDecorations.contains(.overlay) && !geometry.overlaySolids.isEmpty)
+                || (dirtyDecorations.contains(.lines) && !geometry.underlayTriangles.isEmpty) else { return nil }
+            return (id, fragment.frame.origin, geometry)
         }
-        return writeSolidBuffers(from: underlaySolids, overlay: overlaySolids, lines: underlayLines)
-    }
-
-    @discardableResult
-    private func writeSolidBuffers(from underlaySolids: [SolidInstance], overlay: [SolidInstance], lines: [DecorationVertex]) -> Bool {
+        ordered.sort { lhs, rhs in
+            Self.precedes(lhs.1, lhs.0, rhs.1, rhs.0)
+        }
+        for (_, _, geometry) in ordered {
+            if dirtyDecorations.contains(.underlay) { underlay.append(contentsOf: geometry.underlaySolids) }
+            if dirtyDecorations.contains(.overlay) { overlay.append(contentsOf: geometry.overlaySolids) }
+            if dirtyDecorations.contains(.lines) { lines.append(contentsOf: geometry.underlayTriangles) }
+        }
+        guard !dirtyDecorations.contains(.underlay) || underlaySolidBuffer.write(underlay),
+              !dirtyDecorations.contains(.overlay) || overlaySolidBuffer.write(overlay),
+              !dirtyDecorations.contains(.lines) || underlayLineBuffer.write(lines) else { return false }
         solidBufferRebuildCount += 1
-        guard underlaySolidBuffer.write(underlaySolids),
-              overlaySolidBuffer.write(overlay),
-              underlayLineBuffer.write(lines) else {
-            return false
-        }
-        lastInstanceCounts.solids = underlaySolids.count + overlay.count
+        lastInstanceCounts.solids = underlaySolidBuffer.count + overlaySolidBuffer.count
         return true
     }
 
-    private static func fragmentOrder(lhs: (key: LineFragmentID, value: GPUFragment), rhs: (key: LineFragmentID, value: GPUFragment)) -> Bool {
-        if lhs.value.frame.minY != rhs.value.frame.minY {
-            return lhs.value.frame.minY < rhs.value.frame.minY
-        }
-        if lhs.value.frame.minX != rhs.value.frame.minX {
-            return lhs.value.frame.minX < rhs.value.frame.minX
-        }
-        return lhs.key.id < rhs.key.id
+    private static func precedes(_ left: CGPoint, _ lhs: LineFragmentID, _ right: CGPoint, _ rhs: LineFragmentID) -> Bool {
+        if left.y != right.y { return left.y < right.y }
+        if left.x != right.x { return left.x < right.x }
+        return lhs.id < rhs.id
     }
 
     private func recordDrawNanos(_ nanos: UInt64) {
@@ -1185,43 +1116,6 @@ private extension MetalRenderer {
         let sorted = samples.sorted()
         let index = min(sorted.count - 1, max(0, Int((Double(sorted.count - 1) * fraction).rounded())))
         return Double(sorted[index])
-    }
-
-    private func rebuildGlyphBuckets(
-        from instancesByPage: [UInt32: [GlyphInstance]],
-        buckets: inout [UInt32: PageBucket],
-        order: inout [UInt32]
-    ) -> Bool {
-        for pageID in Array(buckets.keys) {
-            guard let bucket = buckets[pageID] else {
-                continue
-            }
-            if atlas.pageTexture(id: pageID) == nil {
-                buckets.removeValue(forKey: pageID)
-            } else if instancesByPage[pageID] == nil {
-                guard bucket.advanceForWrite() else { return false }
-                bucket.current.write([])
-            }
-        }
-        order = []
-        for pageID in Self.deterministicPageOrder(Array(instancesByPage.keys)) {
-            guard let instances = instancesByPage[pageID] else {
-                continue
-            }
-            let bucket: PageBucket
-            if let existing = buckets[pageID] {
-                bucket = existing
-            } else if let created = makeBucket() {
-                buckets[pageID] = created
-                bucket = created
-            } else {
-                continue
-            }
-            guard bucket.advanceForWrite() else { return false }
-            bucket.current.write(instances)
-            order.append(pageID)
-        }
-        return true
     }
 
     private func pixelAligned(_ instance: GlyphInstance) -> GlyphInstance {
@@ -1306,7 +1200,7 @@ private extension MetalRenderer {
         var buffers: [GlyphInstanceBuffer] = []
         buffers.reserveCapacity(3)
         for _ in 0..<3 {
-            guard let buffer = GlyphInstanceBuffer(device: device) else {
+            guard let buffer = GlyphInstanceBuffer(device: device, allocate: allocate) else {
                 return nil
             }
             buffers.append(buffer)

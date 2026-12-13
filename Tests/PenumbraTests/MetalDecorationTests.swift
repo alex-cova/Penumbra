@@ -1,5 +1,6 @@
 import AppKit
 import CoreText
+import Metal
 import XCTest
 @testable import Penumbra
 
@@ -13,6 +14,128 @@ final class MetalDecorationTests: XCTestCase {
             MetalRenderer.deterministicPageOrder([7, 2, 11, 2]),
             [2, 2, 7, 11]
         )
+    }
+
+    private func encodeFrame(_ renderer: MetalRenderer, capture: Bool = false, held: MTLCommandBuffer? = nil) throws -> Bool {
+        let device = try XCTUnwrap(MetalContext.shared.device)
+        let command = try XCTUnwrap(held ?? MetalContext.shared.commandQueue?.makeCommandBuffer())
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: 512, height: 128, mipmapped: false
+        )
+        descriptor.usage = .renderTarget
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        let encoder = try XCTUnwrap(command.makeRenderCommandEncoder(descriptor: pass))
+        let size = CGSize(width: 512, height: 128)
+        let applied = capture
+            ? renderer.encodeForCapture(into: encoder, commandBuffer: command, drawableSize: size)
+            : renderer.encode(into: encoder, commandBuffer: command, drawableSize: size)
+        encoder.endEncoding()
+        if applied, held == nil {
+            command.commit()
+            command.waitUntilCompleted()
+            XCTAssertNil(command.error)
+        }
+        return applied
+    }
+
+    func testPageOrderAndRetirementAcrossIncrementalAndFullRebuilds() throws {
+        let atlas = try makeAtlas()
+        let frame = CGRect(x: 0, y: 0, width: 256, height: 64)
+        let canvas = MetalTextCanvasView(frame: frame)
+        let renderer = try XCTUnwrap(MetalRenderer(canvasView: canvas, atlas: atlas))
+        renderer.setViewport(frame, canvasFrame: frame, scale: 2)
+        var first = makeSpec(line: makeLine("a"), frame: CGRect(x: 2, y: 0, width: 100, height: 18))
+        first.id = LineFragmentID(lineId: "z", lineFragmentIndex: 0)
+        var second = first
+        second.id = LineFragmentID(lineId: "a", lineFragmentIndex: 0)
+        second.frame.origin.y = 4
+        renderer.upsertFragment(second)
+        renderer.upsertFragment(first)
+        XCTAssertTrue(try encodeFrame(renderer))
+        let incremental = renderer.debugUploadedTextGlyphs()
+        XCTAssertEqual(incremental.count, 2)
+        XCTAssertLessThan(try XCTUnwrap(incremental.first).origin.y, try XCTUnwrap(incremental.last).origin.y)
+        XCTAssertEqual(renderer.debugStats.overlayBucketCount, 0)
+        XCTAssertTrue(try encodeFrame(renderer, capture: true))
+        XCTAssertEqual(renderer.debugUploadedTextGlyphs(), incremental)
+        let held = try XCTUnwrap(MetalContext.shared.commandQueue?.makeCommandBuffer())
+        XCTAssertTrue(try encodeFrame(renderer, held: held))
+        renderer.removeFragments(ids: [first.id, second.id])
+        XCTAssertTrue(try encodeFrame(renderer))
+        XCTAssertEqual(renderer.debugStats.textBucketCount, 0)
+        XCTAssertEqual(renderer.debugStats.allocatedInstanceBytes, 0)
+        held.commit()
+        held.waitUntilCompleted()
+        XCTAssertNil(held.error)
+        renderer.upsertFragment(first)
+        XCTAssertTrue(try encodeFrame(renderer))
+        XCTAssertEqual(renderer.debugUploadedTextGlyphs(), Array(incremental.prefix(1)))
+    }
+
+    func testDecorationChangesAndAllocationRetry() throws {
+        let atlas = try makeAtlas()
+        let frame = CGRect(x: 0, y: 0, width: 256, height: 64)
+        let canvas = MetalTextCanvasView(frame: frame)
+        var fail = true
+        let renderer = try XCTUnwrap(MetalRenderer(canvasView: canvas, atlas: atlas, allocate: { device, size in
+            fail ? nil : makeSharedInstanceBuffer(device: device, length: size)
+        }))
+        renderer.setViewport(frame, canvasFrame: frame, scale: 2)
+        var spec = makeSpec(line: makeLine("hello"), frame: CGRect(x: 0, y: 0, width: 100, height: 18))
+        renderer.upsertFragment(spec)
+        XCTAssertFalse(try encodeFrame(renderer))
+        fail = false
+        XCTAssertTrue(try encodeFrame(renderer))
+        let before = renderer.debugStats
+        XCTAssertGreaterThan(before.glyphUploadBytes, 0)
+        spec.decorations.markedRange = NSRange(location: 0, length: 3)
+        renderer.upsertFragment(spec)
+        fail = true
+        XCTAssertFalse(try encodeFrame(renderer))
+        fail = false
+        XCTAssertTrue(try encodeFrame(renderer))
+        XCTAssertEqual(renderer.debugStats.bufferAllocationFailureCount, 2)
+        XCTAssertGreaterThan(renderer.debugStats.solidInstanceCount, 0)
+        spec.decorations.highlighted = [HighlightedRangeFragment(
+            range: NSRange(location: 0, length: 4), containsStart: true, containsEnd: true,
+            color: .red, cornerRadius: 0, style: .squiggle(color: .red)
+        )]
+        renderer.upsertFragment(spec)
+        XCTAssertTrue(try encodeFrame(renderer))
+        XCTAssertEqual(renderer.debugStats.glyphPageWriteCount, before.glyphPageWriteCount)
+        XCTAssertEqual(renderer.debugStats.glyphUploadBytes, before.glyphUploadBytes)
+        spec.decorations.foldPlaceholder = "..."
+        renderer.upsertFragment(spec)
+        XCTAssertTrue(try encodeFrame(renderer))
+        XCTAssertEqual(renderer.debugStats.overlayBucketCount, 1)
+        XCTAssertEqual(renderer.debugStats.glyphPageWriteCount, before.glyphPageWriteCount + 1)
+        spec.decorations.foldPlaceholder = nil
+        renderer.upsertFragment(spec)
+        XCTAssertTrue(try encodeFrame(renderer))
+        XCTAssertEqual(renderer.debugStats.overlayBucketCount, 0)
+        XCTAssertEqual(renderer.debugStats.glyphPageWriteCount, before.glyphPageWriteCount + 1)
+    }
+
+    func testFailedOverflowPreservesSlotUntilRetry() throws {
+        guard let device = MetalContext.shared.device else { throw XCTSkip("Metal is not available") }
+        var fail = false
+        let buffer = try XCTUnwrap(GlyphInstanceBuffer(device: device, allocate: { device, size in
+            fail ? nil : makeSharedInstanceBuffer(device: device, length: size)
+        }))
+        let glyph = GlyphInstance(origin: .zero, size: .zero, uvOrigin: .zero, uvSize: .zero, color: .zero, atlasPage: 1)
+        XCTAssertTrue(buffer.write([glyph]))
+        let large = Array(repeating: glyph, count: GlyphInstanceBuffer.maximumCapacity + 1)
+        fail = true
+        XCTAssertFalse(buffer.write(large))
+        XCTAssertEqual(buffer.instances, [glyph])
+        XCTAssertEqual(buffer.count, 1)
+        fail = false
+        XCTAssertTrue(buffer.write(large))
+        XCTAssertEqual(buffer.count, large.count)
+        XCTAssertEqual(buffer.overflowBuffers.count, 1)
     }
 
     // MARK: - Highlights

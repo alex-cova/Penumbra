@@ -27,6 +27,58 @@ final class TextViewMetalSmokeTests: XCTestCase {
         }
     }
 
+    /// Opt in with PENUMBRA_METAL_PROFILE=1 on a Mac with a display.
+    func testRendererWorkloads() throws {
+        guard ProcessInfo.processInfo.environment["PENUMBRA_METAL_PROFILE"] == "1" else {
+            throw XCTSkip("Opt-in release profile")
+        }
+        try skipUnlessMetalActivatable()
+        let source = (0..<10_000).map { "let value\($0) = \($0);" }.joined(separator: "\n")
+        func exercise(_ name: String, view: TextView, steps: Int, action: (Int) -> Void) throws {
+            let input = try XCTUnwrap(findTextInputView(in: view))
+            pumpMainRunLoop(for: 0.15)
+            let start = try XCTUnwrap(input.metalDebugStats)
+            for step in 0..<steps {
+                action(step)
+                view.layoutIfNeeded()
+                pumpMainRunLoop(for: 0.018)
+            }
+            pumpMainRunLoop(for: 0.1)
+            let end = try XCTUnwrap(input.metalDebugStats)
+            print("METAL \(name) bytes=\(end.allocatedInstanceBytes) text=\(end.textBucketCount) overlay=\(end.overlayBucketCount) writes=\(end.glyphPageWriteCount - start.glyphPageWriteCount) upload=\(end.glyphUploadBytes - start.glyphUploadBytes) p95ns=\(end.drawNanosP95) lastRebuildNs=\(end.instanceRebuildNanos) full=\(end.glyphBufferRebuildCount - start.glyphBufferRebuildCount) dirty=\(end.dirtyGlyphRebuildCount - start.dirtyGlyphRebuildCount)")
+            XCTAssertEqual(end.bufferAllocationFailureCount, 0)
+        }
+        let view = makeHighlightedMetalTextView(text: source)
+        defer { view.window?.orderOut(nil) }
+        view.selectedRange = NSRange(location: 40, length: 0)
+        try exercise("typing", view: view, steps: 200) { _ in view.insertText("x") }
+        try exercise("return", view: view, steps: 100) { _ in view.insertText("\n") }
+        let height = max(0, view.contentSize.height - view.frame.height)
+        try exercise("scroll", view: view, steps: 101) {
+            view.contentOffset = CGPoint(x: 0, y: height * CGFloat(100 - $0) / 100)
+        }
+        try exercise("highlight", view: view, steps: 50) {
+            view.highlightedRanges = [HighlightedRange(range: NSRange(location: $0 % 8, length: 3), color: .red)]
+        }
+        let peer = makeHighlightedMetalTextView(text: String(repeating: "x", count: 20_000), wraps: false)
+        defer { peer.window?.orderOut(nil) }
+        try exercise("horizontal", view: peer, steps: 60) {
+            peer.contentOffset = CGPoint(x: CGFloat($0 * 100), y: 0)
+        }
+        try exercise("shared", view: view, steps: 30) { _ in
+            view.insertText("a")
+            peer.insertText("b")
+            peer.layoutIfNeeded()
+        }
+        for index in 0..<5 {
+            try autoreleasepool {
+                let temporary = makeFocusedTextView(text: "temporary")
+                try exercise("reopen\(index)", view: temporary, steps: 1) { _ in temporary.insertText("a") }
+                temporary.window?.contentView = nil
+            }
+        }
+    }
+
     func testTypingOneCharacterKeepsGlyphsOnLinesBelow() throws {
         try skipUnlessMetalActivatable()
         let source = (0 ..< 40).map { "let value\($0) = \($0);" }.joined(separator: "\n")
