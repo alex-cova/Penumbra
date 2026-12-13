@@ -76,7 +76,6 @@ enum InlayCyclesProfile {
                     let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
                     window.isReleasedWhenClosed = false
                     let textView = TextView(frame: frame)
-                    textView.isMetalRenderingEnabled = true
                     textView.languageIdentifier = "java"
                     textView.text = text
                     window.contentView = textView

@@ -137,66 +137,17 @@ extension LineFragmentDecorations: Equatable {
     }
 }
 
-/// CG path: today's `ViewReuseQueue` + `LineFragmentView` drawing.
+/// Placeholder before the Metal renderer is created (canvas not attached yet).
 @MainActor
-final class CGLinePaintBackend: LinePaintBackend {
-    private let reuseQueue = ViewReuseQueue<LineFragmentID, LineFragmentView>()
-    private weak var linesContainerView: EditorView?
-    private var fragmentLineIDs: [LineFragmentID: DocumentLineNodeID] = [:]
-
-    var trackedFragmentIDs: Set<LineFragmentID> {
-        Set(reuseQueue.visibleViews.keys)
-    }
-
-    init(linesContainerView: EditorView) {
-        self.linesContainerView = linesContainerView
-    }
-
-    func lineFragmentView(for id: LineFragmentID) -> LineFragmentView? {
-        reuseQueue.visibleViews[id]
-    }
-
-    func upsertFragment(_ spec: LineFragmentPaintSpec) {
-        fragmentLineIDs[spec.id] = spec.lineID
-        let view = reuseQueue.dequeueView(forKey: spec.id)
-        if view.superview == nil {
-            linesContainerView?.addSubview(view)
-        }
-        // The view also covers the room of a line-start chip, which the renderer draws in.
-        view.frame = spec.leadingInset > 0
-            ? CGRect(x: spec.frame.minX - spec.leadingInset, y: spec.frame.minY,
-                     width: spec.frame.width + spec.leadingInset, height: spec.frame.height)
-            : spec.frame
-    }
-
-    func removeFragments(ids: Set<LineFragmentID>) {
-        for id in ids {
-            fragmentLineIDs.removeValue(forKey: id)
-        }
-        reuseQueue.enqueueViews(withKeys: ids)
-    }
-
-    func invalidateGlyphs(forLineIDs ids: Set<DocumentLineNodeID>) {
-        for (fragmentID, lineID) in fragmentLineIDs where ids.contains(lineID) {
-            reuseQueue.visibleViews[fragmentID]?.setNeedsDisplay()
-        }
-    }
-
+final class NullPaintBackend: LinePaintBackend {
+    var trackedFragmentIDs: Set<LineFragmentID> { [] }
+    func upsertFragment(_ spec: LineFragmentPaintSpec) {}
+    func removeFragments(ids: Set<LineFragmentID>) {}
+    func invalidateGlyphs(forLineIDs ids: Set<DocumentLineNodeID>) {}
     func setViewport(_ viewport: CGRect, canvasFrame: CGRect, scale: CGFloat) {}
-
     func setCanvasPaintSpec(_ spec: CanvasPaintSpec) {}
-
-    func setNeedsDisplay() {
-        for view in reuseQueue.visibleViews.values {
-            view.setNeedsDisplay()
-        }
-    }
-
+    func setNeedsDisplay() {}
     func compactInstanceBuffers() {}
-
     func invalidateForLineStructureChange() {}
-
-    func isPaintCurrent(for ids: [LineFragmentID]) -> Bool {
-        true
-    }
+    func isPaintCurrent(for ids: [LineFragmentID]) -> Bool { false }
 }

@@ -3,7 +3,7 @@ import simd
 
 /// One axis-aligned, optionally rounded, optionally stroked rectangle in content coordinates.
 ///
-/// Covers every filled/stroked decoration `LineFragmentRenderer` draws with Core Graphics:
+/// Covers every filled/stroked decoration:
 /// standard highlight fills, the marked-text background, outline highlights (fill + stroke), the
 /// fold-placeholder chip, the diagnostic warning border, and straight underlines. Wavy squiggles
 /// are the exception — they are emitted as `DecorationVertex` triangles.

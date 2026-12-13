@@ -260,7 +260,6 @@ enum Commands {
             let hostedView = makeTextView(state: state)
             window.contentView = hostedView
             window.makeKeyAndOrderFront(nil)
-            hostedView.isMetalRenderingEnabled = true
             metalWindow = window
             textView = hostedView
         } else {
@@ -343,7 +342,6 @@ enum Commands {
             let hostedView = makeTextView(state: state)
             window.contentView = hostedView
             window.makeKeyAndOrderFront(nil)
-            hostedView.isMetalRenderingEnabled = true
             metalWindow = window
             textView = hostedView
         } else {
@@ -507,7 +505,6 @@ enum Commands {
             let hostedView = makeTextView(state: state)
             window.contentView = hostedView
             window.makeKeyAndOrderFront(nil)
-            hostedView.isMetalRenderingEnabled = true
             metalWindow = window
             textView = hostedView
         } else {

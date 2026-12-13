@@ -61,7 +61,6 @@ final class SelectionOverlayViewportTests: XCTestCase {
         defer { window.orderOut(nil) }
         textView.showLineNumbers = true
         // Metal defaults off under XCTest; this overlap only exists on the Metal path.
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         guard textView.isMetalRenderingActive else {
             throw XCTSkip("the gutter overlap only exists on the Metal path")

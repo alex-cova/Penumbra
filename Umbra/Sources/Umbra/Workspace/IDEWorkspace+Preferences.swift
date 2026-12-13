@@ -67,12 +67,6 @@ extension IDEWorkspace {
         focusActiveEditor()
     }
 
-    func toggleMetalRendering() {
-        preferences.isMetalRenderingEnabled.toggle()
-        applyPreferencesToAllHosts()
-        focusActiveEditor()
-    }
-
     public var showLineNumbersBinding: Binding<Bool> {
         preferenceBinding(\.showLineNumbers)
     }
@@ -91,10 +85,6 @@ extension IDEWorkspace {
 
     public var showScrollbarsBinding: Binding<Bool> {
         preferenceBinding(\.showScrollbars)
-    }
-
-    public var isMetalRenderingEnabledBinding: Binding<Bool> {
-        preferenceBinding(\.isMetalRenderingEnabled)
     }
 
     public var isTypewriterScrollingEnabledBinding: Binding<Bool> {

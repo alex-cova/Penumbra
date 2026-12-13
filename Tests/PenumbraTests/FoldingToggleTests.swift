@@ -47,6 +47,21 @@ final class FoldingToggleTests: XCTestCase {
         }
     }
 
+    /// The header line's text and position do not change when it folds, so layout must still
+    /// repaint it: without the chip there is nothing to click to unfold.
+    func testAFoldOfPaintedLinesGetsAClickablePlaceholder() async throws {
+        let textView = makeTextView()
+        collapseUnchanged(textView)
+        try await waitForCollapsedFold(textView)
+        textView.layoutIfNeeded()
+
+        let layoutManager = textView.layoutManagerForTesting
+        let points = stride(from: 0, to: 300, by: 4).flatMap { y in
+            stride(from: 0, to: 600, by: 4).map { x in CGPoint(x: x, y: y) }
+        }
+        XCTAssertTrue(points.contains { layoutManager.foldPlaceholderHitTest(at: $0) != nil })
+    }
+
     func testAProviderSetWhileFoldingIsOffIsScannedWhenFoldingIsTurnedOn() async throws {
         let textView = makeTextView()
         collapseUnchanged(textView)

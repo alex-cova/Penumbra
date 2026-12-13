@@ -398,12 +398,7 @@ final class EditorIntelligenceControllerCompletionTests: XCTestCase {
         guard MetalContext.isAvailable else {
             throw XCTSkip("Metal is not available")
         }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            throw XCTSkip("Metal is disabled via UserDefaults kill switch")
-        }
         let textView = makeTextView("hel", caret: 3)
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         try await Task.sleep(nanoseconds: 200_000_000)
         let beforeGeneration = textView.metalPaintGeneration

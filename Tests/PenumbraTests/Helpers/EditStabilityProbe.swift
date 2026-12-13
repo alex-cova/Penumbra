@@ -42,7 +42,6 @@ extension XCTestCase {
         let textView = makeFocusedTextView(text: "", file: file, line: line)
         textView.window?.setContentSize(NSSize(width: 640, height: 700))
         textView.frame = CGRect(x: 0, y: 0, width: 640, height: 700)
-        textView.isMetalRenderingEnabled = metal
         textView.setState(TextViewState(text: document,
                                         theme: PaletteTheme(palette: palette, postscriptName: nil),
                                         language: language,

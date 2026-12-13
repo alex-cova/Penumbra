@@ -57,12 +57,7 @@ final class AppearanceChangeSmokeTests: XCTestCase {
     }
 
     func testMetalTextViewSurvivesAppearanceChange() throws {
-        guard MetalContext.isAvailable,
-              MetalActivation.resolved(
-                property: true,
-                deviceAvailable: true,
-                defaults: UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-              ) else {
+        guard MetalContext.isAvailable else {
             throw XCTSkip("Metal is not available")
         }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300),
@@ -70,7 +65,6 @@ final class AppearanceChangeSmokeTests: XCTestCase {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         window.contentView = textView
         textView.setState(TextViewState(text: "let x = 1\nlet y = 2", theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         XCTAssertTrue(textView.isMetalRenderingActive)
 

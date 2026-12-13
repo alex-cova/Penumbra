@@ -4,10 +4,9 @@ import Foundation
 import Metal
 import simd
 
-/// `LinePaintBackend` that paints visible line fragments with a `CAMetalLayer` instead of one
-/// layer-backed `LineFragmentView` per fragment.
+/// `LinePaintBackend` that paints visible line fragments with a `CAMetalLayer`.
 ///
-/// `LayoutManager` drives it exactly like the CG backend: `upsertFragment` per visible fragment,
+/// `LayoutManager` drives it with `upsertFragment` per visible fragment,
 /// `removeFragments` for the ones that scrolled out, `setViewport` once per layout pass.
 ///
 /// Per fragment it keeps:

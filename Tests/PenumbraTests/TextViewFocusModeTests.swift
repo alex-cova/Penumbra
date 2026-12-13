@@ -396,7 +396,6 @@ final class TextViewFocusModeTests: XCTestCase {
         try XCTSkipUnless(MetalContext.isAvailable, "Metal is not available")
         let doc = "# Title\n\nAlpha paragraph has some words in it and goes on a while.\n\nBravo paragraph is the second one.\n"
         let textView = makeFocusedTextView(text: "")
-        textView.isMetalRenderingEnabled = true
         textView.setState(TextViewState(text: doc,
                                         theme: DefaultTheme(),
                                         language: .markdown,
@@ -465,7 +464,6 @@ final class TextViewFocusModeTests: XCTestCase {
         """
         let palette = ThemeCatalog.palette(id: ThemeCatalog.defaultDarkID, fallbackDark: true)
         let textView = makeFocusedTextView(text: "")
-        textView.isMetalRenderingEnabled = true
         textView.setState(TextViewState(text: doc,
                                         theme: PaletteTheme(palette: palette, postscriptName: nil),
                                         language: .markdown,

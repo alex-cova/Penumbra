@@ -455,7 +455,6 @@ enum CompletionLatencyProfile {
         textView.isLineFoldingEnabled = true
         textView.showMinimap = !hasFlag("--no-minimap", in: CommandLine.arguments)
         textView.showMethodSeparators = true
-        textView.isMetalRenderingEnabled = true
         textView.insertsClosingBraceOnEnter = true
         textView.languageIdentifier = "java"
         textView.documentURL = url

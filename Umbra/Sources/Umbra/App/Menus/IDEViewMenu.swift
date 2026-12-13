@@ -71,7 +71,6 @@ struct IDEViewMenu: View {
             Toggle("Distraction Free", isOn: binding(\.isDistractionFreeModeEnabledBinding))
             Toggle("Focus Mode", isOn: binding(\.isFocusModeEnabledBinding))
             Toggle("Fade Toolbars in Focus Mode", isOn: binding(\.isFocusModeToolbarFadeEnabledBinding))
-            Toggle("Use Metal Renderer", isOn: binding(\.isMetalRenderingEnabledBinding))
         }
         Divider()
         Button("Quick Documentation") { workspace?.performEditorAction(.quickDocumentation) }

@@ -319,7 +319,6 @@ extension IDEWorkspace: IDEPaletteHost {
                 self?.toggleFocusModeToolbarFade()
             },
             EditorCommand(id: "app.showNotifications", title: "Show Notifications", group: "View") { [weak self] in self?.showNotifications() },
-            EditorCommand(id: "app.toggleMetalRendering", title: "Use Metal Renderer", group: "View") { [weak self] in self?.toggleMetalRendering() },
             EditorCommand(id: "app.toggleTerminal", title: "Toggle Terminal", group: "View") { [weak self] in self?.terminal.toggleTerminal() },
             EditorCommand(id: "app.showDocker", title: "Show Docker", group: "View") { [weak self] in self?.bottomTabs.show(.docker) },
             EditorCommand(id: "app.toggleProblems", title: "Toggle Problems", group: "View") { [weak self] in self?.toggleProblems() },

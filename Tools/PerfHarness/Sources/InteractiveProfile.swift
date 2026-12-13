@@ -551,7 +551,6 @@ enum InteractiveProfile {
         window.contentView = textView
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
-        textView.isMetalRenderingEnabled = true
         textView.layoutSubviews()
         Measurement.pumpRunLoop(seconds: 0.25)
         guard textView.isMetalRenderingActive else {

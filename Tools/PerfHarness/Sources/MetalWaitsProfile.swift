@@ -22,7 +22,7 @@ enum MetalWaitsProfile {
             : ((try? String(contentsOfFile: pathOrSynthetic, encoding: .utf8)) ?? EnterSessionProfile.syntheticJava(lines: lines))
         MetalWaitStats.reset()
         let openStarted = DispatchTime.now().uptimeNanoseconds
-        let (window, textView) = MetalCommands.makeWindowedTextView(text: text, metal: true)
+        let (window, textView) = MetalCommands.makeWindowedTextView(text: text)
         defer { window.close() }
         guard textView.isMetalRenderingActive else {
             warn("Metal is not active; nothing to measure.")

@@ -28,10 +28,10 @@ enum MetalCommands {
     @MainActor
     static func scrollFrames(pathOrSynthetic: String, frames: Int, baselinePath: String?) {
         let text = loadText(pathOrSynthetic)
-        let (window, textView) = makeWindowedTextView(text: text, metal: true)
+        let (window, textView) = makeWindowedTextView(text: text)
         defer { window.close() }
         if !textView.isMetalRenderingActive {
-            warn("Metal is not active (no device or kill switch) — reported numbers are the CG path.")
+            warn("Metal is not active (no device) — reported numbers are invalid.")
         }
 
         let scrollableHeight = max(textView.contentSize.height - textView.frame.height, 1)
@@ -67,7 +67,7 @@ enum MetalCommands {
         // `framebufferOnly = false` (required for `cacheDisplay` of the presented drawable).
         TextView.allowsMetalDrawableCapture = true
 
-        let (metalWindow, metalView) = makeWindowedTextView(text: text, metal: true)
+        let (metalWindow, metalView) = makeWindowedTextView(text: text)
         Measurement.pumpRunLoop(seconds: 0.6)
         metalView.layoutSubviews()
         metalView.displayIfNeeded()
@@ -119,28 +119,14 @@ enum MetalCommands {
         }
         metalWindow.close()
 
-        let (cgWindow, cgView) = makeWindowedTextView(text: text, metal: false)
-        Measurement.pumpRunLoop(seconds: 0.3)
-        guard let cgFrame = capture(cgView) else {
-            warn("snapshot-metal: could not capture the CG view")
-            cgWindow.close()
-            return
-        }
-        cgWindow.close()
-
-        // The canvas is opaque, so identify ink relative to each backend's own corner background
-        // instead of treating every alpha pixel as glyph coverage.
         let metalFrame = presentedRep ?? glyphs
-        let overlap = glyphCoverageOverlap(metalGlyphs: metalFrame, cgFrame: cgFrame.rep)
-        let difference = meanAbsoluteDifference(metalFrame, cgFrame.rep)
-        let extra = "metalCoverage=\(fmt(overlap.metalCoverageFraction)) onCGInk=\(fmt(overlap.overlapFraction)) mad=\(fmt(difference.mean)) mismatch=\(fmt(difference.mismatchFraction)) metalActive=\(metalActive)"
+        let extra = "painted=\(offscreenPainted) presented=\(presentedPainted) window=\(windowPainted) atlasNonZero=\(atlasNonZero)/\(atlasTotal) fragments=\(metalView.metalFragmentCount) metalActive=\(metalActive)"
         ResultLog.row("snapshot_metal_coverage", file: pathOrSynthetic, sizeBytes: UInt64(text.utf8.count), seconds: 0, extra: extra)
         warn("snapshot-metal: \(extra)")
 
         if let outputDir {
             let dir = URL(fileURLWithPath: outputDir)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try? cgFrame.png.write(to: dir.appendingPathComponent("cg.png"))
             try? glyphs.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("metal-glyphs.png"))
             warn("  wrote pngs to \(outputDir) (offscreen=\(offscreenPainted) presented=\(presentedPainted) window=\(windowPainted) atlasNonZero=\(atlasNonZero))")
         }
@@ -149,14 +135,13 @@ enum MetalCommands {
 
 extension MetalCommands {
     @MainActor
-    static func makeWindowedTextView(text: String, metal: Bool) -> (NSWindow, TextView) {
+    static func makeWindowedTextView(text: String) -> (NSWindow, TextView) {
         let frame = CGRect(x: 0, y: 0, width: 1200, height: 800)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         let textView = TextView(frame: frame)
         window.contentView = textView
         window.makeKeyAndOrderFront(nil)
         textView.setState(TextViewState(text: text))
-        textView.isMetalRenderingEnabled = metal
         textView.layoutSubviews()
         Measurement.pumpRunLoop(seconds: 0.2)
         return (window, textView)

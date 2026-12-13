@@ -36,28 +36,22 @@ final class MetalTextCanvasViewTests: XCTestCase {
         XCTAssertNotNil(layer.backgroundColor, "The strip a stale drawable leaves uncovered needs the editor background")
     }
 
-    func testCanvasIsHiddenBehindFragmentsByDefault() {
+    func testCanvasIsVisibleByDefault() throws {
+        guard MetalContext.isAvailable else {
+            throw XCTSkip("Metal is not available")
+        }
         let textView = TextView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
         textView.setState(TextViewState(text: "hello\nworld", theme: DefaultTheme()))
         textView.layoutIfNeeded()
-        guard let textInputView = findTextInputView(in: textView) else {
-            XCTFail("Expected TextInputView")
-            return
-        }
-        let canvas = textInputView.subviews.compactMap { $0 as? MetalTextCanvasView }.first
-        XCTAssertNotNil(canvas, "Canvas must exist in the hierarchy even when Metal is off")
-        XCTAssertEqual(canvas?.isHidden, true)
-        XCTAssertFalse(textView.isMetalRenderingActive)
-        assertCanvasIsBehindFragmentContainer(in: textInputView)
+        let canvas = findMetalCanvas(in: textView)
+        XCTAssertNotNil(canvas, "Canvas must exist in the hierarchy")
+        XCTAssertEqual(canvas?.isHidden, false)
+        XCTAssertTrue(textView.isMetalRenderingActive)
     }
 
     func testEnablingMetalShowsOpaqueCanvasAndRemovesFragmentViews() throws {
         guard MetalContext.isAvailable else {
             throw XCTSkip("Metal is not available")
-        }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            throw XCTSkip("Metal is disabled via UserDefaults kill switch")
         }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
@@ -70,20 +64,14 @@ final class MetalTextCanvasViewTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         defer { window.orderOut(nil) }
         textView.setState(TextViewState(text: "hello\nworld", theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         XCTAssertTrue(textView.focusTextInput())
         textView.layoutIfNeeded()
         XCTAssertTrue(textView.isMetalRenderingActive)
-        guard let textInputView = findTextInputView(in: textView) else {
-            XCTFail("Expected TextInputView")
-            return
-        }
         let canvas = findMetalCanvas(in: textView)
         XCTAssertEqual(canvas?.isHidden, false)
         XCTAssertEqual((canvas?.layer as? CAMetalLayer)?.isOpaque, true)
         XCTAssertEqual(canvas?.isOpaque, true)
-        XCTAssertTrue(fragmentViews(in: textInputView).isEmpty, "Metal owns the glyph paint; no fragment views")
         XCTAssertTrue(
             canvas?.superview === textView,
             "Metal canvas must be a scroll-view overlay; CAMetalLayer inside NSClipView does not composite"
@@ -114,10 +102,6 @@ final class MetalTextCanvasViewTests: XCTestCase {
         guard MetalContext.isAvailable else {
             throw XCTSkip("Metal is not available")
         }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            throw XCTSkip("Metal is disabled via UserDefaults kill switch")
-        }
         let previousDeferred = UserDefaults.standard.object(forKey: MetalDeferredPresent.defaultsKey) as? Bool
         UserDefaults.standard.set(true, forKey: MetalDeferredPresent.defaultsKey)
         defer {
@@ -138,7 +122,6 @@ final class MetalTextCanvasViewTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         defer { window.orderOut(nil) }
         textView.setState(TextViewState(text: "hello\nworld", theme: DefaultTheme(), language: .javaScript, parsePolicy: .eager))
-        textView.isMetalRenderingEnabled = true
         textView.layoutIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         EditorPerformanceTrace.shared.isEnabled = true
@@ -163,10 +146,6 @@ final class MetalTextCanvasViewTests: XCTestCase {
     func testSyncPresentDropsFrameWhenWriteSlotsAreBusy() throws {
         guard MetalContext.isAvailable else {
             throw XCTSkip("Metal is not available")
-        }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            throw XCTSkip("Metal is disabled via UserDefaults kill switch")
         }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
@@ -200,44 +179,9 @@ final class MetalTextCanvasViewTests: XCTestCase {
         )
     }
 
-    func testDisablingMetalHidesCanvasAndKeepsFragmentViews() throws {
-        guard MetalContext.isAvailable else {
-            throw XCTSkip("Metal is not available")
-        }
-        let defaults = UserDefaults.standard.object(forKey: MetalActivation.defaultsKey) as? Bool
-        guard MetalActivation.resolved(property: true, deviceAvailable: true, defaults: defaults) else {
-            throw XCTSkip("Metal is disabled via UserDefaults kill switch")
-        }
-        let textView = TextView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
-        textView.setState(TextViewState(text: "hello\nworld", theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
-        textView.layoutIfNeeded()
-        textView.isMetalRenderingEnabled = false
-        textView.layoutIfNeeded()
-        XCTAssertFalse(textView.isMetalRenderingActive)
-        guard let textInputView = findTextInputView(in: textView) else {
-            XCTFail("Expected TextInputView")
-            return
-        }
-        let canvas = findMetalCanvas(in: textView)
-        XCTAssertEqual(canvas?.isHidden, true)
-        XCTAssertFalse(fragmentViews(in: textInputView).isEmpty)
-    }
 }
 
 private extension MetalTextCanvasViewTests {
-    func findTextInputView(in root: NSView) -> TextInputView? {
-        if let textInputView = root as? TextInputView {
-            return textInputView
-        }
-        for subview in root.subviews {
-            if let textInputView = findTextInputView(in: subview) {
-                return textInputView
-            }
-        }
-        return nil
-    }
-
     func findMetalCanvas(in root: NSView) -> MetalTextCanvasView? {
         if let canvas = root as? MetalTextCanvasView {
             return canvas
@@ -248,17 +192,6 @@ private extension MetalTextCanvasViewTests {
             }
         }
         return nil
-    }
-
-    func fragmentViews(in root: NSView) -> [LineFragmentView] {
-        var result: [LineFragmentView] = []
-        if let fragment = root as? LineFragmentView {
-            result.append(fragment)
-        }
-        for subview in root.subviews {
-            result.append(contentsOf: fragmentViews(in: subview))
-        }
-        return result
     }
 
     func findCaret(in root: NSView) -> CaretView? {
@@ -274,21 +207,6 @@ private extension MetalTextCanvasViewTests {
             current = view.superview
         }
         return current
-    }
-
-    func assertCanvasIsBehindFragmentContainer(in textInputView: TextInputView) {
-        let subviews = textInputView.subviews
-        guard let canvasIndex = subviews.firstIndex(where: { $0 is MetalTextCanvasView }) else {
-            XCTFail("Expected MetalTextCanvasView in TextInputView")
-            return
-        }
-        guard let linesIndex = subviews.firstIndex(where: { view in
-            view.subviews.contains { $0 is LineFragmentView }
-        }) else {
-            XCTFail("Expected a line-fragment container after layoutIfNeeded")
-            return
-        }
-        XCTAssertLessThan(canvasIndex, linesIndex, "Metal canvas must sit behind fragment views")
     }
 
 }

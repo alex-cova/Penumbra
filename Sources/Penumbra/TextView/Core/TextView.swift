@@ -1661,22 +1661,11 @@ public struct DocumentTextExport: Sendable {
             }
         }
     }
-    /// Host-controlled Metal rendering preference. Defaults to `true` (production) or `false` under
-    /// XCTest. Ignored when no Metal device exists. A `false` value always wins over
-    /// `UserDefaults` `PenumbraMetalRendering` `true` (per-view disable).
-    public var isMetalRenderingEnabled: Bool {
-        get {
-            textInputView.isMetalRenderingEnabled
-        }
-        set {
-            textInputView.isMetalRenderingEnabled = newValue
-        }
-    }
-    /// `true` when this instance is currently presenting the Metal canvas.
+    /// Metal is the only text renderer.
     public var isMetalRenderingActive: Bool {
         textInputView.isMetalRenderingActive
     }
-    /// Called when Metal permanently falls back to Core Graphics after a device or pipeline failure.
+    /// Called when Metal fails (no device or pipeline failure).
     public var onMetalRenderingFailure: ((String) -> Void)? {
         get { textInputView.onMetalRenderingFailure }
         set { textInputView.onMetalRenderingFailure = newValue }

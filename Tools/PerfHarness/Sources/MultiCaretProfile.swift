@@ -30,7 +30,6 @@ enum MultiCaretProfile {
         textView.isLineFoldingEnabled = true
         textView.showMinimap = true
         textView.showMethodSeparators = true
-        textView.isMetalRenderingEnabled = true
         textView.languageIdentifier = "java"
         window.contentView = textView
         window.makeKeyAndOrderFront(nil)

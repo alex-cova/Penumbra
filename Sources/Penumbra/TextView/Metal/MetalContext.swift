@@ -66,6 +66,13 @@ final class MetalContext {
         logFailureOnce(reason)
     }
 
+    /// Tests only: undoes `markUnavailable`, which is otherwise permanent for the process.
+    func resetFailureForTesting() {
+        didFailPermanently = false
+        didLogFailure = false
+        failureReason = nil
+    }
+
     private func ensureLibrary() {
         guard library == nil, !didFailPermanently, let device else {
             return

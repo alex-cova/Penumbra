@@ -41,7 +41,6 @@ extension XCTestCase {
         ])
         window.makeKeyAndOrderFront(nil)
         textView.setState(TextViewState(text: text, theme: DefaultTheme()))
-        textView.isMetalRenderingEnabled = true
         window.layoutIfNeeded()
         textView.layoutIfNeeded()
         pumpMainRunLoop()
