@@ -16,6 +16,12 @@ struct GlyphInstance {
 
 extension GlyphInstance: Equatable, Sendable {}
 
+typealias InstanceBufferAllocator = (MTLDevice, Int) -> MTLBuffer?
+
+func makeSharedInstanceBuffer(device: MTLDevice, length: Int) -> MTLBuffer? {
+    device.makeBuffer(length: length, options: .storageModeShared)
+}
+
 /// Shared-storage instance buffer. Grows 16k → 128k by doubling; `compact()` returns to 16k.
 /// `count` is the number of instances copied to GPU memory. Overflow past 128k uses extra buffers
 /// so glyphs are not dropped. Draw `metalBuffer` with `instanceCount: primaryCount`, not `count`.
@@ -24,6 +30,7 @@ final class GlyphInstanceBuffer {
     nonisolated static let minimumCapacity = 16_384
     nonisolated static let maximumCapacity = 131_072
 
+    private let allocate: InstanceBufferAllocator
     private let device: MTLDevice
     private(set) var metalBuffer: MTLBuffer
     private(set) var overflowBuffers: [MTLBuffer] = []
@@ -35,40 +42,44 @@ final class GlyphInstanceBuffer {
     /// Last `write` payload. Not truncated when `count` exceeds `maximumCapacity`.
     private(set) var instances: [GlyphInstance] = []
 
-    init?(device: MTLDevice) {
+    init?(device: MTLDevice, allocate: @escaping InstanceBufferAllocator = makeSharedInstanceBuffer) {
+        self.allocate = allocate
         self.device = device
         self.capacity = Self.minimumCapacity
         let length = Self.minimumCapacity * MemoryLayout<GlyphInstance>.stride
-        guard let buffer = device.makeBuffer(length: length, options: .storageModeShared) else {
+        guard let buffer = allocate(device, length) else {
             return nil
         }
         self.metalBuffer = buffer
     }
 
-    func write(_ instances: [GlyphInstance]) {
-        self.instances = instances
-        overflowBuffers = []
-        let needed = Self.capacity(forCount: min(instances.count, Self.maximumCapacity))
-        if needed > capacity {
-            grow(to: needed)
-        }
+    /// Allocate everything before replacing the slot payload. A failed write
+    /// leaves the prior counts and contents intact for a later retry.
+    @discardableResult
+    func write(_ instances: [GlyphInstance]) -> Bool {
         let stride = MemoryLayout<GlyphInstance>.stride
-        primaryCount = min(instances.count, capacity)
-        copy(instances, start: 0, count: primaryCount, to: metalBuffer)
-        var copied = primaryCount
-        var offset = primaryCount
-        while offset < instances.count {
-            let remaining = instances.count - offset
-            let byteCount = remaining * stride
-            guard let extra = device.makeBuffer(length: byteCount, options: .storageModeShared) else {
-                break
-            }
-            copy(instances, start: offset, count: remaining, to: extra)
-            overflowBuffers.append(extra)
-            copied += remaining
-            offset += remaining
+        let needed = Self.capacity(forCount: min(instances.count, Self.maximumCapacity))
+        let newCapacity = max(needed, capacity)
+        let primary = min(instances.count, newCapacity)
+        var extras: [MTLBuffer] = []
+        if instances.count > primary {
+            guard let extra = allocate(device, (instances.count - primary) * stride) else { return false }
+            extras.append(extra)
         }
-        count = copied
+        if newCapacity > capacity {
+            guard let replacement = allocate(device, newCapacity * stride) else { return false }
+            metalBuffer = replacement
+            capacity = newCapacity
+        }
+        copy(instances, start: 0, count: primary, to: metalBuffer)
+        if let extra = extras.first {
+            copy(instances, start: primary, count: instances.count - primary, to: extra)
+        }
+        self.instances = instances
+        overflowBuffers = extras
+        primaryCount = primary
+        count = instances.count
+        return true
     }
 
     func compact() {
@@ -80,7 +91,7 @@ final class GlyphInstanceBuffer {
             return
         }
         let length = Self.minimumCapacity * MemoryLayout<GlyphInstance>.stride
-        guard let buffer = device.makeBuffer(length: length, options: .storageModeShared) else {
+        guard let buffer = allocate(device, length) else {
             return
         }
         metalBuffer = buffer
@@ -97,15 +108,6 @@ final class GlyphInstanceBuffer {
             capacity = doubled
         }
         return min(capacity, maximumCapacity)
-    }
-
-    private func grow(to newCapacity: Int) {
-        let length = newCapacity * MemoryLayout<GlyphInstance>.stride
-        guard let buffer = device.makeBuffer(length: length, options: .storageModeShared) else {
-            return
-        }
-        metalBuffer = buffer
-        capacity = newCapacity
     }
 
     private func copy(_ instances: [GlyphInstance], start: Int, count: Int, to buffer: MTLBuffer) {

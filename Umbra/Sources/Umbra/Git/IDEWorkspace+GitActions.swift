@@ -24,7 +24,7 @@ extension IDEWorkspace {
 
     func showGitNotice(_ title: String, _ detail: String) {
         var alert = IDEAlert.notice(title, detail: detail)
-        alertPresenter.runModal(&alert)
+        _ = alertPresenter.runModal(&alert)
     }
 
     /// Lists the commits that touched the active file, in the bottom panel's History tab.

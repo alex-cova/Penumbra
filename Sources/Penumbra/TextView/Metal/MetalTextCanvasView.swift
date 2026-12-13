@@ -9,8 +9,8 @@ import QuartzCore
 protocol MetalCanvasGlyphEncoding: AnyObject {
     /// Called inside `MetalTextCanvasView.draw(_:)` with a live encoder whose color attachment is
     /// already cleared to the opaque editor background. Must not call `endEncoding` / `present` / `commit`.
-    /// Returns false when the instance buffers could not be rebuilt because every slot is still
-    /// in flight. The caller keeps the display dirty and does not treat this pass as committed.
+    /// Returns false when slots are busy or allocation fails. The caller leaves the
+    /// display dirty and discards the unpresented pass.
     func encode(
         into encoder: MTLRenderCommandEncoder,
         commandBuffer: MTLCommandBuffer,
@@ -589,13 +589,9 @@ private extension MetalTextCanvasView {
                 drawableSize: metalLayer.drawableSize
             ) ?? true
             encoder.endEncoding()
-            if !applied {
-                // The drawable has to go back to the pool. Nothing was written into an in-flight
-                // slot, and the caller leaves the display dirty so the rebuild runs again.
-                commandBuffer.present(drawable)
-                commandBuffer.commit()
-                return false
-            }
+            // A failed rebuild encoded no draws. Release the unpresented drawable
+            // with this pass so the last complete frame stays visible during retry.
+            guard applied else { return false }
         } else {
             // Still present so CAMetalLayer's drawable pool is released, then fall back.
             context.markUnavailable(reason: "Failed to create Metal render command encoder")
