@@ -59,6 +59,9 @@ jobs:
       - name: Test user-state guard
         run: Scripts/tests/ci-user-state-guard-test.sh
 
+      - name: Check the release script lists failed tests
+        run: Scripts/tests/push-version-summary-test.sh
+
       # Tests that need the database containers must never run here.
       - name: Check live database tests stay off CI
         run: Scripts/tests/refuse-live-database-test.sh
