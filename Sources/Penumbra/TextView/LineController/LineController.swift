@@ -76,6 +76,20 @@ final class LineController: @unchecked Sendable {
     /// moved (Return or a fold above it) must be re-upserted even if its own height did not change.
     var lastLaidOutYPosition: CGFloat?
 
+    /// Only complete, ordinary rows can bypass fragment-window selection.
+    var stableScrollFragment: LineFragmentController? {
+        guard isPaintStable, isFinishedTypesetting, !isSyntaxHighlightPending,
+              line.data.totalLength <= Self.longLineThreshold,
+              inlayHints.isEmpty, topInset == 0, numberOfLineFragments == 1,
+              lineFragmentControllers.count == 1,
+              let controller = lineFragmentControllers.values.first,
+              controller.lineFragment === typesetter.lineFragments.first,
+              controller.foldPlaceholderText == nil, controller.inlayHints.isEmpty,
+              controller.markedRange == nil, controller.highlightedRangeFragments.isEmpty,
+              controller.unfocusedAlpha == 1 else { return nil }
+        return controller
+    }
+
     var lineFragmentIDs: [LineFragmentID] {
         lineFragmentControllers.values.map { $0.lineFragment.id }
     }

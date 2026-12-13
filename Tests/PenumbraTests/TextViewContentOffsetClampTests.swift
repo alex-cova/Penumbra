@@ -7,6 +7,23 @@ import AppKit
 /// short file opens blank until the first scroll.
 @MainActor
 final class TextViewContentOffsetClampTests: XCTestCase {
+    func testDirectOffsetNotifiesOnceAndExternalClipMovementStillNotifies() throws {
+        let scroll = EditorScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        scroll.contentSize = CGSize(width: 400, height: 2000)
+        let clip = try XCTUnwrap(scroll.subviews.compactMap { $0 as? NSClipView }.first)
+        var offsets: [CGPoint] = []
+        scroll.onDidScroll = { [weak scroll] in
+            if let scroll { offsets.append(scroll.visibleContentOffset) }
+        }
+        let first = CGPoint(x: 0, y: 40)
+        scroll.contentOffset = first
+        scroll.contentOffset = first
+        XCTAssertEqual(offsets, [first])
+        let second = CGPoint(x: 0, y: 80)
+        clip.scroll(to: second)
+        XCTAssertEqual(offsets, [first, second])
+    }
+
     private func drainMainQueue() {
         for _ in 0..<5 {
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))

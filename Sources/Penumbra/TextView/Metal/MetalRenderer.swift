@@ -290,6 +290,7 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
 
     private var viewport: CGRect = .zero
     private var canvasFrame: CGRect = .zero
+    private var emitRect: CGRect = MetalProjection.emitRect(canvasFrame: .zero)
     private var scale: CGFloat = 2
     private var renderColorSpace: NSColorSpace = .sRGB
 
@@ -470,7 +471,6 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
     }
 
     func upsertFragment(_ spec: LineFragmentPaintSpec) {
-        let emitRect = MetalProjection.emitRect(canvasFrame: canvasFrame)
         let glyphWidth = CGFloat(CTLineGetTypographicBounds(spec.line, nil, nil, nil))
         let keyEmitRect = GlyphExtractCacheKey.relevantEmitRect(
             emitRect, fragmentFrame: spec.frame, glyphWidth: glyphWidth, scale: scale
@@ -646,19 +646,24 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         }
     }
 
+    func canReuseOnScroll(_ fragment: LineFragment) -> Bool {
+        guard let painted = fragments[fragment.id],
+              painted.cacheKey?.revision == fragment.revision else { return false }
+        return isPaintCurrent(painted)
+    }
+
     func isPaintCurrent(for ids: [LineFragmentID]) -> Bool {
-        let emitRect = MetalProjection.emitRect(canvasFrame: canvasFrame)
-        return ids.allSatisfy { id in
-            guard let fragment = fragments[id], let cacheKey = fragment.cacheKey else {
-                return false
-            }
-            let keyEmitRect = GlyphExtractCacheKey.relevantEmitRect(
-                emitRect, fragmentFrame: fragment.frame, glyphWidth: fragment.glyphWidth, scale: scale
-            )
-            return cacheKey.emitRect == keyEmitRect
-                && !cacheKey.isPending
-                && !fragment.decorationNeedsRetry
+        ids.allSatisfy { id in
+            guard let fragment = fragments[id] else { return false }
+            return isPaintCurrent(fragment)
         }
+    }
+
+    private func isPaintCurrent(_ fragment: GPUFragment) -> Bool {
+        guard let key = fragment.cacheKey, !key.isPending, !fragment.decorationNeedsRetry else { return false }
+        return key.emitRect == GlyphExtractCacheKey.relevantEmitRect(
+            emitRect, fragmentFrame: fragment.frame, glyphWidth: fragment.glyphWidth, scale: scale
+        )
     }
 
     func removeFragments(ids: Set<LineFragmentID>) {
@@ -711,11 +716,23 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         paintGeneration &+= 1
     }
 
-    func setViewport(_ viewport: CGRect, canvasFrame: CGRect, scale: CGFloat) {
+    func setViewport(_ viewport: CGRect, canvasFrame: CGRect, scale: CGFloat, colorSpace: NSColorSpace = .sRGB) {
+        // Invalidate before layout decides which fragments can skip their upsert.
+        updateRenderColorSpace(colorSpace)
         let scaleChanged = abs(scale - self.scale) > 0.001
         let viewportUnchanged = self.viewport == viewport
             && self.canvasFrame == canvasFrame
             && !scaleChanged
+        // Keep a small band of already-emitted glyphs across nearby vertical
+        // steps. Projection still follows the exact viewport on every present.
+        let visible = MetalProjection.emitRect(canvasFrame: canvasFrame)
+        if scaleChanged || canvasFrame.size != self.canvasFrame.size || canvasFrame.minX != self.canvasFrame.minX {
+            emitRect = visible
+        } else if !emitRect.contains(visible) {
+            let padding = min(48, canvasFrame.height / 4)
+            emitRect = abs(canvasFrame.minY - self.canvasFrame.minY) <= padding
+                ? visible.insetBy(dx: 0, dy: -padding) : visible
+        }
         self.viewport = viewport
         self.canvasFrame = canvasFrame
         self.scale = max(scale, 0.001)
@@ -740,17 +757,21 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
         canvasView?.setNeedsDisplay()
     }
 
-    func setCanvasPaintSpec(_ spec: CanvasPaintSpec) {
-        let colorSpaceChanged = renderColorSpace != spec.colorSpace
-        renderColorSpace = spec.colorSpace
-        if colorSpaceChanged {
+    private func updateRenderColorSpace(_ colorSpace: NSColorSpace) {
+        if renderColorSpace != colorSpace {
+            renderColorSpace = colorSpace
             for id in fragments.keys {
                 fragments[id]?.cacheKey = nil
                 fragments[id]?.decorationKey = nil
             }
             markAllContributionPagesDirty()
             dirtyDecorations = .all
+            canvasView?.setNeedsDisplay()
         }
+    }
+
+    func setCanvasPaintSpec(_ spec: CanvasPaintSpec) {
+        updateRenderColorSpace(spec.colorSpace)
         canvasView?.setOpaqueBackgroundColor(
             spec.backgroundColor,
             appearance: spec.appearance,
@@ -771,7 +792,9 @@ final class MetalRenderer: LinePaintBackend, MetalCanvasGlyphEncoding {
                 roundedCornersMask: 0
             )
         }
-        var updated = [solid(spec.frame, spec.backgroundColor)]
+        // Both presentation and capture clear the entire attachment to this
+        // background. A viewport-sized quad would force an upload on every scroll.
+        var updated: [SolidInstance] = []
         if let frame = spec.pageGuideFrame {
             let hairlineWidth = min(max(spec.pageGuideHairlineWidth, 0), frame.width)
             if spec.showsPageGuideShading, frame.width > hairlineWidth {

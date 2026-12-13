@@ -872,6 +872,9 @@ final class LayoutManager {
     private let invisibleCharacterConfiguration: InvisibleCharacterConfiguration
     private let lineControllerStorage: LineControllerStorage
     private var needsLayout = false
+    private var verticalScrollOnly = false
+    private var lastLayoutRowVersion: Int?
+    private(set) var reusedScrollRowCount = 0
     private var needsLayoutLineSelection = false
 
     init(lineManager: LineManager,
@@ -1302,13 +1305,27 @@ extension LayoutManager {
 
 // MARK: - Layout
 extension LayoutManager {
+    func setViewport(_ newViewport: CGRect) {
+        // Never downgrade a pending edit, theme change, or explicit invalidation
+        // to a scroll. A horizontal move changes glyph and gutter geometry.
+        verticalScrollOnly = (!needsLayout || verticalScrollOnly)
+            && viewport.size == newViewport.size
+            && viewport.minX == newViewport.minX
+            && viewport.intersects(newViewport)
+        viewport = newViewport
+        needsLayout = true
+    }
+
     func setNeedsLayout() {
+        verticalScrollOnly = false
         needsLayout = true
     }
 
     func layoutIfNeeded() {
         if needsLayout {
             PenumbraSignposts.event("LayoutManager.layoutStarted")
+            let scrolling = verticalScrollOnly && lastLayoutRowVersion == lineManager.rowVersion
+            verticalScrollOnly = false
             needsLayout = false
             codeFoldingManager?.updateIfNeeded()
             let performLayout = { [self] in
@@ -1316,7 +1333,8 @@ extension LayoutManager {
                 CATransaction.setDisableActions(true)
                 layoutGutter()
                 layoutLineSelection()
-                layoutLinesInViewport()
+                layoutLinesInViewport(scrolling: scrolling && !needsLayout)
+                lastLayoutRowVersion = lineManager.rowVersion
                 updateLineNumberColors()
                 CATransaction.commit()
             }
@@ -1576,7 +1594,8 @@ extension LayoutManager {
     }
 
     // swiftlint:disable:next function_body_length
-    private func layoutLinesInViewport() {
+    private func layoutLinesInViewport(scrolling: Bool) {
+        reusedScrollRowCount = 0
         let signpost = PenumbraSignposts.performance.beginInterval("LayoutManager.layoutLinesInViewport")
         defer { PenumbraSignposts.performance.endInterval("LayoutManager.layoutLinesInViewport", signpost) }
         // Immediately bail out from generating lines in a viewport of zero size.
@@ -1609,7 +1628,10 @@ extension LayoutManager {
         // (scrolling), highlighted ranges, focus dimming, and marked text.
         let focusDimmed = (focusModeController?.effectiveUnfocusedAlpha ?? 1) < 0.999
         let hasHighlightedRanges = !highlightService.highlightedRanges.isEmpty
+        let reuseRows = scrolling && !focusDimmed && !hasHighlightedRanges && markedRange == nil
+            && recentlyEditedLineIDs.isEmpty && inlayHints.isEmpty && codeVisionStore.isEmpty
         while let line = nextLine, maxY < layoutBounds.maxY, constrainingLineWidth > 0 {
+            let row = line.index
             // A folded-away line contributes zero height and no views; skip it entirely rather
             // than typesetting it, and move on to the next row without advancing maxY. (The
             // *starting* line for this walk already skips hidden lines for free, since
@@ -1617,17 +1639,40 @@ extension LayoutManager {
             // walk advances row-by-row from there, so hidden lines in the middle of the visible
             // range need this explicit check.)
             if let foldingModel, foldingModel.isLineHidden(line.id) {
-                nextLine = line.index < lineManager.lineCount - 1 ? lineManager.line(atRow: line.index + 1) : nil
+                nextLine = row < lineManager.lineCount - 1 ? lineManager.line(atRow: row + 1) : nil
                 continue
             }
             appearedLineIDs.insert(line.id)
             // A row lookup in `PackedLineIndex` is a tree walk plus a leaf-slot sum; it was ~10%
             // of main-thread time when read several times per line. Y only depends on rows above.
             let lineYPosition = line.yPosition
-            let lineLocation = line.location
             let lineController = lineControllerStorage.getOrCreateLineController(for: line)
+            // A completed single-fragment row keeps its gutter view. If only the
+            // cull band moved across it, refresh paint without typesetting it again.
+            if reuseRows, oldVisibleLineIDs.contains(line.id),
+               lineController.lastLaidOutYPosition == lineYPosition,
+               abs(lineController.constrainingWidth - constrainingLineWidth) < 0.5,
+               let fragment = lineController.stableScrollFragment,
+               foldingModel?.collapsedFold(withHeaderLineID: line.id) == nil,
+               let metalRenderer {
+                if !metalRenderer.canReuseOnScroll(fragment.lineFragment) {
+                    var frame = CGRect.zero
+                    paintLineFragment(
+                        for: fragment, lineID: line.id, lineLocation: line.location,
+                        lineYPosition: lineYPosition, isLastLineFragment: true,
+                        lineEndsWithLineBreak: line.data.delimiterLength > 0, lineFragmentFrame: &frame
+                    )
+                }
+                appearedLineFragmentIDs.insert(fragment.lineFragment.id)
+                reusedScrollRowCount += 1
+                maxY = max(maxY, textContainerInset.top + lineYPosition + lineController.lineHeight)
+                nextLine = row + 1 < lineManager.lineCount && maxY < layoutBounds.maxY
+                    ? lineManager.line(atRow: row + 1) : nil
+                continue
+            }
+            let lineLocation = line.location
             let nextInlayHints = inlayHints(forLineAt: lineLocation, length: line.data.length)
-            let nextTopInset = codeVisionStore.isEmpty ? 0 : codeVisionStore.inset(forRow: line.index)
+            let nextTopInset = codeVisionStore.isEmpty ? 0 : codeVisionStore.inset(forRow: row)
             let widthUnchanged = abs(lineController.constrainingWidth - constrainingLineWidth) < 0.5
             let fragmentIDs = lineController.lineFragmentIDs
             let fragmentsAlreadyPainted = !fragmentIDs.isEmpty
@@ -1653,10 +1698,10 @@ extension LayoutManager {
                paintBackend.isPaintCurrent(for: fragmentIDs) {
                 appearedLineFragmentIDs.formUnion(fragmentIDs)
                 // The label is cheap and its number changes when a line above is inserted.
-                layoutLineNumberView(for: line, lineYPosition: lineYPosition)
+                layoutLineNumberView(for: lineController, row: row, lineYPosition: lineYPosition)
                 maxY = max(maxY, textContainerInset.top + lineYPosition + lineController.lineHeight)
-                if line.index < lineManager.lineCount - 1 && maxY < layoutBounds.maxY {
-                    nextLine = lineManager.line(atRow: line.index + 1)
+                if row < lineManager.lineCount - 1 && maxY < layoutBounds.maxY {
+                    nextLine = lineManager.line(atRow: row + 1)
                 } else {
                     nextLine = nil
                 }
@@ -1670,7 +1715,7 @@ extension LayoutManager {
             lineController.topInset = nextTopInset
             let highlightAsynchronously = !recentlyEditedLineIDs.contains(line.id)
             lineController.prepareToDisplayString(in: lineLocalViewport, syntaxHighlightAsynchronously: highlightAsynchronously)
-            layoutLineNumberView(for: line, lineYPosition: lineYPosition)
+            layoutLineNumberView(for: lineController, row: row, lineYPosition: lineYPosition)
             // Layout line fragments ("sublines") in the line until we have filled the viewport.
             let lineFragmentControllers = lineController.lineFragmentControllers(in: layoutBounds, lineYPosition: lineYPosition)
             let collapsedFold = foldingModel?.collapsedFold(withHeaderLineID: line.id)
@@ -1726,8 +1771,8 @@ extension LayoutManager {
             if isSizingLineAboveTopEdge && lineController.isFinishedTypesetting {
                 contentOffsetAdjustmentY += lineController.lineHeight - oldLineHeight
             }
-            if line.index < lineManager.lineCount - 1 && maxY < layoutBounds.maxY {
-                nextLine = lineManager.line(atRow: line.index + 1)
+            if row < lineManager.lineCount - 1 && maxY < layoutBounds.maxY {
+                nextLine = lineManager.line(atRow: row + 1)
             } else {
                 nextLine = nil
             }
@@ -1749,8 +1794,7 @@ extension LayoutManager {
             methodSeparatorView.lineMaxX = gutterWidthService.gutterWidth + textContainerInset.left + pageGuideColumnOffset
             methodSeparatorView.frame = CGRect(x: 0, y: 0, width: separatorWidth, height: contentSize.height)
         }
-        // The canvas was positioned before line heights settled. Replay the underlay so method
-        // separators use the frame just assigned, matching the page-guide hairline.
+        // Build the underlay once, after line heights and separator frames have settled.
         updateMetalCanvasPaintSpec()
         // Update the visible lines and line fragments. Clean up everything that is not in the viewport anymore.
         visibleLineIDs = appearedLineIDs
@@ -1779,15 +1823,14 @@ extension LayoutManager {
         metalCanvasView?.presentIfDirty()
     }
 
-    private func layoutLineNumberView(for line: DocumentLineNode, lineYPosition: CGFloat? = nil) {
-        let lineNumberView = lineNumberLabelReuseQueue.dequeueView(forKey: line.id)
+    private func layoutLineNumberView(for lineController: LineController, row: Int, lineYPosition: CGFloat) {
+        let lineNumberView = lineNumberLabelReuseQueue.dequeueView(forKey: lineController.line.id)
         if lineNumberView.superview == nil {
             lineNumbersContainerView.addSubview(lineNumberView)
         }
-        let lineController = lineControllerStorage.getOrCreateLineController(for: line)
         let fontLineHeight = theme.lineNumberFont.lineHeight
         let xPosition = lineNumberColumnX
-        var yPosition = textContainerInset.top + (lineYPosition ?? line.yPosition)
+        var yPosition = textContainerInset.top + lineYPosition
         // A lens above the line pushes its text down; the number follows the text.
         let topInset = lineController.topInset
         yPosition += topInset
@@ -1798,12 +1841,14 @@ extension LayoutManager {
             // There's a single line fragment, so we center the line number in the height of the line.
             yPosition += (lineController.lineHeight - topInset - fontLineHeight) / 2
         }
-        lineNumberView.text = "\(line.index + 1)"
+        lineNumberView.text = "\(row + 1)"
         lineNumberView.font = theme.lineNumberFont
-        lineNumberView.textColor = theme.lineNumberColor
         lineNumberView.decorationColor = gutterDecorationView.iconColor
-        lineNumberView.decoration = lineNumberDecorations.isEmpty ? nil : lineNumberDecorations[line.index + 1]
-        lineNumberView.frame = CGRect(x: xPosition, y: yPosition, width: lineNumberColumnWidth, height: fontLineHeight)
+        lineNumberView.decoration = lineNumberDecorations.isEmpty ? nil : lineNumberDecorations[row + 1]
+        let frame = CGRect(x: xPosition, y: yPosition, width: lineNumberColumnWidth, height: fontLineHeight)
+        if lineNumberView.frame != frame {
+            lineNumberView.frame = frame
+        }
     }
 
     /// Move the Metal canvas to the visible text rect (view-follows-viewport) and give
@@ -1827,9 +1872,11 @@ extension LayoutManager {
             gutterWidth: totalGutterWidth,
             isScrollViewOverlay: isScrollViewOverlay
         )
-        metalCanvasView.frame = viewFrame
-        paintBackend.setViewport(canvasFrame, canvasFrame: canvasFrame, scale: metalCanvasView.effectiveBackingScale)
-        updateMetalCanvasPaintSpec()
+        if metalCanvasView.frame != viewFrame {
+            metalCanvasView.frame = viewFrame
+        }
+        paintBackend.setViewport(canvasFrame, canvasFrame: canvasFrame, scale: metalCanvasView.effectiveBackingScale,
+                                 colorSpace: metalCanvasView.effectiveColorSpace)
     }
 
     private func updateMetalCanvasPaintSpec() {
@@ -1846,7 +1893,6 @@ extension LayoutManager {
             view.superview == nil || view.isHidden ? nil : view
         }
         paintBackend.setCanvasPaintSpec(CanvasPaintSpec(
-            frame: canvasFrame,
             backgroundColor: textInputView?.backgroundColor ?? .textBackgroundColor,
             lineSelectionRect: lineSelectionBackgroundView.isHidden ? nil : getLineSelectionRect(),
             lineSelectionColor: theme.selectedLineBackgroundColor,

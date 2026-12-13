@@ -20,7 +20,11 @@ open class EditorScrollView: EditorView {
                 return
             }
             storedContentOffset = newValue
+            // NSClipView posts a synchronous bounds notification while scrolling.
+            // Publish once below, including when AppKit clamps the requested offset.
+            isApplyingContentOffset = true
             clipView.scroll(to: newValue)
+            isApplyingContentOffset = false
             onDidScroll?()
         }
     }
@@ -36,10 +40,10 @@ open class EditorScrollView: EditorView {
         clipView.bounds.origin
     }
 
-    /// Invoked after `contentOffset` changes and, if `observesClipViewBoundsChanges` is enabled,
-    /// on every frame of an animated scroll. Never mutates scroll state.
+    /// Invoked once per direct offset change and as the clip moves during animated scrolling.
     open var onDidScroll: (() -> Void)?
 
+    private var isApplyingContentOffset = false
     private var isInLayout = false
     open var contentInset: NSEdgeInsets = .zero
     open var adjustedContentInset: NSEdgeInsets { contentInset }
@@ -81,7 +85,7 @@ open class EditorScrollView: EditorView {
     }
 
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
-        guard !isInLayout else { return }
+        guard !isInLayout, !isApplyingContentOffset else { return }
         onDidScroll?()
     }
     open override func addSubview(_ view: NSView) { documentContainer.addSubview(view) }
