@@ -108,10 +108,24 @@ final class GradleProjectIntegrationTests: XCTestCase {
         for target in targets {
             guard let reader = try? JavaIndexShardReader(url: target.shardURL) else { continue }
             let precedence = (target.root is JarRoot) ? 2 : 1
-            sources.append(.init(precedence: precedence, reader: reader))
+            sources.append(.init(precedence: precedence, reader: reader, shardPath: target.shardURL.path))
         }
         let index = JavaIndex()
         await index.setSources(sources)
+
+        let testFile = try XCTUnwrap(appTest.sourceDirs.first).appendingPathComponent("AppTest.java")
+        let testScope = try XCTUnwrap(model.visibleShardPaths(forFile: testFile, paths: paths))
+        let productionClass = await JavaIndex.$queryScope.withValue(testScope) {
+            await index.classStub(qualifiedName: "com.example.App")
+        }
+        XCTAssertNotNil(productionClass, "Tests must see their own production sources before compilation")
+        let libFile = try XCTUnwrap(libMain.sourceDirs.first).appendingPathComponent("com/example/Lib.java")
+        let libScope = try XCTUnwrap(model.visibleShardPaths(forFile: libFile, paths: paths))
+        let consumer = await JavaIndex.$queryScope.withValue(libScope) {
+            await index.classStub(qualifiedName: "com.example.App")
+        }
+        XCTAssertNil(consumer, "The library must not see its consumer")
+        XCTAssertFalse(appMain.projectDependencies.contains { $0.projectPath == ":app" })
 
         let fixtureStub = await index.classStub(qualifiedName: "com.penumbra.fixture.Fixture")
         XCTAssertNotNil(fixtureStub, "jar-resolved dependency should be queryable through JavaIndex")

@@ -9,9 +9,9 @@ import Foundation
 /// never copies SPM resource bundles into `Umbra.app`, and `JavaIntelligence` has no resources
 /// today, so an embedded string can't go missing from a packaged build the way a resource could.
 enum GradleProjectModelScript {
-    /// Bumped whenever the emitted JSON shape changes; mirrored in
+    /// Bumped whenever the emitted model shape or dependency semantics change; mirrored in
     /// ``JavaGradleProjectModel/formatVersion``.
-    static let formatVersion = 9
+    static let formatVersion = 10
 
     /// Groovy, not Kotlin DSL: a Groovy init script doesn't need the `kotlin-dsl` plugin resolved
     /// first, which keeps this working on older Gradle versions with no extra project-side setup.
@@ -358,6 +358,24 @@ enum GradleProjectModelScript {
 
         javaExt.sourceSets.each { ss ->
             def described = umbraDescribeSourceSet(p, ss)
+            // Gradle adds local outputs (typically main on test) directly to the
+            // compile classpath. They need not appear in the configuration's artifacts.
+            try {
+                def classpath = ss.compileClasspath.files
+                javaExt.sourceSets.each { producer ->
+                    if (producer.name != ss.name && producer.output.classesDirs.files.any { classpath.contains(it) }) {
+                        def edge = [projectPath: p.path, sourceSetName: producer.name]
+                        if (!described.projectDependencies.contains(edge)) {
+                            described.projectDependencies.add(edge)
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                // Keep the lenient artifact results if the full classpath cannot resolve.
+                if (described.unresolved.isEmpty()) {
+                    described.unresolved.add(e.message ?: e.toString())
+                }
+            }
             result.unresolved.addAll(described.unresolved)
             described.remove('unresolved')
             result.sourceSets.add(described)
