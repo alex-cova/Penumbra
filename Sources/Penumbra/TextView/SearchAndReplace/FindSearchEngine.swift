@@ -163,7 +163,11 @@ public enum FindSearchEngine {
         isolation: isolated (any Actor)? = #isolation,
         _ body: () async throws -> R
     ) async rethrows -> R {
-        try await $limits.withValue(limits, operation: body, isolation: isolation)
+        // `isolation` keeps this function on its caller's actor so `body` runs there;
+        // the TaskLocal itself uses the stricter caller-context `withValue` overload.
+        try await $limits.withValue(limits) {
+            try await body()
+        }
     }
 
     /// The whole text of `source` as one string when a regex should run on it that way: always for

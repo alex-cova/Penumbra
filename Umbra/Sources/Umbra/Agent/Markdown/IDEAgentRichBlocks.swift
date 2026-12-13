@@ -50,7 +50,7 @@ enum IDEAgentRichBlocks {
         let style = makeStyle()
         let result = await MarkdownPreviewRasterizer.rasterize(
             document: document,
-            style: style,
+            mermaidContext: style.mermaidRenderingContext,
             contentWidth: diagramWidth,
             syntaxTheme: IDEEditorTheme.shared.current,
             codeBlockLanguageResolver: { IDELanguageSupport.language(forIdentifier: $0) },
@@ -70,7 +70,7 @@ enum IDEAgentRichBlocks {
         let style = makeStyle()
         let result = await MarkdownPreviewRasterizer.rasterize(
             document: document,
-            style: style,
+            mermaidContext: style.mermaidRenderingContext,
             contentWidth: diagramWidth,
             cache: cache)
         if let image = result.images[0] {

@@ -327,12 +327,10 @@ enum EnterSessionProfile {
         if ProcessInfo.processInfo.environment["PENUMBRA_CODE_VISION"] != nil {
             // A lens with a label above every method-looking line, as Umbra's code vision would.
             var lenses: [CodeVisionLens] = []
-            var offset = 0
             (text as NSString).enumerateSubstrings(in: NSRange(location: 0, length: (text as NSString).length), options: .byLines) { line, range, _, _ in
                 if let line, line.hasPrefix("    public ") || line.hasPrefix("    private ") || line.hasPrefix("    void ") {
                     lenses.append(CodeVisionLens(utf16Offset: range.location, entries: [CodeVisionEntry(id: "usages", text: "3 usages")]))
                 }
-                offset = range.upperBound
             }
             // Umbra's providers stop at 400 lenses a file; PENUMBRA_CODE_VISION_LIMIT stresses past that.
             let limit = Int(ProcessInfo.processInfo.environment["PENUMBRA_CODE_VISION_LIMIT"] ?? "") ?? 400

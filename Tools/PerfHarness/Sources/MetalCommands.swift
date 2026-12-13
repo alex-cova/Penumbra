@@ -131,7 +131,6 @@ enum MetalCommands {
         }
         metalWindow.close()
 
-        let metalFrame = presentedRep ?? glyphs
         let extra = "painted=\(offscreenPainted) presented=\(presentedPainted) window=\(windowPainted) atlasNonZero=\(atlasNonZero)/\(atlasTotal) fragments=\(metalView.metalFragmentCount) metalActive=\(metalActive)"
         ResultLog.row("snapshot_metal_coverage", file: pathOrSynthetic, sizeBytes: UInt64(text.utf8.count), seconds: 0, extra: extra)
         warn("snapshot-metal: \(extra)")

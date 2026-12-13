@@ -9,7 +9,7 @@ final class MarkdownPreviewRasterizerTests: XCTestCase {
         let document = MarkdownPreviewDocument.parse("Just a paragraph, no fences or images.")
         let result = await MarkdownPreviewRasterizer.rasterize(
             document: document,
-            style: MarkdownPreviewStyle(),
+            mermaidContext: MarkdownPreviewStyle().mermaidRenderingContext,
             contentWidth: 300
         )
         XCTAssertTrue(result.images.isEmpty)
@@ -27,7 +27,7 @@ final class MarkdownPreviewRasterizerTests: XCTestCase {
         """)
         let result = await MarkdownPreviewRasterizer.rasterize(
             document: document,
-            style: MarkdownPreviewStyle(),
+            mermaidContext: MarkdownPreviewStyle().mermaidRenderingContext,
             contentWidth: 300
         )
         XCTAssertEqual(result.images.count, 1)
@@ -43,7 +43,7 @@ final class MarkdownPreviewRasterizerTests: XCTestCase {
         """)
         let result = await MarkdownPreviewRasterizer.rasterize(
             document: document,
-            style: MarkdownPreviewStyle(),
+            mermaidContext: MarkdownPreviewStyle().mermaidRenderingContext,
             contentWidth: 300
         )
         XCTAssertTrue(result.images.isEmpty)
@@ -58,7 +58,7 @@ final class MarkdownPreviewRasterizerTests: XCTestCase {
         """)
         let result = await MarkdownPreviewRasterizer.rasterize(
             document: document,
-            style: MarkdownPreviewStyle(),
+            mermaidContext: MarkdownPreviewStyle().mermaidRenderingContext,
             contentWidth: 300
         )
         XCTAssertTrue(result.highlightedCode.isEmpty)
@@ -68,7 +68,7 @@ final class MarkdownPreviewRasterizerTests: XCTestCase {
         let document = MarkdownPreviewDocument.parse("![alt](https://example.com/pic.png)")
         let result = await MarkdownPreviewRasterizer.rasterize(
             document: document,
-            style: MarkdownPreviewStyle(),
+            mermaidContext: MarkdownPreviewStyle().mermaidRenderingContext,
             contentWidth: 300
         )
         XCTAssertTrue(result.images.isEmpty)
