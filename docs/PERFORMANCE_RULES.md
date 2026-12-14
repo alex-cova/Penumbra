@@ -157,6 +157,10 @@ from its line the first time it is read after an edit (`LineManager.rowVersion`,
   a property SwiftUI reads on every redraw (`IDENpmProjectSystem.claim`). To see what still stalls,
   launch with `--stall-monitor [ms]` and run `log stream --predicate 'subsystem == "com.umbra.performance"'`
   (`IDEMainThreadStallMonitor`): each stall over the threshold is logged with the launch point before it.
+  The editor's deferred layout flush (`TextView.textInputViewDidRequestLayoutFlush`) is not such a stall:
+  measured in release (2026-12-14, one editor, 2,000 to 120,000 lines of Java) it totals under 12 ms per
+  file open across all its flushes, and its repeat passes cost about 0.1-0.3 ms when the content size did
+  not change. Umbra has one `TextView` per pane, not per tab, so restored tabs do not multiply it.
 
 ## 8. Swift-level traps in hot loops
 
