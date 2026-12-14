@@ -16,6 +16,9 @@ public enum WorkbenchDocumentContentKind: String, Sendable, Equatable {
     case profile
     /// A host-drawn Java heap dump (`.hprof`) analysis. Restored with the session when it has a file.
     case heapDump
+    /// A host-drawn, editable view of excerpts from many files (Umbra's multibuffer). Not restored
+    /// with the session.
+    case multiBuffer
 }
 
 extension WorkbenchDocumentContentKind: Codable {
