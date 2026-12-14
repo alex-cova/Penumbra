@@ -35,12 +35,12 @@ final class IDEVimRegisters {
     var lastCommandLine: String = ""
     var lastSearch: String = ""
 
-    static func isValidName(_ name: Character) -> Bool {
+    nonisolated static func isValidName(_ name: Character) -> Bool {
         if name.isASCII, name.isLetter || name.isNumber { return true }
         return "\"-_+*.:/".contains(name)
     }
 
-    static func isRecordable(_ name: Character) -> Bool {
+    nonisolated static func isRecordable(_ name: Character) -> Bool {
         name.isASCII && (name.isLetter || name.isNumber || name == "\"")
     }
 
