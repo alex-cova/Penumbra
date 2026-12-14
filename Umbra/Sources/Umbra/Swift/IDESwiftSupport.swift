@@ -17,7 +17,10 @@ final class IDESwiftSupport {
     let inspectionResolver = IDESwiftInspectionResolver()
     let rename: SwiftRenameProvider
     let signatureHelp: SwiftSignatureHelpProvider
+    /// The built-in formatter; Reformat goes through ``externalFormatting``, which may use swift-format.
     let formatting = SwiftFormattingProvider()
+    /// SwiftLint's findings, refreshed with the index inspections (a save or an open).
+    let lint: IDESwiftLintService
     let lineMarkers: SwiftLineMarkerProvider
     let typeHierarchy: SwiftTypeHierarchyProvider
     let callHierarchy: SwiftCallHierarchyProvider
@@ -42,12 +45,16 @@ final class IDESwiftSupport {
     /// True while SourceKit-LSP offers code actions, so the native "Extract method" ⌥↩ entry stays
     /// hidden and the two never show twice. The host injects a closure reading its connection box.
     private let sourceKitOffersCodeActions: @Sendable () -> Bool
+    private let toolTrust: IDESwiftToolTrust
 
     init(activity: IDEIndexActivity = IDEIndexActivity(), sourceKitOffersCodeActions: @escaping @Sendable () -> Bool = { false }) {
         self.sourceKitOffersCodeActions = sourceKitOffersCodeActions
         self.activity = activity
         let index = SwiftIndex()
         self.index = index
+        let trust = IDESwiftToolTrust()
+        toolTrust = trust
+        lint = IDESwiftLintService(trustedRoot: { await trust.trustedRoot(for: $0) })
         completion = SwiftCompletionProvider(index: index)
         hover = SwiftHoverProvider(index: index)
         navigation = SwiftNavigationProvider(index: index)
@@ -68,18 +75,41 @@ final class IDESwiftSupport {
         }
     }
 
+    private var externalFormatting: IDESwiftExternalFormattingProvider {
+        IDESwiftExternalFormattingProvider(
+            builtIn: formatting,
+            trustedRoot: { [toolTrust] in await toolTrust.trustedRoot(for: $0) },
+            onFailure: { [weak self] message in await self?.reportToolFailure(message) })
+    }
+
+    /// Why an external tool was not used; set by the window.
+    @ObservationIgnored var onToolFailure: (@MainActor (String) -> Void)?
+
+    private func reportToolFailure(_ message: String) {
+        onToolFailure?(message)
+    }
+
     var languageService: IDESwiftLanguageService {
         IDESwiftLanguageService(
             support: self,
             providers: LanguageProviders(
                 completion: [completion],
                 hover: [hover],
-                diagnostics: [diagnostics, SwiftInspectionDiagnosticProvider(service: inspections)],
+                diagnostics: [
+                    diagnostics,
+                    // Silent while SourceKit-LSP is connected: the compiler's own errors are better.
+                    SwiftTypeCheckDiagnosticProvider(index: index, isSuppressed: sourceKitOffersCodeActions),
+                    IDESwiftDeduplicatedInspectionProvider(
+                        base: SwiftInspectionDiagnosticProvider(service: inspections), lint: lint),
+                    lint
+                ],
                 navigation: [navigation],
-                formatting: formatting,
+                formatting: externalFormatting,
                 signatureHelp: signatureHelp,
-                codeActions: SwiftCodeActionProvider(
-                    inspections: inspections, sourceKitOffersCodeActions: sourceKitOffersCodeActions),
+                codeActions: IDESwiftLintCodeActionProvider(
+                    base: SwiftCodeActionProvider(
+                        inspections: inspections, sourceKitOffersCodeActions: sourceKitOffersCodeActions),
+                    lint: lint),
                 rename: rename,
                 refactoring: refactoring,
                 codeGeneration: codeGeneration,
@@ -102,6 +132,7 @@ final class IDESwiftSupport {
 
     func projectDidChange(root: URL?) {
         indexedRoot = root
+        toolTrust.root = root
         rebuild?.cancel()
         // Marked before the task starts: until the walk's first line runs the index looks empty, not unbuilt.
         let token = activity.begin(.swift)
@@ -173,6 +204,7 @@ final class IDESwiftSupport {
             for item in items {
                 indexTasks[item.key] = Task {
                     await inspections.runIndexInspections(for: item.url, text: item.text)
+                    await runLint(url: item.url, text: item.text)
                 }
             }
         }
@@ -194,11 +226,43 @@ final class IDESwiftSupport {
         indexTasks[key] = Task {
             await index.noteOpenDocument(url: url, text: text)
             await inspections.runIndexInspections(for: url, text: text)
+            await runLint(url: url, text: text)
         }
+    }
+
+    /// Lints one file's text and asks the panes showing it to re-read when the findings changed.
+    private func runLint(url: URL, text: String) async {
+        guard !Task.isCancelled, await lint.lint(url: url, text: text) else { return }
+        onInspectionDiagnostics?(url, [])
     }
 
     /// The indentation unit the formatter lays code out with, from the editor's settings.
     func setIndentUnitProvider(_ provider: (@Sendable () async -> String)?) {
         Task { await formatting.setIndentUnitProvider(provider) }
+    }
+}
+
+/// Which folder swift-format and SwiftLint may run in: the open project, once the user has
+/// trusted it for SwiftPM, Xcode or SourceKit-LSP.
+final class IDESwiftToolTrust: @unchecked Sendable {
+    private let lock = NSLock()
+    private var currentRoot: URL?
+
+    var root: URL? {
+        get { lock.withLock { currentRoot } }
+        set { lock.withLock { currentRoot = newValue } }
+    }
+
+    func trustedRoot(for file: URL) async -> URL? {
+        guard let root, file.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/") else { return nil }
+        let trusted = await MainActor.run {
+            IDESharedServices.shared.swiftPMTrust.isTrusted(root)
+                || IDESharedServices.shared.xcodeTrust.isTrusted(root)
+                || IDELanguageServerTrust(
+                    directory: IDELanguageServerHost.defaultTrustDirectory(),
+                    fileName: IDESourceKitServer.definition().trustFile
+                ).isTrusted(root)
+        }
+        return trusted ? root : nil
     }
 }

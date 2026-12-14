@@ -218,6 +218,72 @@ final class SwiftSourceKitCeilingTests: XCTestCase {
         XCTAssertFalse(outline.contains("height"), "a member the edit removed: \(outline)")
     }
 
+    // MARK: - Semantic colours
+
+    /// Settles whether the server's semantic tokens can be painted over the native ones: they arrive for the
+    /// opened file, the legend names kinds this client colours, and a later buffer moves them with its text.
+    func testSourceKitSemanticTokensDecodeAgainstItsLegendAndFollowEdits() async throws {
+        guard ProcessInfo.processInfo.environment["SWIFT_PARITY"] == "1" else {
+            throw XCTSkip("Runs only with SWIFT_PARITY=1")
+        }
+        let server = try SourceKitProcess.discover()
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-sourcekit-tokens-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("Box.swift")
+        let text = "struct Box { var width = 1 }\nfunc use() { let box = Box(); print(box.width) }\n"
+        try text.write(to: url, atomically: true, encoding: .utf8)
+
+        let session = try server.start(root: root)
+        defer { session.stop() }
+        let id = DocumentID()
+        func buffer(_ text: String) -> Document {
+            let origin = TextPosition(line: 0, column: 0, utf16Offset: 0)
+            return Document(
+                id: id, url: url, displayName: "Box.swift", contentSnapshot: TextSnapshot(version: 0, text: text),
+                selection: Selection(range: EditorIntelligence.TextRange(start: origin, end: origin)),
+                cursor: Cursor(position: origin), viewport: Viewport(x: 0, y: 0, width: 800, height: 600),
+                languageIdentifier: "swift"
+            )
+        }
+        let workspace = Workspace()
+        await workspace.openDocument(buffer(text))
+        let sync = LSPWorkspaceDocumentSync(client: session.client, languages: ["swift"])
+        await sync.start(workspace: workspace)
+        defer { Task { await sync.stop() } }
+
+        let connections = LSPConnectionBox(client: session.client)
+        let service = LSPLanguageService(
+            configuration: LSPLanguageConfiguration(
+                name: "SourceKit-LSP", languageIdentifiers: ["swift"], enabledFeatures: [.semanticTokens],
+                diagnosticSource: DiagnosticSourceID(rawValue: "sourcekit-lsp")),
+            connections: connections)
+        let provider = try XCTUnwrap(service.providers.semanticTokens)
+
+        func highlights(_ text: String) async -> [(String, String)] {
+            for _ in 0..<40 {
+                let found = await provider.semanticHighlights(forSource: text, documentURL: url) ?? []
+                if !found.isEmpty {
+                    let ns = text as NSString
+                    return found.map { (ns.substring(with: NSRange(location: $0.range.lowerBound, length: $0.range.count)), $0.highlightName) }
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            return []
+        }
+        let first = await highlights(text)
+        print("sourcekit-lsp legend: \(await session.client.semanticTokenTypes() ?? [])")
+        print("sourcekit-lsp tokens: \(first)")
+        XCTAssertTrue(first.contains { $0 == ("Box", "type") }, "\(first)")
+        XCTAssertTrue(first.contains { $0 == ("width", "property") }, "\(first)")
+
+        let edited = "// one more line\n" + text
+        await workspace.updateDocument(buffer(edited))
+        let second = await highlights(edited)
+        XCTAssertTrue(second.contains { $0 == ("width", "property") }, "after an edit: \(second)")
+    }
+
     // MARK: - SDK interfaces
 
     /// Go to Definition on an SDK type lands in a generated interface that the app treats as a read-only

@@ -382,7 +382,7 @@ final class IDELanguageServerHost {
         return text.isEmpty ? nil : text
     }
 
-    private static func defaultTrustDirectory() -> URL {
+    static func defaultTrustDirectory() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         return base.appendingPathComponent("com.umbra.editor", isDirectory: true)

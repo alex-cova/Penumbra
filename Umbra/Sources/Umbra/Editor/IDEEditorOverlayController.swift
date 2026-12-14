@@ -41,17 +41,25 @@ final class IDEEditorOverlayController {
             textView.setSemanticHighlights([])
             return
         }
+        // A file opening or switching to the front: colour it from what is known before a server answers.
+        let paintsEarly = delay == .zero
         settle.schedule(textView: textView, id: Self.semanticID, phase: .visible, after: delay) { textView, snapshot in
             // The file the editor shows: a language server answers only for the document it opened.
             let documentURL = textView.documentURL
+            let apply: @MainActor @Sendable ([SemanticHighlight]) -> Void = { [weak textView] highlights in
+                guard let textView, textView.contentGeneration == snapshot.generation else { return }
+                textView.setSemanticHighlights(highlights.map {
+                    SyntaxHighlightRange(range: NSRange(location: $0.range.lowerBound, length: $0.range.count), highlightName: $0.highlightName)
+                })
+            }
             let highlights = await runDetached(priority: .utility) { () -> [SemanticHighlight]? in
                 guard !Task.isCancelled else { return nil }
-                return await provider.semanticHighlights(forSource: snapshot.text, documentURL: documentURL)
+                return await provider.semanticHighlights(
+                    forSource: snapshot.text, documentURL: documentURL,
+                    interim: { early in if paintsEarly { await apply(early) } })
             }
-            guard !Task.isCancelled, let highlights, textView.contentGeneration == snapshot.generation else { return }
-            textView.setSemanticHighlights(highlights.map {
-                SyntaxHighlightRange(range: NSRange(location: $0.range.lowerBound, length: $0.range.count), highlightName: $0.highlightName)
-            })
+            guard !Task.isCancelled, let highlights else { return }
+            apply(highlights)
         }
     }
 

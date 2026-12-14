@@ -20,6 +20,7 @@ private struct IDESwiftServerSettings: View {
     @AppStorage(IDELanguageServerHost.enabledDefaultsKey) private var enabled = true
     @AppStorage(IDESourceKitServer.pathKey) private var path = ""
     @AppStorage(IDESwiftToolchain.pathKey) private var toolchain = ""
+    @AppStorage(IDESourceKitServer.semanticColoursKey) private var semanticColours = true
 
     var body: some View {
         IDESettingsSection(
@@ -34,9 +35,43 @@ private struct IDESwiftServerSettings: View {
                 "starts only after you trust the folder."
         ) {
             IDESettingsToggle("Use SourceKit-LSP", isOn: $enabled)
+            IDESettingsToggle(
+                "Semantic colours from SourceKit-LSP", isOn: $semanticColours,
+                detail: "Painted over Umbra's own. Takes effect in windows opened afterwards.")
             IDEServerPathField(title: "sourcekit-lsp", path: $path)
         }
+        IDESwiftToolSettings()
         IDESwiftInspectionsSettings()
+    }
+}
+
+private struct IDESwiftToolSettings: View {
+    @AppStorage(IDESwiftTools.formatterKey) private var formatter = IDESwiftTools.FormatterChoice.automatic.rawValue
+    @AppStorage(IDESwiftTools.lintKey) private var lint = IDESwiftTools.LintChoice.automatic.rawValue
+    @AppStorage(IDESwiftTools.hidesDuplicatesKey) private var hidesDuplicates = false
+    @AppStorage(IDESwiftTools.swiftFormatPathKey) private var formatterPath = ""
+    @AppStorage(IDESwiftTools.swiftLintPathKey) private var lintPath = ""
+
+    var body: some View {
+        IDESettingsSection(
+            "Formatting and Linting",
+            footer: "Automatic uses swift-format in a project with a .swift-format and SwiftLint in one with a .swiftlint.yml. " +
+                "Both run only in a folder you have trusted. SwiftLint reads a file after you save or open it."
+        ) {
+            IDESettingsPicker("Formatter", selection: $formatter) {
+                Text("Automatic").tag(IDESwiftTools.FormatterChoice.automatic.rawValue)
+                Text("Built-in").tag(IDESwiftTools.FormatterChoice.builtIn.rawValue)
+                Text("swift-format").tag(IDESwiftTools.FormatterChoice.swiftFormat.rawValue)
+            }
+            IDEServerPathField(title: "swift-format", path: $formatterPath)
+            IDESettingsPicker("SwiftLint", selection: $lint) {
+                Text("Automatic").tag(IDESwiftTools.LintChoice.automatic.rawValue)
+                Text("Off").tag(IDESwiftTools.LintChoice.off.rawValue)
+                Text("On").tag(IDESwiftTools.LintChoice.on.rawValue)
+            }
+            IDEServerPathField(title: "swiftlint", path: $lintPath)
+            IDESettingsToggle("Hide built-in inspections that SwiftLint also reports", isOn: $hidesDuplicates)
+        }
     }
 }
 

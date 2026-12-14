@@ -234,7 +234,13 @@ public struct LanguageServiceRegistry: Sendable {
     /// it has one. The host asks (a gutter column is reserved only when line markers exist), then
     /// calls the provider directly.
     public func semanticTokens(for languageIdentifier: String?) -> (any SemanticTokenProviding)? {
-        owner(of: languageIdentifier, feature: .semanticTokens, \.semanticTokens)
+        // Highest tier first: each one above paints over the ones below it.
+        let all = readyServices(for: languageIdentifier, feature: .semanticTokens).compactMap { $0.providers.semanticTokens }
+        guard var layered = all.last else { return nil }
+        for overlay in all.dropLast().reversed() {
+            layered = LayeredSemanticTokenProvider(base: layered, overlay: overlay)
+        }
+        return layered
     }
     /// Every extension marker kind the registered services declare, ordered by group then title (what Settings lists).
     public var lineMarkerDescriptors: [LineMarkerDescriptor] {

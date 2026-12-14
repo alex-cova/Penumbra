@@ -1,11 +1,11 @@
 {
-  "compiler" : "6.4",
+  "compiler" : "6.4.2",
   "keys" : {
     "argument_out_of_order_unnamed_named" : {
-      "native" : 0,
-      "nativeMatched" : 0,
+      "native" : 2,
+      "nativeMatched" : 2,
       "oracle" : 1,
-      "oracleMatched" : 0
+      "oracleMatched" : 1
     },
     "async_expr_without_await" : {
       "native" : 0,
@@ -14,8 +14,8 @@
       "oracleMatched" : 0
     },
     "cannot_convert_argument_value" : {
-      "native" : 0,
-      "nativeMatched" : 0,
+      "native" : 2,
+      "nativeMatched" : 2,
       "oracle" : 1,
       "oracleMatched" : 0
     },
@@ -50,10 +50,10 @@
       "oracleMatched" : 0
     },
     "missing_argument_named" : {
-      "native" : 0,
-      "nativeMatched" : 0,
+      "native" : 2,
+      "nativeMatched" : 2,
       "oracle" : 1,
-      "oracleMatched" : 0
+      "oracleMatched" : 1
     },
     "missing_return_decl" : {
       "native" : 0,

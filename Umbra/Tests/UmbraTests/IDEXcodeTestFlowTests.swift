@@ -523,8 +523,8 @@ final class IDEXcodeTestFlowTests: XCTestCase, @unchecked Sendable {
         defer { tearDown(fixture) }
         let doc = try document(fixture.testFile)
         XCTAssertTrue(fixture.provider.canRun(doc))
-        XCTAssertEqual(fixture.provider.runHelp(fileURL: fixture.testFile), "Run tests")
-        XCTAssertFalse(fixture.provider.canDebug(fileURL: fixture.testFile))
+        XCTAssertEqual(fixture.provider.runHelp(fileURL: fixture.testFile), "Run tests of \(fixture.testTarget)")
+        XCTAssertTrue(fixture.provider.canDebug(fileURL: fixture.testFile))
 
         let places = await fixture.provider.runnableLocations(in: doc)
         XCTAssertEqual(places.map(\.kind), [.testGroup, .test, .test])
@@ -535,9 +535,11 @@ final class IDEXcodeTestFlowTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(filter, "\(fixture.testTarget)/\(fixture.testTarget)/testExample")
 
         let appFile = fixture.root.appendingPathComponent("FlowApp/FlowAppApp.swift")
-        XCTAssertFalse(fixture.provider.canRun(try document(appFile)))
-        XCTAssertEqual(fixture.provider.runHelp(fileURL: appFile),
-            "Run (no test target holds this file)")
+        XCTAssertTrue(fixture.provider.canRun(try document(appFile)))
+        XCTAssertEqual(fixture.provider.context(for: appFile), .program(target: fixture.appTarget))
+        XCTAssertEqual(fixture.provider.runHelp(fileURL: appFile), "Run \(fixture.appTarget)")
+        let appPlaces = await fixture.provider.runnableLocations(in: try document(appFile))
+        XCTAssertEqual(appPlaces.map(\.kind), [.entryPoint])
     }
 
     // MARK: Real toolchain

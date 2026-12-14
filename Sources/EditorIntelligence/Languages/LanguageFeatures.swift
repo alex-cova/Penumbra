@@ -29,11 +29,77 @@ public protocol SemanticTokenProviding: Sendable {
     /// that asks a server about the document must use this: a language server only answers for
     /// a document it was told about (`didOpen`), under that URI. The default ignores the URL.
     func semanticHighlights(forSource source: String, documentURL: URL?) async -> [SemanticHighlight]?
+
+    /// The same, handing `interim` what is known before the slower part answers, for a host that
+    /// wants colours on the first frames of a file. The default hands over nothing early.
+    func semanticHighlights(
+        forSource source: String, documentURL: URL?,
+        interim: @Sendable ([SemanticHighlight]) async -> Void
+    ) async -> [SemanticHighlight]?
 }
 
 extension SemanticTokenProviding {
     public func semanticHighlights(forSource source: String, documentURL: URL?) async -> [SemanticHighlight]? {
         await semanticHighlights(forSource: source)
+    }
+
+    public func semanticHighlights(
+        forSource source: String, documentURL: URL?,
+        interim: @Sendable ([SemanticHighlight]) async -> Void
+    ) async -> [SemanticHighlight]? {
+        await semanticHighlights(forSource: source, documentURL: documentURL)
+    }
+}
+
+/// Several tiers' colours for one language: `overlay` (a language server) wins wherever it says
+/// something, and `base` (the native analysis) keeps the rest. A server that is not ready, or
+/// answers nothing, therefore leaves the native colours showing.
+struct LayeredSemanticTokenProvider: SemanticTokenProviding {
+    let base: any SemanticTokenProviding
+    let overlay: any SemanticTokenProviding
+
+    func semanticHighlights(forSource source: String) async -> [SemanticHighlight]? {
+        await semanticHighlights(forSource: source, documentURL: nil)
+    }
+
+    func semanticHighlights(forSource source: String, documentURL: URL?) async -> [SemanticHighlight]? {
+        await semanticHighlights(forSource: source, documentURL: documentURL, interim: { _ in })
+    }
+
+    func semanticHighlights(
+        forSource source: String, documentURL: URL?,
+        interim: @Sendable ([SemanticHighlight]) async -> Void
+    ) async -> [SemanticHighlight]? {
+        async let upper = overlay.semanticHighlights(forSource: source, documentURL: documentURL)
+        let lower = await base.semanticHighlights(forSource: source, documentURL: documentURL)
+        if let lower { await interim(lower) }
+        guard let above = await upper, !above.isEmpty else { return lower }
+        return Self.merge(lower ?? [], under: above)
+    }
+
+    /// Both lists are in position order. A base highlight that overlaps one above is dropped, except
+    /// that for the same range a finer name of the same class (`type.enum` under `type`) is kept:
+    /// a server's kinds are often coarser than the native analysis.
+    static func merge(_ lower: [SemanticHighlight], under above: [SemanticHighlight]) -> [SemanticHighlight] {
+        var result: [SemanticHighlight] = []
+        result.reserveCapacity(lower.count + above.count)
+        var next = 0
+        for highlight in lower {
+            while next < above.count, above[next].range.upperBound <= highlight.range.lowerBound {
+                result.append(above[next])
+                next += 1
+            }
+            if next < above.count, above[next].range.lowerBound < highlight.range.upperBound {
+                if above[next].range == highlight.range, highlight.highlightName.hasPrefix(above[next].highlightName + ".") {
+                    result.append(highlight)
+                    next += 1
+                }
+                continue
+            }
+            result.append(highlight)
+        }
+        result.append(contentsOf: above[next...])
+        return result
     }
 }
 

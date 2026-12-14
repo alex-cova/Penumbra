@@ -5,7 +5,7 @@ Regenerated from `Tests/PenumbraTests/Fixtures/SwiftParityCorpus/baseline.json` 
 ratcheted (`SWIFT_PARITY=1 UPDATE_SWIFT_PARITY_BASELINE=1 swift test --filter SwiftParityCorpusTests`);
 do not hand-edit the numbers.
 
-Compiler under test: Apple Swift 6.4. The oracle is `swiftc -emit-sil -Onone`
+Compiler under test: Apple Swift 6.4.2. The oracle is `swiftc -emit-sil -Onone`
 with `-Xfrontend -debug-diagnostic-names`, so SIL diagnostics such as `missing_return_decl` are
 labelled too. Error recall and precision only in this phase.
 
@@ -13,20 +13,21 @@ labelled too. Error recall and precision only in this phase.
 
 Recall: the share of `swiftc` errors the native checker reports on the same line. Precision: the
 share of native findings `swiftc` agrees with on the same line, per group. Native side today:
-`SwiftDiagnosticProvider`, which reports syntax problems only, so every type error is at 0%
-until a native rule maps its code to a group.
+`SwiftDiagnosticProvider` (syntax warnings) and `SwiftTypeCheckDiagnosticProvider` (a missing
+member of a project type, argument labels nothing takes). Every other error is at 0% until a
+native rule maps its code to a group.
 
 | key | group | recall | precision | oracle errors | native findings |
 |---|---|---|---|---|---|
-| `argument_out_of_order_unnamed_named` | arguments | 0% (0/1) | n/a | 1 | 0 |
+| `argument_out_of_order_unnamed_named` | arguments | 100% (1/1) | 100% | 1 | 2 |
 | `async_expr_without_await` | effects | 0% (0/1) | n/a | 1 | 0 |
-| `cannot_convert_argument_value` | arguments | 0% (0/1) | n/a | 1 | 0 |
+| `cannot_convert_argument_value` | arguments | 0% (0/1) | 100% | 1 | 2 |
 | `cannot_convert_to_return_type` | type-mismatch | 0% (0/1) | n/a | 1 | 0 |
 | `cannot_find_in_scope` | unresolved | 0% (0/3) | n/a | 3 | 0 |
 | `cannot_find_type_in_scope` | unresolved | 0% (0/1) | n/a | 1 | 0 |
 | `could_not_find_type_member` | no-member | 0% (0/2) | n/a | 2 | 0 |
 | `could_not_find_value_member` | no-member | 0% (0/1) | n/a | 1 | 0 |
-| `missing_argument_named` | arguments | 0% (0/1) | n/a | 1 | 0 |
+| `missing_argument_named` | arguments | 100% (1/1) | 100% | 1 | 2 |
 | `missing_return_decl` | missing-return | 0% (0/1) | n/a | 1 | 0 |
 | `optional_not_unwrapped` | type-mismatch | 0% (0/1) | n/a | 1 | 0 |
 | `throwing_call_without_try` | effects | 0% (0/1) | n/a | 1 | 0 |

@@ -37,16 +37,18 @@ public enum XcodeTestCommand {
     }
 
     /// `xcodebuild build -project <project> -scheme <scheme> -configuration <configuration>
-    /// -derivedDataPath <cache> build`: a Release build into the cache, for Profile.
+    /// -derivedDataPath <cache> build`: a build into the cache, Release for Profile and Debug for
+    /// Run and Debug. `action` is `build-for-testing` when the test bundle is wanted.
     public static func buildArguments(
         project: URL? = nil, scheme: String, configuration: String = "Release",
-        derivedDataPath: URL? = nil
+        derivedDataPath: URL? = nil, destination: String? = nil, action: String = "build"
     ) -> [String] {
-        var arguments = ["build"]
+        var arguments = [action]
         if let project { arguments += ["-project", project.path] }
         arguments += ["-scheme", scheme, "-configuration", configuration]
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
-        arguments += ["build"]
+        if let destination { arguments += ["-destination", destination] }
+        arguments += [action]
         return arguments
     }
 
@@ -56,40 +58,77 @@ public enum XcodeTestCommand {
     /// with the default location.
     public static func showBuildSettingsArguments(
         project: URL? = nil, scheme: String, configuration: String = "Release",
-        derivedDataPath: URL? = nil
+        derivedDataPath: URL? = nil, destination: String? = nil, action: String? = nil
     ) -> [String] {
         var arguments: [String] = []
         if let project { arguments += ["-project", project.path] }
         arguments += ["-scheme", scheme, "-configuration", configuration]
         if let derivedDataPath { arguments += ["-derivedDataPath", derivedDataPath.path] }
+        if let destination { arguments += ["-destination", destination] }
         arguments += ["-showBuildSettings", "-json"]
+        if let action { arguments += [action] }
         return arguments
     }
 
-    /// The product executable from `-showBuildSettings -json`: `TARGET_BUILD_DIR` plus
-    /// `EXECUTABLE_PATH` of the first setting that names both, else nil. Every `[...]` run in
-    /// the output is tried in order: a run's joined output keeps `xcodebuild`'s stderr warnings
-    /// (with their own `[pid:tid]` brackets) around the JSON, so the first brackets are rarely
-    /// the array.
-    public static func executableURL(from output: Data) -> URL? {
-        guard let text = String(data: output, encoding: .utf8) else { return nil }
-        var search = text.startIndex
-        while let open = text[search...].firstIndex(of: "["), let array = jsonArray(from: open, in: text) {
-            if let json = array.data(using: .utf8),
-               let settings = try? JSONDecoder().decode([BuildSettings].self, from: json) {
-                for entry in settings {
-                    guard let directory = entry.buildSettings["TARGET_BUILD_DIR"],
-                          let executable = entry.buildSettings["EXECUTABLE_PATH"],
-                          !directory.isEmpty, !executable.isEmpty else { continue }
-                    return URL(fileURLWithPath: directory).appendingPathComponent(executable)
-                }
+    /// What one target's build left behind, from `-showBuildSettings -json`.
+    public struct Product: Equatable, Sendable {
+        /// `TARGET_BUILD_DIR`: where the product is, and where its sibling frameworks are.
+        public var directory: URL
+        /// The program inside the product: `Foo.app/Contents/MacOS/Foo`, or a tool itself.
+        public var executable: URL?
+        /// The product itself, such as `FooTests.xctest`.
+        public var product: URL?
+        public var moduleName: String?
+        /// The app an app-hosted test bundle is injected into.
+        public var testHost: String?
+    }
+
+    /// The product of `target`, or of the first entry that has one when `target` is nil.
+    public static func product(from output: Data, target: String? = nil) -> Product? {
+        for entry in buildSettings(from: output) where target == nil || entry.target == target {
+            let settings = entry.buildSettings
+            guard let directory = settings["TARGET_BUILD_DIR"], !directory.isEmpty else { continue }
+            let root = URL(fileURLWithPath: directory)
+            func inside(_ key: String) -> URL? {
+                guard let path = settings[key], !path.isEmpty else { return nil }
+                return root.appendingPathComponent(path)
             }
-            search = text.index(after: open)
+            let host = settings["TEST_HOST"]
+            return Product(
+                directory: root, executable: inside("EXECUTABLE_PATH"), product: inside("FULL_PRODUCT_NAME"),
+                moduleName: settings["PRODUCT_MODULE_NAME"], testHost: host?.isEmpty == false ? host : nil)
         }
         return nil
     }
 
+    /// The product executable from `-showBuildSettings -json`.
+    public static func executableURL(from output: Data, target: String? = nil) -> URL? {
+        product(from: output, target: target)?.executable
+    }
+
+    /// Every `[...]` run in the output is tried in order: a run's joined output keeps
+    /// `xcodebuild`'s stderr warnings (with their own `[pid:tid]` brackets) around the JSON, so
+    /// the first brackets are rarely the array.
+    private static func buildSettings(from output: Data) -> [BuildSettings] {
+        guard let text = String(data: output, encoding: .utf8) else { return [] }
+        var search = text.startIndex
+        while let open = text[search...].firstIndex(of: "["), let array = jsonArray(from: open, in: text) {
+            if let json = array.data(using: .utf8),
+               let settings = try? JSONDecoder().decode([BuildSettings].self, from: json), !settings.isEmpty {
+                return settings
+            }
+            search = text.index(after: open)
+        }
+        return []
+    }
+
+    /// Whether `xcodebuild` refused the Mac as a destination: a project with only iOS targets.
+    public static func hasNoMacDestination(output: String) -> Bool {
+        output.contains("Unable to find a destination matching")
+    }
+
     private struct BuildSettings: Decodable {
+        var target: String?
         var buildSettings: [String: String]
     }
 

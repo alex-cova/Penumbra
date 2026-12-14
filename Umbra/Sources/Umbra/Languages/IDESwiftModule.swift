@@ -193,13 +193,14 @@ extension IDEWorkspace {
         ))
     }
 
-    /// SwiftPM programs only: an Xcode scheme keeps its own arguments.
     fileprivate func editSwiftLaunchSettings() {
-        guard let provider = runProviders.provider(IDESwiftRunProvider.self) else {
-            notifications.post("Launch settings are for SwiftPM packages.", category: .general)
-            return
+        if let provider = runProviders.provider(IDESwiftRunProvider.self) {
+            provider.editLaunchSettings(fileURL: runEligibility.runFileURL)
+        } else if let provider = runProviders.provider(IDEXcodeRunProvider.self) {
+            provider.editLaunchSettings(fileURL: runEligibility.runFileURL)
+        } else {
+            notifications.post("This folder has no Swift program to configure.", category: .general)
         }
-        provider.editLaunchSettings(fileURL: runEligibility.runFileURL)
     }
 
     fileprivate func showSwiftPMTargets() {

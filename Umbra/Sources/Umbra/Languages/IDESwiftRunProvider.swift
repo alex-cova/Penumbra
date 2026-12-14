@@ -11,6 +11,59 @@ struct IDESwiftLaunchSettings: Equatable, Sendable {
 
     var programArguments: [String] { JavaCommandLine.split(arguments) }
 
+    /// Where both Swift run providers keep them: `[root#program: [arguments, directory]]`.
+    static let defaultsKey = "umbra.swift.launchSettings"
+
+    static func load(key: String, from defaults: UserDefaults) -> IDESwiftLaunchSettings {
+        guard let entry = defaults.dictionary(forKey: defaultsKey)?[key] as? [String: String]
+        else { return IDESwiftLaunchSettings() }
+        return IDESwiftLaunchSettings(arguments: entry["arguments"] ?? "", workingDirectory: entry["directory"])
+    }
+
+    func save(key: String, to defaults: UserDefaults) {
+        var all = defaults.dictionary(forKey: Self.defaultsKey) ?? [:]
+        var entry: [String: String] = [:]
+        if !arguments.isEmpty { entry["arguments"] = arguments }
+        if let workingDirectory, !workingDirectory.isEmpty { entry["directory"] = workingDirectory }
+        all[key] = entry.isEmpty ? nil : entry
+        defaults.set(all, forKey: Self.defaultsKey)
+    }
+
+    /// The Launch Settings dialog for `program`. Nil when cancelled.
+    @MainActor
+    func prompt(program: String, rootName: String, in window: NSWindow?) async -> IDESwiftLaunchSettings? {
+        func field(_ value: String, _ placeholder: String) -> NSTextField {
+            let field = NSTextField(string: value)
+            field.placeholderString = placeholder
+            field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            field.setAccessibilityLabel(placeholder)
+            return field
+        }
+        let argumentsField = field(arguments, "Program arguments")
+        let directoryField = field(workingDirectory ?? "", "Working directory (\(rootName) folder)")
+        let stack = NSStackView(views: [
+            NSTextField(labelWithString: "Program arguments"), argumentsField,
+            NSTextField(labelWithString: "Working directory, absolute or inside the \(rootName)"), directoryField
+        ])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.frame = NSRect(x: 0, y: 0, width: 380, height: 104)
+        argumentsField.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        directoryField.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        var alert = IDEAlert(
+            title: "Launch Settings for “\(program)”",
+            detail: "Used by Run, Debug and Profile on this Mac.",
+            buttons: [.init(title: "Save"), .init(title: "Cancel")]
+        )
+        alert.accessory = stack
+        alert.initialFirstResponder = argumentsField
+        guard await alert.present(in: window) == 0 else { return nil }
+        return IDESwiftLaunchSettings(
+            arguments: argumentsField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+            workingDirectory: directoryField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
     /// A relative directory is inside the package. An absolute one is used as given. Empty stays the package.
     func directory(package root: URL) -> URL {
         guard let workingDirectory, !workingDirectory.isEmpty else { return root }
@@ -35,9 +88,9 @@ final class IDESwiftRunProvider: IDERunProvider {
 
     /// One identity per program, so a rerun takes over the tab of the last run of it.
     private var configurationIDs: [String: UUID] = [:]
-    /// Where launch settings are kept: `[package path#executable: [arguments, directory]]`.
+    /// Where launch settings are kept.
     private let defaults: UserDefaults
-    static let launchSettingsKey = "umbra.swift.launchSettings"
+    static let launchSettingsKey = IDESwiftLaunchSettings.defaultsKey
     private var lastTest: TestRun?
 
     private struct TestRun {
@@ -56,19 +109,12 @@ final class IDESwiftRunProvider: IDERunProvider {
     /// What Run uses for `executable` when the user has set arguments or a working directory.
     func setLaunchSettings(_ settings: IDESwiftLaunchSettings, for executable: String) {
         guard let key = launchKey(executable) else { return }
-        var all = defaults.dictionary(forKey: Self.launchSettingsKey) ?? [:]
-        var entry: [String: String] = [:]
-        if !settings.arguments.isEmpty { entry["arguments"] = settings.arguments }
-        if let directory = settings.workingDirectory, !directory.isEmpty { entry["directory"] = directory }
-        all[key] = entry.isEmpty ? nil : entry
-        defaults.set(all, forKey: Self.launchSettingsKey)
+        settings.save(key: key, to: defaults)
     }
 
     func launchSettings(for executable: String) -> IDESwiftLaunchSettings {
-        guard let key = launchKey(executable),
-              let entry = defaults.dictionary(forKey: Self.launchSettingsKey)?[key] as? [String: String]
-        else { return IDESwiftLaunchSettings() }
-        return IDESwiftLaunchSettings(arguments: entry["arguments"] ?? "", workingDirectory: entry["directory"])
+        guard let key = launchKey(executable) else { return IDESwiftLaunchSettings() }
+        return IDESwiftLaunchSettings.load(key: key, from: defaults)
     }
 
     private func launchKey(_ executable: String) -> String? {
@@ -89,37 +135,9 @@ final class IDESwiftRunProvider: IDERunProvider {
             return
         }
         let current = launchSettings(for: program)
-        func field(_ value: String, _ placeholder: String) -> NSTextField {
-            let field = NSTextField(string: value)
-            field.placeholderString = placeholder
-            field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-            field.setAccessibilityLabel(placeholder)
-            return field
-        }
-        let arguments = field(current.arguments, "Program arguments")
-        let directory = field(current.workingDirectory ?? "", "Working directory (package folder)")
-        let stack = NSStackView(views: [
-            NSTextField(labelWithString: "Program arguments"), arguments,
-            NSTextField(labelWithString: "Working directory, absolute or inside the package"), directory
-        ])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.frame = NSRect(x: 0, y: 0, width: 380, height: 104)
-        arguments.widthAnchor.constraint(equalToConstant: 380).isActive = true
-        directory.widthAnchor.constraint(equalToConstant: 380).isActive = true
-        var alert = IDEAlert(
-            title: "Launch Settings for “\(program)”",
-            detail: "Used by Run, Debug and Profile on this Mac.",
-            buttons: [.init(title: "Save"), .init(title: "Cancel")]
-        )
-        alert.accessory = stack
-        alert.initialFirstResponder = arguments
         Task {
-            guard await alert.present(in: workspace.window) == 0 else { return }
-            setLaunchSettings(IDESwiftLaunchSettings(
-                arguments: arguments.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
-                workingDirectory: directory.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            ), for: program)
+            guard let edited = await current.prompt(program: program, rootName: "package", in: workspace.window) else { return }
+            setLaunchSettings(edited, for: program)
         }
     }
 
@@ -239,7 +257,10 @@ final class IDESwiftRunProvider: IDERunProvider {
             if mode == .debug { debugExecutable(name) } else { runExecutable(name) }
         case .tests(let target)?:
             if mode == .debug {
-                debugTests(title: target, filters: ["\(target)."])
+                debugTests(
+                    title: target, filters: ["\(target)."],
+                    framework: IDESwiftTestLaunch.framework(of: document.text, line: nil)
+                )
             } else {
                 runTests(title: target, filters: ["\(target)."])
             }
@@ -257,7 +278,10 @@ final class IDESwiftRunProvider: IDERunProvider {
         case .test, .testGroup:
             let filter = testFilter(for: location, in: document)
             if mode == .debug {
-                debugTests(title: location.title, filters: [filter])
+                debugTests(
+                    title: location.title, filters: [filter],
+                    framework: IDESwiftTestLaunch.framework(of: document.text, line: location.line)
+                )
             } else {
                 runTests(title: location.title, filters: [filter])
             }
@@ -395,9 +419,9 @@ final class IDESwiftRunProvider: IDERunProvider {
         }
     }
 
-    /// Builds the test bundle and attaches `lldb-dap` to `xctest` with the gutter's filter.
-    /// `xctest -XCTest Class/method bundle` is what stops inside one XCTest method.
-    private func debugTests(title: String, filters: [String]) {
+    /// Builds the test bundle and starts it under `lldb-dap` with the gutter's filter:
+    /// `xctest -XCTest Class/method bundle` for XCTest, `swiftpm-testing-helper` for Swift Testing.
+    private func debugTests(title: String, filters: [String], framework: IDESwiftTestLaunch.Framework) {
         guard let workspace else { return }
         if swiftPM.isRunningTasks {
             workspace.reportRunProblem("SwiftPM is busy; wait for it or stop it first.")
@@ -425,20 +449,12 @@ final class IDESwiftRunProvider: IDERunProvider {
             let root = self.swiftPM.rootURL ?? bundle.deletingLastPathComponent()
             let userPath = UserDefaults.standard.string(forKey: "umbra.lldbDapPath")
                 ?? ProcessInfo.processInfo.environment["UMBRA_LLDB_DAP_PATH"]
-            let arguments = Self.xctestArguments(filter: filter, bundle: bundle)
+            let swift = IDESwiftPMProjectSystem.resolveSwift(environment: self.swiftPM.launchEnvironment)
             Task {
-                guard let xctest = await Self.resolveXCTest() else {
-                    workspace.debugger.dap.noteFailure("xctest was not found.")
-                    return
-                }
-                guard let adapter = await LLDBDAPAdapter.discover(userPath: userPath) else {
-                    workspace.debugger.dap.noteFailure("lldb-dap was not found.")
-                    return
-                }
-                await workspace.debugger.dap.launch(
-                    adapterPath: adapter, program: URL(fileURLWithPath: xctest), workingDirectory: root,
-                    lineBreakpoints: lines, arguments: arguments
-                )
+                await workspace.debugger.dap.launchTests(
+                    framework: framework, filter: filter, bundle: bundle,
+                    productsDirectory: URL(fileURLWithPath: directory), workingDirectory: root,
+                    lineBreakpoints: lines, userPath: userPath, swift: swift)
             }
         }
     }

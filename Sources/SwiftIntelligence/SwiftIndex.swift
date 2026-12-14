@@ -72,6 +72,8 @@ public actor SwiftIndex {
     /// Module surfaces by module name: built on demand from the indexed models, and dropped on
     /// every mutation (a file's declarations, imports or operators may have changed).
     private var surfaceCache: [String: SwiftModuleSurface] = [:]
+    /// Typealias names by what they name; built on demand, dropped with the other caches.
+    private var aliasesByTarget: [String: [String]]?
 
     // MARK: Configuration
 
@@ -322,6 +324,18 @@ public actor SwiftIndex {
         return result
     }
 
+    /// Everything written about the type called `name`, private members included: its declarations,
+    /// its extensions, and the typealiases that name it (an extension of one adds to the type).
+    public func surface(ofType name: String) async -> (types: [TypeRef], extensions: [TypeRef], aliases: [String]) {
+        for url in declaringFiles(of: name) { await refresh(url) }
+        let aliases = aliasesByTarget ?? typesByName.values.joined().reduce(into: [:]) { result, ref in
+            guard ref.declaration.kind == .typeAlias, let target = ref.declaration.typeName else { return }
+            result[target, default: []].append(ref.declaration.name)
+        }
+        aliasesByTarget = aliases
+        return (typesByName[name] ?? [], extensionsByName[name] ?? [], aliases[name] ?? [])
+    }
+
     /// Project declarations whose names match `prefix`, for completion across files and modules.
     public func exports(matching prefix: String, limit: Int) -> [ExportRef] {
         var matches: [ExportRef] = []
@@ -400,6 +414,7 @@ public actor SwiftIndex {
 
     private func clearTables() {
         exportScan = nil
+        aliasesByTarget = nil
         typesByName = [:]
         extensionsByName = [:]
         topLevelByName = [:]
@@ -433,6 +448,7 @@ public actor SwiftIndex {
         collectPaletteSymbols(model.declarations, container: "", url: url, into: &symbols)
         symbolsByFile[url] = FileSymbols(symbols: symbols, signatures: symbols.map { NameSignature($0.name) })
         exportScan = nil
+        aliasesByTarget = nil
     }
 
     private func remove(_ url: URL) {
@@ -441,6 +457,7 @@ public actor SwiftIndex {
         moduleByFile[url] = nil
         symbolsByFile[url] = nil
         exportScan = nil
+        aliasesByTarget = nil
         for name in old.identifiers {
             names[name]?.remove(url)
             if names[name]?.isEmpty == true { names[name] = nil }

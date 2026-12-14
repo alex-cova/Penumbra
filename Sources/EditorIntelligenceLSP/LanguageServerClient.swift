@@ -187,6 +187,10 @@ public actor LanguageServerClient: LSPClient {
                 dynamicRegistration: false, relatedDocumentSupport: false
             )
             textDocumentCapabilities.codeLens = CodeLensClientCapabilities(dynamicRegistration: false)
+            textDocumentCapabilities.semanticTokens = SemanticTokensClientCapabilities(
+                requests: .init(range: false, delta: false), overlappingTokenSupport: false,
+                multilineTokenSupport: false
+            )
             return InitializeParams(
                 processId: Int(ProcessInfo.processInfo.processIdentifier),
                 clientInfo: InitializeParams.ClientInfo(name: "Umbra"),
@@ -559,6 +563,15 @@ public actor LanguageServerClient: LSPClient {
             activeSignature: help.activeSignature ?? 0,
             activeParameter: help.activeParameter ?? 0
         )
+    }
+
+    /// The token type names the server's `typeIndex` counts into, or nil before it has said.
+    public func semanticTokenTypes() async -> [String]? {
+        switch await capabilities()?.semanticTokensProvider {
+        case .optionA(let options): return options.legend.tokenTypes
+        case .optionB(let registration): return registration.legend.tokenTypes
+        case nil: return nil
+        }
     }
 
     public func requestSemanticTokens(for document: Document) async throws -> EditorIntelligence.LSPSemanticTokens {

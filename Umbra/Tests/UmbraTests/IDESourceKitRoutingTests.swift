@@ -4,10 +4,10 @@ import SwiftIntelligence
 import XCTest
 @testable import Umbra
 
-/// Swift formatting and semantic colours belong to the native providers whether or not SourceKit-LSP
-/// is connected. The semantic tier outranks the native one, so any feature SourceKit claims is
-/// handed to it as soon as the server starts: its semantic-token provider asks about a document the
-/// server never opened (colours freeze) and its formatter ignores the editor's indentation.
+/// Swift formatting belongs to the native provider whether or not SourceKit-LSP is connected: the
+/// semantic tier outranks the native one, and the server's formatter ignores the editor's indentation.
+/// Semantic colours are layered, the server's over the native ones, so a server that is not ready or
+/// answers nothing leaves the native colours showing.
 @MainActor
 final class IDESourceKitRoutingTests: XCTestCase {
     private func makeRegistry() -> (registry: LanguageServiceRegistry, sourceKit: LSPLanguageService) {
@@ -18,10 +18,16 @@ final class IDESourceKitRoutingTests: XCTestCase {
         return (LanguageServiceRegistry(services: [swift, sourceKit]), sourceKit)
     }
 
-    func testSourceKitProvidesNeitherFormattingNorSemanticTokens() {
+    func testSourceKitProvidesNoFormattingAndItsColoursCanBeSwitchedOff() {
         let (_, sourceKit) = makeRegistry()
         XCTAssertNil(sourceKit.providers.formatting)
-        XCTAssertNil(sourceKit.providers.semanticTokens)
+        XCTAssertNotNil(sourceKit.providers.semanticTokens)
+
+        let key = IDESourceKitServer.semanticColoursKey
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(previous, forKey: key) }
+        UserDefaults.standard.set(false, forKey: key)
+        XCTAssertFalse(IDESourceKitServer.features.contains(.semanticTokens))
     }
 
     /// Same defect, same fix: the TypeScript server must not claim semantic tokens either. It keeps
@@ -36,11 +42,13 @@ final class IDESourceKitRoutingTests: XCTestCase {
         XCTAssertEqual(registry.capabilities(for: "typescript").features[.semanticTokens]?.service, "typescript")
     }
 
-    func testTheNativeSwiftServiceOwnsFormattingAndSemanticTokens() {
+    func testTheNativeSwiftServiceOwnsFormattingAndColoursWithoutAServer() async {
         let (registry, _) = makeRegistry()
         let features = registry.capabilities(for: "swift").features
         XCTAssertEqual(features[.formatting]?.service, "swift")
         XCTAssertEqual(features[.semanticTokens]?.service, "swift")
-        XCTAssertTrue(registry.semanticTokens(for: "swift") is SwiftSemanticTokenProvider)
+        // No server is connected, so only the native analysis can have coloured this.
+        let colours = await registry.semanticTokens(for: "swift")?.semanticHighlights(forSource: "struct Box {}")
+        XCTAssertEqual(colours?.map(\.highlightName), ["type.class"])
     }
 }

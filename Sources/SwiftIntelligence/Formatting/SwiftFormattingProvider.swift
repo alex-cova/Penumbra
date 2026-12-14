@@ -77,7 +77,7 @@ public actor SwiftFormattingProvider: FormattingProviding {
     /// line counts match (so carets move with their text), one block edit otherwise. When `lines`
     /// is set, only those (0-based, inclusive) original lines may change, which needs `new` to
     /// have as many lines as `old`.
-    static func edits(from old: String, to new: String, lines: ClosedRange<Int>? = nil) -> [TextEdit] {
+    public static func edits(from old: String, to new: String, lines: ClosedRange<Int>? = nil) -> [TextEdit] {
         guard old != new else { return [] }
         let oldLines = old.components(separatedBy: "\n")
         let newLines = new.components(separatedBy: "\n")

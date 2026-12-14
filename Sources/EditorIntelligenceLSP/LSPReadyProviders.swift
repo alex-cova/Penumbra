@@ -86,10 +86,14 @@ struct LSPReadySemanticTokens: SemanticTokenProviding {
         }
         let document = lspDocument(source: source, url: documentURL, language: language, utf16Offset: 0)
         guard let tokens = try? await client.requestSemanticTokens(for: document) else { return nil }
+        // The server's own list; the protocol's standard order stands in for a client that cannot say.
+        let types = await (client as? LanguageServerClient)?.semanticTokenTypes() ?? lspStandardTokenTypes
+        let map = SourceTextMap(source)
         return LSPSemanticTokenDecoder.decode(tokens.data).compactMap { token in
-            guard let start = utf16Offset(line: token.line, character: token.character, in: source) else { return nil }
-            let end = start + token.length
-            return SemanticHighlight(range: start..<end, highlightName: lspHighlightName(typeIndex: token.typeIndex))
+            guard types.indices.contains(token.typeIndex),
+                  let name = lspHighlightName(tokenType: types[token.typeIndex]),
+                  let start = map.utf16Offset(line: token.line, column: token.character) else { return nil }
+            return SemanticHighlight(range: start..<(start + token.length), highlightName: name)
         }
     }
 }
@@ -319,40 +323,25 @@ private func textPosition(utf16Offset: Int, in source: String) -> TextPosition {
     return TextPosition(line: line, column: offset - lineStart, utf16Offset: offset)
 }
 
-func utf16Offset(line: Int, character: Int, in source: String) -> Int? {
-    let text = source as NSString
-    var current = 0
-    var index = 0
-    while current < line && index < text.length {
-        let unit = text.character(at: index)
-        index += 1
-        if unit == 10 { current += 1 }
-        else if unit == 13 {
-            if index < text.length, text.character(at: index) == 10 { index += 1 }
-            current += 1
-        }
-    }
-    guard current == line else { return nil }
-    let offset = index + character
-    guard offset <= text.length else { return nil }
-    return offset
-}
+private let lspStandardTokenTypes = [
+    "namespace", "type", "class", "enum", "interface", "struct", "typeParameter",
+    "parameter", "variable", "property", "enumMember", "event", "function", "method",
+    "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator"
+]
 
-private func lspHighlightName(typeIndex: Int) -> String {
-    let names = [
-        "namespace", "type", "class", "enum", "interface", "struct", "typeParameter",
-        "parameter", "variable", "property", "enumMember", "event", "function", "method",
-        "macro", "keyword", "modifier", "comment", "string", "number", "regexp", "operator"
-    ]
-    let raw = names.indices.contains(typeIndex) ? names[typeIndex] : "variable"
-    switch raw {
+/// Nil for a kind with no colour of its own (a server's "identifier", say): painting it would
+/// hide what the syntax colours or a lower tier already say.
+private func lspHighlightName(tokenType: String) -> String? {
+    switch tokenType {
     case "class", "struct", "enum", "interface", "type", "typeParameter": return "type"
     case "function", "method", "macro": return "function"
-    case "property", "enumMember": return "property"
+    case "property": return "property"
+    case "enumMember": return "constant"
     case "keyword", "modifier": return "keyword"
     case "comment": return "comment"
     case "string": return "string"
     case "number": return "number"
-    default: return "variable"
+    case "variable", "parameter", "namespace": return "variable"
+    default: return nil
     }
 }

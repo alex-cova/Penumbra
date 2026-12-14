@@ -171,6 +171,9 @@ extension IDEWorkspace {
         intelligenceServices.swiftSupport.openSwiftDocuments = { [weak self] in
             self?.diagnostics.openSwiftDocuments() ?? []
         }
+        intelligenceServices.swiftSupport.onToolFailure = { [weak self] message in
+            self?.notifications.post("The built-in formatter was used", detail: message, category: .general)
+        }
         intelligenceServices.swiftSupport.onOversizedFiles = { [weak self] urls in
             self?.noteOversizedSourceFiles(urls, language: "Swift")
         }

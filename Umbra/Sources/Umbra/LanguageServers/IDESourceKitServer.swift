@@ -9,20 +9,25 @@ enum IDESourceKitServer {
     static let id = "sourcekit-lsp"
     static let pathKey = "umbra.swift.sourcekitPath"
 
-    /// Not `.formatting` and not `.semanticTokens`: the semantic tier outranks the native one while
-    /// the server is connected, so claiming them would hand both away from `SwiftFormattingProvider`
-    /// and `SwiftSemanticTokenProvider`. (The LSP semantic-token provider used to ask about an
-    /// `untitled:…` document the server never opened, error -32001; it now asks about the opened file
-    /// URI, `LSPFakeServerTests.testSemanticTokensAreRequestedForTheOpenedDocumentAndFollowItsLatestText`.
-    /// Turning it on would still hand the colours away from the native tier and has not been checked
-    /// against a live SourceKit-LSP.) And SourceKit's formatter is swift-format with its own style, not the editor's
-    /// indentation settings. Not `.structure` either: it would put the server's `documentSymbol` outline
-    /// in front of `SwiftStructureProvider`'s while connected (F26 gave the LSP service an outline).
-    static let features: Set<LanguageFeature> = [
-        .completion, .hover, .signatureHelp, .definition, .implementation, .typeDefinition, .references,
-        .rename, .codeActions, .diagnostics, .inlayHints,
-        .typeHierarchy, .callHierarchy
-    ]
+    static let semanticColoursKey = "umbra.swift.sourcekitSemanticColours"
+
+    /// Not `.formatting`: the semantic tier outranks the native one while the server is connected, so
+    /// claiming it would take Reformat from the editor's indentation settings (and SourceKit's formatter
+    /// is swift-format, which Settings ▸ Swift chooses separately). Not `.structure` either: it would put
+    /// the server's `documentSymbol` outline in front of `SwiftStructureProvider`'s (F26 gave the LSP
+    /// service an outline). `.semanticTokens` is safe to claim because the registry paints the server's
+    /// colours over `SwiftSemanticTokenProvider`'s rather than instead of them.
+    static var features: Set<LanguageFeature> {
+        var features: Set<LanguageFeature> = [
+            .completion, .hover, .signatureHelp, .definition, .implementation, .typeDefinition, .references,
+            .rename, .codeActions, .diagnostics, .inlayHints,
+            .typeHierarchy, .callHierarchy
+        ]
+        if UserDefaults.standard.object(forKey: semanticColoursKey) as? Bool ?? true {
+            features.insert(.semanticTokens)
+        }
+        return features
+    }
 
     static func definition() -> IDELanguageServerDefinition {
         IDELanguageServerDefinition(

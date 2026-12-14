@@ -157,7 +157,15 @@ final class SwiftParityCorpusTests: XCTestCase {
     }
 
     private func nativeFindings(text: String, name: String) async -> [NativeFinding] {
-        let url = URL(fileURLWithPath: "/tmp/swift-parity/\(name)")
+        // The type checks read a project, so the fixture is the one file of a folder of its own.
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-parity-\(UUID().uuidString)", isDirectory: true).standardizedFileURL
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent(name)
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        let index = SwiftIndex()
+        await index.setRoot(root)
         let origin = TextPosition(line: 0, column: 0, utf16Offset: 0)
         let document = Document(
             url: url,
@@ -168,7 +176,9 @@ final class SwiftParityCorpusTests: XCTestCase {
             viewport: Viewport(x: 0, y: 0, width: 800, height: 600),
             languageIdentifier: "swift"
         )
-        return await SwiftDiagnosticProvider().diagnostics(for: document).map {
+        let findings = await SwiftDiagnosticProvider().diagnostics(for: document)
+            + SwiftTypeCheckDiagnosticProvider(index: index).diagnostics(for: document)
+        return findings.map {
             NativeFinding(rule: $0.code ?? "", line: $0.range.start.line + 1, severity: $0.severity)
         }
     }
@@ -182,7 +192,7 @@ final class SwiftParityCorpusTests: XCTestCase {
 
         /// Native `Diagnostic.code` → the group it answers. Empty until a native rule reports a
         /// `swiftc` error; `syntax` is deliberately absent (a syntax warning is not an oracle key).
-        static let nativeRuleGroups: [String: String] = [:]
+        static let nativeRuleGroups: [String: String] = ["no-member": "no-member", "argument-labels": "arguments"]
 
         /// Related `swiftc` names that one native rule can answer read as one group.
         static func group(forKey key: String) -> String {
@@ -381,8 +391,9 @@ final class SwiftParityCorpusTests: XCTestCase {
 
             Recall: the share of `swiftc` errors the native checker reports on the same line. Precision: the
             share of native findings `swiftc` agrees with on the same line, per group. Native side today:
-            `SwiftDiagnosticProvider`, which reports syntax problems only, so every type error is at 0%
-            until a native rule maps its code to a group.
+            `SwiftDiagnosticProvider` (syntax warnings) and `SwiftTypeCheckDiagnosticProvider` (a missing
+            member of a project type, argument labels nothing takes). Every other error is at 0% until a
+            native rule maps its code to a group.
 
             | key | group | recall | precision | oracle errors | native findings |
             |---|---|---|---|---|---|

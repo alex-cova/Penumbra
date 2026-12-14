@@ -155,7 +155,7 @@ extension IDEXcodeRunProvider {
         Task { [weak self] in
             guard let self else { return }
             guard await self.xcode.ensureTrusted() else { return }
-            self.buildProduct(scheme: scheme) { [weak self] binary in
+            self.buildProduct(scheme: scheme, target: target) { [weak self] binary in
                 guard let binary else {
                     self?.workspace?.reportRunProblem("The Release build did not produce a program to profile.")
                     return
@@ -167,35 +167,44 @@ extension IDEXcodeRunProvider {
 
     /// Builds `scheme` Release into the cache and resolves the product executable from
     /// `-showBuildSettings -json`, for Profile and its tests.
-    func buildProduct(scheme: String, completion: @MainActor @escaping (URL?) -> Void) {
-        guard let model = xcode.model, let root = xcode.rootURL else {
-            completion(nil)
-            return
+    func buildProduct(scheme: String, target: String? = nil, completion: @MainActor @escaping (URL?) -> Void) {
+        buildProduct(scheme: scheme, target: target, configuration: "Release") { product, _ in
+            guard let binary = product?.executable,
+                  FileManager.default.isExecutableFile(atPath: binary.path) else { return completion(nil) }
+            completion(binary)
         }
+    }
+
+    /// Builds `scheme` into the cache, then asks `xcodebuild` where `target`'s product is. A nil
+    /// product comes with what the failing command printed.
+    func buildProduct(
+        scheme: String, target: String?, configuration: String, destination: String? = nil,
+        action: String = "build",
+        completion: @MainActor @escaping (XcodeTestCommand.Product?, String) -> Void
+    ) {
+        guard let model = xcode.model, let root = xcode.rootURL else { return completion(nil, "") }
         let cache = Self.cacheFolder(for: root)
         let derivedData = cache.appendingPathComponent("DerivedData", isDirectory: true)
         try? FileManager.default.createDirectory(at: derivedData, withIntermediateDirectories: true)
         let build = IDEXcodeInvocation(
-            title: "xcodebuild build -scheme \(scheme)",
+            title: "xcodebuild \(action) -scheme \(scheme)",
             arguments: XcodeTestCommand.buildArguments(
-                project: model.projectURL, scheme: scheme, derivedDataPath: derivedData)
+                project: model.projectURL, scheme: scheme, configuration: configuration,
+                derivedDataPath: derivedData, destination: destination, action: action)
         )
         let settings = IDEXcodeInvocation(
             title: "xcodebuild -showBuildSettings -scheme \(scheme)",
             arguments: XcodeTestCommand.showBuildSettingsArguments(
-                project: model.projectURL, scheme: scheme, derivedDataPath: derivedData),
+                project: model.projectURL, scheme: scheme, configuration: configuration,
+                derivedDataPath: derivedData, destination: destination,
+                action: action == "build" ? nil : action),
             collectsDiagnostics: false
         )
         xcode.run([build, settings]) { outcomes in
-            guard outcomes.count == 2, outcomes.allSatisfy(\.succeeded),
-                  let settingsData = outcomes.last?.output.data(using: .utf8),
-                  let binary = XcodeTestCommand.executableURL(from: settingsData),
-                  FileManager.default.isExecutableFile(atPath: binary.path)
-            else {
-                completion(nil)
-                return
+            guard outcomes.count == 2, outcomes.allSatisfy(\.succeeded), let output = outcomes.last?.output else {
+                return completion(nil, outcomes.last?.output ?? "")
             }
-            completion(binary)
+            completion(XcodeTestCommand.product(from: Data(output.utf8), target: target), output)
         }
     }
 

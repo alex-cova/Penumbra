@@ -1,9 +1,13 @@
+import CryptoKit
 import Foundation
 import JavaIntelligence
 import SubprocessKit
 import SwiftIntelligence
 
-/// Run Tests and the gutter's test buttons for Swift files in an Xcode project.
+/// Run, Debug, Run Tests and the gutter's play buttons for Swift files in an Xcode project.
+///
+/// A macOS application or command line tool is built Debug into the cache and started from the Run
+/// tab, or under `lldb-dap` (`IDEXcodeRunProvider+Program`). iOS apps are not run.
 ///
 /// A test run is `xcodebuild test -scheme <scheme> -only-testing …` with a result bundle, once the
 /// folder is trusted (build phases can run scripts), and the bundle is read with `xcrun xcresulttool
@@ -18,6 +22,10 @@ final class IDEXcodeRunProvider: IDERunProvider {
     let languageIdentifiers: Set<String> = ["swift"]
     let xcode: IDEXcodeProjectSystem
     weak var workspace: IDEWorkspace?
+    /// Where launch settings are kept, as for a SwiftPM program.
+    let defaults: UserDefaults
+    /// One identity per program, so a rerun takes over the tab of the last run of it.
+    var configurationIDs: [String: UUID] = [:]
 
     /// The Swift menu's explicit choice; else `scheme()` picks the test target's scheme.
     var selectedScheme: String?
@@ -42,9 +50,10 @@ final class IDEXcodeRunProvider: IDERunProvider {
         var coverage: Bool
     }
 
-    init(xcode: IDEXcodeProjectSystem, workspace: IDEWorkspace) {
+    init(xcode: IDEXcodeProjectSystem, workspace: IDEWorkspace, defaults: UserDefaults = .standard) {
         self.xcode = xcode
         self.workspace = workspace
+        self.defaults = defaults
     }
 
     // MARK: Schemes
@@ -78,20 +87,26 @@ final class IDEXcodeRunProvider: IDERunProvider {
         if let selectedScheme { return selectedScheme }
         let schemes = await schemes()
         let testTargets = Set(xcode.model?.targets.filter { $0.kind == .test }.map(\.name) ?? [])
-        selectedScheme = schemes.first { testTargets.contains($0) } ?? schemes.first
-        return selectedScheme
+        return schemes.first { testTargets.contains($0) } ?? schemes.first
     }
 
     // MARK: Availability
 
-    enum Context {
+    enum Context: Equatable {
         case tests(target: String)
+        case program(target: String)
     }
 
-    /// What Run does for a file: its test target's tests, or nothing (programs come later).
+    /// What Run does for a file: its test target's tests, its program, or else the project's only
+    /// program.
     func context(for url: URL?) -> Context? {
-        guard let url, let model = xcode.model else { return nil }
-        if let target = testTarget(for: url, in: model) { return .tests(target: target) }
+        guard let model = xcode.model else { return nil }
+        if let url, let target = testTarget(for: url, in: model) { return .tests(target: target) }
+        let programs = model.targets.filter { $0.kind == .application || $0.kind == .commandLineTool }.map(\.name)
+        if let url, let target = model.targets(containing: url).first(where: programs.contains) {
+            return .program(target: target)
+        }
+        if programs.count == 1 { return .program(target: programs[0]) }
         return nil
     }
 
@@ -114,17 +129,22 @@ final class IDEXcodeRunProvider: IDERunProvider {
         return context(for: document.url) != nil
     }
 
-    func canDebug(fileURL: URL?) -> Bool { false }
+    func canDebug(fileURL: URL?) -> Bool { context(for: fileURL) != nil }
 
     func runHelp(fileURL: URL?) -> String {
         switch context(for: fileURL) {
-        case .tests: return "Run tests"
-        case nil: return "Run (no test target holds this file)"
+        case .tests(let target)?: return "Run tests of \(target)"
+        case .program(let target)?: return "Run \(target)"
+        case nil: return "Run (no application or tool target for this file)"
         }
     }
 
     func debugHelp(fileURL: URL?, canRun _: Bool) -> String {
-        "Debugging is not available for Xcode tests"
+        switch context(for: fileURL) {
+        case .tests(let target)?: return "Debug tests of \(target)"
+        case .program(let target)?: return "Debug \(target)"
+        case nil: return "Debug (no application or tool target for this file)"
+        }
     }
 
     // MARK: Runnable locations
@@ -134,12 +154,21 @@ final class IDEXcodeRunProvider: IDERunProvider {
         var locations: [IDERunnableLocation] = []
         func line(of bytes: Range<Int>) -> Int { parsed.text.position(atByte: bytes.lowerBound).line + 1 }
 
+        var isProgram = false
+        if case .program? = context(for: document.url) { isProgram = true }
+        if isProgram, document.url?.lastPathComponent == "main.swift" {
+            locations.append(IDERunnableLocation(kind: .entryPoint, line: 1, title: "main"))
+        }
         let xcTestCases = Set(await workspace.swiftSupport.index.descendants(of: "XCTestCase", visibleFrom: document.url).map(\.declaration.name))
 
         func visit(_ declarations: [SwiftFileModel.Declaration]) {
             for declaration in declarations {
                 guard declaration.kind == .class || declaration.kind == .struct || declaration.kind == .actor
                     || declaration.kind == .enum else { continue }
+                if isProgram, declaration.attributes.contains("main") {
+                    locations.append(IDERunnableLocation(
+                        kind: .entryPoint, line: line(of: declaration.nameBytes), title: "\(declaration.name).main()"))
+                }
                 let isXCTest = declaration.inherits.contains("XCTestCase") || xcTestCases.contains(declaration.name)
                 let isSuite = declaration.attributes.contains("Suite")
                 var tests: [IDERunnableLocation] = []
@@ -170,8 +199,15 @@ final class IDEXcodeRunProvider: IDERunProvider {
         guard workspace != nil else { return }
         switch context(for: document.url) {
         case .tests(let target)?:
-            guard mode == .run else { return }
-            runTests(title: target, filters: [target])
+            if mode == .debug {
+                debugTests(
+                    target: target, title: target, filters: [target],
+                    framework: IDESwiftTestLaunch.framework(of: document.text, line: nil))
+            } else {
+                runTests(title: target, filters: [target])
+            }
+        case .program(let target)?:
+            if mode == .debug { debugProgram(target) } else { runProgram(target) }
         case nil: break
         }
     }
@@ -180,10 +216,19 @@ final class IDEXcodeRunProvider: IDERunProvider {
         guard workspace != nil else { return }
         switch location.kind {
         case .test, .testGroup:
-            guard mode == .run else { return }
             let filter = testFilter(for: location, in: document)
-            runTests(title: location.title, filters: [filter])
-        case .entryPoint, .preview:
+            if mode == .debug {
+                guard case .tests(let target)? = context(for: document.url) else { return }
+                debugTests(
+                    target: target, title: location.title, filters: [filter],
+                    framework: IDESwiftTestLaunch.framework(of: document.text, line: location.line))
+            } else {
+                runTests(title: location.title, filters: [filter])
+            }
+        case .entryPoint:
+            guard case .program(let target)? = context(for: document.url) else { return }
+            if mode == .debug { debugProgram(target) } else { runProgram(target) }
+        case .preview:
             break
         }
     }
@@ -201,8 +246,14 @@ final class IDEXcodeRunProvider: IDERunProvider {
     }
 
     func rerun(_ session: IDERunSession) {
-        guard workspace != nil, let last = lastTest else { return }
-        runTests(title: last.title, filters: last.filters)
+        guard workspace != nil else { return }
+        if let program = session.payload as? ProgramPayload {
+            runProgram(program.target)
+        } else if session.payload is IDESwiftRunProvider.ProfilePayload {
+            profileApplication()
+        } else if let last = lastTest {
+            runTests(title: last.title, filters: last.filters)
+        }
     }
 
     var hasActiveWork: Bool { xcode.isRunningTasks }
@@ -244,7 +295,9 @@ final class IDEXcodeRunProvider: IDERunProvider {
     static func cacheFolder(for root: URL) -> URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let key = String(format: "%08x", abs(root.standardizedFileURL.path.hashValue) & 0xffff_ffff)
+        // Not `hashValue`: it changes with every launch, and each one would build from scratch.
+        let key = SHA256.hash(data: Data(root.standardizedFileURL.path.utf8)).prefix(4)
+            .map { String(format: "%02x", $0) }.joined()
         return caches.appendingPathComponent("com.umbra.editor/Xcode/\(key)", isDirectory: true)
     }
 

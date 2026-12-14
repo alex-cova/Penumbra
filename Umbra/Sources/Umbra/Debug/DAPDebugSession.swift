@@ -85,7 +85,7 @@ final class DAPDebugSession: IDEDebugSession {
     /// `arguments` are the program's argv, such as `xctest -XCTest Class/method bundle`.
     func launch(
         adapterPath: String, program: URL, workingDirectory: URL, lineBreakpoints: [String: [Int]],
-        arguments: [String] = []
+        arguments: [String] = [], environment: [String: String] = [:]
     ) async {
         cancelAdapter()
         let generation = adapterGeneration
@@ -102,12 +102,16 @@ final class DAPDebugSession: IDEDebugSession {
             let client = try DAPClient.make(adapterPath: adapterPath, workingDirectory: workingDirectory)
             self.client = client
             try await client.initialize()
-            let launchSeq = client.send(command: "launch", arguments: [
+            var launchArguments: [String: Any] = [
                 "program": program.path,
                 "cwd": workingDirectory.path,
                 "stopOnEntry": true,
                 "args": arguments
-            ])
+            ]
+            if !environment.isEmpty {
+                launchArguments["env"] = environment.map { "\($0.key)=\($0.value)" }.sorted()
+            }
+            let launchSeq = client.send(command: "launch", arguments: launchArguments)
             _ = try await client.event("initialized", seconds: 15)
             guard adapterGeneration == generation else { return }
             sendsPathSpellings = true
@@ -402,7 +406,7 @@ final class DAPDebugSession: IDEDebugSession {
             }
             await reloadFrames(threadID: threadID)
             guard self.client === client, stopRevision == revision, !isFailed else { return }
-            let frame = frames.first { $0.file?.path == preferredSourcePath } ?? frames.first { $0.file != nil }
+            let frame = preferredFrame()
             let file = frame?.file
             let line = frame?.line ?? frames.first?.line ?? 0
             state = .stopped(file: file, line: line, reason: reason)
@@ -411,6 +415,14 @@ final class DAPDebugSession: IDEDebugSession {
             guard self.client === client, stopRevision == revision else { return }
             noteFailure(String(describing: error))
         }
+    }
+
+    /// The frame the editor shows: the one in the file being debugged, else the first with a source.
+    private func preferredFrame() -> IDEDebugFrame? {
+        if let preferredSourcePath, let frame = frames.first(where: { $0.file?.path == preferredSourcePath }) {
+            return frame
+        }
+        return frames.first { $0.file != nil }
     }
 
     private func reloadFrames(threadID: Int) async {
@@ -433,15 +445,41 @@ final class DAPDebugSession: IDEDebugSession {
                     line: frame.int("line") ?? 0
                 )
             }
-            let selected = frames.first { $0.file?.path == preferredSourcePath }
-                ?? frames.first { $0.file != nil }
-                ?? frames.first
+            frames = Self.foldingMacroExpansions(
+                frames, sources: [preferredSourcePath].compactMap(\.self) + breakpointPaths.sorted())
+            let selected = preferredFrame() ?? frames.first
             selectedFrameID = selected?.id
             if let id = selected?.id { await reloadVariables(frameID: id) }
         } catch {
             guard self.client === client, stopRevision == revision, selectedThreadID == threadID else { return }
             noteFailure(String(describing: error))
         }
+    }
+
+    /// Where a Swift macro expansion frame came from. lldb names it
+    /// `freestanding macro expansion #1 of expect in module M file F.swift line 6 column 9:7`.
+    nonisolated static func macroExpansionSite(in name: String) -> (file: String, line: Int)? {
+        guard name.contains("macro expansion"),
+              let match = name.firstMatch(of: /file (.+?) line (\d+) column \d+/),
+              let line = Int(match.2) else { return nil }
+        return (String(match.1), line)
+    }
+
+    /// A breakpoint on a `#expect` line stops inside the expansion, which has no file on disk, and
+    /// its caller often has none either (lldb answers with disassembly). The expansion loses its
+    /// source and the caller gets the file and line the macro is written on, so the editor shows
+    /// that line and the caller's locals. `sources` are the paths the file name is looked up in.
+    nonisolated static func foldingMacroExpansions(_ frames: [IDEDebugFrame], sources: [String]) -> [IDEDebugFrame] {
+        var folded = frames
+        for index in folded.indices.dropLast() {
+            guard let site = macroExpansionSite(in: folded[index].name),
+                  let path = sources.first(where: { URL(fileURLWithPath: $0).lastPathComponent == site.file })
+            else { continue }
+            folded[index].file = nil
+            folded[index + 1].file = URL(fileURLWithPath: path)
+            folded[index + 1].line = site.line
+        }
+        return folded
     }
 
     private func reloadVariables(frameID: Int) async {
