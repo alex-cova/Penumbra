@@ -331,6 +331,8 @@ extension IDEWorkspace {
                 host.heapDumpViewer.focus()
             } else if pane.selectedDocument?.contentKind == .binary {
                 host.hexViewer.focus()
+            } else if pane.selectedDocument?.contentKind == .multiBuffer {
+                host.multiBufferViewer.focus()
             } else {
                 host.diffViewer.focus()
             }

@@ -106,6 +106,8 @@ extension IDEWorkspace {
         case .binary:
             guard document.isDirty || reason == .explicit else { return .clean }
             return await saveHex(document, interactive: reason.isInteractive)
+        case .multiBuffer:
+            return await saveMultiBuffer(document, reason: reason)
         case .text:
             break
         case .image, .diagram, .profile, .heapDump:

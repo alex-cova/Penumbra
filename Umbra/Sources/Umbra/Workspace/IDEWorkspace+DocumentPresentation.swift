@@ -139,6 +139,7 @@ extension IDEWorkspace {
         host.textView.accessibilityEditorLabel = "\(document.displayName), editor"
         if document.contentKind != .profile { host.profileViewer.hide() }
         if document.contentKind != .heapDump { host.heapDumpViewer.hide() }
+        if document.contentKind != .multiBuffer { host.hideMultiBufferViewer() }
         if let handler = Self.documentKindHandlers[document.contentKind] {
             handler.show(self, document, pane, host)
             return
