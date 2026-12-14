@@ -121,6 +121,23 @@ public struct DocumentTextExport: Sendable {
     }
     private var scrollObservers: [() -> Void] = []
     private var foldObservers: [() -> Void] = []
+    private var contentChangeObservers: [(TextContentChange) -> Void] = []
+    private var focusObservers: [(Bool) -> Void] = []
+
+    /// Registers an observer called after every change to the text, whoever made it: typing,
+    /// `replace`, undo and redo, a batch edit (once per replacement, in the order they were
+    /// applied). It sees the same changes as
+    /// ``TextViewDelegate/textView(_:didChangeContent:)`` without taking the delegate, so state
+    /// kept as offsets or lines (Vim's marks) can follow the edits.
+    public func addContentChangeObserver(_ observer: @escaping (TextContentChange) -> Void) {
+        contentChangeObservers.append(observer)
+    }
+
+    /// Registers an observer called with true when the text view starts editing (takes focus)
+    /// and false when it stops.
+    public func addFocusObserver(_ observer: @escaping (Bool) -> Void) {
+        focusObservers.append(observer)
+    }
 
     /// Registers an observer called after the fold regions or the collapsed state changed. A fold
     /// scan lands asynchronously and moves lines without scrolling, so overlays anchored to lines
@@ -3717,6 +3734,9 @@ extension TextView: TextInputViewDelegate {
 
     func textInputViewDidBeginEditing(_ view: TextInputView) {
         editorDelegate?.textViewDidBeginEditing(self)
+        for observer in focusObservers {
+            observer(true)
+        }
     }
 
     func textInputViewDidCancelBeginEditing(_ view: TextInputView) {
@@ -3728,6 +3748,9 @@ extension TextView: TextInputViewDelegate {
         isEditing = false
         installNonEditableInteraction()
         editorDelegate?.textViewDidEndEditing(self)
+        for observer in focusObservers {
+            observer(false)
+        }
     }
 
     func textInputViewDidChange(_ view: TextInputView) {
@@ -3950,6 +3973,9 @@ extension TextView: TextInputViewDelegate {
 
     func textInputView(_ view: TextInputView, didChangeContent change: TextContentChange) {
         editorDelegate?.textView(self, didChangeContent: change)
+        for observer in contentChangeObservers {
+            observer(change)
+        }
     }
 }
 
