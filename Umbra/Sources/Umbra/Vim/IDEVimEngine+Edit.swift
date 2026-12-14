@@ -128,6 +128,9 @@ extension IDEVimEngine {
                 span = IDEVimSpan(range: NSRange(location: from, length: max(0, end - from)))
             }
             if op == .indent || op == .outdent { levels = max(1, count ?? 1) }
+        case .searchMatch(let forward):
+            guard let match = searchMatch(forward: forward, from: from, extending: false), match.length > 0 else { return }
+            span = IDEVimSpan(range: match)
         case .object(let object):
             guard let found = IDEVimTextObjects.range(of: object, at: from, count: count ?? 1, in: buffer) else { return }
             if found.linewise {
@@ -255,6 +258,9 @@ extension IDEVimEngine {
             recordChange(command)
         case .comment:
             commentRows(rows(of: span))
+            recordChange(command)
+        case .surround(let character):
+            surround(span, with: character)
             recordChange(command)
         }
     }

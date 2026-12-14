@@ -216,6 +216,16 @@ extension IDEVimEngine {
             run(.onlyPane)
         } else if matches("close", 3) {
             run(.closePane)
+        } else if matches("global", 1) {
+            global(rows: range.map { clampRows($0) } ?? 0...buffer.lastRow, arguments: arguments, invert: bang)
+        } else if matches("vglobal", 1) {
+            global(rows: range.map { clampRows($0) } ?? 0...buffer.lastRow, arguments: arguments, invert: true)
+        } else if matches("move", 1) {
+            moveRows(rows, to: arguments)
+        } else if name == "t" || matches("copy", 2) {
+            copyRows(rows, to: arguments)
+        } else if matches("registers", 3) || matches("display", 2) {
+            message = registersListing(arguments)
         } else if matches("marks", 4) {
             message = marksListing(arguments)
         } else if matches("delmarks", 4) {
@@ -433,7 +443,7 @@ extension IDEVimEngine {
                 return out
             }
             let typedPattern = part()
-            replacement = part()
+            replacement = IDEVimRegex.expandTilde(part(), previous: lastSubstitute?.replacement)
             flags = String(rest).trimmingCharacters(in: .whitespaces)
             if typedPattern.isEmpty {
                 guard let last = lastSubstitute?.pattern ?? lastSearch?.pattern else {
@@ -468,49 +478,69 @@ extension IDEVimEngine {
         performSubstitute(rows: rows, pattern: last.pattern, replacement: last.replacement, flags: keepFlags ? last.flags : "")
     }
 
-    /// Replaces matches line by line, so a pattern can't span lines.
+    /// Replaces the matches that start on `rows`: the first on each line, or all of them with
+    /// `g`. A pattern can span lines (`\n`, `\_s`), so `:%s/,\n/, /` joins lines.
     func performSubstitute(rows: ClosedRange<Int>, pattern: String, replacement: String, flags: String) {
         let converted = IDEVimRegex.pattern(from: pattern)
         var caseSensitive = converted.caseSensitive ?? searchIsCaseSensitive(pattern)
         if flags.contains("i") { caseSensitive = false }
         if flags.contains("I") { caseSensitive = true }
-        let options: NSRegularExpression.Options = caseSensitive ? [] : [.caseInsensitive]
-        guard let regex = try? NSRegularExpression(pattern: converted.icu, options: options) else {
+        guard let regex = try? NSRegularExpression(pattern: converted.icu, options: converted.options(caseSensitive: caseSensitive)) else {
             message = "Invalid pattern: \(pattern)"
             return
         }
-        let template = IDEVimRegex.template(from: replacement)
+        let template = IDEVimRegex.Replacement(replacement)
         let global = flags.contains("g")
+        let firstRow = min(rows.lowerBound, buffer.lastRow)
+        let lastRow = min(rows.upperBound, buffer.lastRow)
+        let start = buffer.lineStart(firstRow)
+        // A match has to start on the rows, but may run past them when the pattern holds a line
+        // break; otherwise the text ends with the last row's line break.
+        let spansLines = converted.icu.contains("\\n") || converted.icu.contains("\\s")
+        let end = spansLines ? buffer.length : buffer.lineEnd(lastRow)
+        let text = buffer.text(in: NSRange(location: start, length: end - start)) as NSString
+        let lastStart = buffer.lineContentEnd(lastRow) - start
         var edits: [(range: NSRange, text: String)] = []
         var changedRows: [Int] = []
-        for row in rows where row <= buffer.lastRow {
-            let lineRange = buffer.lineContentRange(row)
-            let line = buffer.text(in: lineRange)
-            let found = regex.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length))
-            let used = global ? found : Array(found.prefix(1))
-            guard !used.isEmpty else { continue }
-            for match in used {
-                let text = regex.replacementString(for: match, in: line, offset: 0, template: template)
-                edits.append((NSRange(location: lineRange.location + match.range.location, length: match.range.length), text))
+        var consumedTo = 0
+        var matches: [NSTextCheckingResult] = []
+        let startGroup = converted.startGroup
+        regex.enumerateMatches(in: text as String, options: [], range: NSRange(location: 0, length: text.length)) { match, _, stop in
+            guard let match else { return }
+            if IDEVimRegex.matchRange(match, startGroup: startGroup).location > lastStart {
+                stop.pointee = true
+                return
             }
-            changedRows.append(row)
+            matches.append(match)
+        }
+        for match in matches {
+            let range = IDEVimRegex.matchRange(match, startGroup: startGroup)
+            guard range.location >= consumedTo else { continue }
+            let row = buffer.row(at: start + range.location)
+            if !global, changedRows.last == row { continue }
+            // A later match can't start inside text an earlier one replaces.
+            consumedTo = range.location + range.length
+            edits.append((NSRange(location: start + range.location, length: range.length),
+                          template.apply(to: match, in: text, pattern: converted)))
+            if changedRows.last != row { changedRows.append(row) }
         }
         guard !edits.isEmpty else {
             message = "Pattern not found: \(pattern)"
             return
         }
         if flags.contains("n") {
-            message = "\(edits.count) matches on \(changedRows.count) lines"
+            message = "\(edits.count) match\(edits.count == 1 ? "" : "es") on \(changedRows.count) line\(changedRows.count == 1 ? "" : "s")"
             return
         }
         if mode.isVisual { exitVisual() }
+        // Where the last match ends up once the earlier replacements have moved it.
+        let shift = edits.dropLast().reduce(0) { $0 + ($1.text as NSString).length - $1.range.length }
+        let lastLocation = edits[edits.count - 1].range.location + shift
         buffer.replace(edits)
-        if let last = changedRows.last {
-            setMark("'", at: cursor)
-            setCursor(buffer.firstNonBlank(min(last, buffer.lastRow)))
-        }
+        setMark("'", at: cursor)
+        setCursor(buffer.firstNonBlank(buffer.row(at: min(lastLocation, buffer.length))))
         if edits.count > 1 {
-            message = "\(edits.count) substitutions on \(changedRows.count) lines"
+            message = "\(edits.count) substitutions on \(changedRows.count) line\(changedRows.count == 1 ? "" : "s")"
         }
     }
 

@@ -263,16 +263,16 @@ final class IDEVimStringBuffer: IDEVimBuffer {
 
     func scroll(lines: Int) {}
 
-    func find(pattern: String, caseSensitive: Bool, from offset: Int, forward: Bool) -> NSRange? {
+    func find(pattern: String, caseSensitive: Bool, startGroup: Int?, from offset: Int, forward: Bool) -> NSRange? {
         guard let regex = try? NSRegularExpression(
             pattern: pattern,
             options: caseSensitive ? [.anchorsMatchLines] : [.anchorsMatchLines, .caseInsensitive]
         ) else { return nil }
         let full = NSRange(location: 0, length: storage.length)
-        let matches = regex.matches(in: string, range: full)
+        let matches = regex.matches(in: string, range: full).map { IDEVimRegex.matchRange($0, startGroup: startGroup) }
         if forward {
-            return matches.first { $0.range.location > offset }?.range
+            return matches.first { $0.location > offset }
         }
-        return matches.last { $0.range.location < offset }?.range
+        return matches.last { $0.location < offset }
     }
 }

@@ -9,6 +9,12 @@ struct IDEVimTextObject: Equatable {
         case quote(Character)
         case pair(open: Character, close: Character)
         case tag
+        /// `ia` / `aa`: one argument of a call or one item of a list, between commas or brackets.
+        case argument
+        /// `ii` / `ai` / `aI`: the rows indented at least as far as the cursor's; `ai` adds the
+        /// row above, `aI` the rows above and below (the lines that usually open and close the
+        /// block).
+        case indent(above: Bool, below: Bool)
     }
 
     var kind: Kind
@@ -28,6 +34,9 @@ struct IDEVimTextObject: Equatable {
         case "{", "}", "B": kind = .pair(open: "{", close: "}")
         case "<", ">": kind = .pair(open: "<", close: ">")
         case "t": kind = .tag
+        case "a": kind = .argument
+        case "i": kind = .indent(above: !inner, below: false)
+        case "I": kind = .indent(above: !inner, below: !inner)
         default: return nil
         }
     }
@@ -62,6 +71,10 @@ enum IDEVimTextObjects {
             return pair(open: open, close: close, at: cursor, inner: object.inner, count: max(1, count), in: buffer)
         case .tag:
             return tag(at: cursor, inner: object.inner, count: max(1, count), in: buffer)
+        case .argument:
+            return argument(at: cursor, inner: object.inner, in: buffer)
+        case .indent(let above, let below):
+            return indent(at: cursor, above: above, below: below, in: buffer)
         }
     }
 
@@ -340,5 +353,138 @@ enum IDEVimTextObjects {
             range = NSRange(location: windowStart + element.openRange.location, length: NSMaxRange(element.closeRange) - element.openRange.location)
         }
         return IDEVimObjectRange(range: range, linewise: false)
+    }
+
+    // MARK: - Arguments
+
+    private static let openers: Set<UInt16> = [0x28, 0x5B, 0x7B]   // ( [ {
+    private static let closers: Set<UInt16> = [0x29, 0x5D, 0x7D]   // ) ] }
+    private static let comma: UInt16 = 0x2C
+
+    /// `ia` is the argument under the cursor without the blanks around it; `aa` adds the comma
+    /// after it and the blanks after that, or, for the last argument, the comma before it.
+    /// Brackets nested inside the argument are skipped; strings aren't parsed, so a comma or a
+    /// bracket inside a string literal counts.
+    static func argument(at cursor: Int, inner: Bool, in buffer: IDEVimBuffer) -> IDEVimObjectRange? {
+        guard buffer.length > 0 else { return nil }
+        let position = min(cursor, buffer.length - 1)
+        guard let here = buffer.unit(at: position) else { return nil }
+
+        // The left boundary: the opener or comma before the argument.
+        var left: Int?
+        if openers.contains(here) {
+            left = position
+        } else {
+            var depth = 0
+            var index = (here == comma || closers.contains(here)) ? position - 1 : position
+            while index >= 0, let unit = buffer.unit(at: index) {
+                if closers.contains(unit) {
+                    depth += 1
+                } else if openers.contains(unit) {
+                    if depth == 0 { left = index; break }
+                    depth -= 1
+                } else if unit == comma, depth == 0 {
+                    left = index
+                    break
+                }
+                index -= 1
+            }
+        }
+        guard let left else { return nil }
+
+        // The right boundary: the comma or closer after it.
+        var right: Int?
+        var depth = 0
+        var index = left + 1
+        while index < buffer.length, let unit = buffer.unit(at: index) {
+            if openers.contains(unit) {
+                depth += 1
+            } else if closers.contains(unit) {
+                if depth == 0 { right = index; break }
+                depth -= 1
+            } else if unit == comma, depth == 0 {
+                right = index
+                break
+            }
+            index += 1
+        }
+        guard let right else { return nil }
+
+        func isSpace(_ offset: Int) -> Bool {
+            guard let unit = buffer.unit(at: offset) else { return false }
+            return IDEVimCharacters.isBlank(unit) || IDEVimCharacters.isLineBreak(unit)
+        }
+        var start = left + 1
+        var end = right
+        while start < end, isSpace(start) { start += 1 }
+        while end > start, isSpace(end - 1) { end -= 1 }
+        if inner || start == end {
+            return IDEVimObjectRange(range: NSRange(location: start, length: end - start), linewise: false)
+        }
+        if buffer.unit(at: right) == comma {
+            // `aa` on an argument followed by another: through the comma and the blanks after it.
+            var stop = right + 1
+            while stop < buffer.length, let unit = buffer.unit(at: stop), IDEVimCharacters.isBlank(unit) { stop += 1 }
+            return IDEVimObjectRange(range: NSRange(location: start, length: stop - start), linewise: false)
+        }
+        if buffer.unit(at: left) == comma {
+            // The last argument: from the comma before it.
+            return IDEVimObjectRange(range: NSRange(location: left, length: end - left), linewise: false)
+        }
+        return IDEVimObjectRange(range: NSRange(location: start, length: end - start), linewise: false)
+    }
+
+    // MARK: - Indentation
+
+    /// How far the row is indented, in columns; nil for a blank row.
+    private static func indentWidth(_ row: Int, in buffer: IDEVimBuffer) -> Int? {
+        let start = buffer.lineStart(row)
+        let end = buffer.lineContentEnd(row)
+        var width = 0
+        var offset = start
+        while offset < end, let unit = buffer.unit(at: offset) {
+            if unit == 0x09 {
+                let tab = max(1, buffer.tabWidth)
+                width += tab - width % tab
+            } else if unit == 0x20 {
+                width += 1
+            } else {
+                return width
+            }
+            offset += 1
+        }
+        return nil
+    }
+
+    /// The rows around the cursor's that are indented at least as far as it (blank rows inside
+    /// count, blank rows at the end don't), plus the row above and below when asked for.
+    static func indent(at cursor: Int, above: Bool, below: Bool, in buffer: IDEVimBuffer) -> IDEVimObjectRange? {
+        let lastRow = buffer.lineCount - 1
+        var row = buffer.row(at: cursor)
+        // On a blank row, go by the next row that has text (or the one before).
+        var probe = row
+        while probe <= lastRow, indentWidth(probe, in: buffer) == nil { probe += 1 }
+        if probe > lastRow {
+            probe = row
+            while probe >= 0, indentWidth(probe, in: buffer) == nil { probe -= 1 }
+            guard probe >= 0 else { return nil }
+        }
+        row = probe
+        guard let level = indentWidth(row, in: buffer) else { return nil }
+        func inside(_ candidate: Int) -> Bool {
+            guard let width = indentWidth(candidate, in: buffer) else { return true }
+            return width >= level
+        }
+        var first = row
+        while first > 0, inside(first - 1) { first -= 1 }
+        var last = row
+        while last < lastRow, inside(last + 1) { last += 1 }
+        // Blank rows at either end aren't part of the block.
+        while first < row, indentWidth(first, in: buffer) == nil { first += 1 }
+        while last > row, indentWidth(last, in: buffer) == nil { last -= 1 }
+        if above, first > 0 { first -= 1 }
+        if below, last < lastRow { last += 1 }
+        let start = buffer.lineStart(first)
+        return IDEVimObjectRange(range: NSRange(location: start, length: buffer.lineEnd(last) - start), linewise: true)
     }
 }

@@ -27,6 +27,16 @@ final class IDEVimConfiguration {
         var noremap: Bool
         /// `<nowait>`: runs as soon as it matches, without waiting for a longer mapping.
         var nowait: Bool
+        /// `<expr>`: the right side is an expression whose value is the keys to run.
+        var expression: String?
+
+        init(lhs: [IDEVimKey], rhs: [IDEVimKey], noremap: Bool, nowait: Bool, expression: String? = nil) {
+            self.lhs = lhs
+            self.rhs = rhs
+            self.noremap = noremap
+            self.nowait = nowait
+            self.expression = expression
+        }
     }
 
     private var tables: [IDEVimMapMode: [[IDEVimKey]: Mapping]] = [:]
@@ -43,6 +53,12 @@ final class IDEVimConfiguration {
 
     func isEmpty(_ mode: IDEVimMapMode) -> Bool {
         tables[mode]?.isEmpty ?? true
+    }
+
+    /// Whether a mapping in `mode` starts with `keys` (or is them).
+    func hasMapping(startingWith keys: [IDEVimKey], in mode: IDEVimMapMode) -> Bool {
+        guard let table = tables[mode] else { return false }
+        return table.keys.contains { $0.starts(with: keys) }
     }
 
     /// The mapping `keys` make in `mode`, and whether a longer one starts with them.
@@ -93,7 +109,8 @@ final class IDEVimConfiguration {
         for mode in modes {
             for mapping in (tables[mode] ?? [:]).values where mapping.lhs.starts(with: prefix) {
                 let lhs = IDEVimKey.notation(mapping.lhs)
-                let rhs = mapping.rhs.isEmpty ? "<Nop>" : IDEVimKey.notation(mapping.rhs)
+                let rhs = mapping.expression.map { "<expr> " + $0 }
+                    ?? (mapping.rhs.isEmpty ? "<Nop>" : IDEVimKey.notation(mapping.rhs))
                 lines.append("\(mode.letter) \(lhs) \(mapping.noremap ? "*" : "")\(rhs)")
             }
         }
@@ -191,12 +208,13 @@ final class IDEVimConfiguration {
     private func map(_ arguments: String, modes: [IDEVimMapMode], noremap: Bool) -> String {
         var text = Substring(arguments.trimmingCharacters(in: .whitespaces))
         var nowait = false
+        var isExpression = false
         while text.first == "<" {
             let lower = text.lowercased()
             let special = ["<silent>", "<nowait>", "<buffer>", "<unique>", "<special>", "<script>", "<expr>"]
                 .first { lower.hasPrefix($0) }
             guard let special else { break }
-            if special == "<expr>" { return "<expr> mappings are not supported" }
+            if special == "<expr>" { isExpression = true }
             if special == "<nowait>" { nowait = true }
             text = text.dropFirst(special.count).drop(while: { $0 == " " || $0 == "\t" })
         }
@@ -220,6 +238,11 @@ final class IDEVimConfiguration {
         if rhsText.isEmpty {
             return listing(modes, prefix: lhs)
         }
+        if isExpression {
+            set(Mapping(lhs: lhs, rhs: [], noremap: noremap, nowait: nowait,
+                        expression: rhsText.replacingOccurrences(of: "\\|", with: "|")), in: modes)
+            return ""
+        }
         let rhs: [IDEVimKey]
         if rhsText.lowercased() == "<nop>" {
             rhs = []
@@ -234,7 +257,7 @@ final class IDEVimConfiguration {
     }
 
     /// Keys in Vim's notation with `<Leader>` resolved, or nil when the text names a key Umbra
-    /// can't take (`<D-s>`, `<M-x>`, `<F5>`…).
+    /// can't take (`<Plug>`, `<SID>`, `<F13>`…).
     func keys(_ notation: String) -> [IDEVimKey]? {
         var keys: [IDEVimKey] = []
         let characters = Array(notation)

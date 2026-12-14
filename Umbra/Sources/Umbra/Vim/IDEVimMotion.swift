@@ -502,11 +502,11 @@ enum IDEVimMotions {
         let sensitive = caseSensitive ?? converted.caseSensitive ?? context.searchIsCaseSensitive(pattern)
         var offset = cursor
         for _ in 0..<times {
-            if let found = buffer.find(pattern: icu, caseSensitive: sensitive, from: offset, forward: forward) {
+            if let found = buffer.find(pattern: icu, caseSensitive: sensitive, startGroup: converted.startGroup, from: offset, forward: forward) {
                 offset = found.location
             } else {
                 let wrapStart = forward ? -1 : buffer.length + 1
-                guard let wrapped = buffer.find(pattern: icu, caseSensitive: sensitive, from: wrapStart, forward: forward) else {
+                guard let wrapped = buffer.find(pattern: icu, caseSensitive: sensitive, startGroup: converted.startGroup, from: wrapStart, forward: forward) else {
                     context.noteSearchMessage("Pattern not found: \(pattern)")
                     return nil
                 }

@@ -39,6 +39,9 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
     public let id: UUID
     public let documentID: DocumentID
     public var url: URL?
+    /// For a document with no file yet: where its first save writes it, without asking (Vim's
+    /// `:e newfile`). nil asks with the save panel as usual.
+    public var proposedURL: URL?
     public var displayName: String
     /// Document text for untitled / contiguous buffers.
     ///

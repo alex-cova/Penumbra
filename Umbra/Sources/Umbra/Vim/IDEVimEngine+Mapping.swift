@@ -55,6 +55,14 @@ extension IDEVimEngine {
         return rest.allSatisfy { $0.isDigit }
     }
 
+    /// Whether `key`, a key Vim only knows from mappings (⌘, ⌥, function keys), is mapped in
+    /// the current mode after the keys held so far. The host leaves every other such key to
+    /// the menus and the editor.
+    func mapsChord(_ key: IDEVimKey) -> Bool {
+        guard mappingSuppressed == 0, let mapMode = mappableMode() else { return false }
+        return configuration.hasMapping(startingWith: mapBuffer + [key], in: mapMode)
+    }
+
     /// One key through the mappings. Returns what `handle(_:)` returns: false when the editor
     /// should have the key (it is then typed here instead when `typeIfUnhandled`).
     func mapAndDispatch(_ key: IDEVimKey, typeIfUnhandled: Bool) -> Bool {
@@ -118,6 +126,17 @@ extension IDEVimEngine {
         }
         mapDepth += 1
         defer { mapDepth -= 1 }
+        var mapping = mapping
+        if let expression = mapping.expression {
+            do {
+                mapping.rhs = try IDEVimExpression.evaluate(expression, context: expressionContext()).keys
+            } catch let failure as IDEVimExpression.Failure {
+                message = failure.message
+                return
+            } catch {
+                return
+            }
+        }
         var keys = mapping.rhs[...]
         if !mapping.noremap, mapping.rhs.starts(with: mapping.lhs) {
             for key in mapping.lhs { _ = dispatchKey(key, type: true) }
@@ -130,6 +149,63 @@ extension IDEVimEngine {
                 _ = mapAndDispatch(key, typeIfUnhandled: true)
             }
         }
+    }
+
+    /// What an `<expr>` mapping's expression reads: the count and register typed before the
+    /// mapped key, the mode, the cursor and the lines.
+    func expressionContext() -> IDEVimExpression.Context {
+        var context = IDEVimExpression.Context()
+        var count = 0
+        var register: Character = "\""
+        var digits = ""
+        var index = 0
+        let keys = pendingKeys
+        while index < keys.count {
+            if keys[index].character == "\"", index + 1 < keys.count, let name = keys[index + 1].character {
+                register = name
+                index += 2
+                continue
+            }
+            if keys[index].isDigit {
+                digits.append(keys[index].text)
+            } else if !digits.isEmpty {
+                count = max(1, count) * (Int(digits) ?? 1)
+                digits = ""
+            }
+            index += 1
+        }
+        if !digits.isEmpty { count = max(1, count) * (Int(digits) ?? 1) }
+        context.count = min(count, Self.maxCount)
+        context.register = register
+        let modeKeys: [IDEVimKey]
+        if commandLine != nil {
+            modeKeys = [.char("c")]
+        } else {
+            switch mode {
+            case .normal: modeKeys = mappableMode() == .operatorPending ? [.char("n"), .char("o")] : [.char("n")]
+            case .insert: modeKeys = [.char("i")]
+            case .replace: modeKeys = [.char("R")]
+            case .visual(.character): modeKeys = [.char("v")]
+            case .visual(.line): modeKeys = [.char("V")]
+            case .visual(.block): modeKeys = [.ctrl("v")]
+            }
+        }
+        context.mode = modeKeys
+        let caret = mode.isVisual ? visualHead : buffer.cursor
+        let row = buffer.row(at: caret)
+        context.line = row + 1
+        context.column = caret - buffer.lineStart(row) + 1
+        context.lineCount = buffer.lineCount
+        let buffer = self.buffer
+        context.lineText = { line in buffer.lineText(line - 1) }
+        context.completionVisible = hostQuery?(.completionVisible) == "1"
+        context.searchForward = lastSearch?.forward ?? true
+        context.ignoreCase = configuration.ignoreCase
+        context.smartCase = configuration.smartCase
+        context.leader = configuration.leader
+        let registers = self.registers
+        context.registerText = { name in registers.read(name)?.text }
+        return context
     }
 
     private func requestMapTimeout() {

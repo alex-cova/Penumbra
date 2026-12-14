@@ -110,6 +110,8 @@ final class IDEVimController {
     /// Closes the completion popup if it is showing; returns whether it was. The workspace sets
     /// it for document editors, so Escape in insert mode closes the popup before leaving insert.
     var dismissPopup: (() -> Bool)?
+    /// Whether the completion popup shows, for `pumvisible()` in `<expr>` mappings.
+    var isPopupVisible: (() -> Bool)?
 
     private(set) var isEnabled = false
 
@@ -181,7 +183,19 @@ final class IDEVimController {
     // MARK: - Keys
 
     private func handle(_ event: NSEvent) -> Bool {
-        guard event.type == .keyDown, let key = Self.key(for: event) else { return false }
+        guard event.type == .keyDown else { return false }
+        // A chord (⌘, ⌥, a function key, Shift with Tab or an arrow) goes to Vim only when a
+        // mapping uses it; otherwise the menus and the editor keep it, or Vim sees the plain key.
+        let plain = Self.key(for: event)
+        let chord = Self.chordKey(for: event)
+        let key: IDEVimKey
+        if let chord, chord != plain, engine.mapsChord(chord) {
+            key = chord
+        } else if let plain {
+            key = plain
+        } else {
+            return false
+        }
         // Escape in insert mode closes the completion popup first and stays in insert mode; the
         // next Escape leaves it.
         if key.isEscape, engine.mode == .insert || engine.mode == .replace,
@@ -226,6 +240,8 @@ final class IDEVimController {
                 break
             case .enter, .backspace, .delete, .tab:
                 if control { return nil }
+            default:
+                return nil
             }
             return .special(special)
         }
@@ -241,6 +257,34 @@ final class IDEVimController {
             return nil
         }
         return .char(character)
+    }
+
+    /// The key with every modifier it was pressed with, for mappings like `<D-s>`, `<M-j>`,
+    /// `<F5>` and `<S-Tab>`; nil for keys that have no name in Vim.
+    static func chordKey(for event: NSEvent) -> IDEVimKey? {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let control = flags.contains(.control)
+        let command = flags.contains(.command)
+        let option = flags.contains(.option)
+        let shift = flags.contains(.shift)
+        if let special = special(forKeyCode: event.keyCode) ?? functionKey(forKeyCode: event.keyCode) {
+            return IDEVimKey(text: "", special: special, control: control, command: command, option: option, shift: shift)
+        }
+        // The key without ⌥ (which types other characters) but with Shift.
+        guard var characters = event.charactersIgnoringModifiers, characters.count == 1,
+              let character = characters.first,
+              !character.unicodeScalars.contains(where: { (0xF700...0xF8FF).contains($0.value) }),
+              !character.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+            return nil
+        }
+        if control { characters = characters.lowercased() }
+        return IDEVimKey(text: characters, control: control, command: command, option: option)
+    }
+
+    private static func functionKey(forKeyCode keyCode: UInt16) -> IDEVimKey.Special? {
+        let codes: [UInt16] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
+        guard let index = codes.firstIndex(of: keyCode) else { return nil }
+        return IDEVimKey.Special.functionKeys[index]
     }
 
     private static func special(forKeyCode keyCode: UInt16) -> IDEVimKey.Special? {
@@ -377,8 +421,7 @@ final class IDEVimController {
             return reloadFile(force: force, in: workspace)
         case .newFile(let split):
             guard let workspace else { return false }
-            if split == .below { workspace.tabs.splitDown() }
-            workspace.openUntitled(displayName: "Untitled", text: "", inRightSplit: split == .right)
+            workspace.openUntitled(displayName: "Untitled", text: "", inNewSplit: split.map(Self.edge(for:)))
             return true
         case .split(let split):
             guard let workspace else { return false }
@@ -395,26 +438,27 @@ final class IDEVimController {
             guard let workspace else { return false }
             let panes = workspace.workbench.layout.flattenedPanes()
             let active = workspace.workbench.activePaneID
-            guard panes.count > 1 else {
+            guard panes.count > 1, let index = panes.firstIndex(where: { $0.id == active }) else {
                 engine.setMessage("Cannot close last window")
                 return true
             }
-            guard !holdsOnlyUnsavedCopy(paneIDs: [active], in: workspace) else {
-                engine.setMessage("No write since last change")
-                return true
+            // Closing a pane drops its tabs: the unsaved ones move to the split that takes over,
+            // as Vim keeps a hidden buffer.
+            let next = panes[index > 0 ? index - 1 : index + 1].id
+            let moved = keepUnsavedTabs(from: [active], to: next, in: workspace)
+            if workspace.workbench.layout.findPane(id: active) != nil {
+                workspace.tabs.closePane(active)
             }
-            workspace.tabs.closePane(active)
+            workspace.tabs.focusPane(next)
+            if moved > 0 { engine.setMessage(Self.keptMessage(moved)) }
             return true
         case .onlyPane:
             guard let workspace else { return false }
             let active = workspace.workbench.activePaneID
             let others = workspace.workbench.layout.flattenedPanes().map(\.id).filter { $0 != active }
-            // Closing a pane drops its tabs, so keep the split while one holds unsaved work.
-            guard !holdsOnlyUnsavedCopy(paneIDs: others, in: workspace) else {
-                engine.setMessage("No write since last change in another window")
-                return true
-            }
+            let moved = keepUnsavedTabs(from: others, to: active, in: workspace)
             workspace.tabs.unsplit(from: active)
+            if moved > 0 { engine.setMessage(Self.keptMessage(moved)) }
             return true
         case .sourceFile(let path):
             return source(path)
@@ -432,28 +476,27 @@ final class IDEVimController {
             engine.setMessage("\"\((path as NSString).lastPathComponent)\" is a directory")
             return
         }
-        // A new file is made on the first save, as in Vim.
+        // A file that isn't there yet opens empty and is written there on the first save, as in
+        // Vim. Asked for again before then, its tab comes back.
         guard FileManager.default.fileExists(atPath: url.path) else {
-            if split == .below { workspace.tabs.splitDown() }
-            workspace.openUntitled(displayName: url.lastPathComponent, text: "", inRightSplit: split == .right)
+            if split == nil, let (paneID, document) = Self.unsavedDocument(proposedFor: url, in: workspace) {
+                workspace.tabs.selectTab(document.id, in: paneID)
+                return
+            }
+            let document = workspace.openUntitled(displayName: url.lastPathComponent, text: "",
+                                                  inNewSplit: split.map(Self.edge(for:)))
+            document?.proposedURL = url
+            if let document {
+                workspace.applyLanguageInferredFromURL(url, document: document, in: workspace.workbench.activePane)
+            }
             engine.setMessage("\"\(url.lastPathComponent)\" [New]")
             return
         }
-        // Splitting down shows the current file in the new pane first; once the file has
-        // opened there, that copy goes unless it has unsaved work.
-        var copyToDrop: (document: UUID, pane: UUID)?
-        if split == .below {
-            workspace.tabs.splitDown()
-            let pane = workspace.workbench.activePane
-            if let id = pane.selectedDocumentID { copyToDrop = (id, pane.id) }
-        }
         Task {
-            await workspace.openDocument(from: url, inRightSplit: split == .right)
-            if let copyToDrop,
-               let pane = workspace.workbench.layout.findPane(id: copyToDrop.pane),
-               pane.selectedDocumentID != copyToDrop.document,
-               let copy = pane.documents.first(where: { $0.id == copyToDrop.document }), !copy.isDirty {
-                workspace.tabs.closeTab(copy.id, in: pane.id)
+            if let split {
+                await workspace.openDocument(from: url, inNewSplit: Self.edge(for: split))
+            } else {
+                await workspace.openDocument(from: url)
             }
             guard let row else { return }
             let textView = workspace.host(for: workspace.workbench.activePaneID).textView
@@ -461,6 +504,20 @@ final class IDEVimController {
             controller.engine.place(row: row, column: column)
             textView.scrollRangeToVisible(NSRange(location: textView.selectedRange.location, length: 0))
         }
+    }
+
+    private nonisolated static func edge(for split: IDEVimSplit) -> EditorSplitEdge {
+        split == .right ? .trailing : .bottom
+    }
+
+    /// An open tab that `:e` made for a file that doesn't exist yet.
+    private static func unsavedDocument(proposedFor url: URL, in workspace: IDEWorkspace) -> (UUID, WorkbenchDocument)? {
+        for pane in workspace.workbench.layout.flattenedPanes() {
+            if let document = pane.documents.first(where: { $0.url == nil && $0.proposedURL == url }) {
+                return (pane.id, document)
+            }
+        }
+        return nil
     }
 
     /// `:e` and `:e!` with no file: reload the file from disk. Without `!` a file with unsaved
@@ -580,27 +637,40 @@ final class IDEVimController {
     }
 
     /// Whether closing `paneIDs` would drop unsaved work: a dirty tab no other pane shows.
-    private func holdsOnlyUnsavedCopy(paneIDs: [UUID], in workspace: IDEWorkspace) -> Bool {
+    /// Moves the tabs with unsaved changes that only `paneIDs` show into `target`, before those
+    /// panes close. Returns how many moved.
+    private func keepUnsavedTabs(from paneIDs: [UUID], to target: UUID, in workspace: IDEWorkspace) -> Int {
         let closing = Set(paneIDs)
-        let panes = workspace.workbench.layout.flattenedPanes()
-        let kept = panes.filter { !closing.contains($0.id) }.flatMap(\.documents)
-        for pane in panes where closing.contains(pane.id) {
-            for document in pane.documents where document.isDirty {
-                let elsewhere = kept.contains { other in
+        var moved = 0
+        for paneID in paneIDs {
+            guard let pane = workspace.workbench.layout.findPane(id: paneID) else { continue }
+            let kept = workspace.workbench.layout.flattenedPanes().filter { !closing.contains($0.id) }.flatMap(\.documents)
+            let unsaved = pane.documents.filter { document in
+                document.isDirty && !kept.contains { other in
                     other.id == document.id || (document.url != nil && other.url == document.url)
                 }
-                if !elsewhere { return true }
+            }
+            for document in unsaved {
+                workspace.tabs.moveTab(document.id, from: paneID, toPane: target)
+                moved += 1
             }
         }
-        return false
+        return moved
+    }
+
+    private static func keptMessage(_ count: Int) -> String {
+        count == 1 ? "Kept 1 unsaved tab" : "Kept \(count) unsaved tabs"
     }
 
     /// `:ls` and the project folder for relative paths in `:e`.
     private func answer(_ query: IDEVimHostQuery) -> String? {
+        if query == .completionVisible { return isPopupVisible?() == true ? "1" : "0" }
         guard let workspace else { return nil }
         switch query {
         case .projectRoot:
             return workspace.project.rootURL?.path
+        case .completionVisible:
+            return isPopupVisible?() == true ? "1" : "0"
         case .tabList:
             let pane = workspace.workbench.activePane
             return pane.documents.enumerated().map { index, document in
@@ -801,7 +871,7 @@ final class IDEVimTextViewBuffer: IDEVimBuffer {
         textView.contentOffset = CGPoint(x: textView.contentOffset.x, y: clamped)
     }
 
-    func find(pattern: String, caseSensitive: Bool, from offset: Int, forward: Bool) -> NSRange? {
+    func find(pattern: String, caseSensitive: Bool, startGroup: Int?, from offset: Int, forward: Bool) -> NSRange? {
         let key = (caseSensitive ? "c" : "i") + pattern
         let regex: NSRegularExpression
         if let cached = regexCache, cached.key == key {
@@ -821,11 +891,13 @@ final class IDEVimTextViewBuffer: IDEVimBuffer {
             let start = min(total, max(0, offset + 1))
             guard start <= total else { return nil }
             return regex.firstMatch(in: text as String, options: options,
-                                    range: NSRange(location: start, length: total - start))?.range
+                                    range: NSRange(location: start, length: total - start))
+                .map { IDEVimRegex.matchRange($0, startGroup: startGroup) }
         }
         var found: NSRange?
         regex.enumerateMatches(in: text as String, options: options, range: NSRange(location: 0, length: total)) { match, _, stop in
-            guard let range = match?.range else { return }
+            guard let match else { return }
+            let range = IDEVimRegex.matchRange(match, startGroup: startGroup)
             if range.location >= offset {
                 stop.pointee = true
                 return

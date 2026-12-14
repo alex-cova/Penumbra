@@ -58,6 +58,9 @@ extension IDEWorkspace {
             controller.dismissCompletion()
             return true
         }
+        vim.isPopupVisible = { [weak controller = host.intelligenceController] in
+            controller?.isShowingCompletion ?? false
+        }
         // The pane's editor shows each of its tabs in turn: Vim keeps marks per document.
         vim.document = { [weak self] in
             guard let document = self?.workbench.layout.findPane(id: paneID)?.selectedDocument else { return nil }

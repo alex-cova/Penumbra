@@ -33,6 +33,8 @@ enum IDEVimOperator: Equatable {
     case indent, outdent, reindent
     case lowercase, uppercase, toggleCase
     case comment
+    /// `ys{motion}{char}`: puts the character's pair around the text (vim-surround).
+    case surround(Character)
 
     /// The key or keys that, typed again, make the operator act on whole lines (`dd`, `g~~`).
     var lineKeys: [String] {
@@ -47,6 +49,7 @@ enum IDEVimOperator: Equatable {
         case .uppercase: return ["U", "gU"]
         case .toggleCase: return ["~", "g~"]
         case .comment: return ["c", "gc"]
+        case .surround: return ["s"]
         }
     }
 }
@@ -60,6 +63,8 @@ enum IDEVimOperatorTarget: Equatable {
     /// A visual selection being repeated with `.`: as many lines (linewise) or characters on one
     /// line as the selection had.
     case visualRepeat(kind: IDEVimVisualKind, lines: Int, columns: Int)
+    /// The next match of the last search, or the one under the cursor (`dgn`, `cgn`).
+    case searchMatch(forward: Bool)
 }
 
 enum IDEVimInsertKind: Equatable {
@@ -153,6 +158,8 @@ enum IDEVimHostQuery: Equatable {
     case projectRoot
     /// The active split's tabs as `:ls` shows them.
     case tabList
+    /// "1" while the completion popup shows, for `pumvisible()`.
+    case completionVisible
 }
 
 enum IDEVimAction: Equatable {
@@ -185,6 +192,16 @@ enum IDEVimAction: Equatable {
     /// An operator waiting for a search typed on the command line (`d/foo<CR>`).
     case operatorSearch(IDEVimOperator, forward: Bool)
     case repeatSubstitute
+    /// `ds{char}`: removes the pair around the cursor.
+    case deleteSurround(Character)
+    /// `cs{old}{new}`: swaps the pair around the cursor for another.
+    case changeSurround(Character, Character)
+    /// `S{char}` in visual mode: puts the pair around the selection.
+    case visualSurround(Character)
+    /// `gn` / `gN`: selects the next (or previous) match of the last search.
+    case selectSearchMatch(forward: Bool)
+    /// `gf`: opens the file whose name is under the cursor (`file:12` goes to line 12).
+    case goToFile
     case host(IDEVimHostAction)
     case escape
 }
@@ -200,7 +217,7 @@ struct IDEVimCommand: Equatable {
         case .operate(let op, _): return op != .yank
         case .visualOperate(let op, _): return op != .yank
         case .paste, .replaceCharacter, .toggleCaseCharacter, .join, .insert, .replaceMode,
-             .increment, .blockInsert:
+             .increment, .blockInsert, .deleteSurround, .changeSurround:
             return true
         default:
             return false
@@ -469,11 +486,21 @@ enum IDEVimParser {
         }
 
         switch key {
-        case "d": return operatorPending(.delete, keys: keys, keyLength: 1)
+        case "d":
+            if keys.count > 1, keys[1].character == "s" { return surroundTarget(keys, at: 2) { .deleteSurround($0) } }
+            return operatorPending(.delete, keys: keys, keyLength: 1)
         case "c":
             if keys.count > 1, keys[1].character == "d" { return exactly(2, .host(.rename)) }
+            if keys.count > 1, keys[1].character == "s" {
+                guard keys.count > 2 else { return .needMore }
+                if keys[2].isEscape { return act(.escape) }
+                guard let old = keys[2].character else { return .invalid }
+                return surroundTarget(keys, at: 3) { .changeSurround(old, $0) }
+            }
             return operatorPending(.change, keys: keys, keyLength: 1)
-        case "y": return operatorPending(.yank, keys: keys, keyLength: 1)
+        case "y":
+            if keys.count > 1, keys[1].character == "s" { return surroundPending(keys) }
+            return operatorPending(.yank, keys: keys, keyLength: 1)
         case ">": return operatorPending(.indent, keys: keys, keyLength: 1)
         case "<": return operatorPending(.outdent, keys: keys, keyLength: 1)
         case "=": return operatorPending(.reindent, keys: keys, keyLength: 1)
@@ -533,6 +560,9 @@ enum IDEVimParser {
             case ".": return exactly(2, .host(.codeActions))
             case "t": return exactly(2, .host(.selectTab(.next)))
             case "T": return exactly(2, .host(.selectTab(.previous)))
+            case "n": return exactly(2, .selectSearchMatch(forward: true))
+            case "N": return exactly(2, .selectSearchMatch(forward: false))
+            case "f", "F": return exactly(2, .goToFile)
             default: return .invalid
             }
         case "z":
@@ -613,6 +643,11 @@ enum IDEVimParser {
             return .action(.operate(op, .object(object)), extraCount: extra)
         }
 
+        // `dgn`, `cgn`: the next match of the last search.
+        if rest.count == 2, rest[0].character == "g", let character = rest[1].character, character == "n" || character == "N" {
+            return .action(.operate(op, .searchMatch(forward: character == "n")), extraCount: extra)
+        }
+
         switch motion(rest) {
         case .needMore: return .needMore
         case .none: return .invalid
@@ -620,6 +655,41 @@ enum IDEVimParser {
             guard length == rest.count else { return .invalid }
             return .action(.operate(op, .motion(motion)), extraCount: extra)
         }
+    }
+
+    // MARK: - Surround
+
+    /// `ys{motion}{char}` and `yss{char}`: the motion or text object is parsed as any operator's
+    /// would be, then one more key names the pair.
+    static func surroundPending(_ keys: [IDEVimKey]) -> Step {
+        let placeholder = IDEVimOperator.surround(" ")
+        guard keys.count > 2 else { return .needMore }
+        if keys[keys.count - 1].isEscape { return .action(.escape, extraCount: nil) }
+        switch operatorPending(placeholder, keys: keys, keyLength: 2) {
+        case .needMore:
+            return .needMore
+        case .action(.operate, _):
+            // The motion is complete; the pair's character comes next.
+            return .needMore
+        case .action(.escape, _):
+            return .action(.escape, extraCount: nil)
+        default:
+            break
+        }
+        guard let character = keys[keys.count - 1].character,
+              case .action(.operate(_, let target), let extra) = operatorPending(placeholder, keys: Array(keys.dropLast()), keyLength: 2) else {
+            return .invalid
+        }
+        return .action(.operate(.surround(character), target), extraCount: extra)
+    }
+
+    /// The one character at `index` that names a pair (`ds"`, `cs'"`).
+    static func surroundTarget(_ keys: [IDEVimKey], at index: Int, make: (Character) -> IDEVimAction) -> Step {
+        guard keys.count > index else { return .needMore }
+        guard keys.count == index + 1 else { return .invalid }
+        if keys[index].isEscape { return .action(.escape, extraCount: nil) }
+        guard let character = keys[index].character else { return .invalid }
+        return .action(make(character), extraCount: nil)
     }
 
     // MARK: - Visual mode
@@ -661,7 +731,14 @@ enum IDEVimParser {
         case "d", "x": return exactly(1, .visualOperate(.delete, linewise: false))
         case "X", "D": return exactly(1, .visualOperate(.delete, linewise: true))
         case "c", "s": return exactly(1, .visualOperate(.change, linewise: false))
-        case "C", "S", "R": return exactly(1, .visualOperate(.change, linewise: true))
+        case "C", "R": return exactly(1, .visualOperate(.change, linewise: true))
+        case "S":
+            // As in Zed and vim-surround: `S{char}` puts the pair around the selection.
+            guard keys.count > 1 else { return .needMore }
+            guard keys.count == 2 else { return .invalid }
+            if keys[1].isEscape { return act(.escape) }
+            guard let character = keys[1].character else { return .invalid }
+            return act(.visualSurround(character))
         case "y": return exactly(1, .visualOperate(.yank, linewise: false))
         case "Y": return exactly(1, .visualOperate(.yank, linewise: true))
         case ">": return exactly(1, .visualOperate(.indent, linewise: true))
@@ -698,6 +775,8 @@ enum IDEVimParser {
             case "J": return exactly(2, .join(spaces: false))
             case "v": return exactly(2, .reselectVisual)
             case "c": return exactly(2, .visualOperate(.comment, linewise: true))
+            case "n": return exactly(2, .selectSearchMatch(forward: true))
+            case "N": return exactly(2, .selectSearchMatch(forward: false))
             case "~": return exactly(2, .visualOperate(.toggleCase, linewise: false))
             case "u": return exactly(2, .visualOperate(.lowercase, linewise: false))
             case "U": return exactly(2, .visualOperate(.uppercase, linewise: false))

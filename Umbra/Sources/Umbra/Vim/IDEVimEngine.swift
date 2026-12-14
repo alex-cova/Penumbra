@@ -93,6 +93,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     var recordedKeys: [IDEVimKey] = []
     var lastPlayedMacro: Character?
     var lastSubstitute: (pattern: String, replacement: String, flags: String)?
+    /// While `:g` runs: the starts of the rows still to visit, moved with each edit; a row that
+    /// an edit removes drops out, as in Vim.
+    var globalRows: [Int]?
     var commandHistory: [String] = []
     var searchHistory: [String] = []
     var historyIndex: Int?
@@ -146,6 +149,9 @@ final class IDEVimEngine: IDEVimMotionContext {
             visual.anchor = change.moved(visual.anchor)
             visual.head = change.moved(visual.head)
             lastVisual = visual
+        }
+        if let rows = globalRows {
+            globalRows = Self.movedGlobalRows(rows, after: change)
         }
         if var session = insertSession {
             if session.runs.isEmpty { session.runs = [NSRange(location: session.start, length: 0)] }
@@ -276,7 +282,7 @@ final class IDEVimEngine: IDEVimMotionContext {
             default:
                 break
             }
-        } else if !key.control, !key.text.isEmpty {
+        } else if !key.control, !key.isMappingOnly, !key.text.isEmpty {
             buffer.insertTyped(key.text)
         }
     }
@@ -308,6 +314,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     }
 
     private func dispatch(_ key: IDEVimKey) -> Bool {
+        // A chord no mapping took (`<D-s>` held for a longer mapping that didn't come):
+        // the menus and the editor have it.
+        if key.isMappingOnly { return false }
         if commandLine != nil {
             handleCommandLineKey(key)
             return true
@@ -607,6 +616,18 @@ final class IDEVimEngine: IDEVimMotionContext {
             }
         case .repeatSubstitute:
             repeatSubstitute(onRows: currentRow...currentRow, keepFlags: false)
+        case .deleteSurround(let character):
+            deleteSurround(character, count: count)
+            recordChange(command)
+        case .changeSurround(let old, let new):
+            changeSurround(old, to: new, count: count)
+            recordChange(command)
+        case .visualSurround(let character):
+            visualSurround(character)
+        case .selectSearchMatch(let forward):
+            selectSearchMatch(forward: forward)
+        case .goToFile:
+            goToFile()
         case .host(let action):
             runHost(action, count: count)
         case .escape:

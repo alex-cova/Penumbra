@@ -53,8 +53,9 @@ protocol IDEVimBuffer: AnyObject {
     func scroll(lines: Int)
 
     /// The first match of `pattern` (ICU syntax) that starts after `offset` going forward, or
-    /// before it going backward. No wrapping: the engine wraps.
-    func find(pattern: String, caseSensitive: Bool, from offset: Int, forward: Bool) -> NSRange?
+    /// before it going backward. No wrapping: the engine wraps. With `startGroup` (a Vim `\zs`)
+    /// the match starts where that group ends (`IDEVimRegex.matchRange`).
+    func find(pattern: String, caseSensitive: Bool, startGroup: Int?, from offset: Int, forward: Bool) -> NSRange?
 
     /// The file the text is from, for marks that name a file (`mA`); nil for untitled text.
     var documentPath: String? { get }

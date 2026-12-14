@@ -119,7 +119,7 @@ extension IDEWorkspace {
         // the others only have something to do for a buffer with changes.
         guard document.isDirty || reason == .explicit else { return .clean }
 
-        var destination = document.url
+        var destination = document.url ?? document.proposedURL
         if destination == nil {
             guard reason.showsSavePanel else { return .skippedUntitled }
             let panel = NSSavePanel()
