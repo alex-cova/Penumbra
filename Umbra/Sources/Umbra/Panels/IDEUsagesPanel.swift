@@ -237,6 +237,11 @@ struct IDEUsagesControls: View {
                 Text("\(store.count) usages")
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
+                if store.count > 0 {
+                    IDEIconButton(systemImage: "rectangle.stack", help: "Open Usages in Multibuffer (edit them in place)") {
+                        workspace.openUsagesInMultiBuffer()
+                    }
+                }
             }
             IDEIconButton(systemImage: "xmark", help: "Close Usages") {
                 workspace.closeUsages()
