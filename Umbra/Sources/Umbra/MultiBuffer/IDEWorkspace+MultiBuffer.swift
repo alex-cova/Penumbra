@@ -102,7 +102,11 @@ extension IDEWorkspace {
         }
         viewer.onRefresh = { [weak self, weak viewer] session in
             guard let self else { return }
-            if self.refreshMultiBufferExcerpts(session) { viewer?.reloadText() }
+            let anchor = viewer?.captureCaret()
+            if self.refreshMultiBufferExcerpts(session) { viewer?.reloadText(keeping: anchor) }
+        }
+        viewer.sourceText = { [weak self] url in
+            self?.multiBufferSourceText(of: url)
         }
         viewer.show(session, preferences: preferences)
         if refreshed { viewer.reloadText() }
@@ -123,6 +127,45 @@ extension IDEWorkspace {
         }
         if changed { session.rebuildLayout() }
         return changed
+    }
+
+    // MARK: - Live updates
+
+    /// Files changed (typed in another tab, or on disk): the multibuffers showing them follow,
+    /// once the changes pause. Hidden tabs catch up when they are shown again.
+    func noteMultiBufferSourcesChanged(_ urls: [URL]) {
+        guard !multiBuffers.isEmpty, !urls.isEmpty else { return }
+        let watched = multiBuffers.all.reduce(into: Set<URL>()) { $0.formUnion($1.session.sourceURLs) }
+        let relevant = urls.map(\.standardizedFileURL).filter(watched.contains)
+        guard !relevant.isEmpty else { return }
+        multiBuffers.pendingSourceURLs.formUnion(relevant)
+        multiBuffers.liveRefresh.schedule(after: IDEMultiBufferStore.liveRefreshDelay) { [weak self] in
+            self?.refreshVisibleMultiBuffers()
+        }
+    }
+
+    /// Brings every multibuffer on screen up to date with the files that changed. Excerpts with
+    /// edits keep them; the caret stays on its file line.
+    func refreshVisibleMultiBuffers() {
+        let changedURLs = multiBuffers.pendingSourceURLs
+        multiBuffers.pendingSourceURLs = []
+        guard !changedURLs.isEmpty else { return }
+        for pane in workbench.panes {
+            guard let viewer = editorHosts.peek(pane.id)?.createdMultiBufferViewer,
+                  !viewer.isHidden,
+                  let session = viewer.session else { continue }
+            viewer.commitPendingEdits()
+            let anchor = viewer.captureCaret()
+            var changed = false
+            for url in session.sourceURLs where changedURLs.contains(url) {
+                guard let source = multiBufferSourceText(of: url) else { continue }
+                if session.refresh(url, source: source) { changed = true }
+            }
+            guard changed else { continue }
+            session.rebuildLayout()
+            viewer.reloadText(keeping: anchor)
+            multiBufferDidChange(session)
+        }
     }
 
     /// The excerpts read an edit back: the tab's unsaved mark follows them.

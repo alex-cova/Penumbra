@@ -8,6 +8,9 @@ import Penumbra
 /// (`IDEMultiBufferLayout.allowsEdit`), and the excerpts read the text back after a pause in
 /// typing, so the gutter's file line numbers follow the edit. Writing the edits to the files is
 /// the workspace's job (⌘S, Save All, closing the tab).
+///
+/// The header gutter's ⋯, the bar's expand button, ⌃⌥↑ and ⌃⌥↓ show more of the file around an
+/// excerpt. The bar's cursor button puts a caret on every hit (multi-cursor editing across files).
 @MainActor
 final class IDEMultiBufferViewerView: NSView {
     private(set) var session: IDEMultiBufferSession?
@@ -15,6 +18,10 @@ final class IDEMultiBufferViewerView: NSView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let summaryLabel = NSTextField(labelWithString: "")
     private let refreshButton = NSButton()
+    private let expandButton = NSButton()
+    private let selectHitsButton = NSButton()
+    /// The excerpts' languages, when they differ (``IDEMultiBufferSession/injections``).
+    private let injections = IDEMultiBufferInjections()
     private let delegateProxy = DelegateProxy()
     private let reconcile = Debouncer()
     private var preferences: IDEPreferences?
@@ -27,6 +34,8 @@ final class IDEMultiBufferViewerView: NSView {
     var onEdited: ((IDEMultiBufferSession) -> Void)?
     /// The Reload button: read the files again.
     var onRefresh: ((IDEMultiBufferSession) -> Void)?
+    /// A file's text as it is now (its open buffer, else the disk), for showing more of it.
+    var sourceText: ((URL) -> String?)?
 
     static let barHeight: CGFloat = 30
     /// How long typing has to pause before the excerpts read the text back.
@@ -48,7 +57,21 @@ final class IDEMultiBufferViewerView: NSView {
         refreshButton.toolTip = "Read the files again (excerpts with unsaved edits keep them)"
         refreshButton.target = self
         refreshButton.action = #selector(refreshPressed)
-        for view in [titleLabel, summaryLabel, refreshButton] as [NSView] {
+        Self.configure(
+            expandButton,
+            symbol: "arrow.up.and.down",
+            tip: "Show \(IDEMultiBufferExpansion.step) more lines around the excerpt at the caret (⌃⌥↑ above, ⌃⌥↓ below)",
+            target: self,
+            action: #selector(expandPressed)
+        )
+        Self.configure(
+            selectHitsButton,
+            symbol: "character.cursor.ibeam",
+            tip: "Put a caret on every hit, to edit them all at once",
+            target: self,
+            action: #selector(selectHitsPressed)
+        )
+        for view in [titleLabel, summaryLabel, selectHitsButton, expandButton, refreshButton] as [NSView] {
             addSubview(view)
         }
         textView.backgroundColor = IDEAppearance.NSToken.editor
@@ -61,10 +84,25 @@ final class IDEMultiBufferViewerView: NSView {
         }
         textView.gutterAnnotationClickHandler = { [weak self] click in
             guard let self, !click.isSecondary else { return false }
-            self.jumpToSource(row: click.line - 1)
+            let row = click.line - 1
+            if let session = self.session, session.layout.headerRows.contains(row) {
+                // A header's ⋯: show more of the file on both sides.
+                self.expand(rowOf: row, up: IDEMultiBufferExpansion.step, down: IDEMultiBufferExpansion.step)
+            } else {
+                self.jumpToSource(row: row)
+            }
             return true
         }
         isHidden = true
+    }
+
+    private static func configure(_ button: NSButton, symbol: String, tip: String, target: AnyObject, action: Selector) {
+        button.bezelStyle = .accessoryBarAction
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
+        button.isBordered = false
+        button.toolTip = tip
+        button.target = target
+        button.action = action
     }
 
     @available(*, unavailable)
@@ -79,11 +117,15 @@ final class IDEMultiBufferViewerView: NSView {
         let bar = Self.barHeight
         let inset: CGFloat = 10
         let buttonSize: CGFloat = 22
-        refreshButton.frame = CGRect(x: bounds.width - inset - buttonSize, y: (bar - buttonSize) / 2, width: buttonSize, height: buttonSize)
+        var buttonX = bounds.width - inset - buttonSize
+        for button in [refreshButton, expandButton, selectHitsButton] {
+            button.frame = CGRect(x: buttonX, y: (bar - buttonSize) / 2, width: buttonSize, height: buttonSize)
+            buttonX -= buttonSize + 4
+        }
         let titleWidth = min(titleLabel.intrinsicContentSize.width, max(0, bounds.width * 0.5))
         titleLabel.frame = CGRect(x: inset, y: (bar - 16) / 2, width: titleWidth, height: 16)
         let summaryX = titleLabel.frame.maxX + 10
-        summaryLabel.frame = CGRect(x: summaryX, y: (bar - 15) / 2, width: max(0, refreshButton.frame.minX - 8 - summaryX), height: 15)
+        summaryLabel.frame = CGRect(x: summaryX, y: (bar - 15) / 2, width: max(0, selectHitsButton.frame.minX - 8 - summaryX), height: 15)
         textView.frame = CGRect(x: 0, y: bar, width: bounds.width, height: max(0, bounds.height - bar))
     }
 
@@ -138,9 +180,18 @@ final class IDEMultiBufferViewerView: NSView {
         textView.backgroundColor = IDEAppearance.NSToken.editor
     }
 
-    /// Lays the session's text out again: after a save or a reload changed the headers.
-    func reloadText() {
-        loadText(keepingCaret: true)
+    /// Where the caret is, as a line of a file. Taken before the excerpts change, it puts the caret
+    /// back on the same file line when lines around it moved.
+    struct CaretAnchor {
+        let url: URL
+        let line: Int
+        let column: Int
+    }
+
+    /// Lays the session's text out again: after a save or a reload changed the headers. With an
+    /// anchor the caret goes back to that file line, else to the same offset.
+    func reloadText(keeping anchor: CaretAnchor? = nil) {
+        loadText(keepingCaret: true, anchor: anchor)
     }
 
     /// Reads the text back into the excerpts now, if typing left it unread.
@@ -155,15 +206,35 @@ final class IDEMultiBufferViewerView: NSView {
     private func state(for text: String) -> TextViewState {
         let theme = IDEEditorTheme.shared.current
         let lineHeightMultiplier = preferences.map { CGFloat($0.lineHeightMultiplier) } ?? TextView.defaultLineHeightMultiplier
-        if let identifier = session?.languageIdentifier,
-           let url = session?.excerpts.first?.url,
-           let language = IDELanguageSupport.language(forIdentifier: identifier, fileURL: url) {
-            return TextViewState(text: text, theme: theme, lineHeightMultiplier: lineHeightMultiplier, language: language)
+        if let session, let identifier = session.languageIdentifier,
+           let language = IDELanguageSupport.language(forIdentifier: identifier, fileURL: session.hostLanguageURL) {
+            guard session.isMixedLanguage else {
+                return TextViewState(
+                    text: text,
+                    theme: theme,
+                    lineHeightMultiplier: lineHeightMultiplier,
+                    language: language,
+                    languageProvider: IDEWorkspace.languageProvider
+                )
+            }
+            // Excerpts in other languages: the host language parses the text (its comments hide the
+            // headers), and each excerpt is injected in its own, the host colouring none of them.
+            injections.set(session.injections.map {
+                ManualLanguageInjection(utf16Range: $0.range, languageIdentifier: $0.languageIdentifier, source: .temporary)
+            })
+            return TextViewState(
+                text: text,
+                theme: theme,
+                lineHeightMultiplier: lineHeightMultiplier,
+                language: language,
+                languageProvider: IDEWorkspace.languageProvider,
+                manualInjectionProvider: injections
+            )
         }
         return TextViewState(text: text, theme: theme, lineHeightMultiplier: lineHeightMultiplier)
     }
 
-    private func loadText(keepingCaret: Bool) {
+    private func loadText(keepingCaret: Bool, anchor: CaretAnchor? = nil) {
         guard let session else { return }
         let caret = textView.selectedRange.location
         isLoadingText = true
@@ -174,7 +245,9 @@ final class IDEMultiBufferViewerView: NSView {
         updateSummary()
         let length = (session.layout.text as NSString).length
         if keepingCaret {
-            textView.selectedRange = NSRange(location: min(caret, length), length: 0)
+            // The caret stays on the same line of its file when the lines around it moved.
+            let target = anchor.flatMap { self.location(of: $0) } ?? min(caret, length)
+            textView.selectedRange = NSRange(location: min(target, length), length: 0)
         } else {
             // The first excerpt's first line, under its header.
             let start = session.layout.bodyStarts.first ?? 0
@@ -187,8 +260,11 @@ final class IDEMultiBufferViewerView: NSView {
         guard let session else { return }
         let layout = session.layout
         let width = String(layout.sourceLines.compactMap { $0 }.max() ?? 1).count
+        let headerTip = "Show \(IDEMultiBufferExpansion.step) more lines around this excerpt"
         textView.setGutterAnnotations(layout.sourceLines.enumerated().map { row, line in
-            guard let line else { return nil }
+            guard let line else {
+                return GutterAnnotation(id: row, text: String(repeating: " ", count: max(0, width - 1)) + "⋯", tooltip: headerTip)
+            }
             let text = String(line)
             let padded = String(repeating: " ", count: max(0, width - text.count)) + text
             return GutterAnnotation(id: row, text: padded, tooltip: "Open line \(line) in its file")
@@ -272,7 +348,13 @@ final class IDEMultiBufferViewerView: NSView {
         guard let key = event.charactersIgnoringModifiers?.unicodeScalars.first?.value else { return false }
         switch (Int(key), flags) {
         case (NSF4FunctionKey, []):
-            jumpToSource(row: textView.lspTextLocation(at: textView.selectedRange.location)?.lineNumber ?? 0)
+            jumpToSource(row: caretRow)
+            return true
+        case (NSUpArrowFunctionKey, [.control, .option]):
+            expand(rowOf: caretRow, up: IDEMultiBufferExpansion.step, down: 0)
+            return true
+        case (NSDownArrowFunctionKey, [.control, .option]):
+            expand(rowOf: caretRow, up: 0, down: IDEMultiBufferExpansion.step)
             return true
         default:
             return false
@@ -284,6 +366,62 @@ final class IDEMultiBufferViewerView: NSView {
         commitPendingEdits()
         guard let source = session?.source(atRow: row) else { return }
         onJumpToSource?(source.url, source.line)
+    }
+
+    private var caretRow: Int {
+        textView.lspTextLocation(at: textView.selectedRange.location)?.lineNumber ?? 0
+    }
+
+    // MARK: - Expanding and multi-cursor
+
+    /// Shows more of the file around the excerpt that `row` belongs to.
+    func expand(rowOf row: Int, up: Int, down: Int) {
+        commitPendingEdits()
+        let anchor = captureCaret()
+        guard let session, let index = session.excerptIndex(atRow: row),
+              let source = sourceText?(session.excerpts[index].url),
+              session.expand(excerptAt: index, up: up, down: down, source: source) else {
+            NSSound.beep()
+            return
+        }
+        reloadText(keeping: anchor)
+        onEdited?(session)
+    }
+
+    /// A caret on every hit still marked (excerpts edited since lose theirs).
+    func selectAllHits() {
+        commitPendingEdits()
+        guard let session, !session.layout.marks.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        textView.selectedRanges = session.layout.marks.map(\.range)
+        focus()
+    }
+
+    /// The caret as a file line. Call it while the text still matches the session's layout (after
+    /// `commitPendingEdits`, before the excerpts change).
+    func captureCaret() -> CaretAnchor? {
+        guard let session, !session.hasPendingText,
+              let location = textView.lspTextLocation(at: textView.selectedRange.location) else { return nil }
+        let row = location.lineNumber
+        guard session.layout.sourceLines.indices.contains(row), let line = session.layout.sourceLines[row] else { return nil }
+        return CaretAnchor(url: session.excerpts[session.layout.rowExcerpts[row]].url, line: line, column: location.column)
+    }
+
+    private func location(of anchor: CaretAnchor) -> Int? {
+        guard let session, let row = session.row(showing: anchor.url, line: anchor.line),
+              let start = textView.location(atLSP: TextLocation(lineNumber: row, column: 0)) else { return nil }
+        let next = textView.location(atLSP: TextLocation(lineNumber: row + 1, column: 0)) ?? textView.documentLength + 1
+        return min(start + anchor.column, max(start, next - 1))
+    }
+
+    @objc private func expandPressed() {
+        expand(rowOf: caretRow, up: IDEMultiBufferExpansion.step, down: IDEMultiBufferExpansion.step)
+    }
+
+    @objc private func selectHitsPressed() {
+        selectAllHits()
     }
 
     @objc private func refreshPressed() {
@@ -303,4 +441,29 @@ final class IDEMultiBufferViewerView: NSView {
             MainActor.assumeIsolated { owner?.shouldChange(range, replacement: text) ?? true }
         }
     }
+}
+
+/// The multibuffer's language injections: one per excerpt, read by the parser off the main thread
+/// and shifted by it across edits.
+final class IDEMultiBufferInjections: ManualInjectionProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var injections: [ManualLanguageInjection] = []
+
+    func set(_ newInjections: [ManualLanguageInjection]) {
+        lock.lock()
+        injections = newInjections
+        lock.unlock()
+    }
+
+    func manualInjections() -> [ManualLanguageInjection] {
+        lock.lock()
+        defer { lock.unlock() }
+        return injections
+    }
+
+    func manualInjectionsDidShift(_ shifted: [ManualLanguageInjection]) {
+        set(shifted)
+    }
+
+    var hostYieldsToTemporaryInjections: Bool { true }
 }

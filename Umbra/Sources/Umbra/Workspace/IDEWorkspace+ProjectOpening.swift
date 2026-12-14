@@ -258,6 +258,9 @@ extension IDEWorkspace {
             let openFiles = batch.paths.union(batch.openFilePaths)
             self.diskSync.handle(paths: openFiles)
             self.noteExternalChange(of: Array(openFiles))
+            if !self.multiBuffers.isEmpty {
+                self.noteMultiBufferSourcesChanged(openFiles.map { URL(fileURLWithPath: $0, isDirectory: false) })
+            }
             if batch.gitConfigChanged { self.github.noteGitConfigChanged() }
             // The rest is about the folder; a batch of open files outside it leaves it alone.
             guard !batch.paths.isEmpty || batch.gitMetadataChanged
