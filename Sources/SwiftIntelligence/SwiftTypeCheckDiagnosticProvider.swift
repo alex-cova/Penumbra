@@ -141,9 +141,11 @@ private struct Check {
                       isWritten(type, after: binding.nameBytes) else { return nil }
                 return (type, false)
             }
+            // A property of the type around it, else a global of this file (`main.swift` is full of them).
             if let property = model.enclosingTypes(at: at).last?.members.first(where: {
                 $0.kind == .property && $0.name == name
-            }) {
+            }) ?? (enclosingTypeHasMember(named: name, at: at) ? nil
+                : model.topLevelDeclarations(named: name).first { $0.kind == .property }) {
                 guard let type = property.typeName ?? Self.constructed(by: property.valueChain),
                       isWritten(type, after: property.nameBytes) else { return nil }
                 return (type, false)
@@ -207,19 +209,46 @@ private struct Check {
         return isAnnotation && [UInt8(ascii: ","), UInt8(ascii: ")"), UInt8(ascii: "="), UInt8(ascii: "{")].contains(bytes[at])
     }
 
-    /// The `)` matching the `(` at `open`. Nil for text with a string or a comment inside, which
-    /// would need lexing to count brackets in.
+    /// The `)` matching the `(` at `open`. Nil for text this would have to lex to count brackets in:
+    /// a comment, or a string with an interpolation, a multi-line or a raw delimiter.
     private func closingParenthesis(from open: Int) -> Int? {
         var depth = 0
-        for at in open..<min(bytes.count, open + 2_000) {
+        var at = open
+        let limit = min(bytes.count, open + 2_000)
+        while at < limit {
             switch bytes[at] {
             case UInt8(ascii: "("): depth += 1
             case UInt8(ascii: ")"):
                 depth -= 1
                 if depth == 0 { return at }
-            case UInt8(ascii: "\""), UInt8(ascii: "/"): return nil
+            case UInt8(ascii: "\""):
+                guard let end = closingQuote(from: at, limit: limit) else { return nil }
+                at = end
+            case UInt8(ascii: "#"): return nil
+            case UInt8(ascii: "/"):
+                // A comment, or what may open a regular expression.
+                return nil
             default: break
             }
+            at += 1
+        }
+        return nil
+    }
+
+    private func closingQuote(from open: Int, limit: Int) -> Int? {
+        // `"""` opens a multi-line string; `""` followed by anything else is an empty one.
+        if open + 2 < limit, bytes[open + 1] == UInt8(ascii: "\""), bytes[open + 2] == UInt8(ascii: "\"") { return nil }
+        var at = open + 1
+        while at < limit {
+            switch bytes[at] {
+            case UInt8(ascii: "\""): return at
+            case UInt8(ascii: "\\"):
+                if at + 1 < limit, bytes[at + 1] == UInt8(ascii: "(") { return nil }
+                at += 1
+            case 0x0A: return nil
+            default: break
+            }
+            at += 1
         }
         return nil
     }

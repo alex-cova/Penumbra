@@ -6,9 +6,10 @@ usage() {
 Push a new package version to origin.
 
 Updates VERSION and Umbra's Info.plist, creates a "Bump to X.Y.Z." commit, tags the
-release, and pushes the branch and tag to origin. Runs both test suites before releasing
-unless skipped (keep the display on; see docs/RELEASE_CHECKLIST.md). A failing suite
-prints a table of the failed tests and stops before tagging.
+release, and pushes the branch and tag to origin. Before releasing it runs the happy path
+(UmbraHappyPathTests: open, edit, save, run and test a Swift package), or both test suites
+with --full-tests (keep the display on; see docs/RELEASE_CHECKLIST.md). A failure prints a
+table of the failed tests and stops before tagging.
 
 Usage:
   ./Scripts/push-version.sh [OPTIONS] [VERSION]
@@ -20,7 +21,8 @@ Options:
   --patch       Bump the patch component (default when VERSION is omitted)
   --minor       Bump the minor component
   --major       Bump the major component
-  --skip-tests  Do not run the test suites before releasing
+  --full-tests  Run both test suites (about an hour) instead of the happy path
+  --skip-tests  Do not run any test before releasing
   --no-push     Commit and tag locally without pushing
   --dry-run     Print actions without changing git state
   -h, --help    Show this help message
@@ -480,6 +482,7 @@ bump_version() {
 }
 
 SKIP_TESTS=false
+FULL_TESTS=false
 DRY_RUN=false
 NO_PUSH=false
 BUMP_KIND="patch"
@@ -487,6 +490,10 @@ EXPLICIT_VERSION=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --full-tests)
+            FULL_TESTS=true
+            shift
+            ;;
         --skip-tests)
             SKIP_TESTS=true
             shift
@@ -615,8 +622,17 @@ if [[ "$SKIP_TESTS" == false ]]; then
     if [[ "$DRY_RUN" == false ]]; then
         RESULTS="$(mktemp -d "${TMPDIR:-/tmp}/push-version-tests.XXXXXX")"
     fi
-    run_suite Library library
-    run_suite Umbra umbra --package-path Umbra
+    if [[ "$FULL_TESTS" == true ]]; then
+        run_suite Library library
+        run_suite Umbra umbra --package-path Umbra
+    else
+        run_suite "happy path" happy-path --package-path Umbra --filter UmbraHappyPathTests
+        # A skipped or renamed test exits 0, which would release with nothing tested.
+        if [[ "$DRY_RUN" == false ]] \
+            && ! grep -q "UmbraTests.UmbraHappyPathTests .*' passed" "${RESULTS}/happy-path.log"; then
+            die "the happy path did not run; not releasing"
+        fi
+    fi
 else
     echo "Skipping tests (--skip-tests)"
 fi
