@@ -10,6 +10,10 @@ final class IDEVimStringBuffer: IDEVimBuffer {
     var selections: [NSRange]
     var isEditable = true
     var indentUnit = "    "
+    var tabWidth = 4
+    var documentPath: String?
+    var documentKey: String?
+    var onTextChange: ((IDEVimTextChange) -> Void)?
     /// Rows the fake screen shows; nil shows them all.
     var screenRows: ClosedRange<Int>?
     private(set) var scrollRequests: [(row: Int, position: IDEVimScrollPosition)] = []
@@ -28,6 +32,38 @@ final class IDEVimStringBuffer: IDEVimBuffer {
     }
 
     var string: String { storage as String }
+
+    /// Every edit goes through here, so `onTextChange` hears it as the text view reports it.
+    private func apply(_ range: NSRange, _ text: String) {
+        let startRow = row(at: range.location)
+        let endRow = row(at: NSMaxRange(range))
+        let change = IDEVimTextChange(
+            range: range,
+            replacement: text,
+            start: (startRow, range.location - lineStart(startRow)),
+            oldEnd: (endRow, NSMaxRange(range) - lineStart(endRow))
+        )
+        storage.replaceCharacters(in: range, with: text)
+        rebuildLines()
+        onTextChange?(change)
+    }
+
+    /// Undo and redo swap the whole text: reported as the one stretch that differs.
+    private func restore(_ text: String) {
+        let old = NSString(string: storage)
+        let new = text as NSString
+        var prefix = 0
+        while prefix < old.length, prefix < new.length, old.character(at: prefix) == new.character(at: prefix) {
+            prefix += 1
+        }
+        var suffix = 0
+        while suffix < old.length - prefix, suffix < new.length - prefix,
+              old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) {
+            suffix += 1
+        }
+        let range = NSRange(location: prefix, length: old.length - prefix - suffix)
+        apply(range, new.substring(with: NSRange(location: prefix, length: new.length - prefix - suffix)))
+    }
 
     private func rebuildLines() {
         lineStarts = [0]
@@ -138,8 +174,7 @@ final class IDEVimStringBuffer: IDEVimBuffer {
         guard isEditable else { return }
         typingOpen = false
         recordUndo()
-        storage.replaceCharacters(in: range, with: text)
-        rebuildLines()
+        apply(range, text)
         selections = [NSRange(location: range.location + (text as NSString).length, length: 0)]
     }
 
@@ -148,9 +183,8 @@ final class IDEVimStringBuffer: IDEVimBuffer {
         typingOpen = false
         recordUndo()
         for edit in edits.sorted(by: { $0.range.location > $1.range.location }) {
-            storage.replaceCharacters(in: edit.range, with: edit.text)
+            apply(edit.range, edit.text)
         }
-        rebuildLines()
         let first = edits.min(by: { $0.range.location < $1.range.location })!
         selections = [NSRange(location: first.range.location, length: 0)]
     }
@@ -168,11 +202,10 @@ final class IDEVimStringBuffer: IDEVimBuffer {
         let insertedLength = (typed as NSString).length
         var newCarets: [NSRange] = []
         for caret in carets {
-            storage.replaceCharacters(in: caret, with: typed)
+            apply(caret, typed)
             newCarets = newCarets.map { NSRange(location: $0.location + insertedLength - caret.length, length: 0) }
             newCarets.append(NSRange(location: caret.location + insertedLength, length: 0))
         }
-        rebuildLines()
         selections = newCarets.sorted { $0.location < $1.location }
     }
 
@@ -185,8 +218,7 @@ final class IDEVimStringBuffer: IDEVimBuffer {
             range = NSRange(location: start, length: caret.location - start)
         }
         recordTypingUndo()
-        storage.replaceCharacters(in: range, with: "")
-        rebuildLines()
+        apply(range, "")
         selections = [NSRange(location: range.location, length: 0)]
     }
 
@@ -206,8 +238,7 @@ final class IDEVimStringBuffer: IDEVimBuffer {
         typingOpen = false
         guard let (text, carets) = undoStack.popLast() else { return }
         redoStack.append((string, selections))
-        storage = NSMutableString(string: text)
-        rebuildLines()
+        restore(text)
         selections = carets
     }
 
@@ -216,8 +247,7 @@ final class IDEVimStringBuffer: IDEVimBuffer {
         typingOpen = false
         guard let (text, carets) = redoStack.popLast() else { return }
         undoStack.append((string, selections))
-        storage = NSMutableString(string: text)
-        rebuildLines()
+        restore(text)
         selections = carets
     }
 

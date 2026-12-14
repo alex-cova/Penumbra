@@ -88,8 +88,10 @@ struct IDEVimMotionTarget: Equatable {
 protocol IDEVimMotionContext: AnyObject {
     var lastFind: (character: Character, forward: Bool, till: Bool)? { get set }
     var lastSearch: (pattern: String, forward: Bool)? { get set }
+    /// The screen column `j` and `k` aim for, or nil for the cursor's own.
     var desiredColumn: Int? { get }
-    var defaultCaseSensitive: Bool { get }
+    /// Whether a search for `pattern` tells case apart (`:set ignorecase smartcase`).
+    func searchIsCaseSensitive(_ pattern: String) -> Bool
     func markOffset(_ name: Character) -> Int?
     func noteSearchMessage(_ message: String)
 }
@@ -134,16 +136,16 @@ enum IDEVimMotions {
             let targetRow = motion == .up ? row - times : row + times
             guard (motion == .up && row > 0) || (motion == .down && row < buffer.lastRow) else { return nil }
             let clampedRow = min(max(0, targetRow), buffer.lastRow)
-            let column = context.desiredColumn ?? (cursor - buffer.lineStart(row))
-            return done(buffer.offset(row: clampedRow, column: column))
+            let column = context.desiredColumn ?? buffer.displayColumn(of: cursor)
+            return done(buffer.offset(row: clampedRow, displayColumn: column))
         case .screenDownHalf, .screenUpHalf:
             let visible = buffer.visibleRows
             let half = max(1, count ?? (visible.count / 2))
             let down = motion == .screenDownHalf
             guard (down && row < buffer.lastRow) || (!down && row > 0) else { return nil }
             let targetRow = min(max(0, down ? row + half : row - half), buffer.lastRow)
-            let column = context.desiredColumn ?? (cursor - buffer.lineStart(row))
-            return done(buffer.offset(row: targetRow, column: column))
+            let column = context.desiredColumn ?? buffer.displayColumn(of: cursor)
+            return done(buffer.offset(row: targetRow, displayColumn: column))
         case .wordForward(let big):
             var offset = cursor
             for _ in 0..<times {
@@ -497,7 +499,7 @@ enum IDEVimMotions {
     ) -> Int? {
         let converted = IDEVimRegex.pattern(from: pattern)
         let icu = converted.icu
-        let sensitive = caseSensitive ?? converted.caseSensitive ?? context.defaultCaseSensitive
+        let sensitive = caseSensitive ?? converted.caseSensitive ?? context.searchIsCaseSensitive(pattern)
         var offset = cursor
         for _ in 0..<times {
             if let found = buffer.find(pattern: icu, caseSensitive: sensitive, from: offset, forward: forward) {

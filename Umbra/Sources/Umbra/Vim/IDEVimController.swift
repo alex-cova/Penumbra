@@ -1,5 +1,6 @@
 import AppKit
 import ObjectiveC
+import os
 import Penumbra
 
 /// Connects Vim mode to one `TextView`: turns its key events into `IDEVimKey`s for the engine,
@@ -19,6 +20,10 @@ final class IDEVimController {
         registers.clipboard = IDEVimPasteboardClipboard()
         return registers
     }()
+
+    /// Global marks (`mA`) and mappings (`:nmap`, the vimrc) are shared by every editor too.
+    static let sharedFileMarks = IDEVimFileMarks()
+    static let sharedConfiguration = IDEVimConfiguration()
 
     private nonisolated(unsafe) static var controllerKey = 0
 
@@ -44,6 +49,53 @@ final class IDEVimController {
         }
     }
 
+    // MARK: - vimrc
+
+    private static var vimrcLoaded = false
+    private static let log = Logger(subsystem: "com.umbra.editor", category: "vim")
+
+    /// Reads `~/.umbravimrc` (or `~/.config/umbra/vimrc`) the first time Vim mode is on.
+    static func loadVimrcIfNeeded() {
+        guard !vimrcLoaded else { return }
+        vimrcLoaded = true
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = IDEVimConfiguration.vimrcCandidates(home: home)
+        Task {
+            let found = await Task.detached(priority: .utility) { () -> (path: String, text: String)? in
+                for path in candidates {
+                    if let text = try? String(contentsOfFile: path, encoding: .utf8) {
+                        return (path, text)
+                    }
+                }
+                return nil
+            }.value
+            guard let found else { return }
+            Self.sharedConfiguration.reset()
+            let problems = Self.sharedConfiguration.source(found.text)
+            if !problems.isEmpty {
+                Self.log.notice("vimrc \(found.path, privacy: .public): \(problems.joined(separator: "; "), privacy: .public)")
+            }
+        }
+    }
+
+    /// `:source file`: runs the file's mappings and settings in every editor.
+    private func source(_ path: String) -> Bool {
+        Task {
+            let text = await Task.detached(priority: .userInitiated) {
+                try? String(contentsOfFile: path, encoding: .utf8)
+            }.value
+            guard let text else {
+                engine.setMessage("Can't open file \(path)")
+                publishStatus()
+                return
+            }
+            let problems = Self.sharedConfiguration.source(text)
+            engine.setMessage(problems.first.map { "Error in \((path as NSString).lastPathComponent) \($0)" })
+            publishStatus()
+        }
+        return true
+    }
+
     /// The controller attached to `textView`, if any.
     static func controller(for textView: TextView) -> IDEVimController? {
         objc_getAssociatedObject(textView, &controllerKey) as? IDEVimController
@@ -61,9 +113,23 @@ final class IDEVimController {
 
     private(set) var isEnabled = false
 
+    /// The document the editor shows (its id and file), for marks and `:e`. The workspace sets
+    /// it for document editors.
+    var document: (() -> (id: UUID, path: String?)?)? {
+        get { buffer.document }
+        set { buffer.document = newValue }
+    }
+    private let buffer: IDEVimTextViewBuffer
+
     private init(textView: TextView) {
         self.textView = textView
-        engine = IDEVimEngine(buffer: IDEVimTextViewBuffer(textView: textView), registers: Self.sharedRegisters)
+        buffer = IDEVimTextViewBuffer(textView: textView)
+        engine = IDEVimEngine(
+            buffer: buffer,
+            registers: Self.sharedRegisters,
+            fileMarks: Self.sharedFileMarks,
+            configuration: Self.sharedConfiguration
+        )
         engine.onModeChange = { [weak self] _ in
             self?.applyCaretShape()
         }
@@ -72,6 +138,21 @@ final class IDEVimController {
         }
         engine.performHostAction = { [weak self] action in
             self?.perform(action) ?? false
+        }
+        engine.hostQuery = { [weak self] query in
+            self?.answer(query)
+        }
+        // A key that may start a longer mapping waits `timeoutlen` for the rest.
+        engine.onMapTimeoutRequest = { [weak self] duration, generation in
+            Task { [weak self] in
+                try? await Task.sleep(for: duration)
+                guard let self, self.isEnabled else { return }
+                self.engine.mapTimeoutElapsed(generation: generation)
+            }
+        }
+        // The status bar is per window: show this editor's mode when it takes focus.
+        textView.addFocusObserver { [weak self] focused in
+            if focused { self?.publishStatus() }
         }
         let previous = textView.keyDownHandler
         textView.keyDownHandler = { [weak self] event in
@@ -87,6 +168,7 @@ final class IDEVimController {
         guard enabled != isEnabled else { return }
         isEnabled = enabled
         if enabled {
+            Self.loadVimrcIfNeeded()
             engine.reset()
             publishStatus()
         } else {
@@ -286,6 +368,246 @@ final class IDEVimController {
         case .dismissPopups:
             textView.cancelSnippetSession()
             return dismissPopup?() ?? false
+        case .openFile(let path, let row, let column, let split):
+            guard let workspace else { return false }
+            openFile(path, row: row, column: column, split: split, in: workspace)
+            return true
+        case .reloadFile(let force):
+            guard let workspace else { return false }
+            return reloadFile(force: force, in: workspace)
+        case .newFile(let split):
+            guard let workspace else { return false }
+            if split == .below { workspace.tabs.splitDown() }
+            workspace.openUntitled(displayName: "Untitled", text: "", inRightSplit: split == .right)
+            return true
+        case .split(let split):
+            guard let workspace else { return false }
+            split == .right ? workspace.tabs.splitRight() : workspace.tabs.splitDown()
+            return true
+        case .selectTab(let target):
+            guard let workspace else { return false }
+            return selectTab(target, in: workspace)
+        case .focusPane(let direction):
+            guard let workspace else { return false }
+            focusPane(direction, in: workspace)
+            return true
+        case .closePane:
+            guard let workspace else { return false }
+            let panes = workspace.workbench.layout.flattenedPanes()
+            let active = workspace.workbench.activePaneID
+            guard panes.count > 1 else {
+                engine.setMessage("Cannot close last window")
+                return true
+            }
+            guard !holdsOnlyUnsavedCopy(paneIDs: [active], in: workspace) else {
+                engine.setMessage("No write since last change")
+                return true
+            }
+            workspace.tabs.closePane(active)
+            return true
+        case .onlyPane:
+            guard let workspace else { return false }
+            let active = workspace.workbench.activePaneID
+            let others = workspace.workbench.layout.flattenedPanes().map(\.id).filter { $0 != active }
+            // Closing a pane drops its tabs, so keep the split while one holds unsaved work.
+            guard !holdsOnlyUnsavedCopy(paneIDs: others, in: workspace) else {
+                engine.setMessage("No write since last change in another window")
+                return true
+            }
+            workspace.tabs.unsplit(from: active)
+            return true
+        case .sourceFile(let path):
+            return source(path)
+        }
+    }
+
+    // MARK: - Files, tabs and panes
+
+    /// `:e file`, `:sp file`, `:vs file` and a jump to a file mark: opens the file (or goes to
+    /// its tab), then puts the cursor on `row` and `column` when given.
+    private func openFile(_ path: String, row: Int?, column: Int?, split: IDEVimSplit?, in workspace: IDEWorkspace) {
+        let url = URL(fileURLWithPath: path).standardizedFileURL
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue {
+            engine.setMessage("\"\((path as NSString).lastPathComponent)\" is a directory")
+            return
+        }
+        // A new file is made on the first save, as in Vim.
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            if split == .below { workspace.tabs.splitDown() }
+            workspace.openUntitled(displayName: url.lastPathComponent, text: "", inRightSplit: split == .right)
+            engine.setMessage("\"\(url.lastPathComponent)\" [New]")
+            return
+        }
+        // Splitting down shows the current file in the new pane first; once the file has
+        // opened there, that copy goes unless it has unsaved work.
+        var copyToDrop: (document: UUID, pane: UUID)?
+        if split == .below {
+            workspace.tabs.splitDown()
+            let pane = workspace.workbench.activePane
+            if let id = pane.selectedDocumentID { copyToDrop = (id, pane.id) }
+        }
+        Task {
+            await workspace.openDocument(from: url, inRightSplit: split == .right)
+            if let copyToDrop,
+               let pane = workspace.workbench.layout.findPane(id: copyToDrop.pane),
+               pane.selectedDocumentID != copyToDrop.document,
+               let copy = pane.documents.first(where: { $0.id == copyToDrop.document }), !copy.isDirty {
+                workspace.tabs.closeTab(copy.id, in: pane.id)
+            }
+            guard let row else { return }
+            let textView = workspace.host(for: workspace.workbench.activePaneID).textView
+            guard let controller = Self.controller(for: textView) else { return }
+            controller.engine.place(row: row, column: column)
+            textView.scrollRangeToVisible(NSRange(location: textView.selectedRange.location, length: 0))
+        }
+    }
+
+    /// `:e` and `:e!` with no file: reload the file from disk. Without `!` a file with unsaved
+    /// changes stays as it is, as in Vim.
+    private func reloadFile(force: Bool, in workspace: IDEWorkspace) -> Bool {
+        let pane = workspace.workbench.activePane
+        guard let document = pane.selectedDocument, document.url != nil else {
+            engine.setMessage("No file name")
+            return true
+        }
+        guard document.isDirty else {
+            workspace.reloadActiveFromDisk()
+            return true
+        }
+        guard force, document.contentKind == .text else {
+            engine.setMessage("No write since last change (add ! to override)")
+            return true
+        }
+        let id = document.id
+        let name = document.displayName
+        Task {
+            guard let document = workspace.workbench.allDocuments().first(where: { $0.id == id }) else { return }
+            do {
+                try await workspace.reloadDocumentFromDisk(document)
+            } catch {
+                engine.setMessage("Can't reload \(name)")
+                publishStatus()
+            }
+        }
+        return true
+    }
+
+    /// `gt`, `gT`, `:bn`, `:b 3`, `:b name`: a tab of the active pane.
+    private func selectTab(_ target: IDEVimTabTarget, in workspace: IDEWorkspace) -> Bool {
+        let pane = workspace.workbench.activePane
+        let documents = pane.documents
+        guard !documents.isEmpty else { return true }
+        let chosen: WorkbenchDocument?
+        switch target {
+        case .next:
+            workspace.tabs.selectAdjacentTab(forward: true)
+            return true
+        case .previous:
+            workspace.tabs.selectAdjacentTab(forward: false)
+            return true
+        case .first:
+            chosen = documents.first
+        case .last:
+            chosen = documents.last
+        case .number(let number):
+            guard documents.indices.contains(number - 1) else {
+                engine.setMessage("Buffer \(number) does not exist")
+                return true
+            }
+            chosen = documents[number - 1]
+        case .named(let name):
+            let matches = documents.filter { $0.displayName.localizedCaseInsensitiveContains(name) }
+            let exact = matches.filter { $0.displayName.caseInsensitiveCompare(name) == .orderedSame }
+            guard let found = exact.count == 1 ? exact.first : (matches.count == 1 ? matches.first : nil) else {
+                engine.setMessage(matches.isEmpty ? "No matching buffer for \(name)" : "More than one match for \(name)")
+                return true
+            }
+            chosen = found
+        }
+        if let chosen { workspace.tabs.selectTab(chosen.id, in: pane.id) }
+        return true
+    }
+
+    /// `⌃W h/j/k/l`: the pane whose editor lies that way, nearest first; `⌃W w/W` go round.
+    private func focusPane(_ direction: IDEVimPaneDirection, in workspace: IDEWorkspace) {
+        switch direction {
+        case .next:
+            workspace.tabs.focusAdjacentPane(forward: true)
+            return
+        case .previous:
+            workspace.tabs.focusAdjacentPane(forward: false)
+            return
+        case .left, .right, .up, .down:
+            break
+        }
+        let activeID = workspace.workbench.activePaneID
+        let frames: [(id: UUID, frame: CGRect)] = workspace.workbench.layout.flattenedPanes().compactMap { pane in
+            let host = workspace.host(for: pane.id)
+            guard host.window != nil else { return nil }
+            return (pane.id, host.convert(host.bounds, to: nil))
+        }
+        guard let current = frames.first(where: { $0.id == activeID })?.frame else { return }
+        if let target = Self.neighbour(of: current, among: frames.filter { $0.id != activeID }, toward: direction) {
+            workspace.tabs.focusPane(target)
+        }
+    }
+
+    /// The frame next to `current` toward `direction`, in window coordinates (y grows up): the
+    /// nearest one on that side that lines up with it, else the nearest on that side.
+    static func neighbour(of current: CGRect, among frames: [(id: UUID, frame: CGRect)], toward direction: IDEVimPaneDirection) -> UUID? {
+        let slack: CGFloat = 2
+        func gap(_ frame: CGRect) -> CGFloat? {
+            let distance: CGFloat
+            switch direction {
+            case .left: distance = current.minX - frame.maxX
+            case .right: distance = frame.minX - current.maxX
+            case .up: distance = frame.minY - current.maxY
+            case .down: distance = current.minY - frame.maxY
+            case .next, .previous: return nil
+            }
+            return distance >= -slack ? distance : nil
+        }
+        func overlaps(_ frame: CGRect) -> Bool {
+            switch direction {
+            case .left, .right: return frame.minY < current.maxY - slack && frame.maxY > current.minY + slack
+            default: return frame.minX < current.maxX - slack && frame.maxX > current.minX + slack
+            }
+        }
+        let candidates = frames.compactMap { entry in gap(entry.frame).map { (entry.id, $0, overlaps(entry.frame)) } }
+        let lined = candidates.filter { $0.2 }
+        return (lined.isEmpty ? candidates : lined).min { $0.1 < $1.1 }?.0
+    }
+
+    /// Whether closing `paneIDs` would drop unsaved work: a dirty tab no other pane shows.
+    private func holdsOnlyUnsavedCopy(paneIDs: [UUID], in workspace: IDEWorkspace) -> Bool {
+        let closing = Set(paneIDs)
+        let panes = workspace.workbench.layout.flattenedPanes()
+        let kept = panes.filter { !closing.contains($0.id) }.flatMap(\.documents)
+        for pane in panes where closing.contains(pane.id) {
+            for document in pane.documents where document.isDirty {
+                let elsewhere = kept.contains { other in
+                    other.id == document.id || (document.url != nil && other.url == document.url)
+                }
+                if !elsewhere { return true }
+            }
+        }
+        return false
+    }
+
+    /// `:ls` and the project folder for relative paths in `:e`.
+    private func answer(_ query: IDEVimHostQuery) -> String? {
+        guard let workspace else { return nil }
+        switch query {
+        case .projectRoot:
+            return workspace.project.rootURL?.path
+        case .tabList:
+            let pane = workspace.workbench.activePane
+            return pane.documents.enumerated().map { index, document in
+                let current = document.id == pane.selectedDocumentID ? "%a" : "  "
+                let dirty = document.isDirty ? " +" : ""
+                return "\(index + 1) \(current) \"\(document.displayName)\"\(dirty)"
+            }.joined(separator: "   ")
         }
     }
 }
@@ -310,10 +632,25 @@ final class IDEVimTextViewBuffer: IDEVimBuffer {
     // The text view owns the controller that owns this buffer, so it outlives it.
     private unowned let textView: TextView
     private var regexCache: (key: String, regex: NSRegularExpression)?
+    /// The document the text view shows: its id and file path. The workspace sets it for
+    /// document editors; other editors (diffs, multibuffers) show one text and leave it nil.
+    var document: (() -> (id: UUID, path: String?)?)?
+    var onTextChange: ((IDEVimTextChange) -> Void)?
 
     init(textView: TextView) {
         self.textView = textView
+        textView.addContentChangeObserver { [weak self] change in
+            self?.onTextChange?(IDEVimTextChange(
+                range: change.range,
+                replacement: change.replacementText,
+                start: (change.start.lineNumber, change.start.column),
+                oldEnd: (change.oldEnd.lineNumber, change.oldEnd.column)
+            ))
+        }
     }
+
+    var documentPath: String? { document?()?.path }
+    var documentKey: String? { document?()?.id.uuidString }
 
     var length: Int { textView.documentLength }
     var lineCount: Int { max(1, textView.lineCount) }
@@ -414,6 +751,13 @@ final class IDEVimTextViewBuffer: IDEVimBuffer {
             return "\t"
         case .space(let length):
             return String(repeating: " ", count: max(1, length))
+        }
+    }
+
+    var tabWidth: Int {
+        switch textView.indentStrategy {
+        case .tab(let length), .space(let length):
+            return max(1, length)
         }
     }
 

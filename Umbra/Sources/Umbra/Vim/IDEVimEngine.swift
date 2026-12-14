@@ -18,11 +18,18 @@ struct IDEVimCommandLine: Equatable {
 final class IDEVimEngine: IDEVimMotionContext {
     let buffer: IDEVimBuffer
     let registers: IDEVimRegisters
+    let fileMarks: IDEVimFileMarks
+    /// Mappings and options (`:nmap`, `:set ignorecase`), shared by every editor.
+    let configuration: IDEVimConfiguration
+    /// Tells this engine's file marks from other editors' (see `IDEVimFileMarks`).
+    let id = UUID()
 
     var onModeChange: ((IDEVimMode) -> Void)?
     var onStatusChange: (() -> Void)?
     /// Runs an editor feature (save, go to definition…). Returns false when the host has none.
     var performHostAction: ((IDEVimHostAction) -> Bool)?
+    /// Reads something back from the host (`:ls`, the project folder); nil when it can't.
+    var hostQuery: ((IDEVimHostQuery) -> String?)?
 
     // Settable from the engine's other files; nothing outside the engine sets them.
     var mode: IDEVimMode = .normal {
@@ -39,16 +46,24 @@ final class IDEVimEngine: IDEVimMotionContext {
     var lastFind: (character: Character, forward: Bool, till: Bool)?
     var lastSearch: (pattern: String, forward: Bool)?
     var desiredColumn: Int?
-    var defaultCaseSensitive = true
 
     // Visual mode
     var visualAnchor = 0
     var visualHead = 0
     var blockToLineEnd = false
-    var lastVisual: (anchor: Int, head: Int, kind: IDEVimVisualKind, toLineEnd: Bool)?
+    var lastVisual: (anchor: Int, head: Int, kind: IDEVimVisualKind, toLineEnd: Bool)? {
+        didSet { lastVisualDocument = buffer.documentKey }
+    }
+    /// The document `lastVisual` was made in: one editor shows each tab of its pane in turn.
+    var lastVisualDocument: String?
 
-    // Marks are kept as row and column, so edits on other lines move them less.
-    var marks: [Character: (row: Int, column: Int)] = [:]
+    // Marks are kept as row and column and move with the edits as Vim's do (by lines). They are
+    // kept per document, since an editor shows each tab of its pane in turn.
+    var marksByDocument: [String: [Character: (row: Int, column: Int)]] = [:]
+    var marks: [Character: (row: Int, column: Int)] {
+        get { marksByDocument[buffer.documentKey ?? ""] ?? [:] }
+        set { marksByDocument[buffer.documentKey ?? ""] = newValue }
+    }
 
     // The selections this engine last set, to notice a click or drag that changed them.
     var lastSetSelections: [NSRange] = []
@@ -56,7 +71,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     // Insert mode
     struct InsertSession {
         var start: Int
-        var lengthBefore: Int
+        /// The stretches of text typed in this insert, oldest first; edits elsewhere (an import
+        /// added at the top) start their own, so `.` repeats the one the caret ends in.
+        var runs: [NSRange] = []
         var command: IDEVimCommand?
         var kind: IDEVimInsertKind?
         var count: Int
@@ -81,13 +98,88 @@ final class IDEVimEngine: IDEVimMotionContext {
     var historyIndex: Int?
     var awaitingCommandLineRegister = false
 
+    // Mappings (see IDEVimEngine+Mapping.swift)
+    /// Typed keys held while they may still become a longer mapping.
+    var mapBuffer: [IDEVimKey] = []
+    /// How deep in mappings' right sides the keys being read are.
+    var mapDepth = 0
+    /// Above zero while keys must not be mapped (`:normal!`).
+    var mappingSuppressed = 0
+    /// Counts the waits for more keys, so a late timeout for keys already run does nothing.
+    var mapTimeoutGeneration = 0
+    /// Asks the host to call `mapTimeoutElapsed(generation:)` after the given time.
+    var onMapTimeoutRequest: ((Duration, Int) -> Void)?
+
     static let maxReplayDepth = 50
     static let maxCount = 10_000
 
-    init(buffer: IDEVimBuffer, registers: IDEVimRegisters? = nil) {
+    init(
+        buffer: IDEVimBuffer,
+        registers: IDEVimRegisters? = nil,
+        fileMarks: IDEVimFileMarks? = nil,
+        configuration: IDEVimConfiguration? = nil
+    ) {
         self.buffer = buffer
         self.registers = registers ?? IDEVimRegisters()
+        self.fileMarks = fileMarks ?? IDEVimFileMarks()
+        self.configuration = configuration ?? IDEVimConfiguration()
         lastSetSelections = buffer.selections
+        buffer.onTextChange = { [weak self] change in
+            self?.textDidChange(change)
+        }
+    }
+
+    // MARK: - Following edits
+
+    /// Moves what the engine keeps as positions (marks, the last visual selection, the text
+    /// typed so far in insert mode) for one change to the text.
+    func textDidChange(_ change: IDEVimTextChange) {
+        var moved = marks
+        for (name, position) in moved {
+            moved[name] = change.moved(position)
+        }
+        marks = moved
+        if let path = buffer.documentPath {
+            fileMarks.follow(change, in: path, owner: id)
+        }
+        if var visual = lastVisual, lastVisualDocument == buffer.documentKey {
+            visual.anchor = change.moved(visual.anchor)
+            visual.head = change.moved(visual.head)
+            lastVisual = visual
+        }
+        if var session = insertSession {
+            if session.runs.isEmpty { session.runs = [NSRange(location: session.start, length: 0)] }
+            session.runs = Self.runs(session.runs, after: change)
+            session.start = change.moved(session.start)
+            insertSession = session
+        }
+    }
+
+    /// `runs` after `change`: a change that touches runs merges with them into one run, which
+    /// becomes the newest; one that touches none starts a run of its own.
+    static func runs(_ runs: [NSRange], after change: IDEVimTextChange) -> [NSRange] {
+        let range = change.range
+        var touched: [NSRange] = []
+        var kept: [NSRange] = []
+        for run in runs {
+            if range.location <= NSMaxRange(run), NSMaxRange(range) >= run.location {
+                touched.append(run)
+            } else if NSMaxRange(range) <= run.location {
+                kept.append(NSRange(location: run.location + change.delta, length: run.length))
+            } else {
+                kept.append(run)
+            }
+        }
+        let merged: NSRange
+        if touched.isEmpty {
+            merged = NSRange(location: range.location, length: change.replacementLength)
+        } else {
+            let low = min(range.location, touched.map(\.location).min() ?? range.location)
+            let high = max(NSMaxRange(range), touched.map { NSMaxRange($0) }.max() ?? 0) + change.delta
+            merged = NSRange(location: low, length: max(0, high - low))
+        }
+        kept.append(merged)
+        return Array(kept.suffix(8))
     }
 
     // MARK: - Status
@@ -100,7 +192,9 @@ final class IDEVimEngine: IDEVimMotionContext {
         }
         var parts: [String] = []
         if let recordingRegister { parts.append("recording @\(recordingRegister)") }
-        if !pendingKeys.isEmpty { parts.append(IDEVimKey.notation(pendingKeys)) }
+        if !pendingKeys.isEmpty || !mapBuffer.isEmpty {
+            parts.append(IDEVimKey.notation(pendingKeys + mapBuffer))
+        }
         if let message { parts.append(message) }
         return parts.joined(separator: "  ")
     }
@@ -113,7 +207,11 @@ final class IDEVimEngine: IDEVimMotionContext {
         message = text
     }
 
-    private func notify() {
+    func searchIsCaseSensitive(_ pattern: String) -> Bool {
+        configuration.searchIsCaseSensitive(pattern)
+    }
+
+    func notify() {
         onStatusChange?()
     }
 
@@ -123,10 +221,8 @@ final class IDEVimEngine: IDEVimMotionContext {
     /// insert mode, ⌘ shortcuts, Escape with nothing to cancel).
     @discardableResult
     func handle(_ key: IDEVimKey) -> Bool {
-        if recordingRegister != nil, replayDepth == 0 {
-            recordedKeys.append(key)
-        }
-        let handled = dispatch(key)
+        recordForMacro(key)
+        let handled = mapAndDispatch(key, typeIfUnhandled: false)
         notify()
         return handled
     }
@@ -134,7 +230,28 @@ final class IDEVimEngine: IDEVimMotionContext {
     /// Handles a key and, when the engine leaves it to the editor, does what the editor would:
     /// types it in insert mode. Macros and `.` replay keys through this.
     func handleOrType(_ key: IDEVimKey) {
-        if handle(key) { return }
+        recordForMacro(key)
+        _ = mapAndDispatch(key, typeIfUnhandled: true)
+        notify()
+    }
+
+    /// A macro keeps the keys as typed, before mappings, as Vim's does.
+    private func recordForMacro(_ key: IDEVimKey) {
+        if recordingRegister != nil, replayDepth == 0, mapDepth == 0 {
+            recordedKeys.append(key)
+        }
+    }
+
+    /// One key past the mappings. When the engine leaves it to the editor and `type` is set,
+    /// it is typed here (keys held for a mapping, a mapping's right side).
+    func dispatchKey(_ key: IDEVimKey, type: Bool) -> Bool {
+        let handled = dispatch(key)
+        if !handled, type { typeKey(key) }
+        return handled
+    }
+
+    /// What the editor does with a key Vim leaves to it, in insert and replace mode.
+    private func typeKey(_ key: IDEVimKey) {
         guard mode == .insert || mode == .replace else { return }
         if let special = key.special {
             switch special {
@@ -181,6 +298,7 @@ final class IDEVimEngine: IDEVimMotionContext {
         commandLine = nil
         awaitingInsertRegister = false
         oneCommandFromInsert = false
+        mapBuffer = []
         if mode != .normal {
             mode = .normal
         }
@@ -309,24 +427,30 @@ final class IDEVimEngine: IDEVimMotionContext {
         }
     }
 
-    /// The block selection's range on each of its rows, top to bottom. Columns count UTF-16 units,
-    /// so a tab counts as one column.
+    /// The block selection's screen columns, first to last inclusive. A tab covers every column
+    /// up to its tab stop, so a block that starts or ends inside one takes the whole tab.
+    func blockColumns() -> (left: Int, right: Int) {
+        let anchorFirst = buffer.displayColumn(of: visualAnchor)
+        let headFirst = buffer.displayColumn(of: visualHead)
+        let anchorLast = buffer.lastDisplayColumn(of: visualAnchor)
+        let headLast = buffer.lastDisplayColumn(of: visualHead)
+        return (min(anchorFirst, headFirst), max(anchorLast, headLast))
+    }
+
+    /// The block selection's range on each of its rows, top to bottom.
     func blockRanges() -> [NSRange] {
         let anchorRow = buffer.row(at: visualAnchor)
         let headRow = buffer.row(at: visualHead)
-        let anchorColumn = visualAnchor - buffer.lineStart(anchorRow)
-        let headColumn = visualHead - buffer.lineStart(headRow)
-        let left = min(anchorColumn, headColumn)
-        let right = max(anchorColumn, headColumn)
+        let (left, right) = blockColumns()
         var ranges: [NSRange] = []
         for row in min(anchorRow, headRow)...max(anchorRow, headRow) {
-            let start = buffer.offset(row: row, column: left)
+            let start = buffer.offset(row: row, displayColumn: left)
             let end: Int
             if blockToLineEnd {
                 end = buffer.lineContentEnd(row)
             } else {
-                let lastColumn = buffer.offset(row: row, column: right)
-                end = lastColumn < buffer.lineContentEnd(row) ? buffer.nextCharacter(after: lastColumn) : lastColumn
+                let last = buffer.offset(row: row, displayColumn: right)
+                end = last < buffer.lineContentEnd(row) ? buffer.nextCharacter(after: last) : last
             }
             ranges.append(NSRange(location: start, length: max(0, end - start)))
         }
@@ -340,7 +464,7 @@ final class IDEVimEngine: IDEVimMotionContext {
         switch name {
         case "`": position = marks["'"]
         case "<", ">":
-            guard let lastVisual else { return nil }
+            guard let lastVisual, lastVisualDocument == buffer.documentKey else { return nil }
             let low = min(lastVisual.anchor, lastVisual.head)
             let high = max(lastVisual.anchor, lastVisual.head)
             var offset = name == "<" ? low : high
@@ -350,16 +474,47 @@ final class IDEVimEngine: IDEVimMotionContext {
             }
             return min(offset, buffer.length)
         default:
-            position = marks[name]
+            if IDEVimFileMarks.isFileMark(name), let mark = fileMarks.mark(name) {
+                // A file mark in another file is reached through `jumpToFileMark`.
+                guard mark.path == buffer.documentPath else { return nil }
+                position = (mark.row, mark.column)
+            } else {
+                position = marks[name]
+            }
         }
         guard let position else { return nil }
-        let row = min(position.row, buffer.lastRow)
+        let row = min(max(0, position.row), buffer.lastRow)
         return buffer.offset(row: row, column: position.column)
     }
 
     func setMark(_ name: Character, at offset: Int) {
         let row = buffer.row(at: min(offset, buffer.length))
-        marks[name] = (row, offset - buffer.lineStart(row))
+        let column = offset - buffer.lineStart(row)
+        if IDEVimFileMarks.isFileMark(name), let path = buffer.documentPath {
+            fileMarks.set(name, .init(path: path, row: row, column: column, owner: id))
+        } else {
+            marks[name] = (row, column)
+        }
+    }
+
+    /// `'A` or `` `A `` for a mark in another file: asks the host to open it there. Returns
+    /// whether the motion was such a jump.
+    func jumpToFileMark(_ motion: IDEVimMotion) -> Bool {
+        guard case .mark(let name, let linewise) = motion, IDEVimFileMarks.isFileMark(name),
+              let mark = fileMarks.mark(name), mark.path != buffer.documentPath else { return false }
+        if performHostAction?(.openFile(path: mark.path, row: mark.row, column: linewise ? nil : mark.column, split: nil)) != true {
+            setMessage("Can't open \(mark.path)")
+        }
+        return true
+    }
+
+    /// Puts the cursor on `row` at `column` (nil: the row's first non-blank), clamped to the
+    /// text. The host calls it once a file `:e` or a file mark opened has loaded.
+    func place(row: Int, column: Int?) {
+        if mode.isVisual { exitVisual() }
+        let row = min(max(0, row), buffer.lastRow)
+        setCursor(column.map { buffer.offset(row: row, column: $0) } ?? buffer.firstNonBlank(row))
+        notify()
     }
 
     // MARK: - Execution
@@ -404,7 +559,7 @@ final class IDEVimEngine: IDEVimMotionContext {
         case .replaceMode:
             buffer.beginUndoStep()
             replaceStack = []
-            insertSession = InsertSession(start: buffer.cursor, lengthBefore: buffer.length, command: nil, kind: nil, count: 1, multiCaret: false)
+            insertSession = InsertSession(start: buffer.cursor, command: nil, kind: nil, count: 1, multiCaret: false)
             mode = .replace
         case .visual(let kind):
             toggleVisual(kind)
@@ -481,6 +636,10 @@ final class IDEVimEngine: IDEVimMotionContext {
 
     func move(_ motion: IDEVimMotion, count: Int?) {
         let from = cursor
+        if !mode.isVisual, jumpToFileMark(motion) {
+            setMark("'", at: from)
+            return
+        }
         guard let target = IDEVimMotions.resolve(motion, from: from, count: count, in: buffer, context: self) else {
             return
         }
@@ -488,7 +647,7 @@ final class IDEVimEngine: IDEVimMotionContext {
             setMark("'", at: from)
         }
         if motion.keepsDesiredColumn {
-            if desiredColumn == nil { desiredColumn = buffer.column(of: from) }
+            if desiredColumn == nil { desiredColumn = buffer.displayColumn(of: from) }
         } else if motion == .lineEnd {
             desiredColumn = Int.max
         } else {
@@ -557,12 +716,14 @@ final class IDEVimEngine: IDEVimMotionContext {
 
     func swapVisualEnds(otherCorner: Bool) {
         if otherCorner, mode == .visual(.block) {
+            // The head moves to the block's other side on its own row, and the anchor to the
+            // head's old side on its row.
             let anchorRow = buffer.row(at: visualAnchor)
             let headRow = buffer.row(at: visualHead)
-            let anchorColumn = buffer.column(of: visualAnchor)
-            let headColumn = buffer.column(of: visualHead)
-            visualAnchor = buffer.offset(row: anchorRow, column: headColumn)
-            visualHead = buffer.offset(row: headRow, column: anchorColumn)
+            let (left, right) = blockColumns()
+            let headOnLeft = buffer.displayColumn(of: visualHead) <= buffer.displayColumn(of: visualAnchor)
+            visualHead = buffer.clampedCursor(buffer.offset(row: headRow, displayColumn: headOnLeft ? right : left))
+            visualAnchor = buffer.clampedCursor(buffer.offset(row: anchorRow, displayColumn: headOnLeft ? left : right))
         } else {
             swap(&visualAnchor, &visualHead)
         }
@@ -639,6 +800,7 @@ final class IDEVimEngine: IDEVimMotionContext {
                 handleOrType(key)
             }
         }
+        flushPendingMapping()
     }
 
     func repeatLastChange(count: Int?) {
@@ -710,9 +872,13 @@ final class IDEVimEngine: IDEVimMotionContext {
         case .toggleComment:
             commentRows(currentRow...min(buffer.lastRow, currentRow + max(1, count ?? 1) - 1))
             return
-        case .nextProblem, .previousProblem, .nextChange, .previousChange:
+        case .nextProblem, .previousProblem, .nextChange, .previousChange, .selectTab(.previous):
             if mode.isVisual { exitVisual() }
             for _ in 0..<max(1, count ?? 1) { _ = performHostAction?(action) }
+        case .selectTab(.next) where count != nil:
+            // `3gt` goes to the third tab; `gt` to the next.
+            if mode.isVisual { exitVisual() }
+            _ = performHostAction?(.selectTab(.number(count ?? 1)))
         default:
             if mode.isVisual { exitVisual() }
             if performHostAction?(action) != true {

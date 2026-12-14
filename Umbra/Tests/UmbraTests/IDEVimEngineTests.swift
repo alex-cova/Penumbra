@@ -322,6 +322,41 @@ final class IDEVimEngineTests: XCTestCase {
         XCTAssertEqual(engine.mode.label, "NORMAL")
     }
 
+    // MARK: - Screen columns
+
+    func testBlockSelectionsCountATabAsTheColumnsItCovers() {
+        // A tab four columns wide sits over "xxxx" on the next row.
+        XCTAssertEqual(run("|\tab\nxxxxyz", "<C-v>jd"), "|ab\nyz")
+        let (engine, buffer) = make("|\tx\nabcdef")
+        engine.feed("<C-v>jA!<Esc>")
+        XCTAssertEqual(buffer.string, "\t!x\nabcd!ef")
+    }
+
+    func testUpAndDownKeepTheScreenColumnAcrossTabs() {
+        XCTAssertEqual(run("\t|a\nxxxxxb", "j"), "\ta\nxxxx|xb")
+        XCTAssertEqual(run("xxxx|xb\n\ta", "j"), "xxxxxb\n\t|a")
+    }
+
+    func testBlockInsertSkipsRowsThatEndBeforeTheBlock() {
+        let (engine, buffer) = make("|abc\n\nabc")
+        engine.feed("<C-v>jjlI-<Esc>")
+        XCTAssertEqual(buffer.string, "-abc\n\n-abc")
+    }
+
+    func testBlockOtherCornerSwapsTheSides() {
+        let (engine, _) = make("|abc\ndef")
+        engine.feed("<C-v>jlO")
+        XCTAssertEqual(engine.visualHead, 4)
+        XCTAssertEqual(engine.visualAnchor, 1)
+    }
+
+    func testBlockPutLandsUnderTheCursorPastATab() {
+        let (engine, buffer) = make("|ab\ncd\n\tx\nyyyyy")
+        engine.feed("<C-v>jy")
+        engine.feed("jj$P")
+        XCTAssertEqual(buffer.string, "ab\ncd\n\tax\nyyyycy")
+    }
+
     // MARK: - Keys
 
     func testKeyNotationRoundTrips() {

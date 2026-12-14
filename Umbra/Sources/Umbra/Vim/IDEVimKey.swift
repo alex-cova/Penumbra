@@ -84,7 +84,7 @@ struct IDEVimKey: Hashable, Sendable, CustomStringConvertible {
             let character = characters[index]
             if character == "<", let close = characters[index...].firstIndex(of: ">"), close > index + 1 {
                 let name = String(characters[(index + 1)..<close])
-                if let key = named(name) {
+                if let key = key(named: name) {
                     keys.append(key)
                     index = close + 1
                     continue
@@ -96,7 +96,8 @@ struct IDEVimKey: Hashable, Sendable, CustomStringConvertible {
         return keys
     }
 
-    private static func named(_ name: String) -> IDEVimKey? {
+    /// The key a `<…>` name stands for (`Esc`, `CR`, `C-r`, `Space`, `Bar`), or nil.
+    static func key(named name: String) -> IDEVimKey? {
         let lower = name.lowercased()
         switch lower {
         case "esc": return .escape
@@ -114,6 +115,8 @@ struct IDEVimKey: Hashable, Sendable, CustomStringConvertible {
         case "pagedown": return .special(.pageDown)
         case "lt": return .char("<")
         case "space": return .char(" ")
+        case "bar": return .char("|")
+        case "bslash": return .char("\\")
         default:
             if lower.hasPrefix("c-"), name.count == 3, let letter = name.last {
                 return .ctrl(letter)

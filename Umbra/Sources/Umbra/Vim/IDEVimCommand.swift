@@ -108,6 +108,51 @@ enum IDEVimHostAction: Equatable {
     case navigateBack
     case navigateForward
     case dismissPopups
+    /// `:e file`, `:sp file`, `:vs file`, `'A` in another file. `path` is absolute; `row` and
+    /// `column` (zero-based) place the caret, nil for where the file was left.
+    case openFile(path: String, row: Int?, column: Int?, split: IDEVimSplit?)
+    /// `:e` and `:e!`: read the file again; without `force`, only when it has no unsaved changes.
+    case reloadFile(force: Bool)
+    /// `:enew`, `:new`, `:vnew`.
+    case newFile(split: IDEVimSplit?)
+    /// `:sp`, `:vs`, `⌃W s`, `⌃W v`: the current file in a new split.
+    case split(IDEVimSplit)
+    /// `gt`, `gT`, `:bn`, `:bp`, `:b 3`, `:b name`.
+    case selectTab(IDEVimTabTarget)
+    /// `⌃W h/j/k/l/w/W`.
+    case focusPane(IDEVimPaneDirection)
+    /// `⌃W c`, `:close`.
+    case closePane
+    /// `⌃W o`, `:only`.
+    case onlyPane
+    /// `:source file`: run the mappings and settings in a file.
+    case sourceFile(path: String)
+}
+
+/// Where `:sp` and `:vs` put the new split.
+enum IDEVimSplit: Equatable {
+    case below, right
+}
+
+/// The tab `gt`, `:bn` and `:b` go to, among the active split's tabs.
+enum IDEVimTabTarget: Equatable {
+    case next, previous, first, last
+    /// One-based, as `3gt` and `:b 3` count.
+    case number(Int)
+    /// The first tab whose file name contains the text.
+    case named(String)
+}
+
+enum IDEVimPaneDirection: Equatable {
+    case left, right, up, down, next, previous
+}
+
+/// What the engine asks its host to read back (`:ls`, paths relative to the project).
+enum IDEVimHostQuery: Equatable {
+    /// The project's folder, for `:e` with a relative path.
+    case projectRoot
+    /// The active split's tabs as `:ls` shows them.
+    case tabList
 }
 
 enum IDEVimAction: Equatable {
@@ -338,6 +383,41 @@ enum IDEVimParser {
 
     // MARK: - Normal mode
 
+    /// `⌃W` and the key after it: moving between splits and making or closing them.
+    static func windowCommand(_ keys: [IDEVimKey]) -> Step {
+        guard keys.count > 1 else { return .needMore }
+        guard keys.count == 2 else { return .invalid }
+        let key = keys[1]
+        if key.isEscape { return .action(.escape, extraCount: nil) }
+        let action: IDEVimHostAction?
+        switch key.special {
+        case .left: action = .focusPane(.left)
+        case .right: action = .focusPane(.right)
+        case .up: action = .focusPane(.up)
+        case .down: action = .focusPane(.down)
+        case .some: action = nil
+        case nil:
+            // ⌃W ⌃H and the like do what ⌃W h does (a Control chord's text is lowercase).
+            guard let character = key.text.first else { return .invalid }
+            switch character {
+            case "h": action = .focusPane(.left)
+            case "j": action = .focusPane(.down)
+            case "k": action = .focusPane(.up)
+            case "l": action = .focusPane(.right)
+            case "w": action = .focusPane(.next)
+            case "W", "p": action = .focusPane(.previous)
+            case "s", "S": action = .split(.below)
+            case "v": action = .split(.right)
+            case "n": action = .newFile(split: .below)
+            case "c", "q": action = .closePane
+            case "o": action = .onlyPane
+            default: action = nil
+            }
+        }
+        guard let action else { return .invalid }
+        return .action(.host(action), extraCount: nil)
+    }
+
     static func parseNormal(_ keys: [IDEVimKey]) -> Step {
         let first = keys[0]
         func act(_ action: IDEVimAction) -> Step { .action(action, extraCount: nil) }
@@ -366,6 +446,7 @@ enum IDEVimParser {
             case "o": return act(.host(.navigateBack))
             case "i": return act(.host(.navigateForward))
             case "]": return act(.host(.goToDefinition))
+            case "w": return windowCommand(keys)
             default: return .passThrough
             }
         }
@@ -450,6 +531,8 @@ enum IDEVimParser {
             case "A", "r": return exactly(2, .host(.findUsages))
             case "h": return exactly(2, .host(.hover))
             case ".": return exactly(2, .host(.codeActions))
+            case "t": return exactly(2, .host(.selectTab(.next)))
+            case "T": return exactly(2, .host(.selectTab(.previous)))
             default: return .invalid
             }
         case "z":

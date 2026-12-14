@@ -40,6 +40,8 @@ protocol IDEVimBuffer: AnyObject {
 
     /// One indent level as the editor inserts it (a tab or spaces).
     var indentUnit: String { get }
+    /// How many columns a tab advances to, for block selections and `j`/`k`.
+    var tabWidth: Int { get }
     /// Re-indents the rows with the language's rules (`=`).
     func reindent(rows: ClosedRange<Int>)
 
@@ -53,6 +55,77 @@ protocol IDEVimBuffer: AnyObject {
     /// The first match of `pattern` (ICU syntax) that starts after `offset` going forward, or
     /// before it going backward. No wrapping: the engine wraps.
     func find(pattern: String, caseSensitive: Bool, from offset: Int, forward: Bool) -> NSRange?
+
+    /// The file the text is from, for marks that name a file (`mA`); nil for untitled text.
+    var documentPath: String? { get }
+    /// Names the document shown, untitled ones too, so marks stay with their document when the
+    /// editor shows another tab; nil when the editor only ever shows one text.
+    var documentKey: String? { get }
+    /// Called after every change to the text, the engine's own and everyone else's (typing,
+    /// undo, a formatter), so marks and the text typed in insert mode follow the edits. A batch
+    /// edit calls it once per replacement, each in the text the earlier ones left.
+    var onTextChange: ((IDEVimTextChange) -> Void)? { get set }
+}
+
+/// One replacement in the text. `range`, `start` and `oldEnd` describe the replaced text as it
+/// was before the change; `replacement` took its place.
+struct IDEVimTextChange {
+    var range: NSRange
+    var replacement: String
+    var start: (row: Int, column: Int)
+    var oldEnd: (row: Int, column: Int)
+
+    var replacementLength: Int { (replacement as NSString).length }
+    var delta: Int { replacementLength - range.length }
+
+    /// Where the replacement ends, counting line breaks as the editor does.
+    var newEnd: (row: Int, column: Int) {
+        let units = Array(replacement.utf16)
+        var breaks = 0
+        var lastLineStart = 0
+        var index = 0
+        while index < units.count {
+            let unit = units[index]
+            if unit == 0x0D {
+                if index + 1 < units.count, units[index + 1] == 0x0A { index += 1 }
+                breaks += 1
+                lastLineStart = index + 1
+            } else if unit == 0x0A || unit == 0x85 || unit == 0x2028 || unit == 0x2029 {
+                breaks += 1
+                lastLineStart = index + 1
+            }
+            index += 1
+        }
+        if breaks == 0 { return (start.row, start.column + units.count) }
+        return (start.row + breaks, units.count - lastLineStart)
+    }
+
+    /// Where a mark at `position` (row and column before the change) is after it. As in Vim,
+    /// a mark follows its line: rows below the change move by the lines it added or removed, a
+    /// mark after the change on its last row follows the replacement's end, and a mark inside
+    /// the replaced text keeps its row while the replacement still reaches it.
+    func moved(_ position: (row: Int, column: Int)) -> (row: Int, column: Int) {
+        let end = newEnd
+        if position.row > oldEnd.row {
+            return (position.row + end.row - oldEnd.row, position.column)
+        }
+        if position.row == oldEnd.row, position.column >= oldEnd.column {
+            return (end.row, end.column + position.column - oldEnd.column)
+        }
+        if position.row < start.row || (position.row == start.row && position.column < start.column) {
+            return position
+        }
+        return (min(position.row, end.row), position.column)
+    }
+
+    /// Where `offset` (in the text before the change) is after it: text after the change moves
+    /// by its delta, and an offset inside the replaced text goes to its start.
+    func moved(_ offset: Int) -> Int {
+        if offset >= NSMaxRange(range) {
+            return offset + delta
+        }
+        return min(offset, range.location)
+    }
 }
 
 enum IDEVimScrollPosition: Equatable {
@@ -141,6 +214,82 @@ extension IDEVimBuffer {
 
     var cursor: Int {
         selections.first?.location ?? 0
+    }
+
+    // MARK: Screen columns
+
+    // Block selections and `j`/`k` count columns as the screen shows them: a tab runs to the
+    // next tab stop and a surrogate pair is one column. Wide characters still count as one.
+
+    /// How many screen columns the character at `offset` takes when it starts at `column`.
+    func displayWidth(at offset: Int, startingAt column: Int) -> Int {
+        guard let unit = unit(at: offset) else { return 1 }
+        if unit == 0x09 {
+            let width = max(1, tabWidth)
+            return width - column % width
+        }
+        return 1
+    }
+
+    /// The screen column the character at `offset` starts at.
+    func displayColumn(of offset: Int) -> Int {
+        let start = lineStart(row(at: offset))
+        let end = min(offset, lineContentEnd(row(at: offset)))
+        var column = 0
+        var index = start
+        while index < end {
+            column += displayWidth(at: index, startingAt: column)
+            index = nextCharacter(after: index)
+        }
+        // An offset past the content (the line break) sits one column per unit further on.
+        return column + max(0, offset - max(end, index))
+    }
+
+    /// The screen column after the last character of the character at `offset`, less one: the
+    /// last column it covers.
+    func lastDisplayColumn(of offset: Int) -> Int {
+        let column = displayColumn(of: offset)
+        return column + displayWidth(at: offset, startingAt: column) - 1
+    }
+
+    /// How many screen columns the row's content takes.
+    func displayWidth(ofRow row: Int) -> Int {
+        let end = lineContentEnd(row)
+        var column = 0
+        var index = lineStart(row)
+        while index < end {
+            column += displayWidth(at: index, startingAt: column)
+            index = nextCharacter(after: index)
+        }
+        return column
+    }
+
+    /// The character that covers screen `column` in the row, or the row's content end when the
+    /// row is shorter.
+    func offset(row: Int, displayColumn column: Int) -> Int {
+        let end = lineContentEnd(row)
+        var current = 0
+        var index = lineStart(row)
+        while index < end {
+            let width = displayWidth(at: index, startingAt: current)
+            if column < current + width { return index }
+            current += width
+            index = nextCharacter(after: index)
+        }
+        return end
+    }
+
+    /// The first character that starts at or after screen `column`, with how far short of it the
+    /// row ends (the spaces that would pad the row out to `column`).
+    func boundary(row: Int, displayColumn column: Int) -> (offset: Int, shortfall: Int) {
+        let end = lineContentEnd(row)
+        var current = 0
+        var index = lineStart(row)
+        while index < end, current < column {
+            current += displayWidth(at: index, startingAt: current)
+            index = nextCharacter(after: index)
+        }
+        return (index, max(0, column - current))
     }
 }
 

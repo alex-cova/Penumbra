@@ -373,7 +373,9 @@ extension IDEVimEngine {
                 }
             case .blockwise:
                 let lines = register.blockLines
-                let column = buffer.column(of: from) + (after && !buffer.isEmptyRow(row) ? 1 : 0)
+                // Columns are screen columns, so the block lands under the cursor even past tabs.
+                let fromColumn = buffer.displayColumn(of: from)
+                let column = fromColumn + (after && !buffer.isEmptyRow(row) ? buffer.displayWidth(at: from, startingAt: fromColumn) : 0)
                 var edits: [(range: NSRange, text: String)] = []
                 var appended = ""
                 for (index, line) in lines.enumerated() {
@@ -383,18 +385,14 @@ extension IDEVimEngine {
                         appended += "\n" + String(repeating: " ", count: column) + piece
                         continue
                     }
-                    let lineLength = buffer.lineContentEnd(target) - buffer.lineStart(target)
-                    if lineLength < column {
-                        edits.append((NSRange(location: buffer.lineContentEnd(target), length: 0), String(repeating: " ", count: column - lineLength) + piece))
-                    } else {
-                        edits.append((NSRange(location: buffer.lineStart(target) + column, length: 0), piece))
-                    }
+                    let spot = buffer.boundary(row: target, displayColumn: column)
+                    edits.append((NSRange(location: spot.offset, length: 0), String(repeating: " ", count: spot.shortfall) + piece))
                 }
                 if !appended.isEmpty {
                     edits.append((NSRange(location: buffer.length, length: 0), appended))
                 }
                 buffer.replace(edits)
-                setCursor(buffer.offset(row: row, column: column))
+                setCursor(buffer.boundary(row: row, displayColumn: column).offset)
             }
         }
     }
@@ -598,7 +596,7 @@ extension IDEVimEngine {
     func enterInsert(at offset: Int, command: IDEVimCommand?, kind: IDEVimInsertKind?, count: Int, openStep: Bool, multiCaret: Bool = false) {
         if openStep { buffer.beginUndoStep() }
         if !multiCaret { setSelectionsRaw([NSRange(location: offset, length: 0)]) }
-        insertSession = InsertSession(start: offset, lengthBefore: buffer.length, command: command, kind: kind, count: count, multiCaret: multiCaret)
+        insertSession = InsertSession(start: offset, runs: [NSRange(location: offset, length: 0)], command: command, kind: kind, count: count, multiCaret: multiCaret)
         desiredColumn = nil
         mode = .insert
     }
@@ -616,8 +614,12 @@ extension IDEVimEngine {
         insertSession = nil
         var caret = buffer.cursor
         var inserted: String?
-        if !session.multiCaret, caret >= session.start, buffer.length - session.lengthBefore == caret - session.start {
-            inserted = buffer.text(in: NSRange(location: session.start, length: caret - session.start))
+        // The text typed is the run the caret ends in: moving with the arrow keys and typing
+        // elsewhere starts a new one, as in Vim, while an edit the editor makes away from the
+        // caret (an added import) does not cut the run short.
+        if !session.multiCaret,
+           let run = session.runs.last(where: { $0.location <= caret && caret <= NSMaxRange($0) }) {
+            inserted = buffer.text(in: run)
         }
         if !wasReplace, session.count > 1, let text = inserted, !text.isEmpty {
             var extra = ""
@@ -754,29 +756,37 @@ extension IDEVimEngine {
             return
         }
         let ranges = blockRanges()
+        let (left, right) = blockColumns()
+        let firstRow = buffer.row(at: ranges.first?.location ?? low)
         lastVisual = (visualAnchor, visualHead, kind, blockToLineEnd)
         mode = .normal
         buffer.beginUndoStep()
         var carets: [NSRange] = []
         if append {
-            // Rows shorter than the block get spaces up to its right edge.
-            let rightColumn = ranges.map { $0.location - buffer.lineStart(buffer.row(at: $0.location)) + $0.length }.max() ?? 0
+            // Rows that stop short of the block's right edge get spaces up to it.
+            let edge = right + 1
             var edits: [(range: NSRange, text: String)] = []
-            for range in ranges where !blockToLineEnd {
-                let row = buffer.row(at: range.location)
-                let length = buffer.lineContentEnd(row) - buffer.lineStart(row)
-                if length < rightColumn {
-                    edits.append((NSRange(location: buffer.lineContentEnd(row), length: 0), String(repeating: " ", count: rightColumn - length)))
+            for index in ranges.indices where !blockToLineEnd {
+                let row = firstRow + index
+                let width = buffer.displayWidth(ofRow: row)
+                if width < edge {
+                    edits.append((NSRange(location: buffer.lineContentEnd(row), length: 0), String(repeating: " ", count: edge - width)))
                 }
             }
             if !edits.isEmpty { buffer.replace(edits) }
-            let firstRow = buffer.row(at: ranges.first?.location ?? low)
             for index in ranges.indices {
                 let row = firstRow + index
-                carets.append(NSRange(location: blockToLineEnd ? buffer.lineContentEnd(row) : buffer.offset(row: row, column: rightColumn), length: 0))
+                let at = blockToLineEnd ? buffer.lineContentEnd(row) : buffer.boundary(row: row, displayColumn: edge).offset
+                carets.append(NSRange(location: at, length: 0))
             }
         } else {
-            carets = ranges.map { NSRange(location: $0.location, length: 0) }
+            // Rows that end before the block starts are left alone, as in Vim.
+            for (index, range) in ranges.enumerated() where buffer.displayWidth(ofRow: firstRow + index) > left {
+                carets.append(NSRange(location: range.location, length: 0))
+            }
+            if carets.isEmpty, let first = ranges.first {
+                carets = [NSRange(location: first.location, length: 0)]
+            }
         }
         setSelectionsRaw(carets)
         enterInsert(at: carets.first?.location ?? low, command: nil, kind: nil, count: 1, openStep: false, multiCaret: carets.count > 1)

@@ -52,10 +52,16 @@ extension IDEWorkspace {
             preferences.apply(to: controller)
         }
         // Vim's Escape in insert mode closes the completion popup before leaving insert mode.
-        IDEVimController.attach(to: host.textView).dismissPopup = { [weak controller = host.intelligenceController] in
+        let vim = IDEVimController.attach(to: host.textView)
+        vim.dismissPopup = { [weak controller = host.intelligenceController] in
             guard let controller, controller.isShowingCompletion else { return false }
             controller.dismissCompletion()
             return true
+        }
+        // The pane's editor shows each of its tabs in turn: Vim keeps marks per document.
+        vim.document = { [weak self] in
+            guard let document = self?.workbench.layout.findPane(id: paneID)?.selectedDocument else { return nil }
+            return (document.id, document.url?.standardizedFileURL.path)
         }
         applyCodeInsightPreferences()
         return host

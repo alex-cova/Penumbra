@@ -2,7 +2,8 @@ import Foundation
 
 /// The command line (`:`, `/`, `?`) and the ex commands Umbra's Vim mode knows: `:w`, `:q`,
 /// `:wq`, `:x`, `:wa`, `:qa`, `:<line>`, `:s`, `:&`, `:noh`, `:d`, `:y`, `:>`, `:<`, `:j`,
-/// `:norm`, `:sort` and `:set ic`.
+/// `:norm`, `:sort`, `:set`, `:e`, `:enew`, `:sp`, `:vs`, `:new`, `:vnew`, `:bn`, `:bp`,
+/// `:bf`, `:bl`, `:b`, `:ls`, `:only`, `:close`, `:marks`, `:delm`, and the `:map` family.
 extension IDEVimEngine {
     func openCommandLine(_ prefix: Character, text: String = "", pending: IDEVimCommand?) {
         commandLine = IDEVimCommandLine(prefix: prefix, text: text, pending: pending)
@@ -184,14 +185,153 @@ extension IDEVimEngine {
         } else if matches("join", 1) {
             join(fromRow: rows.lowerBound, lines: max(2, rows.count), spaces: !bang)
         } else if matches("normal", 4) {
-            runNormal(rows: rows, keys: arguments)
+            runNormal(rows: rows, keys: arguments, noremap: bang)
         } else if matches("sort", 3) {
             sortRows(range.map { clampRows($0) } ?? 0...buffer.lastRow, reverse: bang, flags: arguments)
-        } else if matches("set", 2) {
-            set(arguments)
+        } else if matches("edit", 1) {
+            edit(arguments, force: bang, split: nil)
+        } else if matches("enew", 3) {
+            run(.newFile(split: nil))
+        } else if matches("split", 2) {
+            arguments.isEmpty ? run(.split(.below)) : edit(arguments, force: bang, split: .below)
+        } else if matches("vsplit", 2) {
+            arguments.isEmpty ? run(.split(.right)) : edit(arguments, force: bang, split: .right)
+        } else if name == "new" {
+            arguments.isEmpty ? run(.newFile(split: .below)) : edit(arguments, force: bang, split: .below)
+        } else if matches("vnew", 3) {
+            arguments.isEmpty ? run(.newFile(split: .right)) : edit(arguments, force: bang, split: .right)
+        } else if matches("bnext", 2) || matches("tabnext", 4) {
+            for _ in 0..<(range.map { $0.upperBound + 1 } ?? 1) { run(.selectTab(.next)) }
+        } else if matches("bprevious", 2) || matches("bNext", 2) || matches("tabprevious", 4) || matches("tabNext", 4) {
+            for _ in 0..<(range.map { $0.upperBound + 1 } ?? 1) { run(.selectTab(.previous)) }
+        } else if matches("bfirst", 2) || matches("brewind", 2) || matches("tabfirst", 4) || matches("tabrewind", 4) {
+            run(.selectTab(.first))
+        } else if matches("blast", 2) || matches("tablast", 4) {
+            run(.selectTab(.last))
+        } else if matches("buffer", 1) {
+            buffer(arguments, count: range.map { $0.upperBound + 1 })
+        } else if name == "ls" || matches("buffers", 7) || matches("files", 5) {
+            message = hostQuery?(.tabList) ?? "Not available here"
+        } else if matches("only", 2) {
+            run(.onlyPane)
+        } else if matches("close", 3) {
+            run(.closePane)
+        } else if matches("marks", 4) {
+            message = marksListing(arguments)
+        } else if matches("delmarks", 4) {
+            deleteMarks(arguments, all: bang)
+        } else if runMapCommand(name, bang: bang, arguments: arguments) {
+            // `:map`, `:nnoremap`, `:unmap`, `:let mapleader`, `:source`
         } else {
             message = "Not an editor command: \(input.trimmingCharacters(in: .whitespaces))"
         }
+    }
+
+    // MARK: - Files, splits and tabs
+
+    /// `:e file`, `:sp file`, `:vs file`; `:e` alone and `:e!` read the file again.
+    private func edit(_ argument: String, force: Bool, split: IDEVimSplit?) {
+        guard !argument.isEmpty else {
+            run(.reloadFile(force: force))
+            return
+        }
+        guard let path = Self.expandPath(
+            argument, currentFile: buffer.documentPath, projectRoot: hostQuery?(.projectRoot),
+            home: FileManager.default.homeDirectoryForCurrentUser.path
+        ) else {
+            message = "No file name to expand % in"
+            return
+        }
+        if path == buffer.documentPath, split == nil {
+            run(.reloadFile(force: force))
+            return
+        }
+        run(.openFile(path: path, row: nil, column: nil, split: split))
+    }
+
+    /// `:b 3` (or `:3b`) goes to the third tab, `:b name` to the first whose name has `name` in it.
+    private func buffer(_ argument: String, count: Int?) {
+        if let number = Int(argument) ?? (argument.isEmpty ? count : nil) {
+            run(.selectTab(.number(number)))
+        } else if !argument.isEmpty {
+            run(.selectTab(.named(argument)))
+        }
+    }
+
+    /// The path `:e` opens for `argument`: `%` is the current file (`%:h` its folder, `%:t` its
+    /// name, `%:p` the same as `%`), `~` the home folder, and a relative path is taken from the
+    /// project's folder, or the current file's when there is no project. Nil when `%` names no
+    /// file.
+    static func expandPath(_ argument: String, currentFile: String?, projectRoot: String?, home: String) -> String? {
+        var text = argument.replacingOccurrences(of: "\\ ", with: " ")
+        if text.hasPrefix("%") {
+            guard let currentFile else { return nil }
+            var rest = text.dropFirst()
+            var path = currentFile
+            while rest.hasPrefix(":") {
+                let modifier = rest.dropFirst().first
+                switch modifier {
+                case "p": break
+                case "h": path = (path as NSString).deletingLastPathComponent
+                case "t": path = (path as NSString).lastPathComponent
+                case "r": path = (path as NSString).deletingPathExtension
+                case "e": path = (path as NSString).pathExtension
+                default: return nil
+                }
+                rest = rest.dropFirst(2)
+            }
+            text = path + rest
+        }
+        if text == "~" || text.hasPrefix("~/") {
+            text = home + text.dropFirst()
+        }
+        if !text.hasPrefix("/") {
+            let base = projectRoot ?? currentFile.map { ($0 as NSString).deletingLastPathComponent }
+            guard let base else { return nil }
+            text = (base as NSString).appendingPathComponent(text)
+        }
+        return (text as NSString).standardizingPath
+    }
+
+    // MARK: - Marks
+
+    /// `:marks` (or `:marks aB`): the marks with their line, as one line for the status bar.
+    private func marksListing(_ names: String) -> String {
+        var entries: [String] = []
+        let wanted = Set(names.filter { !$0.isWhitespace })
+        for (name, position) in marks.sorted(by: { $0.key < $1.key }) where wanted.isEmpty || wanted.contains(name) {
+            entries.append("\(name) \(position.row + 1):\(position.column)")
+        }
+        for name in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" where wanted.isEmpty || wanted.contains(name) {
+            guard let mark = fileMarks.mark(name) else { continue }
+            entries.append("\(name) \((mark.path as NSString).lastPathComponent):\(mark.row + 1)")
+        }
+        return entries.isEmpty ? "No marks set" : entries.joined(separator: "  ")
+    }
+
+    /// `:delm a b`, `:delm a-d`, `:delm!` (every lowercase mark).
+    private func deleteMarks(_ arguments: String, all: Bool) {
+        var current = marks
+        if all {
+            current = current.filter { !($0.key.isASCII && $0.key.isLowercase) }
+        }
+        let characters = Array(arguments.filter { !$0.isWhitespace })
+        var index = 0
+        while index < characters.count {
+            let first = characters[index]
+            var names: [Character] = [first]
+            if index + 2 < characters.count, characters[index + 1] == "-",
+               let low = first.asciiValue, let high = characters[index + 2].asciiValue, low <= high {
+                names = (low...high).map { Character(UnicodeScalar($0)) }
+                index += 2
+            }
+            for name in names {
+                current[name] = nil
+                if IDEVimFileMarks.isFileMark(name) { fileMarks.remove(name) }
+            }
+            index += 1
+        }
+        marks = current
     }
 
     private func run(_ action: IDEVimHostAction) {
@@ -331,7 +471,7 @@ extension IDEVimEngine {
     /// Replaces matches line by line, so a pattern can't span lines.
     func performSubstitute(rows: ClosedRange<Int>, pattern: String, replacement: String, flags: String) {
         let converted = IDEVimRegex.pattern(from: pattern)
-        var caseSensitive = converted.caseSensitive ?? defaultCaseSensitive
+        var caseSensitive = converted.caseSensitive ?? searchIsCaseSensitive(pattern)
         if flags.contains("i") { caseSensitive = false }
         if flags.contains("I") { caseSensitive = true }
         let options: NSRegularExpression.Options = caseSensitive ? [] : [.caseInsensitive]
@@ -377,9 +517,12 @@ extension IDEVimEngine {
     // MARK: - Other ex commands
 
     /// `:normal keys` on each row: the keys run from the row's start, then any insert ends.
-    func runNormal(rows: ClosedRange<Int>, keys: String) {
+    /// With `:normal!` the keys aren't mapped.
+    func runNormal(rows: ClosedRange<Int>, keys: String, noremap: Bool = false) {
         let parsed = IDEVimKey.parse(keys)
         guard !parsed.isEmpty else { return }
+        if noremap { mappingSuppressed += 1 }
+        defer { if noremap { mappingSuppressed -= 1 } }
         buffer.performEditGroup {
             var row = rows.lowerBound
             var remaining = rows.count
@@ -390,6 +533,7 @@ extension IDEVimEngine {
                 setCursor(buffer.lineStart(row))
                 replayDepth += 1
                 for key in parsed { handleOrType(key) }
+                flushPendingMapping()
                 replayDepth -= 1
                 if mode == .insert || mode == .replace { exitInsert() }
                 if mode.isVisual { exitVisual() }
@@ -425,15 +569,5 @@ extension IDEVimEngine {
         let start = buffer.lineStart(rows.lowerBound)
         buffer.replace(NSRange(location: start, length: buffer.lineContentEnd(rows.upperBound) - start), with: lines.joined(separator: "\n"))
         setCursor(buffer.firstNonBlank(rows.lowerBound))
-    }
-
-    private func set(_ arguments: String) {
-        for option in arguments.split(separator: " ") {
-            switch option {
-            case "ic", "ignorecase": defaultCaseSensitive = false
-            case "noic", "noignorecase": defaultCaseSensitive = true
-            default: message = "Unknown option: \(option)"
-            }
-        }
     }
 }
