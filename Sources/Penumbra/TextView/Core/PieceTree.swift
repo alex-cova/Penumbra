@@ -716,6 +716,7 @@ final class PieceTree {
 
     func materializeNSString() -> NSMutableString {
         materializeCount += 1
+        PieceTreeCopyStatistics.note()
         if utf16Length == 0 {
             return NSMutableString()
         }
@@ -1378,5 +1379,19 @@ final class PieceTree {
         cachedNode = nil
         cachedPieceUTF16Start = 0
         addBufferOffsetCursor = nil
+    }
+}
+
+/// Lets a benchmark see who made a whole-buffer copy. Nothing observes it otherwise.
+@_spi(Benchmarks) public enum PieceTreeCopyStatistics {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var observer: (@Sendable () -> Void)?
+
+    public static func setObserver(_ observer: (@Sendable () -> Void)?) {
+        lock.withLock { self.observer = observer }
+    }
+
+    static func note() {
+        lock.withLock { observer }?()
     }
 }

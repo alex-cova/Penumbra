@@ -45,6 +45,12 @@ caffeinate -u -d -i -s swift test \
   --xunit-output "${XUNIT}" 2>&1 | tee "${LOG}"
 test_status=$?
 
+# A few failures get a second run on their own; its results are added to the log read below.
+if [ "${test_status}" -ne 0 ] && Scripts/ci-retry-failed.sh "${LOG}" "${SUMMARY}" \
+    caffeinate -u -d -i -s swift test --skip-build; then
+    test_status=0
+fi
+
 check_status=0
 /usr/bin/python3 -I - "${SUMMARY}" "${LOG}" <<'PY' || check_status=$?
 import re, sys

@@ -35,10 +35,12 @@ public struct SwiftTypeCheckDiagnosticProvider: DiagnosticProvider {
               await !index.isBuilding, await index.oversizedFiles.isEmpty, await index.contains(url) else { return [] }
         await index.noteOpenDocument(url: url, text: source)
 
-        var check = Check(index: index, model: parsed.model, bytes: Array(source.utf8), url: url)
+        var check = SwiftTypeCheck(index: index, model: parsed.model, bytes: Array(source.utf8), url: url)
         var result: [Diagnostic] = []
         for use in parsed.model.uses.prefix(Self.maximumUses) {
-            if Task.isCancelled { return [] }
+            if Task.isCancelled {
+                return []
+            }
             guard let finding = await check.finding(for: use) else { continue }
             result.append(Diagnostic(
                 severity: .error, message: finding.message, range: parsed.text.range(bytes: use.bytes),
@@ -48,7 +50,7 @@ public struct SwiftTypeCheckDiagnosticProvider: DiagnosticProvider {
     }
 }
 
-private struct Check {
+struct SwiftTypeCheck {
     struct Finding {
         var message: String
         var code: String
@@ -111,16 +113,24 @@ private struct Check {
             }
             return await memberFinding(use, on: receiver.type, isMetatype: receiver.isMetatype)
         case .value, .type:
-            guard use.isCall, model.binding(named: use.name, at: use.bytes.lowerBound) == nil else { return nil }
+            guard use.isCall, model.binding(named: use.name, at: use.bytes.lowerBound) == nil else {
+                return nil
+            }
             // A member shadows every global of its name, so a bare call to one can only mean it.
             if let type = model.enclosingTypes(at: use.bytes.lowerBound).last,
                type.members.contains(where: { $0.name == use.name && $0.kind == .function }) {
-                guard let surface = await surface(of: type.name) else { return nil }
+                guard let surface = await surface(of: type.name) else {
+                    return nil
+                }
                 let named = surface.members.filter { $0.name == use.name }
-                guard named.allSatisfy({ $0.kind == .function }) else { return nil }
+                guard named.allSatisfy({ $0.kind == .function }) else {
+                    return nil
+                }
                 return labelFinding(use, candidates: named, what: "\(type.name).\(use.name)")
             }
-            guard !enclosingTypeHasMember(named: use.name, at: use.bytes.lowerBound) else { return nil }
+            guard !enclosingTypeHasMember(named: use.name, at: use.bytes.lowerBound) else {
+                return nil
+            }
             return await initializerFinding(use, type: use.name)
         case .implicitMember:
             return nil
@@ -132,7 +142,9 @@ private struct Check {
     private mutating func receiver(of base: SwiftChain.Base, at byte: Int) async -> (type: String, isMetatype: Bool)? {
         switch base {
         case .selfValue:
-            guard let type = model.enclosingTypes(at: byte).last else { return nil }
+            guard let type = model.enclosingTypes(at: byte).last else {
+                return nil
+            }
             return (type.name, false)
         case .name(let name, let at):
             if let binding = model.binding(named: name, at: at) {
@@ -163,11 +175,16 @@ private struct Check {
 
     /// `Type` for the value `Type(…)`.
     private static func constructed(by chain: SwiftChain?) -> String? {
-        guard let chain, chain.steps.count == 1, case .call = chain.steps[0] else { return nil }
+        guard let chain, chain.steps.count == 1, case .call = chain.steps[0] else {
+            return nil
+        }
         switch chain.base {
-        case .name(let name, _): return name
-        case .metatype(let name): return name
-        default: return nil
+        case .name(let name, _):
+            return name
+        case .metatype(let name):
+            return name
+        default:
+            return nil
         }
     }
 
@@ -185,20 +202,26 @@ private struct Check {
         func take(_ text: String) -> Bool {
             skipSpaces()
             let wanted = Array(text.utf8)
-            guard at + wanted.count <= bytes.count, Array(bytes[at..<at + wanted.count]) == wanted else { return false }
+            guard at + wanted.count <= bytes.count, Array(bytes[at..<at + wanted.count]) == wanted else {
+                return false
+            }
             at += wanted.count
             return true
         }
         let isAnnotation = take(":")
         if isAnnotation {
-            guard take(type) else { return false }
+            guard take(type) else {
+                return false
+            }
         } else {
             guard take("="), take(type), at < bytes.count, bytes[at] == UInt8(ascii: "("),
                   let end = closingParenthesis(from: at) else { return false }
             at = end + 1
         }
         skipSpaces()
-        guard at < bytes.count else { return true }
+        guard at < bytes.count else {
+            return true
+        }
         let allowed: [UInt8] = [0x0A, 0x0D, UInt8(ascii: ";"), UInt8(ascii: "}")]
         if allowed.contains(bytes[at]) {
             // A chain or an operator can continue on the next line.
@@ -207,50 +230,6 @@ private struct Check {
             return next >= bytes.count || !".?+-*/&|<>=!".utf8.contains(bytes[next])
         }
         return isAnnotation && [UInt8(ascii: ","), UInt8(ascii: ")"), UInt8(ascii: "="), UInt8(ascii: "{")].contains(bytes[at])
-    }
-
-    /// The `)` matching the `(` at `open`. Nil for text this would have to lex to count brackets in:
-    /// a comment, or a string with an interpolation, a multi-line or a raw delimiter.
-    private func closingParenthesis(from open: Int) -> Int? {
-        var depth = 0
-        var at = open
-        let limit = min(bytes.count, open + 2_000)
-        while at < limit {
-            switch bytes[at] {
-            case UInt8(ascii: "("): depth += 1
-            case UInt8(ascii: ")"):
-                depth -= 1
-                if depth == 0 { return at }
-            case UInt8(ascii: "\""):
-                guard let end = closingQuote(from: at, limit: limit) else { return nil }
-                at = end
-            case UInt8(ascii: "#"): return nil
-            case UInt8(ascii: "/"):
-                // A comment, or what may open a regular expression.
-                return nil
-            default: break
-            }
-            at += 1
-        }
-        return nil
-    }
-
-    private func closingQuote(from open: Int, limit: Int) -> Int? {
-        // `"""` opens a multi-line string; `""` followed by anything else is an empty one.
-        if open + 2 < limit, bytes[open + 1] == UInt8(ascii: "\""), bytes[open + 2] == UInt8(ascii: "\"") { return nil }
-        var at = open + 1
-        while at < limit {
-            switch bytes[at] {
-            case UInt8(ascii: "\""): return at
-            case UInt8(ascii: "\\"):
-                if at + 1 < limit, bytes[at + 1] == UInt8(ascii: "(") { return nil }
-                at += 1
-            case 0x0A: return nil
-            default: break
-            }
-            at += 1
-        }
-        return nil
     }
 
     // MARK: The type

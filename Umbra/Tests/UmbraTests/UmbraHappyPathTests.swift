@@ -2,8 +2,8 @@ import AppKit
 import EditorIntelligence
 import Penumbra
 import SwiftUI
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The journey a person takes in a Swift package, through a real window's workspace: open the
 /// folder, edit a file with completion, see a mistake reported and gone again, save, run the
@@ -13,9 +13,12 @@ import XCTest
 /// It builds with the real `swift`, needs no network and no server, and is skipped without a toolchain.
 @MainActor
 final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
+    // Made in `setUp`, after session persistence is off.
+    // swiftlint:disable implicitly_unwrapped_optional
     private var root: URL!
     private var workspace: IDEWorkspace!
     private var window: NSWindow!
+    // swiftlint:enable implicitly_unwrapped_optional
 
     override func setUp() async throws {
         try await super.setUp()
@@ -27,39 +30,7 @@ final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
             .appendingPathComponent("umbra-happy-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         root = URL(fileURLWithPath: realPath(directory.path), isDirectory: true)
-        try write("Package.swift", """
-        // swift-tools-version: 6.0
-        import PackageDescription
-
-        let package = Package(
-            name: "Hello",
-            targets: [
-                .executableTarget(name: "Hello"),
-                .testTarget(name: "HelloTests", dependencies: ["Hello"]),
-            ]
-        )
-        """)
-        try write("Sources/Hello/Greeter.swift", """
-        struct Greeter {
-            var name: String
-
-            func greeting() -> String {
-                "Hello, \\(name)"
-            }
-        }
-        """)
-        try write("Sources/Hello/main.swift", """
-        let greeter = Greeter(name: "Umbra")
-
-        """)
-        try write("Tests/HelloTests/GreeterTests.swift", """
-        import Testing
-        @testable import Hello
-
-        @Test func greetsByName() {
-            #expect(Greeter(name: "a").greeting() == "Hello, a")
-        }
-        """)
+        try writePackage()
         // Trust is what a person grants in the sheet; under XCTest the store is a temporary one.
         IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
         workspace = IDEWorkspace()
@@ -67,7 +38,7 @@ final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
         workspace.showsFirstRunGuide = false
         // The editor only does its work in a window; this one is off the screen.
         window = NSWindow(
-            contentRect: NSRect(x: -4000, y: -4000, width: 1200, height: 800),
+            contentRect: NSRect(x: -4_000, y: -4_000, width: 1_200, height: 800),
             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
@@ -143,6 +114,42 @@ final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
 
     // MARK: Helpers
 
+    private func writePackage() throws {
+        try write("Package.swift", """
+        // swift-tools-version: 6.0
+        import PackageDescription
+
+        let package = Package(
+            name: "Hello",
+            targets: [
+                .executableTarget(name: "Hello"),
+                .testTarget(name: "HelloTests", dependencies: ["Hello"]),
+            ]
+        )
+        """)
+        try write("Sources/Hello/Greeter.swift", """
+        struct Greeter {
+            var name: String
+
+            func greeting() -> String {
+                "Hello, \\(name)"
+            }
+        }
+        """)
+        try write("Sources/Hello/main.swift", """
+        let greeter = Greeter(name: "Umbra")
+
+        """)
+        try write("Tests/HelloTests/GreeterTests.swift", """
+        import Testing
+        @testable import Hello
+
+        @Test func greetsByName() {
+            #expect(Greeter(name: "a").greeting() == "Hello, a")
+        }
+        """)
+    }
+
     private func write(_ path: String, _ text: String) throws {
         let url = root.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -150,7 +157,9 @@ final class UmbraHappyPathTests: XCTestCase, @unchecked Sendable {
     }
 
     private func realPath(_ path: String) -> String {
-        guard let resolved = realpath(path, nil) else { return path }
+        guard let resolved = realpath(path, nil) else {
+            return path
+        }
         defer { free(resolved) }
         return String(cString: resolved)
     }
