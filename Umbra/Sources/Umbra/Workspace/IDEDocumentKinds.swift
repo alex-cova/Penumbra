@@ -48,6 +48,9 @@ extension IDEWorkspace {
             host.hideDiffViewer()
             workspace.showDiagramDocument(document, in: pane, host: host)
         },
+        .multiBuffer: IDEDocumentKindHandler { workspace, document, pane, host in
+            workspace.showMultiBufferDocument(document, in: pane, host: host)
+        },
     ]
 
     /// What closing a tab releases from the pane it was closed in (a viewer detaches its session). Runs
@@ -58,6 +61,7 @@ extension IDEWorkspace {
         { $0.diagrams.close($1, in: $2) },
         { $0.closeProfileSession($1, in: $2) },
         { $0.closeHeapDumpSession($1, in: $2) },
+        { $0.closeMultiBufferSession($1, in: $2) },
     ]
 
     // MARK: Lifecycle steps

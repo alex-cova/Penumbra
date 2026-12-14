@@ -23,12 +23,18 @@ public struct JavaExternalLibrary: Equatable, Sendable, Identifiable {
     /// lists them (by label, case-insensitively). Annotation processors are not libraries of the code.
     public static func list(from model: JavaGradleProjectModel) -> [JavaExternalLibrary] {
         var seen = Set<String>()
+        // Most source sets share most of their jars: skip a path already seen before paying for
+        // standardizing it and parsing its coordinates (this runs on the main actor whenever a
+        // model arrives, and a large build lists the same jar thousands of times).
+        var seenPaths = Set<String>()
         var libraries: [JavaExternalLibrary] = []
         for subproject in model.subprojects {
             for sourceSet in subproject.sourceSets {
-                for jar in sourceSet.compileClasspathJars + sourceSet.runtimeClasspathJars {
-                    let library = JavaExternalLibrary(jar: jar)
-                    if seen.insert(library.id).inserted { libraries.append(library) }
+                for jars in [sourceSet.compileClasspathJars, sourceSet.runtimeClasspathJars] {
+                    for jar in jars where seenPaths.insert(jar.path).inserted {
+                        let library = JavaExternalLibrary(jar: jar)
+                        if seen.insert(library.id).inserted { libraries.append(library) }
+                    }
                 }
             }
         }

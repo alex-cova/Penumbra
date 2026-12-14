@@ -26,6 +26,8 @@ final class TimedUndoManager: UndoManager {
     }
 
     private var explicitStepDepth = 0
+    /// A step opened by ``beginHeldUndoStep()`` that stays open across events.
+    private var isHoldingStep = false
     private var groupPayloadBytes: [Int] = []
     private var currentGroupBytes = 0
     private var totalPayloadBytes = 0
@@ -46,6 +48,10 @@ final class TimedUndoManager: UndoManager {
 
     override func removeAllActions() {
         cancelTimer()
+        if isHoldingStep {
+            isHoldingStep = false
+            explicitStepDepth -= 1
+        }
         groupPayloadBytes.removeAll(keepingCapacity: false)
         currentGroupBytes = 0
         totalPayloadBytes = 0
@@ -98,6 +104,29 @@ final class TimedUndoManager: UndoManager {
         return result
     }
 
+    /// Opens one undo step that stays open across key events until ``endHeldUndoStep()``, so an
+    /// edit made over several keys (a Vim insert or change, from its first key to Escape) undoes
+    /// as one step. It works like ``performUndoStep(actionName:_:)`` spread over time: the typing
+    /// timer and begin/end pairs inside it don't split it. Undo and redo end it first, so the
+    /// history never stays locked. Opening a second held step while one is open does nothing.
+    func beginHeldUndoStep() {
+        guard !isHoldingStep else { return }
+        if explicitStepDepth == 0 {
+            closeGroup()
+            super.beginUndoGrouping()
+        }
+        explicitStepDepth += 1
+        isHoldingStep = true
+    }
+
+    /// Closes the step ``beginHeldUndoStep()`` opened, if one is open.
+    func endHeldUndoStep() {
+        guard isHoldingStep else { return }
+        isHoldingStep = false
+        explicitStepDepth -= 1
+        if explicitStepDepth == 0 { closeGroup() }
+    }
+
     private func closeGroup() {
         let wasOpen = hasOpenGroup
         cancelTimer()
@@ -113,12 +142,14 @@ final class TimedUndoManager: UndoManager {
     }
 
     override func undo() {
+        endHeldUndoStep()
         guard explicitStepDepth == 0 else { return }
         endUndoGrouping()
         super.undo()
     }
 
     override func redo() {
+        endHeldUndoStep()
         guard explicitStepDepth == 0 else { return }
         endUndoGrouping()
         super.redo()

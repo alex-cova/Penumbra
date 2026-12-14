@@ -49,7 +49,7 @@ enum MarkdownPreviewProfile {
             let seconds = timed {
                 result = awaitResult {
                     await MarkdownPreviewRasterizer.rasterize(
-                        document: document, style: style, contentWidth: contentWidth,
+                        document: document, mermaidContext: style.mermaidRenderingContext, contentWidth: contentWidth,
                         codeBlockLanguageResolver: resolver, cache: cache
                     )
                 }

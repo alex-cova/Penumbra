@@ -38,7 +38,10 @@ public struct MarkdownPreviewRasterResult: @unchecked Sendable {
 /// chat bubble — that wants to drive a ``MarkdownPreviewView`` directly, with no editor in the loop.
 public enum MarkdownPreviewRasterizer {
     /// - Parameters:
-    ///   - contentWidth: the preview's content width (already excluding `style.contentInset`),
+    ///   - mermaidContext: the `Sendable` color snapshot mermaid rendering reads, so callers
+    ///     on the main actor never send a whole `MarkdownPreviewStyle` (AppKit fonts and colors)
+    ///     across isolation.
+    ///   - contentWidth: the preview's content width (already excluding the style's content inset),
     ///     used to size mermaid diagrams and pick a display width for images.
     ///   - codeBlockLanguageResolver: maps a fenced-code language hint (e.g. `"swift"`) to a
     ///     tree-sitter language. Fenced code renders unhighlighted (plain) when `nil` or when the
@@ -47,7 +50,7 @@ public enum MarkdownPreviewRasterizer {
     ///     preview, passed on every re-render). Without one, everything is rendered afresh.
     public static func rasterize(
         document: MarkdownPreviewDocument,
-        style: MarkdownPreviewStyle,
+        mermaidContext: MarkdownPreviewStyle.MermaidRenderingContext,
         contentWidth: CGFloat,
         baseURL: URL? = nil,
         syntaxTheme: Theme = DefaultTheme(),
@@ -57,7 +60,7 @@ public enum MarkdownPreviewRasterizer {
     ) async -> MarkdownPreviewRasterResult {
         let inputs = MarkdownPreviewRasterInputs(
             baseURL: baseURL,
-            mermaidContext: style.mermaidRenderingContext,
+            mermaidContext: mermaidContext,
             contentWidth: contentWidth,
             syntaxTheme: syntaxTheme,
             languageResolver: codeBlockLanguageResolver,

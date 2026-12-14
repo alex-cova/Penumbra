@@ -50,6 +50,8 @@ public final class IDEWorkspace {
     /// Each diagram, Flight Recorder profile and hex tab's session, by document id (F-11).
     let diagrams = IDEDiagramController()
     let heapDumpSessionStore = IDEHeapDumpSessionStore()
+    /// The multibuffer tabs' excerpts, by document id.
+    let multiBuffers = IDEMultiBufferStore()
     /// Each image tab's photo-editor session, by document id. Created on entering edit mode,
     /// released when the document closes everywhere.
     let photoSessionStore = IDEPhotoSessionStore()
@@ -390,7 +392,8 @@ public final class IDEWorkspace {
         tabs.symbolName = { [unowned self] document in
             document.contentKind == .diagram
                 ? self.diagrams.store.session(for: document.id)?.request.symbolName
-                : (document.contentKind == .profile ? "flame" : (document.contentKind == .heapDump ? "memorychip" : nil))
+                : (document.contentKind == .profile ? "flame" : (document.contentKind == .heapDump ? "memorychip"
+                    : (document.contentKind == .multiBuffer ? "rectangle.stack" : nil)))
         }
         persistence.attach(host: self)
         sidebar.attach(host: self)
@@ -666,6 +669,10 @@ public final class IDEWorkspace {
             host.heapDumpViewer.focus()
             return
         }
+        if workbench.activePane.selectedDocument?.contentKind == .multiBuffer {
+            host.multiBufferViewer.focus()
+            return
+        }
         if workbench.activePane.selectedDocument?.contentKind == .image {
             host.imageViewerController.focusForInteraction()
             return
@@ -695,10 +702,15 @@ public final class IDEWorkspace {
         activeEditingTextView.undoManager?.redo()
     }
 
-    /// The text view keyboard edits go to: a diff tab's working-tree side, else the pane's editor.
+    /// The text view keyboard edits go to: a diff tab's working-tree side, a multibuffer's text,
+    /// else the pane's editor.
     var activeEditingTextView: TextView {
         let host = host(for: workbench.activePaneID)
-        return workbench.activePane.selectedDocument?.contentKind == .diff ? host.diffViewer.editingTextView : host.textView
+        switch workbench.activePane.selectedDocument?.contentKind {
+        case .diff: return host.diffViewer.editingTextView
+        case .multiBuffer: return host.multiBufferViewer.textView
+        default: return host.textView
+        }
     }
 
     /// Set once `teardown()` has run. A torn-down workspace must not save: it no longer has its
@@ -1173,6 +1185,8 @@ public final class IDEWorkspace {
                 statusLanguage = "Hex"
             case .diff:
                 statusLanguage = "Diff"
+            case .multiBuffer:
+                statusLanguage = "Multibuffer"
             case .text:
                 break
             }

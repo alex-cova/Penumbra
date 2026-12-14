@@ -39,8 +39,29 @@ extension IDEWorkspace {
     /// An unsaved editor tab with this text. `languageIdentifier` highlights it from the start
     /// (e.g. the GraphQL schema preview); `nil` keeps the plain-text default of `newFile()`.
     func openUntitled(displayName: String, text: String, inRightSplit: Bool = false, languageIdentifier: String? = nil) {
+        openUntitled(displayName: displayName, text: text, inRightSplit: inRightSplit, newSplitEdge: nil,
+                     languageIdentifier: languageIdentifier)
+    }
+
+    /// An unsaved editor tab in a new split along `edge`, alone there (Vim's `:new` and `:e`,
+    /// `:sp` or `:vs` with a file that doesn't exist yet). Returns the document.
+    @discardableResult
+    func openUntitled(displayName: String, text: String, inNewSplit edge: EditorSplitEdge?) -> WorkbenchDocument? {
+        openUntitled(displayName: displayName, text: text, inRightSplit: false, newSplitEdge: edge, languageIdentifier: nil)
+        return workbench.activePane.selectedDocument
+    }
+
+    private func openUntitled(
+        displayName: String,
+        text: String,
+        inRightSplit: Bool,
+        newSplitEdge: EditorSplitEdge?,
+        languageIdentifier: String?
+    ) {
         if inRightSplit {
             activatePaneToTheRight()
+        } else if let newSplitEdge {
+            activateNewSplit(edge: newSplitEdge)
         }
         let document = WorkbenchDocument(
             displayName: displayName,
@@ -299,6 +320,17 @@ extension IDEWorkspace {
 
     /// Makes the pane to the right of the active one active, splitting the active pane first when
     /// it is the last (or only) pane — "Open In Right Split".
+    /// Splits the active pane along `edge` and makes the new, empty pane active, for a document
+    /// that opens there alone (Vim's `:sp file` and `:vs file`), unlike a split from the menu,
+    /// which shows the current document in both panes.
+    private func activateNewSplit(edge: EditorSplitEdge) {
+        let sourcePane = workbench.activePane
+        if let document = sourcePane.selectedDocument {
+            syncTextViewToDocument(host(for: sourcePane.id).textView, document: document, from: host(for: sourcePane.id))
+        }
+        _ = workbench.splitActivePane(edge: edge)
+    }
+
     private func activatePaneToTheRight() {
         let panes = workbench.layout.flattenedPanes()
         if let current = panes.firstIndex(where: { $0.id == workbench.activePaneID }), current + 1 < panes.count {
@@ -313,8 +345,23 @@ extension IDEWorkspace {
         _ = workbench.splitActivePane(edge: .trailing)
     }
 
-    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func openDocument(from url: URL, selecting range: NSRange? = nil, inRightSplit: Bool = false, asHex: Bool = false) async {
+        await openDocument(from: url, selecting: range, inRightSplit: inRightSplit, newSplitEdge: nil, asHex: asHex)
+    }
+
+    /// Opens the file alone in a new split along `edge` (Vim's `:sp file` and `:vs file`).
+    func openDocument(from url: URL, inNewSplit edge: EditorSplitEdge) async {
+        await openDocument(from: url, selecting: nil, inRightSplit: false, newSplitEdge: edge, asHex: false)
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    private func openDocument(
+        from url: URL,
+        selecting range: NSRange?,
+        inRightSplit: Bool,
+        newSplitEdge: EditorSplitEdge?,
+        asHex: Bool
+    ) async {
         // The start of "time to first hint" and its like; read with Instruments or `log stream --signpost`.
         Self.signposter.emitEvent("openDocument")
         // Files that open in a viewer of their own rather than as a tab of bytes or text.
@@ -325,7 +372,7 @@ extension IDEWorkspace {
         // reloading from disk. A restored session placeholder (not file-backed yet) falls
         // through and is materialised by the load below. Reload paths (Reopen with Encoding,
         // Reload from Disk, external changes) use their own entry points and are unaffected.
-        if !asHex, !inRightSplit,
+        if !asHex, !inRightSplit, newSplitEdge == nil,
            let (_, openDocument) = paneAndDocument(matching: url.standardizedFileURL),
            openDocument.isFileBacked,
            focusOpenDocument(url.standardizedFileURL, selecting: range) {
@@ -340,6 +387,8 @@ extension IDEWorkspace {
             }
             if inRightSplit {
                 activatePaneToTheRight()
+            } else if let newSplitEdge {
+                activateNewSplit(edge: newSplitEdge)
             }
             workbench.openDocument(document)
             for step in Self.documentOpenedSteps {

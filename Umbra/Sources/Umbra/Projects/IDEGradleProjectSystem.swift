@@ -565,12 +565,23 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 #if DEBUG || UMBRA_AUDIT_PROBE
                 IDEAuditProbe.syncMonitor?.markCache("store.begin")
                 #endif
-                modelCache.store(projectRoot: url, model: model)
+                // Storing walks the whole project for the build-file fingerprint and encodes the
+                // model, and the comparison encodes two whole models: up to seconds on a large
+                // project, and it runs after every reopen (the silent refresh). Both happen off the
+                // main actor; the sync waits for them, so what follows keeps its order.
+                let comparedModel = silent ? previousModel : nil
+                let cache = modelCache
+                let unchanged = await Task.detached(priority: .utility) {
+                    cache.store(projectRoot: url, model: model)
+                    guard let comparedModel else { return false }
+                    return Self.modelsAreEqual(comparedModel, model)
+                }.value
                 #if DEBUG || UMBRA_AUDIT_PROBE
                 IDEAuditProbe.syncMonitor?.markCache("store.end")
                 #endif
+                guard isCurrent(generation) else { return }
 
-                if silent, let previousModel, Self.modelsAreEqual(previousModel, model) {
+                if unchanged {
                     console.appendNote("Background refresh: project model unchanged")
                     console.markFinished()
                     return
@@ -616,7 +627,7 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
         }
     }
 
-    private static func modelsAreEqual(_ lhs: JavaGradleProjectModel, _ rhs: JavaGradleProjectModel) -> Bool {
+    nonisolated private static func modelsAreEqual(_ lhs: JavaGradleProjectModel, _ rhs: JavaGradleProjectModel) -> Bool {
         guard let left = try? JSONEncoder().encode(lhs),
               let right = try? JSONEncoder().encode(rhs) else {
             return false

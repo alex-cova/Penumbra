@@ -296,7 +296,8 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
     /// too) and waits until the window has been quiet for 1.5 s: no parse started, no text exported and no
     /// background hop started or running. Parses alone are not enough: on a slow build (the thread
     /// sanitizer's) the work that follows opening a file, such as semantic colours and markers,
-    /// lands well after its parse and would be counted against the scenario that follows. At most 20 s.
+    /// lands well after its parse and would be counted against the scenario that follows. The deadline only catches a window that never goes quiet, so it is
+    /// generous: a throttled CI runner needs more than 20 s to load the fixture.
     private func settle(_ scenario: String, ready: () -> Bool = { true }) async throws {
         func activity() -> [Int] {
             let detached = DetachedWorkStatistics.counts
@@ -305,7 +306,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         }
         var last = activity()
         var quietSince = ContinuousClock.now
-        let deadline = ContinuousClock.now + .seconds(20)
+        let deadline = ContinuousClock.now + .seconds(180)
         while ContinuousClock.now < deadline {
             // The pause is over: every debounce that waits for the clock (and any it starts) may run now.
             clock.advance(by: 5)
@@ -321,7 +322,7 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         }
         let built = workspace.structure.builtFor
         throw SettleTimeout(message:
-            "\(scenario) did not settle within 20 s "
+            "\(scenario) did not settle within 180 s "
             + "(documentSettlePending=\(workspace.documentSettle.isPending(for: textView)), "
             + "detachedInFlight=\(DetachedWorkStatistics.counts.inFlight), "
             + "structureGeneration=\(String(describing: built?.generation)), "

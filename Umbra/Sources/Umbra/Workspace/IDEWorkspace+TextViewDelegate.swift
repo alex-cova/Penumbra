@@ -34,6 +34,7 @@ extension IDEWorkspace: TextViewDelegate {
         autosave.noteEdit()
         recoveryJournal.noteEdit()
         changeMarkers.refresh(textView: textView, url: textView.documentURL, git: gitStatus)
+        if let url = textView.documentURL { noteMultiBufferSourcesChanged([url]) }
     }
 
     public func textView(

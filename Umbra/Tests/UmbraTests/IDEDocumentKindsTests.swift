@@ -7,7 +7,7 @@ import XCTest
 @MainActor
 final class IDEDocumentKindsTests: XCTestCase {
     func testEveryKindWithAViewerHasAHandlerAndTextHasNone() {
-        let kinds: [WorkbenchDocumentContentKind] = [.image, .diff, .diagram, .binary, .profile, .heapDump]
+        let kinds: [WorkbenchDocumentContentKind] = [.image, .diff, .diagram, .binary, .profile, .heapDump, .multiBuffer]
         for kind in kinds {
             XCTAssertNotNil(IDEWorkspace.documentKindHandlers[kind], "\(kind) has no handler")
         }

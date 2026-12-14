@@ -128,6 +128,30 @@ final class LanguageInjectionTests: XCTestCase {
         XCTAssertTrue(overContent.contains("keyword"), "Expected SQL keyword from the temporary injection, got \(overContent)")
     }
 
+    func testHostYieldsToTemporaryInjectionsWhenTheProviderAsks() {
+        // Umbra's multibuffer: a host language parses the separators, each fragment is another file.
+        let text = "// header\nconst a = 1;\n// header two\n"
+        let fragment = "const a = 1;\n"
+        let utf16 = (text as NSString).range(of: fragment)
+        let keyword = byteRange(of: "const", in: text)
+        let header = byteRange(of: "// header two", in: text)
+
+        let mixing = StubManualInjectionProvider()
+        mixing.injections = [ManualLanguageInjection(utf16Range: utf16, languageIdentifier: "python", source: .temporary)]
+        let mixed = captureNamesByByteRange(language: .javaScript, text: text, manualProvider: mixing)
+        XCTAssertTrue(mixed.filter { $0.key.overlaps(keyword) }.flatMap(\.value).contains("keyword"),
+                      "By default the host still colours the fragment where it captures")
+
+        let yielding = StubManualInjectionProvider()
+        yielding.hostYields = true
+        yielding.injections = mixing.injections
+        let names = captureNamesByByteRange(language: .javaScript, text: text, manualProvider: yielding)
+        XCTAssertFalse(names.filter { $0.key.overlaps(keyword) }.flatMap(\.value).contains("keyword"),
+                       "`const` is no Python keyword: only the fragment's language may colour it, got \(names)")
+        XCTAssertTrue(names.filter { $0.key.overlaps(header) }.flatMap(\.value).contains("comment"),
+                      "The host keeps colouring outside the fragment")
+    }
+
     // MARK: - Interpolation
 
     func testTemplateSubstitutionIsExcluded() {
@@ -243,6 +267,8 @@ final class LanguageInjectionTests: XCTestCase {
 
 private final class StubManualInjectionProvider: ManualInjectionProviding {
     var injections: [ManualLanguageInjection] = []
+    var hostYields = false
+    var hostYieldsToTemporaryInjections: Bool { hostYields }
     var shifted: [[ManualLanguageInjection]] = []
     func manualInjections() -> [ManualLanguageInjection] {
         injections

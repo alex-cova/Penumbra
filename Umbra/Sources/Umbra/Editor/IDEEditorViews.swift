@@ -34,6 +34,25 @@ final class IDEEditorPaneHost: NSView {
         return viewer
     }
     func hideDiffViewer() { diffViewerStorage?.hide() }
+    /// Laid over the editor while a multibuffer tab is selected. Built on first use, like the diff
+    /// viewer; code that only hides or detaches goes through `createdMultiBufferViewer`.
+    private var multiBufferViewerStorage: IDEMultiBufferViewerView?
+    var createdMultiBufferViewer: IDEMultiBufferViewerView? { multiBufferViewerStorage }
+    var multiBufferViewer: IDEMultiBufferViewerView {
+        if let multiBufferViewerStorage { return multiBufferViewerStorage }
+        let viewer = IDEMultiBufferViewerView()
+        viewer.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(viewer, positioned: .below, relativeTo: diagramViewer)
+        NSLayoutConstraint.activate([
+            viewer.topAnchor.constraint(equalTo: topAnchor),
+            viewer.leadingAnchor.constraint(equalTo: leadingAnchor),
+            viewer.trailingAnchor.constraint(equalTo: trailingAnchor),
+            viewer.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+        multiBufferViewerStorage = viewer
+        return viewer
+    }
+    func hideMultiBufferViewer() { multiBufferViewerStorage?.hide() }
     /// Laid over the editor while a class or dependency diagram tab is selected, and while a JSON
     /// file's diagram preview is showing.
     let diagramViewer = IDEDiagramViewerView()

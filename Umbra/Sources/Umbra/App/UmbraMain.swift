@@ -40,6 +40,8 @@ enum UmbraMain {
         IDEXcodeProjectSystem.readsOffTheMainThread = true
         IDENpmProjectSystem.readsOffTheMainThread = true
         IDELaunchSignposts.event("main")
+        // Opt-in (`--stall-monitor`): logs main-thread stalls, e.g. after a project opens.
+        IDEMainThreadStallMonitor.shared.startIfRequested()
         UmbraApp.main()
     }
 }

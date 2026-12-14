@@ -201,7 +201,10 @@ extension TreeSitterLanguageLayer {
             return nil
         }
         let children = childLanguageLayerStore.allLayers.compactMap { $0.snapshotForQuery() }
-        return TreeSitterQuerySnapshot(tree: tree, language: language, children: children)
+        let yielded = parentLanguageLayer == nil && manualInjectionProvider?.hostYieldsToTemporaryInjections == true
+            ? temporaryContents.map(\.byteRange)
+            : []
+        return TreeSitterQuerySnapshot(tree: tree, language: language, children: children, yieldedRanges: yielded)
     }
 
     /// Applies `edit` and re-parses using the tree's post-edit root range rather than a freshly
@@ -313,11 +316,20 @@ final class TreeSitterQuerySnapshot {
     let tree: TreeSitterTree
     let language: TreeSitterInternalLanguage
     let children: [TreeSitterQuerySnapshot]
+    /// Ranges where this layer's own captures are dropped, so only the children colour them
+    /// (``ManualInjectionProviding/hostYieldsToTemporaryInjections``).
+    let yieldedRanges: [ByteRange]
 
-    init(tree: TreeSitterTree, language: TreeSitterInternalLanguage, children: [TreeSitterQuerySnapshot]) {
+    init(
+        tree: TreeSitterTree,
+        language: TreeSitterInternalLanguage,
+        children: [TreeSitterQuerySnapshot],
+        yieldedRanges: [ByteRange] = []
+    ) {
         self.tree = tree
         self.language = language
         self.children = children
+        self.yieldedRanges = yieldedRanges
     }
 
     func captures(in range: ByteRange, stringView: StringView) -> [TreeSitterCapture] {
@@ -336,7 +348,16 @@ final class TreeSitterQuerySnapshot {
         let queryCursor = TreeSitterQueryCursor(query: highlightsQuery, node: tree.rootNode)
         queryCursor.setQueryRange(range)
         queryCursor.execute()
-        let captures = queryCursor.validCaptures(in: stringView)
+        var captures = queryCursor.validCaptures(in: stringView)
+        if !yieldedRanges.isEmpty {
+            captures.removeAll { capture in
+                // Strict overlap: a capture that only touches a fragment (a header comment
+                // ending at its line break) keeps its colour.
+                yieldedRanges.contains {
+                    capture.byteRange.lowerBound < $0.upperBound && $0.lowerBound < capture.byteRange.upperBound
+                }
+            }
+        }
         let capturesInChildren = children.reduce(into: []) { $0 += $1.allValidCaptures(in: range, stringView: stringView) }
         return captures + capturesInChildren
     }

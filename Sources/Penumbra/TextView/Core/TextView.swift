@@ -121,6 +121,23 @@ public struct DocumentTextExport: Sendable {
     }
     private var scrollObservers: [() -> Void] = []
     private var foldObservers: [() -> Void] = []
+    private var contentChangeObservers: [(TextContentChange) -> Void] = []
+    private var focusObservers: [(Bool) -> Void] = []
+
+    /// Registers an observer called after every change to the text, whoever made it: typing,
+    /// `replace`, undo and redo, a batch edit (once per replacement, in the order they were
+    /// applied). It sees the same changes as
+    /// ``TextViewDelegate/textView(_:didChangeContent:)`` without taking the delegate, so state
+    /// kept as offsets or lines (Vim's marks) can follow the edits.
+    public func addContentChangeObserver(_ observer: @escaping (TextContentChange) -> Void) {
+        contentChangeObservers.append(observer)
+    }
+
+    /// Registers an observer called with true when the text view starts editing (takes focus)
+    /// and false when it stops.
+    public func addFocusObserver(_ observer: @escaping (Bool) -> Void) {
+        focusObservers.append(observer)
+    }
 
     /// Registers an observer called after the fold regions or the collapsed state changed. A fold
     /// scan lands asynchronously and moves lines without scrolling, so overlays anchored to lines
@@ -2504,6 +2521,46 @@ public struct DocumentTextExport: Sendable {
         return textInputView.stringView.rangeOfComposedCharacterSequence(at: offset).location == offset
     }
 
+    // MARK: - Character and line access for key interpreters
+
+    /// The UTF-16 unit at `offset`, or `nil` outside the text. Reads one unit without copying the
+    /// document, so a key interpreter (Umbra's Vim mode) can scan the text cheaply.
+    public func utf16Unit(at offset: Int) -> UInt16? {
+        guard offset >= 0, offset < documentLength else { return nil }
+        return textInputView.stringView.substring(in: NSRange(location: offset, length: 1))?.utf16.first
+    }
+
+    /// The row holding `offset`, clamped to the document (the end of the text is on the last row).
+    public func row(containingCharacterAt offset: Int) -> Int {
+        let clamped = min(max(0, offset), documentLength)
+        return textInputView.lineManager.row(containingCharacterAt: clamped) ?? max(0, lineCount - 1)
+    }
+
+    /// Where `row` starts, where its text ends (before the line break) and where it ends (after the
+    /// line break), or `nil` for a row outside the document.
+    public func lineBounds(ofRow row: Int) -> (start: Int, contentEnd: Int, end: Int)? {
+        guard row >= 0, row < textInputView.lineManager.lineCount else { return nil }
+        let line = textInputView.lineManager.lineInfo(atRow: row)
+        return (line.location, line.location + line.totalLength - line.delimiterLength, line.location + line.totalLength)
+    }
+
+    /// Runs `body` as exactly one undo step, however many edits it makes.
+    public func performUndoStep(_ body: () -> Void) {
+        textInputView.timedUndoManager.performUndoStep(body)
+    }
+
+    /// Opens one undo step that stays open across key events, so edits made over several keys
+    /// (a Vim insert, from its first key to Escape) undo as one step. Undo and redo close it
+    /// first; ``endUndoStep()`` closes it otherwise.
+    public func beginUndoStep() {
+        textInputView.timedUndoManager.beginHeldUndoStep()
+    }
+
+    /// Closes the step ``beginUndoStep()`` opened.
+    public func endUndoStep() {
+        textInputView.timedUndoManager.endHeldUndoStep()
+    }
+
     /// Returns the character location at the specified row and column.
     /// - Parameter textLocation: The row and column in the text.
     /// - Returns: The location if the input row and column could be found in the text, otherwise nil.
@@ -3677,6 +3734,9 @@ extension TextView: TextInputViewDelegate {
 
     func textInputViewDidBeginEditing(_ view: TextInputView) {
         editorDelegate?.textViewDidBeginEditing(self)
+        for observer in focusObservers {
+            observer(true)
+        }
     }
 
     func textInputViewDidCancelBeginEditing(_ view: TextInputView) {
@@ -3688,6 +3748,9 @@ extension TextView: TextInputViewDelegate {
         isEditing = false
         installNonEditableInteraction()
         editorDelegate?.textViewDidEndEditing(self)
+        for observer in focusObservers {
+            observer(false)
+        }
     }
 
     func textInputViewDidChange(_ view: TextInputView) {
@@ -3910,6 +3973,9 @@ extension TextView: TextInputViewDelegate {
 
     func textInputView(_ view: TextInputView, didChangeContent change: TextContentChange) {
         editorDelegate?.textView(self, didChangeContent: change)
+        for observer in contentChangeObservers {
+            observer(change)
+        }
     }
 }
 

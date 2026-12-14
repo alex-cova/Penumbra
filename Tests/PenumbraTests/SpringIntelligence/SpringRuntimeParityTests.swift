@@ -199,7 +199,7 @@ final class SpringRuntimeParityTests: XCTestCase {
 
         // Conflicts: what Spring rejects, the index reports as an error; what it accepts, the index leaves alone.
         func scenario(_ classes: [String], probes: [String] = []) async throws -> (spring: String, index: SpringEndpointIndex) {
-            let output = try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir).output
+            let output = (try run("java", ["-cp", out.path + ":" + classpath, "fx.Dump"] + classes + (probes.isEmpty ? [] : ["--probe"] + probes), in: dir)).output
             let scoped = SpringProjectModel()
             await scoped.update(url: URL(fileURLWithPath: "/p/Scenarios.java"), source: scenarios)
             let all = await scoped.endpointIndexes()

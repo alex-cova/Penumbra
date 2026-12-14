@@ -71,6 +71,13 @@ struct IDEProblemsControls: View {
             IDEProblemSeverityFilterToggle(severity: .error, count: workspace.problems.errorCount, label: "Errors")
             IDEProblemSeverityFilterToggle(severity: .warning, count: workspace.problems.warningCount, label: "Warnings")
             IDEProblemsCopyButton()
+            IDEIconButton(
+                systemImage: "rectangle.stack",
+                help: "Open Problems in Multibuffer (fix them in place)",
+                isDisabled: workspace.problems.errorCount + workspace.problems.warningCount == 0
+            ) {
+                workspace.openProblemsInMultiBuffer()
+            }
         }
     }
 }

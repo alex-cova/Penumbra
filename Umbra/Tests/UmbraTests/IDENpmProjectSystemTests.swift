@@ -196,6 +196,23 @@ final class IDENpmProjectSystemTests: XCTestCase, @unchecked Sendable {
         let file = package.appendingPathComponent("src/A.ts")
         XCTAssertEqual(systems.owner(of: file)?.lastPathComponent, "left")
         XCTAssertEqual(systems.active?.id, "npm")
+
+        // The packages are listed once and kept; a package added later is seen once the watcher
+        // reports its folder.
+        let added = root.appendingPathComponent("packages/right", isDirectory: true)
+        try FileManager.default.createDirectory(at: added, withIntermediateDirectories: true)
+        systems.filesDidChange([added.path])
+        XCTAssertEqual(systems.owner(of: added.appendingPathComponent("src/B.ts"))?.lastPathComponent, "right")
+    }
+
+    func testOnlyAWorkspaceFolderOrAnEntryInItChangesThePackages() {
+        let root = URL(fileURLWithPath: "/tmp/app", isDirectory: true)
+        let globs = ["packages/*", "tools"]
+        XCTAssertTrue(IDENpmProjectSystem.affectsPackageRoots("/tmp/app/packages/new", globs: globs, under: root))
+        XCTAssertTrue(IDENpmProjectSystem.affectsPackageRoots("/tmp/app/packages", globs: globs, under: root))
+        XCTAssertTrue(IDENpmProjectSystem.affectsPackageRoots("/tmp/app/tools", globs: globs, under: root))
+        XCTAssertFalse(IDENpmProjectSystem.affectsPackageRoots("/tmp/app/packages/left/src/A.ts", globs: globs, under: root))
+        XCTAssertFalse(IDENpmProjectSystem.affectsPackageRoots("/tmp/app/src/index.ts", globs: globs, under: root))
     }
 
     func testJavaInlayKeysStillReadAndAnotherLanguageDoesNotInheritThem() {

@@ -397,6 +397,12 @@ struct IDEPreferencesEditorPane: View {
                     Text(shortcut.title).tag(shortcut)
                 }
             }
+            IDESettingsToggle(
+                "Vim Mode",
+                isOn: $preferences.vimMode,
+                detail: "Normal, insert and visual modes, operators and text objects, registers, macros and : commands. " +
+                    "The status bar shows the mode. ⌘ shortcuts keep working."
+            )
         }
 
         IDEKeybindingProblemsSection(preset: preferences.keymapPreset.keymap)

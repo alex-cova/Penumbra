@@ -99,6 +99,11 @@ struct FindInFilesPanel: View {
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Spacer()
+                if !workspace.findInFiles.hits.isEmpty {
+                    IDEIconButton(systemImage: "rectangle.stack", help: "Open Results in Multibuffer (edit them in place)") {
+                        workspace.openSearchResultsInMultiBuffer()
+                    }
+                }
             }
             .padding(.leading, IDEAppearance.Spacing.md)
             .padding(.trailing, IDEAppearance.Spacing.md)

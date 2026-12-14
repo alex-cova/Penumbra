@@ -9,7 +9,7 @@ extension IDEWorkspace: IDEDiffHost {
     }
 
     func detachMergeViewer(_ session: IDEMergeSession, in paneID: UUID) {
-        editorHosts.peek(paneID)?.createdDiffViewer?.mergeViewer.detach(session)
+        editorHosts.peek(paneID)?.createdDiffViewer?.createdMergeViewer?.detach(session)
     }
 
     func askToOverwriteChangedFile(named name: String) -> Bool {

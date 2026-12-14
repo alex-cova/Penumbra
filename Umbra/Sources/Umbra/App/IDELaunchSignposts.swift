@@ -10,6 +10,17 @@ enum IDELaunchSignposts {
 
     static func event(_ name: StaticString) {
         os_signpost(.event, log: log, name: name)
+        lastEvent.withLock { $0 = (name, DispatchTime.now().uptimeNanoseconds) }
+    }
+
+    /// The most recent point and when it fired, for `IDEMainThreadStallMonitor`'s log lines.
+    private static let lastEvent = OSAllocatedUnfairLock<(name: StaticString, uptime: UInt64)?>(initialState: nil)
+
+    /// "applyProjectRoot, 1834 ms ago", or "none".
+    static var lastEventDescription: String {
+        guard let last = lastEvent.withLock({ $0 }) else { return "none" }
+        let elapsed = (DispatchTime.now().uptimeNanoseconds &- last.uptime) / 1_000_000
+        return "\(last.name), \(elapsed) ms ago"
     }
 
     /// Runs `body` inside an interval named `name`.

@@ -289,13 +289,19 @@ final class IDETabsController {
               let target = forward
                 ? TabListEngine.nextIndex(after: current, count: panes.count)
                 : TabListEngine.previousIndex(before: current, count: panes.count) else { return }
+        focusPane(panes[target].id)
+    }
+
+    /// Moves focus to `paneID`'s editor (Vim's `<C-w>h` and its like pick which).
+    func focusPane(_ paneID: UUID) {
+        guard paneID != workbench.activePaneID, workbench.layout.findPane(id: paneID) != nil else { return }
         // Flush the pane being left so it keeps its caret and scroll position.
         let leaving = workbench.activePane
         if let document = leaving.selectedDocument {
             window.syncTextViewToDocument(window.host(for: leaving.id).textView, document: document, from: window.host(for: leaving.id))
         }
-        workbench.activatePane(panes[target].id)
-        window.activatePane(panes[target].id)
+        workbench.activatePane(paneID)
+        window.activatePane(paneID)
         window.focusActiveEditor()
     }
 

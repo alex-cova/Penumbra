@@ -111,6 +111,7 @@ enum Commands {
         ].joined(separator: " ")
     }
 
+    @MainActor
     private static func makeTextView(state: TextViewState) -> TextView {
         let textView = TextView(frame: CGRect(x: 0, y: 0, width: 1200, height: 800))
         textView.setState(state)
@@ -132,6 +133,7 @@ enum Commands {
 
     // MARK: - open
 
+    @MainActor
     static func open(path: String, options: Options) throws {
         FileHandle.standardError.write("=== open \(path) (highlighted: \(options.highlighted), deferred: \(options.deferred), viewport: \(options.viewport), chunked: \(options.chunked), mmap: \(options.mmap)) ===\n".data(using: .utf8)!)
         let before = Measurement.residentMemoryBytes()
@@ -216,6 +218,7 @@ enum Commands {
         return (makeState(text: text, options: options), sizeBytes)
     }
 
+    @MainActor
     static func scroll(path: String, frames: Int, options: Options) throws {
         FileHandle.standardError.write("=== scroll \(path) (\(frames) frames) ===\n".data(using: .utf8)!)
         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
@@ -245,6 +248,7 @@ enum Commands {
 
     enum Position: String { case start, middle, end }
 
+    @MainActor
     static func keystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
         FileHandle.standardError.write("=== keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
@@ -327,6 +331,7 @@ enum Commands {
     /// before its own debounce; comparing this against plain `keystroke` on the same fixture is
     /// the regression signal — a large gap between the two means occurrence highlighting is adding
     /// O(document size) work per edit again.
+    @MainActor
     static func occurrenceKeystroke(path: String, position: Position, options: Options, samples: Int = 1) throws {
         FileHandle.standardError.write("=== occurrence-keystroke \(path) at \(position.rawValue) (\(samples) samples) ===\n".data(using: .utf8)!)
         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
@@ -430,6 +435,7 @@ enum Commands {
 
     // MARK: - goto
 
+    @MainActor
     static func goto(path: String, percent: Int, options: Options) throws {
         FileHandle.standardError.write("=== goto \(path) at \(percent)% ===\n".data(using: .utf8)!)
         let (state, sizeBytes) = try loadOrReadState(path: path, options: options)
@@ -448,6 +454,7 @@ enum Commands {
 
     // MARK: - search
 
+    @MainActor
     static func search(path: String, pattern: String, regex: Bool, options: Options) throws {
         FileHandle.standardError.write("=== search \(path) pattern=\(pattern) regex=\(regex) ===\n".data(using: .utf8)!)
         let (text, _, sizeBytes) = try readFile(path)
@@ -566,6 +573,7 @@ enum Commands {
 
     // MARK: - save
 
+    @MainActor
     static func save(path: String, options: Options) throws {
         FileHandle.standardError.write("=== save \(path) after one edit ===\n".data(using: .utf8)!)
         let (text, _, sizeBytes) = try readFile(path)

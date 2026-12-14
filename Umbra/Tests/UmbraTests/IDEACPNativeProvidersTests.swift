@@ -472,7 +472,10 @@ final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendab
         let (copilot, _) = chat("copilot", mock: "copilot")
         XCTAssertTrue(copilot.acpShowsModelPicker, "before it starts the chip offers to start it")
         copilot.prepareACP()
-        let copilotReady = await acpWaitUntil(10) { copilot.acpLiveState == .connected }
+        // The header's options arrive just after the state turns connected.
+        let copilotReady = await acpWaitUntil(10) {
+            copilot.acpLiveState == .connected && !copilot.acpConfigOptions.isEmpty
+        }
         XCTAssertTrue(copilotReady, dump(copilot))
         XCTAssertFalse(copilot.acpHasModelControls, "Copilot advertises no model or effort")
         XCTAssertFalse(copilot.acpShowsModelPicker, "so the picker goes away once it has started")

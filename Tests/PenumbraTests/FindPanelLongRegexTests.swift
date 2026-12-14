@@ -10,10 +10,14 @@ final class FindPanelLongRegexTests: XCTestCase {
     private var window: NSWindow?
     private var file: URL?
 
-    override func tearDown() {
-        window?.close()
-        window = nil
-        if let file { try? FileManager.default.removeItem(at: file) }
+    override func tearDown() async throws {
+        await MainActor.run {
+            window?.close()
+            window = nil
+            if let file { try? FileManager.default.removeItem(at: file) }
+            file = nil
+        }
+        try await super.tearDown()
     }
 
     private func panel(in node: NSView) -> FindPanelBarView? {

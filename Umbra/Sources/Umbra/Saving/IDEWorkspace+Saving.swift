@@ -106,6 +106,8 @@ extension IDEWorkspace {
         case .binary:
             guard document.isDirty || reason == .explicit else { return .clean }
             return await saveHex(document, interactive: reason.isInteractive)
+        case .multiBuffer:
+            return await saveMultiBuffer(document, reason: reason)
         case .text:
             break
         case .image, .diagram, .profile, .heapDump:
@@ -117,7 +119,7 @@ extension IDEWorkspace {
         // the others only have something to do for a buffer with changes.
         guard document.isDirty || reason == .explicit else { return .clean }
 
-        var destination = document.url
+        var destination = document.url ?? document.proposedURL
         if destination == nil {
             guard reason.showsSavePanel else { return .skippedUntitled }
             let panel = NSSavePanel()
