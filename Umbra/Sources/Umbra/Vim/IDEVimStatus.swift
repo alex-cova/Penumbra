@@ -22,7 +22,7 @@ final class IDEVimStatus {
     private(set) var windowID: ObjectIdentifier?
 
     func update(modeLabel: String?, detail: String, isCommandLine: Bool, window: AnyObject?) {
-        let id = window.map(ObjectIdentifier.init)
+        let id = window.map { ObjectIdentifier($0) }
         if self.modeLabel != modeLabel { self.modeLabel = modeLabel }
         if self.detail != detail { self.detail = detail }
         if self.isCommandLine != isCommandLine { self.isCommandLine = isCommandLine }

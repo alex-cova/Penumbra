@@ -570,8 +570,9 @@ final class IDEGradleProjectSystem: IDEProjectSystem {
                 // project, and it runs after every reopen (the silent refresh). Both happen off the
                 // main actor; the sync waits for them, so what follows keeps its order.
                 let comparedModel = silent ? previousModel : nil
+                let cache = modelCache
                 let unchanged = await Task.detached(priority: .utility) {
-                    modelCache.store(projectRoot: url, model: model)
+                    cache.store(projectRoot: url, model: model)
                     guard let comparedModel else { return false }
                     return Self.modelsAreEqual(comparedModel, model)
                 }.value
