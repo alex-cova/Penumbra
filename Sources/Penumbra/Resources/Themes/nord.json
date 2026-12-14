@@ -1,0 +1,18 @@
+{
+  "background" : "#2E3440",
+  "comment" : "#4C566A",
+  "constant" : "#D08770",
+  "function" : "#88C0D0",
+  "id" : "nord",
+  "isDark" : true,
+  "keyword" : "#81A1C1",
+  "name" : "Nord",
+  "number" : "#B48EAD",
+  "property" : "#8FBCBB",
+  "selectedLineBackground" : "#3B4252",
+  "selectedLinesLineNumber" : "#ECEFF4",
+  "string" : "#A3BE8C",
+  "text" : "#D8DEE9",
+  "type" : "#EBCB8B",
+  "variableBuiltin" : "#BF616A"
+}

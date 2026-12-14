@@ -171,6 +171,7 @@ let package = Package(
             "Workbench/CLAUDE.md"
         ], resources: [
             .copy("PrivacyInfo.xcprivacy"),
+            .copy("Resources/Themes"),
             .process("TextView/Appearance/Theme.xcassets")
         ], swiftSettings: swift6),
         .target(

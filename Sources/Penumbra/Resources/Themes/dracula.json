@@ -1,0 +1,17 @@
+{
+  "background" : "#282A36",
+  "comment" : "#6272A4",
+  "constant" : "#BD93F9",
+  "function" : "#50FA7B",
+  "id" : "dracula",
+  "isDark" : true,
+  "keyword" : "#FF79C6",
+  "name" : "Dracula",
+  "number" : "#BD93F9",
+  "property" : "#8BE9FD",
+  "selectedLineBackground" : "#44475A",
+  "string" : "#F1FA8C",
+  "text" : "#F8F8F2",
+  "type" : "#FFB86C",
+  "variableBuiltin" : "#FF5555"
+}

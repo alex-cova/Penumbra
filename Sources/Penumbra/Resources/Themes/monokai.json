@@ -1,0 +1,17 @@
+{
+  "background" : "#272822",
+  "comment" : "#75715E",
+  "constant" : "#AE81FF",
+  "function" : "#A6E22E",
+  "id" : "monokai",
+  "isDark" : true,
+  "keyword" : "#F92672",
+  "name" : "Monokai",
+  "number" : "#AE81FF",
+  "property" : "#66D9EF",
+  "selectedLineBackground" : "#3E3D32",
+  "string" : "#E6DB74",
+  "text" : "#F8F8F2",
+  "type" : "#66D9EF",
+  "variableBuiltin" : "#FD971F"
+}

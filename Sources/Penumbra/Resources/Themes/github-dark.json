@@ -1,0 +1,17 @@
+{
+  "background" : "#24292E",
+  "comment" : "#6A737D",
+  "constant" : "#FFAB70",
+  "function" : "#B392F0",
+  "id" : "github-dark",
+  "isDark" : true,
+  "keyword" : "#F97583",
+  "name" : "GitHub Dark",
+  "number" : "#79B8FF",
+  "property" : "#79B8FF",
+  "selectedLineBackground" : "#2F363D",
+  "string" : "#9ECBFF",
+  "text" : "#E1E4E8",
+  "type" : "#85E89D",
+  "variableBuiltin" : "#F97583"
+}

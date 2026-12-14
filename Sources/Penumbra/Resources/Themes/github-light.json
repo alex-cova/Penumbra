@@ -1,0 +1,17 @@
+{
+  "background" : "#FFFFFF",
+  "comment" : "#6A737D",
+  "constant" : "#E36209",
+  "function" : "#6F42C1",
+  "id" : "github-light",
+  "isDark" : false,
+  "keyword" : "#D73A49",
+  "name" : "GitHub Light",
+  "number" : "#005CC5",
+  "property" : "#005CC5",
+  "selectedLineBackground" : "#F6F8FA",
+  "string" : "#032F62",
+  "text" : "#24292E",
+  "type" : "#22863A",
+  "variableBuiltin" : "#D73A49"
+}

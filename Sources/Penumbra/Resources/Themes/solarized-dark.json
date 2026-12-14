@@ -1,0 +1,18 @@
+{
+  "background" : "#002B36",
+  "comment" : "#586E75",
+  "constant" : "#CB4B16",
+  "function" : "#268BD2",
+  "id" : "solarized-dark",
+  "isDark" : true,
+  "keyword" : "#6C71C4",
+  "name" : "Solarized Dark",
+  "number" : "#D33682",
+  "property" : "#2AA198",
+  "selectedLineBackground" : "#073642",
+  "selectedLinesLineNumber" : "#93A1A1",
+  "string" : "#2AA198",
+  "text" : "#839496",
+  "type" : "#B58900",
+  "variableBuiltin" : "#DC322F"
+}

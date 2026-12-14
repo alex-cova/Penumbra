@@ -64,6 +64,22 @@ Build and run Umbra (`swift run Umbra`), open a file of the new type, and check:
 
 ---
 
+### 1.5 Writing a query, and overriding a bundled one
+
+`highlights.scm` is matched against the grammar's syntax tree. Three rules differ from other editors:
+
+- **The earlier pattern wins** when two patterns capture the same text, so list specific patterns first and fallbacks (`(identifier) @type`) last. Queries written for tree-sitter's own highlighter or Neovim usually assume the opposite.
+- **Capture names are the theme's.** These have a colour: `comment`, `constant`, `constant.builtin`, `boolean`, `type`, `constructor`, `function`, `embedded`, `keyword`, `include`, `tag`, `number`, `property`, `attribute`, `string`, `variable.builtin`, `operator`, `punctuation`, `diff.plus`/`minus`/`delta` and the `markup.*` names. A longer name falls back to its prefix (`keyword.return` → `keyword`). Anything else (`variable`) keeps the text colour and does not override another capture.
+- **Predicates** are `#eq?`, `#not-eq?`, `#match?`, `#not-match?` and `#set!`. A pattern with any other (`#any-of?`, `#lua-match?`, `#is-not?`) matches nothing.
+
+A user can replace a bundled query without rebuilding: put `highlights.scm` (or `injections.scm`) in `~/Library/Application Support/com.umbra.editor/Queries/<identifier>/` and relaunch Umbra. The file replaces the bundled one, it is not added to it. A file that does not compile is reported in a notification and the bundled query is used. A host app gets the same with `BundledLanguages.setQueryOverrides(directory:onProblem:)`.
+
+### 1.6 Themes
+
+A theme is one JSON file (`ThemePalette`'s `Codable` form). The shipped ones are in `Sources/Penumbra/Resources/Themes/`; a user's go in `~/Library/Application Support/com.umbra.editor/Themes/` (Settings ▸ Editor ▸ Reload Themes), and one with a shipped theme's `id` replaces it. Colours are `"#RRGGBB"`. Required: `id`, `name`, `isDark`, `background`, `text`, `comment`, `constant`, `type`, `function`, `keyword`, `number`, `property`, `string`, `variableBuiltin`. The other keys (gutter, line numbers, current line, `punctuation`, diff and markdown colours, `selectionColor`) are derived from those when absent.
+
+---
+
 ## 2. Intelligence
 
 Without a UI of your own. A language gets: completion, hover, go to definition, find usages, diagnostics, formatting, signature help, code actions, rename, refactoring, inlay hints, code vision, breadcrumbs.

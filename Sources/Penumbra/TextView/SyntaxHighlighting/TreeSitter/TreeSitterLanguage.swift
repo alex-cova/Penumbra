@@ -99,6 +99,37 @@ public final class TreeSitterLanguage {
 }
 
 extension TreeSitterLanguage {
+    /// A query that does not compile against the language it is for.
+    public struct InvalidQuery: Error, Sendable, CustomStringConvertible {
+        public let description: String
+    }
+
+    /// A copy of this language that uses the given queries in place of its own; `nil` keeps the
+    /// query it has. For queries that come from outside the app, such as a user's override file.
+    /// - Throws: ``InvalidQuery`` when a given query does not compile.
+    public func replacingQueries(highlights: Query? = nil, injections: Query? = nil) throws -> TreeSitterLanguage {
+        for query in [highlights, injections] {
+            guard let source = query?.string else { continue }
+            do {
+                _ = try TreeSitterQuery(source: source, language: languagePointer)
+            } catch {
+                throw InvalidQuery(description: String(describing: error))
+            }
+        }
+        let language = TreeSitterLanguage(languagePointer,
+                                          highlightsQuery: highlights ?? highlightsQuery,
+                                          injectionsQuery: injections ?? injectionsQuery,
+                                          indentationScopes: indentationScopes,
+                                          lineCommentPrefix: lineCommentPrefix,
+                                          blockCommentDelimiters: blockCommentDelimiters,
+                                          enterBehavior: enterBehavior)
+        language.predictsATXHeadings = predictsATXHeadings
+        return language
+    }
+
+    /// The highlights query's source, for tests of where a query came from.
+    @_spi(Testing) public var highlightsQueryTextForTesting: String? { highlightsQuery?.string }
+
     /// Combines the contents of several query files into a single query.
     ///
     /// Files that cannot be read are skipped. Returns `nil` when every file is missing

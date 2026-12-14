@@ -157,7 +157,9 @@ enum BundledGrammars {
     private static let installed: Void = {
         let registry = LanguageDefinitionRegistry.shared
         for (identifier, make) in grammars {
-            registry.setGrammar(forIdentifier: identifier, replacingExisting: false, make)
+            registry.setGrammar(forIdentifier: identifier, replacingExisting: false) {
+                make().map { QueryOverrides.apply(to: $0, identifier: identifier) }
+            }
         }
     }()
 

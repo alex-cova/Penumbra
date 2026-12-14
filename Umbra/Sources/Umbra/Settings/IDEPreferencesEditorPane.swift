@@ -19,6 +19,7 @@ struct IDEPreferencesEditorPane: View {
     @State private var selectModelWhenInstalled: String?
     @State private var inlineModelSearchAttempted = false
     @State private var inlineTokenDraft = ""
+    @State private var themes = ThemeCatalog.palettes(preferring: true)
 
     @AppStorage(IDEInspectionWidget.defaultsKey) private var showsInspectionWidget = true
 
@@ -46,12 +47,33 @@ struct IDEPreferencesEditorPane: View {
         )
     }
 
+    private func reloadThemes() {
+        IDEUserFiles.report(IDEUserFiles.reloadThemes(), to: workspace.notifications)
+        themes = ThemeCatalog.palettes(preferring: true)
+        preferences.applyTheme()
+        workspace.applyPreferencesToAllHosts()
+    }
+
     var body: some View {
         IDESettingsSection("Theme") {
             IDESettingsPicker("Color Theme", selection: $preferences.themeID) {
-                ForEach(ThemeCatalog.palettes(preferring: true)) { palette in
+                ForEach(themes) { palette in
                     Text(palette.name).tag(palette.id)
                 }
+            }
+
+            HStack {
+                Button("Reveal Themes Folder") {
+                    IDEUserFiles.reveal(IDEUserFiles.themesDirectory)
+                }
+                .help("Put .json theme files here, then choose Reload Themes.")
+                Button("Reload Themes") {
+                    reloadThemes()
+                }
+                Button("Reveal Queries Folder") {
+                    IDEUserFiles.reveal(IDEUserFiles.queriesDirectory)
+                }
+                .help("Put <language>/highlights.scm here to change how a language is coloured. Restart Umbra to apply.")
             }
         }
 

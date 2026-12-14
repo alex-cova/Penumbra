@@ -1,0 +1,18 @@
+{
+  "background" : "#FDF6E3",
+  "comment" : "#93A1A1",
+  "constant" : "#CB4B16",
+  "function" : "#268BD2",
+  "id" : "solarized-light",
+  "isDark" : false,
+  "keyword" : "#6C71C4",
+  "name" : "Solarized Light",
+  "number" : "#D33682",
+  "property" : "#2AA198",
+  "selectedLineBackground" : "#EEE8D5",
+  "selectedLinesLineNumber" : "#586E75",
+  "string" : "#2AA198",
+  "text" : "#657B83",
+  "type" : "#B58900",
+  "variableBuiltin" : "#DC322F"
+}

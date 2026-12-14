@@ -1,0 +1,17 @@
+{
+  "background" : "#282C34",
+  "comment" : "#787D87",
+  "constant" : "#E5C07B",
+  "function" : "#61AFEF",
+  "id" : "one-dark",
+  "isDark" : true,
+  "keyword" : "#C678DD",
+  "name" : "One Dark",
+  "number" : "#E5C07B",
+  "property" : "#56B6C2",
+  "selectedLineBackground" : "#363941",
+  "string" : "#98C379",
+  "text" : "#ABB2BF",
+  "type" : "#56B6C2",
+  "variableBuiltin" : "#E06C75"
+}

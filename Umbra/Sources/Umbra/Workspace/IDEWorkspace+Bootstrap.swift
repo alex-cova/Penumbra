@@ -365,6 +365,7 @@ extension IDEWorkspace {
         }
         configureBuildSystemTrust()
         configureLanguageServerHost()
+        IDEUserFiles.report(IDEUserFiles.takeProblems(), to: notifications)
         gitStatus.onActionReport = { [weak self] message, isFailure in
             self?.notifications.post(
                 isFailure ? "Git action failed" : "Git",

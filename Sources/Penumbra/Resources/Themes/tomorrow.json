@@ -1,0 +1,17 @@
+{
+  "background" : "#FFFFFF",
+  "comment" : "#8E908C",
+  "constant" : "#F5871F",
+  "function" : "#4271AE",
+  "id" : "tomorrow",
+  "isDark" : false,
+  "keyword" : "#8959A8",
+  "name" : "Tomorrow",
+  "number" : "#F5871F",
+  "property" : "#3E999F",
+  "selectedLineBackground" : "#EFEFEF",
+  "string" : "#718C00",
+  "text" : "#4D4D4C",
+  "type" : "#EAB700",
+  "variableBuiltin" : "#C82829"
+}

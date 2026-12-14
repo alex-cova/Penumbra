@@ -1,200 +1,166 @@
 import Foundation
+import os
 
-/// The set of syntax themes shipped with Penumbra. `hextech-light` is the default light palette;
+/// The syntax themes: the ones shipped with Penumbra and any a host loads from a folder.
+///
+/// The shipped themes are JSON files in the library's resources (`Resources/Themes`, format in
+/// ``ThemePalette``'s `Codable` conformance). `hextech-light` is the default light palette;
 /// `armada-dark` is the default dark palette. The rest are ported from Runestone's original example
 /// themes or well-known published schemes (Solarized, Dracula, Nord, GitHub, Monokai). Armada Dark is
 /// ported from a JetBrains `.icls` scheme; Hextech Dark remains available as an alternate dark theme.
+///
+/// A host adds its own with ``load(contentsOf:)``; the library never looks for a folder by itself.
 public enum ThemeCatalog {
     public static let defaultLightID = "hextech-light"
     public static let defaultDarkID = "armada-dark"
 
-    public static let all: [ThemePalette] = [
-        hextechLight, hextechDark,
-        tomorrow, tomorrowNight, oneDark,
-        solarizedLight, solarizedDark,
-        dracula, nord,
-        githubLight, githubDark,
-        monokai,
-        armadaDark
+    /// The shipped themes, in the order they are listed. Each is `Resources/Themes/<id>.json`.
+    static let bundledIDs = [
+        "hextech-light", "hextech-dark",
+        "tomorrow", "tomorrow-night", "one-dark",
+        "solarized-light", "solarized-dark",
+        "dracula", "nord",
+        "github-light", "github-dark",
+        "monokai",
+        "armada-dark"
     ]
+
+    /// Theme files larger than this are refused rather than read.
+    static let maximumFileSize = 256 * 1024
+
+    /// A theme file that could not be loaded.
+    public struct ThemeLoadError: Error, Sendable, CustomStringConvertible {
+        public let file: URL
+        public let reason: String
+
+        public var description: String { "\(file.lastPathComponent): \(reason)" }
+    }
+
+    /// `nil` until something is loaded on top of the shipped themes.
+    private static let loaded = OSAllocatedUnfairLock<[ThemePalette]?>(initialState: nil)
+
+    private static let bundled: [ThemePalette] = bundledIDs.compactMap { id in
+        guard let url = Bundle.module.url(forResource: id, withExtension: "json", subdirectory: "Themes"),
+              case .success(let palette) = read(url)
+        else {
+            Logger(subsystem: "Penumbra", category: "ThemeCatalog")
+                .error("Missing or unreadable bundled theme \(id, privacy: .public)")
+            return nil
+        }
+        return palette
+    }
+
+    /// Every available theme: the shipped ones, then those a host loaded.
+    public static var all: [ThemePalette] {
+        loaded.withLock { $0 } ?? bundled
+    }
 
     /// Looks up a palette by ID, falling back to the default palette for `fallbackDark`
     /// when the ID is unknown (e.g. a theme removed in a later build).
     public static func palette(id: String, fallbackDark: Bool) -> ThemePalette {
-        all.first { $0.id == id } ?? (fallbackDark ? armadaDark : hextechLight)
+        let palettes = all
+        let fallbackID = fallbackDark ? defaultDarkID : defaultLightID
+        return palettes.first { $0.id == id }
+            ?? palettes.first { $0.id == fallbackID }
+            ?? lastResortPalette(isDark: fallbackDark)
     }
 
     /// All palettes, with those suited to `isDark` listed first. Every palette is still
     /// included for either appearance — nothing is unreachable.
     public static func palettes(preferring isDark: Bool) -> [ThemePalette] {
-        all.filter { $0.isDark == isDark } + all.filter { $0.isDark != isDark }
+        let palettes = all
+        return palettes.filter { $0.isDark == isDark } + palettes.filter { $0.isDark != isDark }
     }
 
-    // MARK: - Hextech (default)
+    /// Adds the `*.json` themes in `directory`, in file name order. A theme with the id of one
+    /// already in the catalog replaces it in place; the rest are appended. A missing folder adds
+    /// nothing. Returns the files that could not be loaded.
+    @discardableResult
+    public static func load(contentsOf directory: URL) -> [ThemeLoadError] {
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
+        )) ?? []
 
-    fileprivate static let hextechLight = ThemePalette(
-        id: defaultLightID, name: "Hextech", isDark: false,
-        background: 0xFFFFFF, text: 0x1A1A1A,
-        gutterBackground: 0xFFFFFF, gutterHairline: 0xE0E0E0, lineNumber: 0x6E6E6E,
-        selectedLineBackground: 0xF2F2F7, selectedLinesLineNumber: 0x3A3A3C,
-        selectedLinesGutterBackground: 0xFFFFFF, invisibleCharacters: 0xC7C7CC,
-        pageGuideHairline: 0xD1D1D6, pageGuideBackground: 0xFAFAFA,
-        markedTextBackground: 0xFFE08A,
-        comment: 0x6B6B6B, constant: 0x1C1C9C, type: 0x267F99, function: 0x795E26,
-        keyword: 0x9B229C, number: 0x1C00CF, property: 0x0451A5, string: 0xA31515,
-        variableBuiltin: 0x0070C1, punctuation: 0x383A42,
-        diffPlus: 0x227D34, diffMinus: 0xC41E3A, diffDelta: 0xB36B00,
-        markupHeading: 0x0B57B8, markupQuote: 0x5F6B7A
-    )
+        var added: [ThemePalette] = []
+        var errors: [ThemeLoadError] = []
+        for file in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+        where file.pathExtension.lowercased() == "json" {
+            switch read(file) {
+            case .success(let palette): added.append(palette)
+            case .failure(let error): errors.append(error)
+            }
+        }
+        guard !added.isEmpty else { return errors }
 
-    fileprivate static let hextechDark = ThemePalette(
-        id: "hextech-dark", name: "Hextech Dark", isDark: true,
-        background: 0x1E1E1E, text: 0xE6E6E6,
-        gutterBackground: 0x1E1E1E, gutterHairline: 0x2C2C2C, lineNumber: 0x8E8E93,
-        selectedLineBackground: 0x2C2C2E, selectedLinesLineNumber: 0xEBEBF5,
-        selectedLinesGutterBackground: 0x1E1E1E, invisibleCharacters: 0x48484A,
-        pageGuideHairline: 0x3A3A3C, pageGuideBackground: 0x1C1C1E,
-        markedTextBackground: 0x5C4B00,
-        comment: 0x6A9955, constant: 0xD0A8FF, type: 0x4EC9B0, function: 0xDCDCAA,
-        keyword: 0xFC6C85, number: 0xB5D4A8, property: 0x9CDCFE, string: 0xFC9A5D,
-        variableBuiltin: 0x569CD6, punctuation: 0xD4D4D4,
-        diffPlus: 0x4FD675, diffMinus: 0xFF6B6B, diffDelta: 0xE8A33D,
-        markupHeading: 0x6CB6FF, markupQuote: 0x8B98A5
-    )
+        let shipped = bundled
+        loaded.withLock { [added] current in
+            var palettes = current ?? shipped
+            for palette in added {
+                if let index = palettes.firstIndex(where: { $0.id == palette.id }) {
+                    palettes[index] = palette
+                } else {
+                    palettes.append(palette)
+                }
+            }
+            current = palettes
+        }
+        return errors
+    }
 
-    // MARK: - Ported from a JetBrains scheme
+    /// Drops everything ``load(contentsOf:)`` added.
+    public static func resetToBundled() {
+        loaded.withLock { $0 = nil }
+    }
 
-    /// From `Armada_Dark.icls`. Gutter uses the editor background (the scheme's `181818` would show a
-    /// 1-step seam); punctuation is uncolored in the scheme, so it takes the text color; diff colors
-    /// come from the `FILESTATUS_*` foregrounds because `DIFF_*` are background tints.
-    fileprivate static let armadaDark = ThemePalette(
-        id: defaultDarkID, name: "Armada Dark", isDark: true,
-        background: 0x18191B, text: 0xE0E1E4,
-        gutterBackground: 0x18191B, gutterHairline: 0x353535, lineNumber: 0x888888,
-        selectedLineBackground: 0x152538, selectedLinesLineNumber: 0xE0E1E4,
-        selectedLinesGutterBackground: 0x18191B, invisibleCharacters: 0x555558,
-        pageGuideHairline: 0x353535, pageGuideBackground: 0x1C1D1F,
-        markedTextBackground: 0x5C4B00,
-        comment: 0x909194, constant: 0xAF9CFF, type: 0x87C3FF, function: 0xEBC88D,
-        keyword: 0x82D2CE, number: 0xEBC88D, property: 0xAF9CFF, string: 0xE394DC,
-        variableBuiltin: 0x82D2CE, punctuation: 0xE0E1E4,
-        diffPlus: 0x69B090, diffMinus: 0xF87C88, diffDelta: 0x71A3EF,
-        markupHeading: 0xEBC88D, markupLinkURL: 0x4B8DEC, markupLinkLabel: 0x4B8DEC,
-        selectionColor: 0x225090
-    )
+    private static func read(_ file: URL) -> Result<ThemePalette, ThemeLoadError> {
+        func failure(_ reason: String) -> Result<ThemePalette, ThemeLoadError> {
+            .failure(ThemeLoadError(file: file, reason: reason))
+        }
+        do {
+            let resolved = file.resolvingSymlinksInPath()
+            let values = try resolved.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard values.isRegularFile == true else { return failure("not a file") }
+            guard (values.fileSize ?? 0) <= maximumFileSize else { return failure("file is too large") }
+            return .success(try JSONDecoder().decode(ThemePalette.self, from: Data(contentsOf: resolved)))
+        } catch let error as DecodingError {
+            return failure(describe(error))
+        } catch {
+            return failure(error.localizedDescription)
+        }
+    }
 
-    // MARK: - Ported from Runestone's Example/Themes
+    private static func describe(_ error: DecodingError) -> String {
+        switch error {
+        case .keyNotFound(let key, _):
+            return "missing \"\(key.stringValue)\""
+        case .typeMismatch(_, let context), .valueNotFound(_, let context), .dataCorrupted(let context):
+            guard let key = context.codingPath.last?.stringValue else { return context.debugDescription }
+            return "\"\(key)\": \(context.debugDescription)"
+        @unknown default:
+            return "unreadable"
+        }
+    }
 
-    fileprivate static let tomorrow = make(
-        id: "tomorrow", name: "Tomorrow", isDark: false,
-        background: 0xFFFFFF, text: 0x4D4D4C, comment: 0x8E908C, currentLine: 0xEFEFEF,
-        keyword: 0x8959A8, string: 0x718C00, number: 0xF5871F, function: 0x4271AE,
-        property: 0x3E999F, type: 0xEAB700, constant: 0xF5871F, variableBuiltin: 0xC82829
-    )
-
-    fileprivate static let tomorrowNight = make(
-        id: "tomorrow-night", name: "Tomorrow Night", isDark: true,
-        background: 0x1D1F21, text: 0xC5C8C6, comment: 0x969896, currentLine: 0x282A2E,
-        keyword: 0xB294BB, string: 0xB5BD68, number: 0xDE935F, function: 0x81A2BE,
-        property: 0x8ABEB7, type: 0xF0C674, constant: 0xDE935F, variableBuiltin: 0xCC6666
-    )
-
-    fileprivate static let oneDark = make(
-        id: "one-dark", name: "One Dark", isDark: true,
-        background: 0x282C34, text: 0xABB2BF, comment: 0x787D87, currentLine: 0x363941,
-        keyword: 0xC678DD, string: 0x98C379, number: 0xE5C07B, function: 0x61AFEF,
-        property: 0x56B6C2, type: 0x56B6C2, constant: 0xE5C07B, variableBuiltin: 0xE06C75
-    )
-
-    // MARK: - Well-known classics
-
-    fileprivate static let solarizedLight = make(
-        id: "solarized-light", name: "Solarized Light", isDark: false,
-        background: 0xFDF6E3, text: 0x657B83, comment: 0x93A1A1, currentLine: 0xEEE8D5,
-        keyword: 0x6C71C4, string: 0x2AA198, number: 0xD33682, function: 0x268BD2,
-        property: 0x2AA198, type: 0xB58900, constant: 0xCB4B16, variableBuiltin: 0xDC322F,
-        selectedLinesLineNumber: 0x586E75
-    )
-
-    fileprivate static let solarizedDark = make(
-        id: "solarized-dark", name: "Solarized Dark", isDark: true,
-        background: 0x002B36, text: 0x839496, comment: 0x586E75, currentLine: 0x073642,
-        keyword: 0x6C71C4, string: 0x2AA198, number: 0xD33682, function: 0x268BD2,
-        property: 0x2AA198, type: 0xB58900, constant: 0xCB4B16, variableBuiltin: 0xDC322F,
-        selectedLinesLineNumber: 0x93A1A1
-    )
-
-    fileprivate static let dracula = make(
-        id: "dracula", name: "Dracula", isDark: true,
-        background: 0x282A36, text: 0xF8F8F2, comment: 0x6272A4, currentLine: 0x44475A,
-        keyword: 0xFF79C6, string: 0xF1FA8C, number: 0xBD93F9, function: 0x50FA7B,
-        property: 0x8BE9FD, type: 0xFFB86C, constant: 0xBD93F9, variableBuiltin: 0xFF5555
-    )
-
-    fileprivate static let nord = make(
-        id: "nord", name: "Nord", isDark: true,
-        background: 0x2E3440, text: 0xD8DEE9, comment: 0x4C566A, currentLine: 0x3B4252,
-        keyword: 0x81A1C1, string: 0xA3BE8C, number: 0xB48EAD, function: 0x88C0D0,
-        property: 0x8FBCBB, type: 0xEBCB8B, constant: 0xD08770, variableBuiltin: 0xBF616A,
-        selectedLinesLineNumber: 0xECEFF4
-    )
-
-    fileprivate static let githubLight = make(
-        id: "github-light", name: "GitHub Light", isDark: false,
-        background: 0xFFFFFF, text: 0x24292E, comment: 0x6A737D, currentLine: 0xF6F8FA,
-        keyword: 0xD73A49, string: 0x032F62, number: 0x005CC5, function: 0x6F42C1,
-        property: 0x005CC5, type: 0x22863A, constant: 0xE36209, variableBuiltin: 0xD73A49
-    )
-
-    fileprivate static let githubDark = make(
-        id: "github-dark", name: "GitHub Dark", isDark: true,
-        background: 0x24292E, text: 0xE1E4E8, comment: 0x6A737D, currentLine: 0x2F363D,
-        keyword: 0xF97583, string: 0x9ECBFF, number: 0x79B8FF, function: 0xB392F0,
-        property: 0x79B8FF, type: 0x85E89D, constant: 0xFFAB70, variableBuiltin: 0xF97583
-    )
-
-    fileprivate static let monokai = make(
-        id: "monokai", name: "Monokai", isDark: true,
-        background: 0x272822, text: 0xF8F8F2, comment: 0x75715E, currentLine: 0x3E3D32,
-        keyword: 0xF92672, string: 0xE6DB74, number: 0xAE81FF, function: 0xA6E22E,
-        property: 0x66D9EF, type: 0x66D9EF, constant: 0xAE81FF, variableBuiltin: 0xFD971F
-    )
-
-    private static func make(
-        id: String,
-        name: String,
-        isDark: Bool,
-        background: UInt32,
-        text: UInt32,
-        comment: UInt32,
-        currentLine: UInt32,
-        keyword: UInt32,
-        string: UInt32,
-        number: UInt32,
-        function: UInt32,
-        property: UInt32,
-        type: UInt32,
-        constant: UInt32,
-        variableBuiltin: UInt32,
-        selectedLinesLineNumber: UInt32? = nil,
-        punctuation: UInt32? = nil
-    ) -> ThemePalette {
-        ThemePalette(
-            id: id, name: name, isDark: isDark,
+    /// Only reached when the resource bundle is damaged, so the editor never comes up uncoloured.
+    private static func lastResortPalette(isDark: Bool) -> ThemePalette {
+        let background: UInt32 = isDark ? 0x1E1E1E : 0xFFFFFF
+        let text: UInt32 = isDark ? 0xE6E6E6 : 0x1A1A1A
+        let comment: UInt32 = 0x808080
+        let defaults = ThemePalette.Defaults(isDark: isDark, background: background, text: text, comment: comment)
+        return ThemePalette(
+            id: isDark ? defaultDarkID : defaultLightID, name: "Default", isDark: isDark,
             background: background, text: text,
-            gutterBackground: background,
-            gutterHairline: comment,
-            lineNumber: comment,
-            selectedLineBackground: currentLine,
-            selectedLinesLineNumber: selectedLinesLineNumber ?? text,
-            selectedLinesGutterBackground: background,
-            invisibleCharacters: comment,
-            pageGuideHairline: comment,
-            pageGuideBackground: currentLine,
-            markedTextBackground: isDark ? 0x5C4B00 : 0xFFE08A,
-            comment: comment, constant: constant, type: type, function: function,
-            keyword: keyword, number: number, property: property, string: string,
-            variableBuiltin: variableBuiltin, punctuation: punctuation ?? comment
+            gutterBackground: defaults.gutterBackground, gutterHairline: defaults.gutterHairline,
+            lineNumber: defaults.lineNumber,
+            selectedLineBackground: defaults.selectedLineBackground,
+            selectedLinesLineNumber: defaults.selectedLinesLineNumber,
+            selectedLinesGutterBackground: defaults.selectedLinesGutterBackground,
+            invisibleCharacters: defaults.invisibleCharacters,
+            pageGuideHairline: defaults.pageGuideHairline, pageGuideBackground: defaults.selectedLineBackground,
+            markedTextBackground: defaults.markedTextBackground,
+            comment: comment, constant: text, type: text, function: text,
+            keyword: isDark ? 0xFC6C85 : 0x9B229C, number: text, property: text,
+            string: isDark ? 0xFC9A5D : 0xA31515, variableBuiltin: text, punctuation: defaults.punctuation
         )
     }
 }

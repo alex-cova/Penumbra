@@ -26,6 +26,9 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
         // The session file is what the first window restores. Reading it here overlaps the
         // workspace's construction; `loadAll` waits only for whatever is still left.
         IDESessionLaunchCache.start()
+        // Before the first window: its editor theme may be one of the user's.
+        IDEUserFiles.loadAtLaunch()
+        IDEPreferences.shared.applyTheme()
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {

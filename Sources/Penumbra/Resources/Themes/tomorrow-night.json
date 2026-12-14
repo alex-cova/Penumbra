@@ -1,0 +1,17 @@
+{
+  "background" : "#1D1F21",
+  "comment" : "#969896",
+  "constant" : "#DE935F",
+  "function" : "#81A2BE",
+  "id" : "tomorrow-night",
+  "isDark" : true,
+  "keyword" : "#B294BB",
+  "name" : "Tomorrow Night",
+  "number" : "#DE935F",
+  "property" : "#8ABEB7",
+  "selectedLineBackground" : "#282A2E",
+  "string" : "#B5BD68",
+  "text" : "#C5C8C6",
+  "type" : "#F0C674",
+  "variableBuiltin" : "#CC6666"
+}
