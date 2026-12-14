@@ -151,11 +151,16 @@ final class IDEAIModeController {
         modelSetup = tab
     }
 
-    /// Opens the setup sheet the first time AI mode shows a tab with no usable model. The installed
-    /// models are read first: Chat falls back to an Ollama or on-device model once the list is known, and
-    /// the sheet must not flash up for a setup that already works.
+    /// Opens the setup sheet the first time AI mode shows a tab with no usable model. External agents are
+    /// looked for first, so the sheet has them on top as soon as it opens; none is chosen for the user.
+    /// Then the installed models are read: Chat falls back to an Ollama or on-device model once the list
+    /// is known, and the sheet must not flash up for a setup that already works.
     func offerModelSetupIfNeeded() async {
         guard !hasOfferedModelSetup, let host else { return }
+        if host.mode.aiTab == .code {
+            await host.agent.settings.refreshACPPath()
+            await IDEACPAdapterManager.shared.load()
+        }
         IDELocalModelsStore.shared.prepareIfNeeded()
         await host.agent.settings.refreshOllamaModels(adjustSelection: false)
         await host.agent.settings.refreshAppleModels()

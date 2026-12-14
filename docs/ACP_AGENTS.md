@@ -50,6 +50,9 @@ press **Allow**. Allow is the consent to start that program; nothing runs before
 
 ## Discovery
 
+AI mode's Code looks for agents before models: the first time it has no usable model it opens a setup sheet
+with the agents found on this Mac at the top, for you to choose from. Its model picker lists them first too.
+
 Discovery reads the filesystem only. It never starts an agent.
 
 1. The login shell's `PATH` (asked once per process with `zsh -lc`, `IDELoginShellPath`), because an app

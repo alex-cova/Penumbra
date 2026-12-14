@@ -29,6 +29,12 @@ struct IDEACPPreset: Equatable, Sendable, Identifiable {
     /// `.auto` row: the real launch comes from `IDEACPLaunchResolver`.
     var recordedLauncher: IDEACPLauncher { launchers[0] }
 
+    /// A row as it would be created from this preset, to ask the resolver what it would launch.
+    var detectionRow: IDEACPDefinition {
+        let launcher = recordedLauncher
+        return IDEACPDefinition(name: name, command: launcher.command, args: launcher.args, presetID: id, launchMode: .auto)
+    }
+
     /// Resolves this preset the way an `.auto` row would, against a managed install if given.
     func resolution(
         active: IDEACPActiveInstall?, pathValue: String,

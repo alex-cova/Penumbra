@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Choosing an external agent for the selected chat, shared by the header's provider menu and the empty
-/// chat's suggestions: an adapter that is not installed goes to Settings (nothing downloads from here), and
+/// Choosing an external agent for the selected chat, shared by the header's provider menu, the empty
+/// chat's suggestions and AI mode's model picker and setup sheet: an adapter that is not installed goes to Settings (nothing downloads from here), and
 /// the first use of an agent asks before Umbra starts its program.
 @MainActor
 struct IDEACPAgentChooser {
@@ -18,6 +18,8 @@ struct IDEACPAgentChooser {
         let name: String
         /// What would run, for the help text.
         let commandLine: String
+        /// Where it comes from ("Managed by Umbra · 2.6.0", "Native ACP CLI"), for a list that shows it.
+        let origin: String
 
         var id: String {
             switch source {
@@ -34,18 +36,42 @@ struct IDEACPAgentChooser {
         for definition in settings.acpAgents where definition.isEnabled {
             switch availability(of: definition) {
             case .installed, .connected:
-                let command = manager.resolution(for: definition, pathValue: settings.acpPathValue).launch?.commandLine
-                    ?? definition.commandLine
-                found.append(Suggestion(source: .configured(definition), name: definition.displayName, commandLine: command))
+                let launch = manager.resolution(for: definition, pathValue: settings.acpPathValue).launch
+                found.append(Suggestion(
+                    source: .configured(definition), name: definition.displayName,
+                    commandLine: launch?.commandLine ?? definition.commandLine,
+                    origin: launch?.sourceTitle ?? definition.commandLine))
             default:
                 break
             }
         }
         for preset in IDEACPRegistry.presets where !settings.acpAgents.contains(where: { $0.presetID == preset.id }) {
-            guard let launch = manager.resolution(for: probe(preset), pathValue: settings.acpPathValue).launch else { continue }
-            found.append(Suggestion(source: .preset(preset), name: preset.name, commandLine: launch.commandLine))
+            guard let launch = manager.resolution(for: preset.detectionRow, pathValue: settings.acpPathValue).launch else { continue }
+            found.append(Suggestion(
+                source: .preset(preset), name: preset.name, commandLine: launch.commandLine, origin: launch.sourceTitle))
         }
         return found
+    }
+
+    /// Agents whose own CLI is on this Mac but whose ACP adapter is not installed yet. Settings installs it.
+    var installable: [IDEACPPreset] {
+        IDEACPRegistry.presets.filter { preset in
+            guard let cli = preset.entry?.providerCLI, needsInstall(preset) else { return false }
+            return settings.acpPathValue.split(separator: ":").contains {
+                FileManager.default.isExecutableFile(atPath: "\($0)/\(cli)")
+            }
+        }
+    }
+
+    /// The row `suggestion` stands for, added and allowed, for a caller that binds the chat itself (AI mode
+    /// keeps the agent in the chat's model choice). `nil` when the user says no.
+    func consentedAgentID(for suggestion: Suggestion) -> UUID? {
+        let definition: IDEACPDefinition
+        switch suggestion.source {
+        case .configured(let configured): definition = configured
+        case .preset(let preset): definition = settings.materializePreset(preset)
+        }
+        return ensureAllowed(definition) ? definition.id : nil
     }
 
     func use(_ suggestion: Suggestion) {
@@ -55,15 +81,8 @@ struct IDEACPAgentChooser {
         }
     }
 
-    /// A row as it would be created from the preset, to ask the resolver what it would launch.
-    private func probe(_ preset: IDEACPPreset) -> IDEACPDefinition {
-        let launcher = preset.recordedLauncher
-        return IDEACPDefinition(
-            name: preset.name, command: launcher.command, args: launcher.args, presetID: preset.id, launchMode: .auto)
-    }
-
     func isAvailable(_ preset: IDEACPPreset) -> Bool {
-        manager.resolution(for: probe(preset), pathValue: settings.acpPathValue).launch != nil
+        manager.resolution(for: preset.detectionRow, pathValue: settings.acpPathValue).launch != nil
     }
 
     func needsInstall(_ preset: IDEACPPreset) -> Bool {

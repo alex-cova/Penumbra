@@ -44,7 +44,7 @@ struct IDEAIModeView: View {
         }
         .sheet(item: Bindable(workspace.aiMode).modelSetup) { tab in
             IDEAIModelSetupSheet(
-                settings: workspace.agent.settings, mode: tab == .code ? .code : .chat,
+                agent: workspace.agent, mode: tab == .code ? .code : .chat,
                 onUse: { workspace.aiMode.selectModel($0, for: tab) })
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }

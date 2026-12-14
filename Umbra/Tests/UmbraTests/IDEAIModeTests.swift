@@ -191,6 +191,29 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(workspace.aiMode.modelSetup, .chat, "the button and Send still open it")
     }
 
+    func testAnAllowedAgentIsListedButNotChosenForTheUser() async {
+        let workspace = makeWorkspace()
+        let settings = workspace.agent.settings
+        let savedAgents = settings.acpAgents, savedAllowed = settings.acpAllowedAgentIDs
+        let savedActive = settings.acpActiveAgentID
+        defer {
+            settings.acpAgents = savedAgents
+            settings.acpAllowedAgentIDs = savedAllowed
+            settings.acpActiveAgentID = savedActive
+            workspace.teardown()
+        }
+        let agent = IDEACPDefinition(name: "Mine", command: "/bin/cat", args: [])
+        settings.acpAgents = [agent]
+        settings.acpAllowedAgentIDs = [agent.id]
+        settings.acpActiveAgentID = nil
+        workspace.agent.selected.modelChoice = unusableChoice
+        workspace.mode.showAIMode(tab: .code)
+
+        await workspace.aiMode.offerModelSetupIfNeeded()
+        XCTAssertEqual(workspace.aiMode.modelSetup, .code, "the sheet asks, with the agent listed first")
+        XCTAssertNil(workspace.agent.selected.modelChoice?.acpAgentID)
+    }
+
     func testTheSetupSheetStaysClosedOutsideAIMode() async {
         let workspace = makeWorkspace()
         workspace.agent.selected.modelChoice = unusableChoice
