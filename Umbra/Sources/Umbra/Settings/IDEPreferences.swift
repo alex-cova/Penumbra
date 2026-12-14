@@ -38,6 +38,7 @@ public final class IDEPreferences {
         static let showScrollbars = "com.umbra.editor.showScrollbars"
         static let showEditorFragmentPreview = "com.umbra.editor.showEditorFragmentPreview"
         static let flattenJavaPackages = "com.umbra.editor.flattenJavaPackages"
+        static let vimMode = "com.umbra.editor.vimMode"
         static let javaPostfix = "com.umbra.editor.javaPostfix"
         static let commandCompletion = "com.umbra.editor.commandCompletion"
         static let inlineCompletionEnabled = "com.umbra.editor.inlineCompletionEnabled"
@@ -321,6 +322,14 @@ public final class IDEPreferences {
     /// "Flatten Packages") instead of nested folders.
     var flattenJavaPackages: Bool {
         didSet { UserDefaults.standard.set(flattenJavaPackages, forKey: Keys.flattenJavaPackages) }
+    }
+    /// Vim keys in the editor (normal, insert and visual modes, operators, `:` commands). Off by
+    /// default; turning it on or off applies to open editors at once.
+    var vimMode: Bool {
+        didSet {
+            UserDefaults.standard.set(vimMode, forKey: Keys.vimMode)
+            IDEVimController.setEnabledEverywhere(vimMode)
+        }
     }
 
     /// Command completion (`..`, the command section of `.`, read-only files).
@@ -1390,6 +1399,7 @@ public final class IDEPreferences {
         showScrollbars = defaults.object(forKey: Keys.showScrollbars) as? Bool ?? true
         showEditorFragmentPreview = defaults.object(forKey: Keys.showEditorFragmentPreview) as? Bool ?? true
         flattenJavaPackages = defaults.object(forKey: Keys.flattenJavaPackages) as? Bool ?? false
+        vimMode = defaults.object(forKey: Keys.vimMode) as? Bool ?? false
         if let data = defaults.data(forKey: Keys.javaPostfix),
            let stored = try? JSONDecoder().decode(JavaPostfixConfiguration.self, from: data) {
             javaPostfix = stored
@@ -1675,6 +1685,11 @@ public final class IDEPreferences {
         textView.inlayHintsForeground = InlayHintForeground(rawValue: inlayHintsForeground) ?? .theme
         textView.inlayHintsDistinguishTypes = inlayHintsDistinguishTypes
         textView.caretShape = caretShape
+        // Vim mode owns the caret shape while it is on (a block in normal mode); this setting is
+        // the shape it uses in insert mode.
+        let vim = IDEVimController.attach(to: textView)
+        vim.insertCaretShape = caretShape
+        vim.setEnabled(vimMode)
         textView.caretBlinkingEnabled = caretBlinks
         textView.caretBlinkInterval = TimeInterval(caretBlinkIntervalMilliseconds) / 1000
         textView.smoothCaretBlinking = smoothCaretBlinking
@@ -1858,6 +1873,7 @@ public final class IDEPreferences {
             showScrollbars: showScrollbars,
             showEditorFragmentPreview: showEditorFragmentPreview,
             flattenJavaPackages: flattenJavaPackages,
+            vimMode: vimMode,
             javaPostfix: javaPostfix,
             terminal: terminal,
             markdownPreview: markdownPreview
@@ -1921,6 +1937,7 @@ public final class IDEPreferences {
         showScrollbars = snapshot.showScrollbars
         showEditorFragmentPreview = snapshot.showEditorFragmentPreview
         flattenJavaPackages = snapshot.flattenJavaPackages
+        vimMode = snapshot.vimMode
         javaPostfix = snapshot.javaPostfix
         terminal = snapshot.terminal ?? IDETerminalSettings()
         markdownPreview = snapshot.markdownPreview ?? IDEMarkdownPreviewSettings()
@@ -1982,6 +1999,7 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
     var showScrollbars: Bool
     var showEditorFragmentPreview: Bool
     var flattenJavaPackages: Bool
+    var vimMode: Bool
     var javaPostfix: JavaPostfixConfiguration
     /// Nil in a file written before Settings ▸ Terminal existed.
     var terminal: IDETerminalSettings?
@@ -2043,6 +2061,7 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         showScrollbars: Bool = true,
         showEditorFragmentPreview: Bool = true,
         flattenJavaPackages: Bool = false,
+        vimMode: Bool = false,
         javaPostfix: JavaPostfixConfiguration = .standard,
         terminal: IDETerminalSettings? = nil,
         markdownPreview: IDEMarkdownPreviewSettings? = nil
@@ -2101,6 +2120,7 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         self.showScrollbars = showScrollbars
         self.showEditorFragmentPreview = showEditorFragmentPreview
         self.flattenJavaPackages = flattenJavaPackages
+        self.vimMode = vimMode
         self.javaPostfix = javaPostfix
         self.terminal = terminal
         self.markdownPreview = markdownPreview
@@ -2166,6 +2186,7 @@ struct IDEPreferencesSnapshot: Codable, Equatable {
         showScrollbars = try container.decodeIfPresent(Bool.self, forKey: .showScrollbars) ?? true
         showEditorFragmentPreview = try container.decodeIfPresent(Bool.self, forKey: .showEditorFragmentPreview) ?? true
         flattenJavaPackages = try container.decodeIfPresent(Bool.self, forKey: .flattenJavaPackages) ?? false
+        vimMode = try container.decodeIfPresent(Bool.self, forKey: .vimMode) ?? false
         javaPostfix = try container.decodeIfPresent(JavaPostfixConfiguration.self, forKey: .javaPostfix) ?? .standard
         terminal = try? container.decodeIfPresent(IDETerminalSettings.self, forKey: .terminal)
         markdownPreview = try? container.decodeIfPresent(IDEMarkdownPreviewSettings.self, forKey: .markdownPreview)

@@ -11,6 +11,7 @@ struct IDEStatusBarPanel: View {
             // Takes whatever the row has left, so the trailing items never truncate.
             .layoutPriority(-1)
             Spacer(minLength: IDEAppearance.Spacing.md)
+            IDEVimStatusLabel()
             moduleItems(.leading)
             problemsStatus
             IDEStatusPositionLabel()
@@ -189,6 +190,37 @@ private extension LineEnding {
 
 /// "N selected · Ln 12 · Col 4". The only part of the status bar that follows the caret, in a view
 /// of its own so a caret move re-evaluates this and not the bar around it.
+/// Vim mode's mode (`NORMAL`, `INSERT`…) and, after it, the `:` command line or the keys of an
+/// unfinished command. Reads the shared status itself so a keystroke re-evaluates only this label.
+private struct IDEVimStatusLabel: View {
+    @Environment(IDEWorkspace.self) private var workspace
+
+    var body: some View {
+        let status = IDEVimStatus.shared
+        if let label = status.modeLabel, let window = workspace.window,
+           status.windowID == ObjectIdentifier(window) {
+            HStack(spacing: IDEAppearance.Spacing.sm) {
+                Text(label)
+                    .font(IDEAppearance.Typography.monoSmall.weight(.semibold))
+                    .foregroundStyle(IDEAppearance.ColorToken.accent)
+                if !status.detail.isEmpty {
+                    Text(status.detail)
+                        .font(IDEAppearance.Typography.monoSmall)
+                        .foregroundStyle(status.isCommandLine ? IDEAppearance.ColorToken.accent : IDEAppearance.ColorToken.muted)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                        .frame(maxWidth: 360, alignment: .leading)
+                }
+                Text("·")
+                    .font(IDEAppearance.Typography.monoSmall)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Vim \(label.lowercased()) mode")
+        }
+    }
+}
+
 private struct IDEStatusPositionLabel: View {
     @Environment(IDEWorkspace.self) private var workspace
 

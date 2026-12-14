@@ -51,6 +51,12 @@ extension IDEWorkspace {
         if let controller = host.intelligenceController {
             preferences.apply(to: controller)
         }
+        // Vim's Escape in insert mode closes the completion popup before leaving insert mode.
+        IDEVimController.attach(to: host.textView).dismissPopup = { [weak controller = host.intelligenceController] in
+            guard let controller, controller.isShowingCompletion else { return false }
+            controller.dismissCompletion()
+            return true
+        }
         applyCodeInsightPreferences()
         return host
     }
