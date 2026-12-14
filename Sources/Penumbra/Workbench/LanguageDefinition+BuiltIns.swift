@@ -5,7 +5,7 @@ public extension LanguageDefinition {
     /// the bundled ones come from `PenumbraLanguages`, which installs them on first use, so this
     /// table works for a host that links `Penumbra` alone.
     ///
-    /// Entries marked "identity only" have no grammar and are not selectable; they exist so the
+    /// Entries without `isSelectable` mostly have no grammar; those marked "identity only" exist so the
     /// identifier, its fence tags or its configuration resolve.
     static let builtIns: [LanguageDefinition] = [
         LanguageDefinition(id: "plain", displayName: "Plain Text",
@@ -53,19 +53,17 @@ public extension LanguageDefinition {
         LanguageDefinition(id: "cpp", displayName: "C++",
                            fileExtensions: ["cpp", "cc", "cxx", "hpp", "hh", "hxx", "mm"],
                            fenceAliases: ["c++", "cc", "cxx", "hpp"], isSelectable: true),
-        // Identity only: no grammar, so Markdown passes the fence name on unchanged. The file extensions
-        // let a language server (`IDELanguageServerCatalog`) answer for the file; colours stay plain.
-        LanguageDefinition(id: "csharp", displayName: "C#", fileExtensions: ["cs", "csx"], fenceAliases: ["cs"]),
-        LanguageDefinition(id: "php", displayName: "PHP", fileExtensions: ["php", "phtml"]),
-        LanguageDefinition(id: "scala", displayName: "Scala", fileExtensions: ["scala", "sc"]),
-        LanguageDefinition(id: "zig", displayName: "Zig", fileExtensions: ["zig", "zon"]),
+        LanguageDefinition(id: "csharp", displayName: "C#", fileExtensions: ["cs", "csx"], fenceAliases: ["cs"], isSelectable: true),
+        LanguageDefinition(id: "php", displayName: "PHP", fileExtensions: ["php", "phtml"], isSelectable: true),
+        LanguageDefinition(id: "scala", displayName: "Scala", fileExtensions: ["scala", "sc"], isSelectable: true),
+        LanguageDefinition(id: "zig", displayName: "Zig", fileExtensions: ["zig", "zon"], isSelectable: true),
         LanguageDefinition(id: "terraform", displayName: "Terraform", fileExtensions: ["tf", "tfvars"],
-                           aliases: ["hcl"], fenceAliases: ["hcl", "tf"]),
+                           aliases: ["hcl"], fenceAliases: ["hcl", "tf"], isSelectable: true),
         LanguageDefinition(id: "ruby", displayName: "Ruby", fileExtensions: ["rb", "rake", "gemspec"],
-                           fileNames: ["Gemfile", "Rakefile"], fenceAliases: ["rb"]),
-        LanguageDefinition(id: "r", displayName: "R", fileExtensions: ["r"]),
-        LanguageDefinition(id: "lua", displayName: "Lua", fileExtensions: ["lua"]),
-        LanguageDefinition(id: "dart", displayName: "Dart", fileExtensions: ["dart"]),
+                           fileNames: ["Gemfile", "Rakefile"], fenceAliases: ["rb"], isSelectable: true),
+        LanguageDefinition(id: "r", displayName: "R", fileExtensions: ["r"], isSelectable: true),
+        LanguageDefinition(id: "lua", displayName: "Lua", fileExtensions: ["lua"], isSelectable: true),
+        LanguageDefinition(id: "dart", displayName: "Dart", fileExtensions: ["dart"], isSelectable: true),
         // The fence name stays "bash" (what the fence aliases always produced); the file identifier is "shell".
         LanguageDefinition(id: "shell", displayName: "Shell Script",
                            fileExtensions: ["sh", "bash", "zsh", "command"],

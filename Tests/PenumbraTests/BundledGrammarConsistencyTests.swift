@@ -25,7 +25,7 @@ final class BundledGrammarConsistencyTests: XCTestCase {
             "Bundled grammars without a highlights query: \(withoutHighlights.joined(separator: ", "))"
         )
         XCTAssertGreaterThanOrEqual(
-            resolved, 25,
+            resolved, 34,
             "Only \(resolved) bundled grammars resolved; the registration table may have lost entries."
         )
     }

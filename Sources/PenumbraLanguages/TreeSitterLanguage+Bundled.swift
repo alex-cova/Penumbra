@@ -151,7 +151,16 @@ enum BundledGrammars {
         ("c", { .c }),
         ("cpp", { .cpp }),
         ("diff", { .diff }),
-        ("gitignore", { .gitIgnore })
+        ("gitignore", { .gitIgnore }),
+        ("php", { .php }),
+        ("csharp", { .cSharp }),
+        ("scala", { .scala }),
+        ("zig", { .zig }),
+        ("terraform", { .terraform }),
+        ("ruby", { .ruby }),
+        ("r", { .r }),
+        ("lua", { .lua }),
+        ("dart", { .dart })
     ]
 
     private static let installed: Void = {

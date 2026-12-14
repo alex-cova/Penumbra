@@ -45,6 +45,15 @@ private let grammarPacks: [GrammarPack] = [
         extraQueryFiles: ["injections.scm"],
         extraPenumbraDeps: ["TreeSitterCQueries"]
     ),
+    GrammarPack(stem: "PHP"),
+    GrammarPack(stem: "CSharp"),
+    GrammarPack(stem: "Scala"),
+    GrammarPack(stem: "Zig"),
+    GrammarPack(stem: "Terraform"),
+    GrammarPack(stem: "Ruby"),
+    GrammarPack(stem: "R"),
+    GrammarPack(stem: "Lua"),
+    GrammarPack(stem: "Dart"),
 ]
 
 private let grammarPackTargets: [Target] = grammarPacks.flatMap { pack -> [Target] in
@@ -325,7 +334,16 @@ let package = Package(
                 "TreeSitterCPenumbra",
                 "TreeSitterCppPenumbra",
                 "TreeSitterDiffPenumbra",
-                "TreeSitterGitIgnorePenumbra"
+                "TreeSitterGitIgnorePenumbra",
+                "TreeSitterPHPPenumbra",
+                "TreeSitterCSharpPenumbra",
+                "TreeSitterScalaPenumbra",
+                "TreeSitterZigPenumbra",
+                "TreeSitterTerraformPenumbra",
+                "TreeSitterRubyPenumbra",
+                "TreeSitterRPenumbra",
+                "TreeSitterLuaPenumbra",
+                "TreeSitterDartPenumbra"
             ],
             resources: [
                 .copy("Queries")

@@ -37,7 +37,7 @@ final class LanguageMappingCompatibilityTests: XCTestCase {
             "http": "http", "rest": "http",
             "mmd": "mermaid", "mermaid": "mermaid",
             "diff": "diff", "patch": "diff",
-            // Identity only (no grammar): a language server answers for these files.
+            // Also served by a language server (`IDELanguageServerCatalog`).
             "cs": "csharp", "csx": "csharp", "php": "php", "phtml": "php", "scala": "scala", "sc": "scala",
             "zig": "zig", "zon": "zig", "tf": "terraform", "tfvars": "terraform",
             "rb": "ruby", "rake": "ruby", "gemspec": "ruby", "r": "r", "lua": "lua", "dart": "dart"
@@ -94,14 +94,15 @@ final class LanguageMappingCompatibilityTests: XCTestCase {
         let withGrammar = [
             "javascript", "typescript", "json", "python", "yaml", "toml", "sql", "html", "xml", "css", "scss",
             "swift", "java", "groovy", "kotlin", "go", "shell", "bash", "sh", "zsh", "graphql", "markdown",
-            "markdown_inline", "http", "mermaid", "rust", "c", "cpp", "diff", "patch", "gitignore"
+            "markdown_inline", "http", "mermaid", "rust", "c", "cpp", "diff", "patch", "gitignore",
+            "csharp", "php", "scala", "zig", "terraform", "hcl", "ruby", "r", "lua", "dart"
         ]
         for identifier in withGrammar {
             XCTAssertNotNil(TreeSitterLanguage.bundled(forIdentifier: identifier), identifier)
             XCTAssertNotNil(BundledLanguages.language(forIdentifier: identifier), identifier)
         }
         // Known identifiers that deliberately have no grammar, and ones nobody defined.
-        for identifier in ["plain", "csv", "tsv", "jsx", "tsx", "csharp", "ruby", "php", "", "JSON", "Java"] {
+        for identifier in ["plain", "csv", "tsv", "jsx", "tsx", "", "JSON", "Java"] {
             XCTAssertNil(TreeSitterLanguage.bundled(forIdentifier: identifier), identifier)
             XCTAssertNil(BundledLanguages.language(forIdentifier: identifier), identifier)
         }
@@ -128,10 +129,12 @@ final class LanguageMappingCompatibilityTests: XCTestCase {
     func testSetSyntaxList() {
         let options = IDELanguageSupport.selectableSyntaxes.map { "\($0.id ?? "nil")=\($0.displayName)" }
         XCTAssertEqual(options, [
-            "nil=Plain Text", "c=C", "cpp=C++", "css=CSS", "diff=Diff", "go=Go", "graphql=GraphQL", "html=HTML",
-            "http=HTTP", "gitignore=Ignore File", "java=Java", "javascript=JavaScript", "json=JSON", "kotlin=Kotlin", "markdown=Markdown",
-            "mermaid=Mermaid", "python=Python", "rust=Rust", "scss=SCSS", "shell=Shell Script", "sql=SQL",
-            "swift=Swift", "toml=TOML", "typescript=TypeScript", "xml=XML", "yaml=YAML"
+            "nil=Plain Text", "c=C", "csharp=C#", "cpp=C++", "css=CSS", "dart=Dart", "diff=Diff", "go=Go",
+            "graphql=GraphQL", "html=HTML", "http=HTTP", "gitignore=Ignore File", "java=Java",
+            "javascript=JavaScript", "json=JSON", "kotlin=Kotlin", "lua=Lua", "markdown=Markdown",
+            "mermaid=Mermaid", "php=PHP", "python=Python", "r=R", "ruby=Ruby", "rust=Rust", "scala=Scala",
+            "scss=SCSS", "shell=Shell Script", "sql=SQL", "swift=Swift", "terraform=Terraform", "toml=TOML",
+            "typescript=TypeScript", "xml=XML", "yaml=YAML", "zig=Zig"
         ])
     }
 

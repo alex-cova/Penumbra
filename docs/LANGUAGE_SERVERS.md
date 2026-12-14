@@ -20,7 +20,7 @@ Umbra drives 14 external language servers (15 languages: one `clangd` serves C a
 * `IDELanguageServerHost`: `failed` phase and `maxRestartAttempts` (5) so a server that dies at once is no longer restarted forever; a server that ran 60 s before dying gets a fresh budget; stderr tail kept in `serverErrors`; per-server `restart`/`stop`; a per-process serial so a replaced process's exit cannot clear its successor.
 * Document sync now starts after the host's `initialize` completes. Before, `didOpen` for a slow server (clangd) was sent too early and dropped, so every request failed with "non-added document" (found by the real-clangd test).
 * `LanguageServerClient.capabilities()` is single-flight. Two concurrent callers could leave one with no capabilities and a "ready" server advertising no features.
-* Identity-only `LanguageDefinition`s added for PHP, Scala, Zig, Terraform, Ruby, R, Lua, Dart and C# extensions (no grammar: highlighting stays plain).
+* Identity-only `LanguageDefinition`s added for PHP, Scala, Zig, Terraform, Ruby, R, Lua, Dart and C# extensions. Their grammars were added later.
 
 ## Compatibility matrix
 
@@ -52,7 +52,7 @@ See the final report in the session that produced this file; the honest summary 
 ## Known limitations
 
 * **One root per server per window.** The server starts at the opened folder. Markers one level down make a monorepo relevant, but nested projects are not given separate server instances and `workspaceFolders` carries only the opened folder.
-* **Semantic tokens are not enabled** for catalog servers (same reason as `IDEPythonServer.features`); tree-sitter keeps colouring. Languages without a grammar (PHP, Scala, Zig, Terraform, Ruby, R, Lua, Dart, C#) are therefore uncoloured.
+* **Semantic tokens are not enabled** for catalog servers (same reason as `IDEPythonServer.features`); tree-sitter keeps colouring (every catalog language has a bundled grammar).
 * The LSP `languageId` mapping in `LSPLanguageConfiguration.lspLanguageID` is not applied by `LSPWorkspaceDocumentSync`, which sends Umbra's identifier (`shell` rather than `shellscript`). Servers that infer from the extension are unaffected; bash-language-server is not verified.
 * Position encoding: the client does not negotiate `positionEncoding`, so UTF-16 (the LSP default) is used; UTF-8/UTF-32 are not requested.
 * Extensionless scripts with a shebang are not detected as shell files.

@@ -18,3 +18,12 @@
 @_exported import TreeSitterCppPenumbra
 @_exported import TreeSitterDiffPenumbra
 @_exported import TreeSitterGitIgnorePenumbra
+@_exported import TreeSitterPHPPenumbra
+@_exported import TreeSitterCSharpPenumbra
+@_exported import TreeSitterScalaPenumbra
+@_exported import TreeSitterZigPenumbra
+@_exported import TreeSitterTerraformPenumbra
+@_exported import TreeSitterRubyPenumbra
+@_exported import TreeSitterRPenumbra
+@_exported import TreeSitterLuaPenumbra
+@_exported import TreeSitterDartPenumbra
