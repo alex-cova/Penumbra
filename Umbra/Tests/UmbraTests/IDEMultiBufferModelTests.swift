@@ -263,8 +263,100 @@ final class IDEMultiBufferModelTests: XCTestCase {
         let mixed = IDEMultiBufferBuilder.excerpts(
             for: [hit(fileA, line: 0), hit(URL(fileURLWithPath: "/project/notes.md"), line: 0)]
         ) { _ in "x\n" }
-        let plain = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: mixed)
+        let both = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: mixed)
+        // Swift parses the whole text (its comments hide the headers); each excerpt is injected
+        // in its own language.
+        XCTAssertEqual(both.headerPrefix, "// ")
+        XCTAssertEqual(both.languageIdentifier, "swift")
+        XCTAssertTrue(both.isMixedLanguage)
+        XCTAssertEqual(both.injections.count, 2)
+        XCTAssertEqual(both.injections.first?.languageIdentifier, "swift")
+        XCTAssertEqual(both.injections.map(\.range), both.layout.bodyRanges)
+        XCTAssertTrue(swift.injections.isEmpty)
+
+        let notes = IDEMultiBufferBuilder.excerpts(
+            for: [hit(URL(fileURLWithPath: "/project/a.md"), line: 0), hit(URL(fileURLWithPath: "/project/b.md"), line: 0)]
+        ) { _ in "x\n" }
+        let plain = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: notes)
         XCTAssertEqual(plain.headerPrefix, "")
         XCTAssertNil(plain.languageIdentifier)
+        XCTAssertTrue(plain.injections.isEmpty)
+    }
+
+    // MARK: - Expanding
+
+    func testExpandingAddsLinesOnBothSidesAndKeepsEditsAndMarks() {
+        let source = numbered(30)
+        var excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 10)], context: 1) { _ in source }
+        excerpts[0].text = excerpts[0].text.replacingOccurrences(of: "line 10", with: "LINE 10")
+        let grown = IDEMultiBufferExpansion.expand(excerpts, at: 0, up: 3, down: 2, source: source)
+        XCTAssertEqual(grown?.index, 0)
+        let excerpt = grown?.excerpts[0]
+        XCTAssertEqual(excerpt?.startLine, 6)
+        XCTAssertEqual(excerpt?.originalText, (7...14).map { "line \($0)\n" }.joined())
+        XCTAssertEqual(excerpt?.text, (7...14).map { $0 == 10 ? "LINE 10\n" : "line \($0)\n" }.joined())
+        // The mark still points at "line 11" in the unedited text.
+        let marksText = excerpt?.marksText ?? ""
+        let mark = excerpt?.marks.first?.range ?? NSRange(location: 0, length: 0)
+        XCTAssertEqual((marksText as NSString).substring(with: mark), "line")
+        XCTAssertEqual((marksText as NSString).substring(to: mark.location), (7...10).map { "line \($0)\n" }.joined())
+    }
+
+    func testExpandingStopsAtTheFileEnds() {
+        let source = numbered(5)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 2)], context: 1) { _ in source }
+        let grown = IDEMultiBufferExpansion.expand(excerpts, at: 0, up: 5, down: 5, source: source)
+        XCTAssertEqual(grown?.excerpts[0].startLine, 0)
+        XCTAssertEqual(grown?.excerpts[0].originalText, source)
+        XCTAssertNil(IDEMultiBufferExpansion.expand(grown!.excerpts, at: 0, up: 5, down: 5, source: source))
+    }
+
+    func testExpandingIntoANeighbourMergesThem() {
+        let source = numbered(30)
+        let excerpts = IDEMultiBufferBuilder.excerpts(
+            for: [hit(fileA, line: 5), hit(fileA, line: 14), hit(fileB, line: 0)],
+            context: 1
+        ) { _ in source }
+        XCTAssertEqual(excerpts.count, 3)
+        // Lines 7..12 lie between the two excerpts of A: a step of 5 leaves one line, two merge.
+        let once = IDEMultiBufferExpansion.expand(excerpts, at: 1, up: 5, down: 0, source: source)
+        XCTAssertEqual(once?.excerpts.count, 3)
+        XCTAssertEqual(once?.excerpts[1].startLine, 8)
+        let twice = IDEMultiBufferExpansion.expand(once!.excerpts, at: 1, up: 5, down: 0, source: source)
+        XCTAssertEqual(twice?.excerpts.count, 2)
+        XCTAssertEqual(twice?.index, 0)
+        XCTAssertEqual(twice?.excerpts[0].startLine, 4)
+        XCTAssertEqual(twice?.excerpts[0].originalText, (5...16).map { "line \($0)\n" }.joined())
+        XCTAssertEqual(twice?.excerpts[0].marks.count, 2)
+        // B's excerpt is another file: never merged into A's.
+        XCTAssertEqual(twice?.excerpts[1].url, fileB)
+    }
+
+    func testExpandingDownIntoTheNextExcerptMergesThem() {
+        let source = numbered(30)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5), hit(fileA, line: 10)], context: 1) { _ in source }
+        XCTAssertEqual(excerpts.count, 2)
+        let grown = IDEMultiBufferExpansion.expand(excerpts, at: 0, up: 0, down: 5, source: source)
+        XCTAssertEqual(grown?.excerpts.count, 1)
+        XCTAssertEqual(grown?.excerpts[0].startLine, 4)
+        XCTAssertEqual(grown?.excerpts[0].originalText, (5...12).map { "line \($0)\n" }.joined())
+    }
+
+    func testExpandingAnExcerptWhoseLinesAreGoneDoesNothing() {
+        let source = numbered(10)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5)], context: 1) { _ in source }
+        XCTAssertNil(IDEMultiBufferExpansion.expand(excerpts, at: 0, up: 2, down: 2, source: "other\n"))
+    }
+
+    func testRowLookupFindsAFileLine() {
+        let source = numbered(10)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 2), hit(fileB, line: 6)], context: 1) { _ in source }
+        let session = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: excerpts)
+        // Rows: 0 header A, 1..3 lines 2..4 of A, 4 header B, 5..7 lines 6..8 of B.
+        XCTAssertEqual(session.row(showing: fileA, line: 3), 2)
+        XCTAssertEqual(session.row(showing: fileB, line: 7), 6)
+        XCTAssertNil(session.row(showing: fileB, line: 3))
+        XCTAssertTrue(session.expand(excerptAt: 1, up: 1, down: 0, source: source))
+        XCTAssertEqual(session.row(showing: fileB, line: 6), 6)
     }
 }

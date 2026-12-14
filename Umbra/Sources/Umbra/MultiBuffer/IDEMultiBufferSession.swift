@@ -11,8 +11,12 @@ final class IDEMultiBufferSession {
     let title: String
     /// The project the header paths are relative to.
     let projectRoot: URL?
-    /// The language every excerpt is in, when they share one: the viewer highlights with it.
+    /// The language the viewer parses the whole text as: the excerpts' language when they share
+    /// one, else the first excerpt language with a line comment (its comments hide the headers),
+    /// each excerpt then injected in its own language (`injections`). Nil: plain text.
     let languageIdentifier: String?
+    /// The excerpts are in more than one language.
+    let isMixedLanguage: Bool
     let headerPrefix: String
     private(set) var excerpts: [IDEMultiBufferExcerpt]
     private(set) var layout: IDEMultiBufferLayout
@@ -23,11 +27,12 @@ final class IDEMultiBufferSession {
         self.title = title
         self.projectRoot = projectRoot
         self.excerpts = excerpts
-        let identifiers = Set(excerpts.map { LanguageIdentifier.identifier(for: $0.url) ?? "plain" })
-        let shared = identifiers.count == 1 ? identifiers.first : nil
-        let prefix = shared.flatMap { IDEMultiBufferHeaderComment.prefix(forLanguageIdentifier: $0) }
+        let identifiers = excerpts.map { Self.languageIdentifier(of: $0.url) }
         // Highlighting needs a comment to hide the headers in; without one the text stays plain.
-        self.languageIdentifier = prefix == nil ? nil : shared
+        let host = identifiers.first { IDEMultiBufferHeaderComment.prefix(forLanguageIdentifier: $0) != nil }
+        let prefix = host.flatMap { IDEMultiBufferHeaderComment.prefix(forLanguageIdentifier: $0) }
+        self.languageIdentifier = host
+        self.isMixedLanguage = Set(identifiers).count > 1
         self.headerPrefix = prefix ?? ""
         self.layout = IDEMultiBufferLayout(
             excerpts: excerpts,
@@ -37,6 +42,57 @@ final class IDEMultiBufferSession {
     }
 
     var isDirty: Bool { excerpts.contains(where: \.isDirty) }
+
+    static func languageIdentifier(of url: URL) -> String {
+        LanguageIdentifier.identifier(for: url) ?? "plain"
+    }
+
+    /// A file of the host language, for the grammar lookups that also look at the file name.
+    var hostLanguageURL: URL? {
+        guard let languageIdentifier else { return nil }
+        return excerpts.first { Self.languageIdentifier(of: $0.url) == languageIdentifier }?.url
+    }
+
+    /// With excerpts in several languages: each excerpt's body and its language, for the viewer's
+    /// language injections. An excerpt without a grammar is injected all the same (as "plain"),
+    /// so the host language leaves it uncoloured instead of misreading it.
+    var injections: [(range: NSRange, languageIdentifier: String)] {
+        guard isMixedLanguage, languageIdentifier != nil else { return [] }
+        var result: [(range: NSRange, languageIdentifier: String)] = []
+        for (index, range) in layout.bodyRanges.enumerated() where range.length > 0 && excerpts.indices.contains(index) {
+            result.append((range: range, languageIdentifier: Self.languageIdentifier(of: excerpts[index].url)))
+        }
+        return result
+    }
+
+    /// The row of the text that shows 1-based `line` of `url`, if an excerpt shows it.
+    func row(showing url: URL, line: Int) -> Int? {
+        let key = url.standardizedFileURL
+        for (row, shown) in layout.sourceLines.enumerated() where shown == line {
+            if excerpts[layout.rowExcerpts[row]].url.standardizedFileURL == key { return row }
+        }
+        return nil
+    }
+
+    /// The excerpt a row of the text belongs to.
+    func excerptIndex(atRow row: Int) -> Int? {
+        layout.rowExcerpts.indices.contains(row) ? layout.rowExcerpts[row] : excerpts.indices.last
+    }
+
+    /// Shows more lines around the excerpt at `index`, read from `source` (its file now). True
+    /// when it grew or merged with a neighbour.
+    @discardableResult
+    func expand(excerptAt index: Int, up: Int, down: Int, source: String) -> Bool {
+        guard let result = IDEMultiBufferExpansion.expand(excerpts, at: index, up: up, down: down, source: source) else {
+            return false
+        }
+        excerpts = result.excerpts
+        rebuildLayout()
+        return true
+    }
+
+    /// The files the excerpts come from, each once, standardized.
+    var sourceURLs: Set<URL> { Set(excerpts.map { $0.url.standardizedFileURL }) }
     var fileCount: Int { Set(excerpts.map(\.url)).count }
 
     /// The header text of each excerpt: its path in the project and the line it starts at.
@@ -195,6 +251,13 @@ final class IDEMultiBufferSession {
 @MainActor
 final class IDEMultiBufferStore {
     private var sessions: [UUID: IDEMultiBufferSession] = [:]
+    /// Files that changed since the shown multibuffers last caught up (live updates).
+    var pendingSourceURLs: Set<URL> = []
+    let liveRefresh = Debouncer()
+    /// How long changes to the files have to pause before the multibuffers on screen follow.
+    static let liveRefreshDelay: Duration = .milliseconds(300)
+
+    var isEmpty: Bool { sessions.isEmpty }
 
     func register(_ session: IDEMultiBufferSession, for documentID: UUID) {
         sessions[documentID] = session

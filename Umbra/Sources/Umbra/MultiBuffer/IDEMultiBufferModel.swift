@@ -138,6 +138,9 @@ struct IDEMultiBufferExcerpt: Equatable, Sendable {
     /// The lines `originalText` covers.
     var originalLineCount: Int { IDEMultiBufferLines.ranges(originalText).count }
 
+    /// The 0-based file line `originalText` ends on, as of the last load or save.
+    var endLine: Int { startLine + max(1, originalLineCount) - 1 }
+
     /// The marks that still fit the text.
     var currentMarks: [IDEMultiBufferMark] { text == marksText ? marks : [] }
 }
@@ -267,6 +270,8 @@ struct IDEMultiBufferLayout: Equatable {
     let marks: [IDEMultiBufferMark]
     /// UTF-16 offset of each excerpt's first body character in `text`.
     let bodyStarts: [Int]
+    /// Each excerpt's body in `text`, the line break the display adds included.
+    let bodyRanges: [NSRange]
 
     /// - Parameters:
     ///   - titles: the header text of each excerpt (the file's path and line).
@@ -281,6 +286,7 @@ struct IDEMultiBufferLayout: Equatable {
         var rowExcerpts: [Int] = []
         var marks: [IDEMultiBufferMark] = []
         var bodyStarts: [Int] = []
+        var bodyRanges: [NSRange] = []
         for (index, excerpt) in excerpts.enumerated() {
             let title = index < titles.count ? titles[index] : excerpt.url.lastPathComponent
             let header = Self.headerLine(title: title, prefix: headerPrefix)
@@ -302,6 +308,7 @@ struct IDEMultiBufferLayout: Equatable {
                 ))
             }
             text += body
+            bodyRanges.append(NSRange(location: utf16Count, length: body.utf16.count))
             utf16Count += body.utf16.count
         }
         self.text = text
@@ -311,6 +318,7 @@ struct IDEMultiBufferLayout: Equatable {
         self.rowExcerpts = rowExcerpts
         self.marks = marks
         self.bodyStarts = bodyStarts
+        self.bodyRanges = bodyRanges
     }
 
     static func headerLine(title: String, prefix: String) -> String {
@@ -483,5 +491,96 @@ enum IDEMultiBufferHeaderComment {
         default:
             return nil
         }
+    }
+}
+
+/// Showing more of a file around an excerpt (Zed's "expand excerpt").
+enum IDEMultiBufferExpansion {
+    /// Lines added on each side by one expansion.
+    static let step = 5
+
+    /// `excerpts` with the excerpt at `index` grown by up to `up` lines above and `down` below,
+    /// read from `source` (its file as it is now). It stops at the file's ends and at the
+    /// neighbouring excerpts of the same file, and merges with a neighbour it comes to touch.
+    /// Edits made in the excerpt are kept. Nil when nothing could be added: the excerpt's lines
+    /// are no longer in the file, it already reaches as far as it can, or (below) its text no
+    /// longer ends with a line break.
+    static func expand(
+        _ excerpts: [IDEMultiBufferExcerpt],
+        at index: Int,
+        up: Int,
+        down: Int,
+        source: String
+    ) -> (excerpts: [IDEMultiBufferExcerpt], index: Int)? {
+        guard excerpts.indices.contains(index), up > 0 || down > 0 else { return nil }
+        let excerpt = excerpts[index]
+        guard !excerpt.originalText.isEmpty,
+              let first = IDEMultiBufferSave.locate(excerpt.originalText, near: excerpt.startLine, in: source) else {
+            return nil
+        }
+        let units = Array(source.utf16)
+        let lines = IDEMultiBufferLines.ranges(units)
+        let last = first + max(1, excerpt.originalLineCount) - 1
+        guard last < lines.count else { return nil }
+        let previous = index > 0 && excerpts[index - 1].url == excerpt.url ? excerpts[index - 1] : nil
+        let next = index + 1 < excerpts.count && excerpts[index + 1].url == excerpt.url ? excerpts[index + 1] : nil
+        let floor = previous.map { $0.endLine + 1 } ?? 0
+        let ceiling = next.map { $0.startLine - 1 } ?? (lines.count - 1)
+        let lower = first - min(max(0, up), max(0, first - floor))
+        // Lines below can only follow a text that still ends its last line.
+        let canGrowDown = IDEMultiBufferLines.endsWithBreak(excerpt.originalText)
+            && IDEMultiBufferLines.endsWithBreak(excerpt.text)
+        let upper = canGrowDown ? last + min(max(0, down), max(0, ceiling - last)) : last
+        let mergesPrevious = previous != nil && up > 0 && lower == floor && lower <= first
+        let mergesNext = next != nil && down > 0 && canGrowDown && upper == ceiling
+        guard lower < first || upper > last || mergesPrevious || mergesNext else { return nil }
+        let prefixRange = NSRange(location: lines[lower].location, length: lines[first].location - lines[lower].location)
+        let suffixStart = NSMaxRange(lines[last])
+        let suffixRange = NSRange(location: suffixStart, length: NSMaxRange(lines[upper]) - suffixStart)
+        let prefix = IDEMultiBufferLines.string(units, prefixRange)
+        let suffix = IDEMultiBufferLines.string(units, suffixRange)
+        guard !prefix.contains(IDEMultiBufferLayout.marker), !suffix.contains(IDEMultiBufferLayout.marker) else { return nil }
+        var grown = excerpt
+        grown.startLine = lower
+        grown.originalText = prefix + excerpt.originalText + suffix
+        grown.text = prefix + excerpt.text + suffix
+        grown.marksText = prefix + excerpt.marksText + suffix
+        let shift = prefix.utf16.count
+        grown.marks = excerpt.marks.map {
+            IDEMultiBufferMark(range: NSRange(location: $0.range.location + shift, length: $0.range.length), kind: $0.kind)
+        }
+        var result = excerpts
+        result[index] = grown
+        var resultIndex = index
+        if mergesNext, let next, let merged = merge(grown, next) {
+            result[index] = merged
+            result.remove(at: index + 1)
+        }
+        if mergesPrevious, let previous, let merged = merge(previous, result[index]) {
+            result[index - 1] = merged
+            result.remove(at: index)
+            resultIndex = index - 1
+        }
+        return (result, resultIndex)
+    }
+
+    /// One excerpt holding `first` and then `second`, which starts on the line after it. Nil when
+    /// `first` no longer ends with a line break, so the two would run into one line.
+    static func merge(_ first: IDEMultiBufferExcerpt, _ second: IDEMultiBufferExcerpt) -> IDEMultiBufferExcerpt? {
+        guard first.url == second.url,
+              IDEMultiBufferLines.endsWithBreak(first.originalText),
+              IDEMultiBufferLines.endsWithBreak(first.text) else { return nil }
+        let shift = first.marksText.utf16.count
+        return IDEMultiBufferExcerpt(
+            id: first.id,
+            url: first.url,
+            startLine: first.startLine,
+            originalText: first.originalText + second.originalText,
+            text: first.text + second.text,
+            marks: first.marks + second.marks.map {
+                IDEMultiBufferMark(range: NSRange(location: $0.range.location + shift, length: $0.range.length), kind: $0.kind)
+            },
+            marksText: first.marksText + second.marksText
+        )
     }
 }
