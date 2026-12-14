@@ -50,8 +50,15 @@ public protocol ManualInjectionProviding: AnyObject {
     /// no-op; without it a store goes stale after any edit that does not rebuild the mode.
     /// Always invoked off the main thread — implementations must be thread-safe.
     func manualInjectionsDidShift(_ injections: [ManualLanguageInjection])
+    /// When true, the host language paints nothing inside a temporary injection: the fragment
+    /// shows its own language's colours only. For documents stitched from other files (Umbra's
+    /// multibuffer), where the host only parses the separators and its reading of the fragments is
+    /// noise. False by default: an injected string keeps the host's string colour where the
+    /// fragment's language captures nothing.
+    var hostYieldsToTemporaryInjections: Bool { get }
 }
 
 public extension ManualInjectionProviding {
     func manualInjectionsDidShift(_ injections: [ManualLanguageInjection]) {}
+    var hostYieldsToTemporaryInjections: Bool { false }
 }
