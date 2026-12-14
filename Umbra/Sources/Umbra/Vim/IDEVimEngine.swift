@@ -156,7 +156,10 @@ final class IDEVimEngine: IDEVimMotionContext {
         if var session = insertSession {
             if session.runs.isEmpty { session.runs = [NSRange(location: session.start, length: 0)] }
             session.runs = Self.runs(session.runs, after: change)
-            session.start = change.moved(session.start)
+            // Text typed at the start stays after it: Esc from a block insert returns there.
+            if change.range.length > 0 || change.range.location != session.start {
+                session.start = change.moved(session.start)
+            }
             insertSession = session
         }
     }
