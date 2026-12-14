@@ -2504,6 +2504,46 @@ public struct DocumentTextExport: Sendable {
         return textInputView.stringView.rangeOfComposedCharacterSequence(at: offset).location == offset
     }
 
+    // MARK: - Character and line access for key interpreters
+
+    /// The UTF-16 unit at `offset`, or `nil` outside the text. Reads one unit without copying the
+    /// document, so a key interpreter (Umbra's Vim mode) can scan the text cheaply.
+    public func utf16Unit(at offset: Int) -> UInt16? {
+        guard offset >= 0, offset < documentLength else { return nil }
+        return textInputView.stringView.substring(in: NSRange(location: offset, length: 1))?.utf16.first
+    }
+
+    /// The row holding `offset`, clamped to the document (the end of the text is on the last row).
+    public func row(containingCharacterAt offset: Int) -> Int {
+        let clamped = min(max(0, offset), documentLength)
+        return textInputView.lineManager.row(containingCharacterAt: clamped) ?? max(0, lineCount - 1)
+    }
+
+    /// Where `row` starts, where its text ends (before the line break) and where it ends (after the
+    /// line break), or `nil` for a row outside the document.
+    public func lineBounds(ofRow row: Int) -> (start: Int, contentEnd: Int, end: Int)? {
+        guard row >= 0, row < textInputView.lineManager.lineCount else { return nil }
+        let line = textInputView.lineManager.lineInfo(atRow: row)
+        return (line.location, line.location + line.totalLength - line.delimiterLength, line.location + line.totalLength)
+    }
+
+    /// Runs `body` as exactly one undo step, however many edits it makes.
+    public func performUndoStep(_ body: () -> Void) {
+        textInputView.timedUndoManager.performUndoStep(body)
+    }
+
+    /// Opens one undo step that stays open across key events, so edits made over several keys
+    /// (a Vim insert, from its first key to Escape) undo as one step. Undo and redo close it
+    /// first; ``endUndoStep()`` closes it otherwise.
+    public func beginUndoStep() {
+        textInputView.timedUndoManager.beginHeldUndoStep()
+    }
+
+    /// Closes the step ``beginUndoStep()`` opened.
+    public func endUndoStep() {
+        textInputView.timedUndoManager.endHeldUndoStep()
+    }
+
     /// Returns the character location at the specified row and column.
     /// - Parameter textLocation: The row and column in the text.
     /// - Returns: The location if the input row and column could be found in the text, otherwise nil.
