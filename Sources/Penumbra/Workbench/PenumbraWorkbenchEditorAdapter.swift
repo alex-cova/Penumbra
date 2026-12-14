@@ -154,6 +154,10 @@ public final class PenumbraWorkbenchEditorAdapter: EditorAdapter, @unchecked Sen
     /// this is a multi-pane adapter, so the user can switch tabs during the debounce window, and a
     /// late-firing refresh must still land on the document it was scheduled for, not whatever
     /// happens to be active 200ms later.
+    ///
+    /// The text view is shared by every tab of its pane, so by then it may show another document.
+    /// It is read only while it still shows `document`; the host stores a document's state when it
+    /// leaves the view.
     private func scheduleContentRefresh(from textView: TextView, for document: WorkbenchDocument) {
         contentRefreshDebouncer.schedule(delay: contentRefreshDebounce) { [weak self] in
             self?.refreshLiveDocumentContent(from: textView, for: document)
@@ -162,20 +166,23 @@ public final class PenumbraWorkbenchEditorAdapter: EditorAdapter, @unchecked Sen
 
     @MainActor
     private func refreshLiveDocumentContent(from textView: TextView, for document: WorkbenchDocument) {
-        if let snapshot = textView.pieceTreeContentSnapshot() {
-            document.rangeReader = TextRangeReader(utf16Length: snapshot.utf16Length) { offset, length in
-                snapshot.substring(utf16Offset: offset, length: length)
+        // nil: a host that never bound a document to the view.
+        if textView.intelligenceDocumentID == nil || textView.intelligenceDocumentID == document.documentID {
+            if let snapshot = textView.pieceTreeContentSnapshot() {
+                document.rangeReader = TextRangeReader(utf16Length: snapshot.utf16Length) { offset, length in
+                    snapshot.substring(utf16Offset: offset, length: length)
+                }
+                if textView.isFileBacked {
+                    document.text = ""
+                    document.isFileBacked = true
+                }
+            } else {
+                document.text = textView.text
+                document.rangeReader = nil
             }
-            if textView.isFileBacked {
-                document.text = ""
-                document.isFileBacked = true
-            }
-        } else {
-            document.text = textView.text
-            document.rangeReader = nil
+            document.selectedRange = textView.selectedRange
+            document.scrollOffset = textView.contentOffset
         }
-        document.selectedRange = textView.selectedRange
-        document.scrollOffset = textView.contentOffset
         let eipDocument = document.makeEIPDocument()
         lock.withLock {
             if let index = cachedOpenDocuments.firstIndex(where: { $0.id == eipDocument.id }) {
