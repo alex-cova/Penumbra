@@ -65,9 +65,24 @@ final class IDEPaletteFileIndexer {
             scheduleRebuild(after: Self.rebuildDebounce)
             return
         }
-        if batch.paths.count > Self.batchRebuildThreshold
-            || Self.filesChanged(in: batch, root: root, index: index, packages: packageIndex, excluded: excludedFolders) {
+        if batch.paths.count > Self.batchRebuildThreshold {
             scheduleRebuild(after: Self.rebuildDebounce)
+            return
+        }
+        // The check stats each path and, for a path that is gone, scans the index for entries under
+        // it: off the main actor, since a build or a checkout delivers hundreds of paths at a time.
+        // A rebuild scheduled meanwhile (a newer generation) walks after these changes and covers them.
+        let generation = generation
+        let paths = batch.paths
+        let index = index
+        let packages = packageIndex
+        let excluded = excludedFolders
+        Task { [weak self] in
+            let changed = await Task.detached(priority: .utility) {
+                Self.filesChanged(in: paths, root: root, index: index, packages: packages, excluded: excluded)
+            }.value
+            guard changed, let self, self.generation == generation, self.root == root else { return }
+            self.scheduleRebuild(after: Self.rebuildDebounce)
         }
     }
 
@@ -106,10 +121,10 @@ final class IDEPaletteFileIndexer {
 
     // MARK: - Change detection
 
-    /// Whether `batch` added or removed an indexed file. Runs on the main actor, but touches the
-    /// disk only for paths the index can't already explain.
-    private static func filesChanged(
-        in batch: IDEProjectWatcher.Batch,
+    /// Whether `paths` added or removed an indexed file. Touches the disk only for paths the index
+    /// can't already explain. Runs off the main actor.
+    nonisolated private static func filesChanged(
+        in paths: Set<String>,
         root: URL,
         index: PaletteFileIndex,
         packages: IDEJavaPackageIndex,
@@ -117,7 +132,7 @@ final class IDEPaletteFileIndexer {
     ) -> Bool {
         let rootPrefix = root.path + "/"
         var outputCache: [String: Bool] = [:]
-        for path in batch.paths {
+        for path in paths {
             guard path.hasPrefix(rootPrefix) else { continue }
             let relative = String(path.dropFirst(rootPrefix.count))
             let components = relative.split(separator: "/")
@@ -143,7 +158,7 @@ final class IDEPaletteFileIndexer {
         return false
     }
 
-    private static func isInsideBuildOutput(components: [Substring], rootPath: String, cache: inout [String: Bool]) -> Bool {
+    nonisolated private static func isInsideBuildOutput(components: [Substring], rootPath: String, cache: inout [String: Bool]) -> Bool {
         var parent = rootPath
         for component in components.dropLast() {
             let name = String(component)

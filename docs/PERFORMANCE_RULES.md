@@ -148,6 +148,15 @@ from its line the first time it is read after an edit (`LineManager.rowVersion`,
   Sendable`: the main thread appends to a small locked queue and the scan replays it
   (`TreeSitterFoldingProvider`), or both take a lock the main thread holds only briefly. Never make a
   keystroke wait for a rebuild.
+- **Opening a project.** A `Task { }` started inside a `@MainActor` type runs on the main actor, so
+  any walk, file read, decode or encode in its body blocks the window that is opening. Put that part
+  in `Task.detached` (or an actor) and apply the result back. Things that bit: opening a Java index
+  shard (`JavaIndexShardReader(url:)` decodes its whole string table), `GradleProjectModelCache.store`
+  (walks the project for the build-file fingerprint) and comparing two models by encoding them, the
+  Go to File change check (`IDEPaletteFileIndexer.filesChanged`), and listing workspace packages from
+  a property SwiftUI reads on every redraw (`IDENpmProjectSystem.claim`). To see what still stalls,
+  launch with `--stall-monitor [ms]` and run `log stream --predicate 'subsystem == "com.umbra.performance"'`
+  (`IDEMainThreadStallMonitor`): each stall over the threshold is logged with the launch point before it.
 
 ## 8. Swift-level traps in hot loops
 

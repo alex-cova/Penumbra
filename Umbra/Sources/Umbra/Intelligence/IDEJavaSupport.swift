@@ -902,10 +902,24 @@ final class IDEJavaSupport {
                 let refreshed = Set(targets.map(\.shardURL.path))
                 let wholeTreeShard = projectRootURL.map { paths.projectSourcesShard(for: $0).path }
                 let isSynced = hasSyncedJavaModel
+                // Re-opening a refreshed shard decodes its whole string table, so the readers are
+                // opened off the main actor and swapped in afterwards.
+                let reopenPaths = Set(projectSources.compactMap { source -> String? in
+                    let shardPath = source.shardPath.isEmpty && !isSynced ? wholeTreeShard : source.shardPath
+                    guard let shardPath, refreshed.contains(shardPath) else { return nil }
+                    return shardPath
+                })
+                let reopened = await Task.detached(priority: .userInitiated) {
+                    var readers: [String: JavaIndexShardReader] = [:]
+                    for path in reopenPaths {
+                        readers[path] = try? JavaIndexShardReader(url: URL(fileURLWithPath: path))
+                    }
+                    return readers
+                }.value
+                guard isCurrent(generation) else { break }
                 projectSources = projectSources.map { source in
                     let shardPath = source.shardPath.isEmpty && !isSynced ? wholeTreeShard : source.shardPath
-                    guard let shardPath, refreshed.contains(shardPath),
-                          let reader = try? JavaIndexShardReader(url: URL(fileURLWithPath: shardPath)) else { return source }
+                    guard let shardPath, let reader = reopened[shardPath] else { return source }
                     return JavaIndex.Source(precedence: source.precedence, reader: reader, shardPath: source.shardPath)
                 }
                 await publishSources()
@@ -933,7 +947,17 @@ final class IDEJavaSupport {
                 status.clear(Self.indexingSourcesMessage)
                 return
             }
-            if let reader = try? JavaIndexShardReader(url: shardURL) {
+            // Opening a shard decodes its whole string table and name table, which takes long on a
+            // large project, so it is opened off the main actor.
+            let opened = await Task.detached(priority: .userInitiated) {
+                try? JavaIndexShardReader(url: shardURL)
+            }.value
+            guard isCurrent(generation) else { return }
+            if hasSyncedJavaModel {
+                status.clear(Self.indexingSourcesMessage)
+                return
+            }
+            if let reader = opened {
                 // No shard path: this whole-tree fallback is only published while completion is
                 // unscoped. A finished sync replaces it with per-source-set readers.
                 projectSources = [.init(precedence: 1, reader: reader)]

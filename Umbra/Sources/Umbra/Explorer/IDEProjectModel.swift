@@ -475,7 +475,9 @@ final class IDEProjectModel {
 
     private func node(at path: String, in node: IDEFileNode) -> IDEFileNode? {
         if node.id == path { return node }
-        guard path.hasPrefix(node.id + "/") else { return nil }
+        // The plain prefix test first: it allocates nothing and turns away almost every sibling,
+        // and this runs on the main actor for each changed path and each of its ancestors.
+        guard path.hasPrefix(node.id), path.hasPrefix(node.id + "/") else { return nil }
         for child in node.children ?? [] {
             if let found = self.node(at: path, in: child) { return found }
         }
@@ -487,7 +489,7 @@ final class IDEProjectModel {
             body(&node)
             return true
         }
-        guard path.hasPrefix(node.id + "/"), var children = node.children else { return false }
+        guard path.hasPrefix(node.id), path.hasPrefix(node.id + "/"), var children = node.children else { return false }
         for index in children.indices where mutate(&children[index], path: path, body) {
             node.children = children
             return true

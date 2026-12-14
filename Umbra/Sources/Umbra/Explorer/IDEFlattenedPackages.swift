@@ -115,19 +115,27 @@ enum IDEExplorerPresentation {
     /// name even under Sort by Type.
     static func ordered(_ children: [IDEFileNode], options: Options) -> [IDEFileNode] {
         let visible = options.showExcluded ? children : children.filter { !$0.isExcluded }
-        return visible.sorted { lhs, rhs in
-            if options.foldersOnTop, lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
-            if options.sortOrder == .type {
-                let lhsKey = typeKey(lhs)
-                let rhsKey = typeKey(rhs)
-                if lhsKey != rhsKey { return lhsKey < rhsKey }
-            }
-            let lhsName = lhs.displayName ?? lhs.name
-            let rhsName = rhs.displayName ?? rhs.name
-            let order = lhsName.localizedCaseInsensitiveCompare(rhsName)
-            if order != .orderedSame { return order == .orderedAscending }
-            return lhs.id < rhs.id
+        // This runs for every expanded folder on every render of the Explorer, and the tree is
+        // usually listed in this order already: checking that is one comparison per child, where
+        // sorting again is n log n of them (localized comparisons, so a large folder showed).
+        if zip(visible, visible.dropFirst()).allSatisfy({ !precedes($1, $0, options: options) }) {
+            return visible
         }
+        return visible.sorted { precedes($0, $1, options: options) }
+    }
+
+    private static func precedes(_ lhs: IDEFileNode, _ rhs: IDEFileNode, options: Options) -> Bool {
+        if options.foldersOnTop, lhs.isDirectory != rhs.isDirectory { return lhs.isDirectory }
+        if options.sortOrder == .type {
+            let lhsKey = typeKey(lhs)
+            let rhsKey = typeKey(rhs)
+            if lhsKey != rhsKey { return lhsKey < rhsKey }
+        }
+        let lhsName = lhs.displayName ?? lhs.name
+        let rhsName = rhs.displayName ?? rhs.name
+        let order = lhsName.localizedCaseInsensitiveCompare(rhsName)
+        if order != .orderedSame { return order == .orderedAscending }
+        return lhs.id < rhs.id
     }
 
     private static func typeKey(_ node: IDEFileNode) -> String {

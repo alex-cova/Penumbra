@@ -46,6 +46,10 @@ final class IDENpmProjectSystem: IDEProjectSystem {
     @ObservationIgnored private var manifest: IDENpmManifest?
     @ObservationIgnored private(set) var packageManager: IDENpmPackageManager = .npm
     @ObservationIgnored private(set) var workspaceGlobs: [String] = []
+    /// `claim(root:)`'s workspace packages, listed once. `projectSystems.active` claims on every read
+    /// and SwiftUI bodies read it, so listing `packages/*` each time cost a directory read per redraw
+    /// on the main actor. Keyed by root and globs; a change in a listed folder drops it.
+    @ObservationIgnored private var packageRootsCache: (root: URL, globs: [String], roots: [URL])?
     @ObservationIgnored private(set) var testRunner: IDENpmTestRunner?
     @ObservationIgnored private(set) var tsconfigBaseURL: String?
     @ObservationIgnored private(set) var tsconfigPaths: [String: [String]] = [:]
@@ -98,8 +102,29 @@ final class IDENpmProjectSystem: IDEProjectSystem {
 
     func claim(root: URL) -> IDEProjectClaim? {
         guard isActive else { return nil }
-        let nested = Self.packageRoots(globs: workspaceGlobs, under: root)
+        let nested: [URL]
+        if let cached = packageRootsCache, cached.root == root, cached.globs == workspaceGlobs {
+            nested = cached.roots
+        } else {
+            nested = Self.packageRoots(globs: workspaceGlobs, under: root)
+            packageRootsCache = (root, workspaceGlobs, nested)
+        }
         return IDEProjectClaim(strength: .rootBuildFile, packageRoots: [root] + nested)
+    }
+
+    /// Whether `path` can change what `packageRoots(globs:under:)` lists: a glob's folder itself, or
+    /// an entry directly inside a `dir/*` folder.
+    static func affectsPackageRoots(_ path: String, globs: [String], under root: URL) -> Bool {
+        let parent = (path as NSString).deletingLastPathComponent
+        for glob in globs {
+            if glob.hasSuffix("/*") {
+                let directory = root.appendingPathComponent(String(glob.dropLast(2))).path
+                if path == directory || parent == directory { return true }
+            } else if !glob.contains("*"), path == root.appendingPathComponent(glob).path {
+                return true
+            }
+        }
+        return false
     }
 
     /// `packages/*` and a path with no wildcard become directories under `root`.
@@ -144,6 +169,7 @@ final class IDENpmProjectSystem: IDEProjectSystem {
 
     func projectDidChange(root: URL?) {
         clearStatus()
+        packageRootsCache = nil
         projectGeneration += 1
         runGeneration += 1
         runTask?.cancel()
@@ -478,6 +504,10 @@ final class IDENpmProjectSystem: IDEProjectSystem {
     /// reported it. An event says the file was touched, not that it changed: compare the bytes. A
     /// file that is gone differs from one that was there.
     func filesDidChange(_ paths: Set<String>) {
+        if let cached = packageRootsCache,
+           paths.contains(where: { Self.affectsPackageRoots($0, globs: cached.globs, under: cached.root) }) {
+            packageRootsCache = nil
+        }
         guard watchesManifest, let root = projectRootURL else { return }
         let file = root.appendingPathComponent("package.json")
         guard paths.contains(file.path) else { return }

@@ -10,8 +10,21 @@ final class IDEDiffViewerView: NSView {
     let leftTextView = TextView()
     let rightTextView = TextView()
     let unifiedTextView = TextView()
-    /// A merge tab's content: shown in place of the comparison while `isMerging`.
-    let mergeViewer = IDEMergeViewerView()
+    /// A merge tab's content: shown in place of the comparison while `isMerging`. Made on first
+    /// use: it holds three more text views, and each one lays itself out when it is created, so a
+    /// comparison that never shows a merge should not pay for them.
+    var mergeViewer: IDEMergeViewerView {
+        if let createdMergeViewer {
+            return createdMergeViewer
+        }
+        let viewer = IDEMergeViewerView()
+        viewer.frame = bounds
+        addSubview(viewer)
+        createdMergeViewer = viewer
+        return viewer
+    }
+    /// The merge viewer if one was made, without making it.
+    private(set) var createdMergeViewer: IDEMergeViewerView?
     private(set) var isMerging = false
     private let divider = IDEDiffDividerView()
     private let toolbarModel = IDEDiffToolbarModel()
@@ -57,7 +70,6 @@ final class IDEDiffViewerView: NSView {
             addSubview(textView)
         }
         addSubview(divider)
-        addSubview(mergeViewer)
         divider.viewer = self
         delegateProxy.owner = self
         rightTextView.editorDelegate = delegateProxy
@@ -109,7 +121,7 @@ final class IDEDiffViewerView: NSView {
     private func leaveMerge() {
         guard isMerging else { return }
         isMerging = false
-        mergeViewer.hide()
+        createdMergeViewer?.hide()
         for view in [toolbarHost, leftTitle, rightTitle] as [NSView] { view.isHidden = false }
         applyPresentation()
     }
@@ -145,7 +157,7 @@ final class IDEDiffViewerView: NSView {
     func hide() {
         guard !isHidden else { return }
         session?.save()
-        mergeViewer.hide()
+        createdMergeViewer?.hide()
         isHidden = true
     }
 
