@@ -60,6 +60,9 @@ struct IDEACPAdapterEntry: Equatable, Sendable, Identifiable {
     var kind: IDEACPAdapterKind
     /// Command that a system-wide install of the adapter would have on `PATH`.
     var systemCommand: String?
+    /// The provider's own CLI. It does not speak ACP and is never run as an adapter; finding it only
+    /// means the adapter is worth offering to install.
+    var providerCLI: String? = nil
     var authHint: String
     /// Rough size of the whole install tree, platform binary included, for the disk check and the
     /// approval sheet. The registry only knows the adapter's own few megabytes.
@@ -134,6 +137,7 @@ enum IDEACPAdapterCatalog {
             trustedPublisher: "github",
             fallbackMinimumNode: 20)),
         systemCommand: "codex-acp",
+        providerCLI: "codex",
         authHint: "Uses a ChatGPT login, or CODEX_API_KEY / OPENAI_API_KEY.",
         approximateInstallBytes: 450_000_000)
 
@@ -151,6 +155,7 @@ enum IDEACPAdapterCatalog {
             trustedPublisher: "github",
             fallbackMinimumNode: 22)),
         systemCommand: "claude-agent-acp",
+        providerCLI: "claude",
         authHint: "Uses a Claude Code login, or ANTHROPIC_API_KEY. Umbra never stores that key in the transcript.",
         approximateInstallBytes: 400_000_000)
 

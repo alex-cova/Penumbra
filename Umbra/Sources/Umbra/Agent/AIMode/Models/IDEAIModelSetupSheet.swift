@@ -23,22 +23,29 @@ struct IDEAISetupButton: View {
     }
 }
 
-/// "Choose a model to get started": three ways to get one working, then **Use** picks it for the chat
-/// or session that asked. Download one to this Mac, connect to Ollama, or add a hosted provider's key.
+/// "Choose a model to get started": the ways to get one working, then **Use** picks it for the chat
+/// or session that asked. For Code, the external agents (ACP) found on this Mac come first; then Apple's
+/// model, one downloaded to this Mac, Ollama, or a hosted provider's key. Chat has no agents: it is a plain
+/// conversation with a model.
 struct IDEAIModelSetupSheet: View {
-    let settings: IDEAgentSettings
+    let agent: IDEAgentController
     let mode: IDEAIModelPickerMode
     let onUse: (IDEAIModelChoice) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var option: Option?
+    @State private var isAgentSettingsPresented = false
+
+    private var settings: IDEAgentSettings { agent.settings }
 
     enum Option: String, CaseIterable, Identifiable {
-        case apple, onDevice, ollama, apiKey
+        case agents, apple, onDevice, ollama, apiKey
         var id: String { rawValue }
 
         var title: String {
             switch self {
+            case .agents:
+                "Coding Agents (ACP)"
             case .apple:
                 "Apple Intelligence"
             case .onDevice:
@@ -52,6 +59,8 @@ struct IDEAIModelSetupSheet: View {
 
         var detail: String {
             switch self {
+            case .agents:
+                "Claude Code, Codex, Kiro and others, with the sign-in you already have."
             case .apple:
                 "Apple's model, built into macOS. Nothing to download and no key."
             case .onDevice:
@@ -65,6 +74,8 @@ struct IDEAIModelSetupSheet: View {
 
         var symbol: String {
             switch self {
+            case .agents:
+                "terminal"
             case .apple:
                 "apple.logo"
             case .onDevice:
@@ -79,13 +90,17 @@ struct IDEAIModelSetupSheet: View {
 
     private var isOnDeviceAvailable: Bool { MLXAvailability.currentStatus() == .available }
 
+    private var options: [Option] {
+        mode == .code ? Option.allCases : Option.allCases.filter { $0 != .agents }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-                    ForEach(Option.allCases) { item in
+                    ForEach(options) { item in
                         card(item)
                     }
                 }
@@ -99,19 +114,32 @@ struct IDEAIModelSetupSheet: View {
             guard option == nil else {
                 return
             }
-            if settings.appleStatus(.onDevice) == .available {
+            if mode == .code {
+                option = .agents
+            } else if settings.appleStatus(.onDevice) == .available {
                 option = .apple
             } else {
                 option = isOnDeviceAvailable ? .onDevice : .ollama
             }
+        }
+        .task {
+            guard mode == .code else { return }
+            await settings.refreshACPPath()
+            await IDEACPAdapterManager.shared.load()
+        }
+        .sheet(isPresented: $isAgentSettingsPresented) {
+            IDEAgentSettingsSheet(settings: settings, agent: agent)
         }
     }
 
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                Text("Choose a model to get started").font(IDEAppearance.Typography.titlebarTitle)
-                Text("Umbra needs a model to chat. Run one on this Mac, or connect to one you already use.")
+                Text(mode == .code ? "Choose an agent or model to get started" : "Choose a model to get started")
+                    .font(IDEAppearance.Typography.titlebarTitle)
+                Text(mode == .code
+                    ? "Use a coding agent installed on this Mac, or give Umbra a model."
+                    : "Umbra needs a model to chat. Run one on this Mac, or connect to one you already use.")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -155,6 +183,8 @@ struct IDEAIModelSetupSheet: View {
             if isOpen {
                 Divider()
                 switch item {
+                case .agents:
+                    IDEAIAgentSetup(agent: agent, use: use, openSettings: { isAgentSettingsPresented = true })
                 case .apple:
                     IDEAIAppleSetup(settings: settings, mode: mode, use: use)
                 case .onDevice:
@@ -176,9 +206,72 @@ struct IDEAIModelSetupSheet: View {
         .opacity(isEnabled ? 1 : 0.6)
     }
 
+    /// The provider and model are kept beside the agent, for when the chat goes back to Umbra Native.
+    private func use(agentID: UUID) {
+        var choice = agent.selected.effectiveChoice
+        choice.acpAgentID = agentID
+        onUse(choice)
+        dismiss()
+    }
+
     private func use(_ provider: IDEAgentProvider, _ model: String) {
         onUse(IDEAIModelChoice(provider: provider, model: model, reasoningEffort: settings.reasoningEffort(for: provider)))
         dismiss()
+    }
+}
+
+// MARK: - Coding agents
+
+private struct IDEAIAgentSetup: View {
+    let agent: IDEAgentController
+    let use: (UUID) -> Void
+    let openSettings: () -> Void
+
+    private var chooser: IDEACPAgentChooser { IDEACPAgentChooser(agent: agent, openSettings: openSettings) }
+
+    var body: some View {
+        let found = chooser.suggestions
+        let installable = chooser.installable
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
+            if found.isEmpty, installable.isEmpty {
+                Text("No coding agent was found on this Mac. Install one such as Claude Code, Codex, Gemini CLI or Kiro, or add your own command.")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(found) { suggestion in
+                row(suggestion.name, detail: suggestion.origin, help: suggestion.commandLine, action: "Use") {
+                    if let id = chooser.consentedAgentID(for: suggestion) { use(id) }
+                }
+            }
+            ForEach(installable) { preset in
+                let detail = "Needs its ACP adapter. Umbra installs and verifies it."
+                row(preset.name, detail: detail, help: detail, action: "Install…", perform: openSettings)
+            }
+            HStack {
+                Button("Manage Agents…", action: openSettings).controlSize(.small)
+                Spacer()
+                Text("Nothing starts until you send a message.")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+        }
+    }
+
+    private func row(_ name: String, detail: String, help: String, action: String, perform: @escaping () -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(IDEAppearance.Typography.body)
+                Text(detail)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(help)
+            }
+            Spacer()
+            Button(action, action: perform).accessibilityLabel("\(action) \(name)")
+        }
     }
 }
 

@@ -355,6 +355,27 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         model.teardown()
     }
 
+    func testTheSetupSheetPutsCodingAgentsFirst() async throws {
+        let settings = workspace.agent.settings
+        let savedPath = settings.acpPathValue
+        defer { settings.acpPathValue = savedPath }
+        let view = IDEAIModelSetupSheet(agent: workspace.agent, mode: .code, onUse: { _ in })
+            .environment(workspace)
+            .preferredColorScheme(IDEAppearance.preferredColorScheme)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(x: 0, y: 0, width: 560, height: 560)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .seconds(2))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(host.fittingSize.width, 0)
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("setup-sheet-code.png"))
+    }
+
     func testTheModelsSheet() async throws {
         let settings = IDEAgentSettings(
             defaults: UserDefaults(suiteName: "snap.sheet.\(UUID())")!, keyStore: IDEAgentMemoryKeyStore(), transport: SheetTransport())

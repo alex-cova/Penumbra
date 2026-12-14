@@ -25,13 +25,13 @@ struct IDEAIModelPicker: View {
 
     var body: some View {
         Menu {
+            if mode == .code { externalAgentSection }
             anthropicSection
             metaSection
             openAISection
             appleSection
             ollamaSection
             onDeviceSection
-            if mode == .code { externalAgentSection }
             Divider()
             if !choice.isACP, choice.provider.appleKind == nil { effortMenu }
             Button("Manage Models…", action: onManage)
@@ -47,6 +47,10 @@ struct IDEAIModelPicker: View {
         // list needs the saved key, so it is fetched only for a chat that uses Meta (the API mode); opening AI mode
         // must not read a key or call a provider.
         .task(id: choice.provider) {
+            if mode == .code {
+                await settings.refreshACPPath()
+                await IDEACPAdapterManager.shared.load()
+            }
             await settings.refreshOllamaModels(adjustSelection: false)
             if choice.provider == .meta { await settings.refreshMetaModels() }
             await settings.refreshAppleModels()
@@ -190,9 +194,11 @@ struct IDEAIModelPicker: View {
         }
     }
 
+    /// Configured agents, then the ones found on this Mac that were not added yet.
     @ViewBuilder private var externalAgentSection: some View {
-        if !settings.acpAgents.isEmpty {
-            Section("External Agents") {
+        let found = foundPresets
+        if !settings.acpAgents.isEmpty || !found.isEmpty {
+            Section("Coding Agents (ACP)") {
                 ForEach(settings.acpAgents) { agent in
                     let isCurrent = choice.acpAgentID == agent.id
                     Button {
@@ -202,7 +208,18 @@ struct IDEAIModelPicker: View {
                         if isCurrent { Label(name, systemImage: "checkmark") } else { Text(name) }
                     }
                 }
+                ForEach(found) { preset in
+                    Button(preset.name + " · allow…") { select(agent: settings.materializePreset(preset)) }
+                }
             }
+        }
+    }
+
+    /// Catalog agents that can start on this Mac and have no row yet. Only the disk and `PATH` are read.
+    private var foundPresets: [IDEACPPreset] {
+        IDEACPRegistry.presets.filter { preset in
+            !settings.acpAgents.contains { $0.presetID == preset.id }
+                && IDEACPAdapterManager.shared.resolution(for: preset.detectionRow, pathValue: settings.acpPathValue).launch != nil
         }
     }
 
