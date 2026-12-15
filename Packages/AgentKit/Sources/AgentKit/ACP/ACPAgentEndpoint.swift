@@ -425,7 +425,7 @@ public actor ACPAgentEndpoint {
             ])
         case .runStarted, .stateChanged, .turnRestarted, .retryScheduled, .rateLimit, .assistantMessage, .approvalRequested,
              .questionAsked, .planProposed, .unreadableToolCall, .compacted, .continuing, .stepFinished, .stopGateChecked,
-             .subagent, .subagentFinished, .runEnded:
+             .subagent, .subagentSession, .subagentFinished, .runEnded:
             return nil
         }
     }

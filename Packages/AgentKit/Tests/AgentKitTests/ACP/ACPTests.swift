@@ -33,6 +33,10 @@ final class FakeACPAgent: @unchecked Sendable {
     let permissionOutcome = ACPLocked<JSONValue?>(nil)
     let fsError = ACPLocked<String?>(nil)
     let promptText = ACPLocked<String?>(nil)
+    /// The params of every `session/cancel`, in order.
+    let cancelParams = ACPLocked<[JSONValue]>([])
+    /// Runs inside `session/load` and `session/resume`, before the response (replayed history).
+    var onLoad: (@Sendable (FakeACPAgent) async -> Void)?
     var onPrompt: @Sendable (FakeACPAgent, String) async -> String = { _, _ in "end_turn" }
 
     private init(transport: ACPInMemoryTransport) {
@@ -43,8 +47,11 @@ final class FakeACPAgent: @unchecked Sendable {
     static func make(transport: ACPInMemoryTransport) async -> FakeACPAgent {
         let agent = FakeACPAgent(transport: transport)
         let connection = agent.connection
-        await connection.setNotificationHandler { method, _ in
-            if method == "session/cancel" { agent.cancelled.set(true) }
+        await connection.setNotificationHandler { method, params in
+            if method == "session/cancel" {
+                agent.cancelParams.mutate { $0.append(params ?? .null) }
+                agent.cancelled.set(true)
+            }
         }
         await connection.setRequestHandler { method, params in
             await agent.handle(method: method, params: params)
@@ -77,6 +84,7 @@ final class FakeACPAgent: @unchecked Sendable {
             if requireAuth, !authenticated.get() {
                 return .failure(JSONRPCError(code: -32000, message: "Authentication required"))
             }
+            if method == "session/load" { await onLoad?(self) }
             if method == "session/load", omitSessionIdOnLoad {
                 return .success(.object([
                     "modes": .object([
@@ -173,6 +181,51 @@ final class FakeACPAgent: @unchecked Sendable {
             if case .agentError(let rpc) = error { fsError.set(rpc.message) }
             return false
         } catch { return false }
+    }
+
+    /// A `subagent_update` on `parent` announcing or patching `child`.
+    func announce(
+        _ child: String, parent: String = "fake-session-1", title: String? = nil,
+        capabilities: JSONValue? = nil, state: JSONValue? = nil
+    ) async {
+        var update: [String: JSONValue] = ["sessionUpdate": "subagent_update", "sessionId": .string(child)]
+        if let title { update["title"] = .string(title) }
+        if let capabilities { update["capabilities"] = capabilities }
+        if let state { update["state"] = state }
+        await emit(sessionId: parent, update: .object(update))
+    }
+
+    func toolCall(sessionId: String, id: String, title: String = "Read", status: String = "completed") async {
+        await emit(sessionId: sessionId, update: .object([
+            "sessionUpdate": "tool_call", "toolCallId": .string(id), "title": .string(title), "status": .string(status),
+        ]))
+    }
+
+    /// Returns the result, or nil when the client refused the request.
+    @discardableResult
+    func request(_ method: String, _ params: [String: JSONValue]) async -> JSONValue? {
+        do {
+            return try await connection.request(method: method, params: .object(params))
+        } catch let error as ACPError {
+            if case .agentError(let rpc) = error { fsError.set("\(rpc.code) \(rpc.message)") }
+            return nil
+        } catch { return nil }
+    }
+
+    @discardableResult
+    func requestPermission(sessionId: String, toolCallId: String) async -> String? {
+        let result = await request("session/request_permission", [
+            "sessionId": .string(sessionId),
+            "toolCall": .object([
+                "toolCallId": .string(toolCallId), "title": "Run command",
+                "rawInput": .object(["command": "git status"]),
+            ]),
+            "options": .array([
+                .object(["optionId": "allow-once", "name": "Allow once", "kind": "allow_once"]),
+                .object(["optionId": "reject-once", "name": "Reject", "kind": "reject_once"]),
+            ]),
+        ])
+        return result?["outcome"]?.string("optionId") ?? result?["outcome"]?.string("outcome")
     }
 
     func crash() async { await transport.close() }
