@@ -10,6 +10,12 @@ import Foundation
 final class IDEAgentScheduler {
     nonisolated(unsafe) static var tickInterval: Duration = .seconds(30)
 
+    // Other windows can be watching this project. Only a live chat in this process
+    // can vouch for an unfinished receipt. A saved ID alone cannot.
+    private static let owners = NSMapTable<NSUUID, IDEAgentConversation>.strongToWeakObjects()
+    private static var revision = 0
+    @ObservationIgnored private var revisionSeen = 0
+
     private(set) var schedules: [IDEAgentSchedule] = []
     /// The runs this project's schedules started, newest first (`IDEAgentScheduleRunLog`).
     private(set) var runs: [IDEAgentScheduleRun] = []
@@ -63,11 +69,27 @@ final class IDEAgentScheduler {
     private func syncProject(now: Date) {
         guard let store, let controller else { return }
         let current = controller.projectRoot?.standardizedFileURL.path
-        guard current != root else { return }
-        root = current
-        watchingSince = now
-        schedules = current.map { IDEAgentScheduleFile.load(store: store, projectRoot: $0) } ?? []
-        runs = current.map { IDEAgentScheduleRunLog.load(store: store, projectRoot: $0) } ?? []
+        if current != root || revisionSeen != Self.revision {
+            if current != root { watchingSince = now }
+            root = current
+            revisionSeen = Self.revision
+            schedules = current.map { IDEAgentScheduleFile.load(store: store, projectRoot: $0) } ?? []
+            runs = current.map { IDEAgentScheduleRunLog.load(store: store, projectRoot: $0) } ?? []
+        }
+        var recovered = false
+        for index in runs.indices where runs[index].endedAt == nil {
+            let run = runs[index]
+            let owner = Self.owners.object(forKey: run.id as NSUUID)
+            if owner?.receiptID == run.id, owner?.isRunning == true { continue }
+            let snapshot = current.flatMap { store.load(run.conversationID, projectRoot: $0) }
+            let receipt = IDEAgentSavedTranscript.activity(in: snapshot?.host).runs.first { $0.id == run.id }
+            runs[index].endedAt = receipt?.finishedAt ?? now
+            runs[index].outcome = receipt?.outcome ?? "Interrupted"
+            runs[index].isError = receipt?.outcome != "Completed"
+            Self.owners.removeObject(forKey: run.id as NSUUID)
+            recovered = true
+        }
+        if recovered { saveRuns() }
     }
 
     private func run(at index: Int, now: Date) {
@@ -76,17 +98,18 @@ final class IDEAgentScheduler {
         schedules[index].lastRunAt = now
         // One run of a schedule at a time: a slow run is not stacked on.
         if let last = schedule.lastChatID,
-           controller.conversations.contains(where: { $0.conversationID == last && ($0.isRunning || $0.isAwaitingUser) }) {
+           runs.contains(where: { $0.conversationID == last && $0.endedAt == nil })
+            || controller.conversations.contains(where: { $0.conversationID == last && ($0.isRunning || $0.isAwaitingUser) }) {
             schedules[index].lastNote = "Skipped \(Self.describe(now)): the previous run was still going."
             return
         }
         if let chat = controller.startScheduledRun(schedule, at: now) {
             schedules[index].lastChatID = chat.conversationID
             schedules[index].lastNote = nil
-            runs = IDEAgentScheduleRunLog.started(
-                IDEAgentScheduleRun(
-                    scheduleID: schedule.id, scheduleName: schedule.name, conversationID: chat.conversationID, startedAt: now),
-                in: runs)
+            let run = IDEAgentScheduleRun(id: chat.receiptID, scheduleID: schedule.id, scheduleName: schedule.name,
+                                           conversationID: chat.conversationID, startedAt: now)
+            Self.owners.setObject(chat, forKey: run.id as NSUUID)
+            runs = IDEAgentScheduleRunLog.started(run, in: runs)
             saveRuns()
         } else {
             schedules[index].lastNote = "Could not start \(Self.describe(now)): the model is not set up, or sending to it was not allowed yet."
@@ -128,6 +151,11 @@ final class IDEAgentScheduler {
     func runEnded(
         conversationID: UUID, ending: RunEnding, filesChanged: Int, cost: Double?, iterationLimit: Int, at date: Date = Date()
     ) {
+        guard let run = runs.first(where: { $0.conversationID == conversationID && $0.endedAt == nil }) else { return }
+        Self.owners.removeObject(forKey: run.id as NSUUID)
+        if revisionSeen != Self.revision, let store, let root {
+            runs = IDEAgentScheduleRunLog.load(store: store, projectRoot: root)
+        }
         guard let updated = IDEAgentScheduleRunLog.ended(
             conversationID: conversationID, ending: ending, at: date, filesChanged: filesChanged, cost: cost,
             iterationLimit: iterationLimit, in: runs)
@@ -139,11 +167,14 @@ final class IDEAgentScheduler {
     private func saveRuns() {
         guard let store, let root else { return }
         IDEAgentScheduleRunLog.save(runs, store: store, projectRoot: root)
+        Self.revision += 1
     }
 
     private func save() {
         guard let store, let root else { return }
         IDEAgentScheduleFile.save(schedules, store: store, projectRoot: root)
+        Self.revision += 1
+        revisionSeen = Self.revision
     }
 
     nonisolated static func describe(_ date: Date) -> String {

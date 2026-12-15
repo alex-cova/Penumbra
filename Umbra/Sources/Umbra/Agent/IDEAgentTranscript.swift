@@ -15,7 +15,7 @@ struct IDEAgentEntry: Identifiable, Equatable {
         case subagent
     }
 
-    let id = UUID()
+    var id = UUID()
     var kind: Kind
     /// The message text, or a tool call's arguments as JSON.
     var text: String

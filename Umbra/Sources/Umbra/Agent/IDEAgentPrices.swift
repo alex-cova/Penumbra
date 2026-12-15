@@ -138,6 +138,7 @@ struct IDEAgentSavedTranscript: Codable {
     var usageByModel: [String: TokenUsage]? = nil
     /// The chat's helper agents and their transcripts.
     var subagents: [IDEAgentPersistedSubagent]? = nil
+    var recentRuns: [IDEAgentConversation.RecentRun]? = nil
     var jobs: [IDEAgentPersistedJob]? = nil
     var delegation: IDEAgentDelegation? = nil
 }

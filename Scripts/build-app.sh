@@ -48,13 +48,13 @@ fi
 cp "$BINARY" "$APP_DIR/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_DIR/Contents/MacOS/$APP_NAME"
 
-# The MCP server an external ACP agent starts to read the earlier messages of a chat it was handed
-# (docs/harness/agent-harness-10.md). Umbra looks for it next to its own binary and does without it.
-HELPER_NAME="umbra-conversation-mcp"
-echo "==> Building ${HELPER_NAME}…"
-swift build --package-path "$PACKAGE_PATH" -c "$CONFIGURATION" --build-system "$BUILD_SYSTEM" --product "$HELPER_NAME"
-cp "$BIN_PATH/$HELPER_NAME" "$APP_DIR/Contents/MacOS/$HELPER_NAME"
-chmod +x "$APP_DIR/Contents/MacOS/$HELPER_NAME"
+# Ship all three stdio/CLI entry points beside Umbra. Sign them before sealing the app.
+HELPERS=(umbra-conversation-mcp UmbraACP umbra-agent)
+for helper in "${HELPERS[@]}"; do
+  echo "==> Building $helper…"
+  swift build --package-path "$PACKAGE_PATH" -c "$CONFIGURATION" --build-system "$BUILD_SYSTEM" --product "$helper"
+  install -m 755 "$BIN_PATH/$helper" "$APP_DIR/Contents/MacOS/$helper"
+done
 
 SPARKLE_FRAMEWORK="$(find "$PACKAGE_PATH/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework" -path '*/Sparkle.framework' -print -quit)"
 if [[ -z "$SPARKLE_FRAMEWORK" || ! -d "$SPARKLE_FRAMEWORK" ]]; then
@@ -136,24 +136,30 @@ fi
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-}"
 if [[ -n "$SIGN_IDENTITY" ]]; then
   echo "==> Signing with identity: $SIGN_IDENTITY"
+  timestamp=--timestamp
+  if [[ "$SIGN_IDENTITY" == "-" ]]; then timestamp=--timestamp=none; fi
   # Inside out: loose Mach-O files (Sparkle's `Versions/B/Autoupdate` ships ad-hoc signed and is not
   # a bundle, so the bundle pass below never reaches it), then nested frameworks, XPC services and
-  # resource bundles, then the helper, then the app. `--deep` resigns children with the parent's
+  # resource bundles, then the helpers, then the app. `--deep` resigns children with the parent's
   # signature and drops their entitlements.
   while IFS= read -r -d '' item; do
     if file -b "$item" | grep -q 'Mach-O'; then
-      codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$item"
+      codesign --force --options runtime "$timestamp" --sign "$SIGN_IDENTITY" "$item"
     fi
   done < <(find "$APP_DIR/Contents/Frameworks" "$APP_DIR/Contents/Resources" -type f -perm +111 -print0)
   while IFS= read -r -d '' item; do
-    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$item"
+    codesign --force --options runtime "$timestamp" --sign "$SIGN_IDENTITY" "$item"
   done < <(find "$APP_DIR/Contents" -depth \( -name '*.framework' -o -name '*.xpc' -o -name '*.app' -o -name '*.bundle' -o -name '*.dylib' \) -print0)
-  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_DIR/Contents/MacOS/$HELPER_NAME"
-  codesign --force --options runtime --timestamp \
+  for helper in "${HELPERS[@]}"; do
+    codesign --force --options runtime "$timestamp" --sign "$SIGN_IDENTITY" "$APP_DIR/Contents/MacOS/$helper"
+    codesign --verify --strict "$APP_DIR/Contents/MacOS/$helper"
+  done
+  codesign --force --options runtime "$timestamp" \
     --entitlements "$ENTITLEMENTS" \
     --sign "$SIGN_IDENTITY" \
     "$APP_DIR"
   codesign --verify --deep --strict --verbose=2 "$APP_DIR"
+  python3 "$root/Scripts/verify-umbra-headless.py" "$APP_DIR"
 else
   echo "==> Skipping codesign (set CODESIGN_IDENTITY to sign)"
 fi

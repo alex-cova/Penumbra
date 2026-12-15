@@ -33,8 +33,8 @@ final class IDEAgentConversation: Identifiable {
     private(set) var isStoppingSubagents = false
     private(set) var stoppableTerminalCalls: Set<String> = []
     private(set) var runStartedAt: Date?
-    struct RecentRun: Identifiable {
-        let id = UUID()
+    struct RecentRun: Identifiable, Codable, Sendable {
+        let id: UUID
         let conversationID: UUID
         let promptID: UUID?
         let title: String
@@ -42,12 +42,25 @@ final class IDEAgentConversation: Identifiable {
         let outcome: String
         let finishedAt: Date
     }
+    @ObservationIgnored private(set) var receiptID = UUID()
+
+    // An in-flight checkpoint is read only after interruption. A clean finish replaces
+    // this provisional receipt under the same ID, including on repeated step saves.
+    private func receipts(outcome: String, at date: Date) -> [RecentRun] {
+        let prompt = entries.last { $0.kind == .user }
+        let run = RecentRun(id: receiptID, conversationID: conversationID, promptID: prompt?.id,
+                            title: Self.firstLine(of: prompt?.text ?? title, limit: 200),
+                            provider: activityProvider, outcome: outcome, finishedAt: date)
+        return [run] + recentRuns.prefix(7)
+    }
+
     private(set) var recentRuns: [RecentRun] = []
     private(set) var isRunning = false {
         // A wait to retry belongs to a run; however the run ended, it is over.
         didSet {
             if isRunning {
                 if !oldValue {
+                    receiptID = UUID()
                     runStartedAt = Date()
                     activityOutcome = "Finished"
                     changeScanLimited = false
@@ -64,11 +77,7 @@ final class IDEAgentConversation: Identifiable {
             if oldValue {
                 let now = Date()
                 lastActivity = now
-                let prompt = entries.last { $0.kind == .user }
-                recentRuns.insert(RecentRun(conversationID: conversationID, promptID: prompt?.id,
-                                             title: prompt?.text ?? title, provider: activityProvider,
-                                             outcome: activityOutcome, finishedAt: now), at: 0)
-                if recentRuns.count > 8 { recentRuns.removeLast() }
+                recentRuns = receipts(outcome: activityOutcome, at: now)
             }
         }
     }
@@ -403,7 +412,7 @@ final class IDEAgentConversation: Identifiable {
         self.appPermissionsFile = appPermissionsFile
         self.clientFactory = clientFactory
         self.mode = settings.mode
-        jobs.onChange = { [weak self] in self?.resave() }
+        jobs.onChange = { [weak self] in self?.saveJobChange() }
         jobs.currentPrompt = { [weak self] in self?.entries.last { $0.kind == .user }?.text ?? "" }
     }
 
@@ -1308,6 +1317,7 @@ final class IDEAgentConversation: Identifiable {
         append(.init(kind: .error, text: error))
         activityOutcome = "Failed to start"
         isRunning = false
+        saveHostActivity()
         status = nil
     }
 
@@ -1317,6 +1327,7 @@ final class IDEAgentConversation: Identifiable {
         append(.init(kind: .notice, text: "Stopped."))
         activityOutcome = "Stopped"
         isRunning = false
+        saveHostActivity()
         status = nil
         lastEnding = .stopped
         drainQueue()
@@ -1456,6 +1467,7 @@ final class IDEAgentConversation: Identifiable {
             self.isRunning = false
             self.status = nil
             self.shellTask = nil
+            self.saveHostActivity()
         }
         return false
     }
@@ -1838,6 +1850,7 @@ final class IDEAgentConversation: Identifiable {
         subagents = IDEAgentSubagents()
         openSubagentID = nil
         jobs.reset()
+        recentRuns = []
         usage = TokenUsage()
         usageByModel = [:]
         cost = 0
@@ -1851,6 +1864,7 @@ final class IDEAgentConversation: Identifiable {
         queue = []
         checkpointLog = nil
         restoredRuns = []
+        lastSavedCheckpoints = []
         conversationID = UUID()
         createdAt = Date()
         pendingLoadID = nil
@@ -1944,8 +1958,11 @@ final class IDEAgentConversation: Identifiable {
         // A chat saved mid-run (an interrupted run) can hold calls that never finished.
         IDEAgentEntry.settlingUnfinishedCalls(&entries)
         restoreSubagents(snapshot.host, blobs: blobs)
-        jobs.reset(to: IDEAgentSavedTranscript.jobs(in: snapshot.host))
+        let activity = IDEAgentSavedTranscript.activity(in: snapshot.host)
+        jobs.reset(to: activity.jobs)
+        recentRuns = Array(activity.runs.filter { $0.conversationID == snapshot.id }.prefix(8))
         restoredRuns = saved.checkpoints
+        lastSavedCheckpoints = saved.checkpoints
         checkpointLog = nil
         cost = saved.cost
         todos = saved.todos
@@ -2058,10 +2075,10 @@ final class IDEAgentConversation: Identifiable {
         items: [ConversationItem], checkpoints: [RunSnapshot], entries savedEntries: ArraySlice<IDEAgentEntry>? = nil,
         interrupted: Bool = false, children: [ChildSnapshot]? = nil
     ) {
-        guard let store, let root = host?.agentProjectRoot, !items.isEmpty else { return }
+        guard let store, let root = host?.agentProjectRoot, !items.isEmpty || !jobs.all.isEmpty || !recentRuns.isEmpty else { return }
         lastSavedCheckpoints = checkpoints
         let snapshot = SessionSnapshot(
-            id: conversationID, projectRoot: root.path, title: customTitle ?? SessionStore.title(from: items),
+            id: conversationID, projectRoot: root.path, title: customTitle ?? (items.isEmpty ? title : SessionStore.title(from: items)),
             createdAt: createdAt, updatedAt: Date(), items: items, totalUsage: usage,
             host: IDEAgentSavedTranscript.encode(
                 entries: savedEntries.map(Array.init) ?? entries, cost: cost, todos: todos, customTitle: customTitle,
@@ -2072,7 +2089,9 @@ final class IDEAgentConversation: Identifiable {
                 acpPinnedNative: acpPin != nil && acpPin?.agentID == nil,
                 acpSessionID: lastACPSessionID, acpLaunchFingerprint: acpLaunchFingerprint,
                 conversationArchive: conversationArchive, usageByModel: usageByModel,
-                subagents: subagents.all, jobs: jobs.saved, delegation: delegation),
+                subagents: subagents.all, jobs: jobs.saved,
+                recentRuns: isRunning ? receipts(outcome: "Interrupted", at: Date()) : recentRuns,
+                delegation: delegation),
             children: children ?? restoredChildren)
         // A write failure only costs the history; it is not worth interrupting the user for.
         try? store.save(snapshot)
@@ -3504,7 +3523,27 @@ final class IDEAgentConversation: Identifiable {
         }
     }
 
-    /// Saves the chat after something outside a run changed what it keeps.
+    /// Shell commands and startup errors belong to the UI. Keep the last complete model turn intact.
+    private func saveHostActivity() {
+        guard let store, let root = host?.agentProjectRoot else { return }
+        let snapshot = store.load(conversationID, projectRoot: root.path)
+        persist(items: snapshot?.items ?? restoredItems ?? [], checkpoints: lastSavedCheckpoints,
+                children: snapshot?.children)
+    }
+
+    private func saveJobChange() {
+        guard isRunning, shellTask == nil else { saveHostActivity(); return }
+        guard let store, let root = host?.agentProjectRoot else { return }
+        // Jobs may start between safe model checkpoints. Update only the job list
+        // so unfinished tool calls never enter the resumable model history.
+        guard var snapshot = store.load(conversationID, projectRoot: root.path), let data = snapshot.host,
+              var saved = try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: data) else { return }
+        saved.jobs = jobs.saved
+        guard let updated = try? JSONEncoder().encode(saved) else { return }
+        snapshot.host = updated
+        try? store.save(snapshot)
+    }
+
     private func resave() {
         guard !isRunning else { return }
         if acpSession != nil {
@@ -3516,8 +3555,8 @@ final class IDEAgentConversation: Identifiable {
                 guard let self, !self.isRunning, self.session === session else { return }
                 self.persist(items: items, checkpoints: checkpoints)
             }
-        } else if let restoredItems {
-            persist(items: restoredItems, checkpoints: restoredRuns)
+        } else {
+            persist(items: restoredItems ?? [], checkpoints: restoredRuns)
         }
     }
 

@@ -6,6 +6,7 @@ import Foundation
 struct IDEAgentPersistedEntry: Codable, Equatable {
     enum Kind: String, Codable { case user, assistant, toolCall, notice, error, changes }
 
+    var promptID: UUID?
     var kind: Kind
     var text: String
     var toolName: String?
@@ -46,7 +47,7 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
         subagents = entry.subagentIDs.isEmpty ? nil : entry.subagentIDs
         switch entry.kind {
         case .subagent: kind = .notice
-        case .user: kind = .user
+        case .user: kind = .user; promptID = entry.id
         case .assistant: kind = .assistant
         case .notice:
             kind = .notice
@@ -124,7 +125,7 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
         case .changes: IDEAgentEntry(kind: .changes, text: "")
         case .user:
             {
-                var entry = IDEAgentEntry(kind: .user, text: text)
+                var entry = IDEAgentEntry(id: promptID ?? UUID(), kind: .user, text: text)
                 entry.detail = detail
                 entry.attachments = attachments ?? []
                 entry.itemIndex = itemIndex
@@ -176,7 +177,7 @@ extension IDEAgentSavedTranscript {
         acpPinnedAgentID: UUID? = nil, acpPinnedNative: Bool = false, acpSessionID: String? = nil,
         acpLaunchFingerprint: String? = nil, conversationArchive: [HandoffTurn] = [],
         usageByModel: [String: TokenUsage] = [:], subagents: [IDEAgentSubagent] = [], jobs: [IDEAgentPersistedJob] = [],
-        delegation: IDEAgentDelegation? = nil
+        recentRuns: [IDEAgentConversation.RecentRun] = [], delegation: IDEAgentDelegation? = nil
     ) -> Data? {
         try? JSONEncoder().encode(IDEAgentSavedTranscript(
             entries: entries.compactMap(IDEAgentPersistedEntry.init), cost: cost, todos: todos.isEmpty ? nil : todos,
@@ -188,16 +189,19 @@ extension IDEAgentSavedTranscript {
             conversationArchive: conversationArchive.isEmpty ? nil : conversationArchive,
             usageByModel: usageByModel.isEmpty ? nil : usageByModel,
             subagents: subagents.isEmpty ? nil : subagents.map(IDEAgentPersistedSubagent.init),
-            jobs: jobs.isEmpty ? nil : jobs, delegation: delegation))
+            recentRuns: recentRuns.isEmpty ? nil : recentRuns, jobs: jobs.isEmpty ? nil : jobs, delegation: delegation))
     }
 
     static func subagents(in data: Data?) -> [IDEAgentPersistedSubagent] {
         data.flatMap { try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: $0) }?.subagents ?? []
     }
 
-    static func jobs(in data: Data?) -> [IDEAgentPersistedJob] {
-        data.flatMap { try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: $0) }?.jobs ?? []
+    static func activity(in data: Data?) -> (jobs: [IDEAgentPersistedJob], runs: [IDEAgentConversation.RecentRun]) {
+        let saved = data.flatMap { try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: $0) }
+        return (saved?.jobs ?? [], saved?.recentRuns ?? [])
     }
+
+    static func jobs(in data: Data?) -> [IDEAgentPersistedJob] { activity(in: data).jobs }
 
     /// A blob from before cost was saved is a bare array of rows; it reads as having no known cost.
     static func decode(_ data: Data?) -> (

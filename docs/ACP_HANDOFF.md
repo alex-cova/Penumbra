@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-**Next up is P2.** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is in the working tree. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
+**P2 is in progress. Continue with P2.3.** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is committed as `adf42a6f`. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
 
 ## P0 baseline to preserve
 
@@ -82,12 +82,35 @@ Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the wor
 
 ## P2 follow-up
 
-- Persist run and schedule receipts across restarts. Reattach only to verified managed jobs. Test crash recovery and missed schedules.
-- Verify packaged headless executables, signing and clean-install invocation. Source-built `UmbraACP` passed a smoke check. The inspected 1.7.5 installation lacked the headless binaries.
+### [x] P2.1 Recover run and schedule history
+
+- Chat snapshots keep the eight most recent runs, with stable links to user messages. A pending receipt records “Interrupted” at the last checkpoint. A normal ending replaces it under the same ID. Activity reflects chats that have been loaded.
+- Shell-only chats can save jobs without inventing model history. Job transitions during a model turn update the jobs in the last safe snapshot. A restored job with no ending is “Unknown”. Only the owning process has a verified cancellation handle. There is no service for cross-process reattachment. Never infer ownership from a PID or command.
+- Scheduled chats and the project log share a run ID. An unfinished record is reconciled with its matching chat receipt on the next tick, or marked interrupted if none exists. An active owner in another window of this process keeps the run live. Missed schedules are offered once as drafts. The log and schedule files remain separate best-effort writes.
+- Tests simulate interruption, a lost schedule ending, a second open window, a failed ACP startup, a shell-only chat, and a missed schedule across controller recreation. These use temporary stores.
+
+### [x] P2.2 Package and probe headless executables
+
+- `Scripts/build-app.sh` builds, installs and signs `UmbraACP`, `umbra-agent` and `umbra-conversation-mcp` under `Contents/MacOS`. The earlier inspected 1.7.5 installation lacked the first two. The local installation is unchanged.
+- Signed builds run `python3 Scripts/verify-umbra-headless.py /path/to/Umbra.app`. It checks signatures, CLI usage, and ACP and MCP initialization with an empty temporary home and a placeholder key. No model request is sent.
+- Local verification used an ad hoc signed debug build and a separate extraction of its zip. Release CI must still check Developer ID signing, notarization and a fresh Mac install.
+
+### [ ] P2.3 Extend MCP
+
 - Extend MCP OAuth, resources and prompts with explicit access controls and cancellation tests.
-- Evaluate ACP v2 behind an opt-in switch with v1 compatibility fixtures.
+
+### [ ] P2.4 Evaluate ACP v2
+
+- Evaluate behind an opt-in switch with v1 compatibility fixtures. Leave v1 as the default.
 
 ## Verification
+
+P2 on 2026-12-14 covered 147 AgentKit and 337 Umbra tests. Two Umbra filesystem cases failed inside the sandbox and passed separately with normal macOS access (`testUnsafePackageTreesAreDiscardedWithoutRunningAnything` and `testDirectorySizeAndFreeBytes`). The extracted app passed strict signature verification and the headless checks. After fixing a preferences warning specific to bundled helpers, the rebuilt helpers passed again in the extracted app after ad hoc signing. No paid model prompt, GUI pass or production release was performed.
+
+```sh
+swift test --package-path Packages/AgentKit --filter 'MCP|ACP'
+swift test --package-path Umbra --filter 'IDEAgentSched|IDEAgentSessions|IDEAgentJobs|IDEAgentHistory|IDEAgentControllerTests|IDEAgentSubagent|IDEAIInspector|IDEACP'
+```
 
 P1.6 on 2026-12-14 passed 88 AgentKit and 248 Umbra tests. The Umbra adapter tests needed normal filesystem access. The recorded chat replay passed ten consecutive runs. See the inventory for the separate opt-in diagnostic. It sends no prompts and may create empty provider sessions.
 

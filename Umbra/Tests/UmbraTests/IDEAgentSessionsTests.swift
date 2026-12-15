@@ -100,6 +100,10 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(second.entries.map(\.text).filter { !$0.isEmpty }.first, "what does A.txt say?")
         XCTAssertEqual(second.entries.last?.text, "It says hello.")
         XCTAssertEqual(second.conversationID, first.conversationID)
+        let receipt = try XCTUnwrap(second.selected.recentRuns.first)
+        XCTAssertEqual(receipt.id, first.selected.recentRuns.first?.id)
+        XCTAssertEqual(receipt.promptID, second.entries.first { $0.kind == .user }?.id)
+        XCTAssertEqual(receipt.outcome, "Completed")
         let tool = try XCTUnwrap(second.entries.first { $0.kind == .toolCall(name: "read_file") })
         XCTAssertEqual(tool.output?.isError, false)
         XCTAssertTrue(tool.output?.text.contains("hello") == true)
@@ -110,6 +114,39 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         guard case .user(let sent) = items[0] else { return XCTFail("first item should be the original message") }
         XCTAssertTrue(sent.hasSuffix("what does A.txt say?"))
         XCTAssertEqual(second.history.count, 1, "the resumed conversation is updated, not duplicated")
+    }
+
+    func testShellOnlyChatRecoversJobWithoutGivingControlToASecondWindow() async throws {
+        let (first, _) = makeController([])
+        let chat = first.selected
+        XCTAssertTrue(chat.runShell("sleep 30 &"))
+        defer { chat.jobs.stopAll() }
+        await waitFor("job starts") { chat.jobs.hasRunning }
+        let id = try XCTUnwrap(chat.jobs.running.first?.id)
+        let snapshot = try savedSnapshot(chat.conversationID)
+        XCTAssertTrue(snapshot.items.isEmpty)
+        let (second, client) = makeController([])
+        second.resume(chat.conversationID)
+        XCTAssertEqual(second.selected.jobs[id]?.ending, .unknown)
+        second.selected.jobs.stop(id)
+        XCTAssertTrue(chat.jobs.hasRunning)
+        XCTAssertTrue(client.requests.isEmpty)
+        chat.jobs.stop(id)
+        await waitFor("job ends") { !chat.jobs.hasRunning }
+        let finished = try savedSnapshot(chat.conversationID)
+        XCTAssertEqual(IDEAgentSavedTranscript.jobs(in: finished.host).first?.ending, .stopped)
+    }
+
+    func testForegroundShellReceiptSurvivesRelaunch() async throws {
+        let (first, _) = makeController([])
+        let chat = first.selected
+        chat.runShell("printf hello")
+        await waitFor("command ends") { !chat.isRunning }
+        let (second, _) = makeController([])
+        second.resume(chat.conversationID)
+        XCTAssertEqual(second.selected.recentRuns.map(\.outcome), ["Completed"])
+        XCTAssertEqual(second.selected.jobs.all.first?.command, "printf hello")
+        XCTAssertFalse(second.entries.contains(where: \.canResume))
     }
 
     func testNewConversationKeepsTheOldOneInTheHistory() async {
@@ -222,11 +259,15 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         await waitFor("the run is written down before its first step ends") { self.loadSnapshot(id) != nil }
         let during = try savedSnapshot(id)
         XCTAssertTrue(IDEAgentSavedTranscript.decode(during.host).runInProgress)
+        let provisional = try XCTUnwrap(IDEAgentSavedTranscript.activity(in: during.host).runs.first)
+        XCTAssertEqual(provisional.outcome, "Interrupted")
         XCTAssertEqual(during.items.count, 1, "the message is in the file, with no answer yet")
         XCTAssertEqual(IDEAgentSavedTranscript.decode(during.host).entries.map(\.kind), [.user])
 
         await waitFor("the run ends") { !controller.isRunning }
         let after = try savedSnapshot(id)
+        XCTAssertEqual(IDEAgentSavedTranscript.activity(in: after.host).runs.map(\.id), [provisional.id])
+        XCTAssertEqual(IDEAgentSavedTranscript.activity(in: after.host).runs.first?.outcome, "Completed")
         XCTAssertFalse(IDEAgentSavedTranscript.decode(after.host).runInProgress, "the end of the run clears the mark")
         XCTAssertEqual(IDEAgentSavedTranscript.decode(after.host).entries.map(\.kind), [.user, .assistant])
     }
@@ -298,6 +339,8 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         // A third reader sees the notice (it is part of the transcript) but no new mark.
         let (third, _) = makeController([])
         third.resume(id)
+        XCTAssertEqual(third.selected.recentRuns.first?.outcome, "Interrupted")
+        XCTAssertEqual(third.selected.recentRuns.map(\.id), second.selected.recentRuns.map(\.id))
         XCTAssertEqual(third.entries.filter { $0.canResume }.count, 1)
         XCTAssertEqual(third.entries.filter { $0.text.contains("interrupted when Umbra closed") }.count, 1)
     }
