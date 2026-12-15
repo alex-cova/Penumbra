@@ -61,13 +61,15 @@ public struct SubagentSessionStatus: Sendable, Equatable, Identifiable {
     public var linkedCallID: String?
     /// The latest message another session sent it, capped.
     public var lastMessage: String?
+    /// Paths the child wrote through the client, or reported editing in a call that completed. Capped.
+    public var changedFiles: [String]
     /// False for a child known only from replayed history, or after the connection dropped.
     public var isLive: Bool
 
     public init(
         id: String, parentID: String, title: String? = nil, description: String? = nil, activity: Activity? = nil,
         canCancel: Bool = false, cwd: String? = nil, additionalDirectories: [String] = [], linkedCallID: String? = nil,
-        lastMessage: String? = nil, isLive: Bool = false
+        lastMessage: String? = nil, changedFiles: [String] = [], isLive: Bool = false
     ) {
         self.id = id
         self.parentID = parentID
@@ -79,6 +81,7 @@ public struct SubagentSessionStatus: Sendable, Equatable, Identifiable {
         self.additionalDirectories = additionalDirectories
         self.linkedCallID = linkedCallID
         self.lastMessage = lastMessage
+        self.changedFiles = changedFiles
         self.isLive = isLive
     }
 }

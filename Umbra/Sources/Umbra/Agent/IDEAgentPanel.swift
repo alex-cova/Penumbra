@@ -60,6 +60,10 @@ struct IDEAgentPanel: View {
             if placement == .aiMode, agent.entries.isEmpty {
                 aiEmptyGreeting
                     .ideTransition(.move(edge: .top).combined(with: .opacity))
+            } else if let child = agent.selected.openSubagentID.flatMap({ agent.selected.subagents[$0] }) {
+                IDEAgentSubagentView(child: child, conversation: agent.selected)
+                    .id(child.id)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 transcript
                     .ideTransition(.opacity.combined(with: .move(edge: .bottom)))
@@ -197,6 +201,10 @@ struct IDEAgentPanel: View {
                     } else {
                         changesRequest += 1
                     }
+                }, openSubagent: { conversation, id in
+                    agent.select(conversation.id)
+                    conversation.openSubagentID = id
+                    isActivityPresented = false
                 })
                 .frame(width: 440, height: 360)
             }
@@ -261,7 +269,8 @@ struct IDEAgentPanel: View {
                 LazyVStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
                     ForEach(IDEAgentTranscriptRows.make(agent.entries, isRunning: agent.isRunning)) { row in
                         switch row {
-                        case .entry(let entry) where entry.isWaitingForUser:
+                        case .entry(let entry)
+                            where entry.isWaitingForUser || agent.selected.isWaitingOnSubagent(entry):
                             IDEAgentEntryView(entry: entry).id(entry.id)
                                 .ideFindHighlight(entry.id == findCurrent)
                                 .onScrollVisibilityChange(threshold: 0.3) { pendingVisibility[entry.id] = $0 }
@@ -332,6 +341,7 @@ struct IDEAgentPanel: View {
 
     /// Scrolls to an entry, opening the work group it is folded into first.
     private func reveal(_ entryID: UUID) {
+        agent.selected.openSubagentID = nil
         let rows = IDEAgentTranscriptRows.make(agent.entries, isRunning: agent.isRunning)
         guard let rowID = IDEAgentTranscriptRows.rowID(containing: entryID, in: rows) else { return }
         if rowID != entryID, groupToggles[rowID] != true {

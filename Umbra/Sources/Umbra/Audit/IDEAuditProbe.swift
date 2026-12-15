@@ -1282,6 +1282,7 @@ enum IDEAuditProbe {
             case .notice: kind = "notice"
             case .error: kind = "error"
             case .changes: kind = "changes"
+            case .subagent: kind = "subagent"
             }
             let output = entry.output?.text ?? entry.liveOutput
             return ["kind": kind, "text": String(entry.text.prefix(500)),

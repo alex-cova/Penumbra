@@ -7,6 +7,7 @@ struct IDEAgentActivityView: View {
     let open: (IDEAgentConversation, UUID?) -> Void
     let openScheduled: (UUID) -> Void
     let openChanges: (IDEAgentConversation) -> Void
+    var openSubagent: (IDEAgentConversation, String) -> Void = { _, _ in }
 
     private struct RecentActivity: Identifiable {
         let id: UUID
@@ -35,6 +36,12 @@ struct IDEAgentActivityView: View {
                                    open: { open(conversation, run.promptID) })
                 }
             }
+            items += conversation.subagents.all.compactMap { child in
+                guard !child.isLive, let date = child.finishedAt else { return nil }
+                return RecentActivity(id: UUID(), date: date, title: child.title,
+                                      detail: "Subagent · \(child.stateText) · \(conversation.title)", symbol: "person.2",
+                                      open: { openSubagent(conversation, child.id) })
+            }
             items += conversation.entries.suffix(60).compactMap { entry -> RecentActivity? in
                 guard let date = entry.toolFinishedAt else { return nil }
                 if entry.kind == .notice {
@@ -48,7 +55,8 @@ struct IDEAgentActivityView: View {
                                           detail: "Command · \(outcome) · \(conversation.title)", symbol: "terminal",
                                           open: { open(conversation, entry.id) })
                 }
-                guard name == "task" || name == "explore",
+                // A call whose child has a record is listed through the record below.
+                guard name == "task" || name == "explore", entry.subagentIDs.isEmpty,
                       (try? JSONValue(parsing: entry.text))?["background"]?.boolValue != true else { return nil }
                 return RecentActivity(id: entry.id, date: date, title: IDEAgentToolSummary.title(name: name, arguments: entry.text),
                                       detail: "Subagent · \(outcome) · \(conversation.title)", symbol: "person.2",
@@ -59,7 +67,8 @@ struct IDEAgentActivityView: View {
     }
 
     var body: some View {
-        let active = agent.conversations.filter(\.isRunning)
+        // An external child can outlive the turn that started it.
+        let active = agent.conversations.filter { $0.isRunning || !$0.subagents.live.isEmpty }
         let recent = self.recent
 
         if active.isEmpty && recent.isEmpty {
@@ -72,15 +81,16 @@ struct IDEAgentActivityView: View {
                         heading("Active")
                         ForEach(active) { conversation in
                             runRow(conversation)
-                            ForEach(conversation.runningChildren) { child in
-                                let entry = conversation.entries.first {
-                                    $0.callID.flatMap { conversation.runningChildCalls[$0] } == child.id
-                                }
-                                activityRow(title: child.description.isEmpty ? child.agent : child.description,
-                                            detail: "\(child.agent) · Subagent", symbol: "person.2",
-                                            open: { open(conversation, entry?.id) },
-                                            stop: { conversation.stopSubagent(sessionID: child.id) })
-                                    .padding(.leading, IDEAppearance.Spacing.md)
+                            ForEach(Self.liveRows(conversation.subagents), id: \.child.id) { row in
+                                activityRow(
+                                    title: row.child.title,
+                                    detail: Self.detail(row.child, in: conversation.subagents),
+                                    symbol: row.child.state == .waiting ? "exclamationmark.circle" : "person.2",
+                                    date: row.child.startedAt,
+                                    open: { openSubagent(conversation, row.child.id) },
+                                    stop: conversation.canStopSubagent(row.child)
+                                        ? { conversation.stopSubagent(id: row.child.id) } : nil)
+                                    .padding(.leading, IDEAppearance.Spacing.md * CGFloat(row.depth + 1))
                             }
                             ForEach(IDEAgentCommandLog.items(conversation.entries).filter(\.isRunning)) { command in
                                 activityRow(title: command.line, detail: "Command", symbol: "terminal",
@@ -105,6 +115,20 @@ struct IDEAgentActivityView: View {
         }
     }
 
+    /// The children still going, each under its parent. A finished parent keeps its place while one of
+    /// its own is running.
+    static func liveRows(_ subagents: IDEAgentSubagents) -> [(child: IDEAgentSubagent, depth: Int)] {
+        subagents.all.filter { child in subagents.subtree(of: child.id).contains(where: \.isLive) }
+            .map { (child: $0, depth: subagents.path(to: $0.id).count - 1) }
+    }
+
+    static func detail(_ child: IDEAgentSubagent, in subagents: IDEAgentSubagents) -> String {
+        let parent = child.parentID.flatMap { subagents[$0]?.title }
+        return [child.agent.isEmpty ? nil : child.agent, parent.map { "Subagent of \($0)" } ?? "Subagent",
+                child.stateText, child.lastUpdate.isEmpty ? nil : child.lastUpdate]
+            .compactMap(\.self).joined(separator: " · ")
+    }
+
     private func heading(_ title: String) -> some View {
         Text(title)
             .font(IDEAppearance.Typography.sectionHeader)
@@ -113,16 +137,19 @@ struct IDEAgentActivityView: View {
     }
 
     private func runRow(_ conversation: IDEAgentConversation) -> some View {
-        let state = conversation.isAwaitingUser ? "Waiting for you" : conversation.status ?? "Running"
+        // A chat whose turn has ended is listed only for the children it left running; its Stop ends them all.
+        let idle = conversation.isRunning ? "Running" : "Subagents working"
+        let state = conversation.isAwaitingUser ? "Waiting for you" : conversation.status ?? idle
         let hasChanges = !conversation.liveChanges.isEmpty || conversation.entries.contains { $0.kind == .changes && !$0.isReverted }
         let scheduled = agent.scheduler.runs.contains { $0.conversationID == conversation.conversationID }
         return activityRow(
             title: conversation.title,
             detail: "\(conversation.activityProvider) · \(state)",
             symbol: conversation.isAwaitingUser ? "exclamationmark.circle" : scheduled ? "calendar" : "hourglass",
-            date: conversation.runStartedAt, open: { open(conversation, conversation.pendingDecision?.id) },
+            date: conversation.isRunning ? conversation.runStartedAt : nil,
+            open: { open(conversation, conversation.pendingDecision?.id) },
             changes: hasChanges ? { openChanges(conversation) } : nil,
-            stop: { conversation.stop() })
+            stop: conversation.isRunning || !conversation.lingeringSubagents.isEmpty ? { conversation.stop() } : nil)
     }
 
     private func activityRow(title: String, detail: String, symbol: String, date: Date? = nil,

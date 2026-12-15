@@ -250,7 +250,8 @@ struct IDEAgentToolCard: View {
                             .foregroundStyle(isRefused ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
                     }
                     statusIcon
-                    if let callID = entry.callID, workspace.agent.selected.runningChildCalls[callID] != nil {
+                    if entry.subagentID == nil, let callID = entry.callID,
+                       workspace.agent.selected.runningChildCalls[callID] != nil {
                         Button("Stop") { workspace.agent.stopSubagentCall(callID: callID) }
                             .font(IDEAppearance.Typography.caption)
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -269,15 +270,17 @@ struct IDEAgentToolCard: View {
                 Divider().overlay(IDEAppearance.ColorToken.border)
                 IDEAgentApprovalView(
                     request: request,
-                    decide: { workspace.agent.decide(callID: request.callID, $0) },
-                    approveWith: { workspace.agent.selected.approve(callID: request.callID, shortcut: $0) },
+                    decide: { workspace.agent.selected.decide(callID: request.callID, child: entry.subagentID, $0) },
+                    approveWith: {
+                        workspace.agent.selected.approve(callID: request.callID, child: entry.subagentID, shortcut: $0)
+                    },
                     onCopyFailed: { workspace.agent.showToast(.copyFailed($0)) })
             }
 
             if let question = entry.question, entry.output == nil {
                 Divider().overlay(IDEAppearance.ColorToken.border)
                 IDEAgentQuestionView(question: question) { answer in
-                    workspace.agent.answer(callID: question.callID, text: answer)
+                    workspace.agent.selected.answer(callID: question.callID, child: entry.subagentID, text: answer)
                 }
             }
 
@@ -304,6 +307,11 @@ struct IDEAgentToolCard: View {
                     .padding(IDEAppearance.Spacing.sm)
                     // A huge file read must not make the transcript heavy; the model got all of it.
                     .frame(maxHeight: 240)
+            }
+
+            if !entry.subagentIDs.isEmpty {
+                Divider().overlay(IDEAppearance.ColorToken.border)
+                IDEAgentSubagentStrips(ids: entry.subagentIDs)
             }
         }
         .background(IDEAppearance.ColorToken.card.opacity(IDEAppearance.Opacity.dimmed))

@@ -22,6 +22,8 @@ struct IDEAgentEntryView: View {
             IDEAgentChangesCard(entry: entry)
         case .notice:
             IDEAgentNoticeText(text: entry.text)
+        case .subagent:
+            IDEAgentSubagentStrips(ids: entry.subagentIDs)
         case .error:
             IDEAgentErrorRow(entry: entry)
         }

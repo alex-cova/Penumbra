@@ -11,6 +11,8 @@ struct IDEAgentEntry: Identifiable, Equatable {
         case error
         /// "N files changed" for one run, with Show Diff and Revert Run.
         case changes
+        /// A child session an external agent announced that no call of the transcript stands for.
+        case subagent
     }
 
     let id = UUID()
@@ -71,6 +73,11 @@ struct IDEAgentEntry: Identifiable, Equatable {
     var canRetry = false
     /// For the notice of an interrupted run: the saved steps are in the history, and Resume carries on from them.
     var canResume = false
+
+    /// The helper agents this row shows (`IDEAgentSubagents`): a `.subagent` row's one, a call's children.
+    var subagentIDs: [String] = []
+    /// For a row inside a helper agent's own transcript: that agent. Its cards are answered to it.
+    var subagentID: String?
 
     var isFinishedToolCall: Bool { output != nil }
 

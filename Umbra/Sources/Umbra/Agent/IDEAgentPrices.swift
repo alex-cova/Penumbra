@@ -136,4 +136,6 @@ struct IDEAgentSavedTranscript: Codable {
     /// Tokens per model id (main and helper models), for the usage view. Absent on older files, which
     /// attribute the session's total to the chat's model.
     var usageByModel: [String: TokenUsage]? = nil
+    /// The chat's helper agents and their transcripts.
+    var subagents: [IDEAgentPersistedSubagent]? = nil
 }

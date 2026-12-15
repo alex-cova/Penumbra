@@ -34,6 +34,8 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
     var deletedPaths: Set<String>?
     var possibleRenames: [String: String]?
     var renames: [String: String]?
+    /// The helper agents the row shows. A `.subagent` row is saved as a notice, which older builds read.
+    var subagents: [String]?
 
     init?(_ entry: IDEAgentEntry) {
         text = entry.text
@@ -41,7 +43,9 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
         detail = entry.detail
         attachments = entry.attachments.isEmpty ? nil : entry.attachments
         itemIndex = entry.itemIndex
+        subagents = entry.subagentIDs.isEmpty ? nil : entry.subagentIDs
         switch entry.kind {
+        case .subagent: kind = .notice
         case .user: kind = .user
         case .assistant: kind = .assistant
         case .notice:
@@ -129,7 +133,8 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
         case .assistant: IDEAgentEntry(kind: .assistant, text: text)
         case .notice:
             {
-                var entry = IDEAgentEntry(kind: .notice, text: text)
+                var entry = IDEAgentEntry(kind: subagents == nil ? .notice : .subagent, text: text)
+                entry.subagentIDs = subagents ?? []
                 entry.toolFinishedAt = toolFinishedAt
                 return entry
             }()
@@ -148,6 +153,7 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
                 entry.toolStartedAt = toolStartedAt
                 entry.toolFinishedAt = toolFinishedAt
                 entry.workingDirectory = workingDirectory
+                entry.subagentIDs = subagents ?? []
                 return entry
             }()
         }
@@ -169,7 +175,7 @@ extension IDEAgentSavedTranscript {
         modelChoice: IDEAIModelChoice? = nil, runInProgress: Bool = false, queued: [String] = [], chatRoot: String? = nil,
         acpPinnedAgentID: UUID? = nil, acpPinnedNative: Bool = false, acpSessionID: String? = nil,
         acpLaunchFingerprint: String? = nil, conversationArchive: [HandoffTurn] = [],
-        usageByModel: [String: TokenUsage] = [:]
+        usageByModel: [String: TokenUsage] = [:], subagents: [IDEAgentSubagent] = []
     ) -> Data? {
         try? JSONEncoder().encode(IDEAgentSavedTranscript(
             entries: entries.compactMap(IDEAgentPersistedEntry.init), cost: cost, todos: todos.isEmpty ? nil : todos,
@@ -179,7 +185,12 @@ extension IDEAgentSavedTranscript {
             acpPinnedAgentID: acpPinnedAgentID, acpPinnedNative: acpPinnedNative ? true : nil,
             acpSessionID: acpSessionID, acpLaunchFingerprint: acpLaunchFingerprint,
             conversationArchive: conversationArchive.isEmpty ? nil : conversationArchive,
-            usageByModel: usageByModel.isEmpty ? nil : usageByModel))
+            usageByModel: usageByModel.isEmpty ? nil : usageByModel,
+            subagents: subagents.isEmpty ? nil : subagents.map(IDEAgentPersistedSubagent.init)))
+    }
+
+    static func subagents(in data: Data?) -> [IDEAgentPersistedSubagent] {
+        data.flatMap { try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: $0) }?.subagents ?? []
     }
 
     /// A blob from before cost was saved is a bare array of rows; it reads as having no known cost.
@@ -201,5 +212,64 @@ extension IDEAgentSavedTranscript {
             return (rows, nil, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:])
         }
         return ([], 0, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:])
+    }
+}
+
+/// A helper agent as saved with its chat. Cards and live state do not survive; the transcript does.
+struct IDEAgentPersistedSubagent: Codable, Equatable {
+    var id: String
+    var parentID: String?
+    var title: String
+    var agent: String
+    var task: String
+    var state: IDEAgentSubagent.State
+    var problem: String?
+    var startedAt: Date?
+    var updatedAt: Date?
+    var finishedAt: Date?
+    var lastUpdate: String
+    var entries: [IDEAgentPersistedEntry]
+    var changedFiles: [String]
+    var callID: String?
+    var isExternal: Bool
+
+    static let maxSavedEntries = 100
+
+    init(_ child: IDEAgentSubagent) {
+        id = child.id
+        parentID = child.parentID
+        title = child.title
+        agent = child.agent
+        task = child.task
+        state = child.state
+        problem = child.problem
+        startedAt = child.startedAt
+        updatedAt = child.updatedAt
+        finishedAt = child.finishedAt
+        lastUpdate = child.lastUpdate
+        entries = child.entries.suffix(Self.maxSavedEntries).compactMap(IDEAgentPersistedEntry.init)
+        changedFiles = child.changedFiles
+        callID = child.callID
+        isExternal = child.isExternal
+    }
+
+    func restored(blobs: (any CheckpointBlobStore)?) -> IDEAgentSubagent {
+        var child = IDEAgentSubagent(id: id, parentID: parentID, title: title, isExternal: isExternal)
+        child.agent = agent
+        child.task = task
+        child.state = state
+        child.problem = problem
+        child.startedAt = startedAt
+        child.updatedAt = updatedAt
+        child.finishedAt = finishedAt
+        child.lastUpdate = lastUpdate
+        child.entries = entries.compactMap { saved in
+            var entry = saved.restoredEntry(blobs: blobs)
+            entry?.subagentID = id
+            return entry
+        }
+        child.changedFiles = changedFiles
+        child.callID = callID
+        return child
     }
 }

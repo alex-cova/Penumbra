@@ -94,6 +94,8 @@ enum IDEAgentTranscriptRows {
     static func isGroupable(_ entry: IDEAgentEntry) -> Bool {
         guard case .toolCall(let name) = entry.kind else { return false }
         if name == "exit_plan_mode" || entry.plan != nil { return false }
+        // A helper agent's status, cards and Stop stay in view.
+        if !entry.subagentIDs.isEmpty { return false }
         if entry.question != nil || entry.elicitation != nil { return false }
         if entry.approval != nil, entry.output == nil { return false }
         if entry.output?.isError == true { return false }

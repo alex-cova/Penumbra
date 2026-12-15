@@ -225,7 +225,7 @@ private struct IDEAIChatMessageView: View {
                 if entry.canRetry { Button("Retry", action: retry).controlSize(.small) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        case .toolCall, .changes:
+        case .toolCall, .changes, .subagent:
             EmptyView()
         }
     }

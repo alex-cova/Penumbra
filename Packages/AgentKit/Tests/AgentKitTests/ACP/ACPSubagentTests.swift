@@ -298,8 +298,15 @@ import Testing
 
     @Test func loadReplayIsHistoricalUntilTheResponse() async throws {
         let (session, agent) = await setUp()
+        let seen = ACPLocked<[AgentEvent]>([])
+        let stream = await session.childEvents()
+        let reader = Task { for await event in stream { seen.mutate { $0.append(event) } } }
+        defer { reader.cancel() }
         agent.onLoad = { agent in
             await agent.announce("A", parent: "old", title: "Past", capabilities: Self.cancellable, state: Self.running)
+            await agent.emit(sessionId: "A", update: .object([
+                "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": "replayed"]),
+            ]))
         }
         _ = try await session.loadSession(id: "old")
         let past = await status(session, "A")
@@ -313,6 +320,9 @@ import Testing
         _ = await drive(await session.send("Go")) { _, _ in }
         let now = await status(session, "A")
         #expect(now?.canCancel == true && now?.activity == .running && now?.isLive == true)
+        await session.close()
+        await reader.value
+        #expect(childEvents(seen.get(), "A").isEmpty, "replayed history is not sent again")
     }
 
     @Test func disconnectResolvesChildRequestsAndMarksChildrenUnknown() async throws {
@@ -399,6 +409,41 @@ import Testing
         #expect(outcome.get() == "cancelled")
         #expect(childEvents(events, "A").contains { if case .toolCallFinished("p", _, _) = $0 { true } else { false } })
         #expect(await status(session, "A")?.activity == .idle(stopReason: "cancelled", error: nil))
+    }
+
+    @Test func childEventsOutliveTheParentsTurn() async throws {
+        let (session, agent) = await setUp(hostServices: ACPHostServices(writeTextFile: { _ in }))
+        let seen = ACPLocked<[AgentEvent]>([])
+        let stream = await session.childEvents()
+        let reader = Task { for await event in stream { seen.mutate { $0.append(event) } } }
+        agent.onPrompt = { agent, _ in
+            await agent.announce("A", state: Self.running)
+            return "end_turn"
+        }
+        let run = await drive(await session.send("Go")) { _, _ in }
+        #expect(!run.contains { if case .subagent = $0 { true } else { false } })
+        #expect(!run.contains { if case .subagentSession = $0 { true } else { false } })
+
+        await agent.emit(sessionId: "A", update: .object([
+            "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": "late"]),
+        ]))
+        await agent.toolCall(sessionId: "A", id: "t1", title: "Late tool")
+        await agent.request("fs/write_text_file", ["sessionId": "A", "path": "/tmp/project/late", "content": "x"])
+        let outcome = ACPLocked<String?>(nil)
+        let asking = Task { outcome.set(await agent.requestPermission(sessionId: "A", toolCallId: "p")) }
+        await until { await !session.awaitingApproval(childSessionID: "A").isEmpty }
+        await session.resolveApproval(callID: "p", childSessionID: "A", decision: .approve)
+        await asking.value
+        #expect(outcome.get() == "allow-once")
+        #expect(await status(session, "A")?.changedFiles == ["/tmp/project/late"])
+
+        await session.close()
+        await reader.value
+        let events = seen.get()
+        #expect(childEvents(events, "A").contains(.textDelta("late")))
+        #expect(childEvents(events, "A").contains { if case .toolCallFinished("t1", _, _) = $0 { true } else { false } })
+        #expect(childEvents(events, "A").contains { if case .approvalRequested = $0 { true } else { false } })
+        #expect(events.contains { if case .subagentSession(let child) = $0 { child.activity == .running } else { false } })
     }
 
     @Test func wireShapes() throws {

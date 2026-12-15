@@ -2,7 +2,8 @@ import AgentKit
 import SwiftUI
 
 /// The strip above the composer that shows one thing at a time: an approval whose card is out of view,
-/// then a request waiting to be retried. Nothing shows when neither applies.
+/// then a request waiting to be retried, then subagents still working after their reply ended. Nothing
+/// shows when none applies.
 struct IDEAgentBannerLane: View {
     let conversation: IDEAgentConversation
     /// Whether the pending card is on screen; the bar only stands in for a card the user cannot see.
@@ -19,6 +20,9 @@ struct IDEAgentBannerLane: View {
                     .id(entry.id)
             } else if let retry = conversation.retryState {
                 IDEAgentRetryBanner(state: retry, stop: stop, retryNow: retryNow)
+            } else if !conversation.lingeringSubagents.isEmpty {
+                IDEAgentLingeringBanner(
+                    count: conversation.lingeringSubagents.count, isStopping: conversation.isStoppingSubagents, stop: stop)
             }
         }
         .ideTransition(.opacity.combined(with: .move(edge: .bottom)))
@@ -76,6 +80,25 @@ struct IDEAgentRetryBanner: View {
                     .disabled(state.nextAttemptAt <= context.date)
                     .help("Send the request again now instead of waiting")
             }
+        }
+    }
+}
+
+/// The reply has ended and helpers it started have not: the message box shows no Stop then, so this does.
+struct IDEAgentLingeringBanner: View {
+    let count: Int
+    let isStopping: Bool
+    let stop: () -> Void
+
+    var body: some View {
+        IDEAgentBanner(
+            systemImage: "person.2", tint: .orange,
+            title: isStopping ? "Stopping subagents…" : count == 1 ? "1 subagent is still working" : "\(count) subagents are still working",
+            detail: "The reply has ended, but they can still change files."
+        ) {
+            Button("Stop All", action: stop)
+                .disabled(isStopping)
+                .help("Stop every subagent and the commands they started")
         }
     }
 }
