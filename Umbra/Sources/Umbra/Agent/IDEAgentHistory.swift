@@ -175,7 +175,8 @@ extension IDEAgentSavedTranscript {
         modelChoice: IDEAIModelChoice? = nil, runInProgress: Bool = false, queued: [String] = [], chatRoot: String? = nil,
         acpPinnedAgentID: UUID? = nil, acpPinnedNative: Bool = false, acpSessionID: String? = nil,
         acpLaunchFingerprint: String? = nil, conversationArchive: [HandoffTurn] = [],
-        usageByModel: [String: TokenUsage] = [:], subagents: [IDEAgentSubagent] = [], jobs: [IDEAgentPersistedJob] = []
+        usageByModel: [String: TokenUsage] = [:], subagents: [IDEAgentSubagent] = [], jobs: [IDEAgentPersistedJob] = [],
+        delegation: IDEAgentDelegation? = nil
     ) -> Data? {
         try? JSONEncoder().encode(IDEAgentSavedTranscript(
             entries: entries.compactMap(IDEAgentPersistedEntry.init), cost: cost, todos: todos.isEmpty ? nil : todos,
@@ -187,7 +188,7 @@ extension IDEAgentSavedTranscript {
             conversationArchive: conversationArchive.isEmpty ? nil : conversationArchive,
             usageByModel: usageByModel.isEmpty ? nil : usageByModel,
             subagents: subagents.isEmpty ? nil : subagents.map(IDEAgentPersistedSubagent.init),
-            jobs: jobs.isEmpty ? nil : jobs))
+            jobs: jobs.isEmpty ? nil : jobs, delegation: delegation))
     }
 
     static func subagents(in data: Data?) -> [IDEAgentPersistedSubagent] {
@@ -203,20 +204,20 @@ extension IDEAgentSavedTranscript {
         entries: [IDEAgentPersistedEntry], cost: Double?, todos: [TodoItem], customTitle: String?, checkpoints: [RunSnapshot],
         modelChoice: IDEAIModelChoice?, runInProgress: Bool, queued: [String], chatRoot: String?,
         acpPinnedAgentID: UUID?, acpPinnedNative: Bool, acpSessionID: String?, acpLaunchFingerprint: String?,
-        conversationArchive: [HandoffTurn], usageByModel: [String: TokenUsage]
+        conversationArchive: [HandoffTurn], usageByModel: [String: TokenUsage], delegation: IDEAgentDelegation?
     ) {
-        guard let data else { return ([], 0, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:]) }
+        guard let data else { return ([], 0, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:], nil) }
         if let saved = try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: data) {
             return (
                 saved.entries, saved.cost, saved.todos ?? [], saved.customTitle, saved.checkpoints ?? [], saved.modelChoice,
                 saved.runInProgress ?? false, saved.queued ?? [], saved.chatRoot,
                 saved.acpPinnedAgentID, saved.acpPinnedNative ?? false, saved.acpSessionID, saved.acpLaunchFingerprint,
-                saved.conversationArchive ?? [], saved.usageByModel ?? [:])
+                saved.conversationArchive ?? [], saved.usageByModel ?? [:], saved.delegation)
         }
         if let rows = try? JSONDecoder().decode([IDEAgentPersistedEntry].self, from: data) {
-            return (rows, nil, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:])
+            return (rows, nil, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:], nil)
         }
-        return ([], 0, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:])
+        return ([], 0, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:], nil)
     }
 }
 

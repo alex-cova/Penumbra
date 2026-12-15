@@ -134,11 +134,26 @@ final class IDEAgentConversation: Identifiable {
     /// panel's behavior). Saved with the chat. Changing it starts a new session on the next send,
     /// which keeps the conversation.
     var modelChoice: IDEAIModelChoice?
+    var delegation: IDEAgentDelegation?
     /// A worktree checkout this chat is bound to; `nil` means the window's project root. Saved in the
     /// chat. `PathJail` keeps the agent inside it, so a worktree chat never touches the main tree.
-    var rootOverride: URL?
+    var rootOverride: URL? {
+        didSet { if oldValue != rootOverride { agentWorkspace = nil } }
+    }
+
+    func waitForWorker() async { await runTask?.value }
     /// The folder this chat reads and writes: the override when set, else the window's project.
-    var effectiveRoot: URL? { rootOverride ?? host?.agentProjectRoot }
+    var effectiveRoot: URL? {
+        if delegation?.archived == true { return nil }
+        return rootOverride ?? host?.agentProjectRoot
+    }
+
+    func archiveWorker(_ report: String) {
+        delegation?.archived = true
+        rootOverride = nil
+        appendNotice(report + " This worker is archived.")
+        resave()
+    }
     /// Builds the client for a chat that has its own choice. The factory given at creation serves the
     /// chats that follow the settings, so existing callers and tests are unchanged.
     @ObservationIgnored var choiceClientFactory: @MainActor (IDEAgentSettings, IDEAIModelChoice) throws -> any LLMClient = {
@@ -399,7 +414,7 @@ final class IDEAgentConversation: Identifiable {
     }
 
     var canSend: Bool {
-        !isRunning && !isCompacting && hasConsent
+        delegation?.archived != true && !isRunning && !isCompacting && hasConsent
             && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingImages.isEmpty)
     }
 
@@ -512,7 +527,7 @@ final class IDEAgentConversation: Identifiable {
         append(entry)
         runRules = PermissionRules(allow: allowedTools.compactMap(PermissionRule.init(parsing:)))
         // The model sees the editor's state with the message; the transcript shows only the message.
-        let context = host.agentEditorContext()
+        let context = delegation == nil ? host.agentEditorContext() : ""
         let body = fullText
         let entryID = entry.id
         if isACPConversation {
@@ -731,7 +746,7 @@ final class IDEAgentConversation: Identifiable {
         await previousTransport?.waitForExit()
         let box = IDEAgentHostBox(host)
         let writeFlag = self.writeFlag
-        let workspace = IDEAgentWorkspace(root: root, box: box, onWrite: { [weak self] path, before, after in
+        let workspace = IDEAgentWorkspace(root: root, box: box, isolated: rootOverride != nil, onWrite: { [weak self] path, before, after in
             let isRevert = writeFlag.isReverting
             Task { @MainActor in self?.noteAgentWrite(path: path, before: before, after: after, isRevert: isRevert) }
         })
@@ -1305,6 +1320,7 @@ final class IDEAgentConversation: Identifiable {
     /// What the model is sent: the editor's state, the message, and what its `@` mentions attach. Files
     /// attached whole are recorded as read, so an edit to one needs no `read_file` first.
     private func frame(context: String, body: String, entryID: UUID, root: URL, session: AgentSession) async -> String {
+        if delegation != nil { return body }
         let resolution = await IDEAgentMentionResolver.resolve(body, sources: mentionSources(root: root))
         noteBrowserNotesSent(resolution)
         if let index = entries.firstIndex(where: { $0.id == entryID }) {
@@ -1325,6 +1341,7 @@ final class IDEAgentConversation: Identifiable {
 
     /// A file was written by this chat's run: tell Local History which chat and message did it.
     private func noteAgentWrite(path: String, before: String?, after: String?, isRevert: Bool) {
+        guard rootOverride == nil else { return }
         if isRevert {
             host?.agentRecordWrite(path: path, before: before, after: after, source: .revert, group: nil)
         } else {
@@ -1495,7 +1512,7 @@ final class IDEAgentConversation: Identifiable {
         runTask = Task { [weak self] in
             guard let self else { return }
             let box = IDEAgentHostBox(host)
-            let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: box)
+            let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: box, isolated: self.rootOverride != nil)
             self.agentWorkspace = workspace
             let configuration = AgentConfiguration(
                 model: child.model,
@@ -1811,6 +1828,7 @@ final class IDEAgentConversation: Identifiable {
     func reset() {
         stopLoop(silent: true)
         endSession()
+        delegation = nil
         entries = []
         subagents = IDEAgentSubagents()
         openSubagentID = nil
@@ -1913,6 +1931,8 @@ final class IDEAgentConversation: Identifiable {
         endSession()
         let saved = IDEAgentSavedTranscript.decode(snapshot.host)
         conversationArchive = saved.conversationArchive
+        delegation = saved.delegation
+        if let delegation { mode = delegation.branch == nil ? .plan : .acceptEdits }
         rootOverride = saved.chatRoot.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let blobs = checkpointBlobs()
         entries = saved.entries.compactMap { $0.restoredEntry(blobs: blobs) }
@@ -2047,7 +2067,7 @@ final class IDEAgentConversation: Identifiable {
                 acpPinnedNative: acpPin != nil && acpPin?.agentID == nil,
                 acpSessionID: lastACPSessionID, acpLaunchFingerprint: acpLaunchFingerprint,
                 conversationArchive: conversationArchive, usageByModel: usageByModel,
-                subagents: subagents.all, jobs: jobs.saved),
+                subagents: subagents.all, jobs: jobs.saved, delegation: delegation),
             children: children ?? restoredChildren)
         // A write failure only costs the history; it is not worth interrupting the user for.
         try? store.save(snapshot)
@@ -2169,7 +2189,7 @@ final class IDEAgentConversation: Identifiable {
         // own first. Their tools are fixed for the life of the hub, and its fingerprint is in the session's.
         var mcpTools: [any AgentTool] = []
         var mcpFingerprint = ""
-        if let mcp {
+        if delegation == nil, let mcp {
             let prepared = await mcp.prepare(
                 root: root, provider: effectiveChoice.provider.rawValue, confirm: { [weak host] servers in await host?.agentConfirmMCPServers(servers) ?? [] },
                 willStart: { [weak self] in self?.status = "Starting MCP servers…" })
@@ -2188,7 +2208,7 @@ final class IDEAgentConversation: Identifiable {
         Task { await IDELoginShellPath.shared.warm() }
         // Hooks load with the rules, from the same files. A project's block runs only after the
         // user approves exactly it; a changed block asks again.
-        let hookEntries = IDEAgentHookFiles.load(projectRoot: root, appFile: appPermissionsFile)
+        let hookEntries = delegation == nil ? IDEAgentHookFiles.load(projectRoot: root, appFile: appPermissionsFile) : []
         let trustedHooks = await IDEAgentHookConsent.resolve(
             entries: hookEntries, trust: hookTrust,
             confirm: { [weak host, hookEntries] in
@@ -2219,12 +2239,34 @@ final class IDEAgentConversation: Identifiable {
         restoredItems = nil
         let box = IDEAgentHostBox(host)
         let writeFlag = self.writeFlag
-        let workspace = IDEAgentWorkspace(root: root, box: box, onWrite: { [weak self] path, before, after in
+        let workspace = IDEAgentWorkspace(root: root, box: box, isolated: rootOverride != nil, onWrite: { [weak self] path, before, after in
             // Read now, while the write is happening: a revert is over by the time the main actor gets to it.
             let isRevert = writeFlag.isReverting
             Task { @MainActor in self?.noteAgentWrite(path: path, before: before, after: after, isRevert: isRevert) }
         })
         agentWorkspace = workspace
+        if let delegation {
+            let configuration = AgentConfiguration(
+                model: choice.model,
+                systemPrompt: SystemPrompt.make(projectRoot: workspace.rootPath, mode: mode)
+                    + "\nYou are a delegated worker. Use only the available file tools. End with a self-contained report citing paths.",
+                reasoningEffort: choice.effectiveReasoningEffort,
+                maxIterations: settings.iterationCap,
+                contextWindow: settings.contextWindow(for: choice),
+                mode: mode, permissions: currentRules(root: root),
+                secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
+                maxRunTokens: settings.maxRunTokens > 0 ? settings.maxRunTokens : nil,
+                maxRunSeconds: settings.maxRunSeconds > 0 ? TimeInterval(settings.maxRunSeconds) : nil,
+                runIsOverCost: settings.runIsOverCost(for: choice),
+                shapeToolOutput: { IDEAgentOutputScrubber.shape($0) })
+            var tools = ReadOnlyTools.all(secretPatterns: settings.secretFilePatterns)
+            if delegation.branch != nil, rootOverride != nil { tools += EditingTools.all() }
+            let worker = AgentSession(client: client, tools: tools, workspace: workspace,
+                                      configuration: configuration, history: history, checkpoints: await ensureCheckpointLog())
+            session = worker
+            sessionFingerprint = fingerprint
+            return worker
+        }
         let support = IDEAgentCommandSupport(root: root, box: box, jobs: jobs)
         var tools: [any AgentTool] = ReadOnlyTools.all(secretPatterns: settings.secretFilePatterns)
             + [IDEShowFileTool(root: root, box: box)]
@@ -2763,7 +2805,7 @@ final class IDEAgentConversation: Identifiable {
                     // After a relaunch there is no session yet, and reverting must not need one (it would
                     // need a working provider setup): the log and the workspace are enough.
                     let log = await self.ensureCheckpointLog()
-                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host))
+                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
                     report = await log.revert(run, using: workspace)
                 }
                 self.finishRevert(entryID: entryID, report: report)
@@ -2792,7 +2834,7 @@ final class IDEAgentConversation: Identifiable {
                     report = try await session.revertRuns(runs)
                 } else {
                     let log = await self.ensureCheckpointLog()
-                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host))
+                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
                     report = await log.revertRuns(runs, using: workspace)
                 }
                 for card in cards {
@@ -2913,7 +2955,7 @@ final class IDEAgentConversation: Identifiable {
             } else {
                 // After a relaunch there is no session, and going back must not need one.
                 let log = await ensureCheckpointLog()
-                report = await log.revertRuns(target.runs, using: agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host)))
+                report = await log.revertRuns(target.runs, using: agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil))
             }
         }
 

@@ -130,6 +130,7 @@ struct IDEAIChangesTab: View {
         let listed = Set(files.map(\.path))
         let pending = IDEAIChangedFiles.pendingPaths(in: entries, isRunning: conversation.isRunning).filter { !listed.contains($0) }
         VStack(spacing: 0) {
+            IDEAgentWorkerReviewButton(agent: workspace.agent, chat: conversation)
             Picker("Show changes from", selection: $thisTurn) {
                 Text("This chat").tag(false)
                 Text("This turn").tag(true)

@@ -9,6 +9,7 @@ import SwiftUI
 enum IDEAIModelPickerMode {
     case chat
     case code
+    case worker
 }
 
 /// The model of a chat, as a menu under the message field: "Opus 5.5 High". Lists the Claude models,
@@ -156,7 +157,7 @@ struct IDEAIModelPicker: View {
             ForEach(settings.ollamaModels) { model in
                 let usable = mode == .chat || model.supportsTools
                 item(
-                    mode == .code && !model.supportsTools ? model.name + " (no tool support)" : model.name,
+                    mode != .chat && !model.supportsTools ? model.name + " (no tool support)" : model.name,
                     provider: .ollama, model: model.name, isEnabled: usable)
             }
         }
@@ -167,7 +168,7 @@ struct IDEAIModelPicker: View {
             ForEach(AppleModelKind.allCases, id: \.self) { kind in
                 let provider: IDEAgentProvider = kind == .onDevice ? .apple : .applePCC
                 let unavailable = AppleModelAvailability.message(for: settings.appleStatus(kind), kind: kind) != nil
-                let chatOnly = mode == .code && !settings.appleFitsCode(kind)
+                let chatOnly = mode != .chat && !settings.appleFitsCode(kind)
                 item(
                     appleTitle(for: provider, unavailable: unavailable, chatOnly: chatOnly),
                     provider: provider, model: provider.defaultModel, isEnabled: !unavailable && !chatOnly)
@@ -233,7 +234,7 @@ struct IDEAIModelPicker: View {
             return (LocalModelFormat.shortName(model.id) + " (completion only)", false)
         }
         let lacksTools = info.hasChatTemplate && !info.supportsTools
-        let suffix = mode == .code && lacksTools ? " (no tool support)" : ""
+        let suffix = mode != .chat && lacksTools ? " (no tool support)" : ""
         return (LocalModelFormat.shortName(model.id) + suffix, mode == .chat || !lacksTools)
     }
 

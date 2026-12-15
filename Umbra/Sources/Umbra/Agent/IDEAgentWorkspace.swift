@@ -56,9 +56,12 @@ struct IDEAgentWorkspace: AgentWorkspace {
     let disk: DiskAgentWorkspace
     let box: IDEAgentHostBox
     let onWrite: WriteObserver?
+    // Editor mutations take paths relative to the window, never a separate checkout.
+    private let isolated: Bool
 
-    init(root: URL, box: IDEAgentHostBox, onWrite: WriteObserver? = nil) {
+    init(root: URL, box: IDEAgentHostBox, isolated: Bool = false, onWrite: WriteObserver? = nil) {
         self.box = box
+        self.isolated = isolated
         self.onWrite = onWrite
         disk = DiskAgentWorkspace(root: root, unsavedBuffers: {
             await box.read(default: [:]) { $0.agentUnsavedBuffers() }
@@ -84,20 +87,32 @@ struct IDEAgentWorkspace: AgentWorkspace {
 
     func replaceText(path: String, expecting: String, edits: [AgentTextEdit]) async throws {
         let relativePath = try relative(path)
-        try await box.replaceText(relativePath: relativePath, expecting: expecting, edits: edits)
+        if isolated {
+            try await disk.replaceText(path: relativePath, expecting: expecting, edits: edits)
+        } else {
+            try await box.replaceText(relativePath: relativePath, expecting: expecting, edits: edits)
+        }
         if let onWrite, let after = try? AgentTextEdit.apply(edits, to: expecting) { onWrite(relativePath, expecting, after) }
     }
 
     func createFile(path: String, contents: String) async throws {
         let relativePath = try relative(path)
-        try await box.createFile(relativePath: relativePath, contents: contents)
+        if isolated {
+            try await disk.createFile(path: relativePath, contents: contents)
+        } else {
+            try await box.createFile(relativePath: relativePath, contents: contents)
+        }
         onWrite?(relativePath, nil, contents)
     }
 
     func trashFile(path: String) async throws {
         let relativePath = try relative(path)
         let before = try? await disk.readText(path: relativePath)
-        try await box.trashFile(relativePath: relativePath)
+        if isolated {
+            try await disk.trashFile(path: relativePath)
+        } else {
+            try await box.trashFile(relativePath: relativePath)
+        }
         onWrite?(relativePath, before, nil)
     }
 }

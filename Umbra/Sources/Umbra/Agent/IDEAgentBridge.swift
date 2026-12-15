@@ -411,6 +411,10 @@ final class IDEAgentBridge: IDEAgentHost {
         return await workspace.gitStatus.confirmTrusted(repository)
     }
 
+    func agentIntegratedFiles(_ paths: Set<String>) {
+        workspace?.gitStatus.refresh(invalidating: paths)
+    }
+
     func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? SystemGitRunner() }
 
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String> {

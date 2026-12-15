@@ -1,10 +1,6 @@
 # Umbra agent capabilities handoff
 
-Updated 2026-12-14 against base `3e6c6f96` plus local changes. **P1.1, P1.2 and P1.3 are done; start with P1.4.** P0 passed focused checks in the working tree. It has not been packaged or verified in the installed app.
-
-## Before switching machines or branches
-
-Run `git status --short`. The base commit alone lacks P0. Carry the source and tests together, including the new untracked `Umbra/Sources/Umbra/Agent/Panel/IDEAgentActivityView.swift`. A plain `git diff` omits untracked files. Preserve the existing Grok catalog, registry, tests and documentation edits when separating changes. The [provider guide](ACP_AGENTS.md) describes setup.
+**Next up is P1.6.** Base commit `58d41a03` includes P0 through P1.3. P1.4 and P1.5 are in the working tree. Run `git status --short` before handing off and include new files matching `IDEAgentWorker*.swift` in `Agent/` and `Agent/Panel/`. The [provider guide](ACP_AGENTS.md) describes setup.
 
 ## P0 baseline to preserve
 
@@ -12,7 +8,7 @@ Run `git status --short`. The base commit alone lacks P0. Carry the source and t
 | --- | --- | --- |
 | Commands | Command text from arguments, late updates and linked terminals. Live bounded host terminal output, elapsed time, working directory and final status when available. | An external provider can omit arguments, output or control handles. Never manufacture an execution result from an ID. |
 | Changes | Docked and AI mode, This chat and This turn, selected checkout diffs, checkpoint evidence, verified provider edits, observed changes and rename indicators. | External scans have count, size and text limits. Manual edits can overlap. Keep incomplete coverage visible and uncertain shared changes review-only. |
-| Activity | Project-window runs and recent receipts, commands, native children, schedule entries, navigation and targeted Stop where supported. | No general detached process manager. Native child summaries and Cursor task rows do not establish standard ACP child support. |
+| Activity | Project-window runs and recent receipts, commands, native children, schedule entries, navigation and targeted Stop where supported. | See P1.1–P1.3 for subsequent child and job support. |
 
 ## P1 delivery order
 
@@ -58,13 +54,24 @@ Limits:
 - Quitting sends a running command SIGTERM; one that ignores it survives.
 - The chat's Stop during a reply still ends ACP terminals that earlier replies left running.
 
-### [ ] P1.4 Delegate work explicitly
+### [x] P1.4 Delegate work explicitly
 
-Add a user action to assign a task, provider/model, read-only or write scope and concurrency limit. Start with read-only parallel research. Give each writing worker an isolated worktree and record its starting revision. Surface creation failures without falling back to shared writes. Verify two workers editing the same path leave the original checkout untouched and return separate results.
+Use **Delegate Tasks** (two people in the agent header) in docked or AI Code mode. Add a task per worker, choose a native model and select Read only or Edit in worktree. Set the simultaneous run limit from one to four. Each worker opens a separate chat. Open a result or stop a worker from the sheet, or cancel the waiting queue.
 
-### [ ] P1.5 Review and integrate worker changes
+- `IDEAgentWorkers` runs one batch per project window. Writers share the first writer’s starting commit, even if HEAD moves. Each gets a separate Git worktree and branch. Checkout errors appear in the sheet and the originating chat. The task never falls back to the main tree.
+- `IDEAgentConversation` limits workers to read, list, glob and grep, with edit, write and patch for writers. No shell, hooks, MCP or child tools. The prompt is standalone. External ACP processes control their own tools, so they are excluded from this picker.
+- `IDEAgentWorkspace` routes worktree mutations through the checkout’s disk workspace. Editor mutation callbacks interpret relative paths against the main project and are reserved for that project.
+- Review uses the chat’s saved `delegation` (batch ID, parent conversation ID, branch and revision) and `rootOverride`. Results persist with normal chat history. The queue and latest batch overview are window-local.
 
-Build on `AIMode/IDEAIChangedFiles.swift`, `AIMode/IDEAIChangesTab.swift` and `IDEAgentBridge.swift`. Show worker and branch, base-to-head and uncommitted diffs, per-file or hunk review, conflicts and explicit apply or discard. Check for local edits immediately before applying. Verify overlapping edits, renames, deletions, dirty destinations and worktree cleanup without losing unmerged changes.
+### [x] P1.5 Review and integrate worker changes
+
+Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the worker and its jobs have stopped. The sheet shows the branch and starting and current commit IDs. Review operates per file, including both paths of a Git-detected rename.
+
+- **Combined** compares the worker checkout against the saved base. Apply File to Project writes the selected patch without staging it. The worker stays intact. A changed project path, staged edit, unsaved buffer or stale worker preview blocks integration. Resolve conflicts manually and refresh.
+- **Base to HEAD** shows committed changes for inspection.
+- **Uncommitted** compares the checkout with worker HEAD. Discard Worker Edit reverses the reviewed patch in the worker after confirmation. Unstage affected files first. Discarding a new file deletes it.
+- **Remove Clean Worktree** requires a registered checkout on the expected branch, no unsaved, ignored, tracked or untracked changes and a worker HEAD already merged into the project. The transcript is archived. Applying a patch does not merge commits or clean the worker.
+- `IDEAgentWorkerReview.swift` uses Git through the host runner and a temporary index to include new files. The UI is in `Panel/IDEAgentWorkerReview*.swift`. Large patches (over 1 MB), binary changes, symlinks and submodules should be handled in Git. There is no automatic merge or hunk picker.
 
 ### [ ] P1.6 Close provider and session gaps
 
@@ -78,6 +85,14 @@ Inventory list/load/resume/fork, model and mode selection, configuration, authen
 - Evaluate ACP v2 behind an opt-in switch with v1 compatibility fixtures.
 
 ## Verification
+
+P1.5 exercised 88 focused XCTest cases. The Trash-dependent case below ran separately. `IDEAgentWorktreeStoreTests` uses real Git repositories for overlapping edits, staged and dirty paths, stale preview rejection, unsaved buffers, rename pairs, additions and deletions, preserving the index, and cleanup with ignored files or unmerged commits. Set `AI_MODE_PNG_DIR` to capture the offscreen review sheet as `worker-review.png`. No live provider or installed app was used.
+
+P1.4 on 2026-12-14 covered 82 focused XCTest cases. 81 passed together. The remaining case, `IDEAgentEditingTests/testEditingCreatingAndRevertingAWholeRun`, passed separately with macOS Trash access outside the sandbox. The new tests exercised two same-path edits in real Git worktrees, dirty main checkout and buffer preservation, restored revision metadata, read-only tool lists, concurrent runs, pending cancellation and checkout failure. The worker sheet was inspected offscreen. The workspace logged a TextView constraint warning. No live model, manual app run or packaged build was tested.
+
+```sh
+swift test --package-path Umbra --filter 'IDEAgentWorktree|IDEAgentControllerTests|IDEAgentEditing|IDEAgentSubagent|IDEAgentJobs|IDEAIInspector|IDEAIModeSnapshotTests/testWorkerSheet|IDEAgentHistory'
+```
 
 The last focused P0 run passed 67 AgentKit tests and 119 Umbra tests (118 XCTest plus one Swift Testing test). This was not a full-suite result. The adapter manager test now takes its expected count from the catalog.
 
