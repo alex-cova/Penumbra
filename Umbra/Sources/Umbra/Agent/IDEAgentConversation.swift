@@ -252,6 +252,8 @@ final class IDEAgentConversation: Identifiable {
     /// for one chat are not alive together.
     @ObservationIgnored private var acpShutdown: Task<Void, Never>?
     @ObservationIgnored private var acpFingerprint: String?
+    /// The v2 or v1-fallback notice was shown for this chat (not saved: a reopened chat says it again once).
+    @ObservationIgnored private var acpExplainedProtocolVersion = false
     /// Header reads and config writes run one at a time. A refresh that started earlier
     /// must not overwrite a config change the user made after it.
     @ObservationIgnored private var acpHeaderTask: Task<Void, Never>?
@@ -740,7 +742,9 @@ final class IDEAgentConversation: Identifiable {
             throw ACPError.agentError(JSONRPCError(code: -32000, message: "No ACP agent is selected and allowed in Settings ▸ Agent."))
         }
         await subagentStop?.value
+        // Asking for v2 is part of what a session is, so toggling it starts a new process; a v1 row's fingerprint is unchanged.
         let fingerprint = "\(definition.id.uuidString)|\(definition.command)|\(definition.args.joined(separator: " "))|\(root.path)"
+            + (definition.useACPv2 ? "|v2" : "")
         if let acpSession, acpFingerprint == fingerprint, await acpSession.isConnected {
             return acpSession
         }
@@ -801,7 +805,8 @@ final class IDEAgentConversation: Identifiable {
             checkpoints: await ensureCheckpointLog(),
             authenticationPolicy: provider?.authenticationPolicy ?? .automatic,
             extensions: (provider?.extensions ?? []).map { $0.make() },
-            supportsSubagents: true)
+            supportsSubagents: true,
+            preferredProtocolVersion: definition.useACPv2 ? 2 : acpProtocolVersion)
         // What the previous process was doing is over.
         settleExternalSubagents()
         acpTransport = transport
@@ -881,6 +886,12 @@ final class IDEAgentConversation: Identifiable {
             }
             refreshACPHeaderState()
             if let notice { appendNotice(notice) }
+            if definition.useACPv2, !acpExplainedProtocolVersion {
+                acpExplainedProtocolVersion = true
+                appendNotice(created.negotiatedProtocolVersion == 2
+                    ? IDEACPV2Notes.negotiated(agent: definition.displayName)
+                    : IDEACPV2Notes.fellBack(agent: definition.displayName))
+            }
             // A newer adapter version is used by new processes only; a running chat is never moved.
             // Say so when this chat's agent starts again on a different version.
             if let version = launch.version {

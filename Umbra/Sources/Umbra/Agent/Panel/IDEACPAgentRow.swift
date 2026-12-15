@@ -55,6 +55,17 @@ struct IDEACPAgentRow: View {
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
+            Toggle("Use ACP v2 (preview)", isOn: Binding(
+                get: { definition.useACPv2 },
+                set: { settings.setACPUsesV2($0, agentID: definition.id) }))
+                .font(IDEAppearance.Typography.caption)
+                .accessibilityLabel("\(definition.displayName) uses ACP v2")
+                .help(IDEACPV2Notes.settingHelp)
+            if definition.useACPv2 {
+                Text(IDEACPV2Notes.settingCaption)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
             HStack {
                 Button(settings.acpAllowedAgentIDs.contains(definition.id) ? "Allowed" : "Allow", action: toggleAllowed)
                 .help("Allow is the consent to run this command.")

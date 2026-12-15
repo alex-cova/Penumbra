@@ -53,6 +53,22 @@ private struct EndpointCommandTool: AgentTool {
         return (client, endpoint, task, project, created, clients)
     }
 
+    /// P2.4: Umbra as an agent (`UmbraACP`) stays v1. A client that asks for 2 gets 1, which v2 allows.
+    @Test func theEndpointAnswersOneToAClientThatAsksForTwo() async throws {
+        let project = try TempProject(files: [:])
+        let (clientTransport, agentTransport) = ACPInMemoryTransport.pair()
+        let endpoint = ACPAgentEndpoint(transport: agentTransport, sessionStore: nil) { request in
+            AgentSession(
+                client: MockLLMClient(turns: []), tools: [], workspace: project.workspace,
+                configuration: AgentConfiguration(model: "mock", mode: .acceptEdits), history: request.history)
+        }
+        let task = Task { await endpoint.run() }
+        defer { task.cancel() }
+        let outcome = await ACPVersionProbe.run(transport: clientTransport)
+        guard case .answeredLower(let version, _) = outcome else { Issue.record("expected an answer of 1: \(outcome)"); return }
+        #expect(version == 1)
+    }
+
     @Test func loadReplaysOnceAndResumeDoesNotRunOrReplayTools() async throws {
         let entries = ACPLocked<[ACPRecording.Entry]>([])
         let ran = ACPLocked<[String]>([])

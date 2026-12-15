@@ -45,6 +45,9 @@ struct ACPV2Updates {
         var result = Conversion()
         switch type {
         case "state_update":
+            // A message is whole by the time its turn ends; what was kept to tell new text from old is not needed
+            // again, and an agent that reuses an id next turn must not be taken for a repeat.
+            if update.string("state") == "idle" { messages.removeAll() }
             result.state = StateSignal(
                 state: update.string("state") ?? "unknown", stopReason: update.string("stopReason"),
                 error: update["error"].flatMap(JSONRPCError.init(jsonValue:)))

@@ -28,6 +28,15 @@ import Testing
         #expect(rewritten.isEmpty)
     }
 
+    @Test func whatWasKeptForAMessageIsDroppedWhenTheTurnEnds() throws {
+        var converter = ACPV2Updates()
+        let json = #"{"sessionUpdate":"agent_message","messageId":"m","content":[{"type":"text","text":"same"}]}"#
+        #expect(try convert(&converter, json).count == 1)
+        #expect(try convert(&converter, json).isEmpty)
+        _ = converter.convert(sessionId: "s1", update: try update(#"{"sessionUpdate":"state_update","state":"idle","stopReason":"end_turn"}"#))
+        #expect(try convert(&converter, json).count == 1)
+    }
+
     @Test func chunksCountTowardALaterUpsertAndMessagesOfDifferentKindsStaySeparate() throws {
         var converter = ACPV2Updates()
         _ = try convert(&converter, #"{"sessionUpdate":"agent_message_chunk","messageId":"m","content":{"type":"text","text":"A"}}"#)
