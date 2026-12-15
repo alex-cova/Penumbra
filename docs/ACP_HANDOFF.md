@@ -23,7 +23,7 @@ Each item can ship separately. Check it off after its acceptance checks pass and
 Done; behavior is described in `Packages/AgentKit/Sources/AgentKit/ACP/CLAUDE.md` (Child sessions). Umbra does not pass `supportsSubagents` yet, so no provider sees the capability; P1.2 turns it on. Limitations to carry into P1.2:
 
 - Verified against the scripted fake agent only. No live provider has been exercised.
-- A child's transcript events that arrive while no run is on screen are dropped; only its status reaches `observeChildSessions`.
+- **Solve before turning the capability on: children can outlive the parent's turn, but their events travel on that turn's stream.** Once it ends, a child's messages and tool calls are dropped and a new permission request is answered `cancelled`; only status reaches `observeChildSessions`, so a child can show as running with nothing new. A card already open stays pending until its timeout, and Umbra removes card buttons at `.runEnded`. A child's `fs` and `terminal` requests still run with nothing on screen. This likely needs a child event stream that lasts as long as the connection.
 - Stopping a child does not dismiss an open elicitation it raised.
 - A child's `fs/write_text_file` after the parent's run ended is checkpointed under that last run.
 - Child terminals are not in `stoppableTerminalCalls`; `stopChild` is the only way to kill them.
