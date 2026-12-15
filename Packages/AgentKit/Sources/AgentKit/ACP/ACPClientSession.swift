@@ -102,34 +102,92 @@ public actor ACPClientSession {
         var reportedEdits: [ReportedFileEdit] = []
         var commandResult: String?
         var commandFailed = false
+        /// Whether a run on screen was told this call started (a child's call can outlive a run).
+        var announced = false
+    }
+
+    /// One call in one session. `owner` is nil for this chat's own session, else the child's id: a
+    /// child's tool call ids may repeat its parent's.
+    private struct CallKey: Hashable {
+        var owner: String?
+        var id: String
+    }
+
+    /// Whose traffic a `sessionId` names.
+    private enum Origin {
+        case root
+        case child(String)
+        case foreign(String)
+    }
+
+    /// What a `session/new`, `load` or `resume` in flight has said so far. The connection's reader
+    /// writes it and this actor reads it, so it is locked.
+    private final class SessionStart: @unchecked Sendable {
+        private let lock = NSLock()
+        private var id: String?
+        private var answered = false
+        /// `session/load` replays history before it answers.
+        let replays: Bool
+
+        init(requestedID: String?, replays: Bool) {
+            id = requestedID
+            self.replays = replays
+        }
+
+        func answer(_ result: JSONValue) {
+            lock.withLock {
+                answered = true
+                if let new = result["sessionId"]?.stringValue { id = new }
+            }
+        }
+
+        var sessionID: String? { lock.withLock { id } }
+        var isReplaying: Bool { replays && lock.withLock { !answered } }
     }
 
     public struct ReportedFileEdit: Sendable, Equatable {
         public let path: String
         public let original: String?
         public let written: String
+        /// The child session that reported it, nil for the chat's own session.
+        public let sessionID: String?
 
-        public init(path: String, original: String?, written: String) {
+        public init(path: String, original: String?, written: String, sessionID: String? = nil) {
             self.path = path
             self.original = original
             self.written = written
+            self.sessionID = sessionID
         }
     }
 
     public private(set) var reportedFileEdits: [String: ReportedFileEdit] = [:]
+    /// The session ids that wrote each path through `fs/write_text_file` in this run.
+    public private(set) var fileEffectOwners: [String: Set<String>] = [:]
 
-    private var knownToolCalls: [String: ToolCallState] = [:]
+    private var knownToolCalls: [CallKey: ToolCallState] = [:]
     private var terminalCommands: [String: String] = [:]
     private var terminalDirectories: [String: String] = [:]
     private var terminalOutputs: [String: ACPTerminalOutput] = [:]
     private var activeTerminalIDs: Set<String> = []
+    /// Which session created each terminal (nil is the chat's own).
+    private var terminalOwners: [String: String?] = [:]
 
-    private var pendingApprovals: [String: CheckedContinuation<ACPRequestPermissionOutcome, Never>] = [:]
-    private var permissionTimeouts: [String: Task<Void, Never>] = [:]
+    private let supportsSubagents: Bool
+    private var children: [String: SubagentSessionStatus] = [:]
+    private var childOrder: [String] = []
+    /// The message each child's `lastMessage` is being built from.
+    private var childMessageIDs: [String: String] = [:]
+    private var childObserver: (@Sendable ([SubagentSessionStatus]) -> Void)?
+    private var starting: SessionStart?
+    private static let maxChildren = 256
+    private static let maxChildMessageLength = 4096
+
+    private var pendingApprovals: [CallKey: CheckedContinuation<ACPRequestPermissionOutcome, Never>] = [:]
+    private var permissionTimeouts: [CallKey: Task<Void, Never>] = [:]
     /// Calls whose permission card timed out in this run.
-    private var timedOutCalls: Set<String> = []
-    private var pendingOptions: [String: [ACPPermissionOption]] = [:]
-    private var pendingSuggestedRules: [String: PermissionRule] = [:]
+    private var timedOutCalls: Set<CallKey> = []
+    private var pendingOptions: [CallKey: [ACPPermissionOption]] = [:]
+    private var pendingSuggestedRules: [CallKey: PermissionRule] = [:]
     /// Questions and plans an extension is waiting on, answered by `answerQuestion` / `resolvePlan`.
     private var pendingQuestions: [String: CheckedContinuation<ACPQuestionOutcome, Never>] = [:]
     private var pendingPlans: [String: CheckedContinuation<PlanDecision?, Never>] = [:]
@@ -148,8 +206,10 @@ public actor ACPClientSession {
         permissionTimeout: Duration = .seconds(300),
         checkpoints: CheckpointLog? = nil,
         authenticationPolicy: ACPAuthenticationPolicy = .automatic,
-        extensions: [any ACPClientExtension] = []
+        extensions: [any ACPClientExtension] = [],
+        supportsSubagents: Bool = false
     ) {
+        self.supportsSubagents = supportsSubagents
         self.authenticationPolicy = authenticationPolicy
         self.extensions = extensions
         self.checkpoints = checkpoints
@@ -187,8 +247,10 @@ public actor ACPClientSession {
             await session.handleClose(error: error)
         }
         await connection.start()
-        let request = ACPInitializeRequest(
-            clientCapabilities: hostServices.clientCapabilities, clientInfo: clientInfo)
+        forgetChildren()
+        var capabilities = hostServices.clientCapabilities
+        capabilities.subagents = supportsSubagents
+        let request = ACPInitializeRequest(clientCapabilities: capabilities, clientInfo: clientInfo)
         let raw: JSONValue
         do {
             raw = try await connection.request(method: "initialize", params: request.jsonValue, timeout: requestTimeout)
@@ -265,7 +327,10 @@ public actor ACPClientSession {
             params["additionalDirectories"] = .array(additionalDirectories.map(JSONValue.string))
         }
         for (key, value) in extra { params[key] = value }
-        let raw = try await connection.request(method: method, params: .object(params), timeout: requestTimeout)
+        let start = beginStart(requestedID: extra["sessionId"]?.stringValue, replays: method == "session/load")
+        defer { if starting === start { starting = nil } }
+        let raw = try await connection.request(
+            method: method, params: .object(params), timeout: requestTimeout, onResult: { start.answer($0) })
         let fallback = method == "session/load" ? extra["sessionId"]?.stringValue : nil
         let response = try ACPNewSessionResponse(jsonValue: raw, fallbackSessionID: fallback)
         sessionId = response.sessionId
@@ -293,10 +358,12 @@ public actor ACPClientSession {
     public func resumeSession(id: String) async throws -> String {
         _ = try await connect()
         guard let connection else { throw ACPError.notConnected }
+        let start = beginStart(requestedID: id, replays: false)
+        defer { if starting === start { starting = nil } }
         let raw = try await connection.request(
             method: "session/resume",
             params: .object(["sessionId": .string(id), "cwd": .string(cwd)]),
-            timeout: requestTimeout)
+            timeout: requestTimeout, onResult: { start.answer($0) })
         let response = try ACPNewSessionResponse(jsonValue: raw)
         sessionId = response.sessionId
         if let modes = response.modes { modeState = modes }
@@ -318,7 +385,11 @@ public actor ACPClientSession {
         guard let connection else { throw ACPError.notConnected }
         _ = try await connection.request(
             method: "session/delete", params: .object(["sessionId": .string(id)]), timeout: requestTimeout)
-        if sessionId == id { sessionId = nil }
+        if sessionId == id {
+            loseChildren()
+            forgetChildren()
+            sessionId = nil
+        }
     }
 
     public func closeSession(id: String) async throws {
@@ -326,7 +397,11 @@ public actor ACPClientSession {
         guard let connection else { throw ACPError.notConnected }
         _ = try await connection.request(
             method: "session/close", params: .object(["sessionId": .string(id)]), timeout: requestTimeout)
-        if sessionId == id { sessionId = nil }
+        if sessionId == id {
+            loseChildren()
+            forgetChildren()
+            sessionId = nil
+        }
     }
 
     /// Calls `observer` with the agent's option list after each `config_option_update`; nil stops it.
@@ -384,8 +459,15 @@ public actor ACPClientSession {
         isRunning = true
         runEndedSent = false
         stopRequested = false
-        knownToolCalls = [:]
+        // A child can still be working: its open calls carry over and are announced again.
+        knownToolCalls = knownToolCalls.filter { $0.key.owner != nil && !$0.value.finished }.mapValues {
+            var call = $0
+            call.announced = false
+            return call
+        }
         reportedFileEdits = [:]
+        fileEffectOwners = [:]
+        terminalOwners = terminalOwners.filter { activeTerminalIDs.contains($0.key) }
         terminalCommands = terminalCommands.filter { activeTerminalIDs.contains($0.key) }
         terminalDirectories = terminalDirectories.filter { activeTerminalIDs.contains($0.key) }
         terminalOutputs = terminalOutputs.filter { activeTerminalIDs.contains($0.key) }
@@ -442,6 +524,8 @@ public actor ACPClientSession {
         } catch is CancellationError {
             finishRun(.stopped, continuation: continuation)
         } catch let error as ACPError {
+            // The close handler may run after this, too late to reach the run's stream.
+            if case .agentError = error {} else { dropPending() }
             if case .agentError(let rpc) = error {
                 finishRun(.failed(rpc.message), continuation: continuation)
             } else if error == .transportClosed {
@@ -466,42 +550,49 @@ public actor ACPClientSession {
     }
 
     /// Sends `session/cancel`, answers pending permissions as cancelled, and (via the agent's
-    /// `cancelled` prompt response) ends the run with `.stopped`.
+    /// `cancelled` prompt response) ends the run with `.stopped`. A child's requests and terminals are
+    /// left alone: cancelling the parent does not cancel them.
     public func stop() async {
         stopRequested = true
-        let approvals = pendingApprovals
-        pendingApprovals = [:]
-        for task in permissionTimeouts.values { task.cancel() }
-        permissionTimeouts = [:]
-        pendingOptions = [:]
-        pendingSuggestedRules = [:]
-        finishUnansweredCalls(approvals.keys)
-        for (_, continuation) in approvals { continuation.resume(returning: .cancelled) }
+        cancelApprovals { $0.owner == nil }
         cancelInteractions()
         if let kill = hostServices.killTerminal {
-            for id in activeTerminalIDs { try? await kill(id) }
+            for id in activeTerminalIDs where (terminalOwners[id] ?? nil) == nil { try? await kill(id) }
         }
         guard let connection, let sessionId else { return }
         try? await connection.notify(method: "session/cancel", params: .object(["sessionId": .string(sessionId)]))
     }
 
+    /// Cancels one child's work, leaving its siblings and parent running. Ignored unless the agent
+    /// currently says the child can be cancelled. The agent confirms with the child's next state.
+    public func stopChild(sessionID: String) async {
+        guard let child = children[sessionID], child.isLive, child.canCancel, let connection else { return }
+        cancelApprovals { $0.owner == sessionID }
+        if let kill = hostServices.killTerminal {
+            for id in activeTerminalIDs where (terminalOwners[id] ?? nil) == sessionID { try? await kill(id) }
+        }
+        try? await connection.notify(method: "session/cancel", params: .object(["sessionId": .string(sessionID)]))
+    }
+
     public var stoppableTerminalCalls: Set<String> {
         guard hostServices.killTerminal != nil else { return [] }
-        return Set(knownToolCalls.compactMap { id, call in
-            !call.finished && call.terminalIDs.contains { activeTerminalIDs.contains($0) && terminalOutputs[$0]?.exitCode == nil
-                && terminalOutputs[$0]?.signal == nil } ? id : nil
+        return Set(knownToolCalls.compactMap { key, call in
+            key.owner == nil && !call.finished && call.terminalIDs.contains { activeTerminalIDs.contains($0)
+                && terminalOutputs[$0]?.exitCode == nil && terminalOutputs[$0]?.signal == nil } ? key.id : nil
         })
     }
 
     public func stopTerminals(for callID: String) async {
         guard stoppableTerminalCalls.contains(callID), let kill = hostServices.killTerminal,
-              let terminals = knownToolCalls[callID]?.terminalIDs else { return }
+              let terminals = knownToolCalls[CallKey(owner: nil, id: callID)]?.terminalIDs else { return }
         for id in terminals where activeTerminalIDs.contains(id) { try? await kill(id) }
     }
 
     /// Hard stop: closes the transport. The run ends with `.failed` via the close handler.
     public func close() async {
         await stop()
+        dropPending()
+        childObserver = nil
         configOptionsObserver = nil
         if let connection {
             await connection.setRequestHandler(nil)
@@ -518,13 +609,22 @@ public actor ACPClientSession {
     // MARK: - Approvals
 
     public func resolveApproval(callID: String, decision: ApprovalDecision) {
-        guard let options = pendingOptions[callID] else { return }
+        resolve(CallKey(owner: nil, id: callID), decision: decision)
+    }
+
+    /// Answers a card a child raised (`.subagent(id: childSessionID, event: .approvalRequested)`).
+    public func resolveApproval(callID: String, childSessionID: String, decision: ApprovalDecision) {
+        resolve(CallKey(owner: childSessionID, id: callID), decision: decision)
+    }
+
+    private func resolve(_ key: CallKey, decision: ApprovalDecision) {
+        guard let options = pendingOptions[key] else { return }
         let outcome: ACPRequestPermissionOutcome
         switch decision {
         case .approve, .approveEditing:
             if let option = options.first(where: { $0.kind == .allowOnce }) ?? options.first(where: { $0.kind.isAllow }) ?? options.first {
                 outcome = .selected(optionId: option.optionId)
-                recordAllowAlwaysIfNeeded(callID: callID, option: option)
+                recordAllowAlwaysIfNeeded(key, option: option)
             } else {
                 outcome = .cancelled
             }
@@ -535,33 +635,62 @@ public actor ACPClientSession {
                 outcome = .cancelled
             }
         }
-        resumeApproval(callID: callID, outcome: outcome)
+        resumeApproval(key, outcome: outcome)
     }
 
     /// Selects a specific permission option by id (e.g. an "allow always" button).
     public func resolvePermission(callID: String, optionId: String) {
-        guard let options = pendingOptions[callID], let option = options.first(where: { $0.optionId == optionId }) else { return }
-        recordAllowAlwaysIfNeeded(callID: callID, option: option)
-        resumeApproval(callID: callID, outcome: .selected(optionId: optionId))
+        resolvePermission(CallKey(owner: nil, id: callID), optionId: optionId)
     }
 
-    private func recordAllowAlwaysIfNeeded(callID: String, option: ACPPermissionOption) {
-        guard option.kind == .allowAlways, let rule = pendingSuggestedRules[callID] else { return }
+    public func resolvePermission(callID: String, childSessionID: String, optionId: String) {
+        resolvePermission(CallKey(owner: childSessionID, id: callID), optionId: optionId)
+    }
+
+    private func resolvePermission(_ key: CallKey, optionId: String) {
+        guard let options = pendingOptions[key], let option = options.first(where: { $0.optionId == optionId }) else { return }
+        recordAllowAlwaysIfNeeded(key, option: option)
+        resumeApproval(key, outcome: .selected(optionId: optionId))
+    }
+
+    private func recordAllowAlwaysIfNeeded(_ key: CallKey, option: ACPPermissionOption) {
+        guard option.kind == .allowAlways, let rule = pendingSuggestedRules[key] else { return }
         permissionRules.add(rule, to: .allow)
     }
 
     @discardableResult
-    private func resumeApproval(callID: String, outcome: ACPRequestPermissionOutcome) -> Bool {
-        permissionTimeouts.removeValue(forKey: callID)?.cancel()
-        guard let continuation = pendingApprovals.removeValue(forKey: callID) else { return false }
-        pendingOptions.removeValue(forKey: callID)
-        pendingSuggestedRules.removeValue(forKey: callID)
-        activeContinuation?.yield(.stateChanged(.streaming))
+    private func resumeApproval(_ key: CallKey, outcome: ACPRequestPermissionOutcome) -> Bool {
+        permissionTimeouts.removeValue(forKey: key)?.cancel()
+        guard let continuation = pendingApprovals.removeValue(forKey: key) else { return false }
+        pendingOptions.removeValue(forKey: key)
+        pendingSuggestedRules.removeValue(forKey: key)
+        activeContinuation?.yield(Self.wrapped(.stateChanged(.streaming), owner: key.owner))
         continuation.resume(returning: outcome)
         return true
     }
 
-    public var awaitingApproval: [String] { Array(pendingApprovals.keys) }
+    /// Answers every matching card `cancelled` and finishes its call.
+    private func cancelApprovals(where matches: (CallKey) -> Bool) {
+        let keys = pendingApprovals.keys.filter(matches)
+        finishUnansweredCalls(keys)
+        for key in keys {
+            permissionTimeouts.removeValue(forKey: key)?.cancel()
+            pendingOptions.removeValue(forKey: key)
+            pendingSuggestedRules.removeValue(forKey: key)
+            pendingApprovals.removeValue(forKey: key)?.resume(returning: .cancelled)
+        }
+    }
+
+    public var awaitingApproval: [String] { pendingApprovals.keys.filter { $0.owner == nil }.map(\.id) }
+
+    public func awaitingApproval(childSessionID: String) -> [String] {
+        pendingApprovals.keys.filter { $0.owner == childSessionID }.map(\.id)
+    }
+
+    /// A child's events reach the host wrapped with its session id.
+    private static func wrapped(_ event: AgentEvent, owner: String?) -> AgentEvent {
+        owner.map { .subagent(id: $0, event: event) } ?? event
+    }
 
     static let permissionTimedOutNote = "Permission request timed out. The tool was not run."
     static let permissionCancelledNote = "Cancelled before it was answered. The tool was not run."
@@ -570,19 +699,19 @@ public actor ACPClientSession {
     /// Finishes the tool call of each card nobody will answer now (Stop, a disconnect), so the
     /// host clears it and the transcript says why. Some agents send their own update afterwards;
     /// others never do, and the card would stay with live buttons.
-    private func finishUnansweredCalls(_ callIDs: some Sequence<String>) {
+    private func finishUnansweredCalls(_ keys: some Sequence<CallKey>) {
         guard let continuation = activeContinuation else { return }
-        for callID in callIDs {
-            continuation.yield(.toolCallFinished(
-                id: callID, name: knownToolCalls[callID]?.name ?? "tool",
-                output: ToolOutput(Self.permissionCancelledNote, isError: true)))
+        for key in keys {
+            continuation.yield(Self.wrapped(.toolCallFinished(
+                id: key.id, name: knownToolCalls[key]?.name ?? "tool",
+                output: ToolOutput(Self.permissionCancelledNote, isError: true)), owner: key.owner))
         }
     }
 
     /// What a finished tool call shows. A call whose permission timed out keeps saying so when the
     /// agent reports the call afterwards, instead of the agent's own text replacing the reason.
-    private func finishedOutput(id: String, text: String, isError: Bool) -> ToolOutput {
-        guard timedOutCalls.contains(id) else { return ToolOutput(text, isError: isError) }
+    private func finishedOutput(_ key: CallKey, text: String, isError: Bool) -> ToolOutput {
+        guard timedOutCalls.contains(key) else { return ToolOutput(text, isError: isError) }
         return ToolOutput(Self.permissionTimedOutNote + (text.isEmpty ? "" : "\n" + text), isError: true)
     }
 
@@ -616,8 +745,9 @@ public actor ACPClientSession {
     /// already known from a standard `tool_call` update (an extension method often carries the id of
     /// a call the agent also reports normally). Arguments are shown only for a new row.
     public func emitToolCall(id: String, name: String, arguments: JSONValue? = nil) {
-        guard knownToolCalls[id] == nil else { return }
-        knownToolCalls[id] = ToolCallState(name: name)
+        let key = CallKey(owner: nil, id: id)
+        guard knownToolCalls[key] == nil else { return }
+        knownToolCalls[key] = ToolCallState(name: name)
         activeContinuation?.yield(.toolCallStarted(id: id, name: name))
         if let arguments, let text = try? arguments.serialized() {
             activeContinuation?.yield(.toolCallArguments(id: id, name: name, arguments: text))
@@ -627,7 +757,8 @@ public actor ACPClientSession {
     /// Finishes a tool row an extension started.
     public func finishToolCall(id: String, output: String, isError: Bool = false) {
         activeContinuation?.yield(.toolCallFinished(
-            id: id, name: knownToolCalls[id]?.name ?? "tool", output: ToolOutput(output, isError: isError)))
+            id: id, name: knownToolCalls[CallKey(owner: nil, id: id)]?.name ?? "tool",
+            output: ToolOutput(output, isError: isError)))
     }
 
     /// Shows a question card on the call's row and waits for `answerQuestion`. Always returns: Stop,
@@ -672,7 +803,7 @@ public actor ACPClientSession {
         let plan = pendingPlans.removeValue(forKey: callID)
         guard question != nil || plan != nil else { return }
         activeContinuation?.yield(.toolCallFinished(
-            id: callID, name: knownToolCalls[callID]?.name ?? "tool",
+            id: callID, name: knownToolCalls[CallKey(owner: nil, id: callID)]?.name ?? "tool",
             output: ToolOutput(Self.interactionTimedOutNote, isError: true)))
         activeContinuation?.yield(.stateChanged(.streaming))
         question?.resume(returning: .cancelled)
@@ -687,7 +818,7 @@ public actor ACPClientSession {
         let plans = pendingPlans
         pendingQuestions = [:]
         pendingPlans = [:]
-        finishUnansweredCalls(Array(questions.keys) + Array(plans.keys))
+        finishUnansweredCalls((Array(questions.keys) + Array(plans.keys)).map { CallKey(owner: nil, id: $0) })
         for (_, continuation) in questions { continuation.resume(returning: .cancelled) }
         for (_, continuation) in plans { continuation.resume(returning: nil) }
     }
@@ -725,20 +856,20 @@ public actor ACPClientSession {
         connection = nil
         sessionId = nil
         initializeResponse = nil
-        let approvals = pendingApprovals
-        pendingApprovals = [:]
-        for task in permissionTimeouts.values { task.cancel() }
-        permissionTimeouts = [:]
-        pendingOptions = [:]
-        pendingSuggestedRules = [:]
-        finishUnansweredCalls(approvals.keys)
-        for (_, continuation) in approvals { continuation.resume(returning: .cancelled) }
-        cancelInteractions()
+        dropPending()
         await releaseHostTerminals()
         if let continuation = activeContinuation {
             let message = error.map { "The ACP agent disconnected: \($0.localizedDescription)" } ?? "The ACP agent disconnected."
             finishRun(.failed(message), continuation: continuation)
         }
+    }
+
+    /// Nobody can answer the agent any more: every card is cancelled and no child's last report stays
+    /// confirmed. Safe to call twice.
+    private func dropPending() {
+        cancelApprovals { _ in true }
+        cancelInteractions()
+        loseChildren()
     }
 
     private func releaseHostTerminals() async {
@@ -759,76 +890,238 @@ public actor ACPClientSession {
             return
         }
         guard let params else { return }
-        if let updateSession = params.string("sessionId"), let sessionId, updateSession != sessionId { return }
+        var owner: String?
+        // Before there is a session to compare with, the traffic can only be the chat's own.
+        if rootSessionID != nil {
+            switch origin(of: params.string("sessionId")) {
+            case .root: break
+            case .child(let id): owner = id
+            case .foreign: return
+            }
+        }
         guard let updateValue = params["update"] else { return }
         let update = ACPSessionUpdate(jsonValue: updateValue)
-        await applyUpdate(update)
+        await applyUpdate(update, owner: owner)
     }
 
-    private func applyUpdate(_ update: ACPSessionUpdate) async {
+    private var rootSessionID: String? { starting?.sessionID ?? sessionId }
+
+    private func origin(of id: String?) -> Origin {
+        guard let id, !id.isEmpty else { return .root }
+        if id == rootSessionID { return .root }
+        return children[id] != nil ? .child(id) : .foreign(id)
+    }
+
+    private func applyUpdate(_ update: ACPSessionUpdate, owner: String?) async {
         let continuation = activeContinuation
+        func emit(_ event: AgentEvent) { continuation?.yield(Self.wrapped(event, owner: owner)) }
         switch update {
         case .agentMessageChunk(let block):
-            if let text = block.textValue, !text.isEmpty { continuation?.yield(.textDelta(text)) }
+            if let text = block.textValue, !text.isEmpty { emit(.textDelta(text)) }
         case .agentThoughtChunk(let block):
-            if let text = block.textValue, !text.isEmpty { continuation?.yield(.reasoningDelta(text)) }
+            if let text = block.textValue, !text.isEmpty { emit(.reasoningDelta(text)) }
         case .userMessageChunk:
             break
         case .toolCall(let call):
+            let key = CallKey(owner: owner, id: call.toolCallId)
             let name = updateToolCall(
-                id: call.toolCallId, name: call.displayName, kind: call.kind,
+                key, name: call.displayName, kind: call.kind,
                 input: call.rawInput, output: call.rawOutput, content: call.content)
-            await refreshFinishingTerminals(callID: call.toolCallId, status: call.status)
-            emitToolContent(id: call.toolCallId, name: name, content: call.content, status: call.status, continuation: continuation)
+            await refreshFinishingTerminals(key, status: call.status)
+            emitToolContent(key, name: name, content: call.content, status: call.status, continuation: continuation)
         case .toolCallUpdate(let update):
+            let key = CallKey(owner: owner, id: update.toolCallId)
             let name = updateToolCall(
-                id: update.toolCallId, name: update.displayName, kind: update.kind,
+                key, name: update.displayName, kind: update.kind,
                 input: update.rawInput, output: update.rawOutput, content: update.content ?? [])
-            await refreshFinishingTerminals(callID: update.toolCallId, status: update.status)
+            await refreshFinishingTerminals(key, status: update.status)
             if let content = update.content {
-                emitToolContent(id: update.toolCallId, name: name, content: content, status: update.status, continuation: continuation)
+                emitToolContent(key, name: name, content: content, status: update.status, continuation: continuation)
             } else if let status = update.status, status == .completed || status == .failed {
-                finishToolState(id: update.toolCallId, status: status)
+                finishToolState(key, status: status)
                 let text = update.rawOutput.flatMap { value -> String? in
                     if ACPToolCall.isCommandName(name), let log = value.string("output_for_prompt") ?? value.string("output") { return log }
                     return value.stringValue ?? (try? value.serialized())
-                } ?? terminalText(knownToolCalls[update.toolCallId]?.terminalIDs ?? [])
-                continuation?.yield(.toolCallFinished(
-                    id: update.toolCallId, name: name,
-                    output: commandAwareOutput(id: update.toolCallId, text: text, failed: status == .failed)))
+                } ?? terminalText(knownToolCalls[key]?.terminalIDs ?? [])
+                emit(.toolCallFinished(
+                    id: key.id, name: name, output: commandAwareOutput(key, text: text, failed: status == .failed)))
             }
         case .plan(let entries):
-            continuation?.yield(.todosUpdated(entries.map(\.todoItem)))
+            emit(.todosUpdated(entries.map(\.todoItem)))
         case .usageUpdate(let usage):
-            continuation?.yield(.usage(usage.tokenUsage))
+            emit(.usage(usage.tokenUsage))
         case .currentModeUpdate(let modeId):
+            guard owner == nil else { break }
             if var state = modeState { state.currentModeId = modeId; modeState = state }
-            continuation?.yield(.stateChanged(.streaming))
+            emit(.stateChanged(.streaming))
         case .configOptionUpdate(let options):
+            guard owner == nil else { break }
             configOptions = options
             configOptionsRevision += 1
             configOptionsObserver?(options)
         case .availableCommands(let commands):
+            guard owner == nil else { break }
             availableCommands = commands
-        case .sessionInfoUpdate, .unknown:
+        case .sessionInfoUpdate(let info):
+            guard let owner, var child = children[owner], let title = info["title"] else { break }
+            child.title = title.stringValue
+            store(child)
+        case .subagentUpdate(let patch):
+            applySubagentUpdate(patch, parent: owner ?? rootSessionID)
+        case .sessionMessage(let message):
+            applySessionMessage(message, owner: owner, appending: false)
+        case .sessionMessageChunk(let message):
+            applySessionMessage(message, owner: owner, appending: true)
+        case .unknown:
             break
         }
     }
 
+    // MARK: - Child sessions
+
+    /// The child sessions this connection has announced, in the order it announced them.
+    public var childSessions: [SubagentSessionStatus] { childOrder.compactMap { children[$0] } }
+
+    /// Calls `observer` with every child after one changes, run or no run; nil stops it. A child can
+    /// outlive the parent's turn.
+    public func observeChildSessions(_ observer: (@Sendable ([SubagentSessionStatus]) -> Void)?) {
+        childObserver = observer
+    }
+
+    private func applySubagentUpdate(_ patch: ACPSubagentUpdate, parent: String?) {
+        let id = patch.sessionId
+        guard supportsSubagents, let parent, !id.isEmpty, id != rootSessionID, id != parent else { return }
+        let existing = children[id]
+        // A child never moves, which also rules out a cycle.
+        if let existing, existing.parentID != parent { return }
+        if existing == nil, childOrder.count >= Self.maxChildren { return }
+        var child = existing ?? SubagentSessionStatus(id: id, parentID: parent)
+        if let title = patch.title { child.title = title.stringValue }
+        if let description = patch.description { child.description = description.stringValue }
+        if let directory = patch.cwd { child.cwd = directory.stringValue }
+        if let directories = patch.additionalDirectories {
+            child.additionalDirectories = directories.arrayValue?.compactMap(\.stringValue) ?? []
+        }
+        // Replayed history says what was, not what can be done now.
+        let replayed = starting?.isReplaying == true
+        if !replayed {
+            child.isLive = true
+            if let capabilities = patch.capabilities { child.canCancel = capabilities["cancel"]?.objectValue != nil }
+            if let state = patch.state { child.activity = Self.activity(from: state) }
+        }
+        if existing == nil { childOrder.append(id) }
+        store(child)
+        if !replayed, patch.state != nil, case .idle(let reason, _) = child.activity, reason == "cancelled" {
+            finishCancelledChild(id)
+        }
+    }
+
+    private static func activity(from state: JSONValue) -> SubagentSessionStatus.Activity? {
+        guard let name = state.string("state") else { return nil }
+        return switch name {
+        case "running": .running
+        case "requires_action": .requiresAction
+        case "idle": .idle(stopReason: state.string("stopReason"), error: state["error"]?.string("message"))
+        case "unknown": .unknown
+        default: .other(name)
+        }
+    }
+
+    /// The child's work was cancelled: its open cards are answered and its open calls closed.
+    private func finishCancelledChild(_ id: String) {
+        let asked = Set(pendingApprovals.keys.filter { $0.owner == id })
+        cancelApprovals { $0.owner == id }
+        for (key, call) in knownToolCalls where key.owner == id && !call.finished && !asked.contains(key) {
+            knownToolCalls[key]?.finished = true
+            activeContinuation?.yield(Self.wrapped(
+                .toolCallFinished(id: key.id, name: call.name, output: ToolOutput("Cancelled.", isError: true)),
+                owner: id))
+        }
+    }
+
+    /// Keeps the latest message another session sent the child. The sender's own copy of it is ignored.
+    private func applySessionMessage(_ message: ACPSessionMessage, owner: String?, appending: Bool) {
+        guard let owner, var child = children[owner], !message.messageId.isEmpty else { return }
+        if childMessageIDs[owner] != message.messageId {
+            guard !appending, message.recipientSessionId?.stringValue == owner else { return }
+            childMessageIDs[owner] = message.messageId
+            child.lastMessage = nil
+        }
+        if let text = message.text {
+            let whole = appending ? (child.lastMessage ?? "") + text : text
+            child.lastMessage = whole.isEmpty ? nil : String(whole.prefix(Self.maxChildMessageLength))
+        }
+        store(child)
+    }
+
+    private func linkChildren(to key: CallKey, content: [ACPToolCallContent]) {
+        for case .session(let id) in content {
+            guard var child = children[id], child.linkedCallID == nil,
+                  child.parentID == (key.owner ?? rootSessionID) else { continue }
+            child.linkedCallID = key.id
+            store(child)
+        }
+    }
+
+    private func store(_ child: SubagentSessionStatus) {
+        guard children[child.id] != child else { return }
+        children[child.id] = child
+        activeContinuation?.yield(.subagentSession(child))
+        childObserver?(childSessions)
+    }
+
+    private func loseChildren() {
+        cancelApprovals { $0.owner != nil }
+        for var child in childSessions {
+            child.isLive = false
+            child.canCancel = false
+            child.activity = .unknown
+            store(child)
+        }
+    }
+
+    private func forgetChildren() {
+        children = [:]
+        childOrder = []
+        childMessageIDs = [:]
+    }
+
+    /// Loading or resuming the same session keeps who the children are, not what they were allowed or
+    /// doing. Any other session starts with none.
+    private func beginStart(requestedID: String?, replays: Bool) -> SessionStart {
+        if let requestedID, requestedID == sessionId {
+            for var child in childSessions {
+                child.isLive = false
+                child.canCancel = false
+                child.activity = nil
+                store(child)
+            }
+        } else {
+            cancelApprovals { $0.owner != nil }
+            forgetChildren()
+        }
+        let start = SessionStart(requestedID: requestedID, replays: replays)
+        starting = start
+        return start
+    }
+
     private func updateToolCall(
-        id: String, name: String?, kind: ACPToolKind?, input: JSONValue?, output: JSONValue?, content: [ACPToolCallContent]
+        _ key: CallKey, name: String?, kind: ACPToolKind?, input: JSONValue?, output: JSONValue?,
+        content: [ACPToolCallContent]
     ) -> String {
-        let previous = knownToolCalls[id]
+        let id = key.id
+        let previous = knownToolCalls[key]
         var call = previous ?? ToolCallState(name: name ?? "tool")
         var arguments = input == .null ? nil : input
         let terminalIDs = content.compactMap { item -> String? in
-            guard case .terminal(let terminalID) = item, terminalCommands[terminalID] != nil else { return nil }
+            guard case .terminal(let terminalID) = item, terminalCommands[terminalID] != nil,
+                  (terminalOwners[terminalID] ?? nil) == key.owner else { return nil }
             return terminalID
         }
         if !terminalIDs.isEmpty { call.terminalIDs = terminalIDs }
         let edits = content.compactMap { item -> ReportedFileEdit? in
             guard case .diff(let path, let original, let written) = item, !path.isEmpty else { return nil }
-            return ReportedFileEdit(path: path, original: original, written: written)
+            return ReportedFileEdit(path: path, original: original, written: written, sessionID: key.owner)
         }
         if !edits.isEmpty { call.reportedEdits = edits }
         let terminalCommand = call.terminalIDs.lazy.compactMap { self.terminalCommands[$0] }.first
@@ -850,15 +1143,19 @@ public actor ACPClientSession {
                 arguments = .object(object)
             }
         }
-        knownToolCalls[id] = call
-        if previous == nil { activeContinuation?.yield(.toolCallStarted(id: id, name: call.name)) }
+        let announces = previous == nil || (key.owner != nil && previous?.announced == false)
+        call.announced = activeContinuation != nil
+        knownToolCalls[key] = call
+        func emit(_ event: AgentEvent) { activeContinuation?.yield(Self.wrapped(event, owner: key.owner)) }
+        if announces { emit(.toolCallStarted(id: id, name: call.name)) }
         if let arguments, let text = try? arguments.serialized() {
-            activeContinuation?.yield(.toolCallArguments(id: id, name: call.name, arguments: text))
+            emit(.toolCallArguments(id: id, name: call.name, arguments: text))
         }
         if previous?.terminalIDs != call.terminalIDs, !call.terminalIDs.isEmpty {
             let text = terminalText(call.terminalIDs)
-            if !text.isEmpty { activeContinuation?.yield(.toolCallOutputSnapshot(id: id, text: text)) }
+            if !text.isEmpty { emit(.toolCallOutputSnapshot(id: id, text: text)) }
         }
+        linkChildren(to: key, content: content)
         return call.name
     }
 
@@ -874,7 +1171,7 @@ public actor ACPClientSession {
     }
 
     private func emitToolContent(
-        id: String, name: String, content: [ACPToolCallContent],
+        _ key: CallKey, name: String, content: [ACPToolCallContent],
         status: ACPToolCallStatus?, continuation: AsyncStream<AgentEvent>.Continuation?
     ) {
         guard let continuation else { return }
@@ -884,13 +1181,15 @@ public actor ACPClientSession {
         }.joined(separator: "\n")
         switch status {
         case .completed, .failed:
-            finishToolState(id: id, status: status)
-            let logs = terminalText(knownToolCalls[id]?.terminalIDs ?? [])
+            finishToolState(key, status: status)
+            let logs = terminalText(knownToolCalls[key]?.terminalIDs ?? [])
             let result = [text, logs].filter { !$0.isEmpty }.joined(separator: "\n")
-            continuation.yield(.toolCallFinished(id: id, name: name,
-                output: commandAwareOutput(id: id, text: result, failed: status == .failed)))
+            continuation.yield(Self.wrapped(.toolCallFinished(id: key.id, name: name,
+                output: commandAwareOutput(key, text: result, failed: status == .failed)), owner: key.owner))
         case .inProgress:
-            if !text.isEmpty { continuation.yield(.toolCallOutput(id: id, chunk: text)) }
+            if !text.isEmpty {
+                continuation.yield(Self.wrapped(.toolCallOutput(id: key.id, chunk: text), owner: key.owner))
+            }
         case .pending, nil:
             break
         }
@@ -905,29 +1204,30 @@ public actor ACPClientSession {
         return nil
     }
 
-    private func commandAwareOutput(id: String, text: String, failed: Bool) -> ToolOutput {
-        let call = knownToolCalls[id]
+    private func commandAwareOutput(_ key: CallKey, text: String, failed: Bool) -> ToolOutput {
+        let call = knownToolCalls[key]
         var result = text
         if let verdict = call?.commandResult, !result.hasSuffix(verdict) {
             result = result.isEmpty ? verdict : result + (result.hasSuffix("\n") ? "" : "\n") + verdict
         }
-        return finishedOutput(id: id, text: result, isError: failed || call?.commandFailed == true || terminalFailed(for: id))
+        return finishedOutput(key, text: result, isError: failed || call?.commandFailed == true || terminalFailed(for: key))
     }
 
-    private func terminalFailed(for callID: String) -> Bool {
-        knownToolCalls[callID]?.terminalIDs.contains { id in
+    private func terminalFailed(for key: CallKey) -> Bool {
+        knownToolCalls[key]?.terminalIDs.contains { id in
             guard let output = terminalOutputs[id] else { return false }
             return output.signal != nil || (output.exitCode ?? 0) != 0
         } ?? false
     }
 
-    private func finishToolState(id: String, status: ACPToolCallStatus?) {
-        guard let call = knownToolCalls[id], !call.finished else { return }
-        knownToolCalls[id]?.finished = true
+    private func finishToolState(_ key: CallKey, status: ACPToolCallStatus?) {
+        guard let call = knownToolCalls[key], !call.finished else { return }
+        knownToolCalls[key]?.finished = true
         guard status == .completed else { return }
         for edit in call.reportedEdits {
             if let previous = reportedFileEdits[edit.path], previous.written == edit.original {
-                reportedFileEdits[edit.path] = ReportedFileEdit(path: edit.path, original: previous.original, written: edit.written)
+                reportedFileEdits[edit.path] = ReportedFileEdit(
+                    path: edit.path, original: previous.original, written: edit.written, sessionID: edit.sessionID)
             } else {
                 reportedFileEdits[edit.path] = edit
             }
@@ -958,9 +1258,9 @@ public actor ACPClientSession {
         }
     }
 
-    private func refreshFinishingTerminals(callID: String, status: ACPToolCallStatus?) async {
+    private func refreshFinishingTerminals(_ key: CallKey, status: ACPToolCallStatus?) async {
         guard status == .completed || status == .failed, let output = hostServices.terminalOutput,
-              let ids = knownToolCalls[callID]?.terminalIDs else { return }
+              let ids = knownToolCalls[key]?.terminalIDs else { return }
         for id in ids where activeTerminalIDs.contains(id) && terminalOutputs[id]?.exitCode == nil && terminalOutputs[id]?.signal == nil {
             if let snapshot = try? await output(id) { rememberTerminalOutput(snapshot, id: id) }
         }
@@ -975,15 +1275,36 @@ public actor ACPClientSession {
         guard previous != retained, !(previous?.exitCode != nil && retained.exitCode == nil),
               !(previous?.signal != nil && retained.signal == nil) else { return }
         terminalOutputs[id] = retained
-        for (callID, call) in knownToolCalls where !call.finished && call.terminalIDs.contains(id) {
-            activeContinuation?.yield(.toolCallOutputSnapshot(id: callID, text: terminalText(call.terminalIDs)))
+        for (key, call) in knownToolCalls where !call.finished && call.terminalIDs.contains(id) {
+            activeContinuation?.yield(Self.wrapped(
+                .toolCallOutputSnapshot(id: key.id, text: terminalText(call.terminalIDs)), owner: key.owner))
         }
     }
 
+    /// The methods that act for a session, so the session they name has to be one of this chat's.
+    private static let sessionMethods: Set<String> = [
+        "session/request_permission", "elicitation/create", "fs/read_text_file", "fs/write_text_file",
+        "terminal/create", "terminal/output", "terminal/wait_for_exit", "terminal/kill", "terminal/release",
+    ]
+
     private func dispatchRequest(method: String, params: JSONValue?) async -> Result<JSONValue, JSONRPCError> {
+        var owner: String?
+        if Self.sessionMethods.contains(method) {
+            switch origin(of: params?.string("sessionId")) {
+            case .root: break
+            case .child(let id): owner = id
+            case .foreign(let id): return .failure(.invalidParams("Unknown session “\(id)”."))
+            }
+            // A terminal answers only the session that created it.
+            if method.hasPrefix("terminal/"), params?.string("sessionId") != nil,
+               let terminalId = params?.string("terminalId"), let creator = terminalOwners[terminalId],
+               creator != owner {
+                return .failure(.invalidParams("That terminal belongs to another session."))
+            }
+        }
         switch method {
         case "session/request_permission":
-            return await handlePermissionRequest(params: params)
+            return await handlePermissionRequest(params: params, owner: owner)
         case "elicitation/create":
             guard let askText = hostServices.askText else { return .failure(.methodNotFound(method)) }
             guard let params else { return .failure(.invalidParams("Missing params.")) }
@@ -1026,6 +1347,7 @@ public actor ACPClientSession {
                     checkpointPath = relative
                 }
                 try await service(write)
+                if let writer = owner ?? rootSessionID { fileEffectOwners[write.path, default: []].insert(writer) }
                 if let checkpoints, let checkpointRun, let checkpointPath {
                     await checkpoints.didChange(run: checkpointRun, path: checkpointPath, written: write.content)
                 }
@@ -1046,6 +1368,7 @@ public actor ACPClientSession {
                     return .failure(.internalError("The run stopped before the terminal was created."))
                 }
                 activeTerminalIDs.insert(terminalId)
+                terminalOwners.updateValue(owner, forKey: terminalId)
                 terminalCommands[terminalId] = request.commandLine
                 terminalDirectories[terminalId] = request.cwd ?? cwd
                 return .success(.object(["terminalId": .string(terminalId)]))
@@ -1096,7 +1419,7 @@ public actor ACPClientSession {
         }
     }
 
-    private func handlePermissionRequest(params: JSONValue?) async -> Result<JSONValue, JSONRPCError> {
+    private func handlePermissionRequest(params: JSONValue?, owner: String?) async -> Result<JSONValue, JSONRPCError> {
         guard let params else { return .failure(.invalidParams("Missing params.")) }
         let request: ACPRequestPermission
         do { request = try ACPRequestPermission(jsonValue: params) }
@@ -1110,10 +1433,16 @@ public actor ACPClientSession {
             return .success(.object(["outcome": ACPRequestPermissionOutcome.cancelled.jsonValue]))
         }
 
+        // With no run on screen nobody could see a child's card.
+        if owner != nil, activeContinuation == nil {
+            return .success(.object(["outcome": ACPRequestPermissionOutcome.cancelled.jsonValue]))
+        }
+
         let callID = request.toolCall.toolCallId
+        let key = CallKey(owner: owner, id: callID)
         let name = request.toolCall.displayName ?? "tool"
         _ = updateToolCall(
-            id: callID, name: request.toolCall.displayName, kind: request.toolCall.kind,
+            key, name: request.toolCall.displayName, kind: request.toolCall.kind,
             input: request.toolCall.rawInput, output: nil, content: request.toolCall.content ?? [])
         let commandText: String = {
             if let raw = request.toolCall.rawInput {
@@ -1133,29 +1462,29 @@ public actor ACPClientSession {
             suggestedRule: suggested?.description,
             callID: callID,
             toolName: name)
-        pendingOptions[callID] = request.options
-        if let suggested { pendingSuggestedRules[callID] = suggested }
-        activeContinuation?.yield(.stateChanged(.awaitingApproval(callID: callID)))
-        activeContinuation?.yield(.approvalRequested(approval))
+        pendingOptions[key] = request.options
+        if let suggested { pendingSuggestedRules[key] = suggested }
+        activeContinuation?.yield(Self.wrapped(.stateChanged(.awaitingApproval(callID: callID)), owner: owner))
+        activeContinuation?.yield(Self.wrapped(.approvalRequested(approval), owner: owner))
         let outcome: ACPRequestPermissionOutcome = await withCheckedContinuation { continuation in
-            pendingApprovals[callID] = continuation
-            if stopRequested {
-                resumeApproval(callID: callID, outcome: .cancelled)
+            pendingApprovals[key] = continuation
+            if stopRequested, owner == nil {
+                resumeApproval(key, outcome: .cancelled)
                 return
             }
             guard permissionTimeout > .zero else { return }
-            permissionTimeouts[callID] = Task {
+            permissionTimeouts[key] = Task {
                 try? await Task.sleep(for: permissionTimeout)
                 guard !Task.isCancelled else { return }
                 // Marked before the agent hears `cancelled`, so its reply is read as a timeout.
-                self.timedOutCalls.insert(callID)
-                guard self.resumeApproval(callID: callID, outcome: .cancelled) else {
-                    self.timedOutCalls.remove(callID)
+                self.timedOutCalls.insert(key)
+                guard self.resumeApproval(key, outcome: .cancelled) else {
+                    self.timedOutCalls.remove(key)
                     return
                 }
-                self.activeContinuation?.yield(.toolCallFinished(
+                self.activeContinuation?.yield(Self.wrapped(.toolCallFinished(
                     id: callID, name: name,
-                    output: ToolOutput(Self.permissionTimedOutNote, isError: true)))
+                    output: ToolOutput(Self.permissionTimedOutNote, isError: true)), owner: owner))
             }
         }
         return .success(.object(["outcome": outcome.jsonValue]))

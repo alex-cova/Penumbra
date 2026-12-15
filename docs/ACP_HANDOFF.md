@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-Updated 2026-12-14 against base `3e6c6f96` plus local changes. **Start with P1.1, standard ACP child sessions.** P0 passed focused checks in the working tree. It has not been packaged or verified in the installed app.
+Updated 2026-12-14 against base `3e6c6f96` plus local changes. **P1.1 is done in AgentKit; start with P1.2.** P0 passed focused checks in the working tree. It has not been packaged or verified in the installed app.
 
 ## Before switching machines or branches
 
@@ -18,7 +18,17 @@ Run `git status --short`. The base commit alone lacks P0. Carry the source and t
 
 Each item can ship separately. Check it off after its acceptance checks pass and record any provider limitations here.
 
-### [ ] P1.1 Route standard ACP children in AgentKit
+### [x] P1.1 Route standard ACP children in AgentKit
+
+Done; behavior is described in `Packages/AgentKit/Sources/AgentKit/ACP/CLAUDE.md` (Child sessions). Umbra does not pass `supportsSubagents` yet, so no provider sees the capability; P1.2 turns it on. Limitations to carry into P1.2:
+
+- Verified against the scripted fake agent only. No live provider has been exercised.
+- A child's transcript events that arrive while no run is on screen are dropped; only its status reaches `observeChildSessions`.
+- Stopping a child does not dismiss an open elicitation it raised.
+- A child's `fs/write_text_file` after the parent's run ended is checkpointed under that last run.
+- Child terminals are not in `stoppableTerminalCalls`; `stopChild` is the only way to kill them.
+
+The original task, for reference:
 
 Start in `Packages/AgentKit/Sources/AgentKit/ACP/{ACP.swift,ACPClientSession.swift}` and `Session/AgentEvent.swift`. The client currently filters updates whose session ID differs from the active parent. Keep isolation for unrelated sessions. Consult the [ACP v1 subagent specification](https://agentclientprotocol.com/protocol/v1/subagents) before changing negotiation.
 
@@ -58,9 +68,9 @@ Inventory list/load/resume/fork, model and mode selection, configuration, authen
 
 ## Verification
 
-The last focused P0 run passed 67 AgentKit tests and 119 Umbra tests (118 XCTest plus one Swift Testing test). This was not a full-suite result. The broader adapter manager test still hard-codes 11 entries in `Umbra/Tests/UmbraTests/IDEACPAdapterManagerTests.swift` near line 92. The catalog now includes Grok and has 12. Reconcile that assertion with the catalog and retain the key-set check.
+The last focused P0 run passed 67 AgentKit tests and 119 Umbra tests (118 XCTest plus one Swift Testing test). This was not a full-suite result. The adapter manager test now takes its expected count from the catalog.
 
-Suggested local regression commands from the repository root, including the known adapter manager case
+Suggested local regression commands from the repository root
 
 ```sh
 swift test --package-path Packages/AgentKit --filter ACP

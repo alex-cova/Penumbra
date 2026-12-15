@@ -59,14 +59,19 @@ public struct ACPClientCapabilities: Sendable, Equatable {
     public var terminal: Bool
     /// Whether the client renders form elicitation (`elicitation/create`).
     public var elicitationForm: Bool
+    /// Whether the client handles child sessions (`subagent_update` and traffic under a child's id).
+    public var subagents: Bool
     public var meta: JSONValue?
-    public init(fs: ACPFileSystemCapabilities = .init(), terminal: Bool = false, elicitationForm: Bool = false, meta: JSONValue? = nil) {
-        self.fs = fs; self.terminal = terminal; self.elicitationForm = elicitationForm; self.meta = meta
+    public init(fs: ACPFileSystemCapabilities = .init(), terminal: Bool = false, elicitationForm: Bool = false,
+                subagents: Bool = false, meta: JSONValue? = nil) {
+        self.fs = fs; self.terminal = terminal; self.elicitationForm = elicitationForm
+        self.subagents = subagents; self.meta = meta
     }
     public var jsonValue: JSONValue {
         acpObject([
             ("fs", fs.jsonValue), ("terminal", .bool(terminal)),
             ("elicitation", elicitationForm ? .object(["form": .object([:])]) : nil),
+            ("subagents", subagents ? .object([:]) : nil),
             ("_meta", meta),
         ])
     }
@@ -74,6 +79,7 @@ public struct ACPClientCapabilities: Sendable, Equatable {
         fs = ACPFileSystemCapabilities(jsonValue: jsonValue?["fs"])
         terminal = jsonValue?.bool("terminal") ?? false
         elicitationForm = jsonValue?["elicitation"]?["form"] != nil && jsonValue?["elicitation"]?["form"] != .null
+        subagents = jsonValue?["subagents"]?.objectValue != nil
         meta = jsonValue?.meta
     }
 }
@@ -401,6 +407,8 @@ public enum ACPToolCallContent: Sendable, Equatable {
     case content(ACPContentBlock)
     case diff(path: String, oldText: String?, newText: String)
     case terminal(terminalId: String)
+    /// Points at a child session. Display only: it neither owns the child nor reports its state.
+    case session(sessionId: String)
     case unknown(JSONValue)
 
     public init(jsonValue: JSONValue) {
@@ -412,6 +420,8 @@ public enum ACPToolCallContent: Sendable, Equatable {
             self = .diff(path: jsonValue.string("path") ?? "", oldText: jsonValue.string("oldText"), newText: jsonValue.string("newText") ?? "")
         case "terminal":
             self = .terminal(terminalId: jsonValue.string("terminalId") ?? "")
+        case "session":
+            self = .session(sessionId: jsonValue.string("sessionId") ?? "")
         default: self = .unknown(jsonValue)
         }
     }
@@ -422,6 +432,7 @@ public enum ACPToolCallContent: Sendable, Equatable {
         case .diff(let path, let old, let new):
             acpObject([("type", "diff"), ("path", .string(path)), ("oldText", old.map(JSONValue.string)), ("newText", .string(new))])
         case .terminal(let id): .object(["type": "terminal", "terminalId": .string(id)])
+        case .session(let id): .object(["type": "session", "sessionId": .string(id)])
         case .unknown(let raw): raw
         }
     }
@@ -432,7 +443,7 @@ public enum ACPToolCallContent: Sendable, Equatable {
         case .content(let block): block.textValue
         case .diff(let path, _, let new): "Edited \(path)\n\(new)"
         case .terminal(let id): "[terminal \(id)]"
-        case .unknown: nil
+        case .session, .unknown: nil
         }
     }
 }
@@ -542,6 +553,46 @@ public struct ACPUsageUpdate: Sendable, Equatable {
     public var tokenUsage: TokenUsage { TokenUsage(inputTokens: used, outputTokens: 0) }
 }
 
+/// A `subagent_update`. Every field but the child's id is a patch: nil is "unchanged", `.null`
+/// clears, a value replaces.
+public struct ACPSubagentUpdate: Sendable, Equatable {
+    public var sessionId: String
+    public var title: JSONValue?
+    public var description: JSONValue?
+    public var capabilities: JSONValue?
+    public var state: JSONValue?
+    public var cwd: JSONValue?
+    public var additionalDirectories: JSONValue?
+
+    public init(jsonValue: JSONValue) {
+        sessionId = jsonValue.string("sessionId") ?? ""
+        title = jsonValue["title"]
+        description = jsonValue["description"]
+        capabilities = jsonValue["capabilities"]
+        state = jsonValue["state"]
+        cwd = jsonValue["cwd"]
+        additionalDirectories = jsonValue["additionalDirectories"]
+    }
+}
+
+/// A `session_message` (replaces the text) or `session_message_chunk` (appends to it). A chunk
+/// names no participants: it belongs to the message with its `messageId`.
+public struct ACPSessionMessage: Sendable, Equatable {
+    public var messageId: String
+    public var recipientSessionId: JSONValue?
+    /// Nil leaves the text unchanged.
+    public var text: String?
+
+    public init(jsonValue: JSONValue) {
+        messageId = jsonValue.string("messageId") ?? ""
+        recipientSessionId = jsonValue["recipientSessionId"]
+        text = jsonValue["content"].map { content in
+            let blocks = content.arrayValue ?? (content == .null ? [] : [content])
+            return blocks.compactMap { ACPContentBlock(jsonValue: $0).textValue }.joined()
+        }
+    }
+}
+
 public enum ACPSessionUpdate: Sendable, Equatable {
     case userMessageChunk(ACPContentBlock)
     case agentMessageChunk(ACPContentBlock)
@@ -554,6 +605,9 @@ public enum ACPSessionUpdate: Sendable, Equatable {
     case configOptionUpdate([ACPConfigOption])
     case sessionInfoUpdate(JSONValue)
     case usageUpdate(ACPUsageUpdate)
+    case subagentUpdate(ACPSubagentUpdate)
+    case sessionMessage(ACPSessionMessage)
+    case sessionMessageChunk(ACPSessionMessage)
     /// A `sessionUpdate` variant this build does not model; ignored by the client, never fatal.
     case unknown(type: String, raw: JSONValue)
 
@@ -582,6 +636,12 @@ public enum ACPSessionUpdate: Sendable, Equatable {
             self = .sessionInfoUpdate(jsonValue)
         case "usage_update":
             self = .usageUpdate(ACPUsageUpdate(jsonValue: jsonValue))
+        case "subagent_update":
+            self = .subagentUpdate(ACPSubagentUpdate(jsonValue: jsonValue))
+        case "session_message":
+            self = .sessionMessage(ACPSessionMessage(jsonValue: jsonValue))
+        case "session_message_chunk":
+            self = .sessionMessageChunk(ACPSessionMessage(jsonValue: jsonValue))
         default:
             self = .unknown(type: type, raw: jsonValue)
         }

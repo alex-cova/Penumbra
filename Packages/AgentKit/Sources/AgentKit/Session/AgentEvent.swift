@@ -35,6 +35,54 @@ public enum ContinuationReason: Sendable, Equatable {
     case interrupted
 }
 
+/// A child session an external agent announced (ACP `subagent_update`). Its own events arrive as
+/// `.subagent(id:event:)` with this `id`, a grandchild's too: parentage is in `parentID`.
+public struct SubagentSessionStatus: Sendable, Equatable, Identifiable {
+    public enum Activity: Sendable, Equatable {
+        case running
+        case requiresAction
+        case idle(stopReason: String?, error: String?)
+        case unknown
+        case other(String)
+    }
+
+    public var id: String
+    /// The session that announced it: the run's own session or another child.
+    public var parentID: String
+    public var title: String?
+    public var description: String?
+    /// Nil when nothing current confirms it (never reported, cleared, or only replayed).
+    public var activity: Activity?
+    /// Whether the agent currently allows cancelling this child.
+    public var canCancel: Bool
+    public var cwd: String?
+    public var additionalDirectories: [String]
+    /// The first parent tool call whose content pointed at this child. Display only.
+    public var linkedCallID: String?
+    /// The latest message another session sent it, capped.
+    public var lastMessage: String?
+    /// False for a child known only from replayed history, or after the connection dropped.
+    public var isLive: Bool
+
+    public init(
+        id: String, parentID: String, title: String? = nil, description: String? = nil, activity: Activity? = nil,
+        canCancel: Bool = false, cwd: String? = nil, additionalDirectories: [String] = [], linkedCallID: String? = nil,
+        lastMessage: String? = nil, isLive: Bool = false
+    ) {
+        self.id = id
+        self.parentID = parentID
+        self.title = title
+        self.description = description
+        self.activity = activity
+        self.canCancel = canCancel
+        self.cwd = cwd
+        self.additionalDirectories = additionalDirectories
+        self.linkedCallID = linkedCallID
+        self.lastMessage = lastMessage
+        self.isLive = isLive
+    }
+}
+
 public enum AgentEvent: Sendable, Equatable {
     /// First event of a run. Its checkpoints, if it changes files, are filed under this id.
     case runStarted(RunID)
@@ -85,6 +133,8 @@ public enum AgentEvent: Sendable, Equatable {
     /// An event from a child subagent session, for progress UI. The parent's own run still ends
     /// with exactly one top-level `.runEnded`.
     indirect case subagent(id: String, event: AgentEvent)
+    /// An external agent announced a child session or changed what it says about one.
+    case subagentSession(SubagentSessionStatus)
     /// A subagent started with `background` finished. Its report is on its way to the model as a note
     /// at the next turn boundary; `summary` is for the transcript.
     case subagentFinished(sessionID: String, agent: String, description: String, summary: String, ending: RunEnding)

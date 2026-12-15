@@ -3206,6 +3206,9 @@ final class IDEAgentConversation: Identifiable {
             default:
                 break
             }
+        case .subagentSession:
+            // Umbra does not advertise ACP subagents yet; showing them is P1.2 (docs/ACP_HANDOFF.md).
+            break
         case .subagentFinished(_, let agent, let description, _, let ending):
             // A background child's report goes to the model as a note; the user sees that it finished.
             var text = "Subagent “\(description)” (\(agent)) finished in the background."

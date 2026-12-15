@@ -18,6 +18,7 @@ public actor ACPConnection {
     private var nextID = 1
     private var pending: [JSONRPCID: CheckedContinuation<JSONValue, Error>] = [:]
     private var timeoutTasks: [JSONRPCID: Task<Void, Never>] = [:]
+    private var responseHooks: [JSONRPCID: @Sendable (JSONValue) -> Void] = [:]
     private var readerTask: Task<Void, Never>?
     private var closed = false
     private var closeError: ACPError?
@@ -46,13 +47,19 @@ public actor ACPConnection {
 
     // MARK: - Sending
 
-    public func request(method: String, params: JSONValue? = nil, timeout: Duration? = nil) async throws -> JSONValue {
+    /// `onResult` runs on the reader, before any later frame is handled: an owner that must tell what
+    /// came before the response from what came after records the boundary there.
+    public func request(
+        method: String, params: JSONValue? = nil, timeout: Duration? = nil,
+        onResult: (@Sendable (JSONValue) -> Void)? = nil
+    ) async throws -> JSONValue {
         guard !closed else { throw ACPError.transportClosed }
         let id = JSONRPCID.int(nextID)
         nextID += 1
         let message = JSONRPCMessage.request(id: id, method: method, params: params)
         let data = try message.serialized()
         let transport = self.transport
+        if let onResult { responseHooks[id] = onResult }
         return try await withCheckedThrowingContinuation { continuation in
             pending[id] = continuation
             Task {
@@ -165,6 +172,7 @@ public actor ACPConnection {
         }
         switch message {
         case .result(let id, let result):
+            responseHooks.removeValue(forKey: id)?(result)
             takePending(id)?.resume(returning: result)
         case .error(let id, let error):
             if let id, let continuation = takePending(id) {
