@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-**P2 is in progress. Continue with P2.4.** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is committed as `adf42a6f`. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
+**P2 is complete (P2.4 is the last item).** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is committed as `adf42a6f`. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
 
 ## P0 baseline to preserve
 
@@ -102,11 +102,21 @@ Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the wor
 - Resources and prompts are bounded, untrusted and behind explicit access: the user names them (`@mcp:server:uri`, `/mcp__server__prompt`), and the model reads resources only for a server switched on in Settings, tied to that origin and configuration. Resource templates and subscriptions are not supported, the lists appear after the servers start, and neither is offered in ACP chats.
 - OAuth is built (authorization code with PKCE, protected-resource and server metadata, dynamic registration, refresh, revocation). Sign-in is a click, goes through `ASWebAuthenticationSession`, and is kept in the Keychain per origin and address. Limits: only servers that allow dynamic registration and a private-scheme redirect (no loopback redirect, no client id typed by hand), and the headless tools cannot sign in. It has been tested against local fake servers only; a sign-in to a real provider has not been run.
 
-### [ ] P2.4 Evaluate ACP v2
+### [x] P2.4 Evaluate ACP v2
 
 - Evaluate behind an opt-in switch with v1 compatibility fixtures. Leave v1 as the default.
 
+Done on 2026-12-15; record and recommendation: [ACP_V2_EVALUATION.md](ACP_V2_EVALUATION.md). v1 compatibility tests and a recorded v1 turn pin the default. A free probe (`UMBRA_LIVE_ACP_V2=1`) found Claude Code and Codex answering v2, Muse, Antigravity, Copilot and Grok answering v1, and Kiro echoing 2 in the v1 shape. A per-agent "Use ACP v2 (preview)" switch (off by default) makes `ACPClientSession(preferredProtocolVersion: 2)` wrap its transport in `ACPV2Translator`, which speaks v2 and falls back to plain v1. **Limits:** no live v2 session or prompt has been run (only `initialize` against real agents); a v2 chat loses Umbra's unsaved-buffer reads, Revert Run for the agent's edits and its commands drawer; `tool_call/cancel`, `terminal/cancel`, the `background` list and prompt retries are not built.
+
 ## Verification
+
+P2.4 on 2026-12-15 passed the whole AgentKit suite (1,042 tests) and 408 focused Umbra tests. The app was built with `Scripts/build-app.sh` (debug, unsigned) and its helpers passed `verify-umbra-headless.py`. The v2 probe ran against the seven installed agents (`initialize` only; no session, sign-in or prompt). Real v2 chats were not run.
+
+```sh
+swift test --package-path Packages/AgentKit
+swift test --package-path Umbra --filter 'IDEMCP|IDEAgentMCP|IDEAgentMention|IDEAgentCommands|IDEAgentControllerTests|IDEACP|IDEAgentComposer|IDEAgentCommandRun|IDEAgentSubagent|IDEAgentJobs|UmbraACPAgentParity'
+UMBRA_LIVE_ACP_V2=1 swift test --package-path Umbra --filter ACPV2LiveProbeTests   # free, starts the installed agents
+```
 
 P2.3 on 2026-12-14 passed the whole AgentKit suite (986 tests) and 382 focused Umbra tests. The app was built with `Scripts/build-app.sh` and its helpers passed `verify-umbra-headless.py`. MCP servers and sign-in were exercised against local fake servers: no hosted server, real browser sign-in or manual app pass was run.
 
