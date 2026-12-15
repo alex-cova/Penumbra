@@ -52,6 +52,8 @@ public struct ACPHostServices: Sendable {
 /// exactly one terminal `.runEnded`.
 public actor ACPClientSession {
     private let transport: any ACPTransport
+    /// Set only for `preferredProtocolVersion: 2`: the wrapper that speaks ACP v2 for this session (`ACPV2Translator`).
+    private let v2Translator: ACPV2Translator?
     private let hostServices: ACPHostServices
     private let clientInfo: ACPImplementation?
     private let cwd: String
@@ -211,13 +213,17 @@ public actor ACPClientSession {
         checkpoints: CheckpointLog? = nil,
         authenticationPolicy: ACPAuthenticationPolicy = .automatic,
         extensions: [any ACPClientExtension] = [],
-        supportsSubagents: Bool = false
+        supportsSubagents: Bool = false,
+        preferredProtocolVersion: Int = acpProtocolVersion
     ) {
+        // Opt-in and off by default (P2.4). A v1 agent that is asked for 2 answers 1 and the wrapper steps aside.
+        let translator = preferredProtocolVersion >= 2 ? ACPV2Translator(wrapping: transport, requestedVersion: preferredProtocolVersion) : nil
+        v2Translator = translator
         self.supportsSubagents = supportsSubagents
         self.authenticationPolicy = authenticationPolicy
         self.extensions = extensions
         self.checkpoints = checkpoints
-        self.transport = transport
+        self.transport = translator ?? transport
         self.hostServices = hostServices
         self.cwd = cwd
         self.clientInfo = clientInfo
@@ -234,6 +240,13 @@ public actor ACPClientSession {
     public var isConnected: Bool { connection != nil && initializeResponse != nil }
 
     // MARK: - Connection & session setup
+
+    /// The protocol version this connection ended up on: 1 by default, 2 when the host opted in and the agent speaks it,
+    /// nil before `connect()` has finished when 2 was asked for.
+    public nonisolated var negotiatedProtocolVersion: Int? {
+        guard let v2Translator else { return acpProtocolVersion }
+        return v2Translator.negotiatedProtocolVersion
+    }
 
     @discardableResult
     public func connect() async throws -> ACPInitializeResponse {
