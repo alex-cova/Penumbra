@@ -726,6 +726,8 @@ final class IDEAgentController {
     // MARK: - Selected conversation
 
     var entries: [IDEAgentEntry] { selected.entries }
+    /// How many entries the transcript has; unlike `entries` it does not change while the newest one grows.
+    var entryCount: Int { selected.entryCount }
     var isRunning: Bool { selected.isRunning }
     var status: String? { selected.status }
     var usage: TokenUsage { selected.usage }

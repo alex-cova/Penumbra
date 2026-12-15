@@ -16,7 +16,29 @@ import Observation
 final class IDEAgentConversation: Identifiable {
     static let flushInterval: Duration = .milliseconds(50)
 
-    private(set) var entries: [IDEAgentEntry] = []
+    private(set) var entries: [IDEAgentEntry] = [] {
+        didSet { noteEntriesShape() }
+    }
+    /// What the panel's own body needs to know about the transcript. `entries` changes on every streamed flush
+    /// (the newest message grows), and a view that reads it is evaluated again each time; these change only when
+    /// an entry is added, removed or replaced, and `noteEntriesShape` writes each only when it differs, because
+    /// an `@Observable` write notifies even for the same value. Views that draw the text read `entries`.
+    private(set) var entryCount = 0
+    private(set) var lastEntryID: UUID?
+    /// Whether any entry is a command tool's call (`IDEAgentTranscriptRows.isCommandTool`), for the header's button.
+    private(set) var hasCommandEntries = false
+
+    private func noteEntriesShape() {
+        let count = entries.count
+        let lastID = entries.last?.id
+        guard count != entryCount || lastID != lastEntryID else { return }
+        entryCount = count
+        lastEntryID = lastID
+        let hasCommands = entries.contains { entry in
+            if case .toolCall(let name) = entry.kind { IDEAgentTranscriptRows.isCommandTool(name) } else { false }
+        }
+        if hasCommands != hasCommandEntries { hasCommandEntries = hasCommands }
+    }
     private(set) var liveChanges: [IDEAgentFileChange] = []
     private(set) var changeScanLimited = false
     private(set) var sharedCheckoutDuringRun = false

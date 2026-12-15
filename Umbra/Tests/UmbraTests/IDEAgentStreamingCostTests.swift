@@ -66,8 +66,9 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         XCTAssertLessThan(total, 30)
     }
 
-    /// The message box reads the transcript only when no run is going, so a stream of text leaves it alone.
-    func testTheMessageBoxDoesNotRedrawForEveryStreamedChunk() async throws {
+    /// Streamed text grows the newest entry on every flush. Only the transcript pane reads it, so the message box
+    /// and the panel around the pane (header, tabs, checklist, Changes line, find bar) are left alone.
+    func testTheMessageBoxAndPanelDoNotRedrawForEveryStreamedChunk() async throws {
         IDEWorkspace.isSessionPersistenceEnabled = false
         defer { IDEWorkspace.isSessionPersistenceEnabled = true }
         let workspace = IDEWorkspace()
@@ -91,6 +92,7 @@ final class IDEAgentStreamingCostTests: XCTestCase {
 
         let before = IDEBodyDiagnostics.count("IDEAgentComposerView")
         let panelBefore = IDEBodyDiagnostics.count("IDEAgentPanel")
+        let paneBefore = IDEBodyDiagnostics.count("IDEAgentTranscriptPane")
         let text = answer(kilobytes: 20)
         let pieces = stride(from: 0, to: text.count, by: 200).map { offset -> String in
             let start = text.index(text.startIndex, offsetBy: offset)
@@ -104,9 +106,13 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         }
         try? await Task.sleep(for: .milliseconds(200))
         let during = IDEBodyDiagnostics.count("IDEAgentComposerView") - before
-        print("STREAMCOST panel body evaluations: \(IDEBodyDiagnostics.count("IDEAgentPanel") - panelBefore)")
+        let panelDuring = IDEBodyDiagnostics.count("IDEAgentPanel") - panelBefore
+        let paneDuring = IDEBodyDiagnostics.count("IDEAgentTranscriptPane") - paneBefore
+        print("STREAMCOST panel body evaluations: \(panelDuring), transcript pane: \(paneDuring)")
         print("STREAMCOST composer body evaluations during \(pieces.count) chunks: \(during)")
         XCTAssertLessThanOrEqual(during, 6, "the message box must not follow the streamed text")
+        XCTAssertLessThanOrEqual(panelDuring, 6, "the panel must not follow the streamed text; only the transcript pane does")
+        XCTAssertGreaterThan(paneDuring, 0, "the transcript must still follow the streamed text")
 
         // Staying still while text streams must not make it deaf: a run that ends in a failure redraws it.
         let beforeFailure = IDEBodyDiagnostics.count("IDEAgentComposerView")
