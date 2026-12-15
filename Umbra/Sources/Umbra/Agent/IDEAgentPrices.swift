@@ -139,4 +139,5 @@ struct IDEAgentSavedTranscript: Codable {
     /// The chat's helper agents and their transcripts.
     var subagents: [IDEAgentPersistedSubagent]? = nil
     var jobs: [IDEAgentPersistedJob]? = nil
+    var delegation: IDEAgentDelegation? = nil
 }

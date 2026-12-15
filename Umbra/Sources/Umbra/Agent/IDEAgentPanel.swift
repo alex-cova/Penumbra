@@ -13,6 +13,7 @@ struct IDEAgentPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isSettingsPresented = false
     @State private var isHistoryPresented = false
+    @State private var isDelegating = false
     @State private var isActivityPresented = false
     @State private var changesRequest = 0
     @State private var lastEscape: Date?
@@ -151,7 +152,7 @@ struct IDEAgentPanel: View {
                     Button("New Chat in Worktree…") {
                         agent.startWorktreeConversation(title: agent.selected.customTitle ?? "")
                     }
-                    if agent.isWorktreeChat {
+                    if agent.isWorktreeChat && agent.selected.delegation == nil {
                         Button("Discard Worktree…", role: .destructive) {
                             isDiscardWorktreePresented = true
                         }
@@ -192,6 +193,12 @@ struct IDEAgentPanel: View {
                         Circle().fill(.orange).frame(width: 6, height: 6).allowsHitTesting(false)
                     }
                 }
+            }
+            IDEIconButton(systemImage: "person.2", help: "Delegate Tasks", isActive: agent.workers.busy) {
+                isDelegating = true
+            }
+            .sheet(isPresented: $isDelegating) {
+                IDEAgentWorkerSheet(agent: agent, manage: { isSettingsPresented = true })
             }
             IDEIconButton(systemImage: "list.bullet.rectangle", help: "Agent Activity", isActive: isActivityPresented) {
                 isActivityPresented.toggle()

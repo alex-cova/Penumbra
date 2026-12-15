@@ -9,6 +9,8 @@ struct IDEAgentDiffView: View {
     /// Whether `---` / `+++` lines are a file header (the approval card's diff has one) and so not tinted.
     /// The Changes tab's diffs have none, and a removed line that starts with `--` is a removal.
     var hasFileHeader = true
+    /// A side-by-side review supplies its viewport so short lines span the pane.
+    var viewportWidth: CGFloat? = nil
 
     private struct Line: Identifiable {
         let id: Int
@@ -34,7 +36,8 @@ struct IDEAgentDiffView: View {
                     Text(line.text.isEmpty ? " " : line.text)
                         .font(IDEAppearance.Typography.monoSmall)
                         .foregroundStyle(line.text.hasPrefix("@@") ? IDEAppearance.ColorToken.muted : IDEAppearance.ColorToken.foreground)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: viewportWidth != nil, vertical: false)
+                        .frame(minWidth: viewportWidth, maxWidth: .infinity, alignment: .leading)
                         .background(line.tint ?? .clear)
                 }
             }

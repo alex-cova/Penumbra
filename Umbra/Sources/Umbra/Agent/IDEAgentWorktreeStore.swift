@@ -62,7 +62,7 @@ struct IDEAgentWorktreeStore: Sendable {
     /// Creates a worktree for a new chat: a folder under Application Support on a new branch named
     /// from `title`. Returns the worktree and the branch.
     @discardableResult
-    func create(repository: GitRepository, title: String) async throws -> (path: URL, branch: String) {
+    func create(repository: GitRepository, title: String, startPoint: String? = nil) async throws -> (path: URL, branch: String) {
         let localBranches: Set<String>
         do {
             localBranches = Set(try await repository.branches().filter { $0.kind == .localBranch }.map(\.name))
@@ -78,7 +78,7 @@ struct IDEAgentWorktreeStore: Sendable {
         }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            _ = try await repository.worktreeAdd(path: url.path, branch: branch)
+            _ = try await repository.worktreeAdd(path: url.path, branch: branch, startPoint: startPoint)
         } catch {
             throw Failure.git(error.localizedDescription)
         }

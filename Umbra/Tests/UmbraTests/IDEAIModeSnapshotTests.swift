@@ -437,6 +437,25 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         model.teardown()
     }
 
+    func testWorkerSheet() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        let view = IDEAgentWorkerSheet(agent: workspace.agent, manage: {})
+            .background(IDEAppearance.ColorToken.window)
+            .preferredColorScheme(IDEAppearance.preferredColorScheme)
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(x: 0, y: 0, width: 560, height: 460)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(host.fittingSize.width, 0)
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("worker-sheet.png"))
+    }
+
     func testTheSetupSheetPutsCodingAgentsFirst() async throws {
         let settings = workspace.agent.settings
         let savedPath = settings.acpPathValue

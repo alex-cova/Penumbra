@@ -69,6 +69,7 @@ protocol IDEAgentHost: AnyObject {
     /// The runner the window's git model uses, so the agent's reads neutralize an untrusted
     /// repository's filters like the window's own.
     func agentGitRunner() -> any GitRunning
+    func agentIntegratedFiles(_ paths: Set<String>)
     /// Asks the user whether these hooks, which the project's own settings files list, may run
     /// their shell commands on this Mac. `true` approves exactly this block; a changed block asks
     /// again. Hooks from an unapproved block never run.
@@ -134,6 +135,7 @@ extension IDEAgentHost {
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String> { [] }
     func agentConfirmGitTrust(_ repository: GitRepository) async -> Bool { true }
     func agentGitRunner() -> any GitRunning { SystemGitRunner() }
+    func agentIntegratedFiles(_ paths: Set<String>) {}
     func agentConfirmToolHooks(_ hooks: [IDEAgentHookEntry]) async -> Bool { false }
     func agentConfirmSkillTools(kind: String, name: String, source: String, tools: [String]) async -> Bool { false }
     func agentJavaNavigator() -> (any IDEAgentNavigating)? { nil }

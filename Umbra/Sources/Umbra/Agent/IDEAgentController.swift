@@ -98,6 +98,7 @@ final class IDEAgentController {
     @ObservationIgnored var newChatChoice: IDEAIModelChoice?
     @ObservationIgnored private var didRestore = false
     /// The worktrees Umbra created for agent chats; tests point it at a temporary folder.
+    let workers = IDEAgentWorkers()
     var worktreeStore = IDEAgentWorktreeStore.default()
     /// True while a Gradle run the agent started is going, so Stop ends that run and no other.
     @ObservationIgnored var isGradleRunActive = false
@@ -202,6 +203,7 @@ final class IDEAgentController {
     /// Cancels every run and drops the sessions. A session that outlives its window would keep the
     /// workspace alive through its tools.
     func teardown() {
+        workers.cancelPending()
         scheduler.stop()
         releaseClosed()
         toastTask?.cancel()
