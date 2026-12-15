@@ -99,7 +99,8 @@ Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the wor
 
 - Implemented [MCP cancellation](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation) for in-flight client calls, excluding initialize. A late reply is ignored. Remote cancellation is best effort. An in-memory server test checks the exact request ID and reuse after cancellation.
 - HTTP calls are abandoned as well as cancelled, timed-out calls send the reason, and Stop before or after approval is covered at session level, directly and through `tool_call`.
-- Next add explicit access controls for resources and prompts, with bounded results and untrusted content handling. OAuth still needs authorization, token storage, refresh and revocation. Keep the current tool trust checks.
+- Resources and prompts are bounded, untrusted and behind explicit access: the user names them (`@mcp:server:uri`, `/mcp__server__prompt`), and the model reads resources only for a server switched on in Settings, tied to that origin and configuration. Resource templates and subscriptions are not supported, the lists appear after the servers start, and neither is offered in ACP chats.
+- OAuth still needs authorization, token storage, refresh and revocation. Sign-ins must be tied to the server's origin like the resource grant, since trust carries across identical entries.
 
 ### [ ] P2.4 Evaluate ACP v2
 

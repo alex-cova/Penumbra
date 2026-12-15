@@ -50,6 +50,7 @@ struct IDEMCPSettingsSection: View {
                                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                         }
                         stateText(for: "user:\(entry.id)")
+                        listsRow(for: "user:\(entry.id)")
                         IDEMCPToolListView(store: store, server: entry.displayName, rows: toolRows(for: entry.displayName))
                     }
                     Spacer()
@@ -169,6 +170,7 @@ struct IDEMCPSettingsSection: View {
                     EmptyView()
                 }
                 stateText(for: "project:\(server.name)")
+                listsRow(for: "project:\(server.name)")
                 IDEMCPToolListView(store: store, server: server.name, rows: toolRows(for: server.name))
             }
             Spacer()
@@ -180,6 +182,22 @@ struct IDEMCPSettingsSection: View {
                         ? "This is a hosted server the project's own files name. Allow it only if you trust this project."
                         : "These are programs from the project's own files. Allow them only if you trust this project.")
             }
+        }
+    }
+
+    /// What a server lists besides tools, and whether the agent may read its resources on its own.
+    @ViewBuilder
+    private func listsRow(for id: String) -> some View {
+        if let state = manager?.states.first(where: { $0.id == id }), let key = state.grantKey,
+           state.resources > 0 || state.prompts > 0 || store.allowsModelResources(key) {
+            Text("\(state.resources) resource\(state.resources == 1 ? "" : "s") (@mcp:) · \(state.prompts) prompt\(state.prompts == 1 ? "" : "s") (/mcp__)")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            Toggle("Let the agent list and read this server's resources", isOn: store.modelResourcesBinding(key: key))
+                .font(IDEAppearance.Typography.caption)
+                .disabled(state.resources == 0 && !store.allowsModelResources(key))
+                .help("Off: a resource is read only when you attach it with @mcp:. On: the agent may also list and read them without asking. " +
+                    "Applies from your next message.")
         }
     }
 

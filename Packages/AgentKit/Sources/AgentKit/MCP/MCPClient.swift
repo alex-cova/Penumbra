@@ -35,8 +35,8 @@ public struct MCPToolResult: Sendable, Equatable {
 }
 
 /// One MCP session with one server, over any `ACPTransport` (newline-delimited JSON-RPC, which is what
-/// MCP's stdio transport is). Tools only: resources, prompts, sampling, roots and elicitation are not
-/// offered, so a server that asks for them gets "method not found".
+/// MCP's stdio transport is). Tools, resources and prompts (the latter two in `MCPResources.swift`).
+/// Sampling, roots and elicitation are not offered, so a server that asks for them gets "method not found".
 public actor MCPClient {
     public static let supportedVersions = ["2025-06-18", "2025-03-26", "2024-11-05"]
     static let maxTools = 200
@@ -46,17 +46,18 @@ public actor MCPClient {
     private let clientName: String
     private let clientVersion: String
     private var hasTools = true
+    public private(set) var offersResources = false
+    public private(set) var offersPrompts = false
     public private(set) var serverName: String?
     public private(set) var serverInstructions: String?
 
-    /// Called when the server announces `notifications/tools/list_changed`. The hub sets this to
-    /// refresh that server's tools at the next turn boundary, which keeps the request prefix stable
-    /// mid-turn.
-    private var onToolsChanged: (@Sendable () async -> Void)?
+    /// Called when the server announces that one of its lists changed. The hub sets this to read the
+    /// list again at the next turn boundary, which keeps the request prefix stable mid-turn.
+    private var onListChanged: (@Sendable (MCPListKind) async -> Void)?
 
     /// The hub calls this after connecting, so a restarted client is adopted too.
-    public func setToolsChangedHandler(_ handler: (@Sendable () async -> Void)?) {
-        onToolsChanged = handler
+    public func setListChangedHandler(_ handler: (@Sendable (MCPListKind) async -> Void)?) {
+        onListChanged = handler
     }
 
     public init(transport: any ACPTransport, clientName: String = "Umbra", clientVersion: String = "1.0") {
@@ -74,8 +75,8 @@ public actor MCPClient {
             method == "ping" ? .success(.object([:])) : .failure(.methodNotFound(method))
         }
         await connection.setNotificationHandler { [weak self] method, _ in
-            guard method == "notifications/tools/list_changed", let self else { return }
-            await self.notifyToolsChanged()
+            guard let kind = MCPListKind.allCases.first(where: { $0.notification == method }), let self else { return }
+            await self.notifyListChanged(kind)
         }
         await connection.start()
         let result = try await call("initialize", [
@@ -91,6 +92,8 @@ public actor MCPClient {
         serverName = result["serverInfo"]?["name"]?.stringValue
         serverInstructions = result["instructions"]?.stringValue
         hasTools = result["capabilities"]?["tools"] != nil
+        offersResources = result["capabilities"]?["resources"] != nil
+        offersPrompts = result["capabilities"]?["prompts"] != nil
         do { try await connection.notify(method: "notifications/initialized") } catch { throw Self.map(error) }
     }
 
@@ -123,14 +126,14 @@ public actor MCPClient {
 
     public func close() async { await connection.close() }
 
-    private func notifyToolsChanged() async {
-        guard let onToolsChanged else { return }
-        await onToolsChanged()
+    private func notifyListChanged(_ kind: MCPListKind) async {
+        guard let onListChanged else { return }
+        await onListChanged(kind)
     }
 
     // MARK: - Wire
 
-    private func call(_ method: String, _ params: JSONValue?, timeout: Duration, what: String) async throws -> JSONValue {
+    func call(_ method: String, _ params: JSONValue?, timeout: Duration, what: String) async throws -> JSONValue {
         do {
             // MCP forbids cancelling initialize. Tool calls can outlive Stop on the server,
             // so ask it to stop the exact request and drop any late response locally.

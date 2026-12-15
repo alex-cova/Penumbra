@@ -90,6 +90,15 @@ struct IDEAgentMentionToken: Equatable {
         path.rangeOfCharacter(from: .whitespacesAndNewlines) == nil ? "@" + path : "@\"" + path + "\""
     }
 
+    /// The mention for an MCP resource. Quoted when it has whitespace or ends in punctuation that
+    /// would otherwise be read as the sentence's.
+    static func format(server: String, uri: String) -> String {
+        let name = "mcp:\(server):\(uri)"
+        let quoted = name.rangeOfCharacter(from: .whitespacesAndNewlines) != nil
+            || name.last.map { ".,;:!?)]".contains($0) } == true
+        return quoted ? "@\"\(name)\"" : "@" + name
+    }
+
     /// Mentions start at the beginning of the message or after whitespace, so `a@b.com` is not one.
     /// Trailing `. , ; : ! ? ) ]` belong to the sentence, not the path. `@"a b.txt"` names a path with
     /// spaces; an unclosed quote is read as a plain word.

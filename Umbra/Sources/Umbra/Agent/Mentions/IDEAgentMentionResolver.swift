@@ -12,7 +12,7 @@ struct IDEAgentSelection: Equatable {
 
 /// One thing a message attached with `@`.
 struct IDEAgentAttachment: Equatable {
-    enum Kind: Equatable { case file, directory, selection, problems, changes, openFiles, terminal, skill, browserNotes, browserElement }
+    enum Kind: Equatable { case file, directory, selection, problems, changes, openFiles, terminal, skill, browserNotes, browserElement, mcpResource }
 
     var kind: Kind
     /// What the row shows: `src/A.java`, `selection`, `problems`.
@@ -76,6 +76,8 @@ struct IDEAgentMentionSources {
     var terminalTail: (Int) -> String? = { _ in nil }
     var gitDiff: () async -> String? = { nil }
     var skill: (String) -> Skill? = { _ in nil }
+    /// Reads `@mcp:server:uri`; `nil` in a chat that has no MCP servers. Throws with the reason.
+    var readMCPResource: ((_ server: String, _ uri: String) async throws -> MCPResourceContents)?
     /// The Browser tab's notes the agent has not answered (`@notes`, `@element`).
     var browserNotes: () -> [IDEAIAnnotation] = { [] }
     /// The notes that go with this message without being asked for: the open ones, unless the user detached them.
@@ -176,7 +178,23 @@ enum IDEAgentMentionResolver {
             let cut = cutToBytes(skill.body, maxSelectionBytes)
             return .success(.init(kind: .skill, label: "skill \(skill.name)", text: cut.text, isTruncated: cut.isTruncated))
         }
+        if name.hasPrefix("mcp:") { return await mcpAttachment(String(name.dropFirst("mcp:".count)), sources: sources) }
         return await fileAttachment(name, sources: sources)
+    }
+
+    private static func mcpAttachment(_ name: String, sources: IDEAgentMentionSources) async -> Result<IDEAgentAttachment, MentionFailure> {
+        let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return .failure("write it as @mcp:server:uri") }
+        guard let read = sources.readMCPResource else { return .failure("MCP resources cannot be attached in this chat") }
+        do {
+            let contents = try await read(parts[0], parts[1])
+            let cut = cutToBytes(contents.text, maxFileBytes)
+            return .success(.init(
+                kind: .mcpResource, label: "mcp \(parts[0]) \(parts[1])", text: cut.text,
+                isTruncated: cut.isTruncated || contents.isTruncated))
+        } catch {
+            return .failure(MentionFailure(stringLiteral: error.localizedDescription))
+        }
     }
 
     // MARK: - Files and folders

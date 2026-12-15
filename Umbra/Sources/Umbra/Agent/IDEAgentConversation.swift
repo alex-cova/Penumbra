@@ -223,6 +223,8 @@ final class IDEAgentConversation: Identifiable {
     @ObservationIgnored var commandCatalog: IDEAgentCommandCatalog?
     /// The window's MCP servers; their tools join the tool list.
     @ObservationIgnored var mcp: IDEMCPManager?
+    /// Waiting for a server to answer `/mcp__…`, so a second Return does not ask again.
+    @ObservationIgnored var isPreparingMCPPrompt = false
     /// Called when a run ends, with whether it ended.
     @ObservationIgnored var onRunFinished: (() -> Void)?
     /// Called when the chat has something the user may want to know about while looking elsewhere.
@@ -506,7 +508,7 @@ final class IDEAgentConversation: Identifiable {
     /// Sends a message. The transcript shows `text`; the model gets `modelText` when it differs (a
     /// command's expansion, a skill's instructions), which the row offers as `detail`. `allowedTools` are
     /// permission rules for this run only. The draft is cleared once the message is on its way.
-    func submit(text: String, modelText: String? = nil, allowedTools: [String] = []) {
+    func submit(text: String, modelText: String? = nil, allowedTools: [String] = [], mentionsInTextOnly: Bool = false) {
         guard !isRunning, !isCompacting, hasConsent, (!text.isEmpty || !pendingImages.isEmpty), let host else { return }
         guard let root = effectiveRoot else {
             append(.init(kind: .error, text: "Open a project folder first; the agent works inside one."))
@@ -538,10 +540,12 @@ final class IDEAgentConversation: Identifiable {
         // The model sees the editor's state with the message; the transcript shows only the message.
         let context = delegation == nil ? host.agentEditorContext() : ""
         let body = fullText
+        // A server's prompt may contain `@names` of its own; only what the user typed attaches anything.
+        let mentionText = mentionsInTextOnly ? text : body
         let entryID = entry.id
         if isACPConversation {
             openACPRun(root: root, host: host) { acp in
-                let resolution = await IDEAgentMentionResolver.resolve(body, sources: self.mentionSources(root: root))
+                let resolution = await IDEAgentMentionResolver.resolve(mentionText, sources: self.mentionSources(root: root, typed: text))
                 self.noteBrowserNotesSent(resolution)
                 if let index = self.entries.firstIndex(where: { $0.id == entryID }) {
                     self.entries[index].attachments = resolution.attachments.map(\.summary)
@@ -554,7 +558,8 @@ final class IDEAgentConversation: Identifiable {
             return
         }
         openRun(root: root, host: host) { session in
-            var framed = await self.frame(context: context, body: body, entryID: entryID, root: root, session: session)
+            var framed = await self.frame(
+                context: context, body: body, mentionText: mentionText, typed: text, entryID: entryID, root: root, session: session)
             if let handoff = await self.nativeHandoff(before: entryID, session: session, requestBytes: framed.utf8.count) {
                 framed = handoff + "\n\n" + framed
             }
@@ -1335,9 +1340,11 @@ final class IDEAgentConversation: Identifiable {
 
     /// What the model is sent: the editor's state, the message, and what its `@` mentions attach. Files
     /// attached whole are recorded as read, so an edit to one needs no `read_file` first.
-    private func frame(context: String, body: String, entryID: UUID, root: URL, session: AgentSession) async -> String {
+    private func frame(
+        context: String, body: String, mentionText: String, typed: String, entryID: UUID, root: URL, session: AgentSession
+    ) async -> String {
         if delegation != nil { return body }
-        let resolution = await IDEAgentMentionResolver.resolve(body, sources: mentionSources(root: root))
+        let resolution = await IDEAgentMentionResolver.resolve(mentionText, sources: mentionSources(root: root, typed: typed))
         noteBrowserNotesSent(resolution)
         if let index = entries.firstIndex(where: { $0.id == entryID }) {
             entries[index].attachments = resolution.attachments.map(\.summary)
@@ -1374,8 +1381,18 @@ final class IDEAgentConversation: Identifiable {
         attachesBrowserNotes = true
     }
 
-    private func mentionSources(root: URL) -> IDEAgentMentionSources {
+    private func mentionSources(root: URL, typed: String) -> IDEAgentMentionSources {
         var sources = IDEAgentMentionSources(projectRoot: root)
+        if delegation == nil, !isACPConversation, let mcp {
+            // Naming a resource is the consent to read it, so a command file cannot name one for you.
+            let named = Set(IDEAgentMentionToken.scan(typed).map(\.text))
+            sources.readMCPResource = { [weak mcp] server, uri in
+                guard named.contains("mcp:\(server):\(uri)"), let mcp else {
+                    throw MCPError.server(code: -32000, message: "an MCP resource is attached only when you name it in your message")
+                }
+                return try await mcp.readResource(server: server, uri: uri)
+            }
+        }
         let secrets = SecretFilePolicy.patterns(from: settings.secretFilePatterns)
         sources.secretPatterns = secrets
         if let workspace = agentWorkspace {
@@ -1617,7 +1634,7 @@ final class IDEAgentConversation: Identifiable {
         flush()
         var texts: [String] = []
         for (offset, message) in batch.enumerated() {
-            let resolution = await IDEAgentMentionResolver.resolve(message.text, sources: mentionSources(root: root))
+            let resolution = await IDEAgentMentionResolver.resolve(message.text, sources: mentionSources(root: root, typed: message.text))
             noteBrowserNotesSent(resolution)
             var entry = IDEAgentEntry(kind: .user, text: message.text)
             entry.itemIndex = itemCount + offset
@@ -2193,6 +2210,19 @@ final class IDEAgentConversation: Identifiable {
 
     // MARK: - Session
 
+    /// The window's servers for this chat, started now if they are not running.
+    func prepareMCP(_ mcp: IDEMCPManager, root: URL, host: any IDEAgentHost) async -> IDEMCPManager.Prepared {
+        await mcp.prepare(
+            root: root, provider: effectiveChoice.provider.rawValue,
+            confirm: { [weak host] servers in await host?.agentConfirmMCPServers(servers) ?? [] },
+            willStart: { [weak self] in self?.status = "Starting MCP servers…" })
+    }
+
+    /// Drops the "Starting…" line of a start that no run followed.
+    func clearStatusUnlessRunning() {
+        if !isRunning { status = nil }
+    }
+
     private func currentSession(root: URL, host: any IDEAgentHost) async throws -> AgentSession {
         // Skills are in the tool list, so a changed one starts a new session (which keeps the conversation).
         let skills = commandCatalog.map(\.skillCatalog).flatMap { $0.modelSkills.isEmpty ? nil : $0 }
@@ -2214,9 +2244,7 @@ final class IDEAgentConversation: Identifiable {
         var mcpTools: [any AgentTool] = []
         var mcpFingerprint = ""
         if delegation == nil, let mcp {
-            let prepared = await mcp.prepare(
-                root: root, provider: effectiveChoice.provider.rawValue, confirm: { [weak host] servers in await host?.agentConfirmMCPServers(servers) ?? [] },
-                willStart: { [weak self] in self?.status = "Starting MCP servers…" })
+            let prepared = await prepareMCP(mcp, root: root, host: host)
             if let hub = prepared.hub {
                 mcpTools = await hub.tools
                 mcpFingerprint = await hub.fingerprint

@@ -21,6 +21,14 @@ final class FakeMCPServer: @unchecked Sendable {
 
     var version = "2025-06-18"
     var hasToolsCapability = true
+    /// Each non-nil list makes the server advertise the capability.
+    var resources: [JSONValue]?
+    var prompts: [JSONValue]?
+    var contents: [String: [JSONValue]] = [:]
+    var promptMessages: [JSONValue] = []
+    var failsResourceList = false
+    private var _promptArguments: [JSONValue] = []
+    var promptArguments: [JSONValue] { lock.withLock { _promptArguments } }
     var instructions: String?
     var pages: [[Tool]]
     var respondToInitialize = true
@@ -44,6 +52,22 @@ final class FakeMCPServer: @unchecked Sendable {
     var initializeParams: JSONValue? { lock.withLock { _initializeParams } }
     var callArguments: [JSONValue] { lock.withLock { _callArguments } }
 
+    private var capabilities: [String: JSONValue] {
+        var all: [String: JSONValue] = hasToolsCapability ? ["tools": [:]] : [:]
+        if resources != nil || failsResourceList { all["resources"] = [:] }
+        if prompts != nil { all["prompts"] = [:] }
+        return all
+    }
+
+    /// A list of two entries a page.
+    private func paged(_ items: [JSONValue], key: String, params: JSONValue?) -> Result<JSONValue, JSONRPCError> {
+        let start = params?["cursor"]?.stringValue.flatMap(Int.init) ?? 0
+        let end = min(items.count, start + 2)
+        var result: [String: JSONValue] = [key: .array(start < end ? Array(items[start..<end]) : [])]
+        if end < items.count { result["nextCursor"] = .string(String(end)) }
+        return .success(.object(result))
+    }
+
     private func handle(_ method: String, _ params: JSONValue?) -> Result<JSONValue, JSONRPCError> {
         lock.withLock { _seen.append(method) }
         switch method {
@@ -52,7 +76,7 @@ final class FakeMCPServer: @unchecked Sendable {
             if !respondToInitialize { return .failure(JSONRPCError(code: -1, message: "never")) }
             var result: [String: JSONValue] = [
                 "protocolVersion": .string(version), "serverInfo": ["name": "fake", "version": "1"],
-                "capabilities": hasToolsCapability ? ["tools": [:]] : [:],
+                "capabilities": .object(capabilities),
             ]
             if let instructions { result["instructions"] = .string(instructions) }
             return .success(.object(result))
@@ -66,6 +90,18 @@ final class FakeMCPServer: @unchecked Sendable {
             })]
             if index + 1 < pages.count { result["nextCursor"] = .string(String(index + 1)) }
             return .success(.object(result))
+        case "resources/list":
+            if failsResourceList { return .failure(JSONRPCError(code: -32000, message: "no listing today")) }
+            return paged(resources ?? [], key: "resources", params: params)
+        case "resources/read":
+            let uri = params?["uri"]?.stringValue ?? ""
+            guard let found = contents[uri] else { return .failure(JSONRPCError(code: -32002, message: "Resource not found")) }
+            return .success(["contents": .array(found)])
+        case "prompts/list":
+            return paged(prompts ?? [], key: "prompts", params: params)
+        case "prompts/get":
+            lock.withLock { _promptArguments.append(params?["arguments"] ?? .null) }
+            return .success(["messages": .array(promptMessages)])
         case "tools/call":
             let name = params?["name"]?.stringValue ?? ""
             let arguments = params?["arguments"] ?? .object([:])
@@ -657,5 +693,79 @@ private func eventually(_ condition: () -> Bool) async throws {
         }
         #expect(MCPServerConfig(name: "My Server!", command: "x").identifier == "My_Server")
         #expect(MCPServerConfig(name: "!!!", command: "x").identifier == "server")
+    }
+}
+
+// MARK: - Resources and prompts
+
+@Suite struct MCPResourceTests {
+    private func resource(_ uri: String, name: String = "doc") -> JSONValue {
+        ["uri": .string(uri), "name": .string(name), "mimeType": "text/plain"]
+    }
+
+    @Test func listsArePagedAndOnlyAskedOfAServerThatOffersThem() async throws {
+        let (plain, plainServer) = try await connectedClient()
+        #expect(try await plain.listResources().isEmpty)
+        #expect(try await plain.listPrompts().isEmpty)
+        #expect(!plainServer.seen.contains("resources/list") && !plainServer.seen.contains("prompts/list"))
+
+        let resources = (1...5).map { resource("file:///\($0)") } + [["name": "no uri"], ["uri": "a\nb", "name": "two lines"]]
+        let (client, server) = try await connectedClient {
+            $0.resources = resources
+            $0.prompts = [["name": "review", "description": "Reviews", "arguments": [["name": "file", "required": true], ["name": "tone"]]]]
+        }
+        #expect(try await client.listResources().map(\.uri) == (1...5).map { "file:///\($0)" })
+        let prompts = try await client.listPrompts()
+        #expect(prompts == [MCPPromptInfo(name: "review", description: "Reviews", arguments: [
+            MCPPromptArgument(name: "file", isRequired: true), MCPPromptArgument(name: "tone"),
+        ])])
+        await client.close()
+        await server.stop()
+        await plain.close()
+        await plainServer.stop()
+    }
+
+    @Test func aResourceIsReadAsBoundedTextAndBinaryIsOnlyNamed() async throws {
+        let (client, server) = try await connectedClient {
+            $0.resources = []
+            $0.contents = [
+                "doc:two": [["uri": "doc:a", "text": "alpha"], ["uri": "doc:b", "blob": "AAAA", "mimeType": "image/png"]],
+                "doc:big": [["uri": "doc:big", "text": .string(String(repeating: "é", count: 200_000))]],
+            ]
+        }
+        let two = try await client.readResource(uri: "doc:two", timeout: .seconds(5))
+        #expect(two.text == "[doc:a]\nalpha\n[doc:b]\n[binary content (image/png) not shown]")
+        #expect(!two.isTruncated)
+        let big = try await client.readResource(uri: "doc:big", timeout: .seconds(5))
+        #expect(big.isTruncated)
+        #expect(big.text.utf8.count == MCPClient.maxResourceBytes)
+        await #expect(throws: MCPError.server(code: -32002, message: "Resource not found")) {
+            _ = try await client.readResource(uri: "doc:none", timeout: .seconds(5))
+        }
+        await client.close()
+        await server.stop()
+    }
+
+    @Test func aPromptKeepsRolesEmbeddedResourcesAndASizeLimit() async throws {
+        let (client, server) = try await connectedClient {
+            $0.prompts = []
+            $0.promptMessages = [
+                ["role": "user", "content": ["type": "text", "text": "Review this."]],
+                ["role": "assistant", "content": ["type": "text", "text": "Sure."]],
+                ["role": "user", "content": ["type": "resource", "resource": ["uri": "doc:a", "text": "alpha"]]],
+                ["role": "user", "content": ["type": "image", "data": "AAAA", "mimeType": "image/png"]],
+                ["role": "user", "content": ["type": "text", "text": .string(String(repeating: "x", count: 70_000))]],
+                ["role": "user", "content": ["type": "text", "text": "never kept"]],
+            ]
+        }
+        let prompt = try await client.getPrompt(name: "review", arguments: ["file": "a.swift"], timeout: .seconds(5))
+        #expect(server.promptArguments == [["file": "a.swift"]])
+        #expect(prompt.messages.map(\.role) == [.user, .assistant, .user, .user, .user])
+        #expect(prompt.messages[2].resourceURI == "doc:a")
+        #expect(prompt.messages[3].text == "[image content not shown]")
+        #expect(prompt.isTruncated)
+        #expect(prompt.messages.map(\.text.utf8.count).reduce(0, +) == MCPClient.maxPromptBytes)
+        await client.close()
+        await server.stop()
     }
 }

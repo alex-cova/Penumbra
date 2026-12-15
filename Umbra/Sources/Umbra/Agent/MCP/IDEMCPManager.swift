@@ -15,6 +15,11 @@ struct IDEMCPServerState: Identifiable, Equatable {
     var id: String
     var name: String
     var kind: Kind
+    /// What a running server lists besides tools.
+    var resources = 0
+    var prompts = 0
+    /// Names this server from this origin when the user opens its resources to the model.
+    var grantKey: String?
 }
 
 /// One tool in the Settings list.
@@ -42,7 +47,11 @@ final class IDEMCPManager {
     private(set) var states: [IDEMCPServerState] = []
     /// Every tool of every running server, hidden ones included, with what it costs, for Settings.
     private(set) var toolRows: [String: [IDEMCPToolRow]] = [:]
+    /// What the running servers list, for `@mcp:` and `/mcp__…`. Empty until they have started.
+    private(set) var resources: [MCPServerResource] = []
+    private(set) var prompts: [MCPServerPrompt] = []
 
+    @ObservationIgnored private var projectRoot: URL?
     @ObservationIgnored private var hub: MCPHub?
     @ObservationIgnored private var hubKey = ""
     @ObservationIgnored private var registry = TransportRegistry()
@@ -55,6 +64,7 @@ final class IDEMCPManager {
     /// Re-reads the project's files. Cheap (two small files); called when a chat needs the servers and
     /// when Settings opens.
     func refreshProject(root: URL?) {
+        projectRoot = root
         project = root.map(IDEMCPProjectConfig.load(root:)) ?? IDEMCPProjectConfig.Loaded()
         if hub == nil { states = idleStates() }
     }
@@ -71,7 +81,7 @@ final class IDEMCPManager {
 
     struct Prepared {
         var hub: MCPHub?
-        /// Lines for the transcript: servers that did not start.
+        /// Lines for the transcript: servers that did not start, or listed only part of what they have.
         var notices: [String] = []
     }
 
@@ -91,12 +101,17 @@ final class IDEMCPManager {
                     if allowed.contains(IDEMCPStore.fingerprint(of: server)) { store.trust(server) } else { store.decline(server) }
                 }
             }
-            let active = store.enabledConfigs() + project.servers.filter { store.isTrusted($0) }
+            let added = store.enabledConfigs(), listed = project.servers.filter { store.isTrusted($0) }
+            let active = added + listed
+            let projectScope = IDEMCPStore.projectScope(root)
+            let readable = added.filter { store.allowsModelResources(IDEMCPStore.grantKey(of: $0, scope: IDEMCPStore.userScope)) }
+                + listed.filter { store.allowsModelResources(IDEMCPStore.grantKey(of: $0, scope: projectScope)) }
             let hidden = store.hiddenMap
             let deferral = store.deferral(provider: provider)
             let key = active.map(\.canonicalText).sorted().joined(separator: "\u{1}") + "|" + root.path + "|" + provider
                 + "|" + hidden.keys.sorted().map { "\($0)=\(hidden[$0]!.sorted().joined(separator: ","))" }.joined(separator: ";")
                 + "|" + String(describing: deferral)
+                + "|" + readable.map(\.canonicalText).sorted().joined(separator: "\u{1}")
             if active.isEmpty {
                 await stop()
                 states = idleStates()
@@ -105,7 +120,7 @@ final class IDEMCPManager {
             if let hub, key == hubKey {
                 // A server may have announced new tools since the last message: pick them up now, at a
                 // turn boundary, so the next session is built with the new list.
-                await hub.refreshStaleTools()
+                await hub.refreshStaleLists()
                 await syncRowsAndStates(from: hub, statuses: await hub.statuses, provider: provider) { [registry] name in
                     registry.recentStandardError(for: name)
                 }
@@ -116,7 +131,9 @@ final class IDEMCPManager {
             willStart()
             let registry = self.registry
             let loginPath = await IDELoginShellPath.shared.entries()
-            let newHub = MCPHub(servers: active, trimming: .standard, hidden: hidden, deferral: deferral) { config in
+            let newHub = MCPHub(
+                servers: active, trimming: .standard, hidden: hidden, deferral: deferral, modelResourceAccess: readable
+            ) { config in
                 switch config.transport {
                 case .stdio(let command, let args, let env):
                     let environment = AgentCommandEnvironment.make(javaHome: nil, loginPath: loginPath, extras: env)
@@ -149,6 +166,7 @@ final class IDEMCPManager {
                     let detail = Self.withStandardError(reason, registry.recentStandardError(for: status.name))
                     notices.append("MCP server “\(status.name)” did not start: \(detail)")
                 }
+                if let note = status.note { notices.append("MCP server “\(status.name)”: \(note)") }
             }
             return Prepared(hub: newHub, notices: notices)
         }
@@ -159,12 +177,36 @@ final class IDEMCPManager {
         Task { await self.serialized { [self] in await stop() } }
     }
 
+    // MARK: - What the user picked
+
+    /// Reads a resource the user named with `@mcp:`. The server is the identifier the lists give.
+    func readResource(server: String, uri: String) async throws -> MCPResourceContents {
+        try await running(server).readResource(server: server, uri: uri)
+    }
+
+    func prompt(commandName: String) -> MCPServerPrompt? {
+        prompts.first { $0.commandName.caseInsensitiveCompare(commandName) == .orderedSame }
+    }
+
+    func messages(for prompt: MCPServerPrompt, arguments: [String: String]) async throws -> MCPPromptMessages {
+        try await running(prompt.server).getPrompt(server: prompt.server, name: prompt.prompt.name, arguments: arguments)
+    }
+
+    private func running(_ server: String) async throws -> MCPHub {
+        guard let hub, await hub.hasServer(server) else {
+            throw MCPError.server(code: -32000, message: "There is no running MCP server named “\(server)”.")
+        }
+        return hub
+    }
+
     // MARK: - Internals
 
     private func stop() async {
         let old = hub
         hub = nil
         hubKey = ""
+        resources = []
+        prompts = []
         let oldRegistry = registry
         registry = TransportRegistry()
         await old?.close()
@@ -189,6 +231,8 @@ final class IDEMCPManager {
             store.remember(list.map { IDEMCPKnownTool(name: $0.name, tokens: $0.tokens, summary: $0.summary) }, server: server)
         }
         toolRows = rows
+        resources = await hub.resources
+        prompts = await hub.prompts
         for status in statuses {
             switch status.state {
             case .connected(let tools):
@@ -216,17 +260,31 @@ final class IDEMCPManager {
     }
 
     private func idleStates(running: [String: IDEMCPServerState.Kind] = [:]) -> [IDEMCPServerState] {
+        let resourceCounts = Dictionary(resources.map { ($0.serverName, 1) }, uniquingKeysWith: +)
+        let promptCounts = Dictionary(prompts.map { ($0.serverName, 1) }, uniquingKeysWith: +)
         var result: [IDEMCPServerState] = []
         for entry in store.servers {
             let waiting = entry.isRemote ? "Contacted with the next message" : "Starts with the next message"
             let kind: IDEMCPServerState.Kind = store.isEnabled(entry.id) ? (running[entry.displayName] ?? .waiting(waiting)) : .off
-            result.append(IDEMCPServerState(id: "user:\(entry.id)", name: entry.displayName, kind: kind))
+            var state = IDEMCPServerState(id: "user:\(entry.id)", name: entry.displayName, kind: kind)
+            if store.isEnabled(entry.id) {
+                state.resources = resourceCounts[entry.displayName] ?? 0
+                state.prompts = promptCounts[entry.displayName] ?? 0
+                state.grantKey = IDEMCPStore.grantKey(of: store.config(for: entry), scope: IDEMCPStore.userScope)
+            }
+            result.append(state)
         }
         for server in project.servers {
             let kind: IDEMCPServerState.Kind = store.isTrusted(server)
                 ? (running[server.name] ?? .waiting("Starts with the next message"))
                 : (store.isDeclined(server) ? .off : .waiting("Waiting for your OK"))
-            result.append(IDEMCPServerState(id: "project:\(server.name)", name: server.name, kind: kind))
+            var state = IDEMCPServerState(id: "project:\(server.name)", name: server.name, kind: kind)
+            if store.isTrusted(server), let projectRoot {
+                state.resources = resourceCounts[server.name] ?? 0
+                state.prompts = promptCounts[server.name] ?? 0
+                state.grantKey = IDEMCPStore.grantKey(of: server, scope: IDEMCPStore.projectScope(projectRoot))
+            }
+            result.append(state)
         }
         return result
     }

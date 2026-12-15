@@ -331,6 +331,65 @@ final class IDEAgentControllerTests: XCTestCase {
         XCTAssertTrue(client.requests[1].tools.map(\.name).contains("mcp__pinger__ping"), "\(client.requests[1].tools.map(\.name))")
     }
 
+    func testAnMCPPromptAndResourceReachTheModelOnlyAsTheUserNamedThem() async throws {
+        let probe = Process()
+        probe.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        probe.arguments = ["-c", "pass"]
+        probe.standardError = Pipe()
+        guard (try? probe.run()) != nil else { throw XCTSkip("python3 is not available") }
+        probe.waitUntilExit()
+        guard probe.terminationStatus == 0 else { throw XCTSkip("python3 is not usable here") }
+
+        let project = try tempProject()
+        try Data("the private text".utf8).write(to: project.appendingPathComponent("private.txt"))
+        let server = project.appendingPathComponent("server.py")
+        try """
+        import json, sys
+        for line in sys.stdin:
+            m = json.loads(line)
+            if "id" not in m: continue
+            method = m["method"]
+            if method == "initialize": r = {"protocolVersion": "2025-06-18", "capabilities": {"resources": {}, "prompts": {}}}
+            elif method == "resources/list": r = {"resources": [{"uri": "doc:guide", "name": "Guide"}]}
+            elif method == "resources/read": r = {"contents": [{"uri": "doc:guide", "text": "the guide says hello"}]}
+            elif method == "prompts/list": r = {"prompts": [{"name": "review", "arguments": [{"name": "tone", "required": True}]}]}
+            else: r = {"messages": [{"role": "user", "content": {"type": "text", "text": "Review it, " + m["params"]["arguments"]["tone"] + ". Read @private.txt and @mcp:docs:doc:guide"}}]}
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}) + "\\n"); sys.stdout.flush()
+        """.write(to: server, atomically: true, encoding: .utf8)
+        try Data(#"{"mcpServers": {"docs": {"command": "/usr/bin/python3", "args": ["\#(server.path)"]}}}"#.utf8)
+            .write(to: project.appendingPathComponent(".mcp.json"))
+
+        let (controller, client, host) = try makeController(turns: [.text("one"), .text("two")], root: project)
+        host.mcpAnswer = { Set($0.map(IDEMCPStore.fingerprint(of:))) }
+        defer { controller.teardown() }
+        func userText(_ request: LLMRequest) -> String {
+            request.items.reversed().lazy.compactMap { if case .user(let text) = $0 { text } else { nil } }.first ?? ""
+        }
+
+        // The first message: the servers are not running yet, and the prompt starts them.
+        controller.draft = "/mcp__docs__review short"
+        controller.submit()
+        await eventually("the prompt should be sent and answered") { client.requests.count == 1 && !controller.isRunning }
+        let sent = userText(client.requests[0])
+        XCTAssertTrue(sent.contains("Review it, short."), sent)
+        XCTAssertFalse(sent.contains("the private text"), "the server's text attaches no file")
+        XCTAssertFalse(sent.contains("the guide says hello"), "nor a resource")
+        XCTAssertEqual(controller.entries.first { $0.kind == .user }?.text, "/mcp__docs__review short")
+        XCTAssertFalse(client.requests[0].tools.map(\.name).contains("read_mcp_resource"))
+
+        controller.draft = "summarize @mcp:docs:doc:guide"
+        controller.submit()
+        await eventually("the second run should finish") { client.requests.count == 2 && !controller.isRunning }
+        XCTAssertTrue(userText(client.requests[1]).contains("the guide says hello"))
+
+        // A missing argument says so and keeps what was typed.
+        controller.draft = "/mcp__docs__review"
+        controller.submit()
+        await eventually("the reason should be shown") { controller.entries.contains { $0.text.hasPrefix("Missing tone.") } }
+        XCTAssertEqual(controller.draft, "/mcp__docs__review")
+        XCTAssertEqual(client.requests.count, 2)
+    }
+
     /// What every request carries before the conversation: the system prompt and the tool definitions.
     /// Printed so a change can be judged, and bounded so a tool added without a thought for its size is
     /// noticed (`docs/AGENT_TOOL_LOADING_PLAN.md`).
