@@ -106,7 +106,7 @@ struct IDEAgentFieldRowView: View {
     }
 
     private var placeholder: String {
-        if agent.isRunning { return "Write what to do next; it is sent at the next step…" }
+        if agent.isRunning { return "Queue a follow-up for its next step" }
         return isAIMode ? "Describe a task or ask a question" : "Ask about this project…"
     }
 

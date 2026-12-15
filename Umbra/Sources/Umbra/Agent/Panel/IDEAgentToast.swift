@@ -27,10 +27,12 @@ struct IDEAgentToast: Identifiable, Equatable {
 /// Shows the controller's toast, announced to VoiceOver when it appears, like the banners.
 struct IDEAgentToastLane: View {
     let agent: IDEAgentController
+    /// A decision is waiting: the toast is kept (its timer waits too) and shows when the decision is answered.
+    var isHeld = false
 
     var body: some View {
         Group {
-            if let toast = agent.toast {
+            if let toast = agent.toast, !isHeld {
                 IDEAgentToastCard(toast: toast, dismiss: { agent.dismissToast(toast.id) })
                     .ideTransition(.move(edge: .bottom).combined(with: .opacity))
                     .onAppear { announce(toast) }

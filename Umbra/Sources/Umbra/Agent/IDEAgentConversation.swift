@@ -400,6 +400,8 @@ final class IDEAgentConversation: Identifiable {
 
     /// Adds a row as a run would, for views tested without a model (a user message cannot come from `handle`).
     func appendEntryForTesting(_ entry: IDEAgentEntry) { entries.append(entry) }
+    /// Lets a snapshot show a chat mid-run without a provider.
+    func setRunningForTesting(_ running: Bool) { isRunning = running }
     /// For tests: how many history items the last finished step of the run in progress left.
     var finishedStepItemCountForTesting: Int? { stepItems?.count }
 
@@ -3199,6 +3201,23 @@ final class IDEAgentConversation: Identifiable {
         retryState?.nextAttemptAt = Date()
     }
 
+    /// What the strip above the message box shows (`IDEAgentRunPresentation`). While a run is going the transcript
+    /// is not read: it changes on every streamed flush, and the message box must not redraw for each one.
+    func runPresentation(isPendingCardVisible: Bool) -> IDEAgentRunPresentation {
+        var inputs = IDEAgentRunPresentation.Inputs(
+            pendingDecision: pendingDecision, isPendingCardVisible: isPendingCardVisible, retry: retryState,
+            isRunning: isRunning, status: status, lingeringCount: lingeringSubagents.count,
+            isStoppingSubagents: isStoppingSubagents, queueCount: queue.count)
+        if !isRunning {
+            inputs.finalEntry = entries.last
+            inputs.endedByStop = activityOutcome == "Stopped"
+            if let last = entries.lastIndex(where: { $0.kind == .user }) {
+                inputs.changedFilesInLastTurn = entries[last...].last(where: { $0.kind == .changes })?.fileChanges.count ?? 0
+            }
+        }
+        return IDEAgentRunPresentation.make(inputs)
+    }
+
     /// The entry the user has to act on (an approval, a question, a plan), the first one when several wait.
     var pendingDecision: IDEAgentEntry? {
         guard isAwaitingUser else { return nil }
@@ -3271,7 +3290,13 @@ final class IDEAgentConversation: Identifiable {
                 turnStart = entries.count
                 reasoningSummary = ""
                 status = "Thinking…"
-            case .runningTools(let names): status = "Running \(names.joined(separator: ", "))…"
+            case .runningTools(let names):
+                // What the calls do, from their arguments, instead of their tool names.
+                let calls = entries[min(turnStart, entries.count)...].compactMap { entry -> IDEAgentActivityText.Call? in
+                    guard case .toolCall(let name) = entry.kind, entry.output == nil else { return nil }
+                    return IDEAgentActivityText.Call(name: name, arguments: entry.text)
+                }
+                status = IDEAgentActivityText.current(calls: calls) ?? "Running \(names.joined(separator: ", "))…"
             case .awaitingApproval: status = "Waiting for your approval…"
             case .awaitingAnswer: status = "Waiting for your answer…"
             case .awaitingPlanApproval: status = "Waiting for you to approve the plan…"

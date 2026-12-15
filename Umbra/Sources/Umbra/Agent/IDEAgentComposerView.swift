@@ -28,23 +28,15 @@ struct IDEAgentComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-            IDEAgentToastLane(agent: agent)
+            let presentation = agent.selected.runPresentation(isPendingCardVisible: isPendingCardVisible)
+            IDEAgentToastLane(agent: agent, isHeld: !presentation.allowsToast)
             if !agent.selected.hasConsent {
                 IDEAgentDisclosureCard(settings: settings, provider: choice.provider)
             }
-            IDEAgentBannerLane(
-                conversation: agent.selected, isPendingCardVisible: isPendingCardVisible,
+            IDEAgentRunStatusLane(
+                presentation: presentation,
                 decide: { agent.decide(callID: $0, $1) }, stop: { agent.stop() }, retryNow: { agent.retryNow() },
-                showEntry: showEntry)
-            // The retry banner says what the status line would, with a countdown.
-            if let status = agent.status, agent.selected.retryState == nil {
-                HStack(spacing: IDEAppearance.Spacing.xs) {
-                    IDEATypingDots()
-                    Text(status)
-                        .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
-                }
-            }
+                retryFailed: { agent.retry() }, resume: { agent.resume() }, showEntry: showEntry)
             if !agent.selected.queue.isEmpty {
                 IDEAgentQueuedMessages(conversation: agent.selected, toast: { agent.showToast($0) })
             }

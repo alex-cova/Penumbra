@@ -40,6 +40,7 @@ struct IDEAgentErrorRow: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     private var agent: IDEAgentController { workspace.agent }
+    private var isNewest: Bool { !agent.isRunning && agent.entries.last?.id == entry.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
@@ -52,13 +53,14 @@ struct IDEAgentErrorRow: View {
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if entry.canRetry {
+            // The newest error has its buttons at the message box (`IDEAgentFailedBanner`); an older one keeps them.
+            if entry.canRetry, !isNewest {
                 Button("Retry") { agent.retry() }
                     .controlSize(.small)
                     .disabled(agent.isRunning || agent.selected.isCompacting)
                     .help("Send this message again")
             }
-            if entry.canResume {
+            if entry.canResume, !isNewest {
                 Button("Resume") { agent.resume() }
                     .controlSize(.small)
                     .disabled(agent.isRunning || agent.selected.isCompacting)

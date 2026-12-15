@@ -491,6 +491,10 @@ final class IDEAgentController {
         let id = toast.id
         toastTask = Task { [weak self] in
             try? await Task.sleep(for: toast.timeout)
+            // Not while the user has a decision to make: the toast is hidden then, and would expire unseen.
+            while !Task.isCancelled, self?.selected.pendingDecision != nil {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             guard !Task.isCancelled else { return }
             self?.dismissToast(id)
         }

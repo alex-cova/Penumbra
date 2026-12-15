@@ -32,6 +32,44 @@ final class IDEAgentBannerTests: XCTestCase {
         XCTAssertFalse(chat.isAwaitingUser)
     }
 
+    // MARK: Run presentation
+
+    func testTheStripSaysWhatTheToolsDoAndStopsSayingItWhenTheRunEnds() {
+        let chat = makeConversation()
+        chat.handle(.toolCallStarted(id: "r", name: "read_file"))
+        chat.handle(.toolCallArguments(id: "r", name: "read_file", arguments: #"{"path":"src/Calc.java"}"#))
+        chat.handle(.stateChanged(.runningTools(["read_file"])))
+        XCTAssertEqual(chat.status, "Reading Calc.java…")
+        XCTAssertEqual(chat.runPresentation(isPendingCardVisible: true).lane, .none, "not running: no progress line")
+    }
+
+    func testAnApprovalOutOfViewTakesTheStripAndHoldsToasts() {
+        let chat = makeConversation()
+        chat.handle(.toolCallStarted(id: "a", name: "run_command"))
+        chat.handle(.approvalRequested(ApprovalRequest(title: "Run", command: "ls", callID: "a", toolName: "run_command")))
+        let hidden = chat.runPresentation(isPendingCardVisible: false)
+        guard case .decision(let entry) = hidden.lane else { return XCTFail("expected the decision bar") }
+        XCTAssertEqual(entry.callID, "a")
+        XCTAssertFalse(hidden.allowsToast)
+        XCTAssertEqual(chat.runPresentation(isPendingCardVisible: true).lane, .none)
+
+        chat.handle(.toolCallFinished(id: "a", name: "run_command", output: ToolOutput("ok")))
+        XCTAssertTrue(chat.runPresentation(isPendingCardVisible: false).allowsToast)
+    }
+
+    func testAFailedRunPutsItsRetryAtTheMessageBox() {
+        let chat = makeConversation()
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "do it"))
+        var failure = IDEAgentEntry(kind: .error, text: "Could not reach the provider.")
+        failure.canRetry = true
+        chat.appendEntryForTesting(failure)
+        guard case .failed(_, let text, let canRetry, _) = chat.runPresentation(isPendingCardVisible: true).lane else {
+            return XCTFail("expected the failure")
+        }
+        XCTAssertEqual(text, "Could not reach the provider.")
+        XCTAssertTrue(canRetry)
+    }
+
     // MARK: Retry state
 
     func testAScheduledRetryShowsAsABannerUntilTheResentRequestAnswers() {

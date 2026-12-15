@@ -333,6 +333,26 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
     }
 
+    /// The strip above the message box in the states the plan names: a failed run with its Retry, a request waiting
+    /// to be retried with two messages queued (one collapsed line), and an approval on screen (the card, no bar).
+    func testRunLanes() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Run the invoice tests and fix what fails."))
+        var failure = IDEAgentEntry(kind: .error, text: "The provider could not be reached: the network connection was lost.")
+        failure.canRetry = true
+        chat.appendEntryForTesting(failure)
+        try await renderDocked("lane-failed-380", width: 380, height: 420)
+
+        chat.setRunningForTesting(true)
+        chat.handle(.retryScheduled(attempt: 2, delay: 30))
+        chat.enqueue("Also check the rounding in Line.java")
+        chat.enqueue("And update the changelog")
+        try await renderDocked("lane-retry-queue-380", width: 380, height: 420)
+    }
+
     /// The message box when there is little room: the narrowest dock, a long model name, an attachment and a
     /// several-line draft. The permission chip and Send stay inside the card at every width.
     func testComposerInANarrowDock() async throws {
