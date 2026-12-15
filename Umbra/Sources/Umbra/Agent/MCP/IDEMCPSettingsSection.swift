@@ -51,6 +51,7 @@ struct IDEMCPSettingsSection: View {
                         }
                         stateText(for: "user:\(entry.id)")
                         listsRow(for: "user:\(entry.id)")
+                        signInRow(for: "user:\(entry.id)")
                         IDEMCPToolListView(store: store, server: entry.displayName, rows: toolRows(for: entry.displayName))
                     }
                     Spacer()
@@ -171,6 +172,7 @@ struct IDEMCPSettingsSection: View {
                 }
                 stateText(for: "project:\(server.name)")
                 listsRow(for: "project:\(server.name)")
+                signInRow(for: "project:\(server.name)")
                 IDEMCPToolListView(store: store, server: server.name, rows: toolRows(for: server.name))
             }
             Spacer()
@@ -198,6 +200,36 @@ struct IDEMCPSettingsSection: View {
                 .disabled(state.resources == 0 && !store.allowsModelResources(key))
                 .help("Off: a resource is read only when you attach it with @mcp:. On: the agent may also list and read them without asking. " +
                     "Applies from your next message.")
+        }
+    }
+
+    /// Sign in to, or out of, a remote server.
+    @ViewBuilder
+    private func signInRow(for id: String) -> some View {
+        if let manager, let state = manager.states.first(where: { $0.id == id }), let target = state.signIn {
+            let isBusy = manager.signingIn.contains(target.key)
+            HStack(spacing: IDEAppearance.Spacing.xs) {
+                if store.isSignedIn(target.key) {
+                    Label("Signed in", systemImage: "person.badge.key")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    Button("Sign Out") { Task { await manager.signOut(target) } }
+                        .help("Forget the sign-in on this Mac and ask the server to revoke it")
+                    if state.kind == .needsSignIn {
+                        Button("Sign In Again…") { Task { await manager.signIn(target) } }.disabled(isBusy)
+                    }
+                } else {
+                    Button("Sign In…") { Task { await manager.signIn(target) } }
+                        .disabled(isBusy)
+                        .help("Sign in to \(target.url.host() ?? target.name) in a browser window")
+                }
+            }
+            .controlSize(.small)
+            if let problem = manager.signInErrors[target.key] {
+                Text(problem)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(.red)
+            }
         }
     }
 
@@ -231,6 +263,10 @@ struct IDEMCPSettingsSection: View {
                 Text(note)
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
+            case .needsSignIn:
+                Label("Sign in to use this server", systemImage: "person.badge.key")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(.orange)
             case .off:
                 EmptyView()
             }

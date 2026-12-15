@@ -417,6 +417,8 @@ final class IDEAgentBridge: IDEAgentHost {
 
     func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? SystemGitRunner() }
 
+    func agentPresentationAnchor() -> NSWindow? { workspace?.window }
+
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String> {
         guard let workspace, !servers.isEmpty else { return [] }
         let listing = servers.prefix(8).map { server -> String in

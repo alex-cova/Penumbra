@@ -6,6 +6,8 @@ public enum MCPError: Error, Equatable, LocalizedError {
     case timedOut(String)
     case closed
     case malformed(String)
+    /// An HTTP server answered 401 and there is no token it accepts.
+    case authorizationRequired
 
     public var errorDescription: String? {
         switch self {
@@ -14,6 +16,7 @@ public enum MCPError: Error, Equatable, LocalizedError {
         case .timedOut(let what): "The MCP server did not answer \(what) in time."
         case .closed: "The MCP server has stopped."
         case .malformed(let detail): "The MCP server sent something unreadable: \(detail)"
+        case .authorizationRequired: "The MCP server needs you to sign in."
         }
     }
 }
@@ -153,6 +156,7 @@ public actor MCPClient {
 
     private static func map(_ error: Error) -> Error {
         switch error {
+        case ACPError.agentError(let rpc) where rpc.code == MCPHTTPTransport.authorizationRequiredCode: MCPError.authorizationRequired
         case ACPError.agentError(let rpc): MCPError.server(code: rpc.code, message: rpc.message)
         case ACPError.transportClosed: MCPError.closed
         case ACPError.malformedFrame(let detail): MCPError.malformed(detail)

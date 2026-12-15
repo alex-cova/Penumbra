@@ -103,7 +103,7 @@ extension IDEAgentConversation {
             guard let self else { return }
             defer { isPreparingMCPPrompt = false }
             let prepared = await prepareMCP(mcp, root: root, host: host)
-            for notice in prepared.notices { appendNotice(notice) }
+            appendMCPNotices(prepared)
             clearStatusUnlessRunning()
             @MainActor func fail(_ reason: String) {
                 appendNotice(reason)

@@ -2218,6 +2218,28 @@ final class IDEAgentConversation: Identifiable {
             willStart: { [weak self] in self?.status = "Starting MCP servers…" })
     }
 
+    /// What a start of the servers has to say in the transcript.
+    func appendMCPNotices(_ prepared: IDEMCPManager.Prepared) {
+        for notice in prepared.notices { appendNotice(notice) }
+        for target in prepared.signIns {
+            var entry = IDEAgentEntry(kind: .notice, text: "MCP server “\(target.name)” needs you to sign in.")
+            entry.mcpSignIn = target
+            append(entry)
+        }
+    }
+
+    /// The notice's button. The server's tools are offered from the next message.
+    func signInToMCP(_ target: IDEMCPSignInTarget, entryID: IDEAgentEntry.ID) async {
+        guard let mcp else { return }
+        let signedIn = await mcp.signIn(target)
+        if signedIn {
+            if let index = entries.firstIndex(where: { $0.id == entryID }) { entries[index].mcpSignIn = nil }
+            appendNotice("Signed in to “\(target.name)”. Its tools are offered from your next message.")
+        } else if let problem = mcp.signInErrors[target.key] {
+            appendNotice("Could not sign in to “\(target.name)”: \(problem)")
+        }
+    }
+
     /// Drops the "Starting…" line of a start that no run followed.
     func clearStatusUnlessRunning() {
         if !isRunning { status = nil }
@@ -2249,7 +2271,9 @@ final class IDEAgentConversation: Identifiable {
                 mcpTools = await hub.tools
                 mcpFingerprint = await hub.fingerprint
             }
-            for notice in prepared.notices { append(.init(kind: .notice, text: notice)) }
+            appendMCPNotices(prepared)
+            // A restarted hub with the same tools must not leave the session holding the old one's.
+            if let hub = prepared.hub, !mcpTools.isEmpty { mcpFingerprint += "|\(ObjectIdentifier(hub).hashValue)" }
         }
         // Memory loads once, at session start: a write never changes the live request, and shows
         // from the next session on (whose fingerprint then differs).

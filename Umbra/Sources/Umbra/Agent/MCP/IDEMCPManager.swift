@@ -1,5 +1,5 @@
 import AgentKit
-import Foundation
+import AppKit
 import Observation
 
 /// What Settings shows for one server.
@@ -9,6 +9,8 @@ struct IDEMCPServerState: Identifiable, Equatable {
         case running(tools: Int, tokens: Int, searchOnly: Bool)
         case failed(String)
         case waiting(String)
+        /// A remote server that answered 401.
+        case needsSignIn
         case off
     }
 
@@ -20,6 +22,8 @@ struct IDEMCPServerState: Identifiable, Equatable {
     var prompts = 0
     /// Names this server from this origin when the user opens its resources to the model.
     var grantKey: String?
+    /// Set for a remote server the user may contact or is signed in to.
+    var signIn: IDEMCPSignInTarget?
 }
 
 /// One tool in the Settings list.
@@ -51,6 +55,17 @@ final class IDEMCPManager {
     private(set) var resources: [MCPServerResource] = []
     private(set) var prompts: [MCPServerPrompt] = []
 
+    /// Credential keys with a sign-in window open, and why the last attempt at each failed.
+    private(set) var signingIn: Set<String> = []
+    private(set) var signInErrors: [String: String] = [:]
+    /// The window the sign-in sheet belongs to.
+    @ObservationIgnored var presentationAnchor: @MainActor () -> NSWindow? = { nil }
+    /// Stands in for the browser in tests.
+    @ObservationIgnored var browser: MCPOAuthFlow.Browser?
+
+    @ObservationIgnored private var running: [String: IDEMCPServerState.Kind] = [:]
+    /// Signed in since the hub started, so its "needs sign-in" no longer holds.
+    @ObservationIgnored private var signedInSinceStart: Set<String> = []
     @ObservationIgnored private var projectRoot: URL?
     @ObservationIgnored private var hub: MCPHub?
     @ObservationIgnored private var hubKey = ""
@@ -83,6 +98,8 @@ final class IDEMCPManager {
         var hub: MCPHub?
         /// Lines for the transcript: servers that did not start, or listed only part of what they have.
         var notices: [String] = []
+        /// Servers the user has to sign in to before they offer anything.
+        var signIns: [IDEMCPSignInTarget] = []
     }
 
     /// The hub for the servers in use now, starting it if the set changed. `confirm` asks the user about
@@ -101,17 +118,28 @@ final class IDEMCPManager {
                     if allowed.contains(IDEMCPStore.fingerprint(of: server)) { store.trust(server) } else { store.decline(server) }
                 }
             }
-            let added = store.enabledConfigs(), listed = project.servers.filter { store.isTrusted($0) }
+            let added = store.enabledConfigs()
+            // A project that lists exactly a server the user added is that server, not a second one.
+            let listed = project.servers.filter { store.isTrusted($0) && !($0.isRemote && added.contains($0)) }
             let active = added + listed
             let projectScope = IDEMCPStore.projectScope(root)
             let readable = added.filter { store.allowsModelResources(IDEMCPStore.grantKey(of: $0, scope: IDEMCPStore.userScope)) }
                 + listed.filter { store.allowsModelResources(IDEMCPStore.grantKey(of: $0, scope: projectScope)) }
+            var targets: [(config: MCPServerConfig, target: IDEMCPSignInTarget)] = []
+            for (servers, scope) in [(added, IDEMCPStore.userScope), (listed, projectScope)] {
+                for config in servers {
+                    if let target = IDEMCPStore.signInTarget(of: config, scope: scope) { targets.append((config, target)) }
+                }
+            }
+            let authorizers = Dictionary(
+                targets.map { ($0.config.canonicalText, store.authorizer(for: $0.target)) }, uniquingKeysWith: { first, _ in first })
             let hidden = store.hiddenMap
             let deferral = store.deferral(provider: provider)
             let key = active.map(\.canonicalText).sorted().joined(separator: "\u{1}") + "|" + root.path + "|" + provider
                 + "|" + hidden.keys.sorted().map { "\($0)=\(hidden[$0]!.sorted().joined(separator: ","))" }.joined(separator: ";")
                 + "|" + String(describing: deferral)
                 + "|" + readable.map(\.canonicalText).sorted().joined(separator: "\u{1}")
+                + "|" + targets.map { "\($0.target.key)=\(store.signInGenerations[$0.target.key] ?? 0)" }.sorted().joined(separator: ",")
             if active.isEmpty {
                 await stop()
                 states = idleStates()
@@ -145,36 +173,85 @@ final class IDEMCPManager {
                     registry.set(transport, for: config.name)
                     return transport
                 case .http(let url, let headers):
-                    // OAuth (a token provider) is not built yet; servers that take a Bearer [REDACTED] work today.
                     guard let endpoint = URL(string: url), let scheme = endpoint.scheme?.lowercased(),
                           scheme == "http" || scheme == "https"
                     else {
                         throw MCPError.server(code: -32000, message: "“\(config.name)” is not a valid http or https URL.")
                     }
-                    return MCPHTTPTransport(url: endpoint, headers: headers)
+                    return MCPHTTPTransport(url: endpoint, headers: headers, authorizer: authorizers[config.canonicalText])
                 }
             }
             let statuses = await newHub.start()
             hub = newHub
             hubKey = key
+            signedInSinceStart = []
             await syncRowsAndStates(from: newHub, statuses: statuses, provider: provider) { [registry] name in
                 registry.recentStandardError(for: name)
             }
             var notices: [String] = []
-            for status in statuses {
+            var signIns: [IDEMCPSignInTarget] = []
+            // Statuses are in the order the servers were given; two origins may use the same name.
+            for (config, status) in zip(active, statuses) {
                 if case .failed(let reason) = status.state {
                     let detail = Self.withStandardError(reason, registry.recentStandardError(for: status.name))
                     notices.append("MCP server “\(status.name)” did not start: \(detail)")
                 }
+                if status.state == .needsAuthorization {
+                    if let target = targets.first(where: { $0.config == config })?.target {
+                        signIns.append(target)
+                    } else {
+                        notices.append("MCP server “\(status.name)” refused the connection (401). Check its Authorization header.")
+                    }
+                }
                 if let note = status.note { notices.append("MCP server “\(status.name)”: \(note)") }
             }
-            return Prepared(hub: newHub, notices: notices)
+            return Prepared(hub: newHub, notices: notices, signIns: signIns)
         }
     }
 
     /// Stops every server. Called when the window closes.
     func shutdown() {
         Task { await self.serialized { [self] in await stop() } }
+    }
+
+    // MARK: - Signing in
+
+    /// Opens the server's sign-in page and keeps what comes back. Only ever run for a user's click.
+    @discardableResult
+    func signIn(_ target: IDEMCPSignInTarget) async -> Bool {
+        guard !signingIn.contains(target.key) else { return false }
+        signingIn.insert(target.key)
+        signInErrors[target.key] = nil
+        defer { signingIn.remove(target.key) }
+        let open: MCPOAuthFlow.Browser
+        if let browser {
+            open = browser
+        } else {
+            guard let window = presentationAnchor() ?? NSApp.keyWindow ?? NSApp.mainWindow else { return false }
+            let web = IDEMCPWebSignIn(window: window)
+            open = { url, scheme in try await web.open(url, scheme: scheme) }
+        }
+        do {
+            let flow = MCPOAuthFlow(
+                endpoint: target.url, headers: target.headers, redirectURI: IDEMCPWebSignIn.redirectURI, store: store.oauthStore)
+            try await flow.signIn(credentialKey: target.key, browser: open)
+            signedInSinceStart.insert(target.key)
+            store.noteSignInChanged(target.key)
+            states = idleStates(running: running)
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            signInErrors[target.key] = error.localizedDescription
+            return false
+        }
+    }
+
+    func signOut(_ target: IDEMCPSignInTarget) async {
+        signInErrors[target.key] = nil
+        signedInSinceStart.remove(target.key)
+        await store.signOut(target)
+        states = idleStates(running: running)
     }
 
     // MARK: - What the user picked
@@ -207,6 +284,7 @@ final class IDEMCPManager {
         hubKey = ""
         resources = []
         prompts = []
+        running = [:]
         let oldRegistry = registry
         registry = TransportRegistry()
         await old?.close()
@@ -243,8 +321,11 @@ final class IDEMCPManager {
             case .failed(let reason):
                 let detail = Self.withStandardError(reason, standardError(status.name))
                 running[status.name] = .failed(detail)
+            case .needsAuthorization:
+                running[status.name] = .needsSignIn
             }
         }
+        self.running = running
         states = idleStates(running: running)
     }
 
@@ -272,6 +353,10 @@ final class IDEMCPManager {
                 state.prompts = promptCounts[entry.displayName] ?? 0
                 state.grantKey = IDEMCPStore.grantKey(of: store.config(for: entry), scope: IDEMCPStore.userScope)
             }
+            if entry.isRemote, let target = IDEMCPStore.signInTarget(of: store.config(for: entry), scope: IDEMCPStore.userScope),
+               store.isEnabled(entry.id) || store.isSignedIn(target.key) {
+                apply(target, to: &state)
+            }
             result.append(state)
         }
         for server in project.servers {
@@ -284,9 +369,21 @@ final class IDEMCPManager {
                 state.prompts = promptCounts[server.name] ?? 0
                 state.grantKey = IDEMCPStore.grantKey(of: server, scope: IDEMCPStore.projectScope(projectRoot))
             }
+            if let projectRoot,
+               let target = IDEMCPStore.signInTarget(of: server, scope: IDEMCPStore.projectScope(projectRoot)),
+               store.isTrusted(server) || store.isSignedIn(target.key) {
+                apply(target, to: &state)
+            }
             result.append(state)
         }
         return result
+    }
+
+    private func apply(_ target: IDEMCPSignInTarget, to state: inout IDEMCPServerState) {
+        state.signIn = target
+        if state.kind == .needsSignIn, signedInSinceStart.contains(target.key) {
+            state.kind = .waiting("Signed in. Connects with the next message")
+        }
     }
 
     static func withStandardError(_ reason: String, _ standardError: String) -> String {

@@ -1,4 +1,5 @@
 import AgentKit
+import AppKit
 import EditorIntelligence
 import Foundation
 import GitIntelligence
@@ -63,6 +64,8 @@ protocol IDEAgentHost: AnyObject {
     /// Asks the user whether these MCP servers, which the project's own files list, may run on this Mac.
     /// Returns the fingerprints they allowed.
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String>
+    /// The window a sign-in sheet opens over.
+    func agentPresentationAnchor() -> NSWindow?
     /// Asks whether `repository` may be changed (its hooks and configured programs would run): the
     /// window's trust gate, the same one the Changes buttons pass. A host without git has none.
     func agentConfirmGitTrust(_ repository: GitRepository) async -> Bool
@@ -133,6 +136,7 @@ extension IDEAgentHost {
     // Optional capabilities: a host without them simply doesn't get the tools that need them.
     func agentProblemsAfterEdit(relativePaths: [String], timeout: TimeInterval) async -> String? { nil }
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String> { [] }
+    func agentPresentationAnchor() -> NSWindow? { nil }
     func agentConfirmGitTrust(_ repository: GitRepository) async -> Bool { true }
     func agentGitRunner() -> any GitRunning { SystemGitRunner() }
     func agentIntegratedFiles(_ paths: Set<String>) {}

@@ -5,18 +5,49 @@ import XCTest
 
 /// A streamable HTTP MCP server on loopback: POSTs are answered as JSON, the initialize answer
 /// carries a session id the later requests must repeat, and notifications get an empty 202.
-private let fakeHTTPServerSource = """
+/// With a second argument it wants a sign-in, and is its own authorization server.
+let fakeHTTPServerSource = """
 import json, sys
 portfile = sys.argv[1]
+oauth = len(sys.argv) > 2
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 seen = []
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
+    def reply(self, status, body, headers={}):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        for name, value in headers.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(data)
+    def base(self):
+        return "http://127.0.0.1:%d" % self.server.server_address[1]
+    def do_GET(self):
+        base = self.base()
+        if oauth and self.path == "/.well-known/oauth-protected-resource/mcp":
+            self.reply(200, {"resource": base + "/mcp", "authorization_servers": [base]})
+        elif oauth and self.path == "/.well-known/oauth-authorization-server":
+            self.reply(200, {"issuer": base, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token",
+                             "registration_endpoint": base + "/register", "revocation_endpoint": base + "/revoke"})
+        else:
+            self.reply(404, {})
     def do_POST(self):
         global seen
         length = int(self.headers.get("Content-Length", 0))
-        message = json.loads(self.rfile.read(length) or b"{}")
+        body = self.rfile.read(length)
+        if oauth and self.path == "/register":
+            return self.reply(201, {"client_id": "client-1"})
+        if oauth and self.path == "/token":
+            return self.reply(200, {"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600})
+        if oauth and self.path == "/revoke":
+            return self.reply(200, {})
+        if oauth and self.headers.get("Authorization") != "Bearer access-1":
+            return self.reply(401, {}, {"WWW-Authenticate": "Bearer"})
+        message = json.loads(body or b"{}")
         seen.append((self.path, dict(self.headers)))
         if "id" not in message:
             self.send_response(202)
@@ -366,6 +397,33 @@ final class IDEAgentMCPPromptTests: XCTestCase, @unchecked Sendable {
     }
 }
 
+/// Starts `fakeHTTPServerSource` wanting a sign-in. The caller terminates the process.
+@MainActor
+func startFakeSignInServer(in folder: URL) async throws -> (Process, String) {
+    let script = folder.appendingPathComponent("oauth_server.py")
+    try fakeHTTPServerSource.write(to: script, atomically: true, encoding: .utf8)
+    let portFile = folder.appendingPathComponent("oauth.port")
+    let server = Process()
+    server.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+    server.arguments = [script.path, portFile.path, "oauth"]
+    try server.run()
+    let deadline = Date().addingTimeInterval(10)
+    while Date() < deadline {
+        if let port = try? String(contentsOf: portFile, encoding: .utf8), !port.isEmpty {
+            return (server, "http://127.0.0.1:\(port)/mcp")
+        }
+        try await Task.sleep(for: .milliseconds(30))
+    }
+    server.terminate()
+    throw XCTSkip("the loopback server did not start")
+}
+
+/// Answers the sign-in page as the user saying yes.
+let approvingBrowser: @Sendable (URL, String) async throws -> URL = { authorize, scheme in
+    let state = URLComponents(url: authorize, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }?.value ?? ""
+    return URL(string: "\(scheme):/mcp/oauth?code=c&state=\(state)")!
+}
+
 /// The whole path with a real process: spawn, handshake, tools, a call, trust, and stopping.
 @MainActor
 final class IDEMCPManagerTests: XCTestCase, @unchecked Sendable {
@@ -642,6 +700,79 @@ final class IDEMCPManagerTests: XCTestCase, @unchecked Sendable {
         } else {
             XCTFail("the remote server should show as running")
         }
+    }
+
+    /// Starts the loopback server that wants a sign-in, and returns its `/mcp` URL.
+    private func startSignInServer() async throws -> String {
+        let (server, url) = try await startFakeSignInServer(in: root)
+        httpServer = server
+        return url
+    }
+
+    func testSigningInOffersTheServersToolsOnlyToTheOriginThatSignedIn() async throws {
+        let url = try await startSignInServer()
+        let entry = try XCTUnwrap(store.addRemote(name: "remote", url: url, headers: ""))
+        store.setEnabled(true, id: entry.id)
+        let ask: @MainActor ([MCPServerConfig]) async -> Set<String> = { Set($0.map(IDEMCPStore.fingerprint(of:))) }
+
+        let before = await manager.prepare(root: root, confirm: ask, willStart: {})
+        XCTAssertEqual(before.signIns.map(\.name), ["remote"])
+        XCTAssertTrue(before.notices.isEmpty, "the sign-in line stands for the failure")
+        let none = await tools(of: before.hub)
+        XCTAssertTrue(none.isEmpty)
+        let state = try XCTUnwrap(manager.states.first { $0.name == "remote" })
+        XCTAssertEqual(state.kind, .needsSignIn)
+        let target = try XCTUnwrap(state.signIn)
+
+        manager.browser = approvingBrowser
+        let signedIn = await manager.signIn(target)
+        XCTAssertTrue(signedIn, manager.signInErrors[target.key] ?? "")
+        XCTAssertTrue(store.isSignedIn(target.key))
+        XCTAssertEqual(manager.states.first { $0.name == "remote" }?.kind, .waiting("Signed in. Connects with the next message"))
+
+        let after = await manager.prepare(root: root, confirm: ask, willStart: {})
+        XCTAssertFalse(before.hub === after.hub, "a sign-in restarts the servers")
+        let offered = await tools(of: after.hub)
+        XCTAssertEqual(offered.map(\.name), ["mcp__remote__echo"])
+        let output = try await run(try XCTUnwrap(offered.first), #"{"text":"x"}"#)
+        XCTAssertTrue(output.contains("auth=Bearer access-1"), output)
+
+        // A project listing the same address, with its own header so it is another server, is signed out.
+        let other = root.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data(#"{"mcpServers": {"theirs": {"url": "\#(url)", "headers": {"X-Project": "1"}}}}"#.utf8)
+            .write(to: other.appendingPathComponent(".mcp.json"))
+        let elsewhere = await manager.prepare(root: other, confirm: ask, willStart: {})
+        XCTAssertEqual(elsewhere.signIns.map(\.name), ["theirs"])
+        XCTAssertNotEqual(elsewhere.signIns.first?.key, target.key)
+
+        await manager.signOut(target)
+        XCTAssertFalse(store.isSignedIn(target.key))
+        let again = await manager.prepare(root: root, confirm: ask, willStart: {})
+        XCTAssertEqual(again.signIns.map(\.name), ["remote"])
+    }
+
+    func testRemovingAServerForgetsItsSignInUnlessAnotherUsesTheAddress() async throws {
+        let url = try await startSignInServer()
+        let first = try XCTUnwrap(store.addRemote(name: "one", url: url, headers: ""))
+        let second = try XCTUnwrap(store.addRemote(name: "two", url: url, headers: ""))
+        let target = try XCTUnwrap(IDEMCPStore.signInTarget(of: store.config(for: first), scope: IDEMCPStore.userScope))
+        manager.browser = approvingBrowser
+        let signedIn = await manager.signIn(target)
+        XCTAssertTrue(signedIn)
+        store.remove(id: first.id)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(store.isSignedIn(target.key))
+        store.remove(id: second.id)
+        await eventually("removing the last server with the address signs out") { !store.isSignedIn(target.key) }
+    }
+
+    func testAServerWithItsOwnAuthorizationHeaderHasNoSignIn() {
+        let own = MCPServerConfig(name: "a", url: "https://x.test/mcp", headers: ["authorization": "Bearer t"])
+        XCTAssertNil(IDEMCPStore.signInTarget(of: own, scope: IDEMCPStore.userScope))
+        XCTAssertNil(IDEMCPStore.signInTarget(of: MCPServerConfig(name: "a", url: "http://x.test/mcp"), scope: IDEMCPStore.userScope),
+                     "no tokens over plain http to another machine")
+        XCTAssertNotNil(IDEMCPStore.signInTarget(of: MCPServerConfig(name: "a", url: "https://x.test/mcp"), scope: IDEMCPStore.userScope))
     }
 
     func testARemoteProjectServerAsksAndFailsWithoutCrashing() async throws {

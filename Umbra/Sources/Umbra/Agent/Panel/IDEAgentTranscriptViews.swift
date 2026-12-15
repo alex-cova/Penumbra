@@ -21,7 +21,11 @@ struct IDEAgentEntryView: View {
         case .changes:
             IDEAgentChangesCard(entry: entry)
         case .notice:
-            IDEAgentNoticeText(text: entry.text)
+            if let target = entry.mcpSignIn {
+                IDEAgentMCPSignInNotice(entry: entry, target: target)
+            } else {
+                IDEAgentNoticeText(text: entry.text)
+            }
         case .subagent:
             IDEAgentSubagentStrips(ids: entry.subagentIDs)
         case .error:

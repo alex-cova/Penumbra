@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-**P2 is in progress. Continue with P2.3.** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is committed as `adf42a6f`. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
+**P2 is in progress. Continue with P2.4.** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is committed as `adf42a6f`. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
 
 ## P0 baseline to preserve
 
@@ -95,18 +95,25 @@ Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the wor
 - Signed builds run `python3 Scripts/verify-umbra-headless.py /path/to/Umbra.app`. It checks signatures, CLI usage, and ACP and MCP initialization with an empty temporary home and a placeholder key. No model request is sent.
 - Local verification used an ad hoc signed debug build and a separate extraction of its zip. Release CI must still check Developer ID signing, notarization and a fresh Mac install.
 
-### [ ] P2.3 Extend MCP
+### [x] P2.3 Extend MCP
 
 - Implemented [MCP cancellation](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation) for in-flight client calls, excluding initialize. A late reply is ignored. Remote cancellation is best effort. An in-memory server test checks the exact request ID and reuse after cancellation.
 - HTTP calls are abandoned as well as cancelled, timed-out calls send the reason, and Stop before or after approval is covered at session level, directly and through `tool_call`.
 - Resources and prompts are bounded, untrusted and behind explicit access: the user names them (`@mcp:server:uri`, `/mcp__server__prompt`), and the model reads resources only for a server switched on in Settings, tied to that origin and configuration. Resource templates and subscriptions are not supported, the lists appear after the servers start, and neither is offered in ACP chats.
-- OAuth still needs authorization, token storage, refresh and revocation. Sign-ins must be tied to the server's origin like the resource grant, since trust carries across identical entries.
+- OAuth is built (authorization code with PKCE, protected-resource and server metadata, dynamic registration, refresh, revocation). Sign-in is a click, goes through `ASWebAuthenticationSession`, and is kept in the Keychain per origin and address. Limits: only servers that allow dynamic registration and a private-scheme redirect (no loopback redirect, no client id typed by hand), and the headless tools cannot sign in. It has been tested against local fake servers only; a sign-in to a real provider has not been run.
 
 ### [ ] P2.4 Evaluate ACP v2
 
 - Evaluate behind an opt-in switch with v1 compatibility fixtures. Leave v1 as the default.
 
 ## Verification
+
+P2.3 on 2026-12-14 passed the whole AgentKit suite (986 tests) and 382 focused Umbra tests. The app was built with `Scripts/build-app.sh` and its helpers passed `verify-umbra-headless.py`. MCP servers and sign-in were exercised against local fake servers: no hosted server, real browser sign-in or manual app pass was run.
+
+```sh
+swift test --package-path Packages/AgentKit
+swift test --package-path Umbra --filter 'IDEMCP|IDEAgentMCP|IDEAgentMention|IDEAgentCommands|IDEAgentControllerTests|IDEACP|IDEAgentComposer|IDEAgentCommandRun'
+```
 
 P2 on 2026-12-14 covered 147 AgentKit and 337 Umbra tests. Two Umbra filesystem cases failed inside the sandbox and passed separately with normal macOS access (`testUnsafePackageTreesAreDiscardedWithoutRunningAnything` and `testDirectorySizeAndFreeBytes`). The extracted app passed strict signature verification and the headless checks. After fixing a preferences warning specific to bundled helpers, the rebuilt helpers passed again in the extracted app after ad hoc signing. No paid model prompt, GUI pass or production release was performed.
 

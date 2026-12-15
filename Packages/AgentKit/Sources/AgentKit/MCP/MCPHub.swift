@@ -4,6 +4,8 @@ public struct MCPServerStatus: Sendable, Equatable {
     public enum State: Sendable, Equatable {
         case connected(tools: Int)
         case failed(String)
+        /// The server answered 401: the user has to sign in before it offers anything.
+        case needsAuthorization
     }
 
     public var name: String
@@ -207,6 +209,7 @@ public actor MCPHub {
     // MARK: - Connecting
 
     private struct Outcome: Sendable {
+        var needsAuthorization = false
         var tools: [MCPToolInfo] = []
         var failure: String?
         var resources: [MCPResourceInfo] = []
@@ -238,7 +241,9 @@ public actor MCPHub {
                             try await client.start(timeout: .seconds(timeout))
                             return Outcome(tools: try await client.listTools(timeout: .seconds(timeout)))
                         } catch {
-                            return Outcome(failure: error.localizedDescription)
+                            var outcome = Outcome(failure: error.localizedDescription)
+                            outcome.needsAuthorization = (error as? MCPError) == .authorizationRequired
+                            return outcome
                         }
                     }
                     guard let outcome, outcome.failure == nil else {
@@ -276,7 +281,8 @@ public actor MCPHub {
         for identifier in order {
             guard let config = entries[identifier]?.config, let result = results[identifier] else { continue }
             if let failure = result.outcome.failure {
-                statuses.append(MCPServerStatus(name: config.name, state: .failed(failure)))
+                let state: MCPServerStatus.State = result.outcome.needsAuthorization ? .needsAuthorization : .failed(failure)
+                statuses.append(MCPServerStatus(name: config.name, state: state))
                 continue
             }
             entries[identifier]?.client = result.client
@@ -460,7 +466,14 @@ public actor MCPHub {
         }
         reconnecting[server] = task
         defer { reconnecting[server] = nil }
-        let client = try await task.value
+        let client: MCPClient
+        do {
+            client = try await task.value
+        } catch MCPError.authorizationRequired {
+            // Signing in fixes this, so it does not use up a restart.
+            restarts[server] = count
+            throw MCPError.authorizationRequired
+        }
         if closed {
             await client.close()
             throw MCPError.closed

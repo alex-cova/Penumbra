@@ -390,6 +390,42 @@ final class IDEAgentControllerTests: XCTestCase {
         XCTAssertEqual(client.requests.count, 2)
     }
 
+    func testAServerNeedingSignInGetsAButtonAndItsToolsAfterwards() async throws {
+        let probe = Process()
+        probe.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        probe.arguments = ["-c", "pass"]
+        probe.standardError = Pipe()
+        guard (try? probe.run()) != nil else { throw XCTSkip("python3 is not available") }
+        probe.waitUntilExit()
+        guard probe.terminationStatus == 0 else { throw XCTSkip("python3 is not usable here") }
+
+        let project = try tempProject()
+        let (server, url) = try await startFakeSignInServer(in: project)
+        defer { server.terminate() }
+        let settings = makeSettings()
+        let entry = try XCTUnwrap(settings.mcp.addRemote(name: "remote", url: url, headers: ""))
+        settings.mcp.setEnabled(true, id: entry.id)
+        let (controller, client, _) = try makeController(turns: [.text("one"), .text("two")], settings: settings, root: project)
+        defer { controller.teardown() }
+        controller.mcp.browser = approvingBrowser
+
+        controller.draft = "first"
+        controller.send()
+        await eventually("the first run should finish") { !controller.isRunning && client.requests.count == 1 }
+        XCTAssertFalse(client.requests[0].tools.map(\.name).contains("mcp__remote__echo"))
+        let notice = try XCTUnwrap(controller.entries.first { $0.mcpSignIn != nil })
+        XCTAssertEqual(notice.text, "MCP server “remote” needs you to sign in.")
+
+        await controller.selected.signInToMCP(try XCTUnwrap(notice.mcpSignIn), entryID: notice.id)
+        XCTAssertNil(controller.entries.first { $0.mcpSignIn != nil }, "the button goes once it has worked")
+        XCTAssertEqual(controller.entries.last?.text, "Signed in to “remote”. Its tools are offered from your next message.")
+
+        controller.draft = "second"
+        controller.send()
+        await eventually("the second run should finish") { !controller.isRunning && client.requests.count == 2 }
+        XCTAssertTrue(client.requests[1].tools.map(\.name).contains("mcp__remote__echo"))
+    }
+
     /// What every request carries before the conversation: the system prompt and the tool definitions.
     /// Printed so a change can be judged, and bounded so a tool added without a thought for its size is
     /// noticed (`docs/AGENT_TOOL_LOADING_PLAN.md`).

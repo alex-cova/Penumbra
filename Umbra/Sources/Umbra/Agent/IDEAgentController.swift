@@ -196,6 +196,7 @@ final class IDEAgentController {
     func attach(host: any IDEAgentHost) {
         self.host = host
         for conversation in conversations { conversation.host = host }
+        mcp.presentationAnchor = { [weak host] in host?.agentPresentationAnchor() }
         scheduler.controller = self
         scheduler.start()
     }
