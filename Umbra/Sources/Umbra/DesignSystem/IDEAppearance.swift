@@ -149,8 +149,13 @@ enum IDEAppearance {
         static var brandTitle: Font { font(size: sized(28), weight: .semibold) }
         static var sectionHeader: Font { font(size: sized(12), weight: .semibold) }
         static var body: Font { font(size: sized(15)) }
-        /// Message-size code: fenced code reads at the same size as the prose around it.
-        static var mono: Font { font(size: sized(15)) }
+        /// Message-size code: the editor's monospaced font at the size of the prose around it, so columns
+        /// (a diagram, a tree, a table of text) line up. The UI font is usually proportional.
+        static var mono: Font {
+            let editorFont = IDEEditorTheme.shared.current.font
+            let size = sized(15)
+            return Font(NSFont(descriptor: editorFont.fontDescriptor, size: size) ?? NSFont.monospacedSystemFont(ofSize: size, weight: .regular))
+        }
         static var caption: Font { font(size: sized(12)) }
         static var monoCaption: Font { font(size: sized(12)) }
         static var monoSmall: Font { font(size: sized(11)) }

@@ -19,13 +19,7 @@ struct IDEAgentMarkdownView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
-        .environment(\.openURL, OpenURLAction { url in
-            guard let reference = IDEAgentFileLinks.markdownReference(from: url) else {
-                return url.scheme == nil || url.isFileURL || url.scheme == IDEAgentFileLinks.scheme ? .discarded : .systemAction
-            }
-            Task { await workspace.agentEntry.openCitedFile(reference) }
-            return .handled
-        })
+        .environment(\.openURL, IDEAgentFileChips.openAction(workspace))
     }
 
     /// Prose with file citations turned into links. `tint` is what paints a link; the surrounding
@@ -53,35 +47,8 @@ struct IDEAgentMarkdownView: View {
         return IDEAgentFileLinks.resolve(reference.path, under: root) != nil
     }
 
-    /// A link to a project file reads as a small button: a document icon and the label on a tinted
-    /// background, no underline. Web links stay ordinary links. The icon is a piece of the line, so it sits on
-    /// the baseline with the words around it (a `Text` cannot round the background or take hover or focus,
-    /// so the message's Files menu is the keyboard route to these links).
     private func chipText(_ styled: AttributedString) -> Text {
-        var pieces: [Text] = []
-        var plain = AttributedString()
-        func flush() {
-            if !plain.characters.isEmpty { pieces.append(Text(plain)) }
-            plain = AttributedString()
-        }
-        for run in styled.runs {
-            var piece = AttributedString(styled[run.range])
-            if let url = run.link, isProjectFile(url) {
-                flush()
-                piece.backgroundColor = IDEAppearance.ColorToken.accent.opacity(0.12)
-                piece.underlineStyle = nil
-                pieces.append(Text(Image(systemName: "doc.text")).foregroundStyle(IDEAppearance.ColorToken.accent))
-                pieces.append(Text(" "))
-                pieces.append(Text(piece))
-            } else {
-                plain.append(piece)
-            }
-        }
-        flush()
-        return pieces.reduce(Text("")) { joined, next in
-            let key: LocalizedStringKey = "\(joined)\(next)"
-            return Text(key)
-        }
+        IDEAgentFileChips.text(styled, isProjectFile: isProjectFile)
     }
 
     @ViewBuilder private func view(for block: IDEAgentMarkdownBlock, isLive: Bool) -> some View {
@@ -230,5 +197,59 @@ private struct IDEAgentCodeBlock: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
+    }
+}
+
+/// How a link to a project file is drawn and followed, in a reply and in the user's own message.
+@MainActor enum IDEAgentFileChips {
+    /// A link to a project file reads as a small button: a document icon and the label on a tinted
+    /// background, no underline. Web links stay ordinary links. The icon is a piece of the line, so it sits on
+    /// the baseline with the words around it (a `Text` cannot round the background or take hover or focus,
+    /// so the message's Files menu is the keyboard route to these links).
+    static func text(_ styled: AttributedString, isProjectFile: (URL) -> Bool) -> Text {
+        var pieces: [Text] = []
+        var plain = AttributedString()
+        func flush() {
+            if !plain.characters.isEmpty { pieces.append(Text(plain)) }
+            plain = AttributedString()
+        }
+        for run in styled.runs {
+            var piece = AttributedString(styled[run.range])
+            if let url = run.link, isProjectFile(url) {
+                flush()
+                piece.backgroundColor = IDEAppearance.ColorToken.accent.opacity(0.12)
+                piece.underlineStyle = nil
+                pieces.append(Text(Image(systemName: "doc.text")).foregroundStyle(IDEAppearance.ColorToken.accent))
+                pieces.append(Text(" "))
+                pieces.append(Text(piece))
+            } else {
+                plain.append(piece)
+            }
+        }
+        flush()
+        return pieces.reduce(Text("")) { joined, next in
+            let key: LocalizedStringKey = "\(joined)\(next)"
+            return Text(key)
+        }
+    }
+
+    /// Following a link: a project file opens in the editor beside the chat, a web link goes to the system,
+    /// and a relative path that is not a project file is dropped rather than handed to macOS (error -50).
+    static func openAction(_ workspace: IDEWorkspace) -> OpenURLAction {
+        OpenURLAction { url in
+            guard let reference = IDEAgentFileLinks.markdownReference(from: url) else {
+                return url.scheme == nil || url.isFileURL || url.scheme == IDEAgentFileLinks.scheme ? .discarded : .systemAction
+            }
+            Task { await workspace.agentEntry.openCitedFile(reference) }
+            return .handled
+        }
+    }
+
+    /// Whether `url` leads to a file that exists in the project.
+    static func isProjectFile(_ url: URL, in workspace: IDEWorkspace) -> Bool {
+        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else { return false }
+        if url.scheme == IDEAgentFileLinks.scheme { return true }
+        guard let root = workspace.project.rootURL else { return false }
+        return IDEAgentFileLinks.resolve(reference.path, under: root) != nil
     }
 }

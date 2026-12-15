@@ -128,10 +128,17 @@ struct IDEAgentUserRow: View {
     private var content: some View {
         IDEAgentBubbleLayout {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                Text(IDEAgentFormat.userMessage(entry.text))
+                IDEAgentFileChips.text(
+                    IDEAgentFormat.userMessage(entry.text) { path in
+                        guard let root = workspace.project.rootURL else { return false }
+                        return IDEAgentFileLinks.resolve(path, under: root) != nil
+                    },
+                    isProjectFile: { IDEAgentFileChips.isProjectFile($0, in: workspace) })
+                    .tint(IDEAppearance.ColorToken.accent)
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(IDEAppearance.ColorToken.foreground)
                     .textSelection(.enabled)
+                    .environment(\.openURL, IDEAgentFileChips.openAction(workspace))
                 if !entry.attachments.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(entry.attachments, id: \.self) { attachment in

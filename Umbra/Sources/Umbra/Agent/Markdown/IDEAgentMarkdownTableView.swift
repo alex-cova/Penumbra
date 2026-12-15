@@ -74,7 +74,7 @@ struct IDEAgentMarkdownTableView: View {
         let alignment = Self.alignment(table.alignments[column], isNumeric: isNumeric)
         let label = Text(render(text))
         return (isNumeric ? label.monospacedDigit() : label)
-            .font(isHeader ? IDEAppearance.Typography.caption.weight(.semibold) : IDEAppearance.Typography.caption)
+            .font(isHeader ? IDEAppearance.Typography.body.weight(.semibold) : IDEAppearance.Typography.body)
             .foregroundStyle(IDEAppearance.ColorToken.foreground)
             .tint(IDEAppearance.ColorToken.accent)
             .multilineTextAlignment(alignment.text)

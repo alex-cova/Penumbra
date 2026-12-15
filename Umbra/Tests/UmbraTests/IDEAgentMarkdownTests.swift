@@ -41,6 +41,17 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(parse("```"), [.code(language: nil, text: "")])
     }
 
+    func testAnUnfencedDrawingIsMonospacedCodeWithItsIndentation() {
+        let drawing = "┌────┬────┐\n│ A  │ B  │\n└────┴────┘\n   ▼\n  ├── c"
+        XCTAssertEqual(parse("Layout:\n\n\(drawing)\n\nDone"), [
+            .paragraph("Layout:"), .code(language: nil, text: drawing), .paragraph("Done"),
+        ])
+        XCTAssertEqual(parse("a │ b"), [.paragraph("a │ b")], "one stray stroke in prose stays prose")
+        XCTAssertEqual(parse("Text\n┌──┐\n│x │\n└──┘"), [
+            .paragraph("Text"), .code(language: nil, text: "┌──┐\n│x │\n└──┘"),
+        ])
+    }
+
     func testQuotesJoinConsecutiveLines() {
         XCTAssertEqual(parse("> one\n> two\n\nafter"), [.quote("one\ntwo"), .paragraph("after")])
         XCTAssertEqual(parse(">tight"), [.quote("tight")])

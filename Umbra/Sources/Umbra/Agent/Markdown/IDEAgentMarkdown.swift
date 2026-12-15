@@ -66,6 +66,15 @@ enum IDEAgentMarkdown {
                 continue
             }
 
+            // A drawn diagram or tree the model did not fence: monospaced, so its columns line up.
+            if !trimmed.hasPrefix(">"), let end = drawingEnd(in: lines, at: index) {
+                flushParagraph()
+                flushQuote()
+                blocks.append(.code(language: nil, text: lines[index..<end].joined(separator: "\n")))
+                index = end
+                continue
+            }
+
             if trimmed.hasPrefix(">") {
                 flushParagraph()
                 var content = trimmed.dropFirst()
@@ -100,6 +109,42 @@ enum IDEAgentMarkdown {
         flushParagraph()
         flushQuote()
         return blocks
+    }
+
+    // MARK: - Drawings
+
+    /// Box-drawing characters (`┌─┐│└┘├┬┼`…): the strokes of a diagram or a directory tree.
+    private static func isBoxDrawing(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { (0x2500...0x257F).contains($0.value) }
+    }
+
+    private static func boxCount(_ line: String) -> Int { line.reduce(0) { $0 + (isBoxDrawing($1) ? 1 : 0) } }
+
+    /// A line of only arrowheads and pipes, which joins two boxes in a diagram (`▼`, `v`, `↓`).
+    private static func isConnector(_ line: String) -> Bool {
+        let marks = line.filter { $0 != " " && $0 != "\t" }
+        return !marks.isEmpty && marks.count <= 8 && marks.allSatisfy { "▼▲▶◀►◄↓↑←→|vV^".contains($0) }
+    }
+
+    /// The line after a drawing that starts at `start`, or nil when no drawing starts there. A drawing is
+    /// consecutive lines with box-drawing characters (and connector lines between them): two lines or more,
+    /// or one line with several strokes, so a stray `│` in prose stays prose. Indentation is kept.
+    private static func drawingEnd(in lines: [String], at start: Int) -> Int? {
+        guard boxCount(lines[start]) > 0 else { return nil }
+        var end = start + 1
+        var strokes = boxCount(lines[start])
+        while end < lines.count {
+            let count = boxCount(lines[end])
+            if count > 0 {
+                strokes += count
+                end += 1
+            } else if isConnector(lines[end]), end + 1 < lines.count, boxCount(lines[end + 1]) > 0 {
+                end += 1
+            } else {
+                break
+            }
+        }
+        return end - start >= 2 || strokes >= 3 ? end : nil
     }
 
     private static func fenceMarker(_ trimmed: String) -> String? {
