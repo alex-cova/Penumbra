@@ -133,6 +133,98 @@ private func finalOutput(_ session: AgentSession) async -> String? {
     }
 }
 
+/// Holds every `tools/call` on a fake server and records what the client then cancels.
+private final class HeldCalls: @unchecked Sendable {
+    let started = AsyncStream<Void>.makeStream()
+    let release = AsyncStream<Void>.makeStream()
+    private let lock = NSLock()
+    private var cancelled: [JSONValue] = []
+    private var calls = 0
+
+    var cancelledRequests: [JSONValue] { lock.withLock { cancelled } }
+    var callCount: Int { lock.withLock { calls } }
+
+    func take(over server: FakeMCPServer) async {
+        await server.connection.setNotificationHandler { [self] method, params in
+            if method == "notifications/cancelled", let id = params?["requestId"] { lock.withLock { cancelled.append(id) } }
+        }
+        await server.connection.setRequestHandler { [self] method, _ in
+            if method == "tools/call" {
+                lock.withLock { calls += 1 }
+                started.continuation.yield(())
+                for await _ in release.stream { break }
+            }
+            return .success(["content": [["type": "text", "text": "late"]]])
+        }
+    }
+}
+
+@Suite struct MCPStopTests {
+    private func setUp(deferral: MCPDeferral = .never) async throws -> (MCPHub, HeldCalls) {
+        let servers = Servers()
+        let hub = MCPHub(servers: [config("fake")], deferral: deferral, makeTransport: servers.factory)
+        await hub.start()
+        let held = HeldCalls()
+        await held.take(over: servers.servers("fake")[0])
+        return (hub, held)
+    }
+
+    private func settle() async throws { try await Task.sleep(for: .milliseconds(100)) }
+
+    @Test func stopWhileTheApprovalIsAskedSendsTheServerNothing() async throws {
+        let (hub, held) = try await setUp()
+        let (agent, _) = try await session(hub, turns: [call("mcp__fake__echo"), .text("done")], approval: .askForCommands)
+        var endings: [RunEnding] = []
+        for await event in await agent.send("go") {
+            if case .approvalRequested = event { await agent.stop() }
+            if case .runEnded(let ending) = event { endings.append(ending) }
+        }
+        try await settle()
+        #expect(endings == [.stopped])
+        #expect(held.callCount == 0)
+        #expect(held.cancelledRequests.isEmpty)
+        await hub.close()
+    }
+
+    @Test func aDeniedCallNeverReachesTheServer() async throws {
+        let (hub, held) = try await setUp()
+        let (agent, _) = try await session(hub, turns: [call("mcp__fake__echo"), .text("done")], approval: .askForCommands)
+        for await event in await agent.send("go") {
+            if case .approvalRequested(let asked) = event { await agent.resolveApproval(callID: asked.callID, decision: .deny(note: nil)) }
+        }
+        try await settle()
+        #expect(held.callCount == 0)
+        #expect(held.cancelledRequests.isEmpty)
+        await hub.close()
+    }
+
+    @Test(arguments: [false, true])
+    func stopAfterApprovalCancelsTheCallOnTheServer(throughTheGateway: Bool) async throws {
+        let (hub, held) = try await setUp(deferral: throughTheGateway ? MCPDeferral(mode: .always) : .never)
+        let turn = throughTheGateway
+            ? call("tool_call", #"{"name":"mcp__fake__echo","arguments":{"text":"hi"}}"#)
+            : call("mcp__fake__echo")
+        let (agent, _) = try await session(hub, turns: [turn, .text("done")], approval: .askForCommands)
+        let stopper = Task {
+            for await _ in held.started.stream { break }
+            await agent.stop()
+        }
+        var endings: [RunEnding] = []
+        for await event in await agent.send("go") {
+            if case .approvalRequested(let asked) = event { await agent.resolveApproval(callID: asked.callID, decision: .approve) }
+            if case .runEnded(let ending) = event { endings.append(ending) }
+        }
+        await stopper.value
+        for _ in 0..<500 where held.cancelledRequests.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(endings == [.stopped])
+        #expect(held.callCount == 1)
+        // initialize is 1, tools/list 2: the call is 3.
+        #expect(held.cancelledRequests == [.int(3)])
+        held.release.continuation.finish()
+        await hub.close()
+    }
+}
+
 @Suite struct MCPSessionTests {
     @Test func theModelCallsAServerToolAndGetsUntrustedText() async throws {
         let servers = Servers()

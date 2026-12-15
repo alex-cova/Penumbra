@@ -97,7 +97,9 @@ Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the wor
 
 ### [ ] P2.3 Extend MCP
 
-- Extend MCP OAuth, resources and prompts with explicit access controls and cancellation tests.
+- Implemented [MCP cancellation](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation) for in-flight client calls, excluding initialize. A late reply is ignored. Remote cancellation is best effort. An in-memory server test checks the exact request ID and reuse after cancellation.
+- HTTP calls are abandoned as well as cancelled, timed-out calls send the reason, and Stop before or after approval is covered at session level, directly and through `tool_call`.
+- Next add explicit access controls for resources and prompts, with bounded results and untrusted content handling. OAuth still needs authorization, token storage, refresh and revocation. Keep the current tool trust checks.
 
 ### [ ] P2.4 Evaluate ACP v2
 

@@ -132,7 +132,16 @@ public actor MCPClient {
 
     private func call(_ method: String, _ params: JSONValue?, timeout: Duration, what: String) async throws -> JSONValue {
         do {
-            return try await connection.request(method: method, params: params, timeout: timeout)
+            // MCP forbids cancelling initialize. Tool calls can outlive Stop on the server,
+            // so ask it to stop the exact request and drop any late response locally.
+            if method == "initialize" {
+                return try await connection.request(method: method, params: params, timeout: timeout)
+            }
+            return try await connection.request(method: method, params: params, timeout: timeout, cancellation: { id, reason in
+                var cancelled: [String: JSONValue] = ["requestId": id.jsonValue]
+                if let reason { cancelled["reason"] = .string(reason) }
+                return .notification(method: "notifications/cancelled", params: .object(cancelled))
+            })
         } catch {
             if case ACPError.timeout = error { throw MCPError.timedOut(what) }
             throw Self.map(error)

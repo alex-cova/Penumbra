@@ -94,6 +94,42 @@ private func connectedClient(
 // MARK: - Client
 
 @Suite struct MCPClientTests {
+    @Test func cancellingOneCallNotifiesItsServerAndIgnoresLateResults() async throws {
+        let (client, server) = try await connectedClient()
+        let started = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        let cancelled = AsyncStream<JSONValue>.makeStream()
+        await server.connection.setNotificationHandler { method, params in
+            if method == "notifications/cancelled", let params { cancelled.continuation.yield(params) }
+        }
+        await server.connection.setRequestHandler { _, params in
+            if params?["name"]?.stringValue == "slow" {
+                started.continuation.yield(())
+                for await _ in release.stream { break }
+            }
+            return .success(["content": [["type": "text", "text": params?["name"] ?? ""]]])
+        }
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(5))
+            started.continuation.finish()
+            cancelled.continuation.finish()
+            release.continuation.finish()
+        }
+        defer { deadline.cancel(); release.continuation.finish() }
+        let slow = Task { try await client.callTool(name: "slow", arguments: [:], timeout: .seconds(3)) }
+        for await _ in started.stream { break }
+        slow.cancel()
+        await #expect(throws: CancellationError.self) { try await slow.value }
+        var notifications = cancelled.stream.makeAsyncIterator()
+        let params = await notifications.next()
+        #expect(params?["requestId"] == .int(2)) // request 1 initialized the session
+        release.continuation.finish()
+        let next = try await client.callTool(name: "fast", arguments: [:], timeout: .seconds(2))
+        #expect(next.text == "fast")
+        await client.close()
+        await server.stop()
+    }
+
     @Test func theHandshakeSendsOurVersionAndNameThenInitialized() async throws {
         let (client, server) = try await connectedClient { $0.instructions = "Use me for tickets." }
         let params = try #require(server.initializeParams)
@@ -226,16 +262,22 @@ private final class MCPStubURLProtocol: URLProtocol, @unchecked Sendable {
         var headers: [String: String] = [:]
         var body = Data()
         var failure: URLError?
+        /// Never answered: the request stays open until the client gives up on it.
+        var held = false
     }
 
     nonisolated(unsafe) static var handler: @Sendable (URLRequest) -> Reply = { _ in Reply() }
     nonisolated(unsafe) static var seen: [URLRequest] = []
+    nonisolated(unsafe) static var abandoned = 0
+    static var abandonedCount: Int { lock.withLock { abandoned } }
+    private var held = false
     static let lock = NSLock()
 
     static func reset(_ handler: @escaping @Sendable (URLRequest) -> Reply) {
         lock.withLock {
             self.handler = handler
             seen = []
+            abandoned = 0
         }
     }
 
@@ -247,6 +289,10 @@ private final class MCPStubURLProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let (reply, request) = Self.lock.withLock { (Self.handler(request), request) }
         Self.lock.withLock { Self.seen.append(request) }
+        if reply.held {
+            held = true
+            return
+        }
         if let failure = reply.failure {
             client?.urlProtocol(self, didFailWithError: failure)
             return
@@ -257,7 +303,9 @@ private final class MCPStubURLProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    override func stopLoading() {}
+    override func stopLoading() {
+        if held { Self.lock.withLock { Self.abandoned += 1 } }
+    }
 }
 
 private func httpTransport(
@@ -306,6 +354,32 @@ private let mcpInitializeResult: [String: JSONValue] = [
     "capabilities": ["tools": [:]],
 ]
 
+private final class Posted: @unchecked Sendable {
+    struct Message {
+        var method: String
+        var id: Int?
+        var requestID: Int?
+        var reason: String?
+        var headers: [String: String]
+    }
+
+    private let lock = NSLock()
+    private var messages: [Message] = []
+
+    func add(method: String, id: Int?, params: [String: Any]?, headers: [String: String]) {
+        let message = Message(
+            method: method, id: id, requestID: params?["requestId"] as? Int, reason: params?["reason"] as? String, headers: headers)
+        lock.withLock { messages.append(message) }
+    }
+
+    func first(_ method: String) -> Message? { lock.withLock { messages.first { $0.method == method } } }
+}
+
+private func eventually(_ condition: () -> Bool) async throws {
+    for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(condition())
+}
+
 @Suite(.serialized) struct MCPHTTPTransportTests {
     @Test func aFullSessionRunsOverOneEndpointWithTheSessionID() async throws {
         let transport = httpTransport(headers: ["Authorization": "Bearer static"]) { request in
@@ -344,6 +418,63 @@ private let mcpInitializeResult: [String: JSONValue] = [
         #expect(delete.httpMethod == "DELETE")
         #expect(delete.value(forHTTPHeaderField: "Mcp-Session-Id") == "session-1")
         #expect(delete.value(forHTTPHeaderField: "MCP-Protocol-Version") == "2025-06-18")
+    }
+
+    /// A server that never answers `tools/call` for "slow", and records every message it is sent.
+    private func slowServer() -> (MCPHTTPTransport, Posted) {
+        let posted = Posted()
+        let transport = httpTransport { request in
+            let body = rpcBody(request)
+            let method = body["method"] as? String
+            let params = body["params"] as? [String: Any]
+            posted.add(method: method ?? "", id: body["id"] as? Int, params: params, headers: request.allHTTPHeaderFields ?? [:])
+            switch (request.httpMethod, method) {
+            case ("POST", "initialize"):
+                return jsonReply(["jsonrpc": "2.0", "id": 1, "result": .object(mcpInitializeResult)], sessionID: "session-1")
+            case ("POST", "tools/call"):
+                if params?["name"] as? String == "slow" { return MCPStubURLProtocol.Reply(held: true) }
+                return jsonReply(["jsonrpc": "2.0", "id": .int(body["id"] as? Int ?? 0), "result": [
+                    "content": [["type": "text", "text": "fast!"]],
+                ]])
+            default:
+                return MCPStubURLProtocol.Reply(status: 202)
+            }
+        }
+        return (transport, posted)
+    }
+
+    @Test func cancellingAnHTTPCallTellsTheServerAndDropsTheRequest() async throws {
+        let (transport, posted) = slowServer()
+        let client = MCPClient(transport: transport)
+        try await client.start(timeout: .seconds(5))
+        let slow = Task { try await client.callTool(name: "slow", arguments: [:], timeout: .seconds(20)) }
+        try await eventually { posted.first("tools/call") != nil }
+        slow.cancel()
+        await #expect(throws: CancellationError.self) { try await slow.value }
+        try await eventually { posted.first("notifications/cancelled") != nil && MCPStubURLProtocol.abandonedCount == 1 }
+        let call = try #require(posted.first("tools/call"))
+        let cancel = try #require(posted.first("notifications/cancelled"))
+        #expect(cancel.requestID == call.id)
+        #expect(cancel.reason == nil)
+        #expect(cancel.headers["Mcp-Session-Id"] == "session-1")
+        #expect(cancel.headers["Mcp-Protocol-Version"] ?? cancel.headers["MCP-Protocol-Version"] == "2025-06-18")
+        let next = try await client.callTool(name: "fast", arguments: [:], timeout: .seconds(5))
+        #expect(next.text == "fast!")
+        await client.close()
+    }
+
+    @Test func anHTTPCallThatTimesOutIsCancelledWithAReason() async throws {
+        let (transport, posted) = slowServer()
+        let client = MCPClient(transport: transport)
+        try await client.start(timeout: .seconds(5))
+        await #expect(throws: MCPError.timedOut("slow")) {
+            _ = try await client.callTool(name: "slow", arguments: [:], timeout: .milliseconds(300))
+        }
+        try await eventually { posted.first("notifications/cancelled") != nil && MCPStubURLProtocol.abandonedCount == 1 }
+        let cancel = try #require(posted.first("notifications/cancelled"))
+        #expect(cancel.requestID == posted.first("tools/call")?.id)
+        #expect(cancel.reason == "The request timed out.")
+        await client.close()
     }
 
     @Test func aServerThatForgotTheSessionClosesTheTransportSoTheHubStartsItAgain() async throws {

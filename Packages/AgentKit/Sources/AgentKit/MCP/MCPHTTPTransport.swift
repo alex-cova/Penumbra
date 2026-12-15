@@ -150,6 +150,8 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch let error as URLError {
             throw ACPError.agentError(JSONRPCError(code: error.errorCode, message: "Could not reach the MCP server: \(error.localizedDescription)"))
         }
