@@ -55,6 +55,8 @@ public enum AgentEvent: Sendable, Equatable {
     case toolCallFinished(id: String, name: String, output: ToolOutput)
     /// Live output of a running tool, for the transcript only.
     case toolCallOutput(id: String, chunk: String)
+    /// A bounded terminal buffer replaces its previous snapshot, including after truncation.
+    case toolCallOutputSnapshot(id: String, text: String)
     /// The run is paused until `AgentSession.resolveApproval` is called for this call.
     case approvalRequested(ApprovalRequest)
     /// The run is paused until `AgentSession.answerQuestion` is called for this call.

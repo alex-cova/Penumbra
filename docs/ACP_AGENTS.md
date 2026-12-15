@@ -3,8 +3,8 @@
 Umbra runs external coding agents over the [Agent Client Protocol](https://agentclientprotocol.com/)
 (ACP v1, JSON-RPC 2.0, one JSON message per line over the agent's stdin/stdout). Every agent below uses
 the same chat panel, permission cards, question and plan cards, checklist, Stop button and transcript
-as Umbra's own agent. The runtime is AgentKit's `ACPClientSession`; see `docs/ACP_PLAN.md` for how it
-was built. This page covers the agents Umbra knows by name.
+as Umbra's own agent. The runtime is AgentKit's `ACPClientSession`. See the
+[implementation handoff](ACP_HANDOFF.md) for current limitations, remaining work and verification steps.
 
 ## Supported agents
 
@@ -21,6 +21,7 @@ was built. This page covers the agents Umbra knows by name.
 | **GitHub Copilot** (preview) | `copilot --acp` | Detected | `copilot login`, needs a Copilot plan |
 | **Kimi Code** | `kimi acp` | Detected | `kimi login` |
 | **Qwen Code** | `qwen --acp` | Detected | `qwen`, then `/auth` |
+| **Grok Build** | `grok agent stdio` | Detected | `grok login` |
 
 Umbra never downloads or installs any of the native CLIs (Kiro, Cursor, Muse, Antigravity, Copilot, OpenCode,
 Kimi, Qwen), and never runs `npx`. OpenCode now also uses `userInitiated` sign-in (`opencode auth login`);
@@ -41,6 +42,7 @@ Umbra never copies its provider configuration.
   (no `--port`). Entitlements are GitHub's: an account without Copilot gets the agent's own error.
 - **Kimi Code**: `uv tool install kimi-cli` (`~/.local/bin/kimi`). stdout is protocol only; stderr is never chat text.
 - **Qwen Code**: `npm install -g @qwen-code/qwen-code`. Uses the stable `--acp`, never `--experimental-acp`.
+- **Grok Build**: install from [x.ai/cli](https://x.ai/cli). Umbra searches `~/.grok/bin` and starts [ACP over stdio](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/15-agent-mode.md) without `--always-approve`. Grok-specific `x.ai/*` extensions are not implemented.
 - **OpenCode**: models and credentials stay in OpenCode's own configuration.
 
 Not every CLI above could be verified on every machine (see the matrix below).

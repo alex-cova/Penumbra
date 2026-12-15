@@ -208,7 +208,12 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentShowDiff(relativePath: String, original: String?) {
-        guard let workspace, let url = try? agentURL(relativePath) else { return }
+        guard let root = agentProjectRoot else { return }
+        agentShowDiff(relativePath: relativePath, original: original, root: root)
+    }
+
+    func agentShowDiff(relativePath: String, original: String?, root: URL) {
+        guard let workspace, let url = try? PathJail(root: root).resolve(relativePath) else { return }
         workspace.mode.leaveAIModeForEditor()
         let name = url.lastPathComponent
         workspace.diffs.openDiff(IDEDiffRequest(

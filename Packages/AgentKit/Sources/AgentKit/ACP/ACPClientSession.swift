@@ -92,7 +92,37 @@ public actor ACPClientSession {
     private var isRunning = false
     private var runEndedSent = false
     private var stopRequested = false
-    private var knownToolCalls: [String: String] = [:]
+    private struct ToolCallState {
+        var name: String
+        var isCommand = false
+        var command: String?
+        var commandDirectory: String?
+        var terminalIDs: [String] = []
+        var finished = false
+        var reportedEdits: [ReportedFileEdit] = []
+        var commandResult: String?
+        var commandFailed = false
+    }
+
+    public struct ReportedFileEdit: Sendable, Equatable {
+        public let path: String
+        public let original: String?
+        public let written: String
+
+        public init(path: String, original: String?, written: String) {
+            self.path = path
+            self.original = original
+            self.written = written
+        }
+    }
+
+    public private(set) var reportedFileEdits: [String: ReportedFileEdit] = [:]
+
+    private var knownToolCalls: [String: ToolCallState] = [:]
+    private var terminalCommands: [String: String] = [:]
+    private var terminalDirectories: [String: String] = [:]
+    private var terminalOutputs: [String: ACPTerminalOutput] = [:]
+    private var activeTerminalIDs: Set<String> = []
 
     private var pendingApprovals: [String: CheckedContinuation<ACPRequestPermissionOutcome, Never>] = [:]
     private var permissionTimeouts: [String: Task<Void, Never>] = [:]
@@ -355,6 +385,10 @@ public actor ACPClientSession {
         runEndedSent = false
         stopRequested = false
         knownToolCalls = [:]
+        reportedFileEdits = [:]
+        terminalCommands = terminalCommands.filter { activeTerminalIDs.contains($0.key) }
+        terminalDirectories = terminalDirectories.filter { activeTerminalIDs.contains($0.key) }
+        terminalOutputs = terminalOutputs.filter { activeTerminalIDs.contains($0.key) }
         timedOutCalls = []
         activeContinuation = continuation
         let task = Task { [weak self] in
@@ -377,6 +411,14 @@ public actor ACPClientSession {
         currentRunID = runID
         continuation.yield(.runStarted(runID))
         continuation.yield(.stateChanged(.streaming))
+        let terminalMonitor = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.refreshTerminalOutput(run: runID)
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        defer { terminalMonitor.cancel() }
         do {
             let sessionId = try await ensureSession()
             guard let connection else { throw ACPError.notConnected }
@@ -436,8 +478,25 @@ public actor ACPClientSession {
         finishUnansweredCalls(approvals.keys)
         for (_, continuation) in approvals { continuation.resume(returning: .cancelled) }
         cancelInteractions()
+        if let kill = hostServices.killTerminal {
+            for id in activeTerminalIDs { try? await kill(id) }
+        }
         guard let connection, let sessionId else { return }
         try? await connection.notify(method: "session/cancel", params: .object(["sessionId": .string(sessionId)]))
+    }
+
+    public var stoppableTerminalCalls: Set<String> {
+        guard hostServices.killTerminal != nil else { return [] }
+        return Set(knownToolCalls.compactMap { id, call in
+            !call.finished && call.terminalIDs.contains { activeTerminalIDs.contains($0) && terminalOutputs[$0]?.exitCode == nil
+                && terminalOutputs[$0]?.signal == nil } ? id : nil
+        })
+    }
+
+    public func stopTerminals(for callID: String) async {
+        guard stoppableTerminalCalls.contains(callID), let kill = hostServices.killTerminal,
+              let terminals = knownToolCalls[callID]?.terminalIDs else { return }
+        for id in terminals where activeTerminalIDs.contains(id) { try? await kill(id) }
     }
 
     /// Hard stop: closes the transport. The run ends with `.failed` via the close handler.
@@ -453,6 +512,7 @@ public actor ACPClientSession {
         connection = nil
         sessionId = nil
         initializeResponse = nil
+        await releaseHostTerminals()
     }
 
     // MARK: - Approvals
@@ -514,7 +574,7 @@ public actor ACPClientSession {
         guard let continuation = activeContinuation else { return }
         for callID in callIDs {
             continuation.yield(.toolCallFinished(
-                id: callID, name: knownToolCalls[callID] ?? "tool",
+                id: callID, name: knownToolCalls[callID]?.name ?? "tool",
                 output: ToolOutput(Self.permissionCancelledNote, isError: true)))
         }
     }
@@ -557,7 +617,7 @@ public actor ACPClientSession {
     /// a call the agent also reports normally). Arguments are shown only for a new row.
     public func emitToolCall(id: String, name: String, arguments: JSONValue? = nil) {
         guard knownToolCalls[id] == nil else { return }
-        knownToolCalls[id] = name
+        knownToolCalls[id] = ToolCallState(name: name)
         activeContinuation?.yield(.toolCallStarted(id: id, name: name))
         if let arguments, let text = try? arguments.serialized() {
             activeContinuation?.yield(.toolCallArguments(id: id, name: name, arguments: text))
@@ -567,7 +627,7 @@ public actor ACPClientSession {
     /// Finishes a tool row an extension started.
     public func finishToolCall(id: String, output: String, isError: Bool = false) {
         activeContinuation?.yield(.toolCallFinished(
-            id: id, name: knownToolCalls[id] ?? "tool", output: ToolOutput(output, isError: isError)))
+            id: id, name: knownToolCalls[id]?.name ?? "tool", output: ToolOutput(output, isError: isError)))
     }
 
     /// Shows a question card on the call's row and waits for `answerQuestion`. Always returns: Stop,
@@ -612,7 +672,7 @@ public actor ACPClientSession {
         let plan = pendingPlans.removeValue(forKey: callID)
         guard question != nil || plan != nil else { return }
         activeContinuation?.yield(.toolCallFinished(
-            id: callID, name: knownToolCalls[callID] ?? "tool",
+            id: callID, name: knownToolCalls[callID]?.name ?? "tool",
             output: ToolOutput(Self.interactionTimedOutNote, isError: true)))
         activeContinuation?.yield(.stateChanged(.streaming))
         question?.resume(returning: .cancelled)
@@ -674,9 +734,18 @@ public actor ACPClientSession {
         finishUnansweredCalls(approvals.keys)
         for (_, continuation) in approvals { continuation.resume(returning: .cancelled) }
         cancelInteractions()
+        await releaseHostTerminals()
         if let continuation = activeContinuation {
             let message = error.map { "The ACP agent disconnected: \($0.localizedDescription)" } ?? "The ACP agent disconnected."
             finishRun(.failed(message), continuation: continuation)
+        }
+    }
+
+    private func releaseHostTerminals() async {
+        let ids = activeTerminalIDs
+        activeTerminalIDs.removeAll()
+        if let release = hostServices.releaseTerminal {
+            for id in ids { try? await release(id) }
         }
     }
 
@@ -693,10 +762,10 @@ public actor ACPClientSession {
         if let updateSession = params.string("sessionId"), let sessionId, updateSession != sessionId { return }
         guard let updateValue = params["update"] else { return }
         let update = ACPSessionUpdate(jsonValue: updateValue)
-        applyUpdate(update)
+        await applyUpdate(update)
     }
 
-    private func applyUpdate(_ update: ACPSessionUpdate) {
+    private func applyUpdate(_ update: ACPSessionUpdate) async {
         let continuation = activeContinuation
         switch update {
         case .agentMessageChunk(let block):
@@ -706,32 +775,27 @@ public actor ACPClientSession {
         case .userMessageChunk:
             break
         case .toolCall(let call):
-            if knownToolCalls[call.toolCallId] == nil {
-                knownToolCalls[call.toolCallId] = call.displayName
-                continuation?.yield(.toolCallStarted(id: call.toolCallId, name: call.displayName))
-                if let rawInput = call.rawInput, let arguments = try? rawInput.serialized() {
-                    continuation?.yield(.toolCallArguments(id: call.toolCallId, name: call.displayName, arguments: arguments))
-                }
-            }
-            emitToolContent(id: call.toolCallId, name: call.displayName, content: call.content, status: call.status, continuation: continuation)
+            let name = updateToolCall(
+                id: call.toolCallId, name: call.displayName, kind: call.kind,
+                input: call.rawInput, output: call.rawOutput, content: call.content)
+            await refreshFinishingTerminals(callID: call.toolCallId, status: call.status)
+            emitToolContent(id: call.toolCallId, name: name, content: call.content, status: call.status, continuation: continuation)
         case .toolCallUpdate(let update):
-            let name = knownToolCalls[update.toolCallId] ?? update.displayName ?? "tool"
-            if knownToolCalls[update.toolCallId] == nil {
-                knownToolCalls[update.toolCallId] = name
-                continuation?.yield(.toolCallStarted(id: update.toolCallId, name: name))
-                if let rawInput = update.rawInput, let arguments = try? rawInput.serialized() {
-                    continuation?.yield(.toolCallArguments(id: update.toolCallId, name: name, arguments: arguments))
-                }
-            }
+            let name = updateToolCall(
+                id: update.toolCallId, name: update.displayName, kind: update.kind,
+                input: update.rawInput, output: update.rawOutput, content: update.content ?? [])
+            await refreshFinishingTerminals(callID: update.toolCallId, status: update.status)
             if let content = update.content {
                 emitToolContent(id: update.toolCallId, name: name, content: content, status: update.status, continuation: continuation)
             } else if let status = update.status, status == .completed || status == .failed {
+                finishToolState(id: update.toolCallId, status: status)
                 let text = update.rawOutput.flatMap { value -> String? in
-                    value.stringValue ?? (try? value.serialized())
-                } ?? ""
+                    if ACPToolCall.isCommandName(name), let log = value.string("output_for_prompt") ?? value.string("output") { return log }
+                    return value.stringValue ?? (try? value.serialized())
+                } ?? terminalText(knownToolCalls[update.toolCallId]?.terminalIDs ?? [])
                 continuation?.yield(.toolCallFinished(
                     id: update.toolCallId, name: name,
-                    output: finishedOutput(id: update.toolCallId, text: text, isError: status == .failed)))
+                    output: commandAwareOutput(id: update.toolCallId, text: text, failed: status == .failed)))
             }
         case .plan(let entries):
             continuation?.yield(.todosUpdated(entries.map(\.todoItem)))
@@ -751,19 +815,168 @@ public actor ACPClientSession {
         }
     }
 
+    private func updateToolCall(
+        id: String, name: String?, kind: ACPToolKind?, input: JSONValue?, output: JSONValue?, content: [ACPToolCallContent]
+    ) -> String {
+        let previous = knownToolCalls[id]
+        var call = previous ?? ToolCallState(name: name ?? "tool")
+        var arguments = input == .null ? nil : input
+        let terminalIDs = content.compactMap { item -> String? in
+            guard case .terminal(let terminalID) = item, terminalCommands[terminalID] != nil else { return nil }
+            return terminalID
+        }
+        if !terminalIDs.isEmpty { call.terminalIDs = terminalIDs }
+        let edits = content.compactMap { item -> ReportedFileEdit? in
+            guard case .diff(let path, let original, let written) = item, !path.isEmpty else { return nil }
+            return ReportedFileEdit(path: path, original: original, written: written)
+        }
+        if !edits.isEmpty { call.reportedEdits = edits }
+        let terminalCommand = call.terminalIDs.lazy.compactMap { self.terminalCommands[$0] }.first
+        call.isCommand = call.isCommand || kind == .execute || ACPToolCall.isCommandName(name ?? call.name) || terminalCommand != nil
+        if call.isCommand {
+            if let result = Self.commandResult(from: output) {
+                call.commandResult = result.text
+                call.commandFailed = result.failed
+            }
+            call.command = terminalCommand ?? Self.commandLine(from: output) ?? Self.commandLine(from: input) ?? call.command
+            let directory = output?.string("current_dir") ?? input?.string("cwd") ?? input?.string("workdir")
+            let terminalDirectory = call.terminalIDs.first.flatMap { terminalDirectories[$0] }
+            call.commandDirectory = terminalDirectory ?? directory.flatMap { $0.isEmpty ? nil : $0 } ?? call.commandDirectory
+            if let command = call.command, command != previous?.command || arguments != nil || call.commandDirectory != previous?.commandDirectory {
+                call.name = "run_command"
+                var object = arguments?.objectValue ?? [:]
+                object["command"] = .string(command)
+                if let directory = call.commandDirectory { object["cwd"] = .string(directory) }
+                arguments = .object(object)
+            }
+        }
+        knownToolCalls[id] = call
+        if previous == nil { activeContinuation?.yield(.toolCallStarted(id: id, name: call.name)) }
+        if let arguments, let text = try? arguments.serialized() {
+            activeContinuation?.yield(.toolCallArguments(id: id, name: call.name, arguments: text))
+        }
+        if previous?.terminalIDs != call.terminalIDs, !call.terminalIDs.isEmpty {
+            let text = terminalText(call.terminalIDs)
+            if !text.isEmpty { activeContinuation?.yield(.toolCallOutputSnapshot(id: id, text: text)) }
+        }
+        return call.name
+    }
+
+    private static func commandLine(from value: JSONValue?) -> String? {
+        if let argv = value?["command"]?.arrayValue?.compactMap(\.stringValue), let command = argv.first, !command.isEmpty {
+            return ACPCreateTerminalRequest.commandLine(command, args: Array(argv.dropFirst()))
+        }
+        guard let command = value?.string("command"), !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        if let args = value?["args"]?.arrayValue?.compactMap(\.stringValue), !args.isEmpty {
+            return ACPCreateTerminalRequest.commandLine(command, args: args)
+        }
+        return command
+    }
+
     private func emitToolContent(
         id: String, name: String, content: [ACPToolCallContent],
         status: ACPToolCallStatus?, continuation: AsyncStream<AgentEvent>.Continuation?
     ) {
         guard let continuation else { return }
-        let text = content.compactMap(\.textValue).joined(separator: "\n")
+        let text = content.compactMap { item -> String? in
+            if case .terminal(let terminalID) = item, terminalCommands[terminalID] != nil { return nil }
+            return item.textValue
+        }.joined(separator: "\n")
         switch status {
         case .completed, .failed:
-            continuation.yield(.toolCallFinished(id: id, name: name, output: finishedOutput(id: id, text: text, isError: status == .failed)))
+            finishToolState(id: id, status: status)
+            let logs = terminalText(knownToolCalls[id]?.terminalIDs ?? [])
+            let result = [text, logs].filter { !$0.isEmpty }.joined(separator: "\n")
+            continuation.yield(.toolCallFinished(id: id, name: name,
+                output: commandAwareOutput(id: id, text: result, failed: status == .failed)))
         case .inProgress:
             if !text.isEmpty { continuation.yield(.toolCallOutput(id: id, chunk: text)) }
         case .pending, nil:
             break
+        }
+    }
+
+    private static func commandResult(from output: JSONValue?) -> (text: String, failed: Bool)? {
+        guard let output else { return nil }
+        if output["timed_out"]?.boolValue == true { return ("Timed out", true) }
+        if output["cancelled"]?.boolValue == true { return ("Cancelled", true) }
+        if let signal = output.int("signal"), signal > 0 { return ("Stopped by signal \(signal)", true) }
+        if let code = output.int("exit_code") ?? output.int("exitCode") { return ("Exit code \(code)", code != 0) }
+        return nil
+    }
+
+    private func commandAwareOutput(id: String, text: String, failed: Bool) -> ToolOutput {
+        let call = knownToolCalls[id]
+        var result = text
+        if let verdict = call?.commandResult, !result.hasSuffix(verdict) {
+            result = result.isEmpty ? verdict : result + (result.hasSuffix("\n") ? "" : "\n") + verdict
+        }
+        return finishedOutput(id: id, text: result, isError: failed || call?.commandFailed == true || terminalFailed(for: id))
+    }
+
+    private func terminalFailed(for callID: String) -> Bool {
+        knownToolCalls[callID]?.terminalIDs.contains { id in
+            guard let output = terminalOutputs[id] else { return false }
+            return output.signal != nil || (output.exitCode ?? 0) != 0
+        } ?? false
+    }
+
+    private func finishToolState(id: String, status: ACPToolCallStatus?) {
+        guard let call = knownToolCalls[id], !call.finished else { return }
+        knownToolCalls[id]?.finished = true
+        guard status == .completed else { return }
+        for edit in call.reportedEdits {
+            if let previous = reportedFileEdits[edit.path], previous.written == edit.original {
+                reportedFileEdits[edit.path] = ReportedFileEdit(path: edit.path, original: previous.original, written: edit.written)
+            } else {
+                reportedFileEdits[edit.path] = edit
+            }
+        }
+    }
+
+    private func terminalText(_ ids: [String]) -> String {
+        ids.compactMap { id in
+            terminalOutputs[id].map { output in
+                var lines = output.output.isEmpty ? [] : [output.output]
+                if let status = output.exitCode { lines.append("Exit code \(status)") }
+                if let signal = output.signal { lines.append("Stopped by signal \(signal)") }
+                if output.truncated { lines.insert("Earlier output omitted.", at: 0) }
+                return lines.joined(separator: "\n")
+            }
+        }.joined(separator: "\n")
+    }
+
+    private func refreshTerminalOutput(run: RunID) async {
+        guard let output = hostServices.terminalOutput else { return }
+        let linked = Set(knownToolCalls.values.filter { !$0.finished }.flatMap(\.terminalIDs)).intersection(activeTerminalIDs)
+        for id in linked {
+            guard !Task.isCancelled, currentRunID == run, isRunning else { return }
+            guard terminalOutputs[id]?.exitCode == nil, terminalOutputs[id]?.signal == nil else { continue }
+            if let snapshot = try? await output(id), !Task.isCancelled, currentRunID == run, isRunning {
+                rememberTerminalOutput(snapshot, id: id)
+            }
+        }
+    }
+
+    private func refreshFinishingTerminals(callID: String, status: ACPToolCallStatus?) async {
+        guard status == .completed || status == .failed, let output = hostServices.terminalOutput,
+              let ids = knownToolCalls[callID]?.terminalIDs else { return }
+        for id in ids where activeTerminalIDs.contains(id) && terminalOutputs[id]?.exitCode == nil && terminalOutputs[id]?.signal == nil {
+            if let snapshot = try? await output(id) { rememberTerminalOutput(snapshot, id: id) }
+        }
+    }
+
+    private func rememberTerminalOutput(_ output: ACPTerminalOutput, id: String) {
+        guard activeTerminalIDs.contains(id) else { return }
+        var retained = output
+        retained.output = String(output.output.suffix(200_000))
+        retained.truncated = output.truncated || retained.output != output.output
+        let previous = terminalOutputs[id]
+        guard previous != retained, !(previous?.exitCode != nil && retained.exitCode == nil),
+              !(previous?.signal != nil && retained.signal == nil) else { return }
+        terminalOutputs[id] = retained
+        for (callID, call) in knownToolCalls where !call.finished && call.terminalIDs.contains(id) {
+            activeContinuation?.yield(.toolCallOutputSnapshot(id: callID, text: terminalText(call.terminalIDs)))
         }
     }
 
@@ -826,18 +1039,34 @@ public actor ACPClientSession {
             }
             guard let params else { return .failure(.invalidParams("Missing params.")) }
             do {
-                let terminalId = try await service(try ACPCreateTerminalRequest(jsonValue: params))
+                let request = try ACPCreateTerminalRequest(jsonValue: params)
+                let terminalId = try await service(request)
+                if stopRequested || connection == nil {
+                    try? await hostServices.releaseTerminal?(terminalId)
+                    return .failure(.internalError("The run stopped before the terminal was created."))
+                }
+                activeTerminalIDs.insert(terminalId)
+                terminalCommands[terminalId] = request.commandLine
+                terminalDirectories[terminalId] = request.cwd ?? cwd
                 return .success(.object(["terminalId": .string(terminalId)]))
             } catch { return .failure(.internalError(error.localizedDescription)) }
         case "terminal/output":
             guard let service = hostServices.terminalOutput else { return .failure(.methodNotFound(method)) }
             guard let terminalId = params?.string("terminalId") else { return .failure(.invalidParams("Missing terminalId.")) }
-            do { return .success(try await service(terminalId).jsonValue) }
+            do {
+                let output = try await service(terminalId)
+                rememberTerminalOutput(output, id: terminalId)
+                return .success(output.jsonValue)
+            }
             catch { return .failure(.internalError(error.localizedDescription)) }
         case "terminal/wait_for_exit":
             guard let service = hostServices.waitForTerminalExit else { return .failure(.methodNotFound(method)) }
             guard let terminalId = params?.string("terminalId") else { return .failure(.invalidParams("Missing terminalId.")) }
-            do { return .success(try await service(terminalId).jsonValue) }
+            do {
+                let output = try await service(terminalId)
+                rememberTerminalOutput(output, id: terminalId)
+                return .success(output.jsonValue)
+            }
             catch { return .failure(.internalError(error.localizedDescription)) }
         case "terminal/kill":
             guard let service = hostServices.killTerminal else { return .failure(.methodNotFound(method)) }
@@ -847,7 +1076,14 @@ public actor ACPClientSession {
         case "terminal/release":
             guard let service = hostServices.releaseTerminal else { return .failure(.methodNotFound(method)) }
             guard let terminalId = params?.string("terminalId") else { return .failure(.invalidParams("Missing terminalId.")) }
-            do { try await service(terminalId); return .success(.object([:])) }
+            do {
+                if activeTerminalIDs.contains(terminalId), let output = try? await hostServices.terminalOutput?(terminalId) {
+                    rememberTerminalOutput(output, id: terminalId)
+                }
+                try await service(terminalId)
+                activeTerminalIDs.remove(terminalId)
+                return .success(.object([:]))
+            }
             catch { return .failure(.internalError(error.localizedDescription)) }
         default:
             guard let handler = extensions.first(where: { $0.handles(method: method) }) else {
@@ -876,6 +1112,9 @@ public actor ACPClientSession {
 
         let callID = request.toolCall.toolCallId
         let name = request.toolCall.displayName ?? "tool"
+        _ = updateToolCall(
+            id: callID, name: request.toolCall.displayName, kind: request.toolCall.kind,
+            input: request.toolCall.rawInput, output: nil, content: request.toolCall.content ?? [])
         let commandText: String = {
             if let raw = request.toolCall.rawInput {
                 if let command = raw.string("command") { return command }
@@ -894,10 +1133,6 @@ public actor ACPClientSession {
             suggestedRule: suggested?.description,
             callID: callID,
             toolName: name)
-        if knownToolCalls[callID] == nil {
-            knownToolCalls[callID] = name
-            activeContinuation?.yield(.toolCallStarted(id: callID, name: name))
-        }
         pendingOptions[callID] = request.options
         if let suggested { pendingSuggestedRules[callID] = suggested }
         activeContinuation?.yield(.stateChanged(.awaitingApproval(callID: callID)))

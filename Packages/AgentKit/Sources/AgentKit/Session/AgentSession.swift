@@ -279,7 +279,7 @@ public actor AgentSession {
     }
 
     /// A child's display state for progress UI.
-    public struct ChildInfo: Sendable {
+    public struct ChildInfo: Sendable, Equatable, Identifiable {
         public var id: String
         public var agent: String
         public var description: String

@@ -169,6 +169,16 @@ enum IDEACPRegistry {
                     command: "qwen", args: ["--acp"], isAdapter: false,
                     note: "Native ACP. qwen --acp"),
             ]),
+        IDEACPPreset(
+            id: "grok",
+            name: "Grok Build",
+            summary: "Grok Build's built-in ACP mode.",
+            authHint: IDEACPAdapterCatalog.grok.authHint,
+            launchers: [
+                IDEACPLauncher(
+                    command: "grok", args: ["agent", "stdio"], isAdapter: false,
+                    note: "Native ACP. grok agent stdio"),
+            ]),
     ]
 
     static func preset(id: String) -> IDEACPPreset? { presets.first { $0.id == id } }

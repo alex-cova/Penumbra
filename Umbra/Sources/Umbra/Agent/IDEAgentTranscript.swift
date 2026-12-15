@@ -27,6 +27,8 @@ struct IDEAgentEntry: Identifiable, Equatable {
     var fileChanges: [IDEAgentFileChange] = []
     var conflicts: [IDEAgentFileChange] = []
     var isReverted = false
+    var isReviewOnly = false
+    var changeScanLimited = false
     /// For a tool call waiting on the user: what is being asked.
     var approval: ApprovalRequest?
     /// For `ask_user`: the question waiting for an answer, and the answer once given ("Skipped" if dismissed).
@@ -39,6 +41,21 @@ struct IDEAgentEntry: Identifiable, Equatable {
     var approvalOutcome: String?
     /// A command's output as it arrives; the card shows it in full while the model gets a summary.
     var liveOutput = ""
+    var liveOutputIsSnapshot = false
+    var toolStartedAt: Date?
+    var toolFinishedAt: Date?
+    var workingDirectory: String?
+
+    var displayedOutput: String? {
+        if liveOutput.isEmpty || (liveOutputIsSnapshot && output?.text.isEmpty == false) { return output?.text }
+        if case .toolCall(let name) = kind, name == "run_command",
+           let verdict = output?.text.split(separator: "\n").last,
+           ["[exit code ", "[timed out ", "[cancelled ", "[killed by signal "].contains(where: { verdict.hasPrefix($0) }),
+           !liveOutput.hasSuffix(verdict) {
+            return liveOutput + (liveOutput.hasSuffix("\n") ? "" : "\n") + verdict
+        }
+        return liveOutput
+    }
     /// For a user message that was a command or skill: the text the model was sent. The row shows what was typed.
     var detail: String?
     /// For a user message: what its `@` mentions attached (`src/A.java · 2.1 KB`).
@@ -99,7 +116,9 @@ extension IDEAgentEntry {
         for index in entries.indices {
             guard case .toolCall = entries[index].kind, entries[index].output == nil, entries[index].plan == nil
             else { continue }
-            entries[index].output = ToolOutput(unfinishedCallNote, isError: true)
+            let log = entries[index].liveOutputIsSnapshot ? entries[index].liveOutput : ""
+            let text = log.isEmpty ? unfinishedCallNote : log + (log.hasSuffix("\n") ? "" : "\n") + unfinishedCallNote
+            entries[index].output = ToolOutput(text, isError: true)
         }
     }
 }
@@ -133,6 +152,11 @@ enum IDEAgentLiveOutput {
 struct IDEAgentFileChange: Equatable, Identifiable {
     var path: String
     var original: String?
+    var observedHash: UInt64? = nil
+    var inferredFromDisk = false
+    var isDeletion = false
+    var possibleRenameFrom: String? = nil
+    var renamedFrom: String? = nil
 
     var id: String { path }
     var isCreation: Bool { original == nil }
@@ -141,6 +165,9 @@ struct IDEAgentFileChange: Equatable, Identifiable {
 /// One-line titles for tool-call cards, built from the arguments the model sent.
 enum IDEAgentToolSummary {
     static func title(name: String, arguments: String) -> String {
+        if ACPToolCall.isCommandName(name), name != "run_command" {
+            return commandLine(name: name, arguments: arguments).map { "Run command  \($0)" } ?? "Run command"
+        }
         guard let object = (try? JSONValue(parsing: arguments))?.objectValue else { return name }
         let detail: String? = switch name {
         case "read_file":
@@ -180,10 +207,11 @@ enum IDEAgentToolSummary {
     /// The shell line behind a command tool (`run_command`, `gradle`, `run_tests`), or nil for the others.
     static func commandLine(name: String, arguments: String) -> String? {
         guard let object = (try? JSONValue(parsing: arguments))?.objectValue else { return nil }
-        switch name {
-        case "run_command":
+        if ACPToolCall.isCommandName(name) {
             let command = object["command"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
             return command.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        switch name {
         case "gradle":
             let tasks = object["tasks"]?.arrayValue?.compactMap(\.stringValue) ?? []
             guard !tasks.isEmpty else { return nil }

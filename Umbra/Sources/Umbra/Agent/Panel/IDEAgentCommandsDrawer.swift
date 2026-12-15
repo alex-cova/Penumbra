@@ -11,6 +11,14 @@ struct IDEAgentCommandItem: Identifiable, Equatable {
     var isError: Bool
     /// The output as the card shows it: live while it runs, the result once it finished.
     var output: String
+    var workingDirectory: String? = nil
+    var startedAt: Date? = nil
+    var finishedAt: Date? = nil
+
+    var duration: Duration? {
+        guard let startedAt, let finishedAt else { return nil }
+        return .seconds(max(0, finishedAt.timeIntervalSince(startedAt)))
+    }
 }
 
 /// The commands of a chat, in the order they ran: `run_command` (including `!command`), `gradle`,
@@ -20,9 +28,10 @@ enum IDEAgentCommandLog {
         entries.compactMap { entry in
             guard case .toolCall(let name) = entry.kind, let line = commandLine(name: name, arguments: entry.text) else { return nil }
             // Like the card: the streamed output in full when there is one, else the result.
-            let output = entry.liveOutput.isEmpty ? entry.output?.text ?? "" : entry.liveOutput
             return IDEAgentCommandItem(
-                id: entry.id, line: line, isRunning: entry.output == nil, isError: entry.output?.isError == true, output: output)
+                id: entry.id, line: line, isRunning: entry.output == nil, isError: entry.output?.isError == true,
+                output: entry.displayedOutput ?? "", workingDirectory: entry.workingDirectory,
+                startedAt: entry.toolStartedAt, finishedAt: entry.toolFinishedAt)
         }
     }
 
@@ -92,6 +101,22 @@ struct IDEAgentCommandsDrawer: View {
                 .onChange(of: items.count) { if selectedID == nil, let last = items.last { proxy.scrollTo(last.id, anchor: .bottom) } }
             }
             Divider().overlay(IDEAppearance.ColorToken.border)
+            if let selected {
+                HStack(spacing: IDEAppearance.Spacing.sm) {
+                    if let directory = selected.workingDirectory {
+                        Text(directory).lineLimit(1).truncationMode(.middle).help(directory)
+                    }
+                    Spacer(minLength: 0)
+                    if let duration = selected.duration {
+                        Text(duration.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
+                    } else if let start = selected.startedAt {
+                        Text(start, style: .timer)
+                    }
+                }
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .padding(.horizontal, IDEAppearance.Spacing.sm)
+            }
             IDEAgentOutputTextView(text: selected?.output ?? "", isError: selected?.isError == true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

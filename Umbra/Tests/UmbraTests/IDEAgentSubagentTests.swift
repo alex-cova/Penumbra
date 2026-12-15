@@ -105,10 +105,14 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
         controller.draft = "start it in the background"
         controller.send()
         await waitFor("the background child starts") { self.taskEntry(controller)?.output != nil }
-        try? await Task.sleep(for: .milliseconds(200))
+        await waitFor("the child stays visible in Activity after the launch returns") {
+            controller.selected.runningChildren.contains { $0.description == "slow job" }
+                && controller.selected.runningChildCalls["t1"] != nil
+        }
 
         controller.stopSubagentCall(callID: "t1")
         await waitFor("the run finishes") { !controller.isRunning }
+        XCTAssertTrue(controller.selected.runningChildren.isEmpty)
         XCTAssertEqual(controller.entries.last?.text, "final answer", "the parent carries on after its child stops")
         XCTAssertFalse(
             controller.entries.contains { $0.text.contains("finished in the background") },

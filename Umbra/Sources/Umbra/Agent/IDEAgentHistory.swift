@@ -16,6 +16,9 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
     var attachments: [String]?
     var planOutcome: String?
     var itemIndex: Int?
+    var toolStartedAt: Date?
+    var toolFinishedAt: Date?
+    var workingDirectory: String?
     /// Set on an error the user can retry. Absent on older transcripts.
     var canRetry: Bool?
     /// Set on the notice of an interrupted run that can still be resumed.
@@ -25,6 +28,12 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
     var paths: [String]?
     var created: [String]?
     var isReverted: Bool?
+    var isReviewOnly: Bool?
+    var changeScanLimited: Bool?
+    var inferredPaths: Set<String>?
+    var deletedPaths: Set<String>?
+    var possibleRenames: [String: String]?
+    var renames: [String: String]?
 
     init?(_ entry: IDEAgentEntry) {
         text = entry.text
@@ -35,7 +44,9 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
         switch entry.kind {
         case .user: kind = .user
         case .assistant: kind = .assistant
-        case .notice: kind = .notice
+        case .notice:
+            kind = .notice
+            toolFinishedAt = entry.toolFinishedAt
         case .error:
             kind = .error
             if entry.canRetry { canRetry = true }
@@ -48,6 +59,16 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
             paths = entry.fileChanges.map(\.path)
             created = entry.fileChanges.filter(\.isCreation).map(\.path)
             isReverted = entry.isReverted
+            if entry.isReviewOnly { isReviewOnly = true }
+            if entry.changeScanLimited { changeScanLimited = true }
+            inferredPaths = Set(entry.fileChanges.filter(\.inferredFromDisk).map(\.path))
+            deletedPaths = Set(entry.fileChanges.filter(\.isDeletion).map(\.path))
+            possibleRenames = Dictionary(uniqueKeysWithValues: entry.fileChanges.compactMap { change in
+                change.possibleRenameFrom.map { (change.path, $0) }
+            })
+            renames = Dictionary(uniqueKeysWithValues: entry.fileChanges.compactMap { change in
+                change.renamedFrom.map { (change.path, $0) }
+            })
         case .toolCall(let name):
             // A call that never finished (the app quit mid-run) has nothing worth showing.
             guard let output = entry.output else { return nil }
@@ -56,6 +77,9 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
             outputText = output.text
             outputIsError = output.isError
             planOutcome = entry.planOutcome
+            toolStartedAt = entry.toolStartedAt
+            toolFinishedAt = entry.toolFinishedAt
+            workingDirectory = entry.workingDirectory
         }
     }
 
@@ -77,8 +101,17 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
         }
         var entry = IDEAgentEntry(kind: .changes, text: "")
         entry.run = run
-        entry.fileChanges = changes
+        entry.fileChanges = changes.map { change in
+            var restored = change
+            restored.inferredFromDisk = inferredPaths?.contains(change.path) == true
+            restored.isDeletion = deletedPaths?.contains(change.path) == true
+            restored.possibleRenameFrom = possibleRenames?[change.path]
+            restored.renamedFrom = renames?[change.path]
+            return restored
+        }
         entry.isReverted = isReverted ?? false
+        entry.isReviewOnly = isReviewOnly ?? false
+        entry.changeScanLimited = changeScanLimited ?? false
         return entry
     }
 
@@ -94,7 +127,12 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
                 return entry
             }()
         case .assistant: IDEAgentEntry(kind: .assistant, text: text)
-        case .notice: IDEAgentEntry(kind: .notice, text: text)
+        case .notice:
+            {
+                var entry = IDEAgentEntry(kind: .notice, text: text)
+                entry.toolFinishedAt = toolFinishedAt
+                return entry
+            }()
         case .error:
             {
                 var entry = IDEAgentEntry(kind: .error, text: text)
@@ -107,6 +145,9 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
                 var entry = IDEAgentEntry(kind: .toolCall(name: toolName ?? "tool"), text: text, callID: callID)
                 entry.output = ToolOutput(outputText ?? "", isError: outputIsError ?? false)
                 entry.planOutcome = planOutcome
+                entry.toolStartedAt = toolStartedAt
+                entry.toolFinishedAt = toolFinishedAt
+                entry.workingDirectory = workingDirectory
                 return entry
             }()
         }

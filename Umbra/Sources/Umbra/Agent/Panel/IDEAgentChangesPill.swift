@@ -1,25 +1,25 @@
 import SwiftUI
 
 /// The docked panel's and page's line under the header: "3 files changed  +120 −34", which opens the
-/// same list as AI mode's Changes tab in a popover. Shown only while the chat's runs have changed files
-/// that are not reverted.
+/// same list as AI mode's Changes tab in a popover. Shown while a run is active or its edits remain.
 struct IDEAgentChangesPill: View {
     let agent: IDEAgentController
+    var openRequest = 0
     @Environment(IDEWorkspace.self) private var workspace
     @State private var isPresented = false
 
     private var conversation: IDEAgentConversation { agent.selected }
 
     var body: some View {
-        let files = IDEAIChangedFiles.summarize(conversation.entries)
+        let files = IDEAIChangedFiles.summarize(conversation.entries, live: conversation.liveChanges)
         let live = files.filter { !$0.isReverted }.count
-        if live > 0 {
+        if live > 0 || conversation.isRunning {
             let totals = workspace.aiMode.changes.totals
             Button { isPresented.toggle() } label: {
                 HStack(spacing: IDEAppearance.Spacing.xs) {
                     Image(systemName: "plusminus.circle")
                         .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    Text(Self.label(files: live))
+                    Text(live == 0 ? "Changes" : Self.label(files: live))
                         .foregroundStyle(IDEAppearance.ColorToken.foreground)
                     if totals.added + totals.removed > 0 {
                         Text("+\(totals.added)").foregroundStyle(IDEAppearance.ColorToken.gitAdded)
@@ -47,8 +47,9 @@ struct IDEAgentChangesPill: View {
                     .environment(workspace)
                     .frame(width: 460, height: 440)
             }
+            .onChange(of: openRequest) { isPresented = true }
             // The totals are worked out here too, so the line shows them before the list is opened.
-            .ideAIChangesRefresh(files: files, isRunning: conversation.isRunning, workspace: workspace)
+            .ideAIChangesRefresh(files: files, conversation: conversation, workspace: workspace)
         }
     }
 

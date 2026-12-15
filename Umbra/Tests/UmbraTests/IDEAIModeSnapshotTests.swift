@@ -263,6 +263,22 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try await render("code-project-empty")
     }
 
+    func testAgentDiffOpensTheSelectedChatsWorktree() throws {
+        let project = base.appendingPathComponent("MyProject")
+        let checkout = base.appendingPathComponent("Worktree")
+        try FileManager.default.createDirectory(at: checkout, withIntermediateDirectories: true)
+        let worktreeFile = checkout.appendingPathComponent("A.txt")
+        try "main\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        try "worktree\n".write(to: worktreeFile, atomically: true, encoding: .utf8)
+        workspace.openProjectFolder(project)
+        workspace.agent.selected.rootOverride = checkout
+        workspace.agent.selected.showDiff(for: IDEAgentFileChange(path: "A.txt", original: "before\n"))
+
+        let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
+        let diff = try XCTUnwrap(workspace.diffs.sessions.session(for: document.id))
+        XCTAssertEqual(diff.request.workingTreePath, worktreeFile.path)
+    }
+
     /// Code with its Changes, Plan and Browser panel open, after a run that edited a file and kept a checklist.
     func testTheChangesPlanAndBrowserPanel() async throws {
         let project = base.appendingPathComponent("MyProject")

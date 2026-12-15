@@ -12,6 +12,10 @@ struct IDEAIChangedFile: Identifiable, Equatable {
     var isReverted: Bool
     /// A revert left the file alone because it changed after the agent wrote it.
     var hasConflict: Bool
+    var inferredFromDisk = false
+    var isDeletion = false
+    var possibleRenameFrom: String? = nil
+    var renamedFrom: String? = nil
 
     var id: String { path }
     var isCreation: Bool { original == nil }
@@ -24,6 +28,22 @@ struct IDEAIChangedFile: Identifiable, Equatable {
 
 /// What the Changes tab lists, worked out from the transcript alone.
 enum IDEAIChangedFiles {
+    static func summarize(_ entries: [IDEAgentEntry], live: [IDEAgentFileChange], thisTurn: Bool = false) -> [IDEAIChangedFile] {
+        let start = thisTurn ? entries.lastIndex { $0.kind == .user } ?? 0 : 0
+        let saved = summarize(Array(entries.dropFirst(start)))
+        var byPath = Dictionary(uniqueKeysWithValues: saved.map { ($0.path, $0) })
+        let active = live.map { change in
+            let previous = byPath.removeValue(forKey: change.path)
+            return IDEAIChangedFile(
+                path: change.path,
+                original: previous.map { $0.isReverted ? change.original : $0.original } ?? change.original,
+                entryIDs: previous?.entryIDs ?? [], isReverted: false, hasConflict: previous?.hasConflict ?? false,
+                inferredFromDisk: change.inferredFromDisk, isDeletion: change.isDeletion,
+                possibleRenameFrom: change.possibleRenameFrom, renamedFrom: change.renamedFrom)
+        }
+        return active + saved.filter { byPath[$0.path] != nil }
+    }
+
     /// One row per path, the file touched most recently first. The original is the one the earliest run
     /// that was not reverted recorded, so the row compares "before this chat" with "now"; a file whose
     /// runs were all reverted keeps the earliest original and is marked reverted.
@@ -48,9 +68,12 @@ enum IDEAIChangedFiles {
             let file = IDEAIChangedFile(
                 path: path,
                 original: basis.change.original,
-                entryIDs: all.reversed().map(\.entry.id),
+                entryIDs: all.reversed().filter { !$0.entry.isReviewOnly }.map(\.entry.id),
                 isReverted: live.isEmpty,
-                hasConflict: all.contains { $0.entry.conflicts.contains { $0.path == path } })
+                hasConflict: all.contains { $0.entry.conflicts.contains { $0.path == path } },
+                inferredFromDisk: last.change.inferredFromDisk,
+                isDeletion: last.change.isDeletion,
+                possibleRenameFrom: last.change.possibleRenameFrom, renamedFrom: last.change.renamedFrom)
             return (last.entryIndex, position, file)
         }
         // Files one run touched together keep the order that run listed them in.

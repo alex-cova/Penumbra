@@ -157,6 +157,17 @@ for line in sys.stdin:
     elif method == "session/prompt":
         prompt = "".join(b.get("text","") for b in msg["params"].get("prompt",[]) if b.get("type")=="text")
         log("prompt handoff=%s first=%s" % ("yes" if "<earlier-conversation>" in prompt else "no", "yes" if "[user]\nhello" in prompt else "no"))
+        if "showcommand" in prompt:
+            notify_update({"sessionUpdate":"tool_call","toolCallId":"grok-command","title":"run_terminal_command","rawInput":{"command":"pwd","description":"Print directory"}})
+            notify_update({"sessionUpdate":"tool_call_update","toolCallId":"grok-command","kind":"execute","status":"completed","title":"Execute `pwd`","rawOutput":{"exit_code":0,"current_dir":cwd},"content":[{"type":"content","content":{"type":"text","text":"/tmp/project"}}]})
+            notify_update({"sessionUpdate":"tool_call","toolCallId":"late-command","title":"[ExecutedCommand 00000000-0000-0000-0000-000000000001]","kind":"execute","status":"pending"})
+            notify_update({"sessionUpdate":"tool_call_update","toolCallId":"late-command","rawInput":{"command":["printf","hello world"]}})
+            notify_update({"sessionUpdate":"tool_call_update","toolCallId":"late-command","status":"completed","rawOutput":"hello world"})
+        if "watch-live-files" in prompt:
+            with open(os.path.join(cwd, "live.txt"), "w") as f: f.write("changed during the run")
+            for _ in range(250):
+                if control() == "release-live-files": break
+                time.sleep(0.04)
         if "toolcrash" in prompt:
             notify_update({"sessionUpdate":"tool_call","toolCallId":"t-crash","title":"Read file","kind":"read","status":"in_progress"})
             sys.stdout.flush()
@@ -1510,6 +1521,107 @@ final class IDEACPTests: XCTestCase {
         XCTAssertFalse(conversation.entries.contains { $0.canResume })
         XCTAssertEqual(conversation.draft, "finish later")
         XCTAssertFalse(conversation.isRunning)
+    }
+
+    func testExternalDiskChangesAppearBeforeTheTurnEnds() async throws {
+        let (root, script, log, pid) = try makeProject()
+        let (conversation, host, _) = makeConversation(root: root, script: script, log: log, pid: pid)
+        XCTAssertNotNil(host.agentProjectRoot)
+        defer {
+            conversation.teardown()
+            try? setMode(pid, nil)
+        }
+        conversation.submit(text: "watch-live-files")
+        await acpEventually("live disk edit appears", timeout: 8) {
+            conversation.isRunning && conversation.liveChanges.contains { $0.path == "live.txt" }
+        }
+        let live = IDEAIChangedFiles.summarize(conversation.entries, live: conversation.liveChanges)
+        XCTAssertTrue(live.contains { $0.path == "live.txt" && $0.isCreation && $0.entryIDs.isEmpty })
+        try setMode(pid, "release-live-files")
+        await acpEventually("the live edit becomes a completed change") { !conversation.isRunning }
+        XCTAssertTrue(conversation.liveChanges.isEmpty)
+        XCTAssertTrue(IDEAIChangedFiles.summarize(conversation.entries).contains { $0.path == "live.txt" && !$0.entryIDs.isEmpty })
+    }
+
+    func testSnapshotDoesNotTreatUnreadableContentAsACreationOrDeletion() {
+        let before = IDEACPWorkspaceSnapshot(texts: ["large.txt": "old", "tracked.txt": "old"],
+                                             paths: ["large.txt", "tracked.txt", "binary.dat"], hitCap: false)
+        let after = IDEACPWorkspaceSnapshot(texts: ["binary.dat": "now text", "tracked.txt": "new"],
+                                            paths: before.paths, hitCap: false)
+        XCTAssertEqual(after.changes(since: before).map(\.path), ["tracked.txt"])
+    }
+
+    func testSharedCheckoutKeepsUnattributedEditsOutOfRevert() async {
+        let base = IDEACPWorkspaceSnapshot(texts: ["reported.txt": "initial", "old.txt": "moved"],
+                                            paths: ["reported.txt", "old.txt"], hitCap: false)
+        let after = IDEACPWorkspaceSnapshot(texts: ["reported.txt": "agent", "new.txt": "moved"],
+                                             paths: ["reported.txt", "new.txt"], hitCap: false)
+        let report = ACPClientSession.ReportedFileEdit(path: "reported.txt", original: "initial", written: "agent")
+        let checkpoints = CheckpointLog()
+        let run = await checkpoints.beginRun(label: "shared")
+
+        let changes = await IDEACPWorkspaceSnapshot.record(before: base, after: after, run: run, checkpoints: checkpoints,
+                                                           reported: ["reported.txt": report], excludeUnconfirmed: true)
+        let recorded = await checkpoints.changes(in: run)
+        XCTAssertEqual(recorded.map(\.path), ["reported.txt"])
+        XCTAssertEqual(changes.filter(\.inferredFromDisk).map(\.path), ["new.txt", "old.txt"])
+        XCTAssertEqual(changes.first { $0.path == "new.txt" }?.possibleRenameFrom, "old.txt")
+        XCTAssertTrue(changes.contains { $0.path == "old.txt" && $0.isDeletion })
+
+        var review = IDEAgentEntry(kind: .changes, text: "")
+        review.run = UUID()
+        review.isReviewOnly = true
+        review.fileChanges = changes.filter(\.isCreation)
+        let restored = IDEAgentPersistedEntry(review)?.restoredEntry(blobs: nil)
+        XCTAssertEqual(restored?.isReviewOnly, true)
+        XCTAssertEqual(restored?.fileChanges.first?.possibleRenameFrom, "old.txt")
+        XCTAssertTrue(IDEAIChangedFiles.summarize(restored.map { [$0] } ?? []).allSatisfy { $0.entryIDs.isEmpty })
+    }
+
+    func testSnapshotDetectsRenameEvenWhenTheFileWasAlsoEdited() throws {
+        let (root, _, _, _) = try makeProject()
+        let original = root.appendingPathComponent("before.txt")
+        let renamed = root.appendingPathComponent("after.txt")
+        try "Original".write(to: original, atomically: false, encoding: .utf8)
+        let before = IDEACPWorkspaceSnapshot.capture(root: root)
+        try FileManager.default.moveItem(at: original, to: renamed)
+        try "Edited".write(to: renamed, atomically: false, encoding: .utf8)
+        let changes = IDEACPWorkspaceSnapshot.capture(root: root).changes(since: before)
+        XCTAssertEqual(changes.first { $0.path == "after.txt" }?.renamedFrom, "before.txt")
+        XCTAssertTrue(changes.contains { $0.path == "before.txt" && $0.isDeletion })
+    }
+
+    func testSnapshotSkipsNamedPipes() throws {
+        let (root, _, _, _) = try makeProject()
+        let pipe = root.appendingPathComponent("job-output")
+        XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
+        let snapshot = IDEACPWorkspaceSnapshot.capture(root: root)
+        XCTAssertTrue(snapshot.paths.contains("job-output"))
+        XCTAssertNil(snapshot.texts["job-output"])
+        XCTAssertTrue(snapshot.isLimited)
+    }
+
+    func testACPCommandsShowTheirCommandLineInTheTranscriptAndDrawer() async throws {
+        let (root, script, log, pid) = try makeProject()
+        let (conversation, host, _) = makeConversation(root: root, script: script, log: log, pid: pid)
+        XCTAssertNotNil(host.agentProjectRoot)
+        defer { conversation.teardown() }
+        conversation.submit(text: "showcommand")
+        await acpEventually("both command results arrive") {
+            !conversation.isRunning && IDEAgentCommandLog.items(conversation.entries).count == 2
+        }
+
+        let commands = IDEAgentCommandLog.items(conversation.entries)
+        XCTAssertEqual(commands.map(\.line), ["pwd", "printf 'hello world'"])
+        XCTAssertEqual(commands.map(\.output), ["/tmp/project\nExit code 0", "hello world"])
+        XCTAssertEqual(commands.first?.workingDirectory, root.path)
+        XCTAssertNotNil(commands.first?.duration)
+        let titles = conversation.entries.compactMap { entry -> String? in
+            guard case .toolCall(let name) = entry.kind else { return nil }
+            return IDEAgentToolSummary.title(name: name, arguments: entry.text)
+        }
+        XCTAssertEqual(titles, ["run_command  pwd", "run_command  printf 'hello world'"])
+        XCTAssertEqual(IDEAgentToolSummary.title(name: "[ExecutedCommand 00000000-0000-0000-0000-000000000001]", arguments: ""), "Run command")
     }
 
     func testTerminalAndFileToolsStayInsideTheProject() async throws {

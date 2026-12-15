@@ -13,6 +13,8 @@ struct IDEAgentPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isSettingsPresented = false
     @State private var isHistoryPresented = false
+    @State private var isActivityPresented = false
+    @State private var changesRequest = 0
     @State private var lastEscape: Date?
     @State private var composerState = IDEAgentComposerState()
     @State private var composerHeight: CGFloat = 22
@@ -46,7 +48,7 @@ struct IDEAgentPanel: View {
             // The Plan tab beside the conversation shows the checklist, so the strip would say it twice.
             if !agent.todos.isEmpty, !isChecklistInInspector { IDEAgentTodoListView(items: agent.todos) }
             // AI mode has the Changes tab beside the conversation.
-            if placement != .aiMode { IDEAgentChangesPill(agent: agent) }
+            if placement != .aiMode { IDEAgentChangesPill(agent: agent, openRequest: changesRequest) }
             if agent.isFindBarOpen {
                 IDEAgentFindBar(
                     query: $findQuery,
@@ -175,6 +177,29 @@ struct IDEAgentPanel: View {
                     IDEAppearance.Motion.animate(IDEAppearance.Motion.standard) { agent.isCommandsDrawerOpen.toggle() }
                 }
             }
+            IDEIconButton(systemImage: "list.bullet.rectangle", help: "Agent Activity", isActive: isActivityPresented) {
+                isActivityPresented.toggle()
+            }
+            .popover(isPresented: $isActivityPresented, arrowEdge: .bottom) {
+                IDEAgentActivityView(agent: agent, open: { conversation, entry in
+                    agent.select(conversation.id)
+                    isActivityPresented = false
+                    if let entry { reveal(entry) }
+                }, openScheduled: { id in
+                    agent.resume(id)
+                    isActivityPresented = false
+                }, openChanges: { conversation in
+                    agent.select(conversation.id)
+                    isActivityPresented = false
+                    if placement == .aiMode {
+                        workspace.mode.aiInspectorTab = .changes
+                        workspace.mode.showsAIInspector = true
+                    } else {
+                        changesRequest += 1
+                    }
+                })
+                .frame(width: 440, height: 360)
+            }
             if placement == .docked {
                 IDEIconButton(systemImage: "arrow.up.left.and.arrow.down.right", help: "Expand over the editor") {
                     expandOverEditor()
@@ -272,7 +297,7 @@ struct IDEAgentPanel: View {
     /// streamed update.
     private var hasCommands: Bool {
         agent.entries.contains { entry in
-            if case .toolCall(let name) = entry.kind { IDEAgentTranscriptRows.commandTools.contains(name) } else { false }
+            if case .toolCall(let name) = entry.kind { IDEAgentTranscriptRows.isCommandTool(name) } else { false }
         }
     }
 

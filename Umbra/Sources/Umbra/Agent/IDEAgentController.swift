@@ -139,6 +139,14 @@ final class IDEAgentController {
         conversation.fileClaims = fileClaims
         conversation.commandCatalog = commandCatalog
         conversation.mcp = mcp
+        conversation.onRunStarted = { [weak self, weak conversation] in
+            guard let self, let conversation, let root = conversation.effectiveRoot?.resolvingSymlinksInPath() else { return }
+            for other in self.conversations where other.id != conversation.id && other.isRunning {
+                guard other.effectiveRoot?.resolvingSymlinksInPath() == root else { continue }
+                other.markSharedCheckout()
+                conversation.markSharedCheckout()
+            }
+        }
         conversation.onPersisted = { [weak self] in
             self?.refreshHistory()
             self?.layoutChanged()

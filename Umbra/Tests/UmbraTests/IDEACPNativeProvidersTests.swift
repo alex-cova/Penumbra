@@ -709,6 +709,7 @@ final class IDEACPMoreNativeProviderCatalogTests: XCTestCase, @unchecked Sendabl
         ("opencode", "OpenCode", "opencode", ["acp"]),
         ("kimi", "Kimi Code", "kimi", ["acp"]),
         ("qwen", "Qwen Code", "qwen", ["--acp"]),
+        ("grok", "Grok Build", "grok", ["agent", "stdio"]),
     ]
 
     func testCommandsAndRegistration() throws {
