@@ -124,3 +124,76 @@ import Testing
         #expect(events.last == .runEnded(.stopped))
     }
 }
+
+extension ACPReplayTests {
+    @Test func historyCannotRepeatEffectsOrConsumeLiveChildToolIDs() async throws {
+        let (client, peer) = acpPair()
+        let agent = await FakeACPAgent.make(transport: peer)
+        let effects = ACPLocked<[String]>([])
+        let services = ACPHostServices(
+            writeTextFile: { _ in effects.mutate { $0.append("write") } },
+            createTerminal: { _ in effects.mutate { $0.append("create") }; return "t" },
+            terminalOutput: { _ in ACPTerminalOutput(output: "released log", exitCode: 0) },
+            releaseTerminal: { _ in effects.mutate { $0.append("release") } },
+            askText: { _ in effects.mutate { $0.append("form") }; return "answer" })
+        let session = ACPClientSession(transport: client, hostServices: services, cwd: "/tmp/project",
+                                       permissionTimeout: .seconds(1), supportsSubagents: true)
+        let events = ACPLocked<[AgentEvent]>([])
+        let children = await session.childEvents()
+        let reader = Task { for await event in children { events.mutate { $0.append(event) } } }
+        let root = "fake-session-1"
+        agent.onLoad = { agent in
+            await agent.announce("child")
+            for id in [root, "child"] {
+                await agent.toolCall(sessionId: id, id: "shared", title: "Old command")
+                let outcome = await agent.requestPermission(sessionId: id, toolCallId: "shared")
+                #expect(outcome == "cancelled")
+            }
+            _ = await agent.writeFile(path: "/tmp/project/old", content: "old")
+            _ = await agent.createTerminal(command: "old")
+            _ = await agent.request("elicitation/create", ["sessionId": .string(root), "message": "old"])
+        }
+        try await session.loadSession(id: root)
+        #expect(effects.get().isEmpty)
+        agent.onPrompt = { agent, _ in
+            await agent.announce("child", state: .object(["state": "running"]))
+            await agent.toolCall(sessionId: "child", id: "shared", title: "Read")
+            await agent.toolCall(sessionId: root, id: "shared", title: "[ExecutedCommand 123]", status: "pending")
+            await agent.emit(update: .object([
+                "sessionUpdate": "tool_call_update", "toolCallId": "shared", "kind": "execute",
+                "rawInput": .object(["command": "pwd"]),
+            ]))
+            if let id = await agent.createTerminal(command: "pwd") { await agent.releaseTerminal(id) }
+            await agent.emit(update: .object([
+                "sessionUpdate": "tool_call_update", "toolCallId": "shared", "status": "completed",
+                "content": .array([.object(["type": "terminal", "terminalId": "t"])]),
+            ]))
+            return "end_turn"
+        }
+        let live = await drive(session, prompt: "go")
+        await session.close()
+        await reader.value
+        #expect(effects.get() == ["create", "release"])
+        #expect(live.filter { if case .toolCallStarted("shared", _) = $0 { true } else { false } }.count == 1)
+        #expect(live.contains { if case .toolCallArguments("shared", "run_command", let input) = $0 { input.contains("pwd") } else { false } })
+        #expect(live.contains { if case .toolCallFinished("shared", _, let output) = $0 { output.text.contains("released log") } else { false } })
+        #expect(events.get().filter { if case .subagent("child", .toolCallStarted("shared", _)) = $0 { true } else { false } }.count == 1)
+        #expect(!events.get().contains { if case .subagent(_, .approvalRequested) = $0 { true } else { false } })
+    }
+
+    @Test func unadvertisedLifecycleRequestsStayLocal() async throws {
+        let (client, peer) = acpPair()
+        let agent = await FakeACPAgent.make(transport: peer)
+        let entries = ACPLocked<[ACPRecording.Entry]>([])
+        let wire = ACPRecordingTransport(wrapping: client) { entry in entries.mutate { $0.append(entry) } }
+        let session = ACPClientSession(transport: wire, cwd: "/tmp/project")
+        try await session.newSession()
+        await #expect(throws: ACPError.self) { try await session.resumeSession(id: "x") }
+        await #expect(throws: ACPError.self) { try await session.listSessions() }
+        await #expect(throws: ACPError.self) { try await session.closeSession(id: "x") }
+        await #expect(throws: ACPError.self) { try await session.deleteSession(id: "x") }
+        #expect(entries.get().filter { $0.side == .client }.compactMap { $0.frame?.string("method") } == ["initialize", "session/new"])
+        #expect(agent.lastInitializeParams.get() != nil)
+        await session.close()
+    }
+}

@@ -810,18 +810,23 @@ final class IDEAgentConversation: Identifiable {
             let plan = IDEACPSessionResume.plan(
                 savedSessionID: savedID,
                 agentSupportsLoad: response.agentCapabilities.loadSession,
+                agentSupportsResume: response.agentCapabilities.supportsResume,
                 hasEarlierTranscript: earlier)
             // A new session that will be handed earlier messages, or a restored one that was, can read the rest.
             let servesArchive: Bool = switch plan {
-            case .load: !conversationArchive.isEmpty
+            case .load, .resume: !conversationArchive.isEmpty
             case .create: earlier || !carriedTurns.isEmpty
             }
             await serveConversationArchive(to: created, if: servesArchive)
             switch plan {
-            case .load(let id):
+            case .load(let id), .resume(let id):
                 do {
                     showStartupStep(.loadingSession(definition.displayName))
-                    _ = try await created.loadSession(id: id)
+                    if case .resume = plan {
+                        _ = try await created.resumeSession(id: id)
+                    } else {
+                        _ = try await created.loadSession(id: id)
+                    }
                     // The agent still has the conversation itself.
                     acpOwesHandoff = false
                     if earlier, acpExplainedSessionID != id {

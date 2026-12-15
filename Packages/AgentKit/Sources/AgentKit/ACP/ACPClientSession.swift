@@ -290,13 +290,22 @@ public actor ACPClientSession {
 
     @discardableResult
     public func loadSession(id: String) async throws -> String {
-        _ = try await connect()
+        try await restoreSession(id: id, replay: true)
+    }
+
+    private func restoreSession(id: String, replay: Bool) async throws -> String {
+        let capabilities = try await connect().agentCapabilities
+        let method = replay ? "session/load" : "session/resume"
+        guard replay ? capabilities.loadSession : capabilities.supportsResume else {
+            throw ACPError.agentError(.methodNotFound(method))
+        }
         guard let connection else { throw ACPError.notConnected }
+        let extra: [String: JSONValue] = ["sessionId": .string(id)]
         do {
-            return try await startSession(method: "session/load", extra: ["sessionId": .string(id)], connection: connection)
+            return try await startSession(method: method, extra: extra, connection: connection)
         } catch {
             try await authenticateIfAgentDemandsIt(error, connection: connection)
-            return try await startSession(method: "session/load", extra: ["sessionId": .string(id)], connection: connection)
+            return try await startSession(method: method, extra: extra, connection: connection)
         }
     }
 
@@ -333,9 +342,14 @@ public actor ACPClientSession {
         for (key, value) in extra { params[key] = value }
         let start = beginStart(requestedID: extra["sessionId"]?.stringValue, replays: method == "session/load")
         defer { if starting === start { starting = nil } }
+        let replay: ACPConnection.RequestHandler = { [weak self] method, params in
+            guard let self else { return .failure(.internalError("Session closed.")) }
+            return await self.dispatchRequest(method: method, params: params, historical: true)
+        }
         let raw = try await connection.request(
-            method: method, params: .object(params), timeout: requestTimeout, onResult: { start.answer($0) })
-        let fallback = method == "session/load" ? extra["sessionId"]?.stringValue : nil
+            method: method, params: .object(params), timeout: requestTimeout,
+            replayHandler: start.replays ? replay : nil, onResult: { start.answer($0) })
+        let fallback = extra["sessionId"]?.stringValue
         let response = try ACPNewSessionResponse(jsonValue: raw, fallbackSessionID: fallback)
         sessionId = response.sessionId
         if let modes = response.modes { modeState = modes }
@@ -360,32 +374,24 @@ public actor ACPClientSession {
     /// Resumes a session without replaying history (unlike `loadSession`).
     @discardableResult
     public func resumeSession(id: String) async throws -> String {
-        _ = try await connect()
-        guard let connection else { throw ACPError.notConnected }
-        let start = beginStart(requestedID: id, replays: false)
-        defer { if starting === start { starting = nil } }
-        let raw = try await connection.request(
-            method: "session/resume",
-            params: .object(["sessionId": .string(id), "cwd": .string(cwd)]),
-            timeout: requestTimeout, onResult: { start.answer($0) })
-        let response = try ACPNewSessionResponse(jsonValue: raw)
-        sessionId = response.sessionId
-        if let modes = response.modes { modeState = modes }
-        if let models = response.models { modelState = models }
-        if !response.configOptions.isEmpty { configOptions = response.configOptions }
-        return response.sessionId
+        try await restoreSession(id: id, replay: false)
     }
 
-    public func listSessions(cwd: String? = nil) async throws -> JSONValue {
-        _ = try await connect()
+    public func listSessions(cwd: String? = nil, cursor: String? = nil) async throws -> JSONValue {
+        guard try await connect().agentCapabilities.supportsList else {
+            throw ACPError.agentError(.methodNotFound("session/list"))
+        }
         guard let connection else { throw ACPError.notConnected }
         var params: [String: JSONValue] = [:]
         if let cwd { params["cwd"] = .string(cwd) }
+        if let cursor { params["cursor"] = .string(cursor) }
         return try await connection.request(method: "session/list", params: .object(params), timeout: requestTimeout)
     }
 
     public func deleteSession(id: String) async throws {
-        _ = try await connect()
+        guard try await connect().agentCapabilities.supportsDelete else {
+            throw ACPError.agentError(.methodNotFound("session/delete"))
+        }
         guard let connection else { throw ACPError.notConnected }
         _ = try await connection.request(
             method: "session/delete", params: .object(["sessionId": .string(id)]), timeout: requestTimeout)
@@ -397,7 +403,9 @@ public actor ACPClientSession {
     }
 
     public func closeSession(id: String) async throws {
-        _ = try await connect()
+        guard try await connect().agentCapabilities.supportsClose else {
+            throw ACPError.agentError(.methodNotFound("session/close"))
+        }
         guard let connection else { throw ACPError.notConnected }
         _ = try await connection.request(
             method: "session/close", params: .object(["sessionId": .string(id)]), timeout: requestTimeout)
@@ -908,6 +916,7 @@ public actor ACPClientSession {
 
     private func dispatchNotification(method: String, params: JSONValue?) async {
         if method != "session/update" {
+            guard starting?.isReplaying != true else { return }
             // Another session's extension traffic is not this chat's.
             if let other = params?.string("sessionId"), let sessionId, other != sessionId { return }
             if let handler = extensions.first(where: { $0.handles(method: method) }) {
@@ -927,6 +936,14 @@ public actor ACPClientSession {
         }
         guard let updateValue = params["update"] else { return }
         let update = ACPSessionUpdate(jsonValue: updateValue)
+        // Umbra already restored the transcript. Do not bind historical tools to live terminals,
+        // reuse their call IDs or record old diffs as changes from the next turn.
+        if starting?.isReplaying == true {
+            switch update {
+            case .toolCall, .toolCallUpdate: return
+            default: break
+            }
+        }
         await applyUpdate(update, owner: owner)
     }
 
@@ -1353,8 +1370,17 @@ public actor ACPClientSession {
         "terminal/create", "terminal/output", "terminal/wait_for_exit", "terminal/kill", "terminal/release",
     ]
 
-    private func dispatchRequest(method: String, params: JSONValue?) async -> Result<JSONValue, JSONRPCError> {
+    private func dispatchRequest(method: String, params: JSONValue?, historical: Bool = false) async -> Result<JSONValue, JSONRPCError> {
         var owner: String?
+        if historical || starting?.isReplaying == true {
+            switch method {
+            case "session/request_permission":
+                return .success(.object(["outcome": ACPRequestPermissionOutcome.cancelled.jsonValue]))
+            case "elicitation/create": return .success(.object(["action": "cancel"]))
+            case "fs/read_text_file": break
+            default: return .failure(.invalidParams("Cannot perform actions during session replay."))
+            }
+        }
         if Self.sessionMethods.contains(method) {
             switch origin(of: params?.string("sessionId")) {
             case .root: break

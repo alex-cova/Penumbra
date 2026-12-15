@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-**Next up is P1.6.** Base commit `58d41a03` includes P0 through P1.3. P1.4 and P1.5 are in the working tree. Run `git status --short` before handing off and include new files matching `IDEAgentWorker*.swift` in `Agent/` and `Agent/Panel/`. The [provider guide](ACP_AGENTS.md) describes setup.
+**Next up is P2.** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is in the working tree. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
 
 ## P0 baseline to preserve
 
@@ -73,9 +73,12 @@ Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the wor
 - **Remove Clean Worktree** requires a registered checkout on the expected branch, no unsaved, ignored, tracked or untracked changes and a worker HEAD already merged into the project. The transcript is archived. Applying a patch does not merge commits or clean the worker.
 - `IDEAgentWorkerReview.swift` uses Git through the host runner and a temporary index to include new files. The UI is in `Panel/IDEAgentWorkerReview*.swift`. Large patches (over 1 MB), binary changes, symlinks and submodules should be handled in Git. There is no automatic merge or hunk picker.
 
-### [ ] P1.6 Close provider and session gaps
+### [x] P1.6 Audit providers and close session gaps
 
-Inventory list/load/resume/fork, model and mode selection, configuration, authentication, cancellation and reconnect per provider. Distinguish advertised, exercised and unavailable features. Test replay without duplicate tools or permission prompts. Add regression fixtures for late command metadata, terminal release and child traffic. Separately check whether the outbound `ACPAgentEndpoint` can expose native children to capable clients.
+- AgentKit checks advertised session operations and supports opaque list cursors. Umbra prefers load and reconnects with resume for resume-only agents. Both restore paths send the workspace and MCP servers and accept omitted response IDs.
+- The endpoint now replays saved text and tool records on load and skips history on resume. Client replay suppresses historical tool effects and permission prompts. Recording order and adapter verification during reinstall were fixed.
+- Live diagnostics created and listed empty sessions with seven providers. Kiro, Muse, Antigravity and Grok restored them. Claude Code, Codex and Copilot failed empty-session restoration. Test sessions with messages separately before attributing a general reconnect failure. Five other presets could not be launched on this Mac.
+- Outbound child support was assessed with a native Explore tool and an opted-in client. The result stays on the parent. A future implementation needs stable session identity, owner-aware requests and lifecycle events. The shipped headless factory has no delegation tools. Remote fork and a remote session browser also remain outside this milestone.
 
 ## P2 follow-up
 
@@ -85,6 +88,13 @@ Inventory list/load/resume/fork, model and mode selection, configuration, authen
 - Evaluate ACP v2 behind an opt-in switch with v1 compatibility fixtures.
 
 ## Verification
+
+P1.6 on 2026-12-14 passed 88 AgentKit and 248 Umbra tests. The Umbra adapter tests needed normal filesystem access. The recorded chat replay passed ten consecutive runs. See the inventory for the separate opt-in diagnostic. It sends no prompts and may create empty provider sessions.
+
+```sh
+swift test --package-path Packages/AgentKit --filter ACP
+swift test --package-path Umbra --filter 'IDEACP|IDEAgentSubagentTests|IDEAgentJobsTests'
+```
 
 P1.5 exercised 88 focused XCTest cases. The Trash-dependent case below ran separately. `IDEAgentWorktreeStoreTests` uses real Git repositories for overlapping edits, staged and dirty paths, stale preview rejection, unsaved buffers, rename pairs, additions and deletions, preserving the index, and cleanup with ignored files or unmerged commits. Set `AI_MODE_PNG_DIR` to capture the offscreen review sheet as `worker-review.png`. No live provider or installed app was used.
 

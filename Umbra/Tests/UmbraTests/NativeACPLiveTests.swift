@@ -125,3 +125,62 @@ final class NativeACPLiveTests: XCTestCase, @unchecked Sendable {
     func testQwenPrompt() async throws { try await prompt("qwen") }
     func testGrokPrompt() async throws { try await prompt("grok") }
 }
+
+extension NativeACPLiveTests {
+    /// No prompt, login or settings change. Log capability names and outcomes only, never remote
+    /// session IDs, titles, credentials or transcripts. Use only sessions created by this test.
+    func testProviderInventory() async throws {
+        try XCTSkipUnless(Self.env["UMBRA_ACP_INVENTORY"] == "1", "Opt in to remote session checks")
+        let env = await environment()
+        let store = IDEACPAdapterStore(root: IDEACPAdapterStore.defaultRoot)
+        for preset in IDEACPRegistry.presets {
+            let definition = IDEACPDefinition(name: preset.name, command: preset.recordedLauncher.command,
+                args: preset.recordedLauncher.args, presetID: preset.id, launchMode: .auto)
+            let active = definition.adapterEntry.flatMap { store.activeInstall($0.id) }
+            guard case .launch(let launch) = IDEACPLaunchResolver.resolve(
+                definition: definition, entry: definition.adapterEntry, active: active, pathValue: env["PATH"] ?? "")
+            else { print("Inventory \(preset.id) unavailable"); continue }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("acp-audit-\(UUID())")
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            func open() -> (IDEACPTransport, ACPClientSession) {
+                let transport = IDEACPTransport(definition: definition, launch: launch, workingDirectory: root,
+                                                environment: env, leases: .shared)
+                return (transport, ACPClientSession(transport: transport, cwd: root.path, requestTimeout: .seconds(30),
+                           authenticationPolicy: .userInitiated, supportsSubagents: true))
+            }
+            let (transport, session) = open()
+            var fields = ["Inventory", preset.id]
+            do {
+                let hello = try await session.connect()
+                let caps = hello.agentCapabilities
+                fields += ["auth=\(hello.authMethods.count)", "list=\(caps.supportsList)", "load=\(caps.loadSession)",
+                           "resume=\(caps.supportsResume)", "fork=\(caps.advertisesFork)"]
+                let id = try await session.newSession()
+                fields += ["new=ok", "models=\(await session.modelState?.availableModels.count ?? 0)",
+                           "modes=\(await session.modeState?.availableModes.count ?? 0)",
+                           "options=\(await session.configOptions.map(\.id).joined(separator: ","))"]
+                if caps.supportsList {
+                    let page = try? await session.listSessions(cwd: root.path)
+                    fields.append(page?["sessions"]?.arrayValue == nil ? "list-failed" : "list-ok")
+                }
+                await session.close()
+                await transport.waitForExit()
+                for method in ["load", "resume"] where method == "load" ? caps.loadSession : caps.supportsResume {
+                    let (other, client) = open()
+                    do {
+                        let restored = method == "load" ? try await client.loadSession(id: id) : try await client.resumeSession(id: id)
+                        fields.append(method + (restored == id ? "-ok" : "-changed-id"))
+                    } catch { fields.append(method + "-failed") }
+                    await client.close()
+                    await other.waitForExit()
+                }
+            } catch {
+                fields.append(IDEACPAuth.isAuthenticationFailure(error) ? "login-required" : "startup-failed")
+                await session.close()
+                await transport.waitForExit()
+            }
+            print(fields.joined(separator: " "))
+        }
+    }
+}

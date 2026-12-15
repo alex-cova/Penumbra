@@ -127,12 +127,17 @@ for line in sys.stdin:
     if method == "initialize":
         if flag == "slow": time.sleep(1.5)
         auth = [{"id":"chatgpt","name":"Sign in"}] if flag == "authload" else []
-        send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession": flag != "noload"},"authMethods":auth}})
+        send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession": flag not in ("noload", "resume"), "sessionCapabilities": {"resume": {}} if flag == "resume" else {}},"authMethods":auth}})
     elif method == "authenticate":
         if flag == "authload":
             send({"jsonrpc":"2.0","id":msg["id"],"error":{"code":-32000,"message":"login required token=sk-abcdefghijklmnop"}})
         else:
             send({"jsonrpc":"2.0","id":msg["id"],"result":{}})
+    elif method == "session/resume":
+        assert msg["params"]["sessionId"] == "script-1"
+        assert "mcpServers" in msg["params"]
+        cwd = msg["params"]["cwd"]
+        send({"jsonrpc":"2.0","id":msg["id"],"result":{}})
     elif method == "session/load":
         if flag == "stale":
             send({"jsonrpc":"2.0","id":msg["id"],"error":{"code":-32000,"message":"session not found"}})
@@ -1263,6 +1268,23 @@ final class IDEACPTests: XCTestCase {
         XCTAssertEqual(occurrences(of: "prompt handoff=yes first=yes", in: logText), 1, logText)
         controller.teardown()
         await acpEventually("agent processes are gone", timeout: 5) { kill(agentPid(pid), 0) != 0 }
+    }
+
+    func testResumeOnlyAgentReconnectsWithoutReplayingOrResending() async throws {
+        let (root, script, log, pid) = try makeProject()
+        let (snapshot, settings) = try await finishedHello(root: root, script: script, log: log, pid: pid)
+        try setMode(pid, "resume")
+        let (next, host) = reload(snapshot, settings: settings, root: root)
+        defer { next.teardown(); withExtendedLifetime(host) {} }
+        next.submit(text: "second")
+        await acpEventually("resumed turn finishes") {
+            !next.isRunning && next.entries.contains { $0.text == IDEACPSessionResume.restoredNotice }
+        }
+        let text = try String(contentsOf: log, encoding: .utf8)
+        XCTAssertEqual(occurrences(of: "session/resume", in: text), 1, text)
+        XCTAssertEqual(occurrences(of: "session/new", in: text), 1, text)
+        XCTAssertEqual(occurrences(of: "session/prompt", in: text), 2, text)
+        XCTAssertFalse(text.contains("session/load") || text.contains("handoff=yes"), text)
     }
 
     func testSessionRestoreWithoutLoadSessionKeepsTheTranscript() async throws {

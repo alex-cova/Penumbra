@@ -115,13 +115,45 @@ agent's first method when `session/new` asks for it.
   process group. Stop sends `session/cancel`; closing the chat or window, Restart Agent, a provider
   switch on an empty chat and quitting end the process group and reap it.
 - **Restoring**: a chat remembers its agent's session id. On the next start Umbra calls `session/load`
-  only when the agent advertised `loadSession` (Kiro, Cursor and Muse all do) and only for the same
-  command and project; a stale id starts a new session with a notice. Muse needs session logging for
+  when the agent advertised `loadSession`, or `session/resume` when only resume is available. The
+  saved ID belongs to the same command and project. A stale ID starts a new session with a notice. Muse needs session logging for
   this (it is off with `muse acp --no-session-log`).
 - **Switching providers** never moves a conversation: a chat with messages keeps its agent; choosing
   another agent opens another chat. Session ids are never reused across agents.
 
-## What each agent gets
+## Provider and reconnect checks, 2026-12-14
+
+The opt-in inventory resolved all 12 presets on one Mac. Seven completed `initialize`, `session/new` and a project-filtered `session/list`. Each restore attempt started a **fresh process** against that provider's new, empty session. No user prompt, interactive sign-in, setting change or cancellation was sent. A failed restore here tells us about an empty session only. Some adapters may start persisting after the first message.
+
+| Provider | List | Load | Resume | Fork flag | Model source | Modes | Other configuration IDs | Auth methods |
+|---|---|---|---|---|---|---:|---|---:|
+| Claude Code | OK | Failed | Failed | Yes | Option | 5 | effort | 0 |
+| Codex | OK | Failed | Failed | Yes | Option + 53 models | 4 | reasoning_effort, fast-mode, collaboration_mode | 2 |
+| Kiro | OK | OK | — | Yes | Option | 11 | effortLevel, memoryReflection, autopilot, sessionToolsMessaging, contentCollection | 2 |
+| Muse | OK | OK | OK | — | Option | 4 | None | 1 |
+| Antigravity | OK | OK | OK | — | Option + 4 models | 4 | thought_level | 4 |
+| GitHub Copilot | OK | Failed | — | — | — | 3 | allow_all | 1 |
+| Grok Build | OK | OK | OK | — | Option + 56 models | 3 | reasoning_effort, fast | 2 |
+| Cursor | Unavailable | ? | ? | ? | ? | ? | ? | ? |
+| Gemini CLI | Unavailable | ? | ? | ? | ? | ? | ? | ? |
+| OpenCode | Unavailable | ? | ? | ? | ? | ? | ? | ? |
+| Kimi Code | Unavailable | ? | ? | ? | ? | ? | ? | ? |
+| Qwen Code | Unavailable | ? | ? | ? | ? | ? | ? | ? |
+
+- **OK** means advertised and exercised. List checks the response shape, without requiring the empty session to appear. Load and resume require the original ID. **Failed** means advertised but the operation failed. **—** means absent from the handshake. **?** means unverified because the resolver found no usable launch. The older snapshots below are historical.
+- The remaining columns are advertisements. All seven reported a mode option. Counts are choices in `modes`, entries in `models` and sign-in methods in `authMethods`. The model option can exist independently of `models`. Zero sign-in methods says nothing about whether a provider requires an account.
+- For **every** preset, Stop sends `session/cancel` for the parent. A child needs its own live cancel capability. Cancellation, login flows, mode changes and model changes were not exercised on live accounts during this inventory. Scripted tests exercise cancellation, authentication failures, selection and reconnect. Normal setup allows automatic authentication for Claude Code, Codex and Gemini. The other nine require user-initiated login.
+- Umbra reads [session capabilities](https://agentclientprotocol.com/protocol/v1/session-setup) at connection time. It prefers load, then uses resume on resume-only agents. A stale ID can trigger a new session with a one-time transcript handoff. AgentKit supports [paginated listing](https://agentclientprotocol.com/protocol/v1/session-list). Umbra's history browser still lists local snapshots. Fork is a local chat operation. The optional `sessionCapabilities.fork` extension is recorded only.
+- In the other direction, `ACPAgentEndpoint` with a session store supports list, load, resume, close and delete. Load replays saved text and tool records. Resume skips replay. History stores tool output as text, so replay cannot reconstruct the original error flag. The endpoint has no remote fork or model switch. It supports permission configuration, modes and parent cancellation.
+- **Outbound child sessions** remain unavailable. An in-memory endpoint test with an opted-in client and a native Explore tool received the parent tool result but no child stream. The shipped `UmbraACP` factory does not install Explore or Task. Native progress uses a tool call ID, which can change on continuation. Before exposing children, supply stable parent and child identities, announce each child before any child traffic, route its permissions, questions and remote reads by owner, and test cancellation and history with and without the [subagents capability](https://agentclientprotocol.com/protocol/v1/subagents).
+
+To refresh the inventory, run the following from the repository root. It may create empty sessions in provider history. The test logs capability names and outcomes without logging remote session IDs or titles. Inspect the `Inventory` lines even if the diagnostic test passes.
+
+```sh
+UMBRA_LIVE_ACP_NATIVE=1 UMBRA_ACP_INVENTORY=1 swift test --package-path Umbra --filter NativeACPLiveTests/testProviderInventory
+```
+
+## Historical provider checks
 
 Capabilities come from the agent's `initialize` and `session/new` answers at run time, never from a
 built-in list. Measured against the installed CLIs on 2026-11-16.
@@ -187,8 +219,7 @@ the disk itself (Muse) does not see unsaved edits.
 | Prompt turn against a real account | not run | not run | not run | not run | not run |
 
 Run the free handshakes with `UMBRA_LIVE_ACP_NATIVE=1 swift test --package-path Umbra --filter NativeACPLiveTests`;
-the CLIs that are missing skip. The mock-based conversation tests cover Kiro, Cursor and Muse only; the new
-five rely on the same generic runtime and catalog tests.
+the CLIs that are missing skip. See the 2026-12-14 inventory above for the latest check.
 
 ### Permissions and modes
 

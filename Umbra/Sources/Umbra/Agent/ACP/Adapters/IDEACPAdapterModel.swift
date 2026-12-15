@@ -240,6 +240,8 @@ struct IDEACPActiveInstall: Equatable, Sendable {
     var versionDirectory: URL
     var entryURL: URL
     var entrySHA256: String
+    /// Installed versions share the store's mutation lock. Staging probes have no store.
+    var mutationLock: URL? = nil
     var nodePath: String
 }
 

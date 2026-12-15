@@ -229,7 +229,7 @@ struct IDEACPAdapterStore: Sendable {
         return IDEACPActiveInstall(
             adapterID: manifest.adapterID, version: manifest.version, versionDirectory: directory,
             entryURL: directory.appendingPathComponent(manifest.entryRelativePath),
-            entrySHA256: manifest.entrySHA256, nodePath: manifest.nodePath)
+            entrySHA256: manifest.entrySHA256, mutationLock: lockURL, nodePath: manifest.nodePath)
     }
 
     /// Everything a launch relies on, checked right before the process starts: the folder is ours
@@ -260,6 +260,13 @@ struct IDEACPAdapterStore: Sendable {
     /// on with it. A file changed without its manifest changing still fails.
     @discardableResult
     static func verifyEntryAllowingReinstall(_ install: IDEACPActiveInstall) throws -> IDEACPActiveInstall {
+        // A second swap during realpath or the manifest retry can otherwise mix two installs.
+        // Match withMutationLock's flock without changing the lifetime of a process lease.
+        let snapshot = install.mutationLock.flatMap { IDEACPFileLock(url: $0, exclusive: false, wait: true) }
+        guard install.mutationLock == nil || snapshot != nil else {
+            throw IDEACPAdapterError.permission("Could not lock the adapter for verification.")
+        }
+        defer { snapshot?.release() }
         do {
             try verifyEntry(install)
             return install

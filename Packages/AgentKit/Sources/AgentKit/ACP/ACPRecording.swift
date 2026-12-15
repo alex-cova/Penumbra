@@ -76,7 +76,6 @@ public final class ACPRecordingTransport: ACPTransport, @unchecked Sendable {
         forwarding = Task {
             var buffer = Data()
             for await chunk in inner.incoming {
-                continuation.yield(chunk)
                 buffer.append(chunk)
                 while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
                     let line = buffer[buffer.startIndex..<newline]
@@ -85,6 +84,9 @@ public final class ACPRecordingTransport: ACPTransport, @unchecked Sendable {
                         record(ACPRecording.Entry(side: .agent, frame: frame))
                     }
                 }
+                // Record before delivery. A fast client can send its next request immediately
+                // upon receiving this chunk, while the recorder is still scrubbing it.
+                continuation.yield(chunk)
             }
             record(.closed())
             continuation.finish()
