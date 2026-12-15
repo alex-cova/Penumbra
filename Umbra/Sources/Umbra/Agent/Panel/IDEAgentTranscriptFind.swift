@@ -16,7 +16,7 @@ enum IDEAgentTranscriptFind {
     /// arguments, which would match `"path"` everywhere) and its output.
     static func searchableTexts(of entry: IDEAgentEntry) -> [String] {
         switch entry.kind {
-        case .user, .assistant, .notice, .error:
+        case .user, .assistant, .notice, .error, .subagent:
             return [entry.text]
         case .toolCall(let name):
             var texts = [IDEAgentToolSummary.title(name: name, arguments: entry.text)]

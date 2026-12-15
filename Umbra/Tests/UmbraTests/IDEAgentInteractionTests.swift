@@ -197,6 +197,7 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
             case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(300))\n"
             case .notice, .error: log += "NOTICE: \(entry.text)\n"
             case .changes: log += "CHANGES\n"
+            case .subagent: log += "SUBAGENT: \(entry.text)\n"
             }
         }
         try? log.write(toFile: NSTemporaryDirectory() + "agent-interaction-entries.txt", atomically: true, encoding: .utf8)

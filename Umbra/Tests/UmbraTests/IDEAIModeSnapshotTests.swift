@@ -107,8 +107,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
         chat.handle(.toolCallStarted(id: "a", name: "run_command"))
         chat.handle(.toolCallArguments(id: "a", name: "run_command", arguments: #"{"command":"./gradlew test --tests CalcTest"}"#))
-        chat.handle(.approvalRequested(ApprovalRequest(
-            title: "Run a command", command: "./gradlew test --tests CalcTest", callID: "a", toolName: "run_command")))
+        chat.handle(.approvalRequested(ApprovalRequest(            title: "Run a command", command: "./gradlew test --tests CalcTest", callID: "a", toolName: "run_command")))
         // Rows below the card push it out of view (notices, since each assistant message replaces the last).
         for _ in 1...40 { chat.handle(.unreadableToolCall(detail: "")) }
         try await renderDocked("docked-banner-approval")
@@ -218,6 +217,58 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+    }
+
+    /// Helper agents in the docked chat (a card waiting on a nested one), one helper's own page in the
+    /// panel and in AI mode, and the Activity list.
+    func testExternalSubagents() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        func status(_ id: String, parent: String = "root", title: String, task: String? = nil,
+                    activity: SubagentSessionStatus.Activity, cancel: Bool = false) {
+            chat.handle(.subagentSession(SubagentSessionStatus(
+                id: id, parentID: parent, title: title, description: task, activity: activity, canCancel: cancel,
+                changedFiles: id == "A" ? [base.appendingPathComponent("MyProject/Sources/Parser.swift").path] : [],
+                isLive: true)))
+        }
+        status("A", title: "Explore the parser", task: "Find where numbers are parsed and why 1e9 fails.",
+               activity: .running, cancel: true)
+        chat.handle(.subagent(id: "A", event: .assistantMessage("The lexer splits the exponent off.")))
+        chat.handle(.subagent(id: "A", event: .toolCallStarted(id: "t1", name: "run_command")))
+        chat.handle(.subagent(id: "A", event: .toolCallArguments(id: "t1", name: "run_command", arguments: #"{"command":"swift test --filter Lexer"}"#)))
+        chat.handle(.subagent(id: "A", event: .toolCallFinished(id: "t1", name: "run_command", output: ToolOutput("2 tests failed", isError: true))))
+        status("B", parent: "A", title: "Check the lexer", activity: .running)
+        chat.handle(.subagent(id: "B", event: .approvalRequested(ApprovalRequest(            title: "Run command", command: "git log -3 -- Lexer.swift", callID: "p1", toolName: "run_command"))))
+        status("C", title: "Summarize the docs", activity: .idle(stopReason: "end_turn", error: nil))
+
+        try await renderDocked("docked-subagents")
+        chat.openSubagentID = "A"
+        try await renderDocked("docked-subagent-page")
+        chat.openSubagentID = "B"
+        try await renderDocked("docked-subagent-nested")
+        workspace.mode.showAIMode(tab: .code)
+        try await render("ai-subagent-page")
+        chat.openSubagentID = nil
+        try await render("ai-subagents")
+
+        let activity = IDEAgentActivityView(agent: workspace.agent, open: { _, _ in }, openScheduled: { _ in }, openChanges: { _ in })
+            .environment(workspace)
+            .frame(width: 440, height: 360)
+            .background(IDEAppearance.ColorToken.window)
+            .preferredColorScheme(IDEAppearance.preferredColorScheme)
+        let host = NSHostingView(rootView: activity)
+        host.frame = NSRect(x: 0, y: 0, width: 440, height: 360)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertGreaterThan(host.fittingSize.width, 0)
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try rep.representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: directory).appendingPathComponent("activity-subagents.png"))
     }
 
     func testChatEmptyAndWithAConversation() async throws {

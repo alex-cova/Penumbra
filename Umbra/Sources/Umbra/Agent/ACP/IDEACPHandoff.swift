@@ -33,7 +33,7 @@ enum IDEACPHandoff {
                 } else {
                     tools.append((name, 1, failed))
                 }
-            case .notice, .error, .changes:
+            case .notice, .error, .changes, .subagent:
                 continue
             }
         }

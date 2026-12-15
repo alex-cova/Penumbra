@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-Updated 2026-12-14 against base `3e6c6f96` plus local changes. **P1.1 is done in AgentKit; start with P1.2.** P0 passed focused checks in the working tree. It has not been packaged or verified in the installed app.
+Updated 2026-12-14 against base `3e6c6f96` plus local changes. **P1.1 and P1.2 are done; start with P1.3.** P0 passed focused checks in the working tree. It has not been packaged or verified in the installed app.
 
 ## Before switching machines or branches
 
@@ -20,13 +20,7 @@ Each item can ship separately. Check it off after its acceptance checks pass and
 
 ### [x] P1.1 Route standard ACP children in AgentKit
 
-Done; behavior is described in `Packages/AgentKit/Sources/AgentKit/ACP/CLAUDE.md` (Child sessions). Umbra does not pass `supportsSubagents` yet, so no provider sees the capability; P1.2 turns it on. Limitations to carry into P1.2:
-
-- Verified against the scripted fake agent only. No live provider has been exercised.
-- **Solve before turning the capability on: children can outlive the parent's turn, but their events travel on that turn's stream.** Once it ends, a child's messages and tool calls are dropped and a new permission request is answered `cancelled`; only status reaches `observeChildSessions`, so a child can show as running with nothing new. A card already open stays pending until its timeout, and Umbra removes card buttons at `.runEnded`. A child's `fs` and `terminal` requests still run with nothing on screen. This likely needs a child event stream that lasts as long as the connection.
-- Stopping a child does not dismiss an open elicitation it raised.
-- A child's `fs/write_text_file` after the parent's run ended is checkpointed under that last run.
-- Child terminals are not in `stoppableTerminalCalls`; `stopChild` is the only way to kill them.
+Done; behavior is described in `Packages/AgentKit/Sources/AgentKit/ACP/CLAUDE.md` (Child sessions).
 
 The original task, for reference:
 
@@ -37,11 +31,16 @@ Start in `Packages/AgentKit/Sources/AgentKit/ACP/{ACP.swift,ACPClientSession.swi
 3. Route child messages, tools, permission decisions and file effects to their owner. Preserve exactly one parent run ending. Distinguish historical replay from live control. Clear pending requests on disconnect.
 4. Verify child cancellation leaves its sibling and parent running, unsupported controls stay hidden, foreign traffic cannot trigger host actions, and providers without the capability retain existing behavior.
 
-### [ ] P1.2 Show native and ACP children together
+### [x] P1.2 Show native and ACP children together
 
-Extend `Umbra/Sources/Umbra/Agent/` in `IDEAgentConversation.swift`, `IDEAgentHistory.swift`, `Panel/IDEAgentActivityView.swift` and transcript rows. Reuse native `AgentSession.childInfos`. Show parent, task, status, elapsed time, last update, transcript, commands and attributed files. Keep provider-specific Cursor summaries distinct and avoid duplicate rows.
+Done; behavior is described in `Umbra/Sources/Umbra/Agent/CLAUDE.md` (helper agents). Umbra now advertises `subagents` to every external agent. Limitations:
 
-Verify nested navigation in both layouts, visible approval ownership, independent Stop, failed and cancelled children, and restored history without stale live buttons. Add cases to `IDEAgentSubagentTests` and inspector snapshots.
+- Verified against scripted fake agents only. **No live provider has been exercised, and the app has not been run by hand**; the views were checked as offscreen snapshots.
+- A child's `elicitation/create` still lands on the chat's transcript rather than the child's, and stopping the child does not dismiss it.
+- A child's `fs/write_text_file` after the parent's run ended is checkpointed under that last run and adds no "files changed" card; the child's page lists the file.
+- A child that outlived the turn and does not advertise `capabilities.cancel` can only be ended by restarting the agent or closing the chat.
+- A child's commands have no per-command Stop; stopping the child kills its terminals. Activity lists child commands on the child's page only.
+- A forked chat does not carry the helper agents of the original.
 
 ### [ ] P1.3 Manage background commands
 

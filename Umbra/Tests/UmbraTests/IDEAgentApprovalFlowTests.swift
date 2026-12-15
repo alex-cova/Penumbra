@@ -335,6 +335,7 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
             case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(600))\n"
             case .notice, .error: log += "NOTICE: \(entry.text)\n"
             case .changes: log += "CHANGES: \(entry.fileChanges.map(\.path))\n"
+            case .subagent: log += "SUBAGENT: \(entry.text)\n"
             }
         }
         let path = ProcessInfo.processInfo.environment["UMBRA_AGENT_TRANSCRIPT"] ?? NSTemporaryDirectory() + "agent-ollama-transcript.txt"
@@ -393,6 +394,7 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
             case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(500))\n"
             case .notice, .error: log += "NOTICE: \(entry.text)\n"
             case .changes: log += "CHANGES: \(entry.fileChanges.map(\.path))\n"
+            case .subagent: log += "SUBAGENT: \(entry.text)\n"
             }
         }
         let path = ProcessInfo.processInfo.environment["UMBRA_AGENT_TRANSCRIPT"] ?? NSTemporaryDirectory() + "agent-mlx-transcript.txt"
@@ -446,6 +448,7 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
             case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(500))\n"
             case .notice, .error: log += "NOTICE: \(entry.text)\n"
             case .changes: log += "CHANGES: \(entry.fileChanges.map(\.path))\n"
+            case .subagent: log += "SUBAGENT: \(entry.text)\n"
             }
         }
         let path = ProcessInfo.processInfo.environment["UMBRA_AGENT_TRANSCRIPT"] ?? NSTemporaryDirectory() + "agent-ollama-patch-transcript.txt"

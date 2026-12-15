@@ -36,6 +36,8 @@ enum IDEAgentTranscriptExport {
                 out += "\n> Changed \(entry.fileChanges.count) \(entry.fileChanges.count == 1 ? "file" : "files"): \(files)\n"
             case .notice:
                 out += "\n_\(entry.text)_\n"
+            case .subagent:
+                out += "\n_Subagent: \(entry.text)_\n"
             case .error:
                 out += "\n> **Error:** \(entry.text)\n"
             }
