@@ -8,7 +8,7 @@ import SwiftUI
 /// The agent panel's composer: status, queued messages, suggestions and the field row (whose card holds the
 /// image chips and the browser-notes chip). Extracted from `IDEAgentPanel` so the panel body stays a
 /// composition of subviews.
-struct IDEAgentComposerView: View {
+struct IDEAgentComposerView: View, Equatable {
     let agent: IDEAgentController
     let settings: IDEAgentSettings
     let isAIMode: Bool
@@ -24,10 +24,20 @@ struct IDEAgentComposerView: View {
 
     @Environment(IDEWorkspace.self) private var workspace
 
+    /// The panel's body runs for every streamed flush, because it reads the transcript, and builds this view again
+    /// each time with new closures. Only what is passed by value decides whether the message box has anything new;
+    /// the bindings and everything it reads from `agent` and `composerState` notify it themselves. Without this
+    /// the box was redrawn for every flush (`IDEAgentStreamingCostTests`).
+    nonisolated static func == (lhs: IDEAgentComposerView, rhs: IDEAgentComposerView) -> Bool {
+        lhs.agent === rhs.agent && lhs.settings === rhs.settings && lhs.composerState === rhs.composerState
+            && lhs.isAIMode == rhs.isAIMode && lhs.isPendingCardVisible == rhs.isPendingCardVisible
+    }
+
     private var choice: IDEAIModelChoice { agent.selected.effectiveChoice }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
+            let _ = IDEBodyDiagnostics.note("IDEAgentComposerView")
             let presentation = agent.selected.runPresentation(isPendingCardVisible: isPendingCardVisible)
             IDEAgentToastLane(agent: agent, isHeld: !presentation.allowsToast)
             if !agent.selected.hasConsent {

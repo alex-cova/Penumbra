@@ -44,6 +44,7 @@ struct IDEAgentPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            let _ = IDEBodyDiagnostics.note("IDEAgentPanel")
             header
             if placement != .aiMode, agent.conversations.count > 1 { IDEAgentTabsBar(agent: agent) }
             // The Plan tab beside the conversation shows the checklist, so the strip would say it twice.
@@ -86,6 +87,7 @@ struct IDEAgentPanel: View {
                 openSettings: { isSettingsPresented = true },
                 isPendingCardVisible: agent.selected.pendingDecision.map { pendingVisibility[$0.id] ?? true } ?? true,
                 showEntry: { scrollTarget = $0 })
+            .equatable()
         }
         .onChange(of: agent.findRequest) { findFocusRequest += 1 }
         .onChange(of: findQuery) { findCurrent = nil }
