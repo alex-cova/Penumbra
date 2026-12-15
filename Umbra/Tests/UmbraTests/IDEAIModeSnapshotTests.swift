@@ -82,6 +82,78 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
     }
 
+    /// Runs `body` with the light or dark UI scheme and puts the saved one back, so a snapshot pass can
+    /// draw both without leaving the process in the wrong theme.
+    private func withScheme(dark: Bool, _ body: () async throws -> Void) async rethrows {
+        let store = IDEThemeStore.shared
+        let saved = store.scheme
+        store.setScheme(dark ? IDEUmbraUIColorScheme.shared : IDEUmbraLightUIColorScheme.shared)
+        defer { store.setScheme(saved) }
+        try await body()
+    }
+
+    /// Both placements, both appearances, at the widths the plan names: the dock's minimum, 379 and 380 around
+    /// the transcript's minimap breakpoint, and AI mode with the inspector closed and open. One deterministic
+    /// conversation (`IDEAgentChatFixture`) is built up checkpoint by checkpoint. With `AI_MODE_PNG_DIR` set this
+    /// writes the "before" pictures for `docs/AGENT_CHAT_UX_PLAN.md`; without it, it only checks that each
+    /// layout has a size.
+    func testConversationBaseline() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+
+        let dockWidths: [CGFloat] = [IDEAppearance.Spacing.sidebarMinWidth, 379, 380]
+        for checkpoint in IDEAgentChatFixture.Checkpoint.allCases {
+            IDEAgentChatFixture.apply(checkpoint, to: chat)
+            for dark in [false, true] {
+                let scheme = dark ? "dark" : "light"
+                try await withScheme(dark: dark) {
+                    for width in dockWidths {
+                        try await renderDocked("baseline-\(checkpoint.rawValue)-docked-\(Int(width))-\(scheme)", width: width, height: 820)
+                    }
+                    workspace.mode.showAIMode()
+                    workspace.mode.showsAIInspector = false
+                    try await render("baseline-\(checkpoint.rawValue)-ai-closed-\(scheme)")
+                    workspace.mode.showsAIInspector = true
+                    try await render("baseline-\(checkpoint.rawValue)-ai-inspector-\(scheme)")
+                    workspace.mode.showsAIInspector = false
+                    workspace.mode.current = .editor
+                }
+            }
+        }
+    }
+
+    /// Markdown tables as grids: a compact comparison and the fixture's eight-column table, docked at 320 and
+    /// 380 and in AI mode, light and dark. Copying a table gives back the Markdown it was written as.
+    func testMarkdownTables() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        let compact = "| Tool | Stars | Speed |\n|---|--:|:-:|\n| Alpha | 1,200 | fast |\n| Beta | 85 | slow |"
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Compare the two tools, then the rounding modes."))
+        chat.handle(.assistantMessage("Two tools:\n\n\(compact)\n\nAnd the rounding modes:\n\n\(IDEAgentChatFixture.wideTable)\n\nThe rest of the answer stays inside the viewport."))
+
+        for block in IDEAgentMarkdown.parse(chat.entries.last?.text ?? "") {
+            if case .table(let table) = block {
+                XCTAssertTrue([compact, IDEAgentChatFixture.wideTable].contains(table.source), "copying a table reproduces its Markdown")
+            }
+        }
+        for dark in [false, true] {
+            let scheme = dark ? "dark" : "light"
+            try await withScheme(dark: dark) {
+                for width: CGFloat in [320, 380] {
+                    try await renderDocked("tables-docked-\(Int(width))-\(scheme)", width: width, height: 820)
+                }
+                workspace.mode.showAIMode()
+                workspace.mode.showsAIInspector = false
+                try await render("tables-ai-\(scheme)", width: 1000)
+                workspace.mode.current = .editor
+            }
+        }
+    }
+
     /// The docked panel's message box: empty, then with a long draft that grows it to its cap.
     func testTheDockedComposer() async throws {
         workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
@@ -214,14 +286,14 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try await renderDocked("docked-commands-job-stopped")
     }
 
-    private func renderDocked(_ name: String) async throws {
+    private func renderDocked(_ name: String, width: CGFloat = 420, height: CGFloat = 820) async throws {
         let view = IDEAgentPanel(agent: workspace.agent)
             .environment(workspace)
-            .frame(width: 420, height: 820)
+            .frame(width: width, height: height)
             .background(IDEAppearance.ColorToken.panel)
             .preferredColorScheme(IDEAppearance.preferredColorScheme)
         let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 820)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         host.layoutSubtreeIfNeeded()

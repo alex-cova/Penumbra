@@ -154,7 +154,7 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         workspace.teardown()
     }
 
-    func testOpeningAFileFromTheAgentLeavesAIMode() async throws {
+    func testOpeningAFileFromTheAgentKeepsChatBesideEditor() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("show-open-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -165,7 +165,11 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         workspace.openProjectFolder(folder)
         workspace.mode.showAIMode()
         await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "A.txt", line: nil, column: nil))
-        XCTAssertEqual(workspace.mode.current, .editor, "a file is shown in the editor")
+        XCTAssertEqual(workspace.mode.current, .ai)
+        XCTAssertTrue(workspace.mode.showsChatEditor)
+        workspace.mode.showsChatEditor = false
+        XCTAssertEqual(workspace.activeSelectedDocument?.url?.lastPathComponent, "A.txt")
+        XCTAssertEqual(workspace.mode.current, .ai)
         workspace.teardown()
     }
 

@@ -72,6 +72,21 @@ enum IDEAgentFileLinks {
         return components.url
     }
 
+    /// Explicit Markdown destinations bypass the prose citation scanner.
+    static func markdownReference(from url: URL) -> Reference? {
+        if url.scheme == scheme { return reference(from: url) }
+        guard url.scheme == nil, url.host == nil,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              !components.path.isEmpty else { return nil }
+        let path = strippingDotSlash(components.path)
+        if let parsed = parse(path), parsed.line != nil {
+            return Reference(path: parsed.path, line: parsed.line, column: parsed.column)
+        }
+        let fragment = components.fragment ?? ""
+        let line = fragment.hasPrefix("L") ? Int(fragment.dropFirst().prefix(while: { $0.isNumber })) : nil
+        return Reference(path: path, line: line, column: nil)
+    }
+
     static func reference(from url: URL) -> Reference? {
         guard url.scheme == scheme else { return nil }
         if let host = url.host, host != "open" { return nil }
@@ -270,7 +285,8 @@ enum IDEAgentFileLinks {
         for part in parts where part.isEmpty || part == "." || part == ".." { return nil }
         let url = root.appendingPathComponent(relative).standardizedFileURL
         let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        guard url.path.hasPrefix(rootPath) else { return nil }
+        guard url.path.hasPrefix(rootPath),
+              url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/") else { return nil }
         var isDirectory = ObjCBool(false)
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
         return url

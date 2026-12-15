@@ -5,6 +5,14 @@ import XCTest
 
 @MainActor
 final class IDEAgentFileLinkTests: XCTestCase {
+    func testExplicitMarkdownProjectLinks() throws {
+        let styled = IDEAgentFormat.markdown("[Plan](docs/AGENT_CHAT_UX_PLAN.md#L28)")
+        let url = try XCTUnwrap(styled.runs.compactMap(\.link).first)
+        XCTAssertEqual(IDEAgentFileLinks.markdownReference(from: url),
+                       .init(path: "docs/AGENT_CHAT_UX_PLAN.md", line: 28, column: nil))
+        XCTAssertNil(IDEAgentFileLinks.markdownReference(from: try XCTUnwrap(URL(string: "https://example.com/a.md"))))
+    }
+
     private let path = "perkeo/src/main/java/com/balatro/LongArrayLock.java"
 
     private func linkify(_ text: String, exists: @escaping (String) -> Bool = { _ in false }) -> String {
@@ -102,6 +110,9 @@ final class IDEAgentFileLinkTests: XCTestCase {
         try "nope".write(to: outside, atomically: true, encoding: .utf8)
         let directory = root.appendingPathComponent("src/Notes.java")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("escape.java"), withDestinationURL: outside)
+        XCTAssertNil(IDEAgentFileLinks.resolve("escape.java", under: root))
 
         let found = try XCTUnwrap(IDEAgentFileLinks.resolve(path, under: root))
         XCTAssertEqual(found.standardizedFileURL, file.standardizedFileURL)

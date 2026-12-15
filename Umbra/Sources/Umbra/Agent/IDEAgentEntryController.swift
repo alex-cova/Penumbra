@@ -168,8 +168,11 @@ final class IDEAgentEntryController {
     /// edits stay, and the caret is placed from that buffer rather than the copy on disk.
     func openCitedFile(_ reference: IDEAgentFileLinks.Reference) async {
         guard let host, let root = host.projectRootURL, let url = IDEAgentFileLinks.resolve(reference.path, under: root) else { return }
-        // A file is shown in the editor; in AI mode that means leaving it (the editor stays as it was).
-        host.mode.leaveAIModeForEditor()
+        if host.mode.isAIMode {
+            host.mode.showsChatEditor = true
+        } else if host.agent.coversEditor {
+            host.agent.settings.opensAsPage = false
+        }
         host.activeEditor?.textView.recordNavigationCheckpoint()
         let range = await citedSelection(reference, in: url)
         if host.focusOpenDocument(url, selecting: range) { return }

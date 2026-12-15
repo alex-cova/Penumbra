@@ -5,19 +5,24 @@ import SwiftUI
 /// A code block can be copied, put at the editor's caret, or opened in a new tab.
 struct IDEAgentMarkdownView: View {
     let text: String
+    /// The message is still arriving: lines that may be part of a table wait until they can be told apart
+    /// from prose, and the code block still being written stays plain (`IDEAgentStreamingMarkdown`).
+    var isStreaming = false
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
-        let blocks = IDEAgentMarkdown.parse(text)
+        let blocks = isStreaming ? IDEAgentStreamingMarkdown.parse(text) : IDEAgentMarkdown.parse(text)
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs + 2) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                view(for: block)
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(for: block, isLive: isStreaming && index == blocks.count - 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
         .environment(\.openURL, OpenURLAction { url in
-            guard let reference = IDEAgentFileLinks.reference(from: url) else { return .systemAction }
+            guard let reference = IDEAgentFileLinks.markdownReference(from: url) else {
+                return url.scheme == nil || url.isFileURL || url.scheme == IDEAgentFileLinks.scheme ? .discarded : .systemAction
+            }
             Task { await workspace.agentEntry.openCitedFile(reference) }
             return .handled
         })
@@ -45,7 +50,7 @@ struct IDEAgentMarkdownView: View {
         return styled
     }
 
-    @ViewBuilder private func view(for block: IDEAgentMarkdownBlock) -> some View {
+    @ViewBuilder private func view(for block: IDEAgentMarkdownBlock, isLive: Bool) -> some View {
         switch block {
         case .heading(let level, let text):
             prose(text)
@@ -78,18 +83,11 @@ struct IDEAgentMarkdownView: View {
                     Rectangle().fill(IDEAppearance.ColorToken.border).frame(width: 2)
                 }
         case .code(let language, let code):
-            IDEAgentCodeBlock(language: language, code: code)
+            IDEAgentCodeBlock(language: language, code: code, isLive: isLive)
         case .rule:
             Divider().overlay(IDEAppearance.ColorToken.border)
-        case .table(let rows):
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(IDEAgentMarkdown.alignedTable(rows))
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
-                    .padding(IDEAppearance.Spacing.xs)
-            }
-            .background(IDEAppearance.ColorToken.editor)
-            .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
+        case .table(let table):
+            IDEAgentMarkdownTableView(table: table, render: linkedMarkdown)
         }
     }
 }
@@ -98,6 +96,8 @@ struct IDEAgentMarkdownView: View {
 private struct IDEAgentCodeBlock: View {
     let language: String?
     let code: String
+    /// The block is still being written (the last of a streaming message): it is not highlighted or drawn yet.
+    var isLive = false
     @Environment(IDEWorkspace.self) private var workspace
     @State private var didCopy = false
     @State private var highlighted: AttributedString?
@@ -107,6 +107,7 @@ private struct IDEAgentCodeBlock: View {
         let code: String
         let language: String?
         let appearance: String
+        let isLive: Bool
     }
 
     var body: some View {
@@ -136,7 +137,8 @@ private struct IDEAgentCodeBlock: View {
         }
         .background(IDEAppearance.ColorToken.editor)
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
-        .task(id: RenderKey(code: code, language: language, appearance: IDEAgentRichBlocks.appearanceKey)) {
+        .task(id: RenderKey(code: code, language: language, appearance: IDEAgentRichBlocks.appearanceKey, isLive: isLive)) {
+            if isLive { return }
             if IDEAgentRichBlocks.isMermaid(language) {
                 diagram = await IDEAgentRichBlocks.diagram(code)
             } else {

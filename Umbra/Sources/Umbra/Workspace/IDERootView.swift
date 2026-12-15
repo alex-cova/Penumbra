@@ -47,6 +47,7 @@ public struct IDERootView: View {
         _aiInspectorWidth = State(initialValue: session.aiInspectorWidth ?? IDEAIInspector.defaultWidth)
     }
 
+    private var splitChat: Bool { isAIMode && workspace.mode.showsChatEditor }
     private var isAIMode: Bool { workspace.mode.isAIMode }
     /// The terminal covers the window: the sidebars, side panels and status bar step aside, and the
     /// expanded bottom panel (below) is the content.
@@ -78,6 +79,10 @@ public struct IDERootView: View {
             }
 
             HStack(spacing: 0) {
+                if splitChat {
+                    Color.clear.frame(width: agentPanelWidth)
+                    IDESidebarResizeHandle(width: $agentPanelWidth, edge: .leading)
+                }
                 Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
 
                 if workspace.hasSidebarContent {
@@ -85,7 +90,7 @@ public struct IDERootView: View {
                     // panel: hiding it clips it to no width while its content keeps its own width,
                     // so showing it again is a resize of the editor, not a new Explorer (building
                     // one cost ~40 ms per toggle), and the Explorer keeps its filter and scroll.
-                    let shown = workspace.sidebar.showsSidebar && !isTerminalMode
+                    let shown = workspace.sidebar.showsSidebar && !isTerminalMode && !splitChat
                     IDELeftSidebar()
                         .frame(width: sidebarWidth)
                         .idePanel()
@@ -102,6 +107,13 @@ public struct IDERootView: View {
 
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
+                        if splitChat {
+                            Button("Back to Chat", systemImage: "arrow.left") {
+                                workspace.mode.showsChatEditor = false
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(IDEAppearance.Spacing.xs)
+                        }
                         if workspace.findInFiles.isVisible {
                             FindInFilesPanel()
                                 .opacity(workspace.chromeOpacity)
@@ -181,7 +193,7 @@ public struct IDERootView: View {
                     workspace.editorAreaSize = $0
                 }
 
-                if workspace.swiftUIPreview.isVisible, !isTerminalMode, let preview = workspace.swiftUIPreview.session {
+                if workspace.swiftUIPreview.isVisible, !splitChat, !isTerminalMode, let preview = workspace.swiftUIPreview.session {
                     IDESidebarResizeHandle(width: $swiftUIPreviewWidth, edge: .trailing)
 
                     IDESwiftUIPreviewPanel(session: preview, onClose: workspace.swiftUIPreview.hide)
@@ -208,7 +220,7 @@ public struct IDERootView: View {
                         .allowsHitTesting(workspace.chromeOpacity > 0.05)
                 }
 
-                if workspace.sidebar.showsProjectSidebar, !isTerminalMode, let projectSystem = workspace.projectSystems.active {
+                if workspace.sidebar.showsProjectSidebar, !splitChat, !isTerminalMode, let projectSystem = workspace.projectSystems.active {
                     IDESidebarResizeHandle(width: $projectSidebarWidth, edge: .trailing)
 
                     projectSystem.makeSidebar()
@@ -233,12 +245,13 @@ public struct IDERootView: View {
             .ideAnimation(IDEAppearance.Motion.pane, value: isAgentDocked)
             .ideAnimation(IDEAppearance.Motion.pane, value: workspace.sidebar.showsProjectSidebar)
             // AI mode covers the editor, which stays mounted: its carets and scroll positions survive.
-            .opacity(isAIMode ? 0 : 1)
-            .allowsHitTesting(!isAIMode)
-            .accessibilityHidden(isAIMode)
-            .overlay {
+            .opacity(isAIMode && !splitChat ? 0 : 1)
+            .allowsHitTesting(!isAIMode || splitChat)
+            .accessibilityHidden(isAIMode && !splitChat)
+            .overlay(alignment: .leading) {
                 if isAIMode {
                     IDEAIModeView(sidebarWidth: $sidebarWidth, inspectorWidth: $aiInspectorWidth)
+                        .frame(width: splitChat ? agentPanelWidth : nil)
                         .opacity(workspace.chromeOpacity)
                 }
             }

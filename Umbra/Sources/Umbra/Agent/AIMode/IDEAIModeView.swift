@@ -14,7 +14,7 @@ struct IDEAIModeView: View {
     var body: some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
-            if workspace.mode.showsAISidebar {
+            if workspace.mode.showsAISidebar && !workspace.mode.showsChatEditor {
                 IDEAISidebar()
                     .frame(width: sidebarWidth)
                     .idePanel()
@@ -24,7 +24,7 @@ struct IDEAIModeView: View {
             IDEAIMainView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .idePanel()
-            if showsInspector {
+            if showsInspector && !workspace.mode.showsChatEditor {
                 IDESidebarResizeHandle(width: $inspectorWidth, edge: .trailing)
                 IDEAIInspector()
                     .frame(width: inspectorWidth)

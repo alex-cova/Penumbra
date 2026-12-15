@@ -26,8 +26,20 @@ protocol IDEWindowModeHost: AnyObject {
 final class IDEWindowModeController {
     /// Editor, or AI mode or Terminal mode over the whole window.
     var current: IDEWindowMode = .editor {
-        didSet { if oldValue != current { noteChanged() } }
+        didSet {
+            if oldValue != current {
+                showsChatEditor = false
+                noteChanged()
+            }
+        }
     }
+    /// Reveal the existing editor beside the conversation without changing window mode.
+    var showsChatEditor = false {
+        didSet {
+            if oldValue && !showsChatEditor && isAIMode { host?.releaseKeyFocus() }
+        }
+    }
+
     /// Which half of AI mode shows.
     var aiTab: IDEAITab = .code {
         didSet { if oldValue != aiTab { noteChanged() } }
@@ -89,6 +101,7 @@ final class IDEWindowModeController {
     /// Shows or hides the Changes / Plan / Browser panel beside Code's conversation. From the editor it
     /// opens AI mode on Code first, since the panel is Code's.
     func toggleAIInspector(tab: IDEAIInspectorTab? = nil) {
+        showsChatEditor = false
         if !isAIMode || aiTab != .code { showAIMode(tab: .code) }
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
             if let tab {

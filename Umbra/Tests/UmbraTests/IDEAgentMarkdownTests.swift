@@ -50,9 +50,69 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(parse("a\n\n---\n\nb"), [.paragraph("a"), .rule, .paragraph("b")])
         XCTAssertEqual(parse("***"), [.rule])
         XCTAssertEqual(parse("--"), [.paragraph("--")])
-        let table = parse("| Name | Size |\n|------|-----:|\n| A.java | 12 |\n| B | 7 |")
-        XCTAssertEqual(table, [.table(rows: [["Name", "Size"], ["A.java", "12"], ["B", "7"]])])
-        XCTAssertEqual(IDEAgentMarkdown.alignedTable([["Name", "Size"], ["A.java", "12"], ["B", "7"]]), "Name    Size\nA.java  12\nB       7")
+        let source = "| Name | Size |\n|------|-----:|\n| A.java | 12 |\n| B | 7 |"
+        XCTAssertEqual(parse(source), [.table(IDEAgentMarkdownTable(
+            header: ["Name", "Size"], alignments: [.none, .trailing],
+            rows: [["A.java", "12"], ["B", "7"]], source: source))])
+    }
+
+    private func table(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws -> IDEAgentMarkdownTable {
+        guard case .table(let table)? = parse(text).first else {
+            XCTFail("not a table: \(parse(text))", file: file, line: line)
+            throw CancellationError()
+        }
+        return table
+    }
+
+    func testTableColumnAlignmentComesFromTheDelimiterRow() throws {
+        let parsed = try table("| a | b | c | d |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |")
+        XCTAssertEqual(parsed.alignments, [.leading, .center, .trailing, .none])
+    }
+
+    func testATableNeedsItsDelimiterRow() {
+        XCTAssertEqual(parse("| a | b |\n| 1 | 2 |"), [.paragraph("| a | b |\n| 1 | 2 |")], "pipes alone are prose")
+        XCTAssertEqual(parse("| a | b |\n|---|"), [.paragraph("| a | b |\n|---|")], "the delimiter has one cell too few")
+        XCTAssertEqual(parse("a | b\n-x | --"), [.paragraph("a | b\n-x | --")], "a delimiter cell holds only dashes and colons")
+        XCTAssertEqual(parse("a | b\n: | :"), [.paragraph("a | b\n: | :")], "colons alone are not a delimiter cell")
+    }
+
+    func testTablesDoNotNeedOuterPipes() throws {
+        let parsed = try table("Name | Size\n--- | ---:\nA | 1")
+        XCTAssertEqual(parsed.header, ["Name", "Size"])
+        XCTAssertEqual(parsed.rows, [["A", "1"]])
+        XCTAssertEqual(parsed.alignments, [.none, .trailing])
+    }
+
+    func testEscapedPipesAndCodeSpansStayInTheirCell() throws {
+        let parsed = try table("| a | b |\n|---|---|\n| x \\| y | `p | q` |")
+        XCTAssertEqual(parsed.rows, [["x | y", "`p | q`"]])
+    }
+
+    func testRaggedAndEmptyCells() throws {
+        let parsed = try table("| a | b | c |\n|---|---|---|\n| 1 |\n| 1 | | 3 | extra |\n|  | 2 |  |")
+        XCTAssertEqual(parsed.rows, [["1", "", ""], ["1", "", "3"], ["", "2", ""]])
+        XCTAssertEqual(parsed.rows.map(\.count), [3, 3, 3])
+    }
+
+    func testWideCharactersSurviveInCells() throws {
+        let parsed = try table("| 名前 | 状態 |\n|---|---|\n| 経理 ✅ | 👍 ok |")
+        XCTAssertEqual(parsed.header, ["名前", "状態"])
+        XCTAssertEqual(parsed.rows, [["経理 ✅", "👍 ok"]])
+    }
+
+    func testATableEndsAtTheFirstLineThatIsNotARow() {
+        let blocks = parse("| a |\n|---|\n| 1 |\nnext paragraph\n\n| b |\n|---|\n| 2 |\n```\ncode\n```")
+        XCTAssertEqual(blocks.count, 4)
+        guard case .table(let first) = blocks[0], case .paragraph("next paragraph") = blocks[1],
+              case .table(let second) = blocks[2], case .code = blocks[3] else { return XCTFail("\(blocks)") }
+        XCTAssertEqual(first.rows, [["1"]])
+        XCTAssertEqual(second.rows, [["2"]])
+    }
+
+    func testATableAfterAProseLineWithNoBlankLineBetween() {
+        let blocks = parse("Options:\n| a |\n|---|\n| 1 |")
+        XCTAssertEqual(blocks.count, 2)
+        XCTAssertEqual(blocks.first, .paragraph("Options:"))
     }
 
     func testPlainTextAndEmptyInput() {

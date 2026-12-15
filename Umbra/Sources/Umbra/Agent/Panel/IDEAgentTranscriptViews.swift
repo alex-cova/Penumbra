@@ -254,23 +254,15 @@ struct IDEAgentDisclosureCard: View {
     }
 }
 
-/// One assistant message: plain text while it streams, Markdown blocks once it is complete. Shared by
+/// One assistant message, drawn as Markdown blocks while it streams and once it is complete. Shared by
 /// the agent's transcript and the Chat tab's.
 struct IDEAgentAssistantText: View {
     let entry: IDEAgentEntry
 
     var body: some View {
-        Group {
-            if entry.isStreaming {
-                Text(entry.text)
-                    .font(IDEAppearance.Typography.body)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
-                    .textSelection(.enabled)
-            } else {
-                IDEAgentMarkdownView(text: entry.text)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // The same view while the message arrives and after, so its blocks keep their identity when it completes.
+        IDEAgentMarkdownView(text: entry.text, isStreaming: entry.isStreaming)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
