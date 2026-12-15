@@ -72,6 +72,8 @@ final class IDEAgentController {
     @ObservationIgnored var onPanelVisibilityChanged: (() -> Void)?
     /// Bumped when something fills the composer from outside, so the panel moves focus to it.
     var composerFocusRequest = 0
+    /// Bumped to open the docked panel's Changes popover (`IDEAgentEntryController.reviewChanges`).
+    var changesRequest = 0
     /// This project's saved conversations, newest first, for the history menu.
     private(set) var history: [SessionSummary] = []
 

@@ -2871,6 +2871,14 @@ final class IDEAgentConversation: Identifiable {
         Task { await session.resolvePlan(callID: routed, decision: .revise(feedback)) }
     }
 
+    /// Whether the run behind a "files changed" card was checked: its own entries, from the prompt that started it
+    /// up to the card (`IDEAgentRunVerification`).
+    func verification(forChangesCard id: UUID) -> IDEAgentRunVerification {
+        guard let card = entries.firstIndex(where: { $0.id == id }) else { return .notRun }
+        let start = entries[..<card].lastIndex { $0.kind == .user } ?? 0
+        return IDEAgentRunVerification.make(entries: Array(entries[start..<card]))
+    }
+
     func showDiff(for change: IDEAgentFileChange) {
         guard let root = effectiveRoot else { return }
         host?.agentShowDiff(relativePath: change.path, original: change.original, root: root)

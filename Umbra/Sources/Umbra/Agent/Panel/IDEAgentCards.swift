@@ -9,57 +9,33 @@ import SwiftUI
 struct IDEAgentChangesCard: View {
     let entry: IDEAgentEntry
     @Environment(IDEWorkspace.self) private var workspace
+    /// Whether the file list is open. It repeats what Review changes shows, so it starts closed.
+    @State private var showsFiles = false
+    @State private var verification: IDEAgentRunVerification?
 
     private var agent: IDEAgentController { workspace.agent }
+    private var count: Int { entry.fileChanges.count }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-            HStack {
-                Label(
-                    "^[\(entry.fileChanges.count) file](inflect: true) changed",
-                    systemImage: entry.isReverted ? "arrow.uturn.backward.circle" : "pencil.circle")
-                    .font(IDEAppearance.Typography.sectionHeader)
-                Spacer()
-                if entry.isReverted {
-                    Text("Reverted").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
-                } else if entry.isReviewOnly {
-                    Text("Shared checkout").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
-                } else {
-                    Button("Revert Run") { agent.revert(entryID: entry.id) }
-                        .controlSize(.small)
-                        .disabled(agent.isRunning)
-                        .help("Restore every file this run changed; files you edited afterwards are left alone")
-                }
+            Label(
+                "^[\(count) file](inflect: true) changed",
+                systemImage: entry.isReverted ? "arrow.uturn.backward.circle" : "pencil.circle")
+                .font(IDEAppearance.Typography.sectionHeader)
+            if entry.isReverted {
+                Text("Reverted").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
+            } else if let verification {
+                verificationLine(verification)
             }
-            let conflictPaths = Set(entry.conflicts.map(\.path))
-            ForEach(entry.fileChanges) { change in
-                let isConflict = conflictPaths.contains(change.path)
-                HStack(spacing: IDEAppearance.Spacing.xs) {
-                Button {
-                    agent.showDiff(for: change)
-                } label: {
-                    HStack(spacing: IDEAppearance.Spacing.xs) {
-                        Image(systemName: change.isCreation ? "plus.circle" : "doc.text")
-                            .foregroundStyle(change.isCreation ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.gitModified)
-                        Text(change.path)
-                            .font(IDEAppearance.Typography.monoSmall)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 0)
-                        if isConflict {
-                            Text("changed since")
-                                .font(IDEAppearance.Typography.caption)
-                                .foregroundStyle(IDEAppearance.ColorToken.error)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Show what changed")
-                .accessibilityIdentifier(IDEACPAccessibility.change(change.path))
-                .accessibilityLabel("Show changes in \(change.path)")
-                IDEAgentCopyPathButton(path: change.path) { agent.showToast(.copyFailed(change.path)) }
-                }
+            if !entry.isReverted {
+                actions
+            }
+            DisclosureGroup(isExpanded: $showsFiles) {
+                fileList
+            } label: {
+                Text("Files")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
         }
         .accessibilityElement(children: .contain)
@@ -69,6 +45,84 @@ struct IDEAgentChangesCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(IDEAppearance.ColorToken.card)
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
+        // Read once the card is there: the transcript streams, and the card must not follow it.
+        .task(id: entry.id) { verification = agent.selected.verification(forChangesCard: entry.id) }
+    }
+
+    private func verificationLine(_ verification: IDEAgentRunVerification) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Label(verification.summary, systemImage: verification.systemImage)
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(verification.isFailure ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
+                .lineLimit(2)
+            if let detail = verification.detail {
+                Text(detail)
+                    .font(IDEAppearance.Typography.monoSmall)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Review first, and the one action that undoes things last and apart from it.
+    private var actions: some View {
+        HStack {
+            if !entry.isReviewOnly {
+                Button("Review changes") { workspace.agentEntry.reviewChanges(conversationID: agent.selected.id) }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .help("See a diff for each file this chat changed, and revert")
+            } else {
+                Text("Shared checkout").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+            Spacer(minLength: IDEAppearance.Spacing.sm)
+            if !entry.isReviewOnly {
+                Button(role: .destructive) { agent.revert(entryID: entry.id) } label: {
+                    Text("Revert Run (\(count) \(count == 1 ? "file" : "files"))")
+                }
+                .controlSize(.small)
+                .disabled(agent.isRunning)
+                .help("Restore every file this run changed; files you edited afterwards are left alone")
+            }
+        }
+    }
+
+    private var fileList: some View {
+        let conflictPaths = Set(entry.conflicts.map(\.path))
+        return VStack(alignment: .leading, spacing: 2) {
+            ForEach(entry.fileChanges) { change in
+                let isConflict = conflictPaths.contains(change.path)
+                HStack(spacing: IDEAppearance.Spacing.xs) {
+                    Button {
+                        agent.showDiff(for: change)
+                    } label: {
+                        HStack(spacing: IDEAppearance.Spacing.xs) {
+                            Image(systemName: change.isCreation ? "plus.circle" : "doc.text")
+                                .foregroundStyle(change.isCreation ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.gitModified)
+                            Text(change.path)
+                                .font(IDEAppearance.Typography.monoSmall)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 0)
+                            if isConflict {
+                                Text("changed since")
+                                    .font(IDEAppearance.Typography.caption)
+                                    .foregroundStyle(IDEAppearance.ColorToken.error)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show what changed")
+                    .accessibilityIdentifier(IDEACPAccessibility.change(change.path))
+                    .accessibilityLabel("Show changes in \(change.path)")
+                    IDEAgentCopyPathButton(path: change.path) { agent.showToast(.copyFailed(change.path)) }
+                }
+            }
+        }
+        .padding(.top, IDEAppearance.Spacing.xs)
     }
 }
 

@@ -15,7 +15,6 @@ struct IDEAgentPanel: View {
     @State private var isHistoryPresented = false
     @State private var isDelegating = false
     @State private var isActivityPresented = false
-    @State private var changesRequest = 0
     @State private var lastEscape: Date?
     @State private var composerState = IDEAgentComposerState()
     @State private var composerHeight: CGFloat = 22
@@ -50,7 +49,7 @@ struct IDEAgentPanel: View {
             // The Plan tab beside the conversation shows the checklist, so the strip would say it twice.
             if !agent.todos.isEmpty, !isChecklistInInspector { IDEAgentTodoListView(items: agent.todos) }
             // AI mode has the Changes tab beside the conversation.
-            if placement != .aiMode { IDEAgentChangesPill(agent: agent, openRequest: changesRequest) }
+            if placement != .aiMode { IDEAgentChangesPill(agent: agent, openRequest: agent.changesRequest) }
             if agent.isFindBarOpen {
                 IDEAgentFindBar(
                     query: $findQuery,
@@ -213,14 +212,8 @@ struct IDEAgentPanel: View {
                     agent.resume(id)
                     isActivityPresented = false
                 }, openChanges: { conversation in
-                    agent.select(conversation.id)
                     isActivityPresented = false
-                    if placement == .aiMode {
-                        workspace.mode.aiInspectorTab = .changes
-                        workspace.mode.showsAIInspector = true
-                    } else {
-                        changesRequest += 1
-                    }
+                    workspace.agentEntry.reviewChanges(conversationID: conversation.id)
                 }, openSubagent: { conversation, id in
                     agent.select(conversation.id)
                     conversation.openSubagentID = id

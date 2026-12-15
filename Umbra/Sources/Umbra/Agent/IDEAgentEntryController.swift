@@ -164,6 +164,22 @@ final class IDEAgentEntryController {
         host.focusActiveEditor()
     }
 
+    /// Where a "files changed" card's Review changes (and the Activity list's) goes: that chat's changes, in the
+    /// placement the window is in. In AI mode it is the inspector's Changes tab, beside the conversation;
+    /// docked or expanded it is the Changes popover under the panel's header. Either way the chat is selected first,
+    /// so the diffs come from its own worktree, and each file's diff opens beside the chat without leaving it.
+    func reviewChanges(conversationID: UUID) {
+        guard let host else { return }
+        host.agent.select(conversationID)
+        if host.mode.current == .ai {
+            host.mode.aiInspectorTab = .changes
+            host.mode.showsAIInspector = true
+        } else {
+            host.agent.showPanel()
+            host.agent.changesRequest += 1
+        }
+    }
+
     /// Puts the conversation back at full width in AI mode and the caret in its message field. The editor stays
     /// mounted, so its tabs, unsaved edits and carets are there when a file is opened again.
     func collapseChatEditor() {

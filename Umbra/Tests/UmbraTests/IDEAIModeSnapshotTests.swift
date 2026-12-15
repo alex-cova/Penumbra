@@ -487,6 +487,76 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(diff.request.workingTreePath, worktreeFile.path)
     }
 
+    /// Review changes from a "files changed" card goes to that chat's changes in the placement the window is in:
+    /// the inspector's Changes tab in AI mode, the panel's Changes popover when docked. Either way the chat is
+    /// selected first, so a file's diff comes from its own worktree.
+    func testReviewChangesGoesToThatChatsChangesWhereverTheWindowIs() throws {
+        let project = base.appendingPathComponent("MyProject")
+        let checkout = base.appendingPathComponent("Worktree2")
+        try FileManager.default.createDirectory(at: checkout, withIntermediateDirectories: true)
+        try "main\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        try "worktree\n".write(to: checkout.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        workspace.openProjectFolder(project)
+        let first = workspace.agent.selected
+        first.rootOverride = checkout
+        first.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Edit A"))
+        workspace.agent.newConversation()
+        let second = workspace.agent.selected
+        XCTAssertNotEqual(first.id, second.id)
+
+        // Docked: the chat is selected, the panel is shown and the popover is asked for.
+        let before = workspace.agent.changesRequest
+        workspace.agentEntry.reviewChanges(conversationID: first.id)
+        XCTAssertEqual(workspace.agent.selected.id, first.id)
+        XCTAssertTrue(workspace.agent.isPanelVisible)
+        XCTAssertEqual(workspace.agent.changesRequest, before + 1)
+
+        // AI mode: the inspector's Changes tab.
+        workspace.agent.select(second.id)
+        workspace.mode.showAIMode(tab: .code)
+        workspace.mode.showsAIInspector = false
+        workspace.mode.aiInspectorTab = .plan
+        workspace.agentEntry.reviewChanges(conversationID: first.id)
+        XCTAssertEqual(workspace.agent.selected.id, first.id)
+        XCTAssertTrue(workspace.mode.showsAIInspector)
+        XCTAssertEqual(workspace.mode.aiInspectorTab, .changes)
+        XCTAssertEqual(workspace.agent.changesRequest, before + 1, "the popover belongs to the docked panel")
+
+        // The file opens beside the chat, from the selected chat's worktree.
+        first.showDiff(for: IDEAgentFileChange(path: "A.txt", original: "before\n"))
+        XCTAssertTrue(workspace.mode.showsChatEditor)
+        let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
+        let diff = try XCTUnwrap(workspace.diffs.sessions.session(for: document.id))
+        XCTAssertEqual(diff.request.workingTreePath, checkout.appendingPathComponent("A.txt").path)
+    }
+
+    /// The summary on a finished run's card: what changed, whether it was checked, Review first and Revert last.
+    func testTheFinishedRunSummary() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Fix the rounding in InvoiceTotals and run its tests."))
+        chat.handle(.toolCallStarted(id: "t", name: "run_tests"))
+        chat.handle(.toolCallArguments(id: "t", name: "run_tests", arguments: #"{"tests":["InvoiceTotalsTest"]}"#))
+        chat.handle(.toolCallFinished(
+            id: "t", name: "run_tests",
+            output: ToolOutput.error("`gradle test --tests InvoiceTotalsTest` failed (exit code 1) in 3.0 s.\nTests: 9 run, 1 failed, 0 skipped.")))
+        chat.handle(.assistantMessage("One test still fails: `mixedCurrencies` expects 10.01."))
+        var card = IDEAgentEntry(kind: .changes, text: "")
+        card.run = UUID()
+        card.fileChanges = [
+            IDEAgentFileChange(path: "src/main/java/InvoiceTotals.java", original: "a\n"),
+            IDEAgentFileChange(path: "src/test/java/InvoiceTotalsTest.java", original: "b\n"),
+            IDEAgentFileChange(path: "src/main/java/Line.java", original: "c\n"),
+        ]
+        chat.appendEntryForTesting(card)
+        try await renderDocked("finished-summary-380", width: 380, height: 420)
+        let verification = chat.verification(forChangesCard: card.id)
+        XCTAssertTrue(verification.isFailure)
+        XCTAssertEqual(verification.detail, "Tests: 9 run, 1 failed, 0 skipped.")
+    }
+
     /// Code with its Changes, Plan and Browser panel open, after a run that edited a file and kept a checklist.
     func testTheChangesPlanAndBrowserPanel() async throws {
         let project = base.appendingPathComponent("MyProject")
