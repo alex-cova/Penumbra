@@ -149,49 +149,28 @@ public actor ACPAgentEndpoint {
             } catch {
                 return .failure(.internalError(error.localizedDescription))
             }
-        case "session/load":
-            guard let id = params?.string("sessionId") else {
-                return .failure(.invalidParams("session/load requires a sessionId."))
+        case "session/load", "session/resume":
+            guard sessionStore != nil, let id = params?.string("sessionId"), let uuid = UUID(uuidString: id),
+                  let cwd = params?.string("cwd"), cwd.hasPrefix("/") else {
+                return .failure(.invalidParams("Session restoration requires a stored session and an absolute cwd."))
             }
-            if let session = sessions[id] {
-                return .success(await sessionResponse(session: session, id: id))
-            }
-            guard let cwd = params?.string("cwd"), !cwd.isEmpty else {
-                return .failure(.invalidParams("session/load requires an absolute cwd."))
-            }
-            guard let uuid = UUID(uuidString: id) else { return .failure(.invalidParams("Unknown sessionId.")) }
-            do {
-                let session = try await restore(id: uuid, cwd: cwd)
+            let session: AgentSession
+            if let existing = sessions[id] {
+                guard sessionRoots[id] == cwd, !(await existing.isRunning) else {
+                    return .failure(.invalidParams("The requested session is busy or belongs to another project."))
+                }
+                session = existing
+            } else {
+                do { session = try await restore(id: uuid, cwd: cwd) }
+                catch { return .failure(.invalidParams("Unknown session. Start with session/new.")) }
                 sessions[id] = session
                 sessionRoots[id] = cwd
-                return .success(await sessionResponse(session: session, id: id))
-            } catch {
-                return .failure(.invalidParams("Unknown session. Start with session/new."))
             }
-        case "session/resume":
-            // Resume restores without replaying history (unlike load): the conversation
-            // continues where the store left it. Nothing is emitted before the response.
-            guard let id = params?.string("sessionId") else {
-                return .failure(.invalidParams("session/resume requires a sessionId."))
+            if method == "session/load" {
+                do { try await replay(await session.items, id: id) }
+                catch { return .failure(.internalError("Could not replay session history.")) }
             }
-            if let session = sessions[id] {
-                return .success(await sessionResponse(session: session, id: id))
-            }
-            guard sessionStore != nil else {
-                return .failure(.invalidParams("Unknown session. Start with session/new."))
-            }
-            guard let cwd = params?.string("cwd"), !cwd.isEmpty else {
-                return .failure(.invalidParams("session/resume requires an absolute cwd."))
-            }
-            guard let uuid = UUID(uuidString: id) else { return .failure(.invalidParams("Unknown sessionId.")) }
-            do {
-                let session = try await restore(id: uuid, cwd: cwd)
-                sessions[id] = session
-                sessionRoots[id] = cwd
-                return .success(await sessionResponse(session: session, id: id))
-            } catch {
-                return .failure(.invalidParams("Unknown session. Start with session/new."))
-            }
+            return .success(await sessionResponse(session: session, id: id))
         case "session/list":
             guard let store = sessionStore else { return .success(.object(["sessions": .array([])])) }
             // Roots we can report: live sessions, plus an explicit filter (which may name a
@@ -266,6 +245,33 @@ public actor ACPAgentEndpoint {
     }
 
     /// Reads through to the remote client, when it advertised `fs.readTextFile`.
+    /// Replay the saved conversation as data. Never invoke tools, approvals, or provider-only items.
+    private func replay(_ items: [ConversationItem], id: String) async throws {
+        guard let connection else { throw ACPError.notConnected }
+        for item in items {
+            let updates: [JSONValue]
+            switch item {
+            case .user(let text): updates = [Self.chunk("user_message_chunk", text: text)]
+            case .userParts(let parts):
+                updates = parts.compactMap { part in
+                    if case .text(let text) = part { return Self.chunk("user_message_chunk", text: text) }
+                    return nil
+                }
+            case .assistant(let text): updates = [Self.chunk("agent_message_chunk", text: text)]
+            case .toolCall(let call, let name, let arguments):
+                updates = [Self.update(for: .toolCallStarted(id: call, name: name)),
+                           Self.update(for: .toolCallArguments(id: call, name: name, arguments: arguments))].compactMap { $0 }
+            case .toolOutput(let call, let output):
+                updates = [Self.update(for: .toolCallFinished(id: call, name: "", output: ToolOutput(output)))].compactMap { $0 }
+            case .opaque: continue
+            }
+            for update in updates {
+                try await connection.notify(method: "session/update",
+                    params: .object(["sessionId": .string(id), "update": update]))
+            }
+        }
+    }
+
     private func remoteReader() -> (@Sendable (String) async throws -> String)? {
         guard clientFS.readTextFile, let connection else { return nil }
         return { path in

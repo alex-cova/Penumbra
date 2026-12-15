@@ -307,6 +307,7 @@ enum IDEACPSessionResume {
 
     enum Plan: Equatable {
         case load(String)
+        case resume(String)
         case create(notice: String?)
     }
 
@@ -318,11 +319,12 @@ enum IDEACPSessionResume {
         return trimmed
     }
 
-    static func plan(savedSessionID: String?, agentSupportsLoad: Bool, hasEarlierTranscript: Bool) -> Plan {
+    static func plan(savedSessionID: String?, agentSupportsLoad: Bool, agentSupportsResume: Bool = false, hasEarlierTranscript: Bool) -> Plan {
         let savedSessionID = normalizedSessionID(savedSessionID)
         if let savedSessionID, agentSupportsLoad {
             return .load(savedSessionID)
         }
+        if let savedSessionID, agentSupportsResume { return .resume(savedSessionID) }
         if savedSessionID != nil {
             return .create(notice: unsupportedNotice)
         }

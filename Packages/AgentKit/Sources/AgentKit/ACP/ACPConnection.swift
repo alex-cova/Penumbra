@@ -24,6 +24,8 @@ public actor ACPConnection {
     private var closeError: ACPError?
 
     private var requestHandler: RequestHandler?
+    // Pick the handler on the reader, before a concurrent task can cross the load response.
+    private var replayHandlers: [JSONRPCID: RequestHandler] = [:]
     private var notificationHandler: NotificationHandler?
     private var closeHandler: CloseHandler?
 
@@ -51,6 +53,7 @@ public actor ACPConnection {
     /// came before the response from what came after records the boundary there.
     public func request(
         method: String, params: JSONValue? = nil, timeout: Duration? = nil,
+        replayHandler: RequestHandler? = nil,
         onResult: (@Sendable (JSONValue) -> Void)? = nil
     ) async throws -> JSONValue {
         guard !closed else { throw ACPError.transportClosed }
@@ -60,19 +63,20 @@ public actor ACPConnection {
         let data = try message.serialized()
         let transport = self.transport
         if let onResult { responseHooks[id] = onResult }
+        if let replayHandler { replayHandlers[id] = replayHandler }
         return try await withCheckedThrowingContinuation { continuation in
             pending[id] = continuation
             Task {
                 do {
                     try await transport.send(data)
                 } catch let error as ACPError {
-                    self.pending.removeValue(forKey: id)?.resume(throwing: error)
+                    self.takePending(id)?.resume(throwing: error)
                     return
                 } catch {
-                    self.pending.removeValue(forKey: id)?.resume(throwing: ACPError.transportClosed)
+                    self.takePending(id)?.resume(throwing: ACPError.transportClosed)
                     return
                 }
-                if let timeout {
+                if let timeout, self.pending[id] != nil {
                     let task = Task {
                         try? await Task.sleep(for: timeout)
                         self.expire(id: id, method: method)
@@ -84,12 +88,13 @@ public actor ACPConnection {
     }
 
     private func expire(id: JSONRPCID, method: String) {
-        timeoutTasks.removeValue(forKey: id)?.cancel()
-        pending.removeValue(forKey: id)?.resume(throwing: ACPError.timeout(method))
+        takePending(id)?.resume(throwing: ACPError.timeout(method))
     }
 
     private func takePending(_ id: JSONRPCID) -> CheckedContinuation<JSONValue, Error>? {
         timeoutTasks.removeValue(forKey: id)?.cancel()
+        responseHooks[id] = nil
+        replayHandlers[id] = nil
         return pending.removeValue(forKey: id)
     }
 
@@ -151,6 +156,10 @@ public actor ACPConnection {
     private func failAllPending(with error: Error) {
         let waiters = pending
         pending = [:]
+        replayHandlers = [:]
+        responseHooks = [:]
+        for task in timeoutTasks.values { task.cancel() }
+        timeoutTasks = [:]
         for (_, continuation) in waiters { continuation.resume(throwing: error) }
     }
 
@@ -181,7 +190,7 @@ public actor ACPConnection {
         case .notification(let method, let params):
             if let notificationHandler { await notificationHandler(method, params) }
         case .request(let id, let method, let params):
-            guard let requestHandler else {
+            guard let requestHandler = replayHandlers.values.first ?? requestHandler else {
                 await respondError(id: id, error: .methodNotFound(method))
                 return
             }

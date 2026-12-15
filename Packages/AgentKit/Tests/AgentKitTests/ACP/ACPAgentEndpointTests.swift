@@ -25,6 +25,7 @@ private struct EndpointCommandTool: AgentTool {
         turns: [MockTurn], tools: [any AgentTool] = [], mode: PermissionMode = .acceptEdits,
         hostServices: ACPHostServices = ACPHostServices(),
         endpointStore: SessionStore? = nil,
+        recording: ACPLocked<[ACPRecording.Entry]>? = nil, supportsSubagents: Bool = false,
         turnSource: ACPLocked<[MockTurn]>? = nil
     ) throws -> (client: ACPClientSession, endpoint: ACPAgentEndpoint, task: Task<Void, Never>, project: TempProject, created: ACPLocked<AgentSession?>, clients: ACPLocked<[MockLLMClient]>) {
         let project = try TempProject(files: ["a.txt": "hello"])
@@ -44,8 +45,57 @@ private struct EndpointCommandTool: AgentTool {
             return session
         }
         let task = Task { await endpoint.run() }
-        let client = ACPClientSession(transport: clientTransport, hostServices: hostServices, cwd: project.root.path)
+        let wire: any ACPTransport = if let recording {
+            ACPRecordingTransport(wrapping: clientTransport) { entry in recording.mutate { $0.append(entry) } }
+        } else { clientTransport }
+        let client = ACPClientSession(transport: wire, hostServices: hostServices, cwd: project.root.path,
+                                      supportsSubagents: supportsSubagents)
         return (client, endpoint, task, project, created, clients)
+    }
+
+    @Test func loadReplaysOnceAndResumeDoesNotRunOrReplayTools() async throws {
+        let entries = ACPLocked<[ACPRecording.Entry]>([])
+        let ran = ACPLocked<[String]>([])
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let rig = try rig(turns: [
+            .toolCalls((id: "c1", name: "run_command", arguments: #"{"command":"pwd"}"#)), .text("answer"),
+        ], tools: [EndpointCommandTool(ran: ran)], mode: .manual,
+           endpointStore: SessionStore(directory: directory), recording: entries)
+        defer { rig.task.cancel() }
+        let id = try await rig.client.newSession()
+        for await event in await rig.client.send("go") {
+            if case .approvalRequested(let request) = event {
+                await rig.client.resolveApproval(callID: request.callID, decision: .approve)
+            }
+        }
+        entries.set([])
+        try await rig.client.loadSession(id: id)
+        let frames = entries.get().filter { $0.side == .agent }.compactMap(\.frame)
+        let kinds = frames.compactMap { $0["params"]?["update"]?.string("sessionUpdate") }
+        #expect(kinds == ["user_message_chunk", "tool_call", "tool_call_update", "tool_call_update", "agent_message_chunk"])
+        #expect(!frames.contains { $0.string("method") == "session/request_permission" })
+        entries.set([])
+        try await rig.client.resumeSession(id: id)
+        #expect(!entries.get().contains { $0.side == .agent && $0.frame?.string("method") != nil })
+        #expect(ran.get() == ["pwd"])
+        await rig.endpoint.stop()
+    }
+
+    @Test func outboundExploreCurrentlyReportsOnlyTheParentResult() async throws {
+        // Capability audit: a native call ID is not a persistent ACP child session ID.
+        let child = MockLLMClient(turns: [.text("child report")])
+        let rig = try rig(turns: [
+            .toolCalls((id: "x", name: "explore", arguments: #"{"task":"find the entry point"}"#)),
+            .text("parent answer"),
+        ], tools: [ExploreTool(childClient: child), ReadFileTool()], supportsSubagents: true)
+        defer { rig.task.cancel() }
+        let events = await collectACP(await rig.client.send("inspect"))
+        #expect(child.requests.count == 1)
+        #expect(events.contains { if case .toolCallFinished("x", _, let result) = $0 { result.text.contains("child report") } else { false } })
+        #expect(await rig.client.childSessions.isEmpty)
+        #expect(!events.contains(.textDelta("child report")))
+        await rig.endpoint.stop()
     }
 
     @Test func updateMappingIsTheClientTableReversed() {

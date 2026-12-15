@@ -121,8 +121,12 @@ public struct ACPAgentCapabilities: Sendable, Equatable {
         mcpCapabilities = jsonValue?["mcpCapabilities"]
         raw = jsonValue
     }
-    public var supportsResume: Bool { sessionCapabilities?["resume"] != nil && sessionCapabilities?["resume"] != .null }
-    public var supportsClose: Bool { sessionCapabilities?["close"] != nil && sessionCapabilities?["close"] != .null }
+    public var supportsList: Bool { sessionCapabilities?["list"]?.objectValue != nil }
+    public var supportsResume: Bool { sessionCapabilities?["resume"]?.objectValue != nil }
+    public var supportsClose: Bool { sessionCapabilities?["close"]?.objectValue != nil }
+    public var supportsDelete: Bool { sessionCapabilities?["delete"]?.objectValue != nil }
+    /// An extension some adapters report. This does not imply a standard v1 fork method.
+    public var advertisesFork: Bool { sessionCapabilities?["fork"]?.objectValue != nil }
 }
 
 public struct ACPAuthMethod: Sendable, Equatable {
