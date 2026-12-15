@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-Updated 2026-12-14 against base `3e6c6f96` plus local changes. **P1.1 and P1.2 are done; start with P1.3.** P0 passed focused checks in the working tree. It has not been packaged or verified in the installed app.
+Updated 2026-12-14 against base `3e6c6f96` plus local changes. **P1.1, P1.2 and P1.3 are done; start with P1.4.** P0 passed focused checks in the working tree. It has not been packaged or verified in the installed app.
 
 ## Before switching machines or branches
 
@@ -42,9 +42,21 @@ Done; behavior is described in `Umbra/Sources/Umbra/Agent/CLAUDE.md` (helper age
 - A child's commands have no per-command Stop; stopping the child kills its terminals. Activity lists child commands on the child's page only.
 - A forked chat does not carry the helper agents of the original.
 
-### [ ] P1.3 Manage background commands
+### [x] P1.3 Manage background commands
 
 Separate process lifetime from transcript cards. Track job ID, owning chat/turn, checkout, command, start/end, output tail and exit reason. Provide logs, copy, stop and explicit rerun for managed jobs. Label provider-only reports with available controls. Verify a long command survives switching chats, output stays bounded, and stopping one job leaves others running. On relaunch show unknown or interrupted state unless ownership can be re-established.
+
+Done. `IDEAgentJobs` (`Umbra/Sources/Umbra/Agent/IDEAgentJobs.swift`) records every command Umbra starts for a chat; see *Agent: jobs* in `Agent/CLAUDE.md`.
+
+Limits:
+
+- Checked with scripted agents and local commands, not a live provider, and the app was not run by hand.
+- Umbra does not reattach after a restart. A job saved as running reads as unknown, and its process may have survived a crash.
+- Gradle and Maven runs are not jobs; stop them in their tool windows. Commands an agent only reports have no controls.
+- A job that needed added variables or a sandbox profile cannot be run again after a restart.
+- Only `!command &` and Run Again run without a time limit, and their output is not sent to the agent. `!command` stops after 5 minutes, `run_command` after 10 at most, ACP terminals after an hour; an agent cannot start an unlimited command.
+- Quitting sends a running command SIGTERM; one that ignores it survives.
+- The chat's Stop during a reply still ends ACP terminals that earlier replies left running.
 
 ### [ ] P1.4 Delegate work explicitly
 

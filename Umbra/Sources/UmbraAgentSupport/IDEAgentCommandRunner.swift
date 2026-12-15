@@ -8,6 +8,7 @@ public nonisolated struct AgentCommandSpec: Sendable {
     public var command: String
     public var workingDirectory: URL
     public var environment: [String: String]
+    /// `.infinity` for none: only a command the user chose to leave running.
     public var timeout: TimeInterval
     /// A Seatbelt profile for `/usr/bin/sandbox-exec -p`. `nil` runs the command directly.
     public var sandboxProfile: String?
@@ -126,7 +127,7 @@ public nonisolated enum AgentCommandRunner {
         request.stdoutCapture = outputCapture
         request.processGroup = true
         request.killGroupOnExit = true
-        request.timeout = .seconds(spec.timeout)
+        request.timeout = spec.timeout.isFinite ? .seconds(spec.timeout) : nil
         request.terminationGrace = .seconds(2)
 
         let decoder = ChunkTextDecoder()

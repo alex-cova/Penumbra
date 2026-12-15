@@ -69,9 +69,13 @@ struct IDEAgentPanel: View {
                     .ideTransition(.opacity.combined(with: .move(edge: .bottom)))
             }
             if agent.isCommandsDrawerOpen, hasCommands {
-                IDEAgentCommandsDrawer(
-                    items: commandItems, close: { agent.isCommandsDrawerOpen = false }, showInTranscript: reveal)
-                    .ideTransition(.move(edge: .bottom).combined(with: .opacity))
+                // A job's output is not observed (it can be printed thousands of times a second), so read it on a tick.
+                TimelineView(.periodic(from: .now, by: agent.selected.jobs.hasRunning ? 0.5 : 3_600)) { _ in
+                    IDEAgentCommandsDrawer(
+                        items: commandItems, close: { agent.isCommandsDrawerOpen = false }, showInTranscript: reveal,
+                        stop: { agent.selected.jobs.stop($0) }, rerun: { agent.selected.rerunJob($0) })
+                }
+                .ideTransition(.move(edge: .bottom).combined(with: .opacity))
             }
             // One composer for both states: a field that moved between the empty greeting and
             // the transcript would be destroyed and recreated, dropping focus on the first send.
@@ -174,11 +178,19 @@ struct IDEAgentPanel: View {
                 .onAppear { agent.restoreLatestIfNeeded() }
             }
             if hasCommands {
+                let running = agent.selected.jobs.running.count
                 IDEIconButton(
-                    systemImage: "terminal", help: "Commands this chat ran, with their output",
+                    systemImage: "terminal",
+                    help: running == 0 ? "Commands this chat ran, with their output"
+                        : running == 1 ? "1 command is still running" : "\(running) commands are still running",
                     isActive: agent.isCommandsDrawerOpen
                 ) {
                     IDEAppearance.Motion.animate(IDEAppearance.Motion.standard) { agent.isCommandsDrawerOpen.toggle() }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if running > 0 {
+                        Circle().fill(.orange).frame(width: 6, height: 6).allowsHitTesting(false)
+                    }
                 }
             }
             IDEIconButton(systemImage: "list.bullet.rectangle", help: "Agent Activity", isActive: isActivityPresented) {
@@ -300,12 +312,12 @@ struct IDEAgentPanel: View {
 
     private var minimapItems: [IDEAgentMinimapItem] { IDEAgentMinimapItems.make(agent.entries) }
 
-    private var commandItems: [IDEAgentCommandItem] { IDEAgentCommandLog.items(agent.entries) }
+    private var commandItems: [IDEAgentCommandItem] { agent.selected.commandItems }
 
     /// Whether the chat ran a command, by tool name only, so the header does not parse arguments on every
     /// streamed update.
     private var hasCommands: Bool {
-        agent.entries.contains { entry in
+        !agent.selected.jobs.all.isEmpty || agent.entries.contains { entry in
             if case .toolCall(let name) = entry.kind { IDEAgentTranscriptRows.isCommandTool(name) } else { false }
         }
     }

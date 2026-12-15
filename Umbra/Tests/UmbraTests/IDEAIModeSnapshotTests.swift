@@ -1,4 +1,5 @@
 import AgentKit
+import UmbraAgentSupport
 import AppKit
 import SwiftUI
 import XCTest
@@ -197,6 +198,20 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         chat.appendEntryForTesting(tests)
         workspace.agent.isCommandsDrawerOpen = true
         try await renderDocked("docked-commands-drawer")
+
+        // A command that is still going, with no card of its own, and then stopped.
+        let jobs = chat.jobs
+        let server = IDEAgentJob(origin: .terminal, command: "npm run dev -- --port 3000", directory: base.path)
+        let run = Task {
+            try await jobs.run(AgentCommandSpec(
+                command: "echo 'ready on http://localhost:3000'; sleep 30", workingDirectory: base,
+                environment: ["PATH": "/usr/bin:/bin"], timeout: 30), as: server)
+        }
+        while jobs[server.id]?.output.text.isEmpty != false { try await Task.sleep(for: .milliseconds(10)) }
+        try await renderDocked("docked-commands-job")
+        jobs.stop(server.id)
+        _ = try await run.value
+        try await renderDocked("docked-commands-job-stopped")
     }
 
     private func renderDocked(_ name: String) async throws {

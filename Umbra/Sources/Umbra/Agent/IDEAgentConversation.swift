@@ -27,6 +27,8 @@ final class IDEAgentConversation: Identifiable {
     private(set) var subagents = IDEAgentSubagents()
     /// The helper agent whose transcript the panel shows instead of the chat's; nil shows the chat.
     var openSubagentID: String?
+    /// Every command Umbra started for this chat, apart from the cards that show them.
+    let jobs = IDEAgentJobs()
     /// Stop was pressed on children that outlived their turn, and some have yet to end.
     private(set) var isStoppingSubagents = false
     private(set) var stoppableTerminalCalls: Set<String> = []
@@ -386,6 +388,8 @@ final class IDEAgentConversation: Identifiable {
         self.appPermissionsFile = appPermissionsFile
         self.clientFactory = clientFactory
         self.mode = settings.mode
+        jobs.onChange = { [weak self] in self?.resave() }
+        jobs.currentPrompt = { [weak self] in self?.entries.last { $0.kind == .user }?.text ?? "" }
     }
 
     /// How full the model's window is, from 0 to 1; `nil` when the window or the use is not known.
@@ -752,7 +756,7 @@ final class IDEAgentConversation: Identifiable {
         let transport = IDEACPTransport(
             definition: definition, launch: launch, workingDirectory: root, environment: environment,
             leases: IDEACPAdapterManager.shared.store.leases)
-        var services = IDEACPHostServices.make(workspace: workspace, root: root, environment: environment)
+        var services = IDEACPHostServices.make(workspace: workspace, root: root, environment: environment, jobs: jobs)
         services.askText = { [weak self] prompt in await self?.askElicitation(prompt) }
         let provider = acpProviderEntry
         // `UMBRA_ACP_RECORD_DIR` records this process's traffic for replay tests (`IDEACPRecorder`).
@@ -1159,6 +1163,7 @@ final class IDEAgentConversation: Identifiable {
                 let run = self.currentRun
                 let checkpointed = await Self.completedChanges(session.checkpoints, run: run)
                 let terminals = await session.stoppableTerminalCalls
+                self.jobs.link(await session.terminalCallIDs)
                 let reported = Self.relativeEdits(await session.reportedFileEdits, root: root)
                 let scan = Task.detached(priority: .utility) { IDEACPWorkspaceSnapshot.capture(root: root) }
                 let current = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
@@ -1213,6 +1218,7 @@ final class IDEAgentConversation: Identifiable {
             }
         }
         currentRun = nil
+        jobs.link(await session.terminalCallIDs)
         isRunning = false
         // A child can still be asking after the turn that started it has ended.
         isAwaitingUser = subagents.hasWaiting
@@ -1377,12 +1383,19 @@ final class IDEAgentConversation: Identifiable {
 
     /// `!command` in the message field: runs it in the project like a terminal would, without asking (you
     /// wrote it), shows the output as a command card, and gives the agent the output with your next message.
-    /// Not while a run is going.
-    func runShell(_ command: String) {
+    /// Not while a run is going. `!command &` instead leaves it running as a job: no time limit, the chat
+    /// stays free, and nothing is sent to the agent. Returns whether it did that.
+    @discardableResult
+    func runShell(_ command: String) -> Bool {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isRunning, !isCompacting, !trimmed.isEmpty, let host, let root = effectiveRoot else { return }
+        guard !isRunning, !isCompacting, !trimmed.isEmpty, let host, let root = effectiveRoot else { return false }
         draft = ""
         promptRecall.reset()
+        if let background = Self.backgroundCommand(trimmed) {
+            appendNotice("Running in the background with no time limit: \(background). Its output and Stop are under Commands.")
+            startBackgroundJob(background, directory: root.path, prompt: "!" + trimmed)
+            return true
+        }
         append(IDEAgentEntry(kind: .user, text: "!" + trimmed))
         let callID = "shell-" + UUID().uuidString
         let arguments = (try? JSONValue.object(["command": .string(trimmed)]).serialized()) ?? "{}"
@@ -1392,17 +1405,23 @@ final class IDEAgentConversation: Identifiable {
         append(entry)
         isRunning = true
         status = "Running…"
+        let jobs = self.jobs
+        var job = IDEAgentJob(origin: .you, command: trimmed, directory: root.path)
+        job.callID = callID
+        let started = job
         shellTask = Task { [weak self] in
             let timeout = IDEAgentShellContext.timeout
             var output: ToolOutput
             var formatted: String
             do {
                 let environment = await host.agentCommandEnvironment()
-                let result = try await AgentCommandRunner.run(
+                let result = try await jobs.run(
                     AgentCommandSpec(command: trimmed, workingDirectory: root, environment: environment, timeout: timeout),
+                    as: started,
                     onOutput: { chunk in Task { @MainActor in self?.handle(.toolCallOutput(id: callID, chunk: chunk)) } })
                 formatted = IDERunCommandTool.format(command: trimmed, result: result, timeout: timeout)
                 output = ToolOutput(formatted, isError: result.exitCode != 0)
+                if result.timedOut { self?.appendNotice("To leave a command running, end it with &: !\(trimmed) &") }
             } catch {
                 formatted = "$ \(trimmed)\n\(error.localizedDescription)"
                 output = .error(error.localizedDescription)
@@ -1416,6 +1435,14 @@ final class IDEAgentConversation: Identifiable {
             self.status = nil
             self.shellTask = nil
         }
+        return false
+    }
+
+    /// The command of a `!command &` line: one trailing `&`, not `&&`, `|&` or an escaped one.
+    static func backgroundCommand(_ command: String) -> String? {
+        guard command.hasSuffix("&"), let before = command.dropLast().last, !"&|\\>".contains(before) else { return nil }
+        let rest = command.dropLast().trimmingCharacters(in: .whitespacesAndNewlines)
+        return rest.isEmpty ? nil : rest
     }
 
     /// Runs one prompt on the helper model in a read-only child and pastes its report into the
@@ -1787,6 +1814,7 @@ final class IDEAgentConversation: Identifiable {
         entries = []
         subagents = IDEAgentSubagents()
         openSubagentID = nil
+        jobs.reset()
         usage = TokenUsage()
         usageByModel = [:]
         cost = 0
@@ -1891,6 +1919,7 @@ final class IDEAgentConversation: Identifiable {
         // A chat saved mid-run (an interrupted run) can hold calls that never finished.
         IDEAgentEntry.settlingUnfinishedCalls(&entries)
         restoreSubagents(snapshot.host, blobs: blobs)
+        jobs.reset(to: IDEAgentSavedTranscript.jobs(in: snapshot.host))
         restoredRuns = saved.checkpoints
         checkpointLog = nil
         cost = saved.cost
@@ -2018,7 +2047,7 @@ final class IDEAgentConversation: Identifiable {
                 acpPinnedNative: acpPin != nil && acpPin?.agentID == nil,
                 acpSessionID: lastACPSessionID, acpLaunchFingerprint: acpLaunchFingerprint,
                 conversationArchive: conversationArchive, usageByModel: usageByModel,
-                subagents: subagents.all),
+                subagents: subagents.all, jobs: jobs.saved),
             children: children ?? restoredChildren)
         // A write failure only costs the history; it is not worth interrupting the user for.
         try? store.save(snapshot)
@@ -2097,6 +2126,7 @@ final class IDEAgentConversation: Identifiable {
         pendingOutput = [:]
         pendingChildEvents = []
         settleExternalSubagents()
+        jobs.stopAll()
         session = nil
         sessionFingerprint = nil
         acpSession = nil
@@ -2195,7 +2225,7 @@ final class IDEAgentConversation: Identifiable {
             Task { @MainActor in self?.noteAgentWrite(path: path, before: before, after: after, isRevert: isRevert) }
         })
         agentWorkspace = workspace
-        let support = IDEAgentCommandSupport(root: root, box: box)
+        let support = IDEAgentCommandSupport(root: root, box: box, jobs: jobs)
         var tools: [any AgentTool] = ReadOnlyTools.all(secretPatterns: settings.secretFilePatterns)
             + [IDEShowFileTool(root: root, box: box)]
         if !conversationArchive.isEmpty {
@@ -3371,16 +3401,83 @@ final class IDEAgentConversation: Identifiable {
 
     func stopCommand(entryID: UUID) {
         guard let callID = entries.first(where: { $0.id == entryID })?.callID else { return }
-        if callID.hasPrefix("shell-") {
+        if let job = jobs.running.last(where: { $0.callID == callID }) {
+            jobs.stop(job.id)
+        } else if callID.hasPrefix("shell-") {
             shellTask?.cancel()
         } else if let acpSession, stoppableTerminalCalls.contains(callID) {
             Task { await acpSession.stopTerminals(for: callID) }
         }
     }
 
+    var commandItems: [IDEAgentCommandItem] {
+        IDEAgentCommandLog.items(
+            entries, jobs: jobs.all, isExternalAgent: reportsForeignCommands, helper: { [subagents] in subagents[$0]?.title })
+    }
+
+    /// Whether an external agent runs commands of its own here, which Umbra only hears about.
+    var reportsForeignCommands: Bool { isACPConversation }
+
+    /// Run Again: the user's own run of a finished job, as it ran (folder, added variables, sandbox), in
+    /// the background, so it can stay running while you work.
+    func rerunJob(_ id: UUID) {
+        guard let job = jobs[id], !job.isRunning, job.cannotRerun == nil, host != nil else { return }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: job.directory, isDirectory: &isDirectory), isDirectory.boolValue else {
+            appendNotice("Cannot run that command again: \(job.directory) is gone.")
+            return
+        }
+        startBackgroundJob(
+            job.command, directory: job.directory, environment: job.environment,
+            sandboxProfile: job.sandboxProfile, prompt: job.prompt)
+    }
+
+    /// A command of the user's own that does not take the chat's turn and has no time limit.
+    private func startBackgroundJob(
+        _ command: String, directory: String, environment extra: [String: String] = [:],
+        sandboxProfile: String? = nil, prompt: String
+    ) {
+        guard let host else { return }
+        let jobs = self.jobs
+        let generation = jobs.generation
+        var job = IDEAgentJob(origin: .you, command: command, directory: directory)
+        job.prompt = prompt
+        job.environment = extra
+        let started = job
+        Task {
+            var environment = await host.agentCommandEnvironment()
+            environment.merge(extra) { $1 }
+            // The chat was closed or emptied while the environment was read.
+            guard jobs.generation == generation else { return }
+            _ = try? await jobs.run(
+                AgentCommandSpec(
+                    command: command, workingDirectory: URL(fileURLWithPath: directory, isDirectory: true),
+                    environment: environment, timeout: .infinity, sandboxProfile: sandboxProfile),
+                as: started)
+        }
+    }
+
+    /// Saves the chat after something outside a run changed what it keeps.
+    private func resave() {
+        guard !isRunning else { return }
+        if acpSession != nil {
+            saveAfterSubagent()
+        } else if let session {
+            Task { [weak self] in
+                let items = await session.items
+                let checkpoints = await session.checkpoints.snapshot()
+                guard let self, !self.isRunning, self.session === session else { return }
+                self.persist(items: items, checkpoints: checkpoints)
+            }
+        } else if let restoredItems {
+            persist(items: restoredItems, checkpoints: restoredRuns)
+        }
+    }
+
     func canStopCommand(entryID: UUID) -> Bool {
         guard let entry = entries.first(where: { $0.id == entryID }), entry.output == nil, let callID = entry.callID else { return false }
         return callID.hasPrefix("shell-") || stoppableTerminalCalls.contains(callID)
+            || jobs.running.contains { $0.callID == callID }
     }
 
     /// Stops the running child started by one `task`/`explore` call, if any.

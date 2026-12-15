@@ -586,6 +586,16 @@ public actor ACPClientSession {
         })
     }
 
+    /// The tool call that shows each of the chat's own terminals, by terminal id, so a host that keeps
+    /// its terminals apart from the transcript can point from one to the other.
+    public var terminalCallIDs: [String: String] {
+        var calls: [String: String] = [:]
+        for (key, call) in knownToolCalls where key.owner == nil {
+            for id in call.terminalIDs { calls[id] = key.id }
+        }
+        return calls
+    }
+
     public func stopTerminals(for callID: String) async {
         guard stoppableTerminalCalls.contains(callID), let kill = hostServices.killTerminal,
               let terminals = knownToolCalls[CallKey(owner: nil, id: callID)]?.terminalIDs else { return }

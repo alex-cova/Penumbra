@@ -5,8 +5,10 @@ import Foundation
 /// checkpoint recording in `ACPClientSession`), `terminal/*` through `AgentCommandRunner`.
 /// Capabilities are advertised strictly from what is provided here (plan step 4/5).
 enum IDEACPHostServices {
-    static func make(workspace: IDEAgentWorkspace, root: URL, environment: [String: String] = [:]) -> ACPHostServices {
-        let terminals = IDEACPTerminalStore(root: root, workspace: workspace, environment: environment)
+    static func make(
+        workspace: IDEAgentWorkspace, root: URL, environment: [String: String] = [:], jobs: IDEAgentJobs? = nil
+    ) -> ACPHostServices {
+        let terminals = IDEACPTerminalStore(root: root, workspace: workspace, environment: environment, jobs: jobs)
         return ACPHostServices(
             readTextFile: { request in
                 try await workspace.readText(path: relativePath(request.path, workspace: workspace))
@@ -77,11 +79,14 @@ final class IDEACPTerminalStore: @unchecked Sendable {
     private let workspace: IDEAgentWorkspace
     /// The agent process environment. Terminals do not inherit the editor's full environment.
     private let environment: [String: String]
+    /// The chat's jobs, where its terminals are listed and can be stopped.
+    private let jobs: IDEAgentJobs?
 
-    init(root: URL, workspace: IDEAgentWorkspace, environment: [String: String]) {
+    init(root: URL, workspace: IDEAgentWorkspace, environment: [String: String], jobs: IDEAgentJobs? = nil) {
         self.root = root
         self.workspace = workspace
         self.environment = environment
+        self.jobs = jobs
     }
 
     func create(_ request: ACPCreateTerminalRequest) async throws -> String {
@@ -93,14 +98,25 @@ final class IDEACPTerminalStore: @unchecked Sendable {
         for variable in request.env { commandEnvironment[variable.name] = variable.value }
         let byteLimit = min(max(request.outputByteLimit ?? 256 * 1024, 0), 256 * 1024)
         lock.withLock { entries[id] = Entry(byteLimit: byteLimit) }
+        var job = IDEAgentJob(origin: .terminal, command: commandLine, directory: cwd.path)
+        job.sessionID = request.sessionId
+        job.terminalID = id
+        job.environment = Dictionary(request.env.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
+        let started = job
         let task = Task { [weak self] in
             guard let self else { return }
             do {
-                let result = try await AgentCommandRunner.run(
-                    AgentCommandSpec(command: commandLine, workingDirectory: cwd, environment: commandEnvironment, timeout: 3600),
-                    onOutput: { [weak self] chunk in
-                        self?.lock.withLock { self?.entries[id]?.append(chunk) }
-                    })
+                let spec = AgentCommandSpec(
+                    command: commandLine, workingDirectory: cwd, environment: commandEnvironment,
+                    timeout: IDEAgentJobs.timeout)
+                let onOutput: @Sendable (String) -> Void = { [weak self] chunk in
+                    self?.lock.withLock { self?.entries[id]?.append(chunk) }
+                }
+                let result = if let jobs {
+                    try await jobs.run(spec, as: started, onOutput: onOutput)
+                } else {
+                    try await AgentCommandRunner.run(spec, onOutput: onOutput)
+                }
                 lock.withLock {
                     // The streamed tail already respects the terminal's byte limit.
                     entries[id]?.exitCode = result.exitCode

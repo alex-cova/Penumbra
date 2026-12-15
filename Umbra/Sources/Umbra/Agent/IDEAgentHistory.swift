@@ -175,7 +175,7 @@ extension IDEAgentSavedTranscript {
         modelChoice: IDEAIModelChoice? = nil, runInProgress: Bool = false, queued: [String] = [], chatRoot: String? = nil,
         acpPinnedAgentID: UUID? = nil, acpPinnedNative: Bool = false, acpSessionID: String? = nil,
         acpLaunchFingerprint: String? = nil, conversationArchive: [HandoffTurn] = [],
-        usageByModel: [String: TokenUsage] = [:], subagents: [IDEAgentSubagent] = []
+        usageByModel: [String: TokenUsage] = [:], subagents: [IDEAgentSubagent] = [], jobs: [IDEAgentPersistedJob] = []
     ) -> Data? {
         try? JSONEncoder().encode(IDEAgentSavedTranscript(
             entries: entries.compactMap(IDEAgentPersistedEntry.init), cost: cost, todos: todos.isEmpty ? nil : todos,
@@ -186,11 +186,16 @@ extension IDEAgentSavedTranscript {
             acpSessionID: acpSessionID, acpLaunchFingerprint: acpLaunchFingerprint,
             conversationArchive: conversationArchive.isEmpty ? nil : conversationArchive,
             usageByModel: usageByModel.isEmpty ? nil : usageByModel,
-            subagents: subagents.isEmpty ? nil : subagents.map(IDEAgentPersistedSubagent.init)))
+            subagents: subagents.isEmpty ? nil : subagents.map(IDEAgentPersistedSubagent.init),
+            jobs: jobs.isEmpty ? nil : jobs))
     }
 
     static func subagents(in data: Data?) -> [IDEAgentPersistedSubagent] {
         data.flatMap { try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: $0) }?.subagents ?? []
+    }
+
+    static func jobs(in data: Data?) -> [IDEAgentPersistedJob] {
+        data.flatMap { try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: $0) }?.jobs ?? []
     }
 
     /// A blob from before cost was saved is a bare array of rows; it reads as having no known cost.
