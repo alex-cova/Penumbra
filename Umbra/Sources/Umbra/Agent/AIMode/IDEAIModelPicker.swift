@@ -21,6 +21,8 @@ struct IDEAIModelPicker: View {
     let mode: IDEAIModelPickerMode
     let onSelect: (IDEAIModelChoice) -> Void
     let onManage: () -> Void
+    /// The widest the name gets before it is cut in the middle; the message box narrows it when it is short of room.
+    var maxLabelWidth: CGFloat = 220
 
     private var store: IDELocalModelsStore { IDELocalModelsStore.shared }
 
@@ -71,7 +73,7 @@ struct IDEAIModelPicker: View {
             .font(IDEAppearance.Typography.caption)
             .lineLimit(1)
             .truncationMode(.middle)
-            .frame(maxWidth: 220)
+            .frame(maxWidth: maxLabelWidth)
     }
 
     private var labelText: AttributedString {

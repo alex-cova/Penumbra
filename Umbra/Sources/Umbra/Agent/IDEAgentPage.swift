@@ -20,16 +20,13 @@ struct IDEAgentPage: View {
         VStack(spacing: 0) {
             IDEAgentPageBar(onDock: dock, onClose: onClose)
             IDEAgentPanel(agent: agent, placement: .page)
-                .frame(maxWidth: Self.columnWidth)
+                .frame(maxWidth: IDEAgentLayoutMetrics.readingColumn)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, IDEAppearance.Spacing.lg)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(IDEAppearance.ColorToken.panel)
     }
-
-    /// Long lines stay readable. Wider than the side panel, short of a full editor width.
-    private static let columnWidth: CGFloat = 800
 
     private func dock() {
         guard agent.settings.opensAsPage else { return }

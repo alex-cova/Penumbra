@@ -43,9 +43,13 @@ struct IDEAgentErrorRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-            Label(entry.text, systemImage: "exclamationmark.triangle.fill")
-                .font(IDEAppearance.Typography.caption)
+            // A word as well as a colour, so a failure reads without relying on red.
+            Label(entry.canResume ? "Interrupted" : "Failed", systemImage: "exclamationmark.triangle.fill")
+                .font(IDEAppearance.Typography.caption.weight(.semibold))
                 .foregroundStyle(IDEAppearance.ColorToken.error)
+            Text(entry.text)
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if entry.canRetry {
@@ -61,6 +65,11 @@ struct IDEAgentErrorRow: View {
                     .help("Carry on from the last saved step")
             }
         }
+        .padding(IDEAppearance.Spacing.sm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(IDEAppearance.ColorToken.error.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -115,7 +124,7 @@ struct IDEAgentUserRow: View {
     }
 
     private var content: some View {
-        Group {
+        IDEAgentBubbleLayout {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 Text(IDEAgentFormat.userMessage(entry.text))
                     .font(IDEAppearance.Typography.body)
@@ -145,10 +154,33 @@ struct IDEAgentUserRow: View {
                 }
             }
             .padding(IDEAppearance.Spacing.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .background(IDEAppearance.ColorToken.card)
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
+            // The request sits at the trailing edge on its own surface; answers stay plain and leading.
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Your message")
         }
+    }
+}
+
+/// Puts its one child at the trailing edge, as wide as its content up to `fraction` of the width it is offered:
+/// the user's message as a bubble that never spans the whole column.
+struct IDEAgentBubbleLayout: Layout {
+    var fraction: CGFloat = 0.85
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let width = proposal.width ?? child.sizeThatFits(.unspecified).width
+        let size = child.sizeThatFits(ProposedViewSize(width: width * fraction, height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let size = child.sizeThatFits(ProposedViewSize(width: bounds.width * fraction, height: nil))
+        child.place(
+            at: CGPoint(x: bounds.maxX - size.width, y: bounds.minY), anchor: .topLeading,
+            proposal: ProposedViewSize(width: size.width, height: size.height))
     }
 }
 

@@ -14,6 +14,32 @@ enum IDEAgentTranscriptRow: Identifiable, Equatable {
         case .work(let group): group.id
         }
     }
+
+    /// A turn begins with the user's message; the transcript opens it with more space than there is between
+    /// the rows of one turn.
+    var startsTurn: Bool {
+        if case .entry(let entry) = self { entry.kind == .user } else { false }
+    }
+}
+
+/// Whether a work group shows its calls. The user's own toggle wins. Otherwise a group is open while the run
+/// is adding to it and closed after, except that a reader who has scrolled up keeps a group open that they
+/// saw open: closing it would pull the text they are reading upward.
+enum IDEAgentWorkGroupExpansion {
+    static func isExpanded(toggle: Bool?, isLive: Bool, wasOpenWhileLive: Bool, isPinned: Bool) -> Bool {
+        if let toggle { return toggle }
+        if isLive { return true }
+        return wasOpenWhileLive && !isPinned
+    }
+}
+
+/// The groups that were open while live, so `IDEAgentWorkGroupExpansion` can hold them for a reader who
+/// scrolled up. Not observed: it changes while rows are drawn.
+final class IDEAgentOpenWhileLiveGroups {
+    private var ids: Set<UUID> = []
+    func note(_ id: UUID) { ids.insert(id) }
+    func contains(_ id: UUID) -> Bool { ids.contains(id) }
+    func removeAll() { ids.removeAll() }
 }
 
 /// Consecutive tool calls between two things worth reading on their own (a reply, an approval, an error).

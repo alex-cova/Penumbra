@@ -333,6 +333,29 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
     }
 
+    /// The message box when there is little room: the narrowest dock, a long model name, an attachment and a
+    /// several-line draft. The permission chip and Send stay inside the card at every width.
+    func testComposerInANarrowDock() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        workspace.agent.settings.model = "claude-sonnet-5-5-extended-thinking-preview"
+        IDEAgentChatFixture.apply(.streaming, to: chat)
+        let png = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor.systemTeal.setFill()
+            rect.fill()
+            return true
+        }
+        if let data = png.tiffRepresentation.flatMap({ NSBitmapImageRep(data: $0) })?.representation(using: .png, properties: [:]) {
+            chat.attachImages([IDEAttachedImage(mediaType: "image/png", data: data, pixelSize: CGSize(width: 8, height: 8))])
+        }
+        workspace.agent.draft = "Explain why the second test fails\nand what changed in the parser\nsince the last release."
+        for width in [IDEAgentLayoutMetrics.dockMinWidth, 340, 420] {
+            try await renderDocked("composer-narrow-\(Int(width))", width: CGFloat(width), height: 640)
+        }
+    }
+
     /// Helper agents in the docked chat (a card waiting on a nested one), one helper's own page in the
     /// panel and in AI mode, and the Activity list.
     func testExternalSubagents() async throws {

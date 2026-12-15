@@ -314,14 +314,22 @@ struct IDEAgentToolCard: View {
                 IDEAgentSubagentStrips(ids: entry.subagentIDs)
             }
         }
-        .background(IDEAppearance.ColorToken.card.opacity(IDEAppearance.Opacity.dimmed))
+        .background(entry.output?.isError == true
+            ? IDEAppearance.ColorToken.error.opacity(0.1) : IDEAppearance.ColorToken.card.opacity(IDEAppearance.Opacity.dimmed))
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
     }
 
     @ViewBuilder private var statusIcon: some View {
         if let output = entry.output {
-            Image(systemName: output.isError ? "xmark.circle.fill" : "checkmark.circle")
-                .foregroundStyle(output.isError ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
+            if output.isError {
+                // The word travels with the icon, so a failed call does not depend on its colour.
+                Label("Failed", systemImage: "xmark.circle.fill")
+                    .font(IDEAppearance.Typography.caption.weight(.semibold))
+                    .foregroundStyle(IDEAppearance.ColorToken.error)
+            } else {
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
         } else {
             ProgressView().controlSize(.mini)
         }

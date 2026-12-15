@@ -120,7 +120,7 @@ struct IDEAIChatView: View {
                     }
                 }
             }
-            .frame(maxWidth: IDEAIChatView.columnWidth)
+            .frame(maxWidth: IDEAgentLayoutMetrics.readingColumn)
             .padding(IDEAppearance.Spacing.md)
             .frame(maxWidth: .infinity)
         }
@@ -136,9 +136,6 @@ struct IDEAIChatView: View {
             chat.submit()
         }
     }
-
-    /// Long lines stay readable.
-    static let columnWidth: CGFloat = 760
 
     private var composerColumn: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
@@ -184,7 +181,7 @@ struct IDEAIChatView: View {
                     onSelect: { workspace.aiMode.selectModel($0, for: .chat) }, onManage: { workspace.aiMode.isModelsPresented = true })
             }
         }
-        .frame(maxWidth: Self.columnWidth)
+        .frame(maxWidth: IDEAgentLayoutMetrics.readingColumn)
         .padding(.horizontal, IDEAppearance.Spacing.md)
         .padding(.bottom, IDEAppearance.Spacing.md)
         .frame(maxWidth: .infinity)

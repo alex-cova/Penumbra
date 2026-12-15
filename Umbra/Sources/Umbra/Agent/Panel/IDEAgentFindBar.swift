@@ -62,6 +62,10 @@ struct IDEAgentFindBar: View {
 final class IDEAgentScrollPosition {
     var metrics = IDEAgentScrollMetrics(offset: 0, contentHeight: 0, viewportHeight: 0)
 
+    /// Whether the transcript follows new output. Not observed: it is read when a row is drawn anyway, and a
+    /// scroll must not redraw the panel.
+    @ObservationIgnored var isPinned = true
+
     /// The visible part as shares of the content: (top, bottom), both in 0…1.
     var visibleRange: (top: Double, bottom: Double) {
         guard metrics.contentHeight > 0 else { return (0, 1) }

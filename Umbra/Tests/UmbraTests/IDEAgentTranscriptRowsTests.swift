@@ -154,4 +154,56 @@ import Testing
             == "2 files changed, 12 lines added, 3 removed. Show the changes")
         #expect(IDEAgentChangesPill.accessibilityLabel(files: 1, added: 0, removed: 0) == "1 file changed. Show the changes")
     }
+
+    @Test func aTurnStartsWithTheUsersMessage() {
+        func call(_ name: String) -> IDEAgentEntry {
+            var entry = IDEAgentEntry(kind: .toolCall(name: name), text: "{}")
+            entry.output = ToolOutput("ok")
+            return entry
+        }
+        func text(_ kind: IDEAgentEntry.Kind, _ text: String) -> IDEAgentEntry { IDEAgentEntry(kind: kind, text: text) }
+        let entries = [
+            text(.user, "fix it"), call("read_file"), call("grep"), text(.assistant, "Done."),
+            text(.user, "and the tests?"), text(.assistant, "Yes."),
+        ]
+        let rows = IDEAgentTranscriptRows.make(entries, isRunning: false)
+        #expect(rows.map(\.startsTurn) == [true, false, false, true, false])
+    }
+}
+
+@Suite struct IDEAgentWorkGroupExpansionTests {
+    private func expanded(
+        toggle: Bool? = nil, isLive: Bool, wasOpenWhileLive: Bool = false, isPinned: Bool = true
+    ) -> Bool {
+        IDEAgentWorkGroupExpansion.isExpanded(
+            toggle: toggle, isLive: isLive, wasOpenWhileLive: wasOpenWhileLive, isPinned: isPinned)
+    }
+
+    @Test func aLiveGroupIsOpenAndAFinishedOneClosesWhileTheReaderFollows() {
+        #expect(expanded(isLive: true))
+        #expect(!expanded(isLive: false, wasOpenWhileLive: true, isPinned: true))
+        #expect(!expanded(isLive: false))
+    }
+
+    @Test func aReaderWhoScrolledUpKeepsTheGroupTheySawOpen() {
+        #expect(expanded(isLive: false, wasOpenWhileLive: true, isPinned: false))
+        // A group they never saw open has nothing to keep.
+        #expect(!expanded(isLive: false, wasOpenWhileLive: false, isPinned: false))
+    }
+
+    @Test func theUsersOwnToggleAlwaysWins() {
+        #expect(!expanded(toggle: false, isLive: true))
+        #expect(expanded(toggle: true, isLive: false))
+        #expect(!expanded(toggle: false, isLive: false, wasOpenWhileLive: true, isPinned: false))
+    }
+
+    @Test func theOpenGroupsAreRemembered() {
+        let memory = IDEAgentOpenWhileLiveGroups()
+        let id = UUID()
+        #expect(!memory.contains(id))
+        memory.note(id)
+        #expect(memory.contains(id))
+        memory.removeAll()
+        #expect(!memory.contains(id))
+    }
 }

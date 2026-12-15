@@ -12,6 +12,26 @@ struct IDEACPConfigChip: View {
 
     var body: some View {
         Menu {
+            IDEACPConfigItems(conversation: conversation)
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Other options this agent advertised. The model, effort and speed are on the model picker.")
+        .accessibilityLabel("Agent options")
+    }
+}
+
+/// The advertised options as menu items: a select option is a submenu, one with no values is text. Shared by
+/// the chip and the message box's overflow menu.
+struct IDEACPConfigItems: View {
+    let conversation: IDEAgentConversation
+
+    var body: some View {
             ForEach(conversation.acpDisplayedConfigOptions, id: \.id) { option in
                 let choices = option.selectableChoices
                 if choices.isEmpty {
@@ -32,15 +52,5 @@ struct IDEACPConfigChip: View {
                     }
                 }
             }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
-                .font(IDEAppearance.Typography.caption)
-                .foregroundStyle(IDEAppearance.ColorToken.muted)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Other options this agent advertised. The model, effort and speed are on the model picker.")
-        .accessibilityLabel("Agent options")
     }
 }

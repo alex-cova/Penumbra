@@ -5,8 +5,8 @@ import AppKit
 import LocalModelStore
 import SwiftUI
 
-/// The agent panel's composer: status, queued messages, image chips, the browser-notes chip,
-/// suggestions and the field row. Extracted from `IDEAgentPanel` so the panel body stays a
+/// The agent panel's composer: status, queued messages, suggestions and the field row (whose card holds the
+/// image chips and the browser-notes chip). Extracted from `IDEAgentPanel` so the panel body stays a
 /// composition of subviews.
 struct IDEAgentComposerView: View {
     let agent: IDEAgentController
@@ -48,15 +48,6 @@ struct IDEAgentComposerView: View {
             if !agent.selected.queue.isEmpty {
                 IDEAgentQueuedMessages(conversation: agent.selected, toast: { agent.showToast($0) })
             }
-            if !agent.selected.pendingImages.isEmpty {
-                IDEAgentImageChips(images: agent.selected.pendingImages) { agent.selected.removePendingImage($0) }
-            }
-            if isAIMode, let browser = workspace.aiMode.browser, !browser.annotations.userOpenItems.isEmpty {
-                IDEAgentBrowserNotesChip(
-                    notes: browser.annotations.userOpenItems, isAttached: agent.selected.attachesBrowserNotes,
-                    toggle: { agent.selected.attachesBrowserNotes.toggle() },
-                    show: { workspace.mode.toggleAIInspector(tab: .browser) })
-            }
             if composerState.isShowingSuggestions {
                 IDEAgentSuggestionList(state: composerState) { index in
                     composerState.selectedIndex = index
@@ -97,7 +88,8 @@ struct IDEAgentComposerView: View {
                     .accessibilityIdentifier("agent.composer.lengthWarning")
             }
         }
-        .padding(IDEAppearance.Spacing.sm)
+        .padding(.horizontal, IDEAgentLayoutMetrics.gutter)
+        .padding(.vertical, IDEAppearance.Spacing.sm)
     }
 
     private var fieldRow: some View {

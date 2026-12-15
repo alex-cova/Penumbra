@@ -212,13 +212,14 @@ public struct IDERootView: View {
 
                 if isAgentDocked {
                     IDEAgentPanel(agent: workspace.agent)
-                        .frame(width: agentPanelWidth)
+                        .frame(width: max(agentPanelWidth, IDEAgentLayoutMetrics.dockMinWidth))
                         .idePanel()
                         .padding(.leading, IDEAppearance.Spacing.panelGap)
                         .overlay(alignment: .leading) {
                             // Include the card edge in the hit area without covering the editor.
                             IDESidebarResizeHandle(
-                                width: $agentPanelWidth, edge: .trailing, showsGrip: true
+                                width: $agentPanelWidth, edge: .trailing, showsGrip: true,
+                                minWidth: IDEAgentLayoutMetrics.dockMinWidth
                             )
                         }
                         .ideTransition(.opacity)
@@ -553,6 +554,8 @@ struct IDESidebarResizeHandle: View {
     @Binding var width: Double
     var edge: Edge = .leading
     var showsGrip = false
+    /// The narrowest the drag can make it.
+    var minWidth = IDEAppearance.Spacing.sidebarMinWidth
     /// The width when the drag began; see `IDETerminalResizeHandle.startHeight`.
     @State private var startWidth: Double?
 
@@ -563,7 +566,7 @@ struct IDESidebarResizeHandle: View {
             startWidth = start
             let delta = edge == .leading ? movement : -movement
             width = min(
-                max(start + delta, IDEAppearance.Spacing.sidebarMinWidth),
+                max(start + delta, minWidth),
                 IDEAppearance.Spacing.sidebarMaxWidth
             )
         } onEnd: {

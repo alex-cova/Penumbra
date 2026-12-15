@@ -23,6 +23,7 @@ struct IDEAgentPanel: View {
     @State private var isDiscardWorktreePresented = false
     /// Work groups the user opened or closed, by group id; the others follow `isLive`.
     @State private var groupToggles: [UUID: Bool] = [:]
+    @State private var openWhileLive = IDEAgentOpenWhileLiveGroups()
     /// Whether each card waiting on the user is on screen, as its row reports it. A card that never
     /// reported (not built yet, far below) counts as hidden after a moment.
     @State private var pendingVisibility: [UUID: Bool] = [:]
@@ -291,26 +292,32 @@ struct IDEAgentPanel: View {
                 scrollTarget: $scrollTarget,
                 position: scrollPosition
             ) {
-                LazyVStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
-                    ForEach(IDEAgentTranscriptRows.make(agent.entries, isRunning: agent.isRunning)) { row in
-                        switch row {
-                        case .entry(let entry)
-                            where entry.isWaitingForUser || agent.selected.isWaitingOnSubagent(entry):
-                            IDEAgentEntryView(entry: entry).id(entry.id)
-                                .ideFindHighlight(entry.id == findCurrent)
-                                .onScrollVisibilityChange(threshold: 0.3) { pendingVisibility[entry.id] = $0 }
-                                // A lazy row that is dropped reports no change; gone is out of view.
-                                .onDisappear { pendingVisibility[entry.id] = false }
-                        case .entry(let entry):
-                            IDEAgentEntryView(entry: entry).id(entry.id)
-                                .ideFindHighlight(entry.id == findCurrent)
-                        case .work(let group):
-                            IDEAgentWorkGroupView(group: group, isExpanded: expansion(of: group), highlightedID: findCurrent)
-                                .id(group.id)
+                let rows = IDEAgentTranscriptRows.make(agent.entries, isRunning: agent.isRunning)
+                LazyVStack(alignment: .leading, spacing: IDEAgentLayoutMetrics.groupSpacing) {
+                    ForEach(rows) { row in
+                        Group {
+                            switch row {
+                            case .entry(let entry)
+                                where entry.isWaitingForUser || agent.selected.isWaitingOnSubagent(entry):
+                                IDEAgentEntryView(entry: entry).id(entry.id)
+                                    .ideFindHighlight(entry.id == findCurrent)
+                                    .onScrollVisibilityChange(threshold: 0.3) { pendingVisibility[entry.id] = $0 }
+                                    // A lazy row that is dropped reports no change; gone is out of view.
+                                    .onDisappear { pendingVisibility[entry.id] = false }
+                            case .entry(let entry):
+                                IDEAgentEntryView(entry: entry).id(entry.id)
+                                    .ideFindHighlight(entry.id == findCurrent)
+                            case .work(let group):
+                                IDEAgentWorkGroupView(group: group, isExpanded: expansion(of: group), highlightedID: findCurrent)
+                                    .id(group.id)
+                            }
                         }
+                        // A new turn opens with more room than the rows inside one.
+                        .padding(.top, row.startsTurn && row.id != rows.first?.id
+                            ? IDEAgentLayoutMetrics.turnSpacing - IDEAgentLayoutMetrics.groupSpacing : 0)
                     }
                 }
-                .padding(IDEAppearance.Spacing.md)
+                .padding(IDEAgentLayoutMetrics.gutter)
                 .padding(.trailing, showsMinimap ? IDEAgentMinimapRail.width : 0)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { transcriptWidth = $0 }
@@ -381,10 +388,18 @@ struct IDEAgentPanel: View {
         }
     }
 
-    /// A group the user has not toggled is open while the run is adding to it, and closed after.
+    /// A group the user has not toggled is open while the run is adding to it, and closed after, unless the
+    /// reader has scrolled up and was looking at it open (`IDEAgentWorkGroupExpansion`).
     private func expansion(of group: IDEAgentWorkGroup) -> Binding<Bool> {
-        Binding(
-            get: { groupToggles[group.id] ?? group.isLive },
+        let memory = openWhileLive
+        let position = scrollPosition
+        return Binding(
+            get: {
+                if group.isLive { memory.note(group.id) }
+                return IDEAgentWorkGroupExpansion.isExpanded(
+                    toggle: groupToggles[group.id], isLive: group.isLive,
+                    wasOpenWhileLive: memory.contains(group.id), isPinned: position.isPinned)
+            },
             set: { groupToggles[group.id] = $0 })
     }
 
