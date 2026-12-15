@@ -17,12 +17,51 @@ final class IDEAgentConversation: Identifiable {
     static let flushInterval: Duration = .milliseconds(50)
 
     private(set) var entries: [IDEAgentEntry] = []
+    private(set) var liveChanges: [IDEAgentFileChange] = []
+    private(set) var changeScanLimited = false
+    private(set) var sharedCheckoutDuringRun = false
+    @ObservationIgnored var onRunStarted: (() -> Void)?
+    private(set) var runningChildren: [AgentSession.ChildInfo] = []
+    private(set) var runningChildCalls: [String: String] = [:]
+    private(set) var stoppableTerminalCalls: Set<String> = []
+    private(set) var runStartedAt: Date?
+    struct RecentRun: Identifiable {
+        let id = UUID()
+        let conversationID: UUID
+        let promptID: UUID?
+        let title: String
+        let provider: String
+        let outcome: String
+        let finishedAt: Date
+    }
+    private(set) var recentRuns: [RecentRun] = []
     private(set) var isRunning = false {
         // A wait to retry belongs to a run; however the run ended, it is over.
         didSet {
-            guard !isRunning else { return }
+            if isRunning {
+                if !oldValue {
+                    runStartedAt = Date()
+                    activityOutcome = "Finished"
+                    changeScanLimited = false
+                    sharedCheckoutDuringRun = false
+                    onRunStarted?()
+                }
+                return
+            }
+            liveChanges = []
+            runningChildren = []
+            runningChildCalls = [:]
+            stoppableTerminalCalls = []
             if retryState != nil { retryState = nil }
-            if oldValue { lastActivity = Date() }
+            if oldValue {
+                let now = Date()
+                lastActivity = now
+                let prompt = entries.last { $0.kind == .user }
+                recentRuns.insert(RecentRun(conversationID: conversationID, promptID: prompt?.id,
+                                             title: prompt?.text ?? title, provider: activityProvider,
+                                             outcome: activityOutcome, finishedAt: now), at: 0)
+                if recentRuns.count > 8 { recentRuns.removeLast() }
+            }
         }
     }
     /// What the run is doing right now, for the panel's status line.
@@ -628,7 +667,7 @@ final class IDEAgentConversation: Identifiable {
     func prepareACP() {
         guard isACPConversation, acpSession == nil, acpPrepareTask == nil, !isRunning,
               acpLiveState != .connecting, acpLiveState != .connected,
-              let host, let root = host.agentProjectRoot
+              let host, let root = effectiveRoot
         else { return }
         acpPrepareTask = Task { [weak self] in
             guard let self else { return }
@@ -1086,21 +1125,65 @@ final class IDEAgentConversation: Identifiable {
         _ stream: AsyncStream<AgentEvent>, session: ACPClientSession,
         snapshot: IDEACPWorkspaceSnapshot, root: URL
     ) async {
+        persist(items: Self.acpItems(entries), checkpoints: await session.checkpoints?.snapshot() ?? [], interrupted: true)
+        let updates = Task { [weak self] in
+            var lastSaved: [IDEAgentFileChange] = []
+            while !Task.isCancelled {
+                guard let self, self.isRunning else { return }
+                let run = self.currentRun
+                let checkpointed = await Self.completedChanges(session.checkpoints, run: run)
+                let terminals = await session.stoppableTerminalCalls
+                let reported = Self.relativeEdits(await session.reportedFileEdits, root: root)
+                let scan = Task.detached(priority: .utility) { IDEACPWorkspaceSnapshot.capture(root: root) }
+                let current = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+                guard !Task.isCancelled, self.currentRun == run, self.isRunning else {
+                    if Task.isCancelled || !self.isRunning { return }
+                    continue
+                }
+                let known = Set(checkpointed.map(\.path))
+                if self.stoppableTerminalCalls != terminals { self.stoppableTerminalCalls = terminals }
+                self.changeScanLimited = current.isLimited || snapshot.isLimited
+                self.publishLiveChanges(checkpointed + current.changes(since: snapshot, reported: reported).filter { !known.contains($0.path) })
+                if lastSaved != checkpointed {
+                    lastSaved = checkpointed
+                    let saved = await session.checkpoints?.snapshot() ?? []
+                    guard !Task.isCancelled, self.isRunning else { return }
+                    self.persist(items: Self.acpItems(self.entries), checkpoints: saved, interrupted: true)
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        defer { updates.cancel() }
         for await event in stream {
             handle(event)
             if case .runStarted = event { refreshACPHeaderState() }
         }
+        updates.cancel()
+        guard !Task.isCancelled else { return }
         flush()
         if let currentRun, let checkpoints = session.checkpoints {
             let after = await Task.detached { IDEACPWorkspaceSnapshot.capture(root: root) }.value
-            await IDEACPWorkspaceSnapshot.record(
-                before: snapshot, after: after, run: currentRun, checkpoints: checkpoints)
-            let changes = await checkpoints.changes(in: currentRun)
+            guard !Task.isCancelled else { return }
+            let reported = Self.relativeEdits(await session.reportedFileEdits, root: root)
+            changeScanLimited = after.isLimited || snapshot.isLimited
+            let excludeUnconfirmed = sharedCheckoutDuringRun
+            let observed = await IDEACPWorkspaceSnapshot.record(
+                before: snapshot, after: after, run: currentRun, checkpoints: checkpoints,
+                reported: reported, excludeUnconfirmed: excludeUnconfirmed)
+            let byPath = Dictionary(uniqueKeysWithValues: observed.map { ($0.path, $0) })
+            let changes = await Self.completedChanges(checkpoints, run: currentRun)
             if !changes.isEmpty {
                 var entry = IDEAgentEntry(kind: .changes, text: "")
                 entry.run = currentRun
-                entry.fileChanges = changes.map { IDEAgentFileChange(path: $0.path, original: $0.original) }
+                entry.fileChanges = changes.map { byPath[$0.path] ?? $0 }
+                entry.changeScanLimited = changeScanLimited
                 append(entry)
+            }
+            if excludeUnconfirmed {
+                appendReviewOnlyChanges(observed.filter(\.inferredFromDisk))
+            }
+            if changeScanLimited && changes.isEmpty && !(excludeUnconfirmed && observed.contains(where: \.inferredFromDisk)) {
+                appendNotice("The file scan could not cover every workspace file.")
             }
         }
         currentRun = nil
@@ -1126,6 +1209,32 @@ final class IDEAgentConversation: Identifiable {
         drainQueue()
     }
 
+    private static func relativeEdits(_ edits: [String: ACPClientSession.ReportedFileEdit], root: URL)
+        -> [String: ACPClientSession.ReportedFileEdit] {
+        let jail = PathJail(root: root)
+        return edits.values.reduce(into: [:]) { paths, edit in
+            guard let url = try? jail.resolve(edit.path) else { return }
+            paths[jail.relativePath(of: url)] = edit
+        }
+    }
+
+    func markSharedCheckout() { sharedCheckoutDuringRun = true }
+
+    private func appendReviewOnlyChanges(_ changes: [IDEAgentFileChange]) {
+        guard !changes.isEmpty else { return }
+        let id = UUID()
+        let blobs = checkpointBlobs()
+        for change in changes {
+            if let original = change.original { blobs?.put(original, run: id, path: change.path) }
+        }
+        var entry = IDEAgentEntry(kind: .changes, text: "")
+        entry.run = id
+        entry.fileChanges = changes
+        entry.isReviewOnly = true
+        entry.changeScanLimited = changeScanLimited
+        append(entry)
+    }
+
     /// Restarts a crashed ACP agent process; the next send respawns it.
     func restartACP() {
         let transport = acpTransport
@@ -1143,6 +1252,7 @@ final class IDEAgentConversation: Identifiable {
     private func abandonRun(error: String) {
         dismissRetryError = false
         append(.init(kind: .error, text: error))
+        activityOutcome = "Failed to start"
         isRunning = false
         status = nil
     }
@@ -1151,6 +1261,7 @@ final class IDEAgentConversation: Identifiable {
     private func endBeforeStarting() {
         dismissRetryError = false
         append(.init(kind: .notice, text: "Stopped."))
+        activityOutcome = "Stopped"
         isRunning = false
         status = nil
         lastEnding = .stopped
@@ -1247,7 +1358,10 @@ final class IDEAgentConversation: Identifiable {
         append(IDEAgentEntry(kind: .user, text: "!" + trimmed))
         let callID = "shell-" + UUID().uuidString
         let arguments = (try? JSONValue.object(["command": .string(trimmed)]).serialized()) ?? "{}"
-        append(IDEAgentEntry(kind: .toolCall(name: "run_command"), text: arguments, callID: callID))
+        var entry = IDEAgentEntry(kind: .toolCall(name: "run_command"), text: arguments, callID: callID)
+        entry.toolStartedAt = Date()
+        entry.workingDirectory = root.path
+        append(entry)
         isRunning = true
         status = "Running…"
         shellTask = Task { [weak self] in
@@ -1269,6 +1383,7 @@ final class IDEAgentConversation: Identifiable {
             self.handle(.toolCallFinished(id: callID, name: "run_command", output: output))
             self.shellContext.append(formatted)
             self.shellContext = IDEAgentShellContext.bounded(self.shellContext)
+            self.activityOutcome = Task.isCancelled ? "Stopped" : output.isError ? "Failed" : "Completed"
             self.isRunning = false
             self.status = nil
             self.shellTask = nil
@@ -1778,11 +1893,29 @@ final class IDEAgentConversation: Identifiable {
         carriedTurns = []
         status = nil
         if saved.runInProgress {
+            recoverInterruptedChanges(blobs: blobs)
             if saved.acpPinnedAgentID != nil || saved.acpSessionID != nil {
                 restoreInterruptedACPRun(queued: saved.queued)
             } else {
                 restoreInterruptedRun(queued: saved.queued)
             }
+        }
+    }
+
+    private func recoverInterruptedChanges(blobs: (any CheckpointBlobStore)?) {
+        let displayed = Set(entries.compactMap(\.run))
+        for run in restoredRuns where !run.isReverted && !displayed.contains(run.id) {
+            let changes = run.changes.compactMap { change -> IDEAgentFileChange? in
+                guard change.lastWrittenHash != nil || change.isDeletion == true else { return nil }
+                let original = blobs?.get(run: run.id, path: change.path)
+                guard change.isCreation || original != nil else { return nil }
+                return IDEAgentFileChange(path: change.path, original: original, isDeletion: change.isDeletion == true)
+            }
+            guard !changes.isEmpty else { continue }
+            var entry = IDEAgentEntry(kind: .changes, text: "")
+            entry.run = run.id
+            entry.fileChanges = changes
+            append(entry)
         }
     }
 
@@ -1853,7 +1986,10 @@ final class IDEAgentConversation: Identifiable {
         try? store.save(snapshot)
         // The originals are kept for the newest runs of the project; this chat's own are never the ones to go.
         // (Not on a save in the middle of a run: it comes every few seconds and the end of the run prunes.)
-        if !interrupted { checkpointBlobs()?.prune(keeping: Set(checkpoints.map(\.id))) }
+        if !interrupted {
+            let reviewIDs = entries.filter(\.isReviewOnly).compactMap(\.run)
+            checkpointBlobs()?.prune(keeping: Set(checkpoints.map(\.id)).union(reviewIDs))
+        }
         onPersisted?()
     }
 
@@ -2319,8 +2455,25 @@ final class IDEAgentConversation: Identifiable {
     // MARK: - Events
 
     private func consume(_ stream: AsyncStream<AgentEvent>, session: AgentSession) async {
+        let updates = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.isRunning else { return }
+                let run = self.currentRun
+                let changes = await Self.completedChanges(session.checkpoints, run: run)
+                let children = await session.childInfos.filter(\.isRunning)
+                let calls = await session.runningChildCalls
+                guard !Task.isCancelled, self.isRunning else { return }
+                if self.currentRun == run { self.publishLiveChanges(changes) }
+                if self.runningChildren != children { self.runningChildren = children }
+                if self.runningChildCalls != calls { self.runningChildCalls = calls }
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
+        defer { updates.cancel() }
         await claimRun(session: session)
         for await event in stream { handle(event) }
+        updates.cancel()
+        guard !Task.isCancelled else { return }
         flush()
         stepSaveTask?.cancel()
         stepSaveTask = nil
@@ -2375,12 +2528,25 @@ final class IDEAgentConversation: Identifiable {
     /// "N files changed" for a run that changed any, after its closing notice.
     private func appendChangeSummary(for run: RunID?, session: AgentSession) async {
         guard let run else { return }
-        let changes = await session.checkpoints.changes(in: run)
+        let changes = await Self.completedChanges(session.checkpoints, run: run)
         guard !changes.isEmpty else { return }
         var entry = IDEAgentEntry(kind: .changes, text: "")
         entry.run = run
-        entry.fileChanges = changes.map { IDEAgentFileChange(path: $0.path, original: $0.original) }
+        entry.fileChanges = changes
         append(entry)
+    }
+
+    private static func completedChanges(_ log: CheckpointLog?, run: RunID?) async -> [IDEAgentFileChange] {
+        guard let log, let run else { return [] }
+        return await log.changes(in: run).compactMap { change in
+            guard change.lastWrittenHash != nil || change.isDeletion else { return nil }
+            return IDEAgentFileChange(path: change.path, original: change.original, observedHash: change.lastWrittenHash,
+                                      isDeletion: change.isDeletion)
+        }
+    }
+
+    private func publishLiveChanges(_ changes: [IDEAgentFileChange]) {
+        if liveChanges != changes { liveChanges = changes }
     }
 
     // MARK: - Approvals
@@ -2498,14 +2664,15 @@ final class IDEAgentConversation: Identifiable {
     }
 
     func showDiff(for change: IDEAgentFileChange) {
-        host?.agentShowDiff(relativePath: change.path, original: change.original)
+        guard let root = effectiveRoot else { return }
+        host?.agentShowDiff(relativePath: change.path, original: change.original, root: root)
     }
 
     /// Puts a finished run's files back. A file the user changed after the agent wrote it is left
     /// alone and listed on the card, where Show Diff compares it with the original.
     func revert(entryID: UUID) {
         guard !isRunning, let host, let root = effectiveRoot,
-              let entry = entries.first(where: { $0.id == entryID }), let run = entry.run, !entry.isReverted
+              let entry = entries.first(where: { $0.id == entryID }), let run = entry.run, !entry.isReverted, !entry.isReviewOnly
         else { return }
         Task { [weak self] in
             guard let self else { return }
@@ -2535,7 +2702,7 @@ final class IDEAgentConversation: Identifiable {
     func revertRuns(entryIDs: [UUID]) {
         guard !isRunning, let host, let root = effectiveRoot else { return }
         let wanted = Set(entryIDs)
-        let cards = entries.filter { wanted.contains($0.id) && $0.kind == .changes && !$0.isReverted && $0.run != nil }
+        let cards = entries.filter { wanted.contains($0.id) && $0.kind == .changes && !$0.isReverted && !$0.isReviewOnly && $0.run != nil }
         let runs = cards.compactMap(\.run)
         guard !runs.isEmpty else { return }
         Task { [weak self] in
@@ -2810,6 +2977,10 @@ final class IDEAgentConversation: Identifiable {
 
     /// When a run of this chat last ended, for the tab's tooltip.
     private(set) var lastActivity: Date?
+    private(set) var activityOutcome = "Finished"
+    var activityProvider: String {
+        acpAgentName ?? acpDefinition?.displayName ?? (effectiveChoice.model.isEmpty ? "Umbra Native" : effectiveChoice.model)
+    }
 
     /// A failed request waiting to be sent again: drawn as a banner over the composer instead of the status line.
     private(set) var retryState: IDEAgentRetryState?
@@ -2912,12 +3083,26 @@ final class IDEAgentConversation: Identifiable {
             }
         case .toolCallStarted(let id, let name):
             closeStreamingEntry()
-            append(.init(kind: .toolCall(name: name), text: "", callID: id))
-        case .toolCallArguments(let id, _, let arguments):
-            if let index = toolIndex(id) { entries[index].text = arguments }
+            var entry = IDEAgentEntry(kind: .toolCall(name: name), text: "", callID: id)
+            entry.toolStartedAt = Date()
+            append(entry)
+        case .toolCallArguments(let id, let name, let arguments):
+            if let index = toolIndex(id) {
+                entries[index].text = arguments
+                if name == "run_command" { entries[index].kind = .toolCall(name: name) }
+                if IDEAgentTranscriptRows.isCommandTool(name) {
+                    let input = try? JSONValue(parsing: arguments)
+                    let reported = input?["cwd"]?.stringValue ?? input?["workdir"]?.stringValue
+                    entries[index].workingDirectory = reported?.isEmpty == false ? reported : nil
+                    if entries[index].workingDirectory == nil, !isACPConversation {
+                        entries[index].workingDirectory = effectiveRoot?.path
+                    }
+                }
+            }
         case .toolCallFinished(let id, _, let output):
             if let index = toolIndex(id) {
                 entries[index].output = output
+                entries[index].toolFinishedAt = Date()
                 // Finished without an answer (Stop, or a permission timeout): the question is moot.
                 entries[index].approval = nil
                 entries[index].question = nil
@@ -2929,6 +3114,11 @@ final class IDEAgentConversation: Identifiable {
             }
         case .toolCallOutput:
             break
+        case .toolCallOutputSnapshot(let id, let text):
+            if let index = toolIndex(id), entries[index].output == nil {
+                entries[index].liveOutput = text
+                entries[index].liveOutputIsSnapshot = true
+            }
         case .approvalRequested(let request):
             if let index = toolIndex(request.callID) { entries[index].approval = request }
             isAwaitingUser = true
@@ -3020,7 +3210,9 @@ final class IDEAgentConversation: Identifiable {
             // A background child's report goes to the model as a note; the user sees that it finished.
             var text = "Subagent “\(description)” (\(agent)) finished in the background."
             if case .failed(let message) = ending { text = "Subagent “\(description)” (\(agent)) failed: \(message)" }
-            append(.init(kind: .notice, text: text))
+            var notice = IDEAgentEntry(kind: .notice, text: text)
+            notice.toolFinishedAt = Date()
+            append(notice)
         case .usage(let turnUsage):
             // The input of the latest turn is what the window holds right now. The tokens and
             // price land with the `.usageDetailed` that follows this event.
@@ -3029,6 +3221,12 @@ final class IDEAgentConversation: Identifiable {
             bookUsage(turnUsage, model: model)
         case .runEnded(let ending):
             lastEnding = ending
+            switch ending {
+            case .completed: activityOutcome = "Completed"
+            case .stopped: activityOutcome = "Stopped"
+            case .failed: activityOutcome = "Failed"
+            default: activityOutcome = "Ended early"
+            }
             closeStreamingEntry()
             // Nothing can answer a card once its run is over (an agent that never reported the
             // call, a disconnect). Leaving its buttons live would invite a click that does nothing.
@@ -3100,6 +3298,20 @@ final class IDEAgentConversation: Identifiable {
     func stopSubagent(sessionID: String) {
         guard let session else { return }
         Task { await session.stopChild(id: sessionID) }
+    }
+
+    func stopCommand(entryID: UUID) {
+        guard let callID = entries.first(where: { $0.id == entryID })?.callID else { return }
+        if callID.hasPrefix("shell-") {
+            shellTask?.cancel()
+        } else if let acpSession, stoppableTerminalCalls.contains(callID) {
+            Task { await acpSession.stopTerminals(for: callID) }
+        }
+    }
+
+    func canStopCommand(entryID: UUID) -> Bool {
+        guard let entry = entries.first(where: { $0.id == entryID }), entry.output == nil, let callID = entry.callID else { return false }
+        return callID.hasPrefix("shell-") || stoppableTerminalCalls.contains(callID)
     }
 
     /// Stops the running child started by one `task`/`explore` call, if any.

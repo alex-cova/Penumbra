@@ -50,10 +50,25 @@ enum IDEACPHostServices {
 /// Terminals an ACP agent created, keyed by the id handed back in `terminal/create`.
 final class IDEACPTerminalStore: @unchecked Sendable {
     private struct Entry {
+        let byteLimit: Int
         var output = ""
         var exitCode: Int32?
+        var signal: Int32?
+        var truncated = false
         var finished = false
         var task: Task<Void, Never>?
+
+        mutating func append(_ text: String) {
+            let combined = output + text
+            let bytes = combined.utf8
+            guard bytes.count > byteLimit else {
+                output = combined
+                return
+            }
+            truncated = true
+            let suffix = bytes.suffix(byteLimit).drop(while: { $0 & 0b1100_0000 == 0b1000_0000 })
+            output = String(decoding: suffix, as: UTF8.self)
+        }
     }
 
     private let lock = NSLock()
@@ -71,28 +86,30 @@ final class IDEACPTerminalStore: @unchecked Sendable {
 
     func create(_ request: ACPCreateTerminalRequest) async throws -> String {
         let id = UUID().uuidString
-        let commandLine = ([request.command] + request.args).map(Self.shellQuoted).joined(separator: " ")
+        let commandLine = request.commandLine
         // The same jail as file tools. A cwd outside the project is refused.
         let cwd = try request.cwd.map { try workspace.disk.jail.resolve($0) } ?? root
         var commandEnvironment = environment
         for variable in request.env { commandEnvironment[variable.name] = variable.value }
-        lock.withLock { entries[id] = Entry() }
+        let byteLimit = min(max(request.outputByteLimit ?? 256 * 1024, 0), 256 * 1024)
+        lock.withLock { entries[id] = Entry(byteLimit: byteLimit) }
         let task = Task { [weak self] in
             guard let self else { return }
             do {
                 let result = try await AgentCommandRunner.run(
                     AgentCommandSpec(command: commandLine, workingDirectory: cwd, environment: commandEnvironment, timeout: 3600),
                     onOutput: { [weak self] chunk in
-                        self?.lock.withLock { self?.entries[id]?.output += chunk }
+                        self?.lock.withLock { self?.entries[id]?.append(chunk) }
                     })
                 lock.withLock {
-                    entries[id]?.output = result.output
+                    // The streamed tail already respects the terminal's byte limit.
                     entries[id]?.exitCode = result.exitCode
+                    entries[id]?.signal = result.signal
                     entries[id]?.finished = true
                 }
             } catch {
                 lock.withLock {
-                    entries[id]?.output += error.localizedDescription
+                    entries[id]?.append(error.localizedDescription)
                     entries[id]?.exitCode = 1
                     entries[id]?.finished = true
                 }
@@ -105,16 +122,19 @@ final class IDEACPTerminalStore: @unchecked Sendable {
     func output(_ id: String) async -> ACPTerminalOutput {
         lock.withLock {
             guard let entry = entries[id] else { return ACPTerminalOutput(output: "") }
-            return ACPTerminalOutput(output: entry.output, exitCode: entry.finished ? entry.exitCode.map(Int.init) : nil)
+            return ACPTerminalOutput(output: entry.output, truncated: entry.truncated,
+                                     exitCode: entry.finished ? entry.exitCode.map(Int.init) : nil,
+                                     signal: entry.finished ? entry.signal.map(String.init) : nil)
         }
     }
 
     func waitForExit(_ id: String) async -> ACPTerminalOutput {
-        while true {
+        while !Task.isCancelled {
             let done: Bool = lock.withLock { entries[id]?.finished ?? true }
             if done { return await output(id) }
             try? await Task.sleep(for: .milliseconds(25))
         }
+        return await output(id)
     }
 
     func kill(_ id: String) async {
@@ -124,10 +144,5 @@ final class IDEACPTerminalStore: @unchecked Sendable {
     func release(_ id: String) async {
         let task: Task<Void, Never>? = lock.withLock { entries.removeValue(forKey: id)?.task }
         task?.cancel()
-    }
-
-    static func shellQuoted(_ value: String) -> String {
-        if !value.isEmpty, value.allSatisfy({ $0.isLetter || $0.isNumber || "-._/=:".contains($0) }) { return value }
-        return "'" + value.replacing("'", with: "'\\''") + "'"
     }
 }

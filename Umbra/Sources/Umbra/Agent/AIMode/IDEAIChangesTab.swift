@@ -1,3 +1,4 @@
+import AgentKit
 import func EditorIntelligence.runDetached
 import SwiftUI
 
@@ -16,6 +17,7 @@ final class IDEAIChangesModel {
     static let maximumBytes = 1_000_000
 
     private(set) var results: [String: Result] = [:]
+    private var scope: IDEAIChangesRefreshKey?
 
     func reset() { results = [:] }
 
@@ -25,7 +27,9 @@ final class IDEAIChangesModel {
 
     /// Works out each file's diff, "before this chat" against the file now: an open unsaved buffer first,
     /// else the disk. Replaces `results` unless the caller's task was cancelled meanwhile.
-    func update(files: [IDEAIChangedFile], root: URL?, unsaved: [String: String]) async {
+    func update(files: [IDEAIChangedFile], root: URL?, unsaved: [String: String], scope: IDEAIChangesRefreshKey? = nil) async {
+        if self.scope?.conversationID != scope?.conversationID || self.scope?.root != scope?.root { results = [:] }
+        self.scope = scope
         guard let root else {
             results = [:]
             return
@@ -40,14 +44,16 @@ final class IDEAIChangesModel {
             }
             return out
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, self.scope == scope else { return }
         results = computed
     }
 
     nonisolated private static func result(
         for path: String, original: String?, root: URL, unsaved: [String: String], maximumBytes: Int
     ) -> Result {
-        let url = root.appendingPathComponent(path).standardizedFileURL
+        guard let url = try? PathJail(root: root).resolve(path) else {
+            return Result(diff: nil, note: "File is outside this chat’s workspace.")
+        }
         var current: String?
         if let buffer = unsaved[url.path] {
             current = buffer
@@ -70,21 +76,33 @@ struct IDEAIChangesRefreshKey: Hashable {
     var files: [String]
     var isRunning: Bool
     var root: URL?
+    var conversationID: UUID?
+    var modelID: ObjectIdentifier? = nil
 
-    init(files: [IDEAIChangedFile], isRunning: Bool, root: URL?) {
+    var observedHashes: [UInt64?]
+
+    init(files: [IDEAIChangedFile], isRunning: Bool, root: URL?, conversationID: UUID? = nil, live: [IDEAgentFileChange] = []) {
         self.files = files.map { "\($0.path)|\($0.entryIDs.count)|\($0.isReverted)" }
         self.isRunning = isRunning
         self.root = root
+        self.conversationID = conversationID
+        observedHashes = live.map(\.observedHash)
     }
 }
 
 extension View {
     /// Keeps the window's `aiChanges` diffs current for these files: worked out again off the main actor
     /// whenever the list, the run state or the project changes.
-    func ideAIChangesRefresh(files: [IDEAIChangedFile], isRunning: Bool, workspace: IDEWorkspace) -> some View {
-        task(id: IDEAIChangesRefreshKey(files: files, isRunning: isRunning, root: workspace.agentBridge.agentProjectRoot)) {
-            await workspace.aiMode.changes.update(
-                files: files, root: workspace.agentBridge.agentProjectRoot, unsaved: workspace.unsavedBuffers())
+    func ideAIChangesRefresh(files: [IDEAIChangedFile], conversation: IDEAgentConversation, workspace: IDEWorkspace,
+                             model: IDEAIChangesModel? = nil) -> some View {
+        let changes = model ?? workspace.aiMode.changes
+        var key = IDEAIChangesRefreshKey(files: files, isRunning: conversation.isRunning, root: conversation.effectiveRoot,
+                                         conversationID: conversation.conversationID, live: conversation.liveChanges)
+        key.modelID = ObjectIdentifier(changes)
+        let scope = key
+        return task(id: scope) {
+            await changes.update(
+                files: files, root: scope.root, unsaved: workspace.unsavedBuffers(), scope: scope)
         }
     }
 }
@@ -99,19 +117,38 @@ struct IDEAIChangesTab: View {
     @State private var expanded: Set<String> = []
     @State private var selectedPath: String?
     @State private var typeahead = IDETypeaheadBuffer()
+    @State private var thisTurn = false
+    @State private var turnChanges = IDEAIChangesModel()
     @FocusState private var isListFocused: Bool
 
     private var conversation: IDEAgentConversation { workspace.agent.selected }
+    private var changesModel: IDEAIChangesModel { thisTurn ? turnChanges : workspace.aiMode.changes }
 
     var body: some View {
         let entries = conversation.entries
-        let files = IDEAIChangedFiles.summarize(entries)
-        let pending = IDEAIChangedFiles.pendingPaths(in: entries, isRunning: conversation.isRunning)
-        Group {
+        let files = IDEAIChangedFiles.summarize(entries, live: conversation.liveChanges, thisTurn: thisTurn)
+        let listed = Set(files.map(\.path))
+        let pending = IDEAIChangedFiles.pendingPaths(in: entries, isRunning: conversation.isRunning).filter { !listed.contains($0) }
+        VStack(spacing: 0) {
+            Picker("Show changes from", selection: $thisTurn) {
+                Text("This chat").tag(false)
+                Text("This turn").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(IDEAppearance.Spacing.sm)
+            if conversation.changeScanLimited || entries.last(where: { $0.kind == .changes })?.changeScanLimited == true {
+                Text("File scan has limited coverage. Large, binary, and unreadable files may be missing.")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, IDEAppearance.Spacing.sm)
+            }
             if files.isEmpty && pending.isEmpty {
                 IDEAIInspectorEmptyState(
                     symbol: "plusminus.circle", title: "No changes yet",
-                    message: "Files the agent edits in this chat appear here, with what changed.")
+                    message: "Files the agent edits appear here, with what changed.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 0) {
                     header(files: files)
@@ -140,14 +177,14 @@ struct IDEAIChangesTab: View {
                 }
             }
         }
-        .ideAIChangesRefresh(files: files, isRunning: conversation.isRunning, workspace: workspace)
+        .ideAIChangesRefresh(files: files, conversation: conversation, workspace: workspace, model: changesModel)
     }
 
     // MARK: - Header
 
     private func header(files: [IDEAIChangedFile]) -> some View {
         let live = files.filter { !$0.isReverted }
-        let totals = workspace.aiMode.changes.totals
+        let totals = changesModel.totals
         return HStack(spacing: IDEAppearance.Spacing.xs) {
             Text("\(live.count) \(live.count == 1 ? "file" : "files") changed")
                 .font(IDEAppearance.Typography.sectionHeader)
@@ -159,14 +196,14 @@ struct IDEAIChangesTab: View {
                     .foregroundStyle(IDEAppearance.ColorToken.error)
             }
             Spacer(minLength: 0)
-            Button("Revert All") {
+            Button(thisTurn ? "Revert Turn" : "Revert All") {
                 conversation.revertRuns(entryIDs: Array(Set(live.flatMap(\.entryIDs))))
             }
             .controlSize(.small)
-            .disabled(conversation.isRunning || live.isEmpty)
+            .disabled(conversation.isRunning || !live.contains { !$0.entryIDs.isEmpty })
             .help(conversation.isRunning
                 ? "Wait for the run to finish"
-                : "Restore every file the agent changed in this chat; files you edited afterwards are left alone")
+                : "Restore the listed runs’ edits and keep any later changes you made")
         }
         .font(IDEAppearance.Typography.monoSmall)
         .padding(.horizontal, IDEAppearance.Spacing.sm)
@@ -198,7 +235,7 @@ struct IDEAIChangesTab: View {
 
     private func row(for file: IDEAIChangedFile) -> some View {
         let isExpanded = expanded.contains(file.path)
-        let result = workspace.aiMode.changes.results[file.path]
+        let result = changesModel.results[file.path]
         return VStack(alignment: .leading, spacing: 0) {
             Button {
                 isListFocused = true
@@ -211,8 +248,9 @@ struct IDEAIChangesTab: View {
                         size: IDEAppearance.IconSize.breadcrumbChevron
                     )
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    Image(systemName: file.isCreation ? "plus.circle" : "doc.text")
-                        .foregroundStyle(file.isCreation ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.gitModified)
+                    Image(systemName: file.isDeletion ? "minus.circle" : file.isCreation ? "plus.circle" : "doc.text")
+                        .foregroundStyle(file.isDeletion ? IDEAppearance.ColorToken.error
+                            : file.isCreation ? IDEAppearance.ColorToken.gitAdded : IDEAppearance.ColorToken.gitModified)
                     Text(file.name)
                         .font(IDEAppearance.Typography.body)
                         .foregroundStyle(IDEAppearance.ColorToken.foreground)
@@ -229,9 +267,12 @@ struct IDEAIChangesTab: View {
                         Text("Reverted").foregroundStyle(IDEAppearance.ColorToken.muted)
                     } else if file.hasConflict {
                         Text("changed since").foregroundStyle(IDEAppearance.ColorToken.error)
-                    } else if let diff = result?.diff, !diff.isEmpty {
-                        Text("+\(diff.added)").foregroundStyle(IDEAppearance.ColorToken.gitAdded)
-                        Text("−\(diff.removed)").foregroundStyle(IDEAppearance.ColorToken.error)
+                    } else {
+                        if file.inferredFromDisk { Text("Observed").foregroundStyle(IDEAppearance.ColorToken.muted) }
+                        if let diff = result?.diff, !diff.isEmpty {
+                            Text("+\(diff.added)").foregroundStyle(IDEAppearance.ColorToken.gitAdded)
+                            Text("−\(diff.removed)").foregroundStyle(IDEAppearance.ColorToken.error)
+                        }
                     }
                 }
                 .font(IDEAppearance.Typography.monoSmall)
@@ -246,13 +287,13 @@ struct IDEAIChangesTab: View {
                 Button("Open Diff in Editor") { openDiff(file) }
                 Button("Open File") {
                     onDismiss?()
-                    Task { await workspace.agentEntry.openCitedFile(.init(path: file.path)) }
+                    Task { await openFile(file) }
                 }
                 Divider()
                 Button("Copy Path") { IDEAgentPathCopy.copy(file.path) }
             }
             .help(file.path)
-            .accessibilityLabel("\(file.path), \(file.isCreation ? "created" : "modified")\(file.isReverted ? ", reverted" : "")")
+            .accessibilityLabel("\(file.path), \(file.isDeletion ? "deleted" : file.isCreation ? "created" : "modified")\(file.isReverted ? ", reverted" : "")")
             .accessibilityHint(isExpanded ? "Hide the changes" : "Show the changes")
 
             if isExpanded { expandedBody(file, result: result) }
@@ -262,6 +303,16 @@ struct IDEAIChangesTab: View {
     @ViewBuilder
     private func expandedBody(_ file: IDEAIChangedFile, result: IDEAIChangesModel.Result?) -> some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
+            if let source = file.renamedFrom ?? file.possibleRenameFrom {
+                Text(file.renamedFrom == nil ? "Possible rename from \(source)" : "Renamed from \(source)")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+            if file.inferredFromDisk && !file.isReverted {
+                Text("Observed on disk during the run. The writer could not be confirmed.")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
             if file.isReverted {
                 Text("Every run that changed this file was reverted.")
                     .font(IDEAppearance.Typography.caption)
@@ -329,6 +380,12 @@ struct IDEAIChangesTab: View {
     private func openDiff(_ file: IDEAIChangedFile) {
         onDismiss?()
         conversation.showDiff(for: IDEAgentFileChange(path: file.path, original: file.original))
+    }
+
+    private func openFile(_ file: IDEAIChangedFile) async {
+        guard let root = conversation.effectiveRoot, let url = try? PathJail(root: root).resolve(file.path) else { return }
+        workspace.mode.leaveAIModeForEditor()
+        await workspace.openDocument(from: url)
     }
 }
 

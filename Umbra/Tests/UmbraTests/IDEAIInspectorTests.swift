@@ -53,6 +53,20 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(IDEAIChangedFiles.summarize([first, second]).map(\.path), ["New.txt", "Old.txt"])
     }
 
+    func testLiveChangesUseTheBaselineForTheSelectedScope() {
+        let first = card([("new.txt", nil), ("older.txt", "old")])
+        let entries = [first, IDEAgentEntry(kind: .user, text: "Continue")]
+        let live = [IDEAgentFileChange(path: "new.txt", original: "first turn"),
+                    IDEAgentFileChange(path: "live.txt", original: nil)]
+        let chat = IDEAIChangedFiles.summarize(entries, live: live)
+        let turn = IDEAIChangedFiles.summarize(entries, live: live, thisTurn: true)
+        XCTAssertEqual(chat.map(\.path), ["new.txt", "live.txt", "older.txt"])
+        XCTAssertEqual(chat.first?.isCreation, true)
+        XCTAssertEqual(turn.map(\.path), ["new.txt", "live.txt"])
+        XCTAssertEqual(turn.first?.original, "first turn")
+        XCTAssertTrue(turn.allSatisfy { $0.entryIDs.isEmpty })
+    }
+
     func testARevertedRunDoesNotProvideTheOriginal() {
         // Run 1 changed the file and was reverted; run 2 changed it again from the restored text.
         let first = card([("A.txt", "v0")], reverted: true)

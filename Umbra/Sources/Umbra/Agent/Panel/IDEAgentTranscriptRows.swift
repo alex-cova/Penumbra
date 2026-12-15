@@ -46,7 +46,12 @@ struct IDEAgentWorkSummary: Equatable {
 
 enum IDEAgentTranscriptRows {
     /// Tools whose call runs a command line.
-    static let commandTools: Set<String> = ["run_command", "gradle", "run_tests", "maven"]
+    static func isCommandTool(_ name: String) -> Bool {
+        switch name {
+        case "run_command", "gradle", "run_tests", "maven": true
+        default: ACPToolCall.isCommandName(name)
+        }
+    }
 
     /// Folds runs of two or more tool calls into work groups. Calls the user has to see stay on their own:
     /// one waiting for an approval, a question, a plan, and a call that failed. Notices between two calls
@@ -101,7 +106,7 @@ enum IDEAgentTranscriptRows {
         for entry in entries {
             guard case .toolCall(let name) = entry.kind else { continue }
             summary.steps += 1
-            if commandTools.contains(name) { summary.commands += 1 }
+            if isCommandTool(name) { summary.commands += 1 }
             // Arguments are parsed only for the editing tools, so a long transcript stays cheap to group.
             switch name {
             case "edit_file", "write_file":

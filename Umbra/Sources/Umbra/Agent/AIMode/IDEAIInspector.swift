@@ -73,7 +73,8 @@ struct IDEAIInspector: View {
     private func badge(for tab: IDEAIInspectorTab) -> String? {
         switch tab {
         case .changes:
-            let count = IDEAIChangedFiles.summarize(workspace.agent.selected.entries).filter { !$0.isReverted }.count
+            let selected = workspace.agent.selected
+            let count = IDEAIChangedFiles.summarize(selected.entries, live: selected.liveChanges).filter { !$0.isReverted }.count
             return count > 0 ? "\(count)" : nil
         case .plan:
             let todos = workspace.agent.selected.todos

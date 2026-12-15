@@ -22,6 +22,8 @@ struct IDEAgentChangesCard: View {
                 Spacer()
                 if entry.isReverted {
                     Text("Reverted").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
+                } else if entry.isReviewOnly {
+                    Text("Shared checkout").font(IDEAppearance.Typography.caption).foregroundStyle(IDEAppearance.ColorToken.muted)
                 } else {
                     Button("Revert Run") { agent.revert(entryID: entry.id) }
                         .controlSize(.small)
@@ -248,8 +250,7 @@ struct IDEAgentToolCard: View {
                             .foregroundStyle(isRefused ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
                     }
                     statusIcon
-                    if name == "task" || name == "explore", entry.output == nil, workspace.agent.isRunning,
-                       let callID = entry.callID {
+                    if let callID = entry.callID, workspace.agent.selected.runningChildCalls[callID] != nil {
                         Button("Stop") { workspace.agent.stopSubagentCall(callID: callID) }
                             .font(IDEAppearance.Typography.caption)
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -295,7 +296,7 @@ struct IDEAgentToolCard: View {
             // A running command shows its output as it arrives; a finished one, in full on request.
             if isExpanded || (!entry.liveOutput.isEmpty && entry.output == nil) {
                 Divider().overlay(IDEAppearance.ColorToken.border)
-                Text(entry.liveOutput.isEmpty ? (entry.output?.text ?? "Running…") : entry.liveOutput)
+                Text(entry.displayedOutput ?? "Running…")
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(entry.output?.isError == true ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.foreground)
                     .textSelection(.enabled)

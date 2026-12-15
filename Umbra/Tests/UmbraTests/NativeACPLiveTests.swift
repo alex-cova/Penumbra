@@ -85,6 +85,7 @@ final class NativeACPLiveTests: XCTestCase, @unchecked Sendable {
     func testOpenCodeHandshake() async throws { try await handshake("opencode") }
     func testKimiHandshake() async throws { try await handshake("kimi") }
     func testQwenHandshake() async throws { try await handshake("qwen") }
+    func testGrokHandshake() async throws { try await handshake("grok") }
 
     private func prompt(_ presetID: String) async throws {
         try XCTSkipUnless(Self.env["UMBRA_LIVE_ACP_NATIVE_PROMPT"] == "1",
@@ -122,4 +123,5 @@ final class NativeACPLiveTests: XCTestCase, @unchecked Sendable {
     func testOpenCodePrompt() async throws { try await prompt("opencode") }
     func testKimiPrompt() async throws { try await prompt("kimi") }
     func testQwenPrompt() async throws { try await prompt("qwen") }
+    func testGrokPrompt() async throws { try await prompt("grok") }
 }

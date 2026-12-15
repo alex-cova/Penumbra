@@ -389,7 +389,7 @@ public actor ACPAgentEndpoint {
         case .toolCallArguments(let id, _, let arguments):
             let raw = (try? JSONValue(parsing: arguments)) ?? .string(arguments)
             return .object(["sessionUpdate": "tool_call_update", "toolCallId": .string(id), "rawInput": raw])
-        case .toolCallOutput(let id, let chunkText):
+        case .toolCallOutput(let id, let chunkText), .toolCallOutputSnapshot(let id, let chunkText):
             return .object([
                 "sessionUpdate": "tool_call_update", "toolCallId": .string(id), "status": "in_progress",
                 "content": .array([toolContent(chunkText)]),

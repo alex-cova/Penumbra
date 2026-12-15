@@ -145,11 +145,15 @@ final class FakeACPAgent: @unchecked Sendable {
         return result
     }
 
-    func createTerminal(command: String) async -> String? {
+    func createTerminal(command: String, args: [String] = []) async -> String? {
         let result = try? await connection.request(method: "terminal/create", params: .object([
-            "sessionId": "fake-session-1", "command": .string(command), "args": .array([]),
+            "sessionId": "fake-session-1", "command": .string(command), "args": .array(args.map(JSONValue.string)),
         ]))
         return result?.string("terminalId")
+    }
+
+    func releaseTerminal(_ id: String) async {
+        _ = try? await connection.request(method: "terminal/release", params: .object(["terminalId": .string(id)]))
     }
 
     func readFile(path: String) async -> String? {
@@ -476,18 +480,65 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         let (clientTransport, agentTransport) = acpPair()
         let agent = await FakeACPAgent.make(transport: agentTransport)
         agent.onPrompt = { agent, _ in
-            let id = await agent.createTerminal(command: "echo hi")
+            let id = await agent.createTerminal(command: "echo", args: ["hi there"])
             await agent.emitText("terminal \(id ?? "none")")
+            if let id { await agent.releaseTerminal(id) }
+            await agent.emit(update: .object([
+                "sessionUpdate": "tool_call", "toolCallId": "terminal-call", "title": "Execute", "status": "completed",
+                "content": .array([.object(["type": "terminal", "terminalId": .string(id ?? "")])]),
+            ]))
             return "end_turn"
         }
         let session = ACPClientSession(
             transport: clientTransport,
-            hostServices: ACPHostServices(createTerminal: { _ in "term-1" }),
+            hostServices: ACPHostServices(
+                createTerminal: { _ in "term-1" }, terminalOutput: { _ in ACPTerminalOutput(output: "hi there\n", exitCode: 0) },
+                releaseTerminal: { _ in }),
             cwd: "/tmp/project")
         let events = await collectACP(await session.send("run"))
         #expect(events.compactMap { if case .textDelta(let t) = $0 { t } else { nil } }.joined() == "terminal term-1")
+        #expect(events.contains { event in
+            guard case .toolCallArguments("terminal-call", "run_command", let raw) = event,
+                  let input = try? JSONValue(parsing: raw) else { return false }
+            return input.string("command") == "echo 'hi there'" && input.string("cwd") == "/tmp/project"
+        })
+        #expect(events.contains { event in
+            guard case .toolCallFinished("terminal-call", "run_command", let output) = event else { return false }
+            return output.text.contains("hi there") && output.text.contains("Exit code 0")
+        })
         let caps = agent.lastInitializeParams.get()?["clientCapabilities"]
         #expect(caps?["terminal"]?.boolValue == true)
+    }
+
+    @Test func clientStreamsLinkedTerminalWithoutAnAgentOutputRequest() async throws {
+        let (clientTransport, agentTransport) = acpPair()
+        let agent = await FakeACPAgent.make(transport: agentTransport)
+        let streamed = ACPLocked(false)
+        agent.onPrompt = { agent, _ in
+            guard let terminalID = await agent.createTerminal(command: "echo", args: ["output"]) else { return "cancelled" }
+            await agent.emit(update: .object([
+                "sessionUpdate": "tool_call", "toolCallId": "terminal-call", "title": "Execute", "status": "in_progress",
+                "content": .array([.object(["type": "terminal", "terminalId": .string(terminalID)])]),
+            ]))
+            for _ in 0..<100 where !streamed.get() { try? await Task.sleep(for: .milliseconds(10)) }
+            await agent.releaseTerminal(terminalID)
+            await agent.emit(update: .object([
+                "sessionUpdate": "tool_call_update", "toolCallId": "terminal-call", "status": "completed",
+            ]))
+            return "end_turn"
+        }
+        let session = ACPClientSession(
+            transport: clientTransport,
+            hostServices: ACPHostServices(createTerminal: { _ in "term-1" },
+                terminalOutput: { _ in ACPTerminalOutput(output: "output") }, releaseTerminal: { _ in }),
+            cwd: "/tmp/project")
+        var finalOutput: String?
+        for await event in await session.send("run") {
+            if case .toolCallOutputSnapshot("terminal-call", "output") = event { streamed.set(true) }
+            if case .toolCallFinished("terminal-call", _, let output) = event { finalOutput = output.text }
+        }
+        #expect(streamed.get())
+        #expect(finalOutput == "output")
     }
 
     @Test func oversizedLineClosesConnection() async throws {

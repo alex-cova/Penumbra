@@ -320,6 +320,21 @@ enum IDEACPAdapterCatalog {
         authenticationPolicy: .userInitiated,
         installHint: "Install Qwen Code (npm install -g @qwen-code/qwen-code), then press Detect Again.")
 
+    static let grok = IDEACPAdapterEntry(
+        id: "grok",
+        presetID: "grok",
+        name: "Grok Build",
+        provider: "xAI",
+        symbol: "hammer",
+        kind: .nativeCLI(command: "grok", args: ["agent", "stdio"]),
+        systemCommand: nil,
+        authHint: "Uses your Grok Build login. Run grok login in Terminal if you need to sign in.",
+        approximateInstallBytes: 0,
+        extraSearchDirectories: ["~/.grok/bin", "~/.local/bin"],
+        loginCommand: "grok login",
+        authenticationPolicy: .userInitiated,
+        installHint: "Install Grok Build from x.ai/cli, then press Detect Again.")
+
     /// The custom executable row: not installable, always user-managed.
     static let custom = IDEACPAdapterEntry(
         id: "custom",
@@ -332,7 +347,7 @@ enum IDEACPAdapterCatalog {
         authHint: "Whatever the program you configure needs.",
         approximateInstallBytes: 0)
 
-    static let entries: [IDEACPAdapterEntry] = [codex, claude, gemini, opencode, kiro, cursor, muse, antigravity, copilot, kimi, qwen]
+    static let entries: [IDEACPAdapterEntry] = [codex, claude, gemini, opencode, kiro, cursor, muse, antigravity, copilot, kimi, qwen, grok]
 
     static func entry(id: String) -> IDEACPAdapterEntry? { entries.first { $0.id == id } }
     static func entry(presetID: String?) -> IDEACPAdapterEntry? {

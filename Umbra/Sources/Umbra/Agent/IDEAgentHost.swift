@@ -31,6 +31,7 @@ protocol IDEAgentHost: AnyObject {
     func agentTrashFile(relativePath: String) async throws
     /// Opens the diff viewer on `original` (empty for a new file) against the file as it is now.
     func agentShowDiff(relativePath: String, original: String?)
+    func agentShowDiff(relativePath: String, original: String?, root: URL)
 
     // Commands and builds.
     /// The environment a command runs in (the selected JDK's `JAVA_HOME` and `bin`, the user's extras).
@@ -125,6 +126,9 @@ protocol IDEAgentHost: AnyObject {
 }
 
 extension IDEAgentHost {
+    func agentShowDiff(relativePath: String, original: String?, root: URL) {
+        agentShowDiff(relativePath: relativePath, original: original)
+    }
     // Optional capabilities: a host without them simply doesn't get the tools that need them.
     func agentProblemsAfterEdit(relativePaths: [String], timeout: TimeInterval) async -> String? { nil }
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String> { [] }

@@ -464,6 +464,14 @@ public struct ACPToolCall: Sendable, Equatable {
         if let name, !name.isEmpty { return name }
         return title.isEmpty ? "tool" : title
     }
+
+    public static func isCommandName(_ name: String) -> Bool {
+        let token = name.split(maxSplits: 1, whereSeparator: { $0.isWhitespace || $0 == "[" || $0 == "]" }).first?.lowercased()
+        return switch token {
+        case "run_command", "run_terminal_command", "executed_command", "executed-command", "executedcommand": true
+        default: false
+        }
+    }
 }
 
 public struct ACPToolCallUpdate: Sendable, Equatable {
@@ -706,6 +714,15 @@ public struct ACPCreateTerminalRequest: Sendable, Equatable {
     public var cwd: String?
     public var env: [(name: String, value: String)]
     public var outputByteLimit: Int?
+
+    public var commandLine: String { Self.commandLine(command, args: args) }
+
+    static func commandLine(_ command: String, args: [String]) -> String {
+        ([command] + args).map { value in
+            if !value.isEmpty, value.allSatisfy({ $0.isLetter || $0.isNumber || "-._/=:".contains($0) }) { return value }
+            return "'" + value.replacing("'", with: "'\\''") + "'"
+        }.joined(separator: " ")
+    }
     public static func == (lhs: ACPCreateTerminalRequest, rhs: ACPCreateTerminalRequest) -> Bool {
         lhs.sessionId == rhs.sessionId && lhs.command == rhs.command && lhs.args == rhs.args && lhs.cwd == rhs.cwd
     }
