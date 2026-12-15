@@ -43,7 +43,8 @@ extension IDEWorkspace: IDESessionHost {
             aiTab: mode.aiTab,
             isAIInspectorVisible: mode.showsAIInspector,
             aiInspectorTab: mode.aiInspectorTab,
-            aiInspectorWidth: mode.aiInspectorWidth
+            aiInspectorWidth: mode.aiInspectorWidth,
+            aiChatSplitWidth: mode.aiChatSplitWidth
         )
     }
 
@@ -107,6 +108,7 @@ extension IDEWorkspace: IDESessionHost {
         mode.showsAIInspector = session.isAIInspectorVisible ?? false
         mode.aiInspectorTab = session.aiInspectorTab ?? .changes
         mode.aiInspectorWidth = session.aiInspectorWidth ?? IDEAIInspector.defaultWidth
+        mode.aiChatSplitWidth = session.aiChatSplitWidth ?? IDEWindowModeController.defaultChatSplitWidth
         mode.isRestoring = false
         if mode.current == .terminal { restoreTerminalMode() }
         if hasOpenProject {

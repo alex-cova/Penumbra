@@ -36,8 +36,20 @@ final class IDEWindowModeController {
     /// Reveal the existing editor beside the conversation without changing window mode.
     var showsChatEditor = false {
         didSet {
-            if oldValue && !showsChatEditor && isAIMode { host?.releaseKeyFocus() }
+            if oldValue && !showsChatEditor {
+                chatEditorSawDocument = false
+                if isAIMode { host?.releaseKeyFocus() }
+            }
         }
+    }
+    /// A document has been open while the editor showed beside the chat, so an empty editor now means the last
+    /// tab was closed (and the editor goes away), not that the file is still on its way.
+    var chatEditorSawDocument = false
+
+    /// A file, diff or text is shown beside AI mode's conversation instead of leaving the mode. Outside AI
+    /// mode there is nothing to do: the editor is already there.
+    func showEditorBesideChat() {
+        if isAIMode { showsChatEditor = true }
     }
 
     /// Which half of AI mode shows.
@@ -55,6 +67,10 @@ final class IDEWindowModeController {
     }
     /// The panel's width; `IDERootView` owns the drag and mirrors it here, like `agentPanelWidth`.
     var aiInspectorWidth = IDEAIInspector.defaultWidth
+    /// The conversation's width while a file is open beside it (`showsChatEditor`); `IDERootView` owns the
+    /// drag and mirrors it here, like `aiInspectorWidth`.
+    var aiChatSplitWidth = IDEWindowModeController.defaultChatSplitWidth
+    static let defaultChatSplitWidth = 460.0
     /// Set while a saved window comes back, which is not a change worth saving.
     @ObservationIgnored var isRestoring = false
     @ObservationIgnored private weak var host: (any IDEWindowModeHost)?

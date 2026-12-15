@@ -20,6 +20,7 @@ enum IDEBodyDiagnostics {
 public struct IDERootView: View {
     @State private var agentPanelWidth: Double
     @State private var aiInspectorWidth: Double
+    @State private var aiChatSplitWidth: Double
     @State private var swiftUIPreviewWidth: Double = 380
     @Environment(IDEWorkspace.self) private var workspace
     @State private var sidebarWidth: Double
@@ -45,6 +46,7 @@ public struct IDERootView: View {
         _projectSidebarWidth = State(initialValue: session.projectSidebarWidth)
         _agentPanelWidth = State(initialValue: session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth)
         _aiInspectorWidth = State(initialValue: session.aiInspectorWidth ?? IDEAIInspector.defaultWidth)
+        _aiChatSplitWidth = State(initialValue: session.aiChatSplitWidth ?? IDEWindowModeController.defaultChatSplitWidth)
     }
 
     private var splitChat: Bool { isAIMode && workspace.mode.showsChatEditor }
@@ -54,7 +56,7 @@ public struct IDERootView: View {
     private var isTerminalMode: Bool { workspace.mode.isTerminalMode }
     private var isAgentPageShown: Bool { workspace.agent.coversEditor && workspace.hasOpenProject && !isAIMode }
     private var isAgentDocked: Bool {
-        workspace.agent.isPanelVisible && !workspace.agent.settings.opensAsPage && workspace.hasOpenProject
+        workspace.agent.isPanelVisible && workspace.agent.isDocked && workspace.hasOpenProject
             && !isAIMode && !isTerminalMode
     }
 
@@ -80,8 +82,8 @@ public struct IDERootView: View {
 
             HStack(spacing: 0) {
                 if splitChat {
-                    Color.clear.frame(width: agentPanelWidth)
-                    IDESidebarResizeHandle(width: $agentPanelWidth, edge: .leading)
+                    Color.clear.frame(width: aiChatSplitWidth)
+                    IDESidebarResizeHandle(width: $aiChatSplitWidth, edge: .leading)
                 }
                 Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
 
@@ -108,11 +110,15 @@ public struct IDERootView: View {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
                         if splitChat {
-                            Button("Back to Chat", systemImage: "arrow.left") {
-                                workspace.mode.showsChatEditor = false
+                            HStack(spacing: 0) {
+                                Spacer(minLength: 0)
+                                IDEIconButton(systemImage: "arrow.left.to.line", help: "Collapse Editor: give the chat the full width") {
+                                    workspace.agentEntry.collapseChatEditor()
+                                }
+                                .accessibilityLabel("Collapse editor")
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(IDEAppearance.Spacing.xs)
+                            .padding(.horizontal, IDEAppearance.Spacing.xs)
+                            .padding(.top, IDEAppearance.Spacing.xxs)
                         }
                         if workspace.findInFiles.isVisible {
                             FindInFilesPanel()
@@ -251,7 +257,7 @@ public struct IDERootView: View {
             .overlay(alignment: .leading) {
                 if isAIMode {
                     IDEAIModeView(sidebarWidth: $sidebarWidth, inspectorWidth: $aiInspectorWidth)
-                        .frame(width: splitChat ? agentPanelWidth : nil)
+                        .frame(width: splitChat ? aiChatSplitWidth : nil)
                         .opacity(workspace.chromeOpacity)
                 }
             }
@@ -404,6 +410,7 @@ public struct IDERootView: View {
             projectSidebarWidth = workspace.sidebar.projectSidebarWidth
             agentPanelWidth = workspace.agentPanelWidth
             aiInspectorWidth = workspace.mode.aiInspectorWidth
+            aiChatSplitWidth = workspace.mode.aiChatSplitWidth
             workspace.focusActiveEditor()
         }
         .onChange(of: sidebarWidth) { _, newWidth in
@@ -418,9 +425,12 @@ public struct IDERootView: View {
         .onChange(of: aiInspectorWidth) { _, newWidth in
             workspace.mode.aiInspectorWidth = newWidth
         }
+        .onChange(of: aiChatSplitWidth) { _, newWidth in
+            workspace.mode.aiChatSplitWidth = newWidth
+        }
         // Building and writing the session is far too heavy to do on every tick of a resize drag,
         // so it waits for the sizes to settle. `task(id:)` cancels the pending save on each change.
-        .task(id: PanelSizes(sidebar: sidebarWidth, gradle: projectSidebarWidth, terminal: workspace.bottomPanel.height, agent: agentPanelWidth, aiInspector: aiInspectorWidth)) {
+        .task(id: PanelSizes(sidebar: sidebarWidth, gradle: projectSidebarWidth, terminal: workspace.bottomPanel.height, agent: agentPanelWidth, aiInspector: aiInspectorWidth, aiChatSplit: aiChatSplitWidth)) {
             // The first run is the launch state, not a change: record it and save nothing.
             guard didRecordPanelSizes else {
                 didRecordPanelSizes = true
@@ -510,6 +520,7 @@ private struct PanelSizes: Hashable {
     var terminal: Double
     var agent: Double
     var aiInspector: Double
+    var aiChatSplit: Double
 }
 
 private struct IDETerminalResizeHandle: View {

@@ -233,6 +233,12 @@ struct IDEAgentPanel: View {
                 }
             }
             if placement == .aiMode {
+                // Files already open in the editor come back beside the conversation, as they were left.
+                if workspace.hasOpenDocuments, !workspace.mode.showsChatEditor {
+                    IDEIconButton(systemImage: "rectangle.split.2x1", help: "Show Editor Beside Chat") {
+                        workspace.mode.showEditorBesideChat()
+                    }
+                }
                 IDEIconButton(
                     systemImage: "square.and.arrow.up", help: "Export Chat as Markdown…", isDisabled: agent.entries.isEmpty
                 ) { agent.exportTranscript() }
@@ -266,9 +272,9 @@ struct IDEAgentPanel: View {
 
     private func expandOverEditor() {
         if reduceMotion {
-            settings.opensAsPage = true
+            agent.expandOverEditor()
         } else {
-            IDEAppearance.Motion.animate(IDEAppearance.Motion.standard) { settings.opensAsPage = true }
+            IDEAppearance.Motion.animate(IDEAppearance.Motion.standard) { agent.expandOverEditor() }
         }
     }
 

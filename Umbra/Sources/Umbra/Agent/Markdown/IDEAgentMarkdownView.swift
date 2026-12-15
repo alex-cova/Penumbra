@@ -31,7 +31,7 @@ struct IDEAgentMarkdownView: View {
     /// Prose with file citations turned into links. `tint` is what paints a link; the surrounding
     /// words keep `foregroundStyle`.
     private func prose(_ text: String) -> some View {
-        Text(linkedMarkdown(text)).tint(IDEAppearance.ColorToken.accent)
+        chipText(linkedMarkdown(text)).tint(IDEAppearance.ColorToken.accent)
     }
 
     private func linkedMarkdown(_ text: String) -> AttributedString {
@@ -40,14 +40,48 @@ struct IDEAgentMarkdownView: View {
             guard let root else { return false }
             return IDEAgentFileLinks.resolve(path, under: root) != nil
         }
-        var styled = IDEAgentFormat.markdown(linked)
-        let citations = styled.runs.compactMap { run -> Range<AttributedString.Index>? in
-            run.link?.scheme == IDEAgentFileLinks.scheme ? run.range : nil
+        return IDEAgentFormat.markdown(linked)
+    }
+
+    /// Whether a link leads to a file that exists in the project: a citation was already checked when it was
+    /// linked, a Markdown destination is checked here. One that does not stays an ordinary link, and following
+    /// it says so (`openCitedFile`).
+    private func isProjectFile(_ url: URL) -> Bool {
+        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else { return false }
+        if url.scheme == IDEAgentFileLinks.scheme { return true }
+        guard let root = workspace.project.rootURL else { return false }
+        return IDEAgentFileLinks.resolve(reference.path, under: root) != nil
+    }
+
+    /// A link to a project file reads as a small button: a document icon and the label on a tinted
+    /// background, no underline. Web links stay ordinary links. The icon is a piece of the line, so it sits on
+    /// the baseline with the words around it (a `Text` cannot round the background or take hover or focus,
+    /// so the message's Files menu is the keyboard route to these links).
+    private func chipText(_ styled: AttributedString) -> Text {
+        var pieces: [Text] = []
+        var plain = AttributedString()
+        func flush() {
+            if !plain.characters.isEmpty { pieces.append(Text(plain)) }
+            plain = AttributedString()
         }
-        for range in citations {
-            styled[range].underlineStyle = .single
+        for run in styled.runs {
+            var piece = AttributedString(styled[run.range])
+            if let url = run.link, isProjectFile(url) {
+                flush()
+                piece.backgroundColor = IDEAppearance.ColorToken.accent.opacity(0.12)
+                piece.underlineStyle = nil
+                pieces.append(Text(Image(systemName: "doc.text")).foregroundStyle(IDEAppearance.ColorToken.accent))
+                pieces.append(Text(" "))
+                pieces.append(Text(piece))
+            } else {
+                plain.append(piece)
+            }
         }
-        return styled
+        flush()
+        return pieces.reduce(Text("")) { joined, next in
+            let key: LocalizedStringKey = "\(joined)\(next)"
+            return Text(key)
+        }
     }
 
     @ViewBuilder private func view(for block: IDEAgentMarkdownBlock, isLive: Bool) -> some View {

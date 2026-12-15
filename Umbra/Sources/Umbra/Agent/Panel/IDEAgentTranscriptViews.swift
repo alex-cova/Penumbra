@@ -69,6 +69,7 @@ struct IDEAgentUserRow: View {
     let entry: IDEAgentEntry
     @Environment(IDEWorkspace.self) private var workspace
     @State private var isHovering = false
+    @FocusState private var isControlFocused: Bool
 
     private var agent: IDEAgentController { workspace.agent }
     private var canGoBack: Bool { agent.selected.canRewind(to: entry) }
@@ -77,7 +78,9 @@ struct IDEAgentUserRow: View {
         content
             .onHover { isHovering = $0 }
             .overlay(alignment: .topTrailing) {
-                if isHovering, canGoBack {
+                if canGoBack {
+                    // In the tree whether or not the pointer is here, so the keyboard reaches them; they show
+                    // while the pointer is over the message or one of them has focus.
                     HStack(spacing: 2) {
                         control("arrow.uturn.backward", "Rewind to before this message…") {
                             agent.rewindRequest = IDEAgentRewindRequest(entryID: entry.id)
@@ -88,7 +91,10 @@ struct IDEAgentUserRow: View {
                             Task { await agent.fork(chat, before: entryID) }
                         }
                     }
+                    .focused($isControlFocused)
                     .padding(IDEAppearance.Spacing.xs)
+                    .opacity(isHovering || isControlFocused ? 1 : 0)
+                    .allowsHitTesting(isHovering || isControlFocused)
                 }
             }
     }
@@ -254,15 +260,61 @@ struct IDEAgentDisclosureCard: View {
     }
 }
 
-/// One assistant message, drawn as Markdown blocks while it streams and once it is complete. Shared by
-/// the agent's transcript and the Chat tab's.
+/// One assistant message, drawn as Markdown blocks while it streams and once complete. Shared by
+/// the agent's transcript and the Chat tab's. A message that links project files has a Files menu under it,
+/// shown while the pointer is over the message or the menu has the keyboard: the way to reach those links
+/// without a pointer.
 struct IDEAgentAssistantText: View {
     let entry: IDEAgentEntry
+    @Environment(IDEWorkspace.self) private var workspace
+    @State private var isHovering = false
+    @State private var files: [IDEAgentFileLinks.Reference] = []
+    @FocusState private var isMenuFocused: Bool
+
+    private struct FilesKey: Hashable {
+        var text: String
+        var isStreaming: Bool
+        var root: URL?
+    }
 
     var body: some View {
-        // The same view while the message arrives and after, so its blocks keep their identity when it completes.
-        IDEAgentMarkdownView(text: entry.text, isStreaming: entry.isStreaming)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
+            // The same view while the message arrives and after, so its blocks keep their identity when it completes.
+            IDEAgentMarkdownView(text: entry.text, isStreaming: entry.isStreaming)
+            if !files.isEmpty {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    filesMenu
+                        .opacity(isHovering || isMenuFocused ? 1 : 0)
+                }
+                .frame(height: 18)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onHover { isHovering = $0 }
+        .task(id: FilesKey(text: entry.text, isStreaming: entry.isStreaming, root: workspace.project.rootURL)) {
+            files = entry.isStreaming ? [] : IDEAgentFileLinks.references(in: entry.text, under: workspace.project.rootURL)
+        }
+    }
+
+    private var filesMenu: some View {
+        Menu {
+            ForEach(files, id: \.self) { reference in
+                Button(IDEAgentFileLinks.label(for: reference)) {
+                    Task { await workspace.agentEntry.openCitedFile(reference) }
+                }
+            }
+        } label: {
+            Label(files.count == 1 ? "1 file" : "\(files.count) files", systemImage: "doc.on.doc")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .focused($isMenuFocused)
+        .help("Open a file this message mentions")
+        .accessibilityLabel("Files mentioned in this message")
     }
 }
 

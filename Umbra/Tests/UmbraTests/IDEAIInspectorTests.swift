@@ -287,6 +287,19 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
         XCTAssertNil(old.isAIInspectorVisible)
         XCTAssertNil(old.aiInspectorTab)
         XCTAssertNil(old.aiInspectorWidth)
+        XCTAssertNil(old.aiChatSplitWidth)
+    }
+
+    func testTheWidthOfTheEditorBesideTheChatIsSavedWithTheWindow() throws {
+        let workspace = IDEWorkspace()
+        defer { workspace.teardown() }
+        XCTAssertEqual(workspace.mode.aiChatSplitWidth, IDEWindowModeController.defaultChatSplitWidth)
+        workspace.mode.aiChatSplitWidth = 512
+
+        let session = workspace.makeSession()
+        XCTAssertEqual(session.aiChatSplitWidth, 512)
+        let decoded = try JSONDecoder().decode(IDEWindowSession.self, from: JSONEncoder().encode(session))
+        XCTAssertEqual(decoded.aiChatSplitWidth, 512)
     }
 
     func testTheToggleOpensCodeFirstAndAskingForTheShownTabHidesIt() {

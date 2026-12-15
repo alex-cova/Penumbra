@@ -204,6 +204,8 @@ struct IDEWindowSession: Codable {
     var isAIInspectorVisible: Bool?
     var aiInspectorTab: IDEAIInspectorTab?
     var aiInspectorWidth: Double?
+    /// How wide the conversation is while a file is open beside it in AI mode; older files lack it.
+    var aiChatSplitWidth: Double?
 
     static let empty = IDEWindowSession()
 
@@ -232,7 +234,8 @@ struct IDEWindowSession: Codable {
         aiTab: IDEAITab? = nil,
         isAIInspectorVisible: Bool? = nil,
         aiInspectorTab: IDEAIInspectorTab? = nil,
-        aiInspectorWidth: Double? = nil
+        aiInspectorWidth: Double? = nil,
+        aiChatSplitWidth: Double? = nil
     ) {
         self.windowID = windowID
         self.restoration = restoration
@@ -259,6 +262,7 @@ struct IDEWindowSession: Codable {
         self.isAIInspectorVisible = isAIInspectorVisible
         self.aiInspectorTab = aiInspectorTab
         self.aiInspectorWidth = aiInspectorWidth
+        self.aiChatSplitWidth = aiChatSplitWidth
     }
 
     private enum LegacyKeys: String, CodingKey {
@@ -303,6 +307,7 @@ struct IDEWindowSession: Codable {
         isAIInspectorVisible = try? container.decodeIfPresent(Bool.self, forKey: .isAIInspectorVisible)
         aiInspectorTab = try? container.decodeIfPresent(IDEAIInspectorTab.self, forKey: .aiInspectorTab)
         aiInspectorWidth = try? container.decodeIfPresent(Double.self, forKey: .aiInspectorWidth)
+        aiChatSplitWidth = try? container.decodeIfPresent(Double.self, forKey: .aiChatSplitWidth)
     }
 
     /// The session written when this window's folder is going away: no project, no editor tabs, and

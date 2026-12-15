@@ -154,6 +154,33 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         }
     }
 
+    /// File links in prose: a document icon and a tinted label instead of an underline, for a Markdown destination
+    /// and a citation, beside an ordinary web link; and the Files menu under the message.
+    func testFileLinksInProse() async throws {
+        let project = base.appendingPathComponent("MyProject")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent("docs"), withIntermediateDirectories: true)
+        try "# Plan\n".write(to: project.appendingPathComponent("docs/PLAN.md"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: project.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        try "struct Foo {}\n".write(to: project.appendingPathComponent("Sources/Foo.swift"), atomically: true, encoding: .utf8)
+        workspace.openProjectFolder(project)
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Where is the plan?"))
+        chat.handle(.assistantMessage("""
+            See [Plan](docs/PLAN.md#L1) for the details, the type is in Sources/Foo.swift:1, and the \
+            [docs](https://example.com/docs) are online. A missing [file](docs/NOPE.md) stays a link.
+            """))
+        XCTAssertEqual(
+            IDEAgentFileLinks.references(in: chat.entries.last?.text ?? "", under: project).map(\.path),
+            ["docs/PLAN.md", "Sources/Foo.swift"], "the Files menu lists the project files that exist, once each")
+        for dark in [false, true] {
+            try await withScheme(dark: dark) {
+                try await renderDocked("links-docked-\(dark ? "dark" : "light")", width: 380, height: 320)
+            }
+        }
+    }
+
     /// The docked panel's message box: empty, then with a long draft that grows it to its cap.
     func testTheDockedComposer() async throws {
         workspace.openProjectFolder(base.appendingPathComponent("MyProject"))

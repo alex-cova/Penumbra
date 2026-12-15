@@ -164,15 +164,35 @@ final class IDEAgentEntryController {
         host.focusActiveEditor()
     }
 
+    /// Puts the conversation back at full width in AI mode and the caret in its message field. The editor stays
+    /// mounted, so its tabs, unsaved edits and carets are there when a file is opened again.
+    func collapseChatEditor() {
+        guard let host, host.mode.showsChatEditor else { return }
+        host.mode.showsChatEditor = false
+        host.agent.composerFocusRequest += 1
+    }
+
+    /// Called when the editor's tabs change: closing the last one while the editor shows beside the chat
+    /// gives the chat the whole width again.
+    func syncChatEditor(hasDocuments: Bool) {
+        guard let host, host.mode.showsChatEditor else { return }
+        if hasDocuments {
+            host.mode.chatEditorSawDocument = true
+        } else if host.mode.chatEditorSawDocument {
+            collapseChatEditor()
+        }
+    }
+
     /// Opens a file the model cited. An already-open file is focused without reloading, so unsaved
     /// edits stay, and the caret is placed from that buffer rather than the copy on disk.
     func openCitedFile(_ reference: IDEAgentFileLinks.Reference) async {
-        guard let host, let root = host.projectRootURL, let url = IDEAgentFileLinks.resolve(reference.path, under: root) else { return }
-        if host.mode.isAIMode {
-            host.mode.showsChatEditor = true
-        } else if host.agent.coversEditor {
-            host.agent.settings.opensAsPage = false
+        guard let host, let root = host.projectRootURL else { return }
+        guard let url = IDEAgentFileLinks.resolve(reference.path, under: root) else {
+            host.agent.showToast(IDEAgentToast(title: "\(reference.path) is not a file in this project", kind: .error))
+            return
         }
+        host.mode.showEditorBesideChat()
+        host.agent.dockTemporarily()
         host.activeEditor?.textView.recordNavigationCheckpoint()
         let range = await citedSelection(reference, in: url)
         if host.focusOpenDocument(url, selecting: range) { return }

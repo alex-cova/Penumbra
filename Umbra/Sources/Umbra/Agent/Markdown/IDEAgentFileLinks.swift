@@ -9,7 +9,7 @@ import Foundation
 enum IDEAgentFileLinks {
     static let scheme = "umbra-file"
 
-    struct Reference: Equatable, Sendable {
+    struct Reference: Hashable, Sendable {
         /// Project-relative, without a leading `./` and without the line suffix.
         var path: String
         /// 1-based. For a `:start-end` range this is the first line.
@@ -85,6 +85,28 @@ enum IDEAgentFileLinks {
         let fragment = components.fragment ?? ""
         let line = fragment.hasPrefix("L") ? Int(fragment.dropFirst().prefix(while: { $0.isNumber })) : nil
         return Reference(path: path, line: line, column: nil)
+    }
+
+    /// The project files a message links to, in the order they first appear, each once: citations in the prose
+    /// and explicit `[label](path)` destinations. Only files that exist in the project are listed.
+    static func references(in text: String, under root: URL?) -> [Reference] {
+        guard let root else { return [] }
+        let linked = linkify(text) { resolve($0, under: root) != nil }
+        var seen: [Reference] = []
+        for run in IDEAgentFormat.markdown(linked).runs {
+            guard let url = run.link, let reference = markdownReference(from: url),
+                  !seen.contains(reference), resolve(reference.path, under: root) != nil else { continue }
+            seen.append(reference)
+        }
+        return seen
+    }
+
+    /// `path:line` as written, for a menu row.
+    static func label(for reference: Reference) -> String {
+        var text = reference.path
+        if let line = reference.line { text += ":\(line)" }
+        if let column = reference.column { text += ":\(column)" }
+        return text
     }
 
     static func reference(from url: URL) -> Reference? {

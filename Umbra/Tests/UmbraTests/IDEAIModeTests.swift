@@ -173,6 +173,126 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         workspace.teardown()
     }
 
+    /// The editor beside the chat: following a link opens it and stays in AI mode, a second link to an open file
+    /// focuses its tab, collapsing keeps the tabs, the unsaved edit, the split's width and the draft, and closing
+    /// the last tab gives the chat the whole width again.
+    func testTheEditorBesideTheChatKeepsItsStateAndGoesWhenTheLastTabCloses() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("split-\(UUID().uuidString)", isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["A.txt", "B.txt"] { try "hello \(name)".write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8) }
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let workspace = makeWorkspace()
+        defer { workspace.teardown() }
+        workspace.openProjectFolder(folder)
+        workspace.mode.showAIMode()
+        workspace.agent.draft = "a half-written follow-up"
+        let reference = { IDEAgentFileLinks.Reference(path: $0, line: nil, column: nil) }
+
+        await workspace.agentEntry.openCitedFile(reference("A.txt"))
+        XCTAssertEqual(workspace.mode.current, .ai, "following a link does not leave AI mode")
+        XCTAssertTrue(workspace.mode.showsChatEditor)
+        await workspace.agentEntry.openCitedFile(reference("B.txt"))
+        await workspace.agentEntry.openCitedFile(reference("A.txt"))
+        let pane = workspace.workbench.activePane
+        XCTAssertEqual(pane.documents.count, 2, "a second link to an open file focuses its tab")
+        XCTAssertEqual(pane.selectedDocument?.url?.lastPathComponent, "A.txt")
+
+        workspace.mode.aiChatSplitWidth = 520
+        let edited = "hello A.txt, edited"
+        workspace.host(for: workspace.workbench.activePaneID).textView.text = edited
+        let focusRequests = workspace.agent.composerFocusRequest
+
+        workspace.agentEntry.collapseChatEditor()
+        XCTAssertFalse(workspace.mode.showsChatEditor)
+        XCTAssertEqual(workspace.agent.composerFocusRequest, focusRequests + 1, "the caret goes back to the message field")
+        XCTAssertEqual(workspace.agent.draft, "a half-written follow-up")
+        XCTAssertEqual(workspace.mode.aiChatSplitWidth, 520)
+        XCTAssertEqual(workspace.workbench.activePane.documents.count, 2)
+
+        workspace.mode.showEditorBesideChat()
+        XCTAssertTrue(workspace.mode.showsChatEditor)
+        XCTAssertEqual(workspace.workbench.activePane.selectedDocument?.url?.lastPathComponent, "A.txt")
+        XCTAssertEqual(workspace.host(for: workspace.workbench.activePaneID).textView.text, edited, "the unsaved edit survived")
+
+        for document in workspace.workbench.activePane.documents {
+            workspace.closeDocument(document.id, in: workspace.workbench.activePane)
+        }
+        XCTAssertFalse(workspace.hasOpenDocuments)
+        XCTAssertFalse(workspace.mode.showsChatEditor, "closing the last tab gives the chat the whole width")
+        XCTAssertEqual(workspace.mode.current, .ai)
+        XCTAssertEqual(workspace.agent.draft, "a half-written follow-up")
+    }
+
+    /// An editor that is still on its way (the split opens before the file does) is not an editor whose last
+    /// tab was closed.
+    func testTheEditorBesideTheChatStaysWhileItsFirstFileLoads() {
+        let workspace = makeWorkspace()
+        defer { workspace.teardown() }
+        workspace.mode.showAIMode()
+        workspace.mode.showsChatEditor = true
+        workspace.agentEntry.syncChatEditor(hasDocuments: false)
+        XCTAssertTrue(workspace.mode.showsChatEditor)
+        workspace.agentEntry.syncChatEditor(hasDocuments: true)
+        workspace.agentEntry.syncChatEditor(hasDocuments: false)
+        XCTAssertFalse(workspace.mode.showsChatEditor)
+    }
+
+    /// From the expanded chat page a link docks the chat beside the file for now. The saved choice to open as a
+    /// page is not changed, and Expand puts the page back.
+    func testFollowingALinkFromTheChatPageDocksItWithoutChangingTheSavedChoice() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("page-\(UUID().uuidString)", isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "hello".write(to: folder.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let workspace = makeWorkspace()
+        defer { workspace.teardown() }
+        workspace.openProjectFolder(folder)
+        let agent = workspace.agent
+        let savedChoice = agent.settings.opensAsPage
+        defer { agent.settings.opensAsPage = savedChoice }
+        agent.settings.opensAsPage = true
+        agent.isPanelVisible = true
+        XCTAssertTrue(agent.coversEditor)
+
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "A.txt", line: nil, column: nil))
+        XCTAssertTrue(agent.settings.opensAsPage, "the saved choice is untouched")
+        XCTAssertTrue(agent.isDocked)
+        XCTAssertFalse(agent.coversEditor)
+        XCTAssertTrue(agent.isPanelVisible, "the chat is still there, beside the file")
+        XCTAssertEqual(workspace.activeSelectedDocument?.url?.lastPathComponent, "A.txt")
+
+        agent.expandOverEditor()
+        XCTAssertTrue(agent.coversEditor, "Expand puts the page back")
+
+        // Closing the chat forgets the temporary dock too.
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "A.txt", line: nil, column: nil))
+        XCTAssertTrue(agent.isDocked)
+        agent.isPanelVisible = false
+        agent.isPanelVisible = true
+        XCTAssertTrue(agent.coversEditor, "a chat opened again is the page")
+    }
+
+    /// A link to a file that is not in the project says so instead of doing nothing.
+    func testAMissingLinkedFileShowsAToast() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("missing-\(UUID().uuidString)", isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let workspace = makeWorkspace()
+        defer { workspace.teardown() }
+        workspace.openProjectFolder(folder)
+        workspace.mode.showAIMode()
+
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "docs/NOPE.md", line: nil, column: nil))
+        XCTAssertEqual(workspace.agent.toast?.title, "docs/NOPE.md is not a file in this project")
+        XCTAssertEqual(workspace.agent.toast?.kind, .error)
+        XCTAssertFalse(workspace.mode.showsChatEditor, "nothing opened, so no editor appears")
+    }
+
     // MARK: - Model setup
 
     /// An on-device choice with no model is never usable, whether or not this machine can run MLX.

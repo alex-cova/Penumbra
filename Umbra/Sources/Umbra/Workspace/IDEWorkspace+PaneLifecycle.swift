@@ -31,6 +31,8 @@ extension IDEWorkspace {
         if pane.documents.isEmpty {
             tabs.closePane(pane.id)
             showsWelcome = !hasOpenDocuments
+            // The last tab: an editor shown beside AI mode's chat gives the chat its width back.
+            agentEntry.syncChatEditor(hasDocuments: hasOpenDocuments)
             return
         }
         let host = host(for: pane.id)

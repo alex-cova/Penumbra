@@ -54,6 +54,7 @@ final class IDEAgentController {
     var isPanelVisible = false {
         didSet {
             guard oldValue != isPanelVisible else { return }
+            if !isPanelVisible { isTemporarilyDocked = false }
             onPanelVisibilityChanged?()
             layoutChanged()
         }
@@ -178,13 +179,33 @@ final class IDEAgentController {
         conversations.first { $0.id == selectedID } ?? conversations[0]
     }
 
+    /// The chat was expanded over the editor (`settings.opensAsPage`), and a file link was followed: it sits
+    /// beside the editor until it is expanded again or closed. The saved choice is untouched, so a new window
+    /// and the next launch still open the page. Not saved.
+    var isTemporarilyDocked = false
+
+    /// Whether the chat is drawn as the side panel rather than over the editor.
+    var isDocked: Bool { !settings.opensAsPage || isTemporarilyDocked }
+
     /// True while the chat covers the editor area. Docked beside the editor it never does, and then
     /// opening a file or another tab leaves it alone.
-    var coversEditor: Bool { isPanelVisible && settings.opensAsPage }
+    var coversEditor: Bool { isPanelVisible && !isDocked }
 
     /// Closes the chat if it is open as a page (what choosing an editor tab or file does).
     func dismissPage() {
-        if settings.opensAsPage { isPanelVisible = false }
+        if coversEditor { isPanelVisible = false }
+    }
+
+    /// Puts the page chat beside the editor for now, so the file that was just opened can be read next to it.
+    func dockTemporarily() {
+        guard coversEditor else { return }
+        isTemporarilyDocked = true
+    }
+
+    /// Expands the chat over the editor and remembers the choice.
+    func expandOverEditor() {
+        isTemporarilyDocked = false
+        settings.opensAsPage = true
     }
 
     /// Opens the chat and puts the caret in the composer.
