@@ -42,6 +42,13 @@ struct IDEAgentActivityView: View {
                                       detail: "Subagent · \(child.stateText) · \(conversation.title)", symbol: "person.2",
                                       open: { openSubagent(conversation, child.id) })
             }
+            // A command no card shows (run again, or a terminal the agent never reported) is listed by its job.
+            items += conversation.commandItems.filter { !$0.isInTranscript && !$0.isRunning }.compactMap { command in
+                guard let date = command.finishedAt else { return nil }
+                return RecentActivity(id: command.id, date: date, title: command.line,
+                                      detail: "Command · \(command.note ?? "Finished") · \(conversation.title)",
+                                      symbol: "terminal", open: { open(conversation, nil) })
+            }
             items += conversation.entries.suffix(60).compactMap { entry -> RecentActivity? in
                 guard let date = entry.toolFinishedAt else { return nil }
                 if entry.kind == .notice {
@@ -51,6 +58,9 @@ struct IDEAgentActivityView: View {
                 guard case .toolCall(let name) = entry.kind, let result = entry.output else { return nil }
                 let outcome = result.isError ? "Failed" : "Finished"
                 if let command = IDEAgentCommandLog.commandLine(name: name, arguments: entry.text) {
+                    // Left running after its call finished: it is under Active.
+                    guard !conversation.jobs.running.contains(where: { $0.callID != nil && $0.callID == entry.callID })
+                    else { return nil }
                     return RecentActivity(id: entry.id, date: date, title: command,
                                           detail: "Command · \(outcome) · \(conversation.title)", symbol: "terminal",
                                           open: { open(conversation, entry.id) })
@@ -68,7 +78,8 @@ struct IDEAgentActivityView: View {
 
     var body: some View {
         // An external child can outlive the turn that started it.
-        let active = agent.conversations.filter { $0.isRunning || !$0.subagents.live.isEmpty }
+        // So can a command.
+        let active = agent.conversations.filter { $0.isRunning || !$0.subagents.live.isEmpty || $0.jobs.hasRunning }
         let recent = self.recent
 
         if active.isEmpty && recent.isEmpty {
@@ -92,11 +103,11 @@ struct IDEAgentActivityView: View {
                                         ? { conversation.stopSubagent(id: row.child.id) } : nil)
                                     .padding(.leading, IDEAppearance.Spacing.md * CGFloat(row.depth + 1))
                             }
-                            ForEach(IDEAgentCommandLog.items(conversation.entries).filter(\.isRunning)) { command in
-                                activityRow(title: command.line, detail: "Command", symbol: "terminal",
-                                            open: { open(conversation, command.id) },
-                                            stop: conversation.canStopCommand(entryID: command.id)
-                                                ? { conversation.stopCommand(entryID: command.id) } : nil)
+                            ForEach(conversation.commandItems.filter(\.isRunning)) { command in
+                                activityRow(title: command.line, detail: command.note ?? "Command", symbol: "terminal",
+                                            date: command.startedAt,
+                                            open: { open(conversation, command.isInTranscript ? command.id : nil) },
+                                            stop: stopAction(command, in: conversation))
                                     .padding(.leading, IDEAppearance.Spacing.md)
                             }
                             Divider()
@@ -113,6 +124,12 @@ struct IDEAgentActivityView: View {
                 .padding(IDEAppearance.Spacing.sm)
             }
         }
+    }
+
+    private func stopAction(_ command: IDEAgentCommandItem, in conversation: IDEAgentConversation) -> (() -> Void)? {
+        if let job = command.jobID, command.canStop { return { conversation.jobs.stop(job) } }
+        guard conversation.canStopCommand(entryID: command.id) else { return nil }
+        return { conversation.stopCommand(entryID: command.id) }
     }
 
     /// The children still going, each under its parent. A finished parent keeps its place while one of
@@ -138,7 +155,7 @@ struct IDEAgentActivityView: View {
 
     private func runRow(_ conversation: IDEAgentConversation) -> some View {
         // A chat whose turn has ended is listed only for the children it left running; its Stop ends them all.
-        let idle = conversation.isRunning ? "Running" : "Subagents working"
+        let idle = conversation.isRunning ? "Running" : conversation.subagents.live.isEmpty ? "Commands running" : "Subagents working"
         let state = conversation.isAwaitingUser ? "Waiting for you" : conversation.status ?? idle
         let hasChanges = !conversation.liveChanges.isEmpty || conversation.entries.contains { $0.kind == .changes && !$0.isReverted }
         let scheduled = agent.scheduler.runs.contains { $0.conversationID == conversation.conversationID }

@@ -36,6 +36,8 @@ nonisolated enum IDEAgentBufferTriage {
 nonisolated struct IDEAgentCommandSupport: Sendable {
     let root: URL
     let box: IDEAgentHostBox
+    /// The chat's jobs, so a command can be seen and stopped without stopping the run.
+    var jobs: IDEAgentJobs? = nil
 
     func triage(_ context: ToolContext) async -> IDEAgentBufferTriage.Result {
         let unsaved = await box.read(default: [:]) { $0.agentUnsavedBuffers() }
@@ -214,9 +216,10 @@ struct IDERunCommandTool: AgentTool {
         sandbox?.grant()
         box.showCommand(id: commandID, title: command, line: "$ \(command)\n")
         let profile = sandbox?.profile
+        let jobs = support.jobs
         let result = try await Self.execute(
             command: command, workingDirectory: support.root, environment: environment, timeout: timeout,
-            sandboxProfile: profile, commandID: commandID, box: box, progress: progress)
+            sandboxProfile: profile, commandID: commandID, box: box, progress: progress, jobs: jobs, callID: context.callID)
         let formatted = await Self.format(command: command, result: result, timeout: timeout, context: context)
         let verdict = formatted.split(separator: "\n", omittingEmptySubsequences: false).last.map(String.init) ?? ""
         let separator = result.output.hasSuffix("\n") || result.output.isEmpty ? "" : "\n"
@@ -227,22 +230,26 @@ struct IDERunCommandTool: AgentTool {
         else { return formatted }
         return try await Self.retryOutsideSandbox(
             command: command, workingDirectory: support.root, environment: environment, timeout: timeout,
-            commandID: commandID, box: box, progress: progress, formatted: formatted, context: context)
+            commandID: commandID, box: box, progress: progress, formatted: formatted, context: context, jobs: jobs)
     }
 
     private static func execute(
         command: String, workingDirectory: URL, environment: [String: String], timeout: TimeInterval,
-        sandboxProfile: String?, commandID: UUID, box: IDEAgentHostBox, progress: (@Sendable (String) -> Void)?
+        sandboxProfile: String?, commandID: UUID, box: IDEAgentHostBox, progress: (@Sendable (String) -> Void)?,
+        jobs: IDEAgentJobs?, callID: String
     ) async throws -> AgentCommandResult {
         do {
-            return try await AgentCommandRunner.run(
-                AgentCommandSpec(
-                    command: command, workingDirectory: workingDirectory, environment: environment,
-                    timeout: timeout, sandboxProfile: sandboxProfile),
-                onOutput: { chunk in
-                    progress?(chunk)
-                    box.showCommand(id: commandID, title: command, line: chunk)
-                })
+            let spec = AgentCommandSpec(
+                command: command, workingDirectory: workingDirectory, environment: environment,
+                timeout: timeout, sandboxProfile: sandboxProfile)
+            let onOutput: @Sendable (String) -> Void = { chunk in
+                progress?(chunk)
+                box.showCommand(id: commandID, title: command, line: chunk)
+            }
+            guard let jobs else { return try await AgentCommandRunner.run(spec, onOutput: onOutput) }
+            var job = IDEAgentJob(origin: .agent, command: command, directory: workingDirectory.path)
+            job.callID = callID
+            return try await jobs.run(spec, as: job, onOutput: onOutput)
         } catch {
             box.showCommand(id: commandID, title: command, line: error.localizedDescription + "\n")
             box.showCommand(id: commandID, title: command, line: nil)
@@ -256,13 +263,14 @@ struct IDERunCommandTool: AgentTool {
     private static func retryOutsideSandbox(
         command: String, workingDirectory: URL, environment: [String: String], timeout: TimeInterval,
         commandID: UUID, box: IDEAgentHostBox, progress: (@Sendable (String) -> Void)?,
-        formatted: String, context: ToolContext
+        formatted: String, context: ToolContext, jobs: IDEAgentJobs?
     ) async throws -> String {
         let blocked = "[Sandboxed run blocked: the sandbox denied file access (\"Operation not permitted\")."
         if context.preapproved {
             let rerun = try await execute(
                 command: command, workingDirectory: workingDirectory, environment: environment,
-                timeout: timeout, sandboxProfile: nil, commandID: commandID, box: box, progress: progress)
+                timeout: timeout, sandboxProfile: nil, commandID: commandID, box: box, progress: progress,
+                jobs: jobs, callID: context.callID)
             return await Self.format(command: command, result: rerun, timeout: timeout, context: context)
                 + "\n" + blocked + " Retried outside the sandbox.]"
         }
@@ -275,7 +283,8 @@ struct IDERunCommandTool: AgentTool {
         }
         let rerun = try await execute(
             command: command, workingDirectory: workingDirectory, environment: environment,
-            timeout: timeout, sandboxProfile: nil, commandID: commandID, box: box, progress: progress)
+            timeout: timeout, sandboxProfile: nil, commandID: commandID, box: box, progress: progress,
+            jobs: jobs, callID: context.callID)
         return await Self.format(command: command, result: rerun, timeout: timeout, context: context)
             + "\n" + blocked + " Retried outside the sandbox.]"
     }

@@ -333,6 +333,31 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(tool.risk, .command)
     }
 
+    /// The model hears its command was stopped, and the run goes on.
+    func testARunningCommandIsAJobThatStopsWithoutStoppingTheRun() async throws {
+        let jobs = await MainActor.run { IDEAgentJobs() }
+        var support = support()
+        support.jobs = jobs
+        let tool = IDERunCommandTool(support: support)
+        let arguments = try ToolArguments(json: #"{"command":"echo started; sleep 30","reason":"test"}"#)
+        let context = context()
+        let running = Task { try await tool.run(arguments, context: context) }
+        let deadline = Date().addingTimeInterval(10)
+        while await MainActor.run(body: { jobs.running.first?.output.text != "started\n" }), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let id = await MainActor.run { jobs.running.first?.id }
+        let job = try XCTUnwrap(id)
+        await MainActor.run {
+            XCTAssertEqual(jobs[job]?.callID, "c")
+            XCTAssertEqual(jobs[job]?.origin, .agent)
+            jobs.stop(job)
+        }
+        let output = try await running.value
+        XCTAssertTrue(output.hasSuffix("[cancelled by the user]"), output)
+        await MainActor.run { XCTAssertEqual(jobs[job]?.ending, .stopped) }
+    }
+
     func testTheUsersOwnUnsavedFilesAreNamedAndNeverSaved() async throws {
         let log = CheckpointLog()
         let run = await log.beginRun(label: "x")

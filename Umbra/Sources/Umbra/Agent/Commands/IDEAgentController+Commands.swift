@@ -24,7 +24,8 @@ extension IDEAgentController {
             // A command of your own, as a terminal would run it. Not during a run: the agent may be using the same files.
             guard !selected.isRunning else { return }
             promptHistory()?.add(text)
-            selected.runShell(String(text.dropFirst()))
+            // Left running: show where it went.
+            if selected.runShell(String(text.dropFirst())) { isCommandsDrawerOpen = true }
             return
         }
         if let invocation = IDEAgentSlashInvocation.parse(text), let descriptor = commandCatalog.descriptor(named: invocation.name) {

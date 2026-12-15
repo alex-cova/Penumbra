@@ -4,7 +4,7 @@ import SwiftUI
 
 /// One command a chat ran, for the commands drawer.
 struct IDEAgentCommandItem: Identifiable, Equatable {
-    /// The tool call's entry.
+    /// The tool call's entry, or the job's id when no card shows it.
     var id: UUID
     var line: String
     var isRunning: Bool
@@ -14,6 +14,15 @@ struct IDEAgentCommandItem: Identifiable, Equatable {
     var workingDirectory: String? = nil
     var startedAt: Date? = nil
     var finishedAt: Date? = nil
+    var isInTranscript = true
+    /// The managed job behind it; nil for a command Umbra did not start.
+    var jobID: UUID? = nil
+    /// Where it came from and what can be done with it.
+    var note: String? = nil
+    var canStop = false
+    var canRerun = false
+    /// Ended by a Stop, which is neither success nor failure.
+    var isStopped = false
 
     var duration: Duration? {
         guard let startedAt, let finishedAt else { return nil }
@@ -22,17 +31,68 @@ struct IDEAgentCommandItem: Identifiable, Equatable {
 }
 
 /// The commands of a chat, in the order they ran: `run_command` (including `!command`), `gradle`,
-/// `run_tests` and `maven`. Pure.
+/// `run_tests` and `maven` from the transcript, joined to the jobs Umbra started, plus the jobs no card
+/// shows. Pure.
 enum IDEAgentCommandLog {
-    static func items(_ entries: [IDEAgentEntry]) -> [IDEAgentCommandItem] {
-        entries.compactMap { entry in
+    static let reportedNote = "Reported by the agent. Umbra did not start it, so it can't stop or rerun it."
+
+    /// - Parameters:
+    ///   - isExternalAgent: whether the chat's agent can run commands Umbra only hears about.
+    ///   - helper: the title of the helper agent behind an external session, when it is one.
+    static func items(
+        _ entries: [IDEAgentEntry], jobs: [IDEAgentJob] = [], isExternalAgent: Bool = false,
+        helper: (String) -> String? = { _ in nil }
+    ) -> [IDEAgentCommandItem] {
+        var unclaimed = jobs
+        var items: [IDEAgentCommandItem] = entries.compactMap { entry in
             guard case .toolCall(let name) = entry.kind, let line = commandLine(name: name, arguments: entry.text) else { return nil }
             // Like the card: the streamed output in full when there is one, else the result.
-            return IDEAgentCommandItem(
+            var item = IDEAgentCommandItem(
                 id: entry.id, line: line, isRunning: entry.output == nil, isError: entry.output?.isError == true,
                 output: entry.displayedOutput ?? "", workingDirectory: entry.workingDirectory,
                 startedAt: entry.toolStartedAt, finishedAt: entry.toolFinishedAt)
+            if let index = unclaimed.firstIndex(where: { isJob($0, of: entry) }) {
+                let job = unclaimed.remove(at: index)
+                item.jobID = job.id
+                item.note = "\(job.originText) · \(job.stateText)"
+                item.canStop = job.isRunning
+                item.canRerun = !job.isRunning && job.cannotRerun == nil
+                // A terminal left running outlives its call, whose card says it finished.
+                item.isRunning = job.isRunning
+                if !job.isRunning { item.isError = job.isError }
+                item.isStopped = job.ending == .stopped
+                if job.isRunning || item.output.isEmpty { item.output = job.output.text }
+                if job.isRunning { item.finishedAt = nil }
+                if item.workingDirectory == nil { item.workingDirectory = job.directory }
+            } else if isExternalAgent {
+                item.note = reportedNote
+            }
+            return item
         }
+        for job in unclaimed {
+            var item = IDEAgentCommandItem(
+                id: job.id, line: job.command, isRunning: job.isRunning, isError: job.isError, output: job.output.text,
+                workingDirectory: job.directory, startedAt: job.startedAt, finishedAt: job.endedAt)
+            item.isInTranscript = false
+            item.jobID = job.id
+            item.isStopped = job.ending == .stopped
+            let from = job.sessionID.flatMap(helper).map { "\($0)'s terminal" } ?? job.originText
+            item.note = "\(from) · \(job.stateText)"
+            item.canStop = job.isRunning
+            item.canRerun = !job.isRunning && job.cannotRerun == nil
+            let later = items.firstIndex { ($0.startedAt ?? .distantPast) > job.startedAt }
+            items.insert(item, at: later ?? items.endIndex)
+        }
+        return items
+    }
+
+    /// Providers reuse call ids across turns, so the times have to agree too.
+    private static func isJob(_ job: IDEAgentJob, of entry: IDEAgentEntry) -> Bool {
+        guard let callID = entry.callID, job.callID == callID else { return false }
+        let slack: TimeInterval = 5
+        if let start = entry.toolStartedAt, (job.endedAt ?? .distantFuture) < start.addingTimeInterval(-slack) { return false }
+        if let end = entry.toolFinishedAt, job.startedAt > end.addingTimeInterval(slack) { return false }
+        return true
     }
 
     static func commandLine(name: String, arguments: String) -> String? {
@@ -46,12 +106,14 @@ enum IDEAgentCommandLog {
 }
 
 /// A drawer between the transcript and the message box: the chat's commands, and the output of the one
-/// selected (the newest until another is picked), following while it runs. It shows what the transcript
-/// already holds; it is not a shell.
+/// selected (the newest until another is picked), following while it runs. It is not a shell: a job can be
+/// stopped or run again, nothing more.
 struct IDEAgentCommandsDrawer: View {
     let items: [IDEAgentCommandItem]
     let close: () -> Void
     let showInTranscript: (UUID) -> Void
+    var stop: (UUID) -> Void = { _ in }
+    var rerun: (UUID) -> Void = { _ in }
 
     @State private var selectedID: UUID?
 
@@ -74,12 +136,23 @@ struct IDEAgentCommandsDrawer: View {
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
                 Spacer(minLength: 0)
                 if let selected {
+                    if let job = selected.jobID, selected.canStop {
+                        IDEIconButton(systemImage: "stop.circle", help: "Stop This Command") { stop(job) }
+                    }
+                    if let job = selected.jobID, selected.canRerun {
+                        IDEIconButton(systemImage: "arrow.clockwise", help: "Run Again: \(selected.line)") {
+                            selectedID = nil
+                            rerun(job)
+                        }
+                    }
                     IDEIconButton(systemImage: "doc.on.doc", help: "Copy Output") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(selected.output, forType: .string)
                     }
-                    IDEIconButton(systemImage: "text.line.first.and.arrowtriangle.forward", help: "Show in Transcript") {
-                        showInTranscript(selected.id)
+                    if selected.isInTranscript {
+                        IDEIconButton(systemImage: "text.line.first.and.arrowtriangle.forward", help: "Show in Transcript") {
+                            showInTranscript(selected.id)
+                        }
                     }
                 }
                 IDEIconButton(systemImage: "xmark", help: "Close Commands", action: close)
@@ -116,6 +189,13 @@ struct IDEAgentCommandsDrawer: View {
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                 .padding(.horizontal, IDEAppearance.Spacing.sm)
+                if let note = selected.note {
+                    Text(note)
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .lineLimit(2)
+                        .padding(.horizontal, IDEAppearance.Spacing.sm)
+                }
             }
             IDEAgentOutputTextView(text: selected?.output ?? "", isError: selected?.isError == true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -134,7 +214,7 @@ struct IDEAgentCommandsDrawer: View {
                     if item.isRunning {
                         ProgressView().controlSize(.mini)
                     } else {
-                        Image(systemName: item.isError ? "xmark.circle.fill" : "checkmark.circle")
+                        Image(systemName: item.isStopped ? "stop.circle" : item.isError ? "xmark.circle.fill" : "checkmark.circle")
                             .foregroundStyle(item.isError ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.muted)
                     }
                 }
@@ -153,7 +233,8 @@ struct IDEAgentCommandsDrawer: View {
         }
         .buttonStyle(.plain)
         .help(item.line)
-        .accessibilityLabel("\(item.line), \(item.isRunning ? "running" : item.isError ? "failed" : "finished")")
+        .accessibilityLabel(
+            "\(item.line), \(item.isRunning ? "running" : item.isStopped ? "stopped" : item.isError ? "failed" : "finished")")
     }
 }
 
