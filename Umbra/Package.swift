@@ -144,6 +144,7 @@ let package = Package(
                 "Inspections/CLAUDE.md",
                 "Languages/CLAUDE.md",
                 "LocalHistory/CLAUDE.md",
+                "MultiBuffer/CLAUDE.md",
                 "Profiler/CLAUDE.md",
                 "HeapDump/CLAUDE.md",
                 "Projects/CLAUDE.md",

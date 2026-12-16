@@ -1,5 +1,6 @@
 import AgentKit
 import AppKit
+import Penumbra
 import SwiftUI
 import XCTest
 
@@ -91,5 +92,74 @@ final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
 
         workspace.mode.showEditorBesideChat()
         try await capture("split-4-reopened")
+    }
+
+    private func git(_ arguments: String...) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"] + arguments
+        process.currentDirectoryURL = directory
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "git \(arguments)")
+    }
+
+    /// A file with uncommitted edits shows its change bands when it opens beside the chat, as it does in the editor.
+    func testTheEditorBesideTheChatShowsUncommittedChanges() async throws {
+        try git("init", "-q", "-b", "main")
+        try git("add", "-A")
+        try git("commit", "-q", "-m", "first")
+        try (1...40).map { $0 == 5 ? "Line five, edited." : "Line \($0) of the plan." }.joined(separator: "\n")
+            .write(to: directory.appendingPathComponent("docs/PLAN.md"), atomically: true, encoding: .utf8)
+
+        workspace.showsFirstRunGuide = false
+        workspace.openProjectFolder(directory)
+        workspace.mode.showAIMode()
+        try await Task.sleep(for: .seconds(2))
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "docs/PLAN.md", line: 5, column: nil))
+        XCTAssertTrue(workspace.mode.showsChatEditor)
+
+        var changes: [GutterChange] = []
+        var stripe = false
+        for _ in 0..<50 {
+            if let textView = workspace.activeEditor?.textView {
+                stripe = textView.showsGutterChangeStripe
+                changes = textView.gutterChanges
+                if stripe, !changes.isEmpty { break }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(stripe, "the stripe column is on")
+        XCTAssertEqual(changes.map(\.line), [5], "line 5 is marked as changed")
+        try await capture("split-5-changes")
+    }
+
+    /// A file open beside the chat that the agent then edits on disk reloads and shows its change bands.
+    func testAnOpenFileEditedOnDiskShowsUncommittedChangesAfterTheReload() async throws {
+        try git("init", "-q", "-b", "main")
+        try git("add", "-A")
+        try git("commit", "-q", "-m", "first")
+
+        workspace.showsFirstRunGuide = false
+        workspace.openProjectFolder(directory)
+        workspace.mode.showAIMode()
+        try await Task.sleep(for: .seconds(2))
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: "docs/PLAN.md", line: 5, column: nil))
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(workspace.activeEditor?.textView.gutterChanges.isEmpty ?? false, "clean file: no marks")
+
+        try (1...40).map { $0 == 5 ? "Line five, edited." : "Line \($0) of the plan." }.joined(separator: "\n")
+            .write(to: directory.appendingPathComponent("docs/PLAN.md"), atomically: true, encoding: .utf8)
+
+        var changes: [GutterChange] = []
+        for _ in 0..<80 {
+            changes = workspace.activeEditor?.textView.gutterChanges ?? []
+            if !changes.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(workspace.activeEditor?.textView.text.contains("Line five, edited.") , true, "the buffer reloaded")
+        XCTAssertEqual(changes.map(\.line), [5], "line 5 is marked after the reload")
     }
 }
