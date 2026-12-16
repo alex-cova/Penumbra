@@ -182,7 +182,7 @@ extension ArmadaTests {
                 }
             }
         }
-        XCTAssertGreaterThanOrEqual(checked, 92)
+        XCTAssertGreaterThanOrEqual(checked, 94)
     }
 }
 
@@ -207,5 +207,37 @@ extension ArmadaTests {
         try check("java", "@Flag(enabled = true) class Box {}", "enabled", color: 0xA1C377)
         try check("java", "class Box { Box() {} }", "Box()", trait: .bold)
         try check("kotlin", "var total = 1", "total", color: 0xAF9CFF, trait: .italic)
+    }
+}
+
+extension ArmadaTests {
+    /// Step 3: JavaScript labels, parentheses, destructured parameters and instance members, from the
+    /// grammar alone. TypeScript keeps its own palette, so its parentheses stay plain punctuation.
+    func testJavaScriptLabelsParenthesesParametersAndInstanceMembers() throws {
+        let theme = PaletteTheme(palette: palette, postscriptName: nil)
+        func color(_ language: String, _ source: String, _ token: String, at occurrence: Int = 0) throws -> NSColor? {
+            let grammar = try XCTUnwrap(TreeSitterLanguage.bundled(forIdentifier: language))
+            let result = StringSyntaxHighlighter(theme: theme, language: grammar).syntaxHighlight(source)
+            var range = NSRange(location: 0, length: 0)
+            for _ in 0...occurrence {
+                let start = range.location + range.length
+                range = (source as NSString).range(of: token, range: NSRange(location: start, length: source.utf16.count - start))
+            }
+            return result.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor
+        }
+        let loop = "outer: for (;;) { break outer; }"
+        XCTAssertEqual(try color("javascript", loop, "outer"), NSColor(rgb: 0xD6D7DA))
+        XCTAssertEqual(try color("javascript", loop, "outer", at: 1), NSColor(rgb: 0xD6D7DA))
+        XCTAssertEqual(try color("javascript", loop, "("), NSColor(rgb: 0xD1D1D1))
+        XCTAssertEqual(try color("javascript", loop, "{"), NSColor(rgb: 0xE0E1E4))
+        let params = "function run({ key, value: alias }, [first], ...rest) {}"
+        for name in ["key", "alias", "first", "rest"] {
+            XCTAssertEqual(try color("javascript", params, name), NSColor(rgb: 0xA1C377), name)
+        }
+        let members = "class Box { size = 1; static shared = 2; grow() { return this.size } }"
+        XCTAssertEqual(try color("javascript", members, "size"), NSColor(rgb: 0xD6D7DA))
+        XCTAssertEqual(try color("javascript", members, "size", at: 1), NSColor(rgb: 0xD6D7DA))
+        XCTAssertEqual(try color("javascript", members, "shared"), NSColor(rgb: 0xAF9CFF))
+        XCTAssertEqual(try color("typescript", "run(1)", "("), NSColor(rgb: 0xE0E1E4))
     }
 }

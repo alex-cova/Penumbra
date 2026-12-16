@@ -130,6 +130,18 @@
           "fontTraits" : [
             "bold"
           ]
+        },
+        "label" : {
+          "foreground" : "#D6D7DA"
+        },
+        "punctuation.bracket.parenthesis" : {
+          "foreground" : "#D1D1D1"
+        },
+        "property.instance" : {
+          "foreground" : "#D6D7DA"
+        },
+        "variable.global" : {
+          "foreground" : "#AF9CFF"
         }
       }
     },

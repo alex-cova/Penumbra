@@ -6,9 +6,9 @@ The reference is Armada Dark, scheme 142, IDEA 2026.3.1.0.0, parent Darcula. Reg
 
 | Status | Entries | Interpretation |
 | --- | ---: | --- |
-| Exact | 92 | Matching explicit values for the listed role. Other inherited formatting and capture coverage are unverified. |
-| Approximate | 48 | Shared capture, partial coverage or a base value without a confirmed language mapping. |
-| Unsupported | 288 | No verified binding. The matrix records which capability is missing. |
+| Exact | 94 | Matching explicit values for the listed role. Other inherited formatting and capture coverage are unverified. |
+| Approximate | 49 | Shared capture, partial coverage or a base value without a confirmed language mapping. |
+| Unsupported | 285 | No verified binding. The matrix records which capability is missing. |
 | Unresolved | 58 | 49 empty styles and nine missing base attributes. |
 | Outside editor | 154 | Identified IDE surfaces such as the terminal and debugger. |
 
@@ -16,15 +16,15 @@ The inventory lists query names, including predicate helpers. A name alone does 
 
 ## Audit of the initial 476 gaps
 
-The second pass identified 19 exact matches and 14 approximations. It separated 92 additional IDE surfaces and 58 unresolved source entries. The first Java and Kotlin semantic pass added three exact Java mappings and two Kotlin approximations. The remaining 288 entries break down as follows.
+The second pass identified 19 exact matches and 14 approximations. It separated 92 additional IDE surfaces and 58 unresolved source entries. The first Java and Kotlin semantic pass added three exact Java mappings and two Kotlin approximations. The JavaScript pass added two exact mappings, labels and parentheses, and moved global variables to an approximation. The remaining 285 entries break down as follows.
 
 | Missing capability | Entries |
 | --- | ---: |
-| Distinct verified capture | 109 |
+| Distinct verified capture | 107 |
 | Dedicated grammar or plugin | 65 |
 | Editor overlays such as inlays and folding | 37 |
 | Editor chrome roles | 28 |
-| Semantic or project context | 26 |
+| Semantic or project context | 25 |
 | Diagnostic and search styling | 23 |
 
 These are coverage estimates based on query inspection and explicit source channels. The source fixture test checks every exact channel against the resolved palette. Separate grammar tests check the actual rendered token colors for representative samples. For example, TOML dates use `string.special`, while Rust boolean and numeric literals share `constant.builtin`. Applying the boolean color to that shared Rust capture would also recolor numbers, so that distinction remains open.
@@ -60,9 +60,17 @@ Queries declare their grammar with a `; theme-language: kotlin` comment. The las
 
 Java distinguishes static method declarations, instance fields, constructor declarations and annotation types. Annotation argument keys retain their syntax color. Qualified enum entries resolve when the enum is declared in the file and the qualifier is unambiguous.
 
-Kotlin tracks file properties, instance properties, parameters and local bindings. Armada uses a straight underline in #555558 for resolved mutable bindings, an approximation of effect 1. Top-level declarations use italic #AF9CFF. References retain their syntax font. The provider handles simple this-qualified properties and skips arbitrary receiver members and named argument labels. It has no classpath or receiver type inference. Destructuring, implicit receivers and custom accessors have incomplete coverage.
+Kotlin tracks file properties, instance properties, parameters and local bindings. Armada uses a straight underline in #555558 for resolved mutable bindings, an approximation of effect 1. Top-level declarations use italic #AF9CFF. References retain their syntax font. The provider handles simple this-qualified properties and skips arbitrary receiver members and named argument labels. It has no classpath or receiver type inference.
+
+Scope handling follows Kotlin's own rules where the file alone settles them. Destructured names, loop variables and `when` subjects become visible after their initializer, iterable or subject, so `for (row in row)` colors the iterable as the outer `row`. Plain constructor parameters reach property initializers, `init` blocks and delegation only. Accessors see class members but not constructor parameters, and `field` keeps its syntax color. Inside an extension function, an extension accessor or a lambda that may carry a receiver, members and file properties are left to the grammar, because an implicit receiver could own the name. Lambdas from the standard library that pass `it` instead of a receiver, such as `let`, `map` and `forEach`, keep resolution. Locals and parameters always win. Ranges stay correct after characters outside the Basic Multilingual Plane, and a cancelled request returns nothing.
 
 Token backgrounds and effects enter the editor's existing fragment highlight list before transient highlights. Diagnostic underlines suppress intersecting token underlines for that run. Selection and marked text retain their existing compositing paths. The settings sample uses attributed text and does not reproduce custom Metal decorations.
+
+### JavaScript coverage
+
+The grammar colors statement labels, parentheses and parameter declarations, including defaults, rest parameters and destructured names. `this.x` and fields declared without `static` use `property.instance`. Static fields keep `property`. Other receivers stay `property`, because the grammar cannot tell an instance from a module object.
+
+The TypeScript provider, which also serves JavaScript, marks module-level variables as `variable.global` unless their value is a function or class, which the grammar already colors as a function. It also marks class and interface fields as `property.instance` unless they are static. Armada colors these only in JavaScript. TypeScript keeps its own palette, so its parentheses and globals look as before. Older palettes have no `variable.global` color and resolve `property.instance` to `property`, so they are unchanged.
 
 ## Visual reference
 

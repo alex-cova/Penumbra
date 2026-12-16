@@ -16,19 +16,22 @@ public struct TypeScriptSemanticTokenProvider: SemanticTokenProviding {
             guard !range.isEmpty else { return }
             tokens.append(SemanticHighlight(range: range, highlightName: name))
         }
+        let globals = Self.globalVariableStarts(parsed)
         func walk(_ declaration: TypeScriptFileModel.Declaration) {
-            add(bytes: declaration.nameBytes, name: highlight(declaration.kind))
+            if Task.isCancelled { return }
+            add(bytes: declaration.nameBytes, name: highlight(declaration, in: parsed, globals: globals))
             declaration.members.forEach(walk)
         }
         parsed.model.declarations.forEach(walk)
         for binding in parsed.model.bindings where !binding.isImport {
             switch binding.symbolKind {
             case .parameter, .local:
-                add(bytes: binding.nameBytes, name: binding.symbolKind.highlightName)
+                add(bytes: binding.nameBytes, name: Self.name(for: binding, globals: globals))
             default:
                 break
             }
         }
+        if Task.isCancelled { return nil }
         for use in parsed.model.uses {
             if use.isCall {
                 add(bytes: use.bytes, name: "function.call")
@@ -40,22 +43,49 @@ public struct TypeScriptSemanticTokenProvider: SemanticTokenProviding {
             case .function, .method:
                 break
             case .class, .interface, .enum, .typeAlias, .namespace, .parameter, .local, .field, .enumMember:
-                add(bytes: use.bytes, name: binding.symbolKind.highlightName)
+                add(bytes: use.bytes, name: Self.name(for: binding, globals: globals))
             }
         }
         tokens.sort { $0.range.lowerBound < $1.range.lowerBound }
         return tokens
     }
 
-    private func highlight(_ kind: TypeScriptFileModel.Kind) -> String? {
-        switch kind {
+    private func highlight(
+        _ declaration: TypeScriptFileModel.Declaration, in parsed: TypeScriptParsed, globals: Set<Int>
+    ) -> String? {
+        switch declaration.kind {
         case .class, .typeAlias, .namespace: return "type.class"
         case .interface: return "type.interface"
         case .enum: return "type.enum"
         case .function, .method: return "function.declaration"
-        case .field: return "property"
-        case .variable: return "variable.local"
+        // `static` members keep plain `property`; everything else on a class or interface is per instance.
+        case .field: return Self.isStatic(declaration, in: parsed) ? "property" : "property.instance"
+        case .variable: return globals.contains(declaration.nameBytes.lowerBound) ? "variable.global" : "variable.local"
         case .enumMember: return "constant.enum"
         }
+    }
+
+    private static func name(for binding: TypeScriptFileModel.Binding, globals: Set<Int>) -> String? {
+        if binding.symbolKind == .local, globals.contains(binding.nameBytes.lowerBound) { return "variable.global" }
+        return binding.symbolKind.highlightName
+    }
+
+    /// Module-level variables whose value is not a function or class. Those stay with the grammar,
+    /// which already colours `const f = () => {}` as a function.
+    static func globalVariableStarts(_ parsed: TypeScriptParsed) -> Set<Int> {
+        let callable: Set<String> = [
+            "arrow_function", "function", "function_expression", "generator_function", "class", "class_expression"
+        ]
+        var starts = Set<Int>()
+        for declaration in parsed.model.declarations where declaration.kind == .variable && declaration.isTopLevel {
+            let declarator = parsed.tree.node(inByteRange: declaration.bodyBytes)
+            if let value = declarator.child(byFieldName: "value"), callable.contains(value.type) { continue }
+            starts.insert(declaration.nameBytes.lowerBound)
+        }
+        return starts
+    }
+
+    private static func isStatic(_ declaration: TypeScriptFileModel.Declaration, in parsed: TypeScriptParsed) -> Bool {
+        parsed.tree.node(inByteRange: declaration.bodyBytes).children.contains { $0.type == "static" }
     }
 }

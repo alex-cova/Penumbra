@@ -212,14 +212,14 @@ attributes,JAVA_DOC_MARKUP,,BACKGROUND=223f22,unsupported,no distinct verified c
 attributes,JS.EXPORTED.FUNCTION,,FOREGROUND=ebc88d,approximate,javascript:function (visibility unresolved)
 attributes,JS.FUNCTION_DECLARATION_IDENTIFIER,,FONT_TYPE=1,exact,javascript:function.declaration
 attributes,JS.GLOBAL_FUNCTION,,FOREGROUND=ebc88d,approximate,javascript:function (scope unresolved)
-attributes,JS.GLOBAL_VARIABLE,,FOREGROUND=af9cff,unsupported,needs semantic or project context
+attributes,JS.GLOBAL_VARIABLE,,FOREGROUND=af9cff,approximate,javascript:variable.global (semantic; module-level values that are not functions or classes)
 attributes,JS.INSTANCE_MEMBER_FUNCTION,DEFAULT_INSTANCE_METHOD,,unresolved,missing base DEFAULT_INSTANCE_METHOD
-attributes,JS.INSTANCE_MEMBER_VARIABLE,,FOREGROUND=d6d7da,approximate,javascript:property (different color and shared scope)
+attributes,JS.INSTANCE_MEMBER_VARIABLE,,FOREGROUND=d6d7da,approximate,javascript:property.instance (this.x and non-static fields; other receivers unresolved)
 attributes,JS.JSX_CLIENT_COMPONENT,,FOREGROUND=e09b70,unsupported,no distinct verified capture
-attributes,JS.LABEL,,FOREGROUND=d6d7da,unsupported,no distinct verified capture
+attributes,JS.LABEL,,FOREGROUND=d6d7da,exact,javascript:label
 attributes,JS.LOCAL_VARIABLE,DEFAULT_LOCAL_VARIABLE,,unresolved,missing base DEFAULT_LOCAL_VARIABLE
-attributes,JS.PARAMETER,,FOREGROUND=a1c377,approximate,javascript:variable.parameter (simple parameters)
-attributes,JS.PARENTHS,,FOREGROUND=d1d1d1,unsupported,no distinct verified capture
+attributes,JS.PARAMETER,,FOREGROUND=a1c377,approximate,javascript:variable.parameter (declarations from the grammar; references need semantic highlighting)
+attributes,JS.PARENTHS,,FOREGROUND=d1d1d1,exact,javascript:punctuation.bracket.parenthesis
 attributes,JS.REGEXP,,FOREGROUND=82d2ce,exact,javascript:string.special.regex
 attributes,JS.THIS_IDENTIFIER,,FOREGROUND=cc7c8a,exact,javascript:variable.builtin.this
 attributes,JSON.KEYWORD,,FOREGROUND=82d2ce,exact,json:boolean + constant.builtin

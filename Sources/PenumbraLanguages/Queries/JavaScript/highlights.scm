@@ -63,10 +63,27 @@
 
 (identifier) @variable
 
+; Labels
+;-------
+
+(statement_identifier) @label
+
 ; Properties
 ;-----------
 
 (property_identifier) @property
+
+; Instance members: `this.x` and fields declared without `static`. Other receivers are left as
+; `property`, because the grammar cannot tell an instance from a module object. The static pattern
+; comes first so it wins over the instance one (equal specificity, earlier pattern wins).
+(public_field_definition
+  "static"
+  (property_identifier) @property.static)
+(public_field_definition
+  (property_identifier) @property.instance)
+(member_expression
+  object: (this)
+  property: (property_identifier) @property.instance)
 
 ; Literals
 ;---------
@@ -159,6 +176,11 @@
   "{"
   "}"
 ]  @punctuation.bracket
+
+[
+  "("
+  ")"
+] @punctuation.bracket.parenthesis
 
 [
   "as"
