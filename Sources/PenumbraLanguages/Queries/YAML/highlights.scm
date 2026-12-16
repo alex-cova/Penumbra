@@ -1,11 +1,12 @@
+; theme-language: yaml
 (boolean_scalar) @boolean
 (null_scalar) @constant.builtin
 (escape_sequence) @string.escape
 (integer_scalar) @number
 (float_scalar) @number
 (comment) @comment
-(anchor_name) @type
-(alias_name) @type
+(anchor_name) @type.anchor
+(alias_name) @type.alias
 (tag) @type
 (yaml_directive) @keyword
 

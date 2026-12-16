@@ -20,12 +20,14 @@ struct IDEMCPOAuthKeychainStore: MCPOAuthStore {
     static func account(_ key: String) -> String { "mcp.oauth." + key }
 
     func load(_ key: String) -> Data? {
-        guard let text = try? keyStore.load(account: Self.account(key)) else { return nil }
+        guard let text = try? keyStore.load(account: Self.account(key)) else {
+            return nil
+        }
         return Data(text.utf8)
     }
 
     func save(_ data: Data, key: String) throws {
-        try keyStore.save(String(decoding: data, as: UTF8.self), account: Self.account(key))
+        try keyStore.save(String(bytes: data, encoding: .utf8) ?? "", account: Self.account(key))
     }
 
     func delete(_ key: String) { try? keyStore.delete(account: Self.account(key)) }
@@ -40,7 +42,7 @@ extension IDEMCPStore {
 
     /// What can be signed in to: a remote server whose configuration does not set `Authorization`.
     nonisolated static func signInTarget(of config: MCPServerConfig, scope: String) -> IDEMCPSignInTarget? {
-        guard case .http(let text, let headers) = config.transport, let url = URL(string: text), MCPOAuth.isSecure(url),
+        guard case let .http(text, headers) = config.transport, let url = URL(string: text), MCPOAuth.isSecure(url),
               !headers.keys.contains(where: { $0.lowercased() == "authorization" })
         else { return nil }
         return IDEMCPSignInTarget(name: config.name, url: url, headers: headers, key: credentialKey(endpoint: url, scope: scope))

@@ -141,6 +141,10 @@ final class IDEIntelligenceServices {
                 )
             ),
             BasicLanguageService(
+                name: "umbra.kotlin", languageIdentifiers: ["kotlin"],
+                providers: LanguageProviders(semanticTokens: KotlinSemanticTokenProvider())
+            ),
+            BasicLanguageService(
                 name: "umbra.http", languageIdentifiers: ["http"],
                 providers: LanguageProviders(
                     completion: [httpCompletion],

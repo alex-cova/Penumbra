@@ -27,9 +27,13 @@ enum IDEAgentStreamingMarkdown {
 
     /// `text` without its last line when that line has not ended and holds a pipe.
     static func withoutUnfinishedPipeLine(_ text: String) -> String {
-        if text.hasSuffix("\n") { return text }
+        if text.hasSuffix("\n") {
+            return text
+        }
         // One line so far: the whole text is that unfinished line.
-        guard let lastBreak = text.lastIndex(of: "\n") else { return text.contains("|") ? "" : text }
+        guard let lastBreak = text.lastIndex(of: "\n") else {
+            return text.contains("|") ? "" : text
+        }
         let tail = text[text.index(after: lastBreak)...]
         return tail.contains("|") ? String(text[...lastBreak]) : text
     }

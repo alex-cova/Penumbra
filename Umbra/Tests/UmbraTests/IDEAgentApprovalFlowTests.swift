@@ -3,8 +3,8 @@ import AgentKitMLX
 import Foundation
 import JavaIntelligence
 import LocalModelStore
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The controller driving real `run_command` calls: the card, the three answers, Stop. The scripted
 /// model never sees anything but what the tools return.
@@ -35,7 +35,7 @@ final class IDEAgentApprovalFlowTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: turns)
         let host = CommandHost(root: project)
         hosts.append(host)
-        let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings) { _ in client }
         controller.attach(host: host)
         return (controller, client)
     }
@@ -97,7 +97,9 @@ final class IDEAgentApprovalFlowTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(output.isError && output.text.contains("use a dry run first"))
         // The model got the denial as the tool's output and could answer in light of it.
         let last = client.requests.last?.items.last
-        guard case .toolOutput(_, let text)? = last else { return XCTFail("the denial should be the last item the model saw") }
+        guard case .toolOutput(_, let text)? = last else {
+            return XCTFail("the denial should be the last item the model saw")
+        }
         XCTAssertTrue(text.contains("The user denied this command."))
     }
 
@@ -111,7 +113,9 @@ final class IDEAgentApprovalFlowTests: XCTestCase, @unchecked Sendable {
 
         XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "edited\n")
         XCTAssertEqual(toolEntry(controller)?.approvalOutcome, "Edited and approved")
-        guard case .toolOutput(_, let text)? = client.requests.last?.items.last else { return XCTFail("missing output") }
+        guard case .toolOutput(_, let text)? = client.requests.last?.items.last else {
+            return XCTFail("missing output")
+        }
         XCTAssertTrue(text.hasPrefix("[The user edited the command before approving it. This ran: echo edited > ran.txt]"))
     }
 
@@ -205,7 +209,7 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
                     }
                 }
 
-                """,
+                """
             ]
             for (path, text) in files {
                 let url = project.appendingPathComponent(path)
@@ -240,13 +244,13 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
             .toolCalls((id: "t1", name: "run_tests", arguments: #"{"tests":["demo.CalcTest"],"reason":"see why it fails"}"#)),
             .toolCalls((id: "e1", name: "edit_file", arguments: #"{"path":"src/main/java/demo/Calc.java","old_string":"return a - b;","new_string":"return a + b;"}"#)),
             .toolCalls((id: "t2", name: "run_tests", arguments: #"{"tests":["demo.CalcTest"],"reason":"confirm the fix"}"#)),
-            .text("Fixed: add() subtracted. The test passes now."),
+            .text("Fixed: add() subtracted. The test passes now.")
         ])
         let settings = IDEAgentSettings(
             defaults: UserDefaults(suiteName: "umbra.agent.tests.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore())
         settings.saveAPIKey("sk-test")
         settings.acceptDisclosure()
-        let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings) { _ in client }
         controller.attach(host: host)
 
         controller.draft = "make CalcTest pass"
@@ -263,34 +267,7 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
             }
             try await Task.sleep(for: .milliseconds(20))
         }
-        XCTAssertFalse(controller.isRunning, "the run should have finished")
-        XCTAssertEqual(approved, 2, "both test runs asked first")
-
-        let outputs = controller.entries.compactMap { entry -> (String, String)? in
-            guard case .toolCall(let name) = entry.kind, let output = entry.output else { return nil }
-            return (name, output.text)
-        }
-        let runs = outputs.filter { $0.0 == "run_tests" }.map(\.1)
-        XCTAssertEqual(runs.count, 2)
-        XCTAssertTrue(runs[0].contains("failed (exit code 1)"), runs[0])
-        XCTAssertTrue(runs[0].contains("FAILED demo.CalcTest > addsTwoNumbers"), runs[0])
-        XCTAssertTrue(runs[0].contains("expected:<5> but was:<-1>"), runs[0])
-        XCTAssertTrue(runs[0].contains("at demo.CalcTest.addsTwoNumbers(CalcTest.java:8)"), runs[0])
-        XCTAssertFalse(runs[0].contains("org.junit"), "the model gets a summary, not the log")
-        XCTAssertTrue(runs[1].contains("succeeded"), runs[1])
-        XCTAssertTrue(runs[1].contains("Tests: 1 run, 0 failed"), runs[1])
-
-        XCTAssertEqual(
-            try String(contentsOf: project.appendingPathComponent("src/main/java/demo/Calc.java"), encoding: .utf8).contains("return a + b;"), true)
-        XCTAssertEqual(controller.entries.last { $0.kind == .assistant }?.text, "Fixed: add() subtracted. The test passes now.")
-
-        // The run's one change reverts, and the bug is back.
-        let summary = try XCTUnwrap(controller.entries.last { $0.kind == .changes })
-        XCTAssertEqual(summary.fileChanges.map(\.path), ["src/main/java/demo/Calc.java"])
-        controller.revert(entryID: summary.id)
-        await waitFor("the revert finishes", timeout: 10) { controller.entries.last { $0.kind == .changes }?.isReverted == true }
-        XCTAssertTrue(
-            try String(contentsOf: project.appendingPathComponent("src/main/java/demo/Calc.java"), encoding: .utf8).contains("return a - b;"))
+        try await assertCalcWasFixed(controller, approved: approved)
     }
 
     /// Opt-in, with a real model: `UMBRA_AGENT_OLLAMA_MODEL=qwen-fixed:latest swift test --filter testMakeTheFailingTestPassWithALocalModel`.
@@ -308,45 +285,31 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
         settings.provider = .ollama
         settings.model = model
         let controller = IDEAgentController(
-            settings: settings,
-            clientFactory: { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) })
+            settings: settings) { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) }
         controller.attach(host: host)
 
         controller.draft = "The test demo.CalcTest fails. Find out why and fix the production code so it passes. Do not change the test. Use your tools, and run the tests to confirm."
         controller.send()
 
         var approvals: [String] = []
-        let deadline = Date().addingTimeInterval(900)
-        while controller.isRunning, Date() < deadline {
-            if let request = controller.entries.first(where: { $0.approval != nil })?.approval {
-                approvals.append(request.command)
-                controller.decide(callID: request.callID, .approve)
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        if controller.isRunning { controller.stop() }
+        try await approveUntilDone(controller, approvals: &approvals)
 
         // The transcript, for reading when the model does something unexpected.
-        var log = "model: \(model)\ntokens: \(controller.usage.inputTokens) in, \(controller.usage.outputTokens) out\napprovals: \(approvals)\n\n"
-        for entry in controller.entries {
-            switch entry.kind {
-            case .user: log += "USER: \(entry.text)\n"
-            case .assistant: log += "ASSISTANT: \(entry.text)\n"
-            case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(600))\n"
-            case .notice, .error: log += "NOTICE: \(entry.text)\n"
-            case .changes: log += "CHANGES: \(entry.fileChanges.map(\.path))\n"
-            case .subagent: log += "SUBAGENT: \(entry.text)\n"
-            }
-        }
         let path = ProcessInfo.processInfo.environment["UMBRA_AGENT_TRANSCRIPT"] ?? NSTemporaryDirectory() + "agent-ollama-transcript.txt"
-        try? log.write(toFile: path, atomically: true, encoding: .utf8)
+        saveTranscript(
+            controller,
+            header: "model: \(model)\ntokens: \(controller.usage.inputTokens) in, \(controller.usage.outputTokens) out\n"
+                + "approvals: \(approvals)\n\n",
+            toolLimit: 600, path: path)
 
         XCTAssertFalse(controller.isRunning, "the run should have ended on its own")
         XCTAssertEqual(try String(contentsOf: testFile, encoding: .utf8), testBefore, "the test itself must not be changed")
         // Judge by running the project's tests ourselves, not by what the model says.
         host.gradleRequests = []
         let outcome = await host.agentRunGradle(tasks: ["test"], options: ["--tests", "demo.CalcTest"], timeout: 120)
-        guard case .finished(let result) = outcome else { return XCTFail("gradle did not finish: \(outcome)") }
+        guard case .finished(let result) = outcome else {
+            return XCTFail("gradle did not finish: \(outcome)")
+        }
         XCTAssertEqual(result.exitCode, 0, "CalcTest should pass after the agent's fix. Transcript: \(path)")
     }
 
@@ -365,8 +328,7 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
         let testBefore = try String(contentsOf: testFile, encoding: .utf8)
 
         let settings = IDEAgentSettings(
-            defaults: UserDefaults(suiteName: "umbra.agent.tests.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore(),
-            installedModels: { installed })
+            defaults: UserDefaults(suiteName: "umbra.agent.tests.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore()) { installed }
         settings.provider = .mlx
         settings.model = modelID
         let controller = IDEAgentController(settings: settings)   // the real client factory: MLXLLMClient
@@ -376,34 +338,22 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
         controller.send()
 
         var approvals: [String] = []
-        let deadline = Date().addingTimeInterval(900)
-        while controller.isRunning, Date() < deadline {
-            if let request = controller.entries.first(where: { $0.approval != nil })?.approval {
-                approvals.append(request.command)
-                controller.decide(callID: request.callID, .approve)
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        if controller.isRunning { controller.stop() }
+        try await approveUntilDone(controller, approvals: &approvals)
 
-        var log = "model: \(modelID)\ntokens: \(controller.usage.inputTokens) in (\(controller.usage.cachedInputTokens) from the KV cache), \(controller.usage.outputTokens) out\napprovals: \(approvals)\n\n"
-        for entry in controller.entries {
-            switch entry.kind {
-            case .user: log += "USER: \(entry.text)\n"
-            case .assistant: log += "ASSISTANT: \(entry.text)\n"
-            case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(500))\n"
-            case .notice, .error: log += "NOTICE: \(entry.text)\n"
-            case .changes: log += "CHANGES: \(entry.fileChanges.map(\.path))\n"
-            case .subagent: log += "SUBAGENT: \(entry.text)\n"
-            }
-        }
         let path = ProcessInfo.processInfo.environment["UMBRA_AGENT_TRANSCRIPT"] ?? NSTemporaryDirectory() + "agent-mlx-transcript.txt"
-        try? log.write(toFile: path, atomically: true, encoding: .utf8)
+        let cached = controller.usage.cachedInputTokens
+        saveTranscript(
+            controller,
+            header: "model: \(modelID)\ntokens: \(controller.usage.inputTokens) in (\(cached) from the KV cache), "
+                + "\(controller.usage.outputTokens) out\napprovals: \(approvals)\n\n",
+            toolLimit: 500, path: path)
 
         XCTAssertFalse(controller.isRunning)
         XCTAssertEqual(try String(contentsOf: testFile, encoding: .utf8), testBefore, "the test itself must not be changed")
         let outcome = await host.agentRunGradle(tasks: ["test"], options: ["--tests", "demo.CalcTest"], timeout: 120)
-        guard case .finished(let result) = outcome else { return XCTFail("gradle did not finish: \(outcome)") }
+        guard case .finished(let result) = outcome else {
+            return XCTFail("gradle did not finish: \(outcome)")
+        }
         XCTAssertEqual(result.exitCode, 0, "CalcTest should pass after the agent's fix. Transcript: \(path)")
         XCTAssertGreaterThan(controller.usage.cachedInputTokens, 0, "later turns should be served from the KV cache. Transcript: \(path)")
     }
@@ -423,40 +373,24 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
         settings.provider = .ollama
         settings.model = model
         let controller = IDEAgentController(
-            settings: settings, clientFactory: { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) })
+            settings: settings) { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) }
         controller.attach(host: host)
 
         controller.draft = "Add a static method `sub(int a, int b)` to demo.Calc that returns a - b, and add a JUnit test `subtractsTwoNumbers` to demo.CalcTest asserting sub(5, 3) == 2. Make both changes with ONE apply_patch call (a unified diff touching both files), then run the tests."
         controller.send()
 
         var approvals: [String] = []
-        let deadline = Date().addingTimeInterval(900)
-        while controller.isRunning, Date() < deadline {
-            if let request = controller.entries.first(where: { $0.approval != nil })?.approval {
-                approvals.append(request.command)
-                controller.decide(callID: request.callID, .approve)
-            }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        if controller.isRunning { controller.stop() }
+        try await approveUntilDone(controller, approvals: &approvals)
 
-        var log = "model: \(model)\napprovals: \(approvals)\n\n"
-        for entry in controller.entries {
-            switch entry.kind {
-            case .user: log += "USER: \(entry.text)\n"
-            case .assistant: log += "ASSISTANT: \(entry.text)\n"
-            case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(500))\n"
-            case .notice, .error: log += "NOTICE: \(entry.text)\n"
-            case .changes: log += "CHANGES: \(entry.fileChanges.map(\.path))\n"
-            case .subagent: log += "SUBAGENT: \(entry.text)\n"
-            }
-        }
-        let path = ProcessInfo.processInfo.environment["UMBRA_AGENT_TRANSCRIPT"] ?? NSTemporaryDirectory() + "agent-ollama-patch-transcript.txt"
-        try? log.write(toFile: path, atomically: true, encoding: .utf8)
+        let path = ProcessInfo.processInfo.environment["UMBRA_AGENT_TRANSCRIPT"]
+            ?? NSTemporaryDirectory() + "agent-ollama-patch-transcript.txt"
+        saveTranscript(controller, header: "model: \(model)\napprovals: \(approvals)\n\n", toolLimit: 500, path: path)
 
         XCTAssertFalse(controller.isRunning)
         let outcome = await host.agentRunGradle(tasks: ["test"], options: ["--tests", "demo.CalcTest"], timeout: 120)
-        guard case .finished(let result) = outcome else { return XCTFail("gradle did not finish: \(outcome)") }
+        guard case .finished(let result) = outcome else {
+            return XCTFail("gradle did not finish: \(outcome)")
+        }
         XCTAssertEqual(result.exitCode, 0, "Transcript: \(path)")
         let test = try String(contentsOf: project.appendingPathComponent("src/test/java/demo/CalcTest.java"), encoding: .utf8)
         XCTAssertTrue(test.contains("subtractsTwoNumbers"), "the new test should exist. Transcript: \(path)")
@@ -468,12 +402,12 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
             .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"src/main/java/demo/Calc.java"}"#)),
             .toolCalls((id: "e", name: "edit_file", arguments: #"{"path":"src/main/java/demo/Calc.java","old_string":"return a - b;","new_string":"return a + b"}"#)),
             .toolCalls((id: "g", name: "gradle", arguments: #"{"tasks":["classes"],"reason":"compile"}"#)),
-            .text("It does not compile."),
+            .text("It does not compile.")
         ])
         let settings = IDEAgentSettings(
             defaults: UserDefaults(suiteName: "umbra.agent.tests.\(UUID().uuidString)")!, keyStore: IDEAgentMemoryKeyStore())
         settings.saveAPIKey("sk-test"); settings.acceptDisclosure()
-        let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings) { _ in client }
         controller.attach(host: host)
         controller.draft = "break it"
         controller.send()
@@ -490,6 +424,71 @@ final class IDEAgentGradleFixtureTests: XCTestCase, @unchecked Sendable {
 }
 
 extension IDEAgentGradleFixtureTests {
+    private func approveUntilDone(_ controller: IDEAgentController, approvals: inout [String]) async throws {
+        let deadline = Date().addingTimeInterval(900)
+        while controller.isRunning, Date() < deadline {
+            if let request = controller.entries.first(where: { $0.approval != nil })?.approval {
+                approvals.append(request.command)
+                controller.decide(callID: request.callID, .approve)
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        if controller.isRunning { controller.stop() }
+    }
+
+    private func saveTranscript(_ controller: IDEAgentController, header: String, toolLimit: Int, path: String) {
+        var log = header
+        for entry in controller.entries {
+            switch entry.kind {
+            case .user:
+                log += "USER: \(entry.text)\n"
+            case .assistant:
+                log += "ASSISTANT: \(entry.text)\n"
+            case .toolCall(let name):
+                log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(toolLimit))\n"
+            case .notice, .error:
+                log += "NOTICE: \(entry.text)\n"
+            case .changes:
+                log += "CHANGES: \(entry.fileChanges.map(\.path))\n"
+            case .subagent:
+                log += "SUBAGENT: \(entry.text)\n"
+            }
+        }
+        try? log.write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    private func assertCalcWasFixed(_ controller: IDEAgentController, approved: Int) async throws {
+        XCTAssertFalse(controller.isRunning, "the run should have finished")
+        XCTAssertEqual(approved, 2, "both test runs asked first")
+
+        let outputs = controller.entries.compactMap { entry -> (String, String)? in
+            guard case .toolCall(let name) = entry.kind, let output = entry.output else {
+                return nil
+            }
+            return (name, output.text)
+        }
+        let runs = outputs.filter { $0.0 == "run_tests" }.map(\.1)
+        XCTAssertEqual(runs.count, 2)
+        XCTAssertTrue(runs[0].contains("failed (exit code 1)"), runs[0])
+        XCTAssertTrue(runs[0].contains("FAILED demo.CalcTest > addsTwoNumbers"), runs[0])
+        XCTAssertTrue(runs[0].contains("expected:<5> but was:<-1>"), runs[0])
+        XCTAssertTrue(runs[0].contains("at demo.CalcTest.addsTwoNumbers(CalcTest.java:8)"), runs[0])
+        XCTAssertFalse(runs[0].contains("org.junit"), "the model gets a summary, not the log")
+        XCTAssertTrue(runs[1].contains("succeeded"), runs[1])
+        XCTAssertTrue(runs[1].contains("Tests: 1 run, 0 failed"), runs[1])
+
+        let calc = project.appendingPathComponent("src/main/java/demo/Calc.java")
+        XCTAssertEqual(try String(contentsOf: calc, encoding: .utf8).contains("return a + b;"), true)
+        XCTAssertEqual(controller.entries.last { $0.kind == .assistant }?.text, "Fixed: add() subtracted. The test passes now.")
+
+        // The run's one change reverts, and the bug is back.
+        let summary = try XCTUnwrap(controller.entries.last { $0.kind == .changes })
+        XCTAssertEqual(summary.fileChanges.map(\.path), ["src/main/java/demo/Calc.java"])
+        controller.revert(entryID: summary.id)
+        await waitFor("the revert finishes", timeout: 10) { controller.entries.last { $0.kind == .changes }?.isReverted == true }
+        XCTAssertTrue(try String(contentsOf: calc, encoding: .utf8).contains("return a - b;"))
+    }
+
     /// Opt-in, real model: it is asked what changed since the last commit and has to use the git tools.
     /// `UMBRA_AGENT_OLLAMA_MODEL=qwen-fixed:latest swift test --filter testAskingWhatChangedUsesTheGitToolsWithALocalModel`.
     func testAskingWhatChangedUsesTheGitToolsWithALocalModel() async throws {
@@ -516,7 +515,7 @@ extension IDEAgentGradleFixtureTests {
         settings.provider = .ollama
         settings.model = model
         let controller = IDEAgentController(
-            settings: settings, clientFactory: { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) })
+            settings: settings) { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) }
         controller.attach(host: host)
         controller.draft = "Which files have I changed since the last commit, and what exactly changed? Use your git tools, do not guess."
         controller.send()
@@ -525,7 +524,9 @@ extension IDEAgentGradleFixtureTests {
         if controller.isRunning { controller.stop() }
 
         let tools = controller.entries.compactMap { entry -> String? in
-            if case .toolCall(let name) = entry.kind { return name }
+            if case .toolCall(let name) = entry.kind {
+                return name
+            }
             return nil
         }
         let answer = controller.entries.last { $0.kind == .assistant }?.text ?? ""

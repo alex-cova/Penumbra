@@ -61,10 +61,10 @@ public struct IDERootView: View {
     }
 
     public var body: some View {
-        let _ = IDEBodyDiagnostics.note("IDERootView")
-        let _ = workspace.editorHosts.layoutEpoch
-        let _ = workspace.mode.current
-        let _ = workspace.showsWelcome
+        _ = IDEBodyDiagnostics.note("IDERootView")
+        _ = workspace.editorHosts.layoutEpoch
+        _ = workspace.mode.current
+        _ = workspace.showsWelcome
         VStack(spacing: 0) {
             // Full screen: the native tab bar is the topmost strip and the toolbar row sits under it.
             if chrome.hasTabBarAboveToolbar {
@@ -402,7 +402,9 @@ public struct IDERootView: View {
             workspace.refreshUIColorScheme()
         }
         .task {
-            guard !didBootstrap else { return }
+            guard !didBootstrap else {
+                return
+            }
             didBootstrap = true
             workspace.bootstrap()
             // A restored window arrives with its own panel widths, not the first window's that
@@ -438,7 +440,9 @@ public struct IDERootView: View {
                 return
             }
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             workspace.persistence.save(
                 sidebarWidth: sidebarWidth,
                 projectSidebarWidth: projectSidebarWidth,
@@ -465,7 +469,7 @@ public struct IDERootView: View {
 #Preview {
     IDERootView()
         .environment(IDEWorkspace())
-        .frame(width: 1100, height: 700)
+        .frame(width: 1_100, height: 700)
 }
 
 struct IDEProjectReloadBanner: View {
@@ -639,7 +643,9 @@ private struct IDEResizeDragArea: NSViewRepresentable {
         }
 
         override func mouseDragged(with event: NSEvent) {
-            guard let startLocation else { return }
+            guard let startLocation else {
+                return
+            }
             let location = event.locationInWindow
             // Window coordinates grow upwards; report downwards-positive movement.
             let movement = axis == .horizontal ? location.x - startLocation.x : startLocation.y - location.y
@@ -648,7 +654,9 @@ private struct IDEResizeDragArea: NSViewRepresentable {
         }
 
         override func mouseUp(with event: NSEvent) {
-            guard startLocation != nil else { return }
+            guard startLocation != nil else {
+                return
+            }
             startLocation = nil
             onEnd()
         }
@@ -750,7 +758,9 @@ final class IDEWindowConfiguratorView: NSView {
         apply(activate: true)
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         window.tabbingIdentifier = Self.tabbingIdentifier
         window.tabbingMode = .automatic
         if let workspace {
@@ -847,7 +857,9 @@ final class IDEWindowConfiguratorView: NSView {
     }
 
     private func updateFullScreen() {
-        guard let window, let workspace else { return }
+        guard let window, let workspace else {
+            return
+        }
         let isFullScreen = window.styleMask.contains(.fullScreen)
         if workspace.isFullScreen != isFullScreen {
             workspace.isFullScreen = isFullScreen
@@ -855,7 +867,9 @@ final class IDEWindowConfiguratorView: NSView {
     }
 
     func apply(activate: Bool) {
-        guard let window else { return }
+        guard let window else {
+            return
+        }
         if window.title != title {
             window.title = title
         }
@@ -884,10 +898,12 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
     /// SwiftUI's original delegate. Weak so a closed window can release it.
     /// `nonisolated(unsafe)` because `responds(to:)` and `forwardingTarget(for:)` are nonisolated
     /// `NSObject` hooks; AppKit calls them on the main thread, where `install(on:)` writes this.
-    private nonisolated(unsafe) weak var upstream: NSWindowDelegate?
+    nonisolated(unsafe) private weak var upstream: NSWindowDelegate?
 
     func install(on window: NSWindow) {
-        guard window.delegate !== self else { return }
+        guard window.delegate !== self else {
+            return
+        }
         upstream = window.delegate
         window.delegate = self
     }
@@ -904,7 +920,9 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
         if !hasConfirmedClose, let workspace, workspace.hasUnsavedDocuments {
             // Saving is asynchronous: refuse now, and close again when the editors are on disk.
             Task { @MainActor [weak self, weak sender] in
-                guard await workspace.confirmCloseWindow(), let self, let sender else { return }
+                guard await workspace.confirmCloseWindow(), let self, let sender else {
+                    return
+                }
                 self.hasConfirmedClose = true
                 sender.performClose(nil)
                 self.hasConfirmedClose = false
@@ -913,7 +931,9 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
         }
         hasConfirmedClose = false
         if let upstream, upstream.responds(to: #selector(NSWindowDelegate.windowShouldClose(_:))) {
-            guard upstream.windowShouldClose?(sender) == true else { return false }
+            guard upstream.windowShouldClose?(sender) == true else {
+                return false
+            }
         }
         // The last window forgets its folder, so a Dock click opens the Welcome screen.
         workspace?.persistence.saveForWindowClose()
@@ -928,7 +948,9 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
         if super.responds(to: aSelector) {
             return true
         }
-        guard let upstream else { return false }
+        guard let upstream else {
+            return false
+        }
         return upstream.responds(to: aSelector)
     }
 
@@ -973,7 +995,9 @@ private final class IDEPaletteHostView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        if hit === self { return nil }
+        if hit === self {
+            return nil
+        }
         return hit
     }
 }

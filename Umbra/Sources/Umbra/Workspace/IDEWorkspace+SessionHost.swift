@@ -170,7 +170,6 @@ extension IDEWorkspace: IDESessionHost {
         terminal.requestTerminalFocus()
     }
 
-
     func saveSharedState() {
         appState.save()
     }

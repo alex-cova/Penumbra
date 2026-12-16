@@ -1,6 +1,7 @@
+; theme-language: css
 (comment) @comment
 
-(tag_name) @keyword
+(tag_name) @keyword.tag
 (nesting_selector) @keyword
 (universal_selector) @keyword
 
@@ -29,7 +30,7 @@
 (class_name) @property
 (id_name) @property
 (namespace_name) @property
-(property_name) @property
+(property_name) @property.name
 (feature_name) @property
 
 (attribute_name) @property
@@ -50,7 +51,7 @@
 (at_keyword) @keyword
 (to) @keyword
 (from) @keyword
-(important) @keyword
+(important) @keyword.important
 
 (string_value) @string
 (color_value) @string.special

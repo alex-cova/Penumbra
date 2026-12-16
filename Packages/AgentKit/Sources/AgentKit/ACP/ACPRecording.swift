@@ -20,7 +20,7 @@ public enum ACPRecording {
             self.frame = frame
         }
 
-        public static func closed() -> Entry { Entry(side: .agent, frame: nil) }
+        public static func closed() -> Self { Self(side: .agent, frame: nil) }
         public var isClose: Bool { frame == nil }
 
         public var line: String {
@@ -37,12 +37,16 @@ public enum ACPRecording {
     public static func entries(from text: String) throws -> [Entry] {
         try text.split(whereSeparator: \.isNewline).compactMap { raw in
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("//") { return nil }
+            if line.isEmpty || line.hasPrefix("//") {
+                return nil
+            }
             let value = try JSONValue(parsing: line)
             guard let side = value["from"]?.stringValue.flatMap(Side.init(rawValue:)) else {
                 throw ACPError.malformedFrame("recording line without \"from\"")
             }
-            if value["closed"]?.boolValue == true { return .closed() }
+            if value["closed"]?.boolValue == true {
+                return .closed()
+            }
             guard let frame = value["frame"] else { throw ACPError.malformedFrame("recording line without \"frame\"") }
             return Entry(side: side, frame: frame)
         }
@@ -52,10 +56,14 @@ public enum ACPRecording {
     /// without breaking its JSON.
     public static func mappingStrings(_ value: JSONValue, _ transform: (String) -> String) -> JSONValue {
         switch value {
-        case .string(let text): .string(transform(text))
-        case .array(let items): .array(items.map { mappingStrings($0, transform) })
-        case .object(let object): .object(object.mapValues { mappingStrings($0, transform) })
-        default: value
+        case .string(let text):
+            .string(transform(text))
+        case .array(let items):
+            .array(items.map { mappingStrings($0, transform) })
+        case .object(let object):
+            .object(object.mapValues { mappingStrings($0, transform) })
+        default:
+            value
         }
     }
 }

@@ -63,7 +63,9 @@ struct IDEAIModelPicker: View {
     // MARK: - Label
 
     private var plainLabel: String {
-        if let agent = settings.acpAgents.first(where: { $0.id == choice.acpAgentID }) { return agent.displayName }
+        if let agent = settings.acpAgents.first(where: { $0.id == choice.acpAgentID }) {
+            return agent.displayName
+        }
         return IDEAIModelNames.display(provider: choice.provider, model: choice.model)
     }
 
@@ -180,10 +182,16 @@ struct IDEAIModelPicker: View {
 
     private func appleTitle(for provider: IDEAgentProvider, unavailable: Bool, chatOnly: Bool) -> String {
         let name = IDEAIModelNames.display(provider: provider, model: provider.defaultModel)
-        if unavailable { return name + " (unavailable)" }
-        if chatOnly { return name + " (chat only)" }
+        if unavailable {
+            return name + " (unavailable)"
+        }
+        if chatOnly {
+            return name + " (chat only)"
+        }
         // Private Cloud Compute sends the conversation to Apple, so the first use asks like any remote host.
-        if provider == .applePCC, !settings.hasAcceptedDisclosure(for: provider) { return name + " · allow…" }
+        if provider == .applePCC, !settings.hasAcceptedDisclosure(for: provider) {
+            return name + " · allow…"
+        }
         return name
     }
 
@@ -247,7 +255,9 @@ struct IDEAIModelPicker: View {
                 "Allow “\(agent.displayName)” to run?",
                 detail: "Umbra starts \(([agent.command] + agent.args).joined(separator: " ")) as a process on this Mac when you send a message. Its changes to files and commands still ask you first. Stop ends the process.",
                 confirm: "Allow")
-            guard alert.confirms() else { return }
+            guard alert.confirms() else {
+                return
+            }
             settings.setACPAllowed(true, agentID: agent.id)
         }
         onSelect(IDEAIModelChoice(provider: choice.provider, model: choice.model, reasoningEffort: choice.reasoningEffort, acpAgentID: agent.id))

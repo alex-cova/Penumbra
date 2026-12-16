@@ -23,7 +23,7 @@ struct IDELegacySession: Codable {
     var terminalTabs: [IDETerminalTab]?
     var selectedTerminalTabID: UUID?
 
-    static let empty = IDELegacySession(
+    static let empty = Self(
         restoration: nil,
         projectRootBookmark: nil,
         recentFiles: [],
@@ -207,7 +207,7 @@ struct IDEWindowSession: Codable {
     /// How wide the conversation is while a file is open beside it in AI mode; older files lack it.
     var aiChatSplitWidth: Double?
 
-    static let empty = IDEWindowSession()
+    static let empty = Self()
 
     init(
         windowID: UUID? = nil,
@@ -313,7 +313,7 @@ struct IDEWindowSession: Codable {
     /// The session written when this window's folder is going away: no project, no editor tabs, and
     /// every terminal in `homeDirectory`. Panel sizes stay. A Dock click then opens the Welcome screen
     /// instead of the folder that was open when the window closed.
-    func closingFolder(homeDirectory: URL) -> IDEWindowSession {
+    func closingFolder(homeDirectory: URL) -> Self {
         var session = self
         session.restoration = nil
         session.databaseConsoles = nil
@@ -348,7 +348,7 @@ struct IDESessionFiles {
     static let standard: IDESessionFiles = {
         #if DEBUG
         if let directory = IDEACPUITestBootstrap.sessionDirectory {
-            let files = IDESessionFiles(directory: directory)
+            let files = Self(directory: directory)
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             return files
         }
@@ -357,10 +357,10 @@ struct IDESessionFiles {
             // A profile of its own: no restored windows, recents or preferences snapshot from the
             // real files, and nothing written back to them. Nothing is migrated into it either.
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            return IDESessionFiles(directory: directory)
+            return Self(directory: directory)
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let files = IDESessionFiles(directory: base.appendingPathComponent("com.umbra.editor", isDirectory: true))
+        let files = Self(directory: base.appendingPathComponent("com.umbra.editor", isDirectory: true))
         files.migrateLegacySessionIfNeeded()
         return files
     }()
@@ -379,7 +379,9 @@ struct IDESessionFiles {
             } else {
                 continue
             }
-            guard let path, !path.isEmpty, !path.hasPrefix("--") else { return nil }
+            guard let path, !path.isEmpty, !path.hasPrefix("--") else {
+                return nil
+            }
             return URL(fileURLWithPath: (path as NSString).expandingTildeInPath, isDirectory: true)
         }
         return nil
@@ -427,7 +429,9 @@ struct IDESessionFiles {
     /// Stores `session` as its window's entry: in place when the window is already listed, at the
     /// front when it is new. A session with no `windowID` cannot be matched and is ignored.
     func upsertWindow(_ session: IDEWindowSession) throws {
-        guard let id = session.windowID else { return }
+        guard let id = session.windowID else {
+            return
+        }
         var windows = loadWindows()
         if let index = windows.firstIndex(where: { $0.windowID == id }) {
             windows[index] = session
@@ -440,7 +444,9 @@ struct IDESessionFiles {
     /// Drops a window's entry; writes nothing when it has none.
     func removeWindow(id: UUID) throws {
         let windows = loadWindows()
-        guard windows.contains(where: { $0.windowID == id }) else { return }
+        guard windows.contains(where: { $0.windowID == id }) else {
+            return
+        }
         try saveWindows(windows.filter { $0.windowID != id })
     }
 
@@ -460,7 +466,9 @@ struct IDESessionFiles {
     }
 
     private func read<T: Decodable>(_ type: T.Type, at url: URL) -> T? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let data = try? Data(contentsOf: url) else {
+            return nil
+        }
         return try? JSONDecoder().decode(type, from: data)
     }
 
@@ -506,14 +514,22 @@ struct IDESessionWriteError: Error, LocalizedError {
 
     static func posixCode(of error: any Error) -> POSIXErrorCode? {
         let nsError = error as NSError
-        if nsError.domain == NSPOSIXErrorDomain { return POSIXErrorCode(rawValue: Int32(nsError.code)) }
-        if let inner = nsError.userInfo[NSUnderlyingErrorKey] as? NSError { return posixCode(of: inner) }
+        if nsError.domain == NSPOSIXErrorDomain {
+            return POSIXErrorCode(rawValue: Int32(nsError.code))
+        }
+        if let inner = nsError.userInfo[NSUnderlyingErrorKey] as? NSError {
+            return posixCode(of: inner)
+        }
         if nsError.domain == NSCocoaErrorDomain {
             switch nsError.code {
-            case NSFileWriteOutOfSpaceError: return .ENOSPC
-            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: return .EACCES
-            case NSFileWriteVolumeReadOnlyError: return .EROFS
-            default: return nil
+            case NSFileWriteOutOfSpaceError:
+                return .ENOSPC
+            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError:
+                return .EACCES
+            case NSFileWriteVolumeReadOnlyError:
+                return .EROFS
+            default:
+                return nil
             }
         }
         return nil
@@ -524,12 +540,19 @@ struct IDESessionWriteError: Error, LocalizedError {
 
     /// A short reason for the notification: what the user can do something about.
     var reason: String {
-        if isDiskFull { return "The disk is full." }
-        if isPermissionDenied { return "Umbra does not have permission to write to \(url.deletingLastPathComponent().path)." }
+        if isDiskFull {
+            return "The disk is full."
+        }
+        if isPermissionDenied {
+            return "Umbra does not have permission to write to \(url.deletingLastPathComponent().path)."
+        }
         switch stage {
-        case .encoding: return "The session could not be encoded."
-        case .directory: return "The folder \(url.deletingLastPathComponent().path) could not be created."
-        case .writing: return (underlying as NSError).localizedDescription
+        case .encoding:
+            return "The session could not be encoded."
+        case .directory:
+            return "The folder \(url.deletingLastPathComponent().path) could not be created."
+        case .writing:
+            return (underlying as NSError).localizedDescription
         }
     }
 
@@ -689,7 +712,9 @@ final class IDESessionWriteReporter {
     }
 
     func succeeded() {
-        guard currentFailure != nil else { return }
+        guard currentFailure != nil else {
+            return
+        }
         currentFailure = nil
         post("The window session is being saved again", "Umbra could write its session files again.", .success)
     }

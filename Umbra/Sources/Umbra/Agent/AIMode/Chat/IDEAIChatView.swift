@@ -88,7 +88,7 @@ struct IDEAIChatView: View {
                     "What should we build today?",
                     "Talk through a hard problem",
                     "Brainstorm a new idea",
-                    "Ask me anything",
+                    "Ask me anything"
                 ],
                 animated: motionEnabled
             )
@@ -105,7 +105,7 @@ struct IDEAIChatView: View {
     private var transcript: some View {
         IDEAgentFollowingScrollView(
             resetKey: conversation.id,
-            pinKey: conversation.entries.last(where: { $0.kind == .user })?.id
+            pinKey: conversation.entries.last { $0.kind == .user }?.id
         ) {
             LazyVStack(alignment: .leading, spacing: IDEAppearance.Spacing.md) {
                 ForEach(conversation.entries) { entry in
@@ -268,7 +268,9 @@ struct IDEAIChatList: View {
 
     static func openChats(in chat: IDEAIChatController, query: String) -> [IDEAIChatConversation] {
         let live = chat.conversations.filter { !$0.isEmpty || $0.isRunning }
-        guard !query.isEmpty else { return live }
+        guard !query.isEmpty else {
+            return live
+        }
         return live.filter { !IDEAgentHistorySearch.rank([SessionSummary(id: $0.id, title: $0.title, updatedAt: Date())], query: query, requiresMatch: true).isEmpty }
     }
 
@@ -285,9 +287,8 @@ struct IDEAIChatList: View {
             ForEach(openChats) { conversation in
                 IDEAISidebarRow(
                     title: conversation.title, isSelected: conversation.id == chat.selectedID,
-                    status: conversation.isRunning ? .running : (conversation.isUnread ? .unread : .none),
-                    action: { chat.select(conversation.id) }
-                )
+                    status: conversation.isRunning ? .running : (conversation.isUnread ? .unread : .none)
+                ) { chat.select(conversation.id) }
                 .contextMenu {
                     Button("Rename…") {
                         renameDraft = conversation.title
@@ -301,9 +302,8 @@ struct IDEAIChatList: View {
                 IDEAISidebarRow(
                     title: row.title,
                     isSelected: false,
-                    isHighlighted: highlightedSavedID == row.id,
-                    action: { chat.resume(row.id) }
-                )
+                    isHighlighted: highlightedSavedID == row.id
+                ) { chat.resume(row.id) }
                     .help(row.updatedAt.formatted(date: .abbreviated, time: .shortened))
                     .contextMenu { Button("Delete", role: .destructive) { chat.delete(row.id) } }
             }

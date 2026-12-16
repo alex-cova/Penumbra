@@ -32,15 +32,15 @@ public struct FindSearchOutcome: Sendable, Equatable {
     }
 
     /// The same outcome, saying it may be incomplete.
-    func noting(_ notice: String?) -> FindSearchOutcome {
-        FindSearchOutcome(
+    func noting(_ notice: String?) -> Self {
+        Self(
             matchCount: matchCount, currentIndex: currentIndex, currentRange: currentRange,
             highlightRanges: highlightRanges, errorMessage: errorMessage, isComplete: isComplete,
             incompleteNotice: notice
         )
     }
 
-    public static let empty = FindSearchOutcome(
+    public static let empty = Self(
         matchCount: 0,
         currentIndex: nil,
         currentRange: nil,
@@ -136,11 +136,11 @@ public enum FindSearchEngine {
     /// ``FindSearchScheduler``).
     public static let offMainCharacterThreshold = 50_000
     /// Unique UTF-16 units per literal window. Matcher region is unique plus a right pad.
-    public static let literalWindowUTF16 = 64 * 1024
+    public static let literalWindowUTF16 = 64 * 1_024
     /// Unique UTF-16 units per regex window.
     public static let regexWindowUTF16 = 1_048_576
     /// Left and right pad for regex windows.
-    public static let regexOverlapUTF16 = 64 * 1024
+    public static let regexOverlapUTF16 = 64 * 1_024
     /// A non-contiguous source up to this many UTF-16 units (32 MiB of string) is searched with a
     /// regex as one string, so matches of any length are found; above it, windows.
     public static let regexContiguousLimitUTF16 = 16 * 1_048_576
@@ -171,8 +171,12 @@ public enum FindSearchEngine {
     /// The whole text of `source` as one string when a regex should run on it that way: always for
     /// a contiguous source, and for a non-contiguous one within the limit.
     static func regexWholeText(of source: any FindTextSource) -> String? {
-        if let ns = source.contiguousNSString { return ns as String }
-        guard source.utf16Length <= limits.regexContiguousLimitUTF16 else { return nil }
+        if let ns = source.contiguousNSString {
+            return ns as String
+        }
+        guard source.utf16Length <= limits.regexContiguousLimitUTF16 else {
+            return nil
+        }
         return source.substring(utf16Offset: 0, length: source.utf16Length)
     }
 
@@ -203,7 +207,9 @@ public enum FindSearchEngine {
         maxHighlights: Int = maxHighlightedMatches,
         onProgress: (@Sendable (FindSearchOutcome) -> Void)? = nil
     ) -> FindSearchOutcome {
-        guard !options.query.isEmpty else { return .empty }
+        guard !options.query.isEmpty else {
+            return .empty
+        }
         do {
             if options.useRegex || options.wholeWord {
                 return try regexSearch(
@@ -237,7 +243,9 @@ public enum FindSearchEngine {
     }
 
     public static func findNext(options: FindSearchOptions, in source: any FindTextSource, after location: Int) -> NSRange? {
-        guard !options.query.isEmpty else { return nil }
+        guard !options.query.isEmpty else {
+            return nil
+        }
         if options.useRegex || options.wholeWord {
             return try? regexNext(options: options, in: source, after: location)
         }
@@ -255,7 +263,9 @@ public enum FindSearchEngine {
     }
 
     public static func findPrevious(options: FindSearchOptions, in source: any FindTextSource, before location: Int) -> NSRange? {
-        guard !options.query.isEmpty else { return nil }
+        guard !options.query.isEmpty else {
+            return nil
+        }
         if options.useRegex || options.wholeWord {
             return try? regexPrevious(options: options, in: source, before: location)
         }
@@ -267,7 +277,9 @@ public enum FindSearchEngine {
     }
 
     public static func replaceAll(options: FindSearchOptions, in text: String, replacement: String) throws -> String {
-        guard !options.query.isEmpty else { return text }
+        guard !options.query.isEmpty else {
+            return text
+        }
         if options.useRegex || options.wholeWord {
             let regex = try FindRegexCache.regex(pattern: regexPattern(for: options), options: regexOptions(for: options))
             let full = NSRange(location: 0, length: (text as NSString).length)
@@ -344,7 +356,9 @@ public enum FindSearchEngine {
         in source: any FindTextSource,
         replacement: String
     ) throws -> [FindReplaceMatch] {
-        guard !options.query.isEmpty else { return [] }
+        guard !options.query.isEmpty else {
+            return []
+        }
         if options.useRegex || options.wholeWord {
             return try regexReplaceAllMatches(options: options, in: source, replacement: replacement)
         }
@@ -727,7 +741,9 @@ public enum FindSearchEngine {
                 stop.pointee = true
                 return
             }
-            guard let range = result?.range, range.location != NSNotFound else { return }
+            guard let range = result?.range, range.location != NSNotFound else {
+                return
+            }
             progress.add(range)
         }
 
@@ -772,7 +788,9 @@ public enum FindSearchEngine {
                 stop.pointee = true
                 return
             }
-            guard let range = result?.range, range.location != NSNotFound else { return }
+            guard let range = result?.range, range.location != NSNotFound else {
+                return
+            }
             if matchIndex >= endIndex {
                 stop.pointee = true
                 return
@@ -795,7 +813,9 @@ public enum FindSearchEngine {
             let regex = try FindRegexCache.regex(pattern: regexPattern(for: options), options: regexOptions(for: options))
             let start = min(max(location, 0), ns.length)
             let range = NSRange(location: start, length: ns.length - start)
-            guard range.length > 0 else { return nil }
+            guard range.length > 0 else {
+                return nil
+            }
             // The text before `start` is context, not a new start of input: `^` and `\b` judge
             // the real neighbours.
             return regex.firstMatch(in: text, options: [.withTransparentBounds, .withoutAnchoringBounds], range: range)?.range
@@ -820,7 +840,9 @@ public enum FindSearchEngine {
                     stop.pointee = true
                     return
                 }
-                guard let range = result?.range, range.location != NSNotFound else { return }
+                guard let range = result?.range, range.location != NSNotFound else {
+                    return
+                }
                 last = range
             }
             return last
@@ -856,7 +878,9 @@ public enum FindSearchEngine {
                 stop.pointee = true
                 return
             }
-            guard let result, result.range.location != NSNotFound else { return }
+            guard let result, result.range.location != NSNotFound else {
+                return
+            }
             let replacementText = parsed.containsPlaceholder
                 ? parsed.string(byMatching: result, in: ns)
                 : replacement
@@ -994,7 +1018,9 @@ public enum FindSearchEngine {
                     stop.pointee = true
                     return
                 }
-                guard let result, result.range.location != NSNotFound else { return }
+                guard let result, result.range.location != NSNotFound else {
+                    return
+                }
                 let docStart = geometry.substrStart + result.range.location
                 if !geometry.accepts(docStart: docStart, utf16Length: utf16Length) {
                     if docStart >= geometry.uniqueEnd {
@@ -1004,7 +1030,9 @@ public enum FindSearchEngine {
                 }
                 let beforeCaller = docStart < location
                     || (docStart == utf16Length && location >= utf16Length)
-                guard beforeCaller else { return }
+                guard beforeCaller else {
+                    return
+                }
                 let candidate = NSRange(location: docStart, length: result.range.length)
                 if let current = last {
                     if candidate.location > current.location
@@ -1131,7 +1159,9 @@ public enum FindSearchEngine {
                     stop.pointee = true
                     return
                 }
-                guard let result, result.range.location != NSNotFound else { return }
+                guard let result, result.range.location != NSNotFound else {
+                    return
+                }
                 let docStart = geometry.substrStart + result.range.location
                 if !geometry.accepts(docStart: docStart, utf16Length: utf16Length) {
                     if docStart >= geometry.uniqueEnd {
@@ -1407,7 +1437,7 @@ struct FindSearchLimits: Sendable {
     /// really was widened.
     var onLiteralWindowSubstring: (@Sendable (Int) -> Void)?
 
-    static let standard = FindSearchLimits(
+    static let standard = Self(
         literalWindowUTF16: FindSearchEngine.literalWindowUTF16,
         regexWindowUTF16: FindSearchEngine.regexWindowUTF16,
         regexContiguousLimitUTF16: FindSearchEngine.regexContiguousLimitUTF16,
@@ -1415,8 +1445,8 @@ struct FindSearchLimits: Sendable {
     )
 
     /// Small windows, and no whole-text regex path, so windows are what a test exercises.
-    static func windows(literal: Int? = nil, regex: Int? = nil) -> FindSearchLimits {
-        var limits = FindSearchLimits.standard
+    static func windows(literal: Int? = nil, regex: Int? = nil) -> Self {
+        var limits = Self.standard
         if let literal { limits.literalWindowUTF16 = literal }
         if let regex {
             limits.regexWindowUTF16 = regex

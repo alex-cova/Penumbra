@@ -13,12 +13,17 @@ final class IDEAgentStreamingCostTests: XCTestCase {
     /// About `kilobytes` KB of an answer in the shape the chat sees: prose, lists, fenced code and wide tables.
     private func answer(kilobytes: Int) -> String {
         let table = "| Option | Mode | Path | Owner | Cents | Drift |\n|---|:-:|---|---|--:|--:|\n"
-            + (1...6).map { "| \($0) | HALF_UP | src/main/java/com/example/billing/File\($0).java | `billing` | \($0 * 130) | 0.\($0) |" }.joined(separator: "\n")
+            + (1...6).map { index in
+                "| \(index) | HALF_UP | src/main/java/com/example/billing/File\(index).java | "
+                    + "`billing` | \(index * 130) | 0.\(index) |"
+            }.joined(separator: "\n")
         let code = "```swift\nfunc sum(_ lines: [Line]) -> Decimal {\n    lines.reduce(0) { $0 + $1.amount }\n}\n```"
-        let prose = "The drift comes from rounding each line before summing. **Summing first** and rounding once fixes it, see [Plan](docs/PLAN.md#L12) for the details of the change.\n\n- first point about the rounding mode\n- second point with `inline code`"
+        let prose = "The drift comes from rounding each line before summing. **Summing first** and rounding once fixes it, "
+            + "see [Plan](docs/PLAN.md#L12) for the details of the change.\n\n- first point about the rounding mode\n"
+            + "- second point with `inline code`"
         var text = ""
         var index = 0
-        while text.utf8.count < kilobytes * 1024 {
+        while text.utf8.count < kilobytes * 1_024 {
             text += [prose, table, code][index % 3] + "\n\n"
             index += 1
         }
@@ -39,7 +44,7 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         _ = IDEAgentStreamingMarkdown.parse(small)
         let smallTime = (0..<5).map { _ in seconds { _ = IDEAgentStreamingMarkdown.parse(small) } }.min() ?? 0
         let largeTime = (0..<5).map { _ in seconds { _ = IDEAgentStreamingMarkdown.parse(large) } }.min() ?? 0
-        print("STREAMCOST parse 10 KB \(Int(smallTime * 1000)) ms, 50 KB \(Int(largeTime * 1000)) ms")
+        print("STREAMCOST parse 10 KB \(Int(smallTime * 1_000)) ms, 50 KB \(Int(largeTime * 1_000)) ms")
         XCTAssertLessThan(largeTime, 0.5, "one flush of a 50 KB answer must stay well under half a second even in Debug")
         // Five times the text may cost about five times, with room for noise; quadratic would be twenty-five.
         XCTAssertLessThan(largeTime, max(smallTime, 0.001) * 14)
@@ -60,7 +65,7 @@ final class IDEAgentStreamingCostTests: XCTestCase {
             total += time
             worst = max(worst, time)
         }
-        print("STREAMCOST replay \(steps) flushes: total \(Int(total * 1000)) ms, worst \(Int(worst * 1000)) ms")
+        print("STREAMCOST replay \(steps) flushes: total \(Int(total * 1_000)) ms, worst \(Int(worst * 1_000)) ms")
         XCTAssertLessThan(worst, 0.5)
         // Spent across a stream that lasts tens of seconds; Debug still has to finish well inside one.
         XCTAssertLessThan(total, 30)
@@ -93,23 +98,13 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         let before = IDEBodyDiagnostics.count("IDEAgentComposerView")
         let panelBefore = IDEBodyDiagnostics.count("IDEAgentPanel")
         let paneBefore = IDEBodyDiagnostics.count("IDEAgentTranscriptPane")
-        let text = answer(kilobytes: 20)
-        let pieces = stride(from: 0, to: text.count, by: 200).map { offset -> String in
-            let start = text.index(text.startIndex, offsetBy: offset)
-            let end = text.index(start, offsetBy: 200, limitedBy: text.endIndex) ?? text.endIndex
-            return String(text[start..<end])
-        }
-        for (index, piece) in pieces.enumerated() {
-            chat.handle(.textDelta(piece))
-            // A pause every few chunks lets the coalesced flush run, as it does while a model streams.
-            if index % 4 == 3 { try? await Task.sleep(for: .milliseconds(60)) }
-        }
-        try? await Task.sleep(for: .milliseconds(200))
-        let during = IDEBodyDiagnostics.count("IDEAgentComposerView") - before
-        let panelDuring = IDEBodyDiagnostics.count("IDEAgentPanel") - panelBefore
-        let paneDuring = IDEBodyDiagnostics.count("IDEAgentTranscriptPane") - paneBefore
+        let counts = await streamChunks(answer(kilobytes: 20), to: chat, composerBefore: before, panelBefore: panelBefore, paneBefore: paneBefore)
+        let during = counts.composer
+        let panelDuring = counts.panel
+        let paneDuring = counts.pane
+        let pieces = counts.pieces
         print("STREAMCOST panel body evaluations: \(panelDuring), transcript pane: \(paneDuring)")
-        print("STREAMCOST composer body evaluations during \(pieces.count) chunks: \(during)")
+        print("STREAMCOST composer body evaluations during \(pieces) chunks: \(during)")
         XCTAssertLessThanOrEqual(during, 6, "the message box must not follow the streamed text")
         XCTAssertLessThanOrEqual(panelDuring, 6, "the panel must not follow the streamed text; only the transcript pane does")
         XCTAssertGreaterThan(paneDuring, 0, "the transcript must still follow the streamed text")
@@ -126,4 +121,32 @@ final class IDEAgentStreamingCostTests: XCTestCase {
         window.contentView = nil
         workspace.teardown()
     }
+
+    private func streamChunks(
+        _ text: String, to chat: IDEAgentConversation, composerBefore: Int, panelBefore: Int, paneBefore: Int
+    ) async -> StreamCounts {
+        let pieces = stride(from: 0, to: text.count, by: 200).map { offset -> String in
+            let start = text.index(text.startIndex, offsetBy: offset)
+            let end = text.index(start, offsetBy: 200, limitedBy: text.endIndex) ?? text.endIndex
+            return String(text[start..<end])
+        }
+        for (index, piece) in pieces.enumerated() {
+            chat.handle(.textDelta(piece))
+            // A pause every few chunks lets the coalesced flush run, as it does while a model streams.
+            if index % 4 == 3 { try? await Task.sleep(for: .milliseconds(60)) }
+        }
+        try? await Task.sleep(for: .milliseconds(200))
+        return StreamCounts(
+            composer: IDEBodyDiagnostics.count("IDEAgentComposerView") - composerBefore,
+            panel: IDEBodyDiagnostics.count("IDEAgentPanel") - panelBefore,
+            pane: IDEBodyDiagnostics.count("IDEAgentTranscriptPane") - paneBefore,
+            pieces: pieces.count)
+    }
+}
+
+private struct StreamCounts {
+    let composer: Int
+    let panel: Int
+    let pane: Int
+    let pieces: Int
 }

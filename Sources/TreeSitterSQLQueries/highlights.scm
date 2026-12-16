@@ -1,3 +1,4 @@
+; theme-language: sql
 (string) @string
 (number) @number
 (comment) @comment

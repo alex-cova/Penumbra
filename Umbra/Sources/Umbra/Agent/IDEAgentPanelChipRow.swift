@@ -37,9 +37,12 @@ struct IDEAgentPanelChipRow: View {
 
     private var contextTint: Color {
         switch agent.selected.contextFraction ?? 0 {
-        case ..<0.75: IDEAppearance.ColorToken.muted
-        case ..<0.9: .orange
-        default: IDEAppearance.ColorToken.error
+        case ..<0.75:
+            IDEAppearance.ColorToken.muted
+        case ..<0.9:
+            .orange
+        default:
+            IDEAppearance.ColorToken.error
         }
     }
 
@@ -47,7 +50,9 @@ struct IDEAgentPanelChipRow: View {
     private var overflow: some View {
         Menu {
             if let fraction = agent.selected.contextFraction {
-                Text("Context: \(Int((fraction * 100).rounded()))% · \(IDEAgentFormat.tokens(agent.selected.contextTokens ?? 0)) of \(IDEAgentFormat.tokens(settings.contextWindow(for: choice) ?? 0)) tokens")
+                Text("Context: \(Int((fraction * 100).rounded()))% · "
+                    + "\(IDEAgentFormat.tokens(agent.selected.contextTokens ?? 0)) of "
+                    + "\(IDEAgentFormat.tokens(settings.contextWindow(for: choice) ?? 0)) tokens")
                 Button("Summarize the Earlier Conversation", action: compactConversation)
                     .disabled(agent.selected.isRunning || agent.selected.isCompacting)
             }

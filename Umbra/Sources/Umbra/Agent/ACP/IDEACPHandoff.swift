@@ -10,7 +10,9 @@ enum IDEACPHandoff {
         var tools: [(name: String, count: Int, failed: Bool)] = []
 
         func flushTools() {
-            guard !tools.isEmpty else { return }
+            guard !tools.isEmpty else {
+                return
+            }
             let names = tools.map { tool in
                 (tool.count > 1 ? "\(tool.name) ×\(tool.count)" : tool.name) + (tool.failed ? " (failed)" : "")
             }
@@ -43,14 +45,18 @@ enum IDEACPHandoff {
 
     /// The notice at the top of the chat a switch of agents opened.
     static func switchNotice(next: String, previous: String, title: String?, carries: Bool) -> String {
-        guard carries else { return "This chat uses \(next). \(previous) stays in its own chat." }
+        guard carries else {
+            return "This chat uses \(next). \(previous) stays in its own chat."
+        }
         let source = title.map { "“\($0)”" } ?? "the previous chat"
         return "This chat uses \(next) and continues \(source). Your first message brings that conversation with it. \(previous) stays in its own chat."
     }
 
     /// What to tell the user when not every earlier message fit.
     static func partialNotice(_ handoff: ConversationHandoff) -> String? {
-        guard handoff.omittedCount > 0 else { return nil }
+        guard handoff.omittedCount > 0 else {
+            return nil
+        }
         return "Sent the last \(handoff.sentCount) of \(handoff.totalCount) earlier messages to the new session. Older ones were left out to fit."
     }
 }

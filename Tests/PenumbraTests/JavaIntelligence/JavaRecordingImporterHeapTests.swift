@@ -1,10 +1,10 @@
-import XCTest
 @testable import JavaIntelligence
+import XCTest
 
 /// `jfr print` is capped in heap and retried higher only when it runs out, so a big recording does
 /// not make the JVM grow into a quarter of the machine's RAM.
 final class JavaRecordingImporterHeapTests: XCTestCase {
-    private var directory: URL!
+    private var directory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("heap-\(UUID().uuidString)", isDirectory: true)

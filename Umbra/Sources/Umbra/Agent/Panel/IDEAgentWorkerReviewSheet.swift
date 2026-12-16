@@ -86,7 +86,9 @@ struct IDEAgentWorkerReviewSheet: View {
         .task(id: refresh) { await reload() }
         .onChange(of: scope) { refresh = UUID() }
         .onChange(of: selection) { _, path in
-            guard !busy, let path, preview?.file.path != path else { return }
+            guard !busy, let path, preview?.file.path != path else {
+                return
+            }
             Task { await show(path) }
         }
     }
@@ -121,13 +123,14 @@ struct IDEAgentWorkerReviewSheet: View {
     }
 
     private func show(_ path: String) async {
-        guard let snapshot, let file = snapshot.files.first(where: { $0.path == path }) else { return }
+        guard let snapshot, let file = snapshot.files.first(where: { $0.path == path }) else {
+            return
+        }
         busy = true
         defer { busy = false }
         preview = nil
         message = nil
-        do { preview = try await review.preview(file, in: snapshot, unsaved: buffers()) }
-        catch { message = error.localizedDescription }
+        do { preview = try await review.preview(file, in: snapshot, unsaved: buffers()) } catch { message = error.localizedDescription }
     }
 
     private func perform(cleanup: Bool = false) {

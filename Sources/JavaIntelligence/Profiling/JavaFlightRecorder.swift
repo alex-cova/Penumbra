@@ -40,7 +40,9 @@ public enum JavaFlightRecorder {
     public static func vmArguments(
         file: String, options: JavaFlightRecorderOptions, jdkFeatureVersion: Int?
     ) -> [String]? {
-        guard isSafe(file), options.isSafe else { return nil }
+        guard isSafe(file), options.isSafe else {
+            return nil
+        }
         var parts = [
             "name=\(recordingName)", "filename=\(file)", "settings=\(options.template.settingsValue)", "dumponexit=true"
         ]
@@ -51,7 +53,7 @@ public enum JavaFlightRecorder {
     /// JFR keeps 64 frames of a stack unless told otherwise, which cuts a deep framework stack
     /// before its callers; the importer reads 128, so the recorder is asked for as many.
     public static let defaultStackDepth = 128
-    public static let maximumStackDepth = 2048
+    public static let maximumStackDepth = 2_048
 
     /// `-XX:FlightRecorderOptions=stackdepth=<n>`, a JVM option of its own (not part of
     /// `StartFlightRecording`); accepted by every JDK that has JFR in the open-source build.
@@ -61,7 +63,9 @@ public enum JavaFlightRecorder {
 
     /// A sentence when `featureVersion` cannot record, `nil` when it can (or is unknown).
     public static func unsupportedReason(featureVersion: Int?) -> String? {
-        guard let featureVersion, featureVersion < minimumFeatureVersion else { return nil }
+        guard let featureVersion, featureVersion < minimumFeatureVersion else {
+            return nil
+        }
         return "Profiling uses Java Flight Recorder, which comes with Java \(minimumFeatureVersion) or newer "
             + "(this is Java \(featureVersion)). Choose a newer JDK for this configuration."
     }
@@ -98,7 +102,7 @@ public enum JavaFlightRecorder {
     /// heap from the machine (a quarter of the RAM) and, with garbage to spare, keeps growing into
     /// it: an 89 MB recording took 11 GB on a 64 GB Mac although it needs under 4 GB.
     public static func printInvocation(
-        jfr: URL, recording: URL, events: [String], stackDepth: Int = JavaFlightRecorder.maximumStackDepth,
+        jfr: URL, recording: URL, events: [String], stackDepth: Int = Self.maximumStackDepth,
         maxHeapGiB: Int? = nil
     ) -> JavaToolInvocation {
         var arguments = ["print", "--events", events.joined(separator: ","), "--stack-depth", String(stackDepth), recording.path]
@@ -126,17 +130,23 @@ public struct JavaFlightRecorderOptions: Codable, Equatable, Sendable {
         /// The value of `settings=`: a name the JDK knows, or the path.
         public var settingsValue: String {
             switch self {
-            case .profile: return "profile"
-            case .standard: return "default"
-            case .custom(let path): return path
+            case .profile:
+                return "profile"
+            case .standard:
+                return "default"
+            case .custom(let path):
+                return path
             }
         }
 
         public init(settingsValue: String) {
             switch settingsValue {
-            case "profile": self = .profile
-            case "default": self = .standard
-            default: self = .custom(path: settingsValue)
+            case "profile":
+                self = .profile
+            case "default":
+                self = .standard
+            default:
+                self = .custom(path: settingsValue)
             }
         }
     }
@@ -175,7 +185,9 @@ public struct JavaFlightRecorderOptions: Codable, Equatable, Sendable {
     /// `jdk.Event#key=value` settings for the options that are set, empty before Java 17 (which does
     /// not take them on the command line; a custom `.jfc` carries them there).
     public func eventSettings(jdkFeatureVersion: Int?) -> [String] {
-        guard let version = jdkFeatureVersion, version >= JavaFlightRecorder.periodOptionFeatureVersion else { return [] }
+        guard let version = jdkFeatureVersion, version >= JavaFlightRecorder.periodOptionFeatureVersion else {
+            return []
+        }
         var result: [String] = []
         if let period = samplePeriodMilliseconds, period > 0 {
             result.append("jdk.ExecutionSample#period=\(period)ms")
@@ -193,9 +205,12 @@ public struct JavaFlightRecorderOptions: Codable, Equatable, Sendable {
     public var summary: String {
         var parts: [String] = []
         switch template {
-        case .profile: parts.append("profile")
-        case .standard: parts.append("default")
-        case .custom(let path): parts.append(URL(fileURLWithPath: path).lastPathComponent)
+        case .profile:
+            parts.append("profile")
+        case .standard:
+            parts.append("default")
+        case .custom(let path):
+            parts.append(URL(fileURLWithPath: path).lastPathComponent)
         }
         if let period = samplePeriodMilliseconds, period > 0 { parts.append("\(period) ms") }
         parts.append("depth \(stackDepth)")
@@ -219,9 +234,13 @@ public enum JavaFlightRecordingDetector {
     /// The magic wins over the name, so a renamed recording opens and a text file named `.jfr`
     /// does not.
     public static func isRecording(at url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            return false
+        }
         defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: magic.count) else { return false }
+        guard let data = try? handle.read(upToCount: magic.count) else {
+            return false
+        }
         return hasMagic(Array(data))
     }
 
@@ -251,8 +270,8 @@ public struct JFRSummary: Equatable, Sendable {
         self.eventCounts = eventCounts
     }
 
-    public static func parse(_ text: String) -> JFRSummary {
-        var summary = JFRSummary()
+    public static func parse(_ text: String) -> Self {
+        var summary = Self()
         for rawLine in text.split(separator: "\n", omittingEmptySubsequences: true) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("Version:") {
@@ -263,7 +282,7 @@ public struct JFRSummary: Equatable, Sendable {
                 summary.durationDescription = line.dropFirst("Duration:".count).trimmingCharacters(in: .whitespaces)
             } else {
                 // `jdk.ExecutionSample        255        2670`
-                let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+                let parts = line.split { $0 == " " || $0 == "\t" }
                 if parts.count == 3, parts[0].contains("."), let count = Int(parts[1]), Int(parts[2]) != nil {
                     summary.eventCounts[String(parts[0])] = count
                 }

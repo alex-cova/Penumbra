@@ -12,7 +12,7 @@ enum IDEAgentActivityText {
 
     private static let readTools: Set<String> = [
         "read_file", "list_dir", "glob", "grep", "find_symbol", "explore_symbol", "go_to_definition", "find_usages",
-        "hover", "git_status", "git_diff", "diagnostics", "show_file",
+        "hover", "git_status", "git_diff", "diagnostics", "show_file"
     ]
     private static let editTools: Set<String> = ["edit_file", "write_file", "apply_patch", "rename_symbol"]
     private static let maximumLength = 70
@@ -20,7 +20,9 @@ enum IDEAgentActivityText {
     /// The line for the calls now running, most consequential first (commands, then edits, then reading),
     /// at most two parts. Nil when there are no calls, so the caller keeps its own status.
     static func current(calls: [Call]) -> String? {
-        guard !calls.isEmpty else { return nil }
+        guard !calls.isEmpty else {
+            return nil
+        }
         let commands = calls.filter { IDEAgentTranscriptRows.isCommandTool($0.name) }
         let edits = calls.filter { editTools.contains($0.name) }
         let reads = calls.filter { readTools.contains($0.name) }
@@ -38,24 +40,36 @@ enum IDEAgentActivityText {
     }
 
     private static func commandText(_ calls: [Call]) -> String {
-        if calls.count > 1 { return "Running \(calls.count) commands" }
+        if calls.count > 1 {
+            return "Running \(calls.count) commands"
+        }
         let call = calls[0]
-        guard let line = IDEAgentToolSummary.commandLine(name: call.name, arguments: call.arguments) else { return "Running a command" }
+        guard let line = IDEAgentToolSummary.commandLine(name: call.name, arguments: call.arguments) else {
+            return "Running a command"
+        }
         return "Running \(line.split(whereSeparator: \.isNewline).first.map(String.init) ?? line)"
     }
 
     private static func editText(_ calls: [Call]) -> String {
         let files = Set(calls.compactMap { path(of: $0) })
-        if files.count == 1, let file = files.first { return "Editing \(lastComponent(file))" }
+        if files.count == 1, let file = files.first {
+            return "Editing \(lastComponent(file))"
+        }
         return files.count > 1 ? "Editing \(files.count) files" : "Editing"
     }
 
     private static func readText(_ calls: [Call]) -> String {
         let searches = calls.filter { ["glob", "grep", "find_symbol", "explore_symbol", "find_usages"].contains($0.name) }
-        if searches.count == calls.count { return "Searching the project" }
+        if searches.count == calls.count {
+            return "Searching the project"
+        }
         let files = Set(calls.compactMap { $0.name == "read_file" ? path(of: $0) : nil })
-        if files.count == 1, calls.count == 1, let file = files.first { return "Reading \(lastComponent(file))" }
-        if !files.isEmpty { return "Reading \(files.count) \(files.count == 1 ? "file" : "files")" }
+        if files.count == 1, calls.count == 1, let file = files.first {
+            return "Reading \(lastComponent(file))"
+        }
+        if !files.isEmpty {
+            return "Reading \(files.count) \(files.count == 1 ? "file" : "files")"
+        }
         return "Looking through the project"
     }
 

@@ -1,6 +1,6 @@
 import JavaIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// The profiler controller against a fake host: no window, no tabs.
 @MainActor

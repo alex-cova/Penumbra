@@ -1,9 +1,11 @@
+// swiftlint:disable file_length
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 /// Child sessions (`subagent_update`): routing, ownership, cancellation, replay and isolation.
 @Suite struct ACPSubagentTests {
+// swiftlint:disable:previous type_body_length
     private static let root = "fake-session-1"
     private static let cancellable: JSONValue = .object(["cancel": .object([:])])
     private static let running: JSONValue = .object(["state": "running"])
@@ -34,22 +36,27 @@ import Testing
 
     private func until(_ condition: () async -> Bool) async {
         for _ in 0..<300 {
-            if await condition() { return }
+            if await condition() {
+                return
+            }
             try? await Task.sleep(for: .milliseconds(10))
         }
         Issue.record("Timed out waiting for a condition")
     }
 
     private func childEvents(_ events: [AgentEvent], _ id: String) -> [AgentEvent] {
-        events.compactMap { if case .subagent(let child, let event) = $0, child == id { event } else { nil } }
+        events.compactMap { if case let .subagent(child, event) = $0, child == id { event } else { nil } }
     }
 
     private func approvals(_ events: [AgentEvent]) -> [String?] {
-        events.compactMap {
-            switch $0 {
-            case .approvalRequested: .some(nil)
-            case .subagent(let id, .approvalRequested): .some(id)
-            default: nil
+        events.compactMap { event in
+            switch event {
+            case .approvalRequested:
+                .some(nil)
+            case .subagent(let id, .approvalRequested):
+                .some(id)
+            default:
+                nil
             }
         }
     }
@@ -86,7 +93,7 @@ import Testing
             await agent.emitText("root")
             for (id, text) in [("A", "from A"), ("X", "foreign")] {
                 await agent.emit(sessionId: id, update: .object([
-                    "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": .string(text)]),
+                    "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": .string(text)])
                 ]))
             }
             return "end_turn"
@@ -146,7 +153,9 @@ import Testing
         }
         var acted = false
         let events = await drive(await session.send("Go")) { _, events in
-            guard !acted, approvals(events).count == 2 else { return }
+            guard !acted, approvals(events).count == 2 else {
+                return
+            }
             acted = true
             await session.stopChild(sessionID: "A")
             await until { !agent.cancelParams.get().isEmpty }
@@ -156,8 +165,8 @@ import Testing
             await session.resolveApproval(callID: "p", childSessionID: "B", decision: .approve)
         }
         #expect(outcomes.get() == ["A": "cancelled", "B": "allow-once"])
-        #expect(childEvents(events, "A").contains {
-            if case .toolCallFinished("p", _, let output) = $0 { output.isError } else { false }
+        #expect(childEvents(events, "A").contains { event in
+            if case .toolCallFinished("p", _, let output) = event { output.isError } else { false }
         })
         #expect(events.filter(isEnding) == [.runEnded(.completed)])
     }
@@ -199,7 +208,7 @@ import Testing
                 ("fs/write_text_file", ["path": "/tmp/project/a", "content": "x"]),
                 ("terminal/create", ["command": "ls"]),
                 ("elicitation/create", ["message": "?"]),
-                ("session/request_permission", [:]),
+                ("session/request_permission", [:])
             ] as [(String, [String: String])] {
                 var params = extra.mapValues(JSONValue.string)
                 params["sessionId"] = "X"
@@ -222,7 +231,7 @@ import Testing
     @Test func withoutTheCapabilityBehaviourIsUnchanged() async throws {
         let writes = ACPLocked(0)
         let (session, agent) = await setUp(
-            hostServices: ACPHostServices(writeTextFile: { _ in writes.mutate { $0 += 1 } }),
+            hostServices: ACPHostServices(readTextFile: nil) { _ in writes.mutate { $0 += 1 } },
             supportsSubagents: false)
         agent.onPrompt = { agent, _ in
             await agent.announce("A")
@@ -305,7 +314,7 @@ import Testing
         agent.onLoad = { agent in
             await agent.announce("A", parent: "old", title: "Past", capabilities: Self.cancellable, state: Self.running)
             await agent.emit(sessionId: "A", update: .object([
-                "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": "replayed"]),
+                "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": "replayed"])
             ]))
         }
         _ = try await session.loadSession(id: "old")
@@ -334,7 +343,9 @@ import Testing
         }
         var crashed = false
         let events = await drive(await session.send("Go")) { _, events in
-            guard !crashed, approvals(events).count == 1 else { return }
+            guard !crashed, approvals(events).count == 1 else {
+                return
+            }
             crashed = true
             await agent.crash()
         }
@@ -355,7 +366,7 @@ import Testing
                 .object(["sessionUpdate": "config_option_update", "configOptions": .array([])]),
                 .object(["sessionUpdate": "available_commands_update",
                          "availableCommands": .array([.object(["name": "child-only"])])]),
-                .object(["sessionUpdate": "session_info_update", "title": "Renamed"]),
+                .object(["sessionUpdate": "session_info_update", "title": "Renamed"])
             ] {
                 await agent.emit(sessionId: "A", update: update)
             }
@@ -375,15 +386,15 @@ import Testing
             await agent.emit(sessionId: "A", update: .object([
                 "sessionUpdate": "session_message", "messageId": "m1",
                 "senderSessionId": .string(Self.root), "recipientSessionId": "A",
-                "content": .array([.object(["type": "text", "text": "Look at "])]),
+                "content": .array([.object(["type": "text", "text": "Look at "])])
             ]))
             await agent.emit(sessionId: "A", update: .object([
                 "sessionUpdate": "session_message_chunk", "messageId": "m1",
-                "content": .object(["type": "text", "text": "the parser."]),
+                "content": .object(["type": "text", "text": "the parser."])
             ]))
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call", "toolCallId": "delegate", "title": "Delegate", "status": "completed",
-                "content": .array([.object(["type": "session", "sessionId": "A"])]),
+                "content": .array([.object(["type": "session", "sessionId": "A"])])
             ]))
             return "end_turn"
         }
@@ -402,7 +413,9 @@ import Testing
         }
         var acted = false
         let events = await drive(await session.send("Go")) { _, events in
-            guard !acted, approvals(events).count == 1 else { return }
+            guard !acted, approvals(events).count == 1 else {
+                return
+            }
             acted = true
             await agent.announce("A", state: .object(["state": "idle", "stopReason": "cancelled"]))
         }
@@ -412,7 +425,7 @@ import Testing
     }
 
     @Test func childEventsOutliveTheParentsTurn() async throws {
-        let (session, agent) = await setUp(hostServices: ACPHostServices(writeTextFile: { _ in }))
+        let (session, agent) = await setUp(hostServices: ACPHostServices(readTextFile: nil) { _ in })
         let seen = ACPLocked<[AgentEvent]>([])
         let stream = await session.childEvents()
         let reader = Task { for await event in stream { seen.mutate { $0.append(event) } } }
@@ -425,7 +438,7 @@ import Testing
         #expect(!run.contains { if case .subagentSession = $0 { true } else { false } })
 
         await agent.emit(sessionId: "A", update: .object([
-            "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": "late"]),
+            "sessionUpdate": "agent_message_chunk", "content": .object(["type": "text", "text": "late"])
         ]))
         await agent.toolCall(sessionId: "A", id: "t1", title: "Late tool")
         await agent.request("fs/write_text_file", ["sessionId": "A", "path": "/tmp/project/late", "content": "x"])
@@ -455,7 +468,7 @@ import Testing
         #expect(!ACPClientCapabilities(jsonValue: .object(["subagents": .null])).subagents)
 
         guard case .subagentUpdate(let patch) = ACPSessionUpdate(jsonValue: .object([
-            "sessionUpdate": "subagent_update", "sessionId": "c", "title": .null, "description": "d",
+            "sessionUpdate": "subagent_update", "sessionId": "c", "title": .null, "description": "d"
         ])) else {
             Issue.record("Not decoded as a subagent update")
             return

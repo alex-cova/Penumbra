@@ -7,11 +7,11 @@ import os
 /// emit no `fs/write_text_file` and no diff, so the diff card is filled by comparing this snapshot
 /// with the tree after the turn. The walk is capped and skips dependency and build directories.
 struct IDEACPWorkspaceSnapshot: Sendable {
-    static let maxFileBytes = 256 * 1024
+    static let maxFileBytes = 256 * 1_024
     static let maxFiles = 4_000
-    static let maxTextBytes = 32 * 1024 * 1024
+    static let maxTextBytes = 32 * 1_024 * 1_024
     static let skippedDirectories: Set<String> = [
-        ".git", "node_modules", ".build", "DerivedData", ".swiftpm", "build",
+        ".git", "node_modules", ".build", "DerivedData", ".swiftpm", "build"
     ]
 
     var texts: [String: String]
@@ -29,7 +29,7 @@ struct IDEACPWorkspaceSnapshot: Sendable {
     var identities: [String: FileIdentity] = [:]
     var isLimited: Bool { hitCap || paths.count > texts.count }
 
-    static func capture(root: URL) -> IDEACPWorkspaceSnapshot {
+    static func capture(root: URL) -> Self {
         let root = root.resolvingSymlinksInPath()
         let rootPath = root.path
         let enumerationFailed = OSAllocatedUnfairLock(initialState: false)
@@ -41,7 +41,7 @@ struct IDEACPWorkspaceSnapshot: Sendable {
                 enumerationFailed.withLock { $0 = true }
                 return true
             }
-        ) else { return IDEACPWorkspaceSnapshot(texts: [:], paths: [], hitCap: true) }
+        ) else { return Self(texts: [:], paths: [], hitCap: true) }
 
         var texts: [String: String] = [:]
         var paths = Set<String>()
@@ -69,46 +69,65 @@ struct IDEACPWorkspaceSnapshot: Sendable {
             textBytes += file.byteCount
             identities[relative] = file.identity
         }
-        return IDEACPWorkspaceSnapshot(texts: texts, paths: paths, hitCap: hitCap || enumerationFailed.withLock { $0 },
-                                      identities: identities)
+        return Self(
+            texts: texts,
+            paths: paths,
+            hitCap: hitCap || enumerationFailed.withLock { $0 },
+            identities: identities)
     }
 
-    private static func readText(at path: String, maximumBytes: Int) -> (text: String, byteCount: Int, identity: FileIdentity?)? {
+    private struct ReadText {
+        var text: String
+        var byteCount: Int
+        var identity: FileIdentity?
+    }
+
+    private static func readText(at path: String, maximumBytes: Int) -> ReadText? {
         // Nonblocking open keeps generated pipes and sockets from stalling the workspace scan.
         let descriptor = Darwin.open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW)
-        guard descriptor >= 0 else { return nil }
+        guard descriptor >= 0 else {
+            return nil
+        }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         var attributes = stat()
         guard fstat(descriptor, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
               attributes.st_size <= maximumBytes else { return nil }
         let data: Data
-        do { data = try handle.read(upToCount: maximumBytes + 1) ?? Data() }
-        catch { return nil }
-        guard data.count <= maximumBytes, let text = String(data: data, encoding: .utf8) else { return nil }
+        do { data = try handle.read(upToCount: maximumBytes + 1) ?? Data() } catch { return nil }
+        guard data.count <= maximumBytes, let text = String(data: data, encoding: .utf8) else {
+            return nil
+        }
         let identity = attributes.st_nlink == 1
             ? FileIdentity(device: attributes.st_dev, inode: attributes.st_ino, birthSeconds: attributes.st_birthtimespec.tv_sec,
                            birthNanoseconds: attributes.st_birthtimespec.tv_nsec)
             : nil
-        return (text, data.count, identity)
+        return ReadText(text: text, byteCount: data.count, identity: identity)
     }
 
     func changes(since before: Self, reported: [String: ACPClientSession.ReportedFileEdit] = [:]) -> [IDEAgentFileChange] {
         var changes = Set(texts.keys).union(before.texts.keys).sorted().compactMap { path -> IDEAgentFileChange? in
             let original = before.texts[path]
             let current = texts[path]
-            guard original != current else { return nil }
+            guard original != current else {
+                return nil
+            }
             // Missing text is not proof that a file was created or deleted.
-            if original == nil, before.hitCap || before.paths.contains(path) { return nil }
-            if current == nil, hitCap || paths.contains(path) { return nil }
+            if original == nil, before.hitCap || before.paths.contains(path) {
+                return nil
+            }
+            if current == nil, hitCap || paths.contains(path) {
+                return nil
+            }
             let report = reported[path]
             let verified = current != nil && report?.original == original && report?.written == current
             return IDEAgentFileChange(path: path, original: original, observedHash: current.map(CheckpointLog.hash),
                                       inferredFromDisk: !verified, isDeletion: current == nil)
         }
-        let additions = Dictionary(grouping: changes.indices.filter { changes[$0].isCreation }, by: { texts[changes[$0].path] ?? "" })
-        let deletions = Dictionary(grouping: changes.filter(\.isDeletion), by: { $0.original ?? "" })
-        let deletedIdentities = Dictionary(grouping: changes.filter { $0.isDeletion && before.identities[$0.path] != nil },
-                                           by: { before.identities[$0.path] })
+        let additions = Dictionary(grouping: changes.indices.filter { changes[$0].isCreation }) { texts[changes[$0].path] ?? "" }
+        let deletions = Dictionary(grouping: changes.filter(\.isDeletion)) { $0.original ?? "" }
+        let deletedIdentities = Dictionary(
+            grouping: changes.filter { $0.isDeletion && before.identities[$0.path] != nil }
+        ) { before.identities[$0.path] }
         for index in changes.indices where changes[index].isCreation {
             guard let identity = identities[changes[index].path], let sources = deletedIdentities[identity], sources.count == 1 else { continue }
             changes[index].renamedFrom = sources.first?.path
@@ -123,7 +142,7 @@ struct IDEACPWorkspaceSnapshot: Sendable {
 
     @discardableResult
     static func record(
-        before: IDEACPWorkspaceSnapshot, after: IDEACPWorkspaceSnapshot,
+        before: Self, after: Self,
         run: RunID, checkpoints: CheckpointLog,
         reported: [String: ACPClientSession.ReportedFileEdit] = [:], excludeUnconfirmed: Bool = false
     ) async -> [IDEAgentFileChange] {

@@ -1,3 +1,4 @@
+// swiftlint:disable type_body_length
 import Foundation
 
 /// A prefix tree of sampled stacks: one node per distinct call path, with how many samples ended
@@ -17,7 +18,7 @@ public struct JavaProfileTree: Sendable {
     public let nodeLimit: Int
 
     private var parents: [Int32] = [-1]
-    private var frames: [Int32] = [JavaProfileTree.rootFrame]
+    private var frames: [Int32] = [Self.rootFrame]
     private var selfCounts: [Int] = [0]
     private var totalCounts: [Int] = [0]
     private var firstChildren: [Int32] = [-1]
@@ -33,7 +34,7 @@ public struct JavaProfileTree: Sendable {
         var frame: Int32
     }
 
-    public init(nodeLimit: Int = JavaProfileTree.defaultNodeLimit) {
+    public init(nodeLimit: Int = Self.defaultNodeLimit) {
         self.nodeLimit = max(2, nodeLimit)
     }
 
@@ -62,7 +63,9 @@ public struct JavaProfileTree: Sendable {
     public func hasChildren(_ node: Int) -> Bool {
         var child = firstChildren[node]
         while child >= 0 {
-            if totalCounts[Int(child)] > 0 { return true }
+            if totalCounts[Int(child)] > 0 {
+                return true
+            }
             child = nextSiblings[Int(child)]
         }
         return false
@@ -75,7 +78,7 @@ public struct JavaProfileTree: Sendable {
     /// leaves the rest at 0), totals recomputed in one pass. Nodes are created after their parents,
     /// so a reverse walk over the indexes folds every child into its parent. This is what a thread or
     /// time-range filter costs: the samples that match, plus the nodes, and no tree is rebuilt.
-    public func reweighted(selfCounts newSelf: [Int]) -> JavaProfileTree {
+    public func reweighted(selfCounts newSelf: [Int]) -> Self {
         var copy = self
         var selfs = newSelf
         if selfs.count < nodeCount { selfs.append(contentsOf: repeatElement(0, count: nodeCount - selfs.count)) }
@@ -100,7 +103,9 @@ public struct JavaProfileTree: Sendable {
     /// that is not positive.
     @discardableResult
     public mutating func add(stack: [Int32], weight: Int = 1) -> Int? {
-        guard weight > 0 else { return nil }
+        guard weight > 0 else {
+            return nil
+        }
         // Walk what exists, and count the nodes the rest of the stack would need.
         var node = Self.root
         var matched = 0
@@ -136,7 +141,9 @@ public struct JavaProfileTree: Sendable {
 
     private mutating func child(of parent: Int, frame: Int32) -> Int {
         let key = ChildKey(parent: Int32(parent), frame: frame)
-        if let existing = childIndex[key] { return Int(existing) }
+        if let existing = childIndex[key] {
+            return Int(existing)
+        }
         return newNode(parent: parent, frame: frame)
     }
 
@@ -198,11 +205,17 @@ public struct JavaProfileTree: Sendable {
         }
         var result = totalByMethod.map { HotMethod(method: $0.key, selfCount: selfByMethod[$0.key] ?? 0, totalCount: $0.value) }
         result.sort { lhs, rhs in
-            if lhs.selfCount != rhs.selfCount { return lhs.selfCount > rhs.selfCount }
-            if lhs.totalCount != rhs.totalCount { return lhs.totalCount > rhs.totalCount }
+            if lhs.selfCount != rhs.selfCount {
+                return lhs.selfCount > rhs.selfCount
+            }
+            if lhs.totalCount != rhs.totalCount {
+                return lhs.totalCount > rhs.totalCount
+            }
             return lhs.method < rhs.method
         }
-        if let limit { return Array(result.prefix(limit)) }
+        if let limit {
+            return Array(result.prefix(limit))
+        }
         return result
     }
 
@@ -412,17 +425,23 @@ public struct JavaProfile: Sendable {
 
     public func tree(of kind: JavaSampleKind) -> JavaProfileTree {
         switch kind {
-        case .cpu: return cpu
-        case .allocation: return allocation
-        case .contention: return contention
+        case .cpu:
+            return cpu
+        case .allocation:
+            return allocation
+        case .contention:
+            return contention
         }
     }
 
     public func samples(of kind: JavaSampleKind) -> JavaSampleTable {
         switch kind {
-        case .cpu: return cpuSamplesTable
-        case .allocation: return allocationSamplesTable
-        case .contention: return contentionSamplesTable
+        case .cpu:
+            return cpuSamplesTable
+        case .allocation:
+            return allocationSamplesTable
+        case .contention:
+            return contentionSamplesTable
         }
     }
 
@@ -436,9 +455,13 @@ public struct JavaProfile: Sendable {
     /// Results are cached (the last few queries), so a view may ask on every update.
     public func tree(of kind: JavaSampleKind, thread: String?, range: ClosedRange<Int32>?) -> JavaProfileTree {
         let base = tree(of: kind)
-        if thread == nil, range == nil { return base }
+        if thread == nil, range == nil {
+            return base
+        }
         let key = QueryKey(kind: kind, thread: thread, lower: range?.lowerBound, upper: range?.upperBound)
-        if let cached = queries.value(for: key) { return cached }
+        if let cached = queries.value(for: key) {
+            return cached
+        }
         var wantedThread: UInt16?
         if let thread {
             guard let index = threadIndex[thread] else {
@@ -479,17 +502,23 @@ public struct JavaProfile: Sendable {
     /// consecutive samples. `nil` below eight samples of one thread.
     public func estimatedCPUSamplePeriodMilliseconds() -> Double? {
         let table = cpuSamplesTable
-        guard table.count >= 8 else { return nil }
+        guard table.count >= 8 else {
+            return nil
+        }
         var perThread: [UInt16: Int] = [:]
         for thread in table.threads { perThread[thread, default: 0] += 1 }
-        guard let busiest = perThread.max(by: { $0.value < $1.value }), busiest.value >= 8 else { return nil }
+        guard let busiest = perThread.max(by: { $0.value < $1.value }), busiest.value >= 8 else {
+            return nil
+        }
         var times: [Int32] = []
         times.reserveCapacity(busiest.value)
         for row in 0..<table.count where table.threads[row] == busiest.key { times.append(table.times[row]) }
         times.sort()
         var gaps: [Int32] = []
         for index in 1..<times.count where times[index] > times[index - 1] { gaps.append(times[index] - times[index - 1]) }
-        guard !gaps.isEmpty else { return nil }
+        guard !gaps.isEmpty else {
+            return nil
+        }
         gaps.sort()
         return Double(gaps[gaps.count / 2])
     }
@@ -574,7 +603,9 @@ public struct JavaProfile: Sendable {
 
     /// Whether `stack` is one frame with no class and a name from ``walkFailureMarkers``.
     private func isWalkFailureMarker(_ stack: [Int32]) -> Bool {
-        guard stack.count == 1 else { return false }
+        guard stack.count == 1 else {
+            return false
+        }
         let method = symbols.method(ofFrame: stack[0])
         return method.className.isEmpty && Self.walkFailureMarkers.contains(method.name)
     }
@@ -582,7 +613,9 @@ public struct JavaProfile: Sendable {
     /// The synthetic leaf frame that says what a wait was for.
     static func waitLabel(for event: JFRTextEvent) -> String? {
         func trimmed(_ key: String) -> String? {
-            guard let value = event.attributes[key] else { return nil }
+            guard let value = event.attributes[key] else {
+                return nil
+            }
             return value.split(separator: " ").first.map(String.init) ?? value
         }
         switch event.type {
@@ -598,12 +631,16 @@ public struct JavaProfile: Sendable {
             let verb = event.type == JavaFlightRecorder.EventType.socketRead ? "socket read" : "socket write"
             let host = trimmed("host").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
             // The host and not the port: every connection has its own, and they would not group.
-            if let host, !host.isEmpty { return verb + " " + host }
+            if let host, !host.isEmpty {
+                return verb + " " + host
+            }
             return verb
         case JavaFlightRecorder.EventType.fileRead, JavaFlightRecorder.EventType.fileWrite:
             let verb = event.type == JavaFlightRecorder.EventType.fileRead ? "file read" : "file write"
             let path = event.attributes["path"]?.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-            if let path, !path.isEmpty { return verb + " " + (path.split(separator: "/").last.map(String.init) ?? path) }
+            if let path, !path.isEmpty {
+                return verb + " " + (path.split(separator: "/").last.map(String.init) ?? path)
+            }
             return verb
         default:
             return nil
@@ -611,7 +648,9 @@ public struct JavaProfile: Sendable {
     }
 
     private mutating func offset(of event: JFRTextEvent) -> Int32? {
-        guard let millis = event.timeMillis else { return nil }
+        guard let millis = event.timeMillis else {
+            return nil
+        }
         let origin = originMillis ?? millis
         originMillis = origin
         let value = Int32(clamping: millis - origin)
@@ -621,8 +660,12 @@ public struct JavaProfile: Sendable {
     }
 
     private mutating func threadReference(for event: JFRTextEvent) -> UInt16 {
-        guard let name = event.thread else { return Self.noThread }
-        if let existing = threadIndex[name] { return existing }
+        guard let name = event.thread else {
+            return Self.noThread
+        }
+        if let existing = threadIndex[name] {
+            return existing
+        }
         guard threadNames.count < Self.maximumThreads else {
             threadsOverLimit += 1
             return Self.noThread
@@ -665,3 +708,5 @@ public struct JavaProfile: Sendable {
         }
     }
 }
+
+// swiftlint:enable type_body_length

@@ -29,7 +29,9 @@ struct IDEAgentPage: View {
     }
 
     private func dock() {
-        guard agent.settings.opensAsPage else { return }
+        guard agent.settings.opensAsPage else {
+            return
+        }
         if reduceMotion {
             agent.settings.opensAsPage = false
         } else {

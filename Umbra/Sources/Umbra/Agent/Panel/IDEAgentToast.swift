@@ -21,7 +21,7 @@ struct IDEAgentToast: Identifiable, Equatable {
     var timeout: Duration = .seconds(4)
     var action: Action?
 
-    static func == (lhs: IDEAgentToast, rhs: IDEAgentToast) -> Bool { lhs.id == rhs.id }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
 /// Shows the controller's toast, announced to VoiceOver when it appears, like the banners.
@@ -33,7 +33,7 @@ struct IDEAgentToastLane: View {
     var body: some View {
         Group {
             if let toast = agent.toast, !isHeld {
-                IDEAgentToastCard(toast: toast, dismiss: { agent.dismissToast(toast.id) })
+                IDEAgentToastCard(toast: toast) { agent.dismissToast(toast.id) }
                     .ideTransition(.move(edge: .bottom).combined(with: .opacity))
                     .onAppear { announce(toast) }
                     .id(toast.id)

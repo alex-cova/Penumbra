@@ -26,35 +26,54 @@ enum IDEAgentProvider: String, CaseIterable, Identifiable, Sendable, Codable {
 
     var title: String {
         switch self {
-        case .openAIResponses: "OpenAI (Responses)"
-        case .chatCompletions: "OpenAI-compatible (Chat Completions)"
-        case .anthropic: "Anthropic (Claude)"
-        case .meta: "Meta (Muse)"
-        case .ollama: "Ollama"
-        case .mlx: "On this Mac (MLX)"
-        case .apple: "Apple Intelligence (on this Mac)"
-        case .applePCC: "Apple Private Cloud Compute"
+        case .openAIResponses:
+            "OpenAI (Responses)"
+        case .chatCompletions:
+            "OpenAI-compatible (Chat Completions)"
+        case .anthropic:
+            "Anthropic (Claude)"
+        case .meta:
+            "Meta (Muse)"
+        case .ollama:
+            "Ollama"
+        case .mlx:
+            "On this Mac (MLX)"
+        case .apple:
+            "Apple Intelligence (on this Mac)"
+        case .applePCC:
+            "Apple Private Cloud Compute"
         }
     }
 
     var defaultBaseURL: String {
         switch self {
-        case .openAIResponses, .chatCompletions: "https://api.openai.com/v1"
-        case .anthropic: "https://api.anthropic.com/v1"
-        case .meta: "https://api.meta.ai/v1"
-        case .ollama: "http://localhost:11434"
-        case .mlx, .apple, .applePCC: ""
+        case .openAIResponses, .chatCompletions:
+            "https://api.openai.com/v1"
+        case .anthropic:
+            "https://api.anthropic.com/v1"
+        case .meta:
+            "https://api.meta.ai/v1"
+        case .ollama:
+            "http://localhost:11434"
+        case .mlx, .apple, .applePCC:
+            ""
         }
     }
 
     var defaultModel: String {
         switch self {
-        case .openAIResponses, .chatCompletions: "gpt-5"
-        case .anthropic: "claude-opus-5-5"
-        case .meta: "muse-spark-1.3"
-        case .ollama, .mlx: ""
-        case .apple: "system"
-        case .applePCC: "pcc"
+        case .openAIResponses, .chatCompletions:
+            "gpt-5"
+        case .anthropic:
+            "claude-opus-5-5"
+        case .meta:
+            "muse-spark-1.3"
+        case .ollama, .mlx:
+            ""
+        case .apple:
+            "system"
+        case .applePCC:
+            "pcc"
         }
     }
 
@@ -64,9 +83,12 @@ enum IDEAgentProvider: String, CaseIterable, Identifiable, Sendable, Codable {
     /// Apple's models: no URL, no key, and a window the framework reports.
     var appleKind: AppleModelKind? {
         switch self {
-        case .apple: .onDevice
-        case .applePCC: .privateCloudCompute
-        default: nil
+        case .apple:
+            .onDevice
+        case .applePCC:
+            .privateCloudCompute
+        default:
+            nil
         }
     }
 
@@ -77,11 +99,16 @@ enum IDEAgentProvider: String, CaseIterable, Identifiable, Sendable, Codable {
     /// Muse always reasons: Meta's API rejects `none` with a 400 and accepts `minimal` to `max`, so
     /// there is no "off" for it (measured 2026-11-02, `docs/harness/agent-harness-9.md`).
     var reasoningEfforts: [String] {
-        if appleKind != nil { return ["off"] }
+        if appleKind != nil {
+            return ["off"]
+        }
         switch self {
-        case .anthropic: return ["off", "low", "medium", "high", "xhigh", "max"]
-        case .meta: return ["minimal", "low", "medium", "high", "xhigh", "max"]
-        default: return ["off", "low", "medium", "high"]
+        case .anthropic:
+            return ["off", "low", "medium", "high", "xhigh", "max"]
+        case .meta:
+            return ["minimal", "low", "medium", "high", "xhigh", "max"]
+        default:
+            return ["off", "low", "medium", "high"]
         }
     }
 
@@ -93,7 +120,9 @@ enum IDEAgentProvider: String, CaseIterable, Identifiable, Sendable, Codable {
 
     var defaultReasoning: String {
         // A local model that thinks is slow per step; the user turns it on.
-        if isLocal || appleKind != nil { return "off" }
+        if isLocal || appleKind != nil {
+            return "off"
+        }
         // Muse always reasons. `minimal` passed 102 of 102 trials on the 18 AgentEval tasks (14 easy, 4 hard)
         // to `medium`'s 101 of 102, at about half the cost and time (`docs/harness/agent-harness-9.md`).
         return self == .meta ? "minimal" : "medium"
@@ -132,12 +161,14 @@ final class IDEAgentSettings {
         ("gpt-5", 400_000), ("gpt-4.1", 1_000_000), ("gpt-4o", 128_000), ("o4", 200_000), ("o3", 200_000),
         ("claude-haiku-4", 200_000), ("claude-sonnet-4-5", 200_000), ("claude-opus-4-5", 200_000), ("claude-3", 200_000),
         ("claude-", 1_000_000),
-        ("muse-", 1_048_576),
+        ("muse-", 1_048_576)
     ]
 
     var provider: IDEAgentProvider {
         didSet {
-            guard provider != oldValue else { return }
+            guard provider != oldValue else {
+                return
+            }
             defaults.set(provider.rawValue, forKey: Keys.provider)
             refreshKeyState()
         }
@@ -316,20 +347,28 @@ final class IDEAgentSettings {
     }
 
     var activeACPAgent: IDEACPDefinition? {
-        guard let acpActiveAgentID else { return nil }
+        guard let acpActiveAgentID else {
+            return nil
+        }
         return acpAgent(id: acpActiveAgentID)
     }
 
     /// The agent `id` when it may run: it is still configured, enabled, and the user allowed it.
     func acpAgent(id: UUID) -> IDEACPDefinition? {
-        guard acpAllowedAgentIDs.contains(id) else { return nil }
-        guard let agent = acpAgents.first(where: { $0.id == id }), agent.isEnabled else { return nil }
+        guard acpAllowedAgentIDs.contains(id) else {
+            return nil
+        }
+        guard let agent = acpAgents.first(where: { $0.id == id }), agent.isEnabled else {
+            return nil
+        }
         return agent
     }
 
     /// The ACP agent a choice names, when it may run. A choice with no agent uses the built-in one.
     func acpAgent(for choice: IDEAIModelChoice) -> IDEACPDefinition? {
-        guard let id = choice.acpAgentID else { return nil }
+        guard let id = choice.acpAgentID else {
+            return nil
+        }
         return acpAgent(id: id)
     }
 
@@ -363,7 +402,9 @@ final class IDEAgentSettings {
     }
 
     func addACPAgent(name: String, commandLine: String) {
-        guard let parsed = IDEACPDefinition.parseCommandLine(commandLine) else { return }
+        guard let parsed = IDEACPDefinition.parseCommandLine(commandLine) else {
+            return
+        }
         let definition = IDEACPDefinition(name: name, command: parsed.command, args: parsed.args)
         acpAgents.append(definition)
         acpActiveAgentID = definition.id
@@ -383,13 +424,17 @@ final class IDEAgentSettings {
     }
 
     func setACPEnabled(_ enabled: Bool, agentID: UUID) {
-        guard let index = acpAgents.firstIndex(where: { $0.id == agentID }) else { return }
+        guard let index = acpAgents.firstIndex(where: { $0.id == agentID }) else {
+            return
+        }
         acpAgents[index].isEnabled = enabled
     }
 
     /// The "Use ACP v2 (preview)" switch of one agent. The next process the agent starts asks for protocol 2.
     func setACPUsesV2(_ enabled: Bool, agentID: UUID) {
-        guard let index = acpAgents.firstIndex(where: { $0.id == agentID }) else { return }
+        guard let index = acpAgents.firstIndex(where: { $0.id == agentID }) else {
+            return
+        }
         acpAgents[index].useACPv2 = enabled
     }
 
@@ -424,7 +469,9 @@ final class IDEAgentSettings {
     /// An existing row with the same preset id is returned unchanged.
     @discardableResult
     func materializePreset(_ preset: IDEACPPreset) -> IDEACPDefinition {
-        if let existing = acpAgents.first(where: { $0.presetID == preset.id }) { return existing }
+        if let existing = acpAgents.first(where: { $0.presetID == preset.id }) {
+            return existing
+        }
         // The row records the adapter's own command for display. Which executable actually runs
         // is decided at launch by `IDEACPLaunchResolver` (managed, verified system, native CLI).
         let launcher = preset.recordedLauncher
@@ -440,7 +487,9 @@ final class IDEAgentSettings {
     /// workspace defaults). The install approval is the consent to run it, so the row is allowed.
     @discardableResult
     func adoptManagedAdapter(_ entry: IDEACPAdapterEntry) -> IDEACPDefinition? {
-        guard let preset = IDEACPRegistry.preset(id: entry.presetID) else { return nil }
+        guard let preset = IDEACPRegistry.preset(id: entry.presetID) else {
+            return nil
+        }
         if let index = acpAgents.firstIndex(where: { $0.presetID == preset.id }) {
             // A row the user pointed at their own command stays theirs.
             let id = acpAgents[index].id
@@ -698,7 +747,9 @@ final class IDEAgentSettings {
     /// Reads the cached key flags once; later reads reuse them until a save, removal,
     /// or provider or URL change refreshes them.
     func ensureKeyStateLoaded() {
-        guard !didLoadKeyState else { return }
+        guard !didLoadKeyState else {
+            return
+        }
         refreshKeyState()
         refreshWebSearchKeyState()
     }
@@ -787,11 +838,17 @@ final class IDEAgentSettings {
 
     func setupHint(for choice: IDEAIModelChoice) -> String? {
         let provider = choice.provider, model = choice.model
-        if let kind = provider.appleKind { return AppleModelAvailability.message(for: appleStatus(kind), kind: kind) }
+        if let kind = provider.appleKind {
+            return AppleModelAvailability.message(for: appleStatus(kind), kind: kind)
+        }
         if provider == .mlx {
             let status = MLXAvailability.currentStatus()
-            if status != .available { return MLXAvailability.message(for: status) }
-            if model.isEmpty { return "Download a model under Manage On-Device Models…, then choose it here." }
+            if status != .available {
+                return MLXAvailability.message(for: status)
+            }
+            if model.isEmpty {
+                return "Download a model under Manage On-Device Models…, then choose it here."
+            }
             guard let installed = selectedMLXModel(id: model) else {
                 return "“\(model)” is not downloaded. Choose an installed model."
             }
@@ -799,16 +856,26 @@ final class IDEAgentSettings {
                 modelID: model, bits: MLXModelInspector.quantizationBits(in: installed.directory)) {
                 return message
             }
-            if let message = MLXModelInspector.baseModelMessage(modelID: model) { return message }
+            if let message = MLXModelInspector.baseModelMessage(modelID: model) {
+                return message
+            }
             return nil
         }
-        if endpointURL(for: provider) == nil { return "Set a valid base URL in the agent settings." }
+        if endpointURL(for: provider) == nil {
+            return "Set a valid base URL in the agent settings."
+        }
         if provider == .ollama {
-            if model.isEmpty { return ollamaError ?? "Choose an Ollama model in the agent settings." }
+            if model.isEmpty {
+                return ollamaError ?? "Choose an Ollama model in the agent settings."
+            }
             return nil
         }
-        if model.isEmpty { return "Choose a model." }
-        if requiresAPIKey(for: provider) && !hasAPIKey(for: provider) { return "Add an API key in the agent settings." }
+        if model.isEmpty {
+            return "Choose a model."
+        }
+        if requiresAPIKey(for: provider) && !hasAPIKey(for: provider) {
+            return "Add an API key in the agent settings."
+        }
         return nil
     }
 
@@ -836,7 +903,9 @@ final class IDEAgentSettings {
 
     /// Why a choice cannot be used for Code, or `nil`. Only Apple's on-device model has such a limit.
     func codeHint(for choice: IDEAIModelChoice) -> String? {
-        guard let kind = choice.provider.appleKind, !appleFitsCode(kind) else { return nil }
+        guard let kind = choice.provider.appleKind, !appleFitsCode(kind) else {
+            return nil
+        }
         let size = appleContextSize(for: kind).map { "\($0.formatted()) tokens" } ?? "a small window"
         return "Apple's on-device model has \(size), too small for Code's tools. Use it in Chat, or pick another model."
     }
@@ -880,7 +949,9 @@ final class IDEAgentSettings {
     /// Loads the installed models from the Ollama endpoint. `adjustSelection: false` leaves the global
     /// model alone, for a picker that only needs the list.
     func refreshOllamaModels(adjustSelection: Bool = true) async {
-        guard let url = endpointURL(for: .ollama) else { return }
+        guard let url = endpointURL(for: .ollama) else {
+            return
+        }
         isLoadingOllamaModels = true
         defer { isLoadingOllamaModels = false }
         do {
@@ -916,7 +987,9 @@ final class IDEAgentSettings {
     /// (or the fallback) and records why in `metaError` for Settings to show.
     func refreshMetaModels() async {
         // The attribute check first: no saved key means no Keychain read at all.
-        guard hasAPIKey(for: .meta), let url = endpointURL(for: .meta), let key = apiKey(for: .meta), !key.isEmpty else { return }
+        guard hasAPIKey(for: .meta), let url = endpointURL(for: .meta), let key = apiKey(for: .meta), !key.isEmpty else {
+            return
+        }
         isLoadingMetaModels = true
         defer { isLoadingMetaModels = false }
         do {
@@ -945,15 +1018,24 @@ final class IDEAgentSettings {
 
         var errorDescription: String? {
             switch self {
-            case .invalidBaseURL: "The base URL is not a valid http(s) address."
-            case .missingAPIKey(let host): "Add an API key for \(host) in the agent settings."
-            case .missingModel: "Choose a model in the agent settings."
-            case .modelCannotUseTools(let name): "“\(name)” does not support tool calling, which the agent needs. Choose another model."
-            case .modelNotInstalled(let name): "“\(name)” is not downloaded. Choose an installed model, or download it under Manage On-Device Models…"
-            case .mlxUnavailable(let reason), .appleUnavailable(let reason): reason
-            case .noHelperModel: "No helper model is set. Choose one in the agent settings."
-            case .unknownModel(let key): "“\(key)” is not a model this host understands (helper, or provider:model)."
-            case .helperUnavailable(let issue): issue
+            case .invalidBaseURL:
+                "The base URL is not a valid http(s) address."
+            case .missingAPIKey(let host):
+                "Add an API key for \(host) in the agent settings."
+            case .missingModel:
+                "Choose a model in the agent settings."
+            case .modelCannotUseTools(let name):
+                "“\(name)” does not support tool calling, which the agent needs. Choose another model."
+            case .modelNotInstalled(let name):
+                "“\(name)” is not downloaded. Choose an installed model, or download it under Manage On-Device Models…"
+            case .mlxUnavailable(let reason), .appleUnavailable(let reason):
+                reason
+            case .noHelperModel:
+                "No helper model is set. Choose one in the agent settings."
+            case .unknownModel(let key):
+                "“\(key)” is not a model this host understands (helper, or provider:model)."
+            case .helperUnavailable(let issue):
+                issue
             }
         }
     }
@@ -962,7 +1044,9 @@ final class IDEAgentSettings {
     func cost(of usage: TokenUsage) -> Double? { cost(of: usage, for: currentChoice) }
 
     func cost(of usage: TokenUsage, for choice: IDEAIModelChoice) -> Double? {
-        guard !choice.provider.isLocal, !isLocalEndpoint(for: choice.provider) else { return nil }
+        guard !choice.provider.isLocal, !isLocalEndpoint(for: choice.provider) else {
+            return nil
+        }
         return IDEAgentPrices(text: priceTableText).cost(of: usage, model: choice.model)
     }
 
@@ -971,12 +1055,16 @@ final class IDEAgentSettings {
     var runIsOverCost: (@Sendable (TokenUsage) -> Bool)? { runIsOverCost(for: currentChoice) }
 
     func runIsOverCost(for choice: IDEAIModelChoice) -> (@Sendable (TokenUsage) -> Bool)? {
-        guard maxRunCostCents > 0 else { return nil }
+        guard maxRunCostCents > 0 else {
+            return nil
+        }
         let cents = maxRunCostCents
         let table = priceTableText
         let name = choice.model
         return { usage in
-            guard let dollars = IDEAgentPrices(text: table).cost(of: usage, model: name) else { return false }
+            guard let dollars = IDEAgentPrices(text: table).cost(of: usage, model: name) else {
+                return false
+            }
             return dollars * 100 >= Double(cents)
         }
     }

@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 /// The sign-in server and the MCP server, as far as `URLSession` can tell.
 private final class OAuthStub: URLProtocol, @unchecked Sendable {
@@ -12,17 +12,17 @@ private final class OAuthStub: URLProtocol, @unchecked Sendable {
         var form: [String: String] {
             var items = URLComponents()
             items.percentEncodedQuery = body
-            return Dictionary((items.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { a, _ in a })
+            return Dictionary((items.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { a, _ in a }
         }
     }
     struct Reply: Sendable {
         var status = 200
         var headers: [String: String] = [:]
         var body = ""
-        static func json(_ value: JSONValue, status: Int = 200) -> Reply {
-            Reply(status: status, headers: ["Content-Type": "application/json"], body: (try? value.serialized()) ?? "")
+        static func json(_ value: JSONValue, status: Int = 200) -> Self {
+            Self(status: status, headers: ["Content-Type": "application/json"], body: (try? value.serialized()) ?? "")
         }
-        static let notFound = Reply(status: 404)
+        static let notFound = Self(status: 404)
     }
 
     nonisolated(unsafe) private static var handler: @Sendable (Request) -> Reply = { _ in Reply() }
@@ -41,7 +41,9 @@ private final class OAuthStub: URLProtocol, @unchecked Sendable {
 
     static var requests: [Request] { lock.withLock { seen } }
 
+    // swiftlint:disable:next static_over_final_class
     override class func canInit(with request: URLRequest) -> Bool { true }
+    // swiftlint:disable:next static_over_final_class
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
@@ -50,7 +52,7 @@ private final class OAuthStub: URLProtocol, @unchecked Sendable {
         if data.isEmpty, let stream = request.httpBodyStream {
             stream.open()
             defer { stream.close() }
-            var buffer = [UInt8](repeating: 0, count: 4096)
+            var buffer = [UInt8](repeating: 0, count: 4_096)
             while stream.hasBytesAvailable {
                 let count = stream.read(&buffer, maxLength: buffer.count)
                 if count <= 0 { break }
@@ -59,7 +61,7 @@ private final class OAuthStub: URLProtocol, @unchecked Sendable {
         }
         let seenRequest = Request(
             method: request.httpMethod ?? "GET", url: request.url?.absoluteString ?? "",
-            headers: request.allHTTPHeaderFields ?? [:], body: String(decoding: data, as: UTF8.self))
+            headers: request.allHTTPHeaderFields ?? [:], body: String(bytes: data, encoding: .utf8) ?? "")
         let reply = Self.lock.withLock {
             Self.seen.append(seenRequest)
             return Self.handler(seenRequest)
@@ -97,7 +99,7 @@ private let redirect = "com.example.umbra:/mcp/oauth"
 private let metadata: JSONValue = [
     "issuer": "https://auth.test", "authorization_endpoint": "https://auth.test/authorize",
     "token_endpoint": "https://auth.test/token", "registration_endpoint": "https://auth.test/register",
-    "revocation_endpoint": "https://auth.test/revoke", "code_challenge_methods_supported": ["S256"],
+    "revocation_endpoint": "https://auth.test/revoke", "code_challenge_methods_supported": ["S256"]
 ]
 
 /// A server that speaks all of it: challenge, protected resource, authorization server, tokens.
@@ -105,16 +107,20 @@ private func wellBehaved(_ request: OAuthStub.Request) -> OAuthStub.Reply {
     switch request.url {
     case "https://mcp.test/mcp":
         return OAuthStub.Reply(status: 401, headers: [
-            "WWW-Authenticate": #"Bearer error="invalid_token", resource_metadata="https://mcp.test/meta", scope="files:read""#,
+            "WWW-Authenticate": #"Bearer error="invalid_token", resource_metadata="https://mcp.test/meta", scope="files:read""#
         ])
     case "https://mcp.test/meta":
         return .json(["resource": "https://mcp.test/mcp", "authorization_servers": ["https://auth.test"]])
-    case "https://auth.test/.well-known/oauth-authorization-server": return .json(metadata)
-    case "https://auth.test/register": return .json(["client_id": "client-1"], status: 201)
+    case "https://auth.test/.well-known/oauth-authorization-server":
+        return .json(metadata)
+    case "https://auth.test/register":
+        return .json(["client_id": "client-1"], status: 201)
     case "https://auth.test/token":
-        return .json(["access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600, "scope": "files:read"])
-    case "https://auth.test/revoke": return OAuthStub.Reply()
-    default: return .notFound
+        return .json(["access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3_600, "scope": "files:read"])
+    case "https://auth.test/revoke":
+        return OAuthStub.Reply()
+    default:
+        return .notFound
     }
 }
 
@@ -132,7 +138,7 @@ private func flow(_ store: MemoryOAuthStore, _ session: URLSession) -> MCPOAuthF
 }
 
 private func stored(
-    _ store: MemoryOAuthStore, expiresIn: TimeInterval? = 3600, refresh: String? = "refresh-1", resource: String = "https://mcp.test/mcp"
+    _ store: MemoryOAuthStore, expiresIn: TimeInterval? = 3_600, refresh: String? = "refresh-1", resource: String = "https://mcp.test/mcp"
 ) throws {
     try MCPOAuthCredential(
         accessToken: "access-1", refreshToken: refresh, expiresAt: expiresIn.map { Date().addingTimeInterval($0) },
@@ -191,10 +197,14 @@ private func stored(
         let store = MemoryOAuthStore()
         let session = OAuthStub.session { request in
             switch request.url {
-            case "https://mcp.test/mcp": OAuthStub.Reply(status: 401)
-            case "https://mcp.test/register": .json(["client_id": "c"])
-            case "https://mcp.test/token": .json(["access_token": "a", "expires_in": "60"])
-            default: .notFound
+            case "https://mcp.test/mcp":
+                OAuthStub.Reply(status: 401)
+            case "https://mcp.test/register":
+                .json(["client_id": "c"])
+            case "https://mcp.test/token":
+                .json(["access_token": "a", "expires_in": "60"])
+            default:
+                .notFound
             }
         }
         let authorize = Box<URL?>(nil)
@@ -207,7 +217,10 @@ private func stored(
 
     @Test func whatCannotBeTrustedStopsTheSignIn() async throws {
         let store = MemoryOAuthStore()
-        func refused(_ browser: @escaping MCPOAuthFlow.Browser = approving(), _ change: @escaping @Sendable (OAuthStub.Request) -> OAuthStub.Reply?) async -> MCPOAuthError? {
+        func refused(
+            _ browser: @escaping MCPOAuthFlow.Browser = approving(),
+            _ change: @escaping @Sendable (OAuthStub.Request) -> OAuthStub.Reply?
+        ) async -> MCPOAuthError? {
             let session = OAuthStub.session { change($0) ?? wellBehaved($0) }
             do {
                 _ = try await flow(store, session).signIn(credentialKey: "k", browser: browser)
@@ -218,7 +231,9 @@ private func stored(
         }
         func authorizationServer(_ key: String, _ value: JSONValue) -> @Sendable (OAuthStub.Request) -> OAuthStub.Reply? {
             { request in
-                guard request.url == "https://auth.test/.well-known/oauth-authorization-server", var object = metadata.objectValue else { return nil }
+                guard request.url == "https://auth.test/.well-known/oauth-authorization-server", var object = metadata.objectValue else {
+                    return nil
+                }
                 object[key] = value
                 return .json(.object(object))
             }
@@ -229,11 +244,13 @@ private func stored(
         #expect(plainHTTP == .insecureEndpoint("http://auth.test/token"))
         let noPKCE = await refused(approving(), authorizationServer("code_challenge_methods_supported", ["plain"]))
         #expect(noPKCE?.errorDescription?.contains("PKCE") == true)
-        let otherResource = await refused(approving()) {
-            $0.url == "https://mcp.test/meta" ? .json(["resource": "https://other.test/mcp", "authorization_servers": ["https://auth.test"]]) : nil
+        let otherResource = await refused(approving()) { request in
+            request.url == "https://mcp.test/meta"
+                ? .json(["resource": "https://other.test/mcp", "authorization_servers": ["https://auth.test"]])
+                : nil
         }
         #expect(otherResource?.errorDescription?.contains("other.test") == true)
-        let forged = await refused({ _, _ in URL(string: "\(redirect)?code=x&state=forged")! }) { _ in nil }
+        let forged = await refused({ _, _ in URL(string: "\(redirect)?code=x&state=forged")! }, { _ in nil })
         #expect(forged == .invalidCallback("it belongs to another request"))
         let mixedUp = await refused(approving(extra: "&iss=https://evil.test")) { _ in nil }
         #expect(mixedUp == .invalidCallback("it came from another server"))
@@ -243,7 +260,7 @@ private func stored(
 
     @Test func aTokenIsRefreshedOnceWhenItExpiresOrIsRefused() async throws {
         let store = MemoryOAuthStore()
-        let session = OAuthStub.session { _ in .json(["access_token": "access-2", "expires_in": 3600]) }
+        let session = OAuthStub.session { _ in .json(["access_token": "access-2", "expires_in": 3_600]) }
         let authorizer = MCPOAuthAuthorizer(store: store, key: "k", endpoint: endpoint, session: session)
         #expect(await authorizer.token() == nil, "not signed in")
 
@@ -293,8 +310,12 @@ private func stored(
     @Test func aServerThatNeedsSigningInSaysSoAndASignedInOneConnects() async throws {
         let store = MemoryOAuthStore()
         let session = OAuthStub.session { request in
-            guard request.headers["Authorization"] == "Bearer access-1" else { return OAuthStub.Reply(status: 401) }
-            guard let message = try? JSONValue(parsing: request.body), let id = message["id"] else { return OAuthStub.Reply(status: 202) }
+            guard request.headers["Authorization"] == "Bearer access-1" else {
+                return OAuthStub.Reply(status: 401)
+            }
+            guard let message = try? JSONValue(parsing: request.body), let id = message["id"] else {
+                return OAuthStub.Reply(status: 202)
+            }
             let result: JSONValue = message["method"]?.stringValue == "initialize"
                 ? ["protocolVersion": "2025-06-18", "capabilities": ["tools": [:]]]
                 : ["tools": [["name": "echo", "inputSchema": ["type": "object"]]]]

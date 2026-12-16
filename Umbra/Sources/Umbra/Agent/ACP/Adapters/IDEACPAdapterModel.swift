@@ -37,9 +37,9 @@ enum IDEACPAdapterError: Error, Equatable, Sendable, LocalizedError {
             return "This adapter does not support this Mac. \(detail)"
         case .nodeMissing:
             return "Node.js was not found. Install Node.js 22 or later (for example with Homebrew: brew install node), then try again."
-        case .nodeTooOld(let found, let required):
+        case let .nodeTooOld(found, required):
             return "Node.js \(found) is too old. This adapter needs \(required). Update Node.js and try again."
-        case .diskFull(let needed, let free):
+        case let .diskFull(needed, free):
             return "Not enough free disk space: about \(Self.format(needed)) are needed and \(Self.format(free)) are free."
         case .npmFailed(let tail):
             return "npm could not finish the install. \(tail)"
@@ -79,10 +79,14 @@ enum IDEACPAdapterStep: Int, Equatable, Sendable, Comparable {
 
     var title: String {
         switch self {
-        case .resolving: "Resolving"
-        case .downloading: "Downloading"
-        case .verifying: "Verifying"
-        case .installing: "Installing"
+        case .resolving:
+            "Resolving"
+        case .downloading:
+            "Downloading"
+        case .verifying:
+            "Verifying"
+        case .installing:
+            "Installing"
         }
     }
 }
@@ -99,31 +103,46 @@ enum IDEACPAdapterPhase: Equatable, Sendable {
 
     var isBusy: Bool {
         switch self {
-        case .working, .updating: true
-        default: false
+        case .working, .updating:
+            true
+        default:
+            false
         }
     }
 
     var installedVersion: String? {
         switch self {
-        case .ready(let version): version
-        case .updateAvailable(let installed, _, _): installed
-        case .updating(let from, _, _): from
-        case .failed(_, let keeping): keeping
-        case .disabled(let installed): installed
-        case .notInstalled, .working: nil
+        case .ready(let version):
+            version
+        case .updateAvailable(let installed, _, _):
+            installed
+        case .updating(let from, _, _):
+            from
+        case .failed(_, let keeping):
+            keeping
+        case .disabled(let installed):
+            installed
+        case .notInstalled, .working:
+            nil
         }
     }
 
     var title: String {
         switch self {
-        case .notInstalled: "Not installed"
-        case .working(let step): step.title
-        case .ready: "Ready"
-        case .updateAvailable(_, _, let security): security ? "Security update available" : "Update available"
-        case .updating(_, _, let step): "Updating · \(step.title)"
-        case .failed: "Failed"
-        case .disabled: "Disabled"
+        case .notInstalled:
+            "Not installed"
+        case .working(let step):
+            step.title
+        case .ready:
+            "Ready"
+        case .updateAvailable(_, _, let security):
+            security ? "Security update available" : "Update available"
+        case .updating(_, _, let step):
+            "Updating · \(step.title)"
+        case .failed:
+            "Failed"
+        case .disabled:
+            "Disabled"
         }
     }
 }
@@ -150,14 +169,14 @@ enum IDEACPAdapterMachine {
             return .working(.resolving)
         case (.failed(_, let keeping), .beginInstall) where keeping == nil:
             return .working(.resolving)
-        case (.ready(let installed), .beginUpdate(let target)),
-             (.updateAvailable(let installed, _, _), .beginUpdate(let target)),
-             (.failed(_, let installed?), .beginUpdate(let target)):
+        case let (.ready(installed), .beginUpdate(target)), let
+             (.updateAvailable(installed, _, _), .beginUpdate(target)), let
+             (.failed(_, installed?), .beginUpdate(target)):
             return .updating(from: installed, to: target, step: .resolving)
 
-        case (.working(let current), .advance(let next)) where next > current:
+        case let (.working(current), .advance(next)) where next > current:
             return .working(next)
-        case (.updating(let from, let to, let current), .advance(let next)) where next > current:
+        case let (.updating(from, to, current), .advance(next)) where next > current:
             return .updating(from: from, to: to, step: next)
 
         case (.working(.installing), .activated(let version)),
@@ -166,7 +185,7 @@ enum IDEACPAdapterMachine {
 
         case (.working, .failed(let error)):
             return .failed(error, keeping: nil)
-        case (.updating(let from, _, _), .failed(let error)):
+        case let (.updating(from, _, _), .failed(error)):
             return .failed(error, keeping: from)
 
         case (.working, .cancelled):
@@ -174,8 +193,8 @@ enum IDEACPAdapterMachine {
         case (.updating(let from, _, _), .cancelled):
             return .ready(version: from)
 
-        case (.ready(let installed), .updateFound(let available, let security)),
-             (.updateAvailable(let installed, _, _), .updateFound(let available, let security)):
+        case let (.ready(installed), .updateFound(available, security)), let
+             (.updateAvailable(installed, _, _), .updateFound(available, security)):
             return .updateAvailable(installed: installed, available: available, security: security)
         case (.updateAvailable(let installed, _, _), .upToDate):
             return .ready(version: installed)
@@ -241,7 +260,7 @@ struct IDEACPActiveInstall: Equatable, Sendable {
     var entryURL: URL
     var entrySHA256: String
     /// Installed versions share the store's mutation lock. Staging probes have no store.
-    var mutationLock: URL? = nil
+    var mutationLock: URL?
     var nodePath: String
 }
 

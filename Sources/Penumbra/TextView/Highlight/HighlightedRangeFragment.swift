@@ -8,6 +8,7 @@ final class HighlightedRangeFragment: Equatable {
     let color: NSColor
     let cornerRadius: CGFloat
     let style: HighlightStyle
+    let tokenEffect: ThemeHighlightStyle.Effect?
     let isInactive: Bool
     var roundedCorners: RectCorner {
         if containsStart && containsEnd {
@@ -27,7 +28,8 @@ final class HighlightedRangeFragment: Equatable {
          color: NSColor,
          cornerRadius: CGFloat,
          style: HighlightStyle = .standard,
-         isInactive: Bool = false) {
+         isInactive: Bool = false, tokenEffect: ThemeHighlightStyle.Effect? = nil) {
+        self.tokenEffect = tokenEffect
         self.range = range
         self.containsStart = containsStart
         self.containsEnd = containsEnd
@@ -46,6 +48,7 @@ extension HighlightedRangeFragment {
         && lhs.color == rhs.color
         && lhs.cornerRadius == rhs.cornerRadius
         && lhs.style == rhs.style
+        && lhs.tokenEffect == rhs.tokenEffect
         && lhs.isInactive == rhs.isInactive
     }
 }

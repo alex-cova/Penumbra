@@ -1,0 +1,105 @@
+experiment,pair,first,input,variant,highlight ms,open and layout ms,scroll ms,edit ms,malloc MiB
+all syntax,1,before,html,after,5.8509,14.9171,3.1971,0.4604,47.1117
+all syntax,1,before,html,before,8.5033,13.1382,2.8209,0.4368,46.6499
+all syntax,1,before,java,after,4.3288,17.0947,2.8427,0.3576,23.6688
+all syntax,1,before,java,before,5.404,17.713,2.3434,0.3778,23.3718
+all syntax,2,after,html,after,5.8293,15.8281,3.2067,0.4668,46.9831
+all syntax,2,after,html,before,8.5795,15.118,3.3485,0.4696,46.9947
+all syntax,2,after,java,after,3.7959,17.4101,2.4932,0.355,23.6131
+all syntax,2,after,java,before,5.0706,17.8275,2.5685,0.3508,23.6312
+all syntax,3,before,html,after,5.8691,15.986,3.2113,0.5055,46.8333
+all syntax,3,before,html,before,8.603,14.7498,3.2135,0.5564,46.9362
+all syntax,3,before,java,after,3.8502,17.3577,2.8152,0.3628,23.6791
+all syntax,3,before,java,before,5.0849,17.1215,3.0204,0.3391,23.4845
+all syntax,4,after,html,after,5.8196,14.8031,3.1914,0.4645,46.9819
+all syntax,4,after,html,before,8.5007,14.598,3.1955,0.4922,46.8798
+all syntax,4,after,java,after,3.8599,17.6862,2.8546,0.373,23.7163
+all syntax,4,after,java,before,5.0991,17.455,3.0539,0.3447,23.5273
+all syntax,5,before,html,after,5.8907,15.2082,5.0804,0.5019,46.7685
+all syntax,5,before,html,before,8.6718,14.6265,3.3705,0.5381,46.7969
+all syntax,5,before,java,after,3.755,17.8942,2.6113,0.3893,23.6407
+all syntax,5,before,java,before,5.0105,17.2076,3.0137,0.3637,23.5288
+all syntax,6,after,html,after,6.2243,14.912,5.2494,0.4816,46.8881
+all syntax,6,after,html,before,8.4694,15.2015,4.2497,0.4991,46.8911
+all syntax,6,after,java,after,3.7647,17.255,2.8367,0.3597,23.5531
+all syntax,6,after,java,before,5.0004,17.4673,4.7194,0.3662,23.5361
+all syntax,7,after,html,after,5.71,16.1232,5.4351,0.5988,46.9361
+all syntax,7,after,html,before,9.0298,15.0056,4.3003,0.4666,46.8571
+all syntax,7,after,java,after,3.704,17.4821,5.3593,0.3731,23.614
+all syntax,7,after,java,before,5.1574,19.4026,4.5764,0.3563,23.5474
+all syntax,8,before,html,after,5.8733,15.1989,3.5939,0.4676,47.0014
+all syntax,8,before,html,before,8.662,15.2148,4.5512,0.5107,46.8424
+all syntax,8,before,java,after,3.738,17.6034,4.4843,0.3787,23.59
+all syntax,8,before,java,before,5.0538,17.2346,3.2316,0.4292,23.5361
+all syntax,9,after,html,after,5.762,15.2867,5.3965,0.5255,46.83
+all syntax,9,after,html,before,8.5777,15.9674,3.5097,0.4815,46.9587
+all syntax,9,after,java,after,3.704,17.5604,4.9037,0.3703,23.6411
+all syntax,9,after,java,before,4.9761,17.351,4.9225,0.3482,23.5183
+all syntax,10,before,html,after,5.9013,14.1874,5.1373,0.4652,46.9704
+all syntax,10,before,html,before,8.4674,15.1251,5.1876,0.4856,46.9529
+all syntax,10,before,java,after,3.7703,17.3654,4.4405,0.3816,23.5247
+all syntax,10,before,java,before,4.9731,17.3491,5.4653,0.3565,23.4299
+all syntax,11,after,html,after,5.809,15.3809,5.7478,0.5196,46.9096
+all syntax,11,after,html,before,8.4624,13.7873,4.29,0.4933,46.9092
+all syntax,11,after,java,after,3.7835,17.4224,3.8489,0.3603,23.6308
+all syntax,11,after,java,before,5.0355,17.0536,5.292,0.3438,23.483
+all syntax,12,before,html,after,5.8827,15.9377,5.4422,0.573,47.0483
+all syntax,12,before,html,before,8.5222,14.2558,4.2782,0.5815,46.7457
+all syntax,12,before,java,after,3.7393,17.3155,4.2627,0.4102,23.704
+all syntax,12,before,java,before,4.9294,17.0708,2.5606,0.3411,23.4254
+all syntax synchronous,1,before,html,after,5.962,13.6861,5.5311,0.5401,46.9473
+all syntax synchronous,1,before,html,before,9.0002,15.1336,4.8102,0.5555,46.8814
+all syntax synchronous,1,before,java,after,3.8282,17.7685,5.7854,0.4655,23.588
+all syntax synchronous,1,before,java,before,5.2195,18.0864,4.7876,0.4384,23.5281
+all syntax synchronous,2,after,html,after,5.9673,16.2731,5.0027,0.5766,46.872
+all syntax synchronous,2,after,html,before,9.059,14.6143,5.0075,0.535,46.6883
+all syntax synchronous,2,after,java,after,3.7975,17.8471,4.4549,0.4367,23.7115
+all syntax synchronous,2,after,java,before,5.427,17.7875,3.9597,0.3977,23.4932
+all syntax synchronous,3,before,html,after,6.0905,14.8845,5.5635,0.5317,46.8665
+all syntax synchronous,3,before,html,before,8.7892,13.9407,4.0008,0.5327,46.8422
+all syntax synchronous,3,before,java,after,3.8333,17.7948,5.3782,0.4251,23.5654
+all syntax synchronous,3,before,java,before,5.1089,17.449,5.3498,0.3956,23.4789
+all syntax synchronous,4,after,html,after,5.9488,14.101,5.0842,0.5443,46.8398
+all syntax synchronous,4,after,html,before,8.7475,14.8268,3.9193,0.531,46.7564
+all syntax synchronous,4,after,java,after,3.8142,17.8369,5.0957,0.4051,23.4927
+all syntax synchronous,4,after,java,before,5.1701,17.5528,3.7012,0.4078,23.3986
+all syntax synchronous,5,before,html,after,5.8932,15.229,2.428,0.5449,46.7287
+all syntax synchronous,5,before,html,before,8.5685,15.7152,5.1777,0.5472,46.9328
+all syntax synchronous,5,before,java,after,3.8573,17.5,2.8349,0.3938,23.5284
+all syntax synchronous,5,before,java,before,5.1205,17.2145,5.4577,0.4066,23.5676
+all syntax synchronous,6,after,html,after,6.2229,16.6973,3.6903,0.5899,46.9096
+all syntax synchronous,6,after,html,before,9.1832,15.0008,4.993,0.5524,46.9275
+all syntax synchronous,6,after,java,after,3.8821,18.508,5.1415,0.3861,23.6362
+all syntax synchronous,6,after,java,before,5.3376,18.368,4.9827,0.4241,23.5097
+all syntax synchronous,7,before,html,after,6.0285,15.8058,3.0677,0.4796,46.8554
+all syntax synchronous,7,before,html,before,8.8696,14.4812,2.8472,0.4905,46.904
+all syntax synchronous,7,before,java,after,3.9189,18.2622,2.6669,0.3636,23.6054
+all syntax synchronous,7,before,java,before,5.287,17.8052,2.9335,0.4715,23.4605
+all syntax synchronous,8,after,html,after,5.8861,14.89,3.1971,0.4937,46.9107
+all syntax synchronous,8,after,html,before,8.5452,15.8387,3.1743,0.4819,46.7907
+all syntax synchronous,8,after,java,after,3.8368,19.0046,2.6904,0.3676,23.5048
+all syntax synchronous,8,after,java,before,5.2903,17.644,2.8207,0.3569,23.513
+whole strings,1,before,html,after,6.0579,15.8409,3.2317,0.461,47.0565
+whole strings,1,before,html,before,8.7472,15.4558,3.2132,0.4739,47.0175
+whole strings,1,before,java,after,4.3437,18.2725,2.9112,0.3593,23.7426
+whole strings,1,before,java,before,5.1941,18.8552,2.8742,0.3525,23.6084
+whole strings,2,after,html,after,5.974,14.7549,3.3106,0.4935,46.7478
+whole strings,2,after,html,before,8.9172,15.2043,3.1692,0.4515,47.0867
+whole strings,2,after,java,after,3.9306,18.6189,2.872,0.3599,23.5377
+whole strings,2,after,java,before,5.216,17.6755,2.956,0.3613,23.6871
+whole strings,3,before,html,after,6.3954,15.4175,3.1479,0.4798,47.0006
+whole strings,3,before,html,before,8.7652,14.9743,3.0661,0.456,46.8821
+whole strings,3,before,java,after,4.0904,17.6248,2.6393,0.3594,23.6344
+whole strings,3,before,java,before,5.1714,17.7445,2.934,0.3538,23.3853
+whole strings,4,after,html,after,5.9938,15.989,3.1959,0.4803,46.9913
+whole strings,4,after,html,before,8.7508,14.8664,3.1434,0.4592,46.7914
+whole strings,4,after,java,after,3.9617,17.8315,2.7015,0.3605,23.6052
+whole strings,4,after,java,before,5.1633,18.3977,2.5336,0.3443,23.5319
+whole strings,5,before,html,after,6.1052,15.6708,2.973,0.4721,46.9424
+whole strings,5,before,html,before,8.7097,20.7599,2.9808,0.4572,46.9316
+whole strings,5,before,java,after,3.9379,17.6578,2.6474,0.3839,23.6204
+whole strings,5,before,java,before,5.178,17.7102,2.5438,0.3504,23.5361
+whole strings,6,after,html,after,5.8421,15.2031,3.0211,0.4873,47.0086
+whole strings,6,after,html,before,8.746,15.0904,3.0923,0.4786,46.7916
+whole strings,6,after,java,after,3.923,17.7258,2.8546,0.3786,23.6972
+whole strings,6,after,java,before,5.0983,17.4918,2.9126,0.367,23.5694

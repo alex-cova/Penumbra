@@ -18,11 +18,11 @@ struct IDEAgentRunStatusLane: View {
         Group {
             switch presentation.lane {
             case .decision(let entry):
-                IDEAgentDecisionBar(entry: entry, decide: decide, show: { showEntry(entry.id) })
+                IDEAgentDecisionBar(entry: entry, decide: decide) { showEntry(entry.id) }
                     .id(entry.id)
             case .retry(let retry):
                 IDEAgentRetryBanner(state: retry, stop: stop, retryNow: retryNow)
-            case .failed(_, let text, let canRetry, let canResume):
+            case let .failed(_, text, canRetry, canResume):
                 IDEAgentFailedBanner(text: text, canRetry: canRetry, canResume: canResume, retry: retryFailed, resume: resume)
             case .working(let text):
                 HStack(spacing: IDEAppearance.Spacing.xs) {
@@ -34,7 +34,7 @@ struct IDEAgentRunStatusLane: View {
                         .truncationMode(.middle)
                 }
                 .accessibilityElement(children: .combine)
-            case .lingering(let count, let isStopping):
+            case let .lingering(count, isStopping):
                 IDEAgentLingeringBanner(count: count, isStopping: isStopping, stop: stop)
             case .stopped(let files):
                 Label(
@@ -42,7 +42,7 @@ struct IDEAgentRunStatusLane: View {
                     systemImage: "stop.circle")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
-            case .none:
+            case .absent:
                 EmptyView()
             }
         }

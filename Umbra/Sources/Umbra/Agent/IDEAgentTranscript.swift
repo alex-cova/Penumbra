@@ -37,8 +37,8 @@ struct IDEAgentEntry: Identifiable, Equatable {
     var question: UserQuestion?
     var questionOutcome: String?
     /// For an external agent's `elicitation/create`: the free-text prompt waiting for an answer.
-    var elicitation: ACPElicitationPrompt? = nil
-    var elicitationOutcome: String? = nil
+    var elicitation: ACPElicitationPrompt?
+    var elicitationOutcome: String?
     /// What the user chose, once they did: "Approved", "Edited and approved" or "Denied".
     var approvalOutcome: String?
     /// A command's output as it arrives; the card shows it in full while the model gets a summary.
@@ -49,7 +49,9 @@ struct IDEAgentEntry: Identifiable, Equatable {
     var workingDirectory: String?
 
     var displayedOutput: String? {
-        if liveOutput.isEmpty || (liveOutputIsSnapshot && output?.text.isEmpty == false) { return output?.text }
+        if liveOutput.isEmpty || (liveOutputIsSnapshot && output?.text.isEmpty == false) {
+            return output?.text
+        }
         if case .toolCall(let name) = kind, name == "run_command",
            let verdict = output?.text.split(separator: "\n").last,
            ["[exit code ", "[timed out ", "[cancelled ", "[killed by signal "].contains(where: { verdict.hasPrefix($0) }),
@@ -101,7 +103,9 @@ struct IDEAgentRetryState: Equatable {
     /// "Retrying in 12 s (try 2)", "Retrying in 3 min (try 1)", or "Retrying now…" once the time has come.
     func countdown(now: Date) -> String {
         let seconds = Int(nextAttemptAt.timeIntervalSince(now).rounded(.up))
-        if seconds <= 0 { return "Retrying now…" }
+        if seconds <= 0 {
+            return "Retrying now…"
+        }
         let wait = seconds < 90 ? "\(seconds) s" : "\((seconds + 30) / 60) min"
         return "Retrying in \(wait) (try \(attempt))"
     }
@@ -109,8 +113,10 @@ struct IDEAgentRetryState: Equatable {
     /// The events that belong to the wait itself; anything else means it is over.
     static func keeps(_ event: AgentEvent) -> Bool {
         switch event {
-        case .retryScheduled, .turnRestarted, .rateLimit: true
-        default: false
+        case .retryScheduled, .turnRestarted, .rateLimit:
+            true
+        default:
+            false
         }
     }
 }
@@ -149,7 +155,9 @@ enum IDEAgentLiveOutput {
 
     static func append(_ existing: String, _ chunk: String, limit: Int = limit) -> String {
         let combined = existing + chunk
-        guard combined.count > limit else { return combined }
+        guard combined.count > limit else {
+            return combined
+        }
         let kept = combined.suffix(limit)
         // Start on a whole line, and say that the start is gone.
         let body = kept.firstIndex(of: "\n").map { kept[kept.index(after: $0)...] } ?? kept
@@ -161,11 +169,11 @@ enum IDEAgentLiveOutput {
 struct IDEAgentFileChange: Equatable, Identifiable {
     var path: String
     var original: String?
-    var observedHash: UInt64? = nil
+    var observedHash: UInt64?
     var inferredFromDisk = false
     var isDeletion = false
-    var possibleRenameFrom: String? = nil
-    var renamedFrom: String? = nil
+    var possibleRenameFrom: String?
+    var renamedFrom: String?
 
     var id: String { path }
     var isCreation: Bool { original == nil }
@@ -177,24 +185,41 @@ enum IDEAgentToolSummary {
         if ACPToolCall.isCommandName(name), name != "run_command" {
             return commandLine(name: name, arguments: arguments).map { "Run command  \($0)" } ?? "Run command"
         }
-        guard let object = (try? JSONValue(parsing: arguments))?.objectValue else { return name }
-        let detail: String? = switch name {
+        guard let object = (try? JSONValue(parsing: arguments))?.objectValue else {
+            return name
+        }
+        guard let detail = detail(name: name, object: object), !detail.isEmpty else {
+            return name
+        }
+        return "\(name)  \(detail)"
+    }
+
+    private static func detail(name: String, object: [String: JSONValue]) -> String? {
+        switch name {
         case "read_file":
             [object["path"]?.stringValue, lineRange(object)].compactMap { $0 }.joined(separator: " ")
-        case "list_dir": object["path"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? "."
-        case "glob": object["pattern"]?.stringValue
-        case "grep": object["pattern"]?.stringValue.map { "“\($0)”" }
-        case "web_search": object["query"]?.stringValue.map { "“\($0)”" }
-        case "diagnostics", "edit_file", "write_file": object["path"]?.stringValue
+        case "list_dir":
+            object["path"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? "."
+        case "glob":
+            object["pattern"]?.stringValue
+        case "grep":
+            object["pattern"]?.stringValue.map { "“\($0)”" }
+        case "web_search":
+            object["query"]?.stringValue.map { "“\($0)”" }
+        case "diagnostics", "edit_file", "write_file":
+            object["path"]?.stringValue
         case "show_file":
             if let path = object["path"]?.stringValue {
                 object["line"]?.intValue.map { "\(path):\($0)" } ?? path
             } else {
                 nil
             }
-        case "ask_user": object["question"]?.stringValue
-        case "todo": object["items"]?.arrayValue.map { "\($0.count) \($0.count == 1 ? "item" : "items")" }
-        case "run_command": object["command"]?.stringValue
+        case "ask_user":
+            object["question"]?.stringValue
+        case "todo":
+            object["items"]?.arrayValue.map { "\($0.count) \($0.count == 1 ? "item" : "items")" }
+        case "run_command":
+            object["command"]?.stringValue
         case "task":
             if let description = object["description"]?.stringValue, !description.isEmpty {
                 object["agent"]?.stringValue.map { "\(description) (\($0))" } ?? description
@@ -203,19 +228,21 @@ enum IDEAgentToolSummary {
             }
         case "explore":
             object["task"]?.stringValue.map { String($0.prefix(80)) }
-        case "gradle": object["tasks"]?.arrayValue?.compactMap(\.stringValue).joined(separator: " ")
+        case "gradle":
+            object["tasks"]?.arrayValue?.compactMap(\.stringValue).joined(separator: " ")
         case "run_tests":
             ((object["module"]?.stringValue.map { [$0] } ?? [])
                 + (object["tests"]?.arrayValue?.compactMap(\.stringValue) ?? [])).joined(separator: " ")
-        default: nil
+        default:
+            nil
         }
-        guard let detail, !detail.isEmpty else { return name }
-        return "\(name)  \(detail)"
     }
 
     /// The shell line behind a command tool (`run_command`, `gradle`, `run_tests`), or nil for the others.
     static func commandLine(name: String, arguments: String) -> String? {
-        guard let object = (try? JSONValue(parsing: arguments))?.objectValue else { return nil }
+        guard let object = (try? JSONValue(parsing: arguments))?.objectValue else {
+            return nil
+        }
         if ACPToolCall.isCommandName(name) {
             let command = object["command"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
             return command.flatMap { $0.isEmpty ? nil : $0 }
@@ -223,7 +250,9 @@ enum IDEAgentToolSummary {
         switch name {
         case "gradle":
             let tasks = object["tasks"]?.arrayValue?.compactMap(\.stringValue) ?? []
-            guard !tasks.isEmpty else { return nil }
+            guard !tasks.isEmpty else {
+                return nil
+            }
             let options = object["options"]?.arrayValue?.compactMap(\.stringValue) ?? []
             return (["gradle"] + tasks + options).joined(separator: " ")
         case "run_tests":
@@ -237,16 +266,22 @@ enum IDEAgentToolSummary {
     }
 
     private static func lineRange(_ object: [String: JSONValue]) -> String? {
-        guard let offset = object["offset"]?.intValue else { return nil }
-        if let limit = object["limit"]?.intValue { return ":\(offset)–\(offset + limit - 1)" }
+        guard let offset = object["offset"]?.intValue else {
+            return nil
+        }
+        if let limit = object["limit"]?.intValue {
+            return ":\(offset)–\(offset + limit - 1)"
+        }
         return ":\(offset)"
     }
 
     /// The notice shown when the loop asks the model to carry on after a cut-off response.
     static func continuationNotice(_ reason: ContinuationReason, attempt: Int) -> String {
         switch reason {
-        case .outputLimit: "The reply hit the model's output limit. Asking it to continue (try \(attempt))."
-        case .interrupted: "The connection dropped while the model was answering. Asking it to carry on (try \(attempt))."
+        case .outputLimit:
+            "The reply hit the model's output limit. Asking it to continue (try \(attempt))."
+        case .interrupted:
+            "The connection dropped while the model was answering. Asking it to carry on (try \(attempt))."
         }
     }
 
@@ -255,7 +290,9 @@ enum IDEAgentToolSummary {
     /// limit is used up the line says so instead of the generic "busy or unreachable".
     static func retryStatus(attempt: Int, delay: TimeInterval, rateLimit: RateLimitStatus? = nil) -> String {
         let seconds = Int(delay.rounded(.up))
-        if seconds < 2 { return "Retrying…" }
+        if seconds < 2 {
+            return "Retrying…"
+        }
         let wait = seconds < 90 ? "\(seconds) s" : "\((seconds + 30) / 60) min"
         if let used = rateLimit?.exhausted {
             return "The provider's \(used) rate limit is used up. Retrying in \(wait) (try \(attempt))…"
@@ -265,16 +302,24 @@ enum IDEAgentToolSummary {
 
     static func endingMessage(_ ending: RunEnding, iterationLimit: Int) -> (text: String, isError: Bool)? {
         switch ending {
-        case .completed: nil
-        case .stopped: ("Stopped.", false)
-        case .lengthLimit: ("The model reached its output limit. Send “continue” to go on.", false)
-        case .contentFiltered: ("The response was blocked by the provider's content filter.", true)
+        case .completed:
+            nil
+        case .stopped:
+            ("Stopped.", false)
+        case .lengthLimit:
+            ("The model reached its output limit. Send “continue” to go on.", false)
+        case .contentFiltered:
+            ("The response was blocked by the provider's content filter.", true)
         case .degenerateOutput:
             ("Stopped: the model started repeating itself. Try rephrasing, or choose a larger or instruction-tuned model.", true)
-        case .iterationCap: ("Paused after \(iterationLimit) steps. Send “continue” to go on.", false)
-        case .budget: ("Paused: the run reached its token, time or cost budget. Send “continue” to go on.", false)
-        case .repeatedCall(let name): ("Stopped: the model kept repeating the same \(name) call.", true)
-        case .failed(let message): (message, true)
+        case .iterationCap:
+            ("Paused after \(iterationLimit) steps. Send “continue” to go on.", false)
+        case .budget:
+            ("Paused: the run reached its token, time or cost budget. Send “continue” to go on.", false)
+        case .repeatedCall(let name):
+            ("Stopped: the model kept repeating the same \(name) call.", true)
+        case .failed(let message):
+            (message, true)
         }
     }
 }

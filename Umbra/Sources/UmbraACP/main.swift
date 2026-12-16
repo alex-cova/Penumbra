@@ -25,13 +25,15 @@ struct ACPOptions {
     var sandbox: Bool
 
     /// Umbra's settings live under the app's defaults domain and `com.umbra.editor.agent` keys.
-    static func load() -> ACPOptions {
+    static func load() -> Self {
         let defaults = Bundle.main.bundleIdentifier == "com.umbra.editor"
             ? UserDefaults.standard : (UserDefaults(suiteName: "com.umbra.editor") ?? .standard)
         let env = ProcessInfo.processInfo.environment
         let arguments = Array(CommandLine.arguments.dropFirst())
         func flag(_ name: String) -> String? {
-            guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+            guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else {
+                return nil
+            }
             return arguments[index + 1]
         }
         let providerRaw = defaults.string(forKey: "umbra.agent.provider") ?? "responses"
@@ -43,11 +45,14 @@ struct ACPOptions {
         }
         let provider: String
         switch providerRaw {
-        case "responses": provider = "openai"
-        case "chat": provider = "chat"
-        default: provider = providerRaw
+        case "responses":
+            provider = "openai"
+        case "chat":
+            provider = "chat"
+        default:
+            provider = providerRaw
         }
-        return ACPOptions(
+        return Self(
             provider: flag("--provider") ?? env["UMBRA_ACP_PROVIDER"] ?? provider,
             model: flag("--model") ?? env["UMBRA_ACP_MODEL"] ?? field("model") ?? "",
             baseURL: flag("--base-url") ?? env["UMBRA_ACP_BASE_URL"] ?? field("baseURL"),
@@ -80,7 +85,9 @@ actor ACPHubStore {
     private var hubs: [String: MCPHub] = [:]
 
     func hub(for root: URL, environment: [String: String]) async throws -> MCPHub? {
-        if let existing = hubs[root.path] { return existing }
+        if let existing = hubs[root.path] {
+            return existing
+        }
         guard let hub = try await UmbraAgentHeadlessRun.startProjectMCP(root: root, environment: environment) else {
             return nil
         }
@@ -151,8 +158,7 @@ struct UmbraACP {
                     compactionThreshold: provider == .ollama ? 0.60 : setup.compactionThreshold,
                     mode: .acceptEdits,
                     permissions: IDEAgentPermissionFiles.load(
-                        projectRoot: root, appFile: IDEAgentPermissionFiles.appFile()),
-                    shapeToolOutput: { IDEAgentOutputScrubber.shape($0) }),
+                        projectRoot: root, appFile: IDEAgentPermissionFiles.appFile())) { IDEAgentOutputScrubber.shape($0) },
                 history: request.history,
                 totalUsage: request.totalUsage,
                 sessionID: request.sessionID ?? UUID())

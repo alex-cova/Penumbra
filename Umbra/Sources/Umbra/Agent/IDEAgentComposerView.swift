@@ -28,7 +28,7 @@ struct IDEAgentComposerView: View, Equatable {
     /// each time with new closures. Only what is passed by value decides whether the message box has anything new;
     /// the bindings and everything it reads from `agent` and `composerState` notify it themselves. Without this
     /// the box was redrawn for every flush (`IDEAgentStreamingCostTests`).
-    nonisolated static func == (lhs: IDEAgentComposerView, rhs: IDEAgentComposerView) -> Bool {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.agent === rhs.agent && lhs.settings === rhs.settings && lhs.composerState === rhs.composerState
             && lhs.isAIMode == rhs.isAIMode && lhs.isPendingCardVisible == rhs.isPendingCardVisible
     }
@@ -37,7 +37,7 @@ struct IDEAgentComposerView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-            let _ = IDEBodyDiagnostics.note("IDEAgentComposerView")
+            _ = IDEBodyDiagnostics.note("IDEAgentComposerView")
             let presentation = agent.selected.runPresentation(isPendingCardVisible: isPendingCardVisible)
             IDEAgentToastLane(agent: agent, isHeld: !presentation.allowsToast)
             if !agent.selected.hasConsent {
@@ -48,7 +48,7 @@ struct IDEAgentComposerView: View, Equatable {
                 decide: { agent.decide(callID: $0, $1) }, stop: { agent.stop() }, retryNow: { agent.retryNow() },
                 retryFailed: { agent.retry() }, resume: { agent.resume() }, showEntry: showEntry)
             if !agent.selected.queue.isEmpty {
-                IDEAgentQueuedMessages(conversation: agent.selected, toast: { agent.showToast($0) })
+                IDEAgentQueuedMessages(conversation: agent.selected) { agent.showToast($0) }
             }
             if composerState.isShowingSuggestions {
                 IDEAgentSuggestionList(state: composerState) { index in

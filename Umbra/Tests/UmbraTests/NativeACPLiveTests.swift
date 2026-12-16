@@ -1,7 +1,7 @@
 import AgentKit
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 @MainActor
 private final class LiveNativeHost: IDEAgentHost {
@@ -53,10 +53,11 @@ final class NativeACPLiveTests: XCTestCase, @unchecked Sendable {
             name: preset.name, command: preset.recordedLauncher.command, args: preset.recordedLauncher.args,
             presetID: presetID, launchMode: .auto)
         switch IDEACPLaunchResolver.resolve(
-            definition: definition, entry: definition.adapterEntry, active: nil, pathValue: environment["PATH"] ?? "")
-        {
-        case .launch(let launch): return (definition, launch)
-        case .unavailable(let reason): throw XCTSkip("\(preset.name): \(reason.message)")
+            definition: definition, entry: definition.adapterEntry, active: nil, pathValue: environment["PATH"] ?? "") {
+        case .launch(let launch):
+            return (definition, launch)
+        case .unavailable(let reason):
+            throw XCTSkip("\(preset.name): \(reason.message)")
         }
     }
 
@@ -71,9 +72,12 @@ final class NativeACPLiveTests: XCTestCase, @unchecked Sendable {
             leases: nil, timeout: .seconds(60))
         print("NATIVE-ACP \(presetID) \(launch.executable) → \(phase)")
         switch phase {
-        case .connected(let version, _, _): XCTAssertEqual(version, 1)
-        case .authenticationRequired: break
-        case .running, .failed: XCTFail("\(presetID): \(phase)")
+        case .connected(let version, _, _):
+            XCTAssertEqual(version, 1)
+        case .authenticationRequired:
+            break
+        case .running, .failed:
+            XCTFail("\(presetID): \(phase)")
         }
     }
 
@@ -101,7 +105,7 @@ final class NativeACPLiveTests: XCTestCase, @unchecked Sendable {
         settings.setACPAllowed(true, agentID: row.id)
         settings.acpActiveAgentID = row.id
         let host = LiveNativeHost(root: root, environment: environment)
-        let chat = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let chat = IDEAgentConversation(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         chat.host = host
         defer { chat.teardown() }
         chat.setMode(.plan)
@@ -134,53 +138,60 @@ extension NativeACPLiveTests {
         let env = await environment()
         let store = IDEACPAdapterStore(root: IDEACPAdapterStore.defaultRoot)
         for preset in IDEACPRegistry.presets {
-            let definition = IDEACPDefinition(name: preset.name, command: preset.recordedLauncher.command,
-                args: preset.recordedLauncher.args, presetID: preset.id, launchMode: .auto)
-            let active = definition.adapterEntry.flatMap { store.activeInstall($0.id) }
-            guard case .launch(let launch) = IDEACPLaunchResolver.resolve(
-                definition: definition, entry: definition.adapterEntry, active: active, pathValue: env["PATH"] ?? "")
-            else { print("Inventory \(preset.id) unavailable"); continue }
-            let root = FileManager.default.temporaryDirectory.appendingPathComponent("acp-audit-\(UUID())")
-            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: root) }
-            func open() -> (IDEACPTransport, ACPClientSession) {
-                let transport = IDEACPTransport(definition: definition, launch: launch, workingDirectory: root,
-                                                environment: env, leases: .shared)
-                return (transport, ACPClientSession(transport: transport, cwd: root.path, requestTimeout: .seconds(30),
-                           authenticationPolicy: .userInitiated, supportsSubagents: true))
-            }
-            let (transport, session) = open()
-            var fields = ["Inventory", preset.id]
-            do {
-                let hello = try await session.connect()
-                let caps = hello.agentCapabilities
-                fields += ["auth=\(hello.authMethods.count)", "list=\(caps.supportsList)", "load=\(caps.loadSession)",
-                           "resume=\(caps.supportsResume)", "fork=\(caps.advertisesFork)"]
-                let id = try await session.newSession()
-                fields += ["new=ok", "models=\(await session.modelState?.availableModels.count ?? 0)",
-                           "modes=\(await session.modeState?.availableModes.count ?? 0)",
-                           "options=\(await session.configOptions.map(\.id).joined(separator: ","))"]
-                if caps.supportsList {
-                    let page = try? await session.listSessions(cwd: root.path)
-                    fields.append(page?["sessions"]?.arrayValue == nil ? "list-failed" : "list-ok")
-                }
-                await session.close()
-                await transport.waitForExit()
-                for method in ["load", "resume"] where method == "load" ? caps.loadSession : caps.supportsResume {
-                    let (other, client) = open()
-                    do {
-                        let restored = method == "load" ? try await client.loadSession(id: id) : try await client.resumeSession(id: id)
-                        fields.append(method + (restored == id ? "-ok" : "-changed-id"))
-                    } catch { fields.append(method + "-failed") }
-                    await client.close()
-                    await other.waitForExit()
-                }
-            } catch {
-                fields.append(IDEACPAuth.isAuthenticationFailure(error) ? "login-required" : "startup-failed")
-                await session.close()
-                await transport.waitForExit()
-            }
-            print(fields.joined(separator: " "))
+            try await inventory(preset, env: env, store: store)
         }
+    }
+
+    private func inventory(_ preset: IDEACPPreset, env: [String: String], store: IDEACPAdapterStore) async throws {
+        let definition = IDEACPDefinition(
+            name: preset.name, command: preset.recordedLauncher.command,
+            args: preset.recordedLauncher.args, presetID: preset.id, launchMode: .auto)
+        let active = definition.adapterEntry.flatMap { store.activeInstall($0.id) }
+        guard case .launch(let launch) = IDEACPLaunchResolver.resolve(
+            definition: definition, entry: definition.adapterEntry, active: active, pathValue: env["PATH"] ?? "")
+        else { print("Inventory \(preset.id) unavailable"); return }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("acp-audit-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func open() -> (IDEACPTransport, ACPClientSession) {
+            let transport = IDEACPTransport(definition: definition, launch: launch, workingDirectory: root,
+                                            environment: env, leases: .shared)
+            return (transport, ACPClientSession(
+                transport: transport, cwd: root.path, requestTimeout: .seconds(30),
+                authenticationPolicy: .userInitiated, supportsSubagents: true))
+        }
+        let (transport, session) = open()
+        var fields = ["Inventory", preset.id]
+        do {
+            let hello = try await session.connect()
+            let caps = hello.agentCapabilities
+            fields += ["auth=\(hello.authMethods.count)", "list=\(caps.supportsList)", "load=\(caps.loadSession)",
+                       "resume=\(caps.supportsResume)", "fork=\(caps.advertisesFork)"]
+            let id = try await session.newSession()
+            fields += ["new=ok", "models=\(await session.modelState?.availableModels.count ?? 0)",
+                       "modes=\(await session.modeState?.availableModes.count ?? 0)",
+                       "options=\(await session.configOptions.map(\.id).joined(separator: ","))"]
+            if caps.supportsList {
+                let page = try? await session.listSessions(cwd: root.path)
+                fields.append(page?["sessions"]?.arrayValue == nil ? "list-failed" : "list-ok")
+            }
+            await session.close()
+            await transport.waitForExit()
+            for method in ["load", "resume"] where method == "load" ? caps.loadSession : caps.supportsResume {
+                let (other, client) = open()
+                do {
+                    let restored = method == "load"
+                        ? try await client.loadSession(id: id) : try await client.resumeSession(id: id)
+                    fields.append(method + (restored == id ? "-ok" : "-changed-id"))
+                } catch { fields.append(method + "-failed") }
+                await client.close()
+                await other.waitForExit()
+            }
+        } catch {
+            fields.append(IDEACPAuth.isAuthenticationFailure(error) ? "login-required" : "startup-failed")
+            await session.close()
+            await transport.waitForExit()
+        }
+        print(fields.joined(separator: " "))
     }
 }

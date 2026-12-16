@@ -1,3 +1,4 @@
+; theme-language: markdown
 ; Adapted from https://github.com/tree-sitter-grammars/tree-sitter-markdown
 ; (queries/highlights.scm), remapped onto Penumbra's HighlightName vocabulary.
 ;

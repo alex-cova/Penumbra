@@ -12,6 +12,8 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
     var toolName: String?
     var callID: String?
     var outputText: String?
+    // legacy absent key
+    // swiftlint:disable:next discouraged_optional_boolean
     var outputIsError: Bool?
     var detail: String?
     var attachments: [String]?
@@ -20,16 +22,24 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
     var toolStartedAt: Date?
     var toolFinishedAt: Date?
     var workingDirectory: String?
+    // legacy absent key
     /// Set on an error the user can retry. Absent on older transcripts.
-    var canRetry: Bool?
+    var canRetry: Bool? // swiftlint:disable:this discouraged_optional_boolean
+    // legacy absent key
     /// Set on the notice of an interrupted run that can still be resumed.
-    var canResume: Bool?
+    var canResume: Bool? // swiftlint:disable:this discouraged_optional_boolean
     /// For the "files changed" card: the run, its files, which of them the run created, and whether it was reverted.
     var run: UUID?
     var paths: [String]?
     var created: [String]?
+    // legacy absent key
+    // swiftlint:disable:next discouraged_optional_boolean
     var isReverted: Bool?
+    // legacy absent key
+    // swiftlint:disable:next discouraged_optional_boolean
     var isReviewOnly: Bool?
+    // legacy absent key
+    // swiftlint:disable:next discouraged_optional_boolean
     var changeScanLimited: Bool?
     var inferredPaths: Set<String>?
     var deletedPaths: Set<String>?
@@ -45,10 +55,24 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
         attachments = entry.attachments.isEmpty ? nil : entry.attachments
         itemIndex = entry.itemIndex
         subagents = entry.subagentIDs.isEmpty ? nil : entry.subagentIDs
+        kind = .notice
+        if applySimple(entry) {
+            return
+        }
+        guard applyStored(entry) else {
+            return nil
+        }
+    }
+
+    private mutating func applySimple(_ entry: IDEAgentEntry) -> Bool {
         switch entry.kind {
-        case .subagent: kind = .notice
-        case .user: kind = .user; promptID = entry.id
-        case .assistant: kind = .assistant
+        case .subagent:
+            kind = .notice
+        case .user:
+            kind = .user
+            promptID = entry.id
+        case .assistant:
+            kind = .assistant
         case .notice:
             kind = .notice
             toolFinishedAt = entry.toolFinishedAt
@@ -56,43 +80,71 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
             kind = .error
             if entry.canRetry { canRetry = true }
             if entry.canResume { canResume = true }
-        case .changes:
-            // The card is kept only for a run whose originals are on disk (see `restoredEntry`).
-            guard let run = entry.run, !entry.fileChanges.isEmpty else { return nil }
-            kind = .changes
-            self.run = run
-            paths = entry.fileChanges.map(\.path)
-            created = entry.fileChanges.filter(\.isCreation).map(\.path)
-            isReverted = entry.isReverted
-            if entry.isReviewOnly { isReviewOnly = true }
-            if entry.changeScanLimited { changeScanLimited = true }
-            inferredPaths = Set(entry.fileChanges.filter(\.inferredFromDisk).map(\.path))
-            deletedPaths = Set(entry.fileChanges.filter(\.isDeletion).map(\.path))
-            possibleRenames = Dictionary(uniqueKeysWithValues: entry.fileChanges.compactMap { change in
-                change.possibleRenameFrom.map { (change.path, $0) }
-            })
-            renames = Dictionary(uniqueKeysWithValues: entry.fileChanges.compactMap { change in
-                change.renamedFrom.map { (change.path, $0) }
-            })
-        case .toolCall(let name):
-            // A call that never finished (the app quit mid-run) has nothing worth showing.
-            guard let output = entry.output else { return nil }
-            kind = .toolCall
-            toolName = name
-            outputText = output.text
-            outputIsError = output.isError
-            planOutcome = entry.planOutcome
-            toolStartedAt = entry.toolStartedAt
-            toolFinishedAt = entry.toolFinishedAt
-            workingDirectory = entry.workingDirectory
+        default:
+            return false
         }
+        return true
+    }
+
+    private mutating func applyStored(_ entry: IDEAgentEntry) -> Bool {
+        switch entry.kind {
+        case .changes:
+            return applyChanges(entry)
+        case .toolCall(let name):
+            return applyToolCall(entry, name: name)
+        default:
+            return false
+        }
+    }
+
+    /// The card is kept only for a run whose originals are on disk (see `restoredEntry`).
+    private mutating func applyChanges(_ entry: IDEAgentEntry) -> Bool {
+        guard let run = entry.run, !entry.fileChanges.isEmpty else {
+            return false
+        }
+        kind = .changes
+        self.run = run
+        paths = entry.fileChanges.map(\.path)
+        created = entry.fileChanges.filter(\.isCreation).map(\.path)
+        isReverted = entry.isReverted
+        if entry.isReviewOnly { isReviewOnly = true }
+        if entry.changeScanLimited { changeScanLimited = true }
+        inferredPaths = Set(entry.fileChanges.filter(\.inferredFromDisk).map(\.path))
+        deletedPaths = Set(entry.fileChanges.filter(\.isDeletion).map(\.path))
+        possibleRenames = Dictionary(uniqueKeysWithValues: entry.fileChanges.compactMap { change in
+            change.possibleRenameFrom.map { (change.path, $0) }
+        })
+        renames = Dictionary(uniqueKeysWithValues: entry.fileChanges.compactMap { change in
+            change.renamedFrom.map { (change.path, $0) }
+        })
+        return true
+    }
+
+    /// A call that never finished (the app quit mid-run) has nothing worth showing.
+    private mutating func applyToolCall(_ entry: IDEAgentEntry, name: String) -> Bool {
+        guard let output = entry.output else {
+            return false
+        }
+        kind = .toolCall
+        toolName = name
+        outputText = output.text
+        outputIsError = output.isError
+        planOutcome = entry.planOutcome
+        toolStartedAt = entry.toolStartedAt
+        toolFinishedAt = entry.toolFinishedAt
+        workingDirectory = entry.workingDirectory
+        return true
     }
 
     /// The row for the transcript. A "files changed" card needs the originals from `blobs`, so it comes
     /// back only when they are all there: without them neither Show Diff nor Revert could work.
     func restoredEntry(blobs: (any CheckpointBlobStore)?) -> IDEAgentEntry? {
-        guard kind == .changes else { return entry }
-        guard let run, let paths, !paths.isEmpty else { return nil }
+        guard kind == .changes else {
+            return entry
+        }
+        guard let run, let paths, !paths.isEmpty else {
+            return nil
+        }
         let created = Set(self.created ?? [])
         var changes: [IDEAgentFileChange] = []
         for path in paths {
@@ -122,7 +174,8 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
 
     var entry: IDEAgentEntry {
         switch kind {
-        case .changes: IDEAgentEntry(kind: .changes, text: "")
+        case .changes:
+            IDEAgentEntry(kind: .changes, text: "")
         case .user:
             {
                 var entry = IDEAgentEntry(id: promptID ?? UUID(), kind: .user, text: text)
@@ -131,7 +184,8 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
                 entry.itemIndex = itemIndex
                 return entry
             }()
-        case .assistant: IDEAgentEntry(kind: .assistant, text: text)
+        case .assistant:
+            IDEAgentEntry(kind: .assistant, text: text)
         case .notice:
             {
                 var entry = IDEAgentEntry(kind: subagents == nil ? .notice : .subagent, text: text)
@@ -161,11 +215,13 @@ struct IDEAgentPersistedEntry: Codable, Equatable {
     }
 
     static func encode(_ entries: [IDEAgentEntry]) -> Data? {
-        try? JSONEncoder().encode(entries.compactMap(IDEAgentPersistedEntry.init))
+        try? JSONEncoder().encode(entries.compactMap(Self.init))
     }
 
     static func decode(_ data: Data?) -> [IDEAgentEntry] {
-        guard let data, let persisted = try? JSONDecoder().decode([IDEAgentPersistedEntry].self, from: data) else { return [] }
+        guard let data, let persisted = try? JSONDecoder().decode([Self].self, from: data) else {
+            return []
+        }
         return persisted.map(\.entry)
     }
 }
@@ -210,7 +266,9 @@ extension IDEAgentSavedTranscript {
         acpPinnedAgentID: UUID?, acpPinnedNative: Bool, acpSessionID: String?, acpLaunchFingerprint: String?,
         conversationArchive: [HandoffTurn], usageByModel: [String: TokenUsage], delegation: IDEAgentDelegation?
     ) {
-        guard let data else { return ([], 0, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:], nil) }
+        guard let data else {
+            return ([], 0, [], nil, [], nil, false, [], nil, nil, false, nil, nil, [], [:], nil)
+        }
         if let saved = try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: data) {
             return (
                 saved.entries, saved.cost, saved.todos ?? [], saved.customTitle, saved.checkpoints ?? [], saved.modelChoice,

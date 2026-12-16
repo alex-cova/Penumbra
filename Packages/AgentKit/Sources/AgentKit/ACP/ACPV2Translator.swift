@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import Foundation
 
 /// An `ACPTransport` that lets the v1 `ACPClientSession` talk to an ACP v2 (Preview) agent
@@ -18,6 +19,7 @@ import Foundation
 /// - `fs/*` and `terminal/*` requests are refused with `-32601`; `$/cancel_request` is dropped (Stop already answers
 ///   pending permission cards itself); JSON-RPC batches are refused with `-32600`.
 public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
+// swiftlint:disable:previous type_body_length
     public enum Mode: Sendable, Equatable {
         /// `initialize` has not been answered yet.
         case negotiating
@@ -56,7 +58,7 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
     private var converter = ACPV2Updates()
     private var pump: Task<Void, Never>?
 
-    private static let maximumLine = 16 * 1024 * 1024
+    private static let maximumLine = 16 * 1_024 * 1_024
 
     public init(wrapping transport: any ACPTransport, requestedVersion: Int = 2) {
         inner = transport
@@ -72,9 +74,12 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
     /// 2 once the agent answered in v2, 1 after a fallback, nil before `initialize` is answered.
     public var negotiatedProtocolVersion: Int? {
         switch mode {
-        case .negotiating: nil
-        case .v2: 2
-        case .v1: 1
+        case .negotiating:
+            nil
+        case .v2:
+            2
+        case .v1:
+            1
         }
     }
 
@@ -104,7 +109,7 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
 
     private func fromClient(_ line: Data) -> Routed {
         guard currentMode != .v1, let message = try? JSONRPCMessage(parsing: line),
-              case .request(let id, let method, let params) = message else { return Routed(rawToAgent: line) }
+              case let .request(id, method, params) = message else { return Routed(rawToAgent: line) }
         var routed = Routed()
         func forward(_ method: String, _ params: JSONValue?) {
             routed.toAgent = [.request(id: id, method: method, params: params)]
@@ -129,14 +134,7 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
             if let session { turns[session] = Turn(id: id); pending[id] = .prompt(session) }
             forward(method, Self.adding(["idempotencyKey": .string(UUID().uuidString)], to: params))
         case "session/set_mode":
-            guard let configID = converter.modeConfigID, let session, let value = params?.string("modeId") else {
-                routed.toClient = [.error(id: id, error: .methodNotFound(method))]
-                return routed
-            }
-            pending[id] = .setMode
-            forward("session/set_config_option", .object([
-                "sessionId": .string(session), "configId": .string(configID), "type": "id", "value": .string(value),
-            ]))
+            routeSetMode(id: id, params: params, session: session, into: &routed)
         case "session/set_config_option":
             pending[id] = .configOption
             let isBoolean = params?["value"]?.boolValue != nil
@@ -145,6 +143,17 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
             forward(method, params)
         }
         return routed
+    }
+
+    private func routeSetMode(id: JSONRPCID, params: JSONValue?, session: String?, into routed: inout Routed) {
+        guard let configID = converter.modeConfigID, let session, let value = params?.string("modeId") else {
+            routed.toClient = [.error(id: id, error: .methodNotFound("session/set_mode"))]
+            return
+        }
+        pending[id] = .setMode
+        routed.toAgent = [.request(id: id, method: "session/set_config_option", params: .object([
+            "sessionId": .string(session), "configId": .string(configID), "type": "id", "value": .string(value)
+        ]))]
     }
 
     private static func initializeParams(from params: JSONValue?, version: Int) -> JSONValue {
@@ -157,10 +166,14 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
 
     /// v2 wants `type` on every MCP server (v1 left it off for stdio).
     private static func settingUp(_ params: JSONValue?) -> JSONValue? {
-        guard case .object(var object)? = params else { return params }
+        guard case .object(var object)? = params else {
+            return params
+        }
         if let servers = object["mcpServers"]?.arrayValue {
             object["mcpServers"] = .array(servers.map { server in
-                guard case .object(var entry) = server, entry["type"] == nil, entry["command"] != nil else { return server }
+                guard case .object(var entry) = server, entry["type"] == nil, entry["command"] != nil else {
+                    return server
+                }
                 entry["type"] = "stdio"
                 return .object(entry)
             })
@@ -169,7 +182,9 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
     }
 
     private static func adding(_ extra: [String: JSONValue], to params: JSONValue?) -> JSONValue? {
-        guard case .object(var object)? = params else { return params }
+        guard case .object(var object)? = params else {
+            return params
+        }
         for (key, value) in extra { object[key] = value }
         return .object(object)
     }
@@ -196,20 +211,30 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
     }
 
     private func fromAgent(_ line: Data) -> Routed {
-        if currentMode == .v1 { return Routed(rawToClient: line) }
-        guard let value = try? JSONDecoder().decode(JSONValue.self, from: line) else { return Routed(rawToClient: line) }
+        if currentMode == .v1 {
+            return Routed(rawToClient: line)
+        }
+        guard let value = try? JSONDecoder().decode(JSONValue.self, from: line) else {
+            return Routed(rawToClient: line)
+        }
         if case .array = value {
-            return Routed(toAgent: [.error(id: nil, error: JSONRPCError(code: -32600, message: "Batches are not supported."))])
+            return Routed(toAgent: [.error(id: nil, error: JSONRPCError(code: -32_600, message: "Batches are not supported."))])
         }
         if value["method"] != nil, value["id"] == .null {
-            return Routed(toAgent: [.error(id: nil, error: JSONRPCError(code: -32600, message: "A request needs an id."))])
+            return Routed(toAgent: [.error(id: nil, error: JSONRPCError(code: -32_600, message: "A request needs an id."))])
         }
-        guard let message = try? JSONRPCMessage(parsing: line) else { return Routed(rawToClient: line) }
+        guard let message = try? JSONRPCMessage(parsing: line) else {
+            return Routed(rawToClient: line)
+        }
         switch message {
-        case .result(let id, let result): return answered(id: id, result: result, original: line)
-        case .error(let id, let error): return failed(id: id, error: error, original: line)
-        case .request(let id, let method, let params): return requested(id: id, method: method, params: params, original: line)
-        case .notification(let method, let params): return notified(method: method, params: params, original: line)
+        case let .result(id, result):
+            return answered(id: id, result: result, original: line)
+        case let .error(id, error):
+            return failed(id: id, error: error, original: line)
+        case let .request(id, method, params):
+            return requested(id: id, method: method, params: params, original: line)
+        case let .notification(method, params):
+            return notified(method: method, params: params, original: line)
         }
     }
 
@@ -218,13 +243,17 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
             // Removed in v2, and never advertised.
             return Routed(toAgent: [.error(id: id, error: .methodNotFound(method))])
         }
-        guard method == "session/request_permission", let params else { return Routed(rawToClient: original) }
+        guard method == "session/request_permission", let params else {
+            return Routed(rawToClient: original)
+        }
         return Routed(toClient: [.request(id: id, method: method, params: permission(params, id: id))])
     }
 
     /// v2 puts the tool call under `subject` and a required `title` beside it; v1 reads `toolCall`.
     private func permission(_ params: JSONValue, id: JSONRPCID) -> JSONValue {
-        guard case .object(var object) = params else { return params }
+        guard case .object(var object) = params else {
+            return params
+        }
         let title = params.string("title") ?? "Permission requested"
         let subject = params["subject"]
         var call: [String: JSONValue]
@@ -241,7 +270,7 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
             call = [
                 "toolCallId": subject?["toolCallId"].flatMap { $0 == .null ? nil : $0 } ?? .string("permission-\(Self.describe(id))"),
                 "title": .string(title), "kind": "execute",
-                "rawInput": .object(["command": subject?["command"] ?? "", "cwd": subject?["cwd"] ?? ""]),
+                "rawInput": .object(["command": subject?["command"] ?? "", "cwd": subject?["cwd"] ?? ""])
             ]
         default:
             call = ["toolCallId": .string("permission-\(Self.describe(id))"), "title": .string(title)]
@@ -258,8 +287,10 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
 
     private static func describe(_ id: JSONRPCID) -> String {
         switch id {
-        case .int(let value): String(value)
-        case .string(let value): value
+        case .int(let value):
+            String(value)
+        case .string(let value):
+            value
         }
     }
 
@@ -268,12 +299,14 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
         case "$/cancel_request":
             return Routed()
         case "session/update":
-            guard let session = params?.string("sessionId"), let update = params?["update"] else { return Routed(rawToClient: original) }
+            guard let session = params?.string("sessionId"), let update = params?["update"] else {
+                return Routed(rawToClient: original)
+            }
             let conversion = converter.convert(sessionId: session, update: update)
             var routed = Routed()
             if let signal = conversion.state { routed.toClient += turnSignal(session: session, signal) }
-            routed.toClient += conversion.updates.map {
-                .notification(method: method, params: .object(["sessionId": .string(session), "update": $0]))
+            routed.toClient += conversion.updates.map { update in
+                .notification(method: method, params: .object(["sessionId": .string(session), "update": update]))
             }
             return routed
         default:
@@ -285,7 +318,9 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
 
     /// The `session/prompt` answer is an acknowledgement; the turn is over when the session goes `idle`.
     private func turnSignal(session: String, _ signal: ACPV2Updates.StateSignal) -> [JSONRPCMessage] {
-        guard var turn = turns[session] else { return [] }
+        guard var turn = turns[session] else {
+            return []
+        }
         switch signal.state {
         case "running", "requires_action":
             turn.sawRunning = true
@@ -304,14 +339,18 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
         guard let turn = turns[session], turn.acked, let idle = turn.idle,
               turn.sawRunning || idle.stopReason != nil else { return [] }
         turns[session] = nil
-        if idle.stopReason == "error", let error = idle.error { return [.error(id: turn.id, error: error)] }
+        if idle.stopReason == "error", let error = idle.error {
+            return [.error(id: turn.id, error: error)]
+        }
         return [.result(id: turn.id, result: .object(["stopReason": .string(idle.stopReason ?? "end_turn")]))]
     }
 
     // MARK: - Responses
 
     private func answered(id: JSONRPCID, result: JSONValue, original: Data) -> Routed {
-        guard let kind = pending.removeValue(forKey: id) else { return Routed(rawToClient: original) }
+        guard let kind = pending.removeValue(forKey: id) else {
+            return Routed(rawToClient: original)
+        }
         switch kind {
         case .initialize:
             let (translated, mode) = Self.translateInitialize(result)
@@ -337,17 +376,23 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
     }
 
     private func failed(id: JSONRPCID?, error: JSONRPCError, original: Data) -> Routed {
-        guard let id, let kind = pending.removeValue(forKey: id) else { return Routed(rawToClient: original) }
+        guard let id, let kind = pending.removeValue(forKey: id) else {
+            return Routed(rawToClient: original)
+        }
         if case .prompt(let session) = kind {
             turns[session] = nil
             // Cancelled before the message was inserted: v1 ends such a turn with `cancelled`.
-            if error.code == -32800 { return Routed(toClient: [.result(id: id, result: .object(["stopReason": "cancelled"]))]) }
+            if error.code == -32_800 {
+                return Routed(toClient: [.result(id: id, result: .object(["stopReason": "cancelled"]))])
+            }
         }
         return Routed(rawToClient: original)
     }
 
     private func setUp(_ result: JSONValue) -> JSONValue {
-        guard case .object(var object) = result else { return result }
+        guard case .object(var object) = result else {
+            return result
+        }
         if let options = object["configOptions"] {
             let converted = ACPV2Updates.configOptions(options)
             object["configOptions"] = converted
@@ -361,28 +406,34 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
     static func translateInitialize(_ result: JSONValue) -> (JSONValue, Mode) {
         guard result["info"] != nil, result["capabilities"] != nil, result["agentCapabilities"] == nil,
               case .object(let object) = result else {
-            guard case .object(var old) = result else { return (result, .v1) }
+            guard case .object(var old) = result else {
+                return (result, .v1)
+            }
             if old["protocolVersion"] != nil { old["protocolVersion"] = .int(1) }
             return (.object(old), .v1)
         }
         var translated: [String: JSONValue] = [
             "protocolVersion": .int(acpProtocolVersion),
             "agentCapabilities": v1Capabilities(object["capabilities"]),
-            "authMethods": .array((object["authMethods"]?.arrayValue ?? []).map(authMethod)),
+            "authMethods": .array((object["authMethods"]?.arrayValue ?? []).map(authMethod))
         ]
         if let info = object["info"] { translated["agentInfo"] = info }
         return (.object(translated), .v2)
     }
 
     private static func authMethod(_ method: JSONValue) -> JSONValue {
-        guard case .object(var object) = method else { return method }
+        guard case .object(var object) = method else {
+            return method
+        }
         if let id = object.removeValue(forKey: "methodId") { object["id"] = id }
         return .object(object)
     }
 
     /// `capabilities.session` present means the baseline session methods exist; its keys say which extras do.
     private static func v1Capabilities(_ capabilities: JSONValue?) -> JSONValue {
-        guard let session = capabilities?["session"], session != .null else { return .object([:]) }
+        guard let session = capabilities?["session"], session != .null else {
+            return .object([:])
+        }
         func has(_ value: JSONValue?, _ key: String) -> Bool { value?[key].map { $0 != .null } ?? false }
         var sessionCapabilities: [String: JSONValue] = ["list": .object([:]), "resume": .object([:]), "close": .object([:])]
         for key in ["delete", "fork", "additionalDirectories"] where has(session, key) { sessionCapabilities[key] = .object([:]) }
@@ -392,10 +443,10 @@ public final class ACPV2Translator: ACPTransport, @unchecked Sendable {
             "loadSession": true,
             "promptCapabilities": .object([
                 "image": .bool(has(prompt, "image")), "audio": .bool(has(prompt, "audio")),
-                "embeddedContext": .bool(has(prompt, "embeddedContext")),
+                "embeddedContext": .bool(has(prompt, "embeddedContext"))
             ]),
             "mcpCapabilities": .object(["http": .bool(has(mcp, "http")), "sse": false]),
-            "sessionCapabilities": .object(sessionCapabilities),
+            "sessionCapabilities": .object(sessionCapabilities)
         ])
     }
 }

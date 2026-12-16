@@ -11,21 +11,23 @@ struct IDEAgentCommandItem: Identifiable, Equatable {
     var isError: Bool
     /// The output as the card shows it: live while it runs, the result once it finished.
     var output: String
-    var workingDirectory: String? = nil
-    var startedAt: Date? = nil
-    var finishedAt: Date? = nil
+    var workingDirectory: String?
+    var startedAt: Date?
+    var finishedAt: Date?
     var isInTranscript = true
     /// The managed job behind it; nil for a command Umbra did not start.
-    var jobID: UUID? = nil
+    var jobID: UUID?
     /// Where it came from and what can be done with it.
-    var note: String? = nil
+    var note: String?
     var canStop = false
     var canRerun = false
     /// Ended by a Stop, which is neither success nor failure.
     var isStopped = false
 
     var duration: Duration? {
-        guard let startedAt, let finishedAt else { return nil }
+        guard let startedAt, let finishedAt else {
+            return nil
+        }
         return .seconds(max(0, finishedAt.timeIntervalSince(startedAt)))
     }
 }
@@ -45,7 +47,9 @@ enum IDEAgentCommandLog {
     ) -> [IDEAgentCommandItem] {
         var unclaimed = jobs
         var items: [IDEAgentCommandItem] = entries.compactMap { entry in
-            guard case .toolCall(let name) = entry.kind, let line = commandLine(name: name, arguments: entry.text) else { return nil }
+            guard case .toolCall(let name) = entry.kind, let line = commandLine(name: name, arguments: entry.text) else {
+                return nil
+            }
             // Like the card: the streamed output in full when there is one, else the result.
             var item = IDEAgentCommandItem(
                 id: entry.id, line: line, isRunning: entry.output == nil, isError: entry.output?.isError == true,
@@ -88,18 +92,30 @@ enum IDEAgentCommandLog {
 
     /// Providers reuse call ids across turns, so the times have to agree too.
     private static func isJob(_ job: IDEAgentJob, of entry: IDEAgentEntry) -> Bool {
-        guard let callID = entry.callID, job.callID == callID else { return false }
+        guard let callID = entry.callID, job.callID == callID else {
+            return false
+        }
         let slack: TimeInterval = 5
-        if let start = entry.toolStartedAt, (job.endedAt ?? .distantFuture) < start.addingTimeInterval(-slack) { return false }
-        if let end = entry.toolFinishedAt, job.startedAt > end.addingTimeInterval(slack) { return false }
+        if let start = entry.toolStartedAt, (job.endedAt ?? .distantFuture) < start.addingTimeInterval(-slack) {
+            return false
+        }
+        if let end = entry.toolFinishedAt, job.startedAt > end.addingTimeInterval(slack) {
+            return false
+        }
         return true
     }
 
     static func commandLine(name: String, arguments: String) -> String? {
-        if let line = IDEAgentToolSummary.commandLine(name: name, arguments: arguments) { return line }
-        guard name == "maven", let object = (try? JSONValue(parsing: arguments))?.objectValue else { return nil }
+        if let line = IDEAgentToolSummary.commandLine(name: name, arguments: arguments) {
+            return line
+        }
+        guard name == "maven", let object = (try? JSONValue(parsing: arguments))?.objectValue else {
+            return nil
+        }
         let goals = object["goals"]?.arrayValue?.compactMap(\.stringValue) ?? []
-        guard !goals.isEmpty else { return nil }
+        guard !goals.isEmpty else {
+            return nil
+        }
         let options = object["options"]?.arrayValue?.compactMap(\.stringValue) ?? []
         return (["mvn"] + goals + options).joined(separator: " ")
     }
@@ -259,16 +275,20 @@ struct IDEAgentOutputTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let textView = scroll.documentView as? NSTextView else { return }
+        guard let textView = scroll.documentView as? NSTextView else {
+            return
+        }
         let color = isError ? NSColor(IDEAppearance.ColorToken.error) : NSColor(IDEAppearance.ColorToken.foreground)
         let shown = text.isEmpty ? "No output yet." : text
-        guard textView.string != shown || context.coordinator.isError != isError else { return }
+        guard textView.string != shown || context.coordinator.isError != isError else {
+            return
+        }
         context.coordinator.isError = isError
         let clip = scroll.contentView
         let wasAtEnd = clip.bounds.maxY >= (textView.frame.height - 24)
         textView.textStorage?.setAttributedString(NSAttributedString(string: shown, attributes: [
             .font: NSFont.monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular),
-            .foregroundColor: text.isEmpty ? NSColor(IDEAppearance.ColorToken.muted) : color,
+            .foregroundColor: text.isEmpty ? NSColor(IDEAppearance.ColorToken.muted) : color
         ]))
         if wasAtEnd { textView.scrollToEndOfDocument(nil) }
     }

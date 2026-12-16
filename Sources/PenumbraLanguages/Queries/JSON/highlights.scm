@@ -1,3 +1,4 @@
+; theme-language: json
 ; Keys before the string fallback so a key wins when both captures cover the same range.
 (pair
   key: (string) @property)

@@ -110,26 +110,30 @@ struct IDEProfilerHeader: View {
                 IDEProfilerChip(
                     systemImage: "clock",
                     fill: IDEAppearance.ColorToken.accent.opacity(IDEAppearance.Opacity.tintWash),
-                    removeLabel: "Show the whole recording", onRemove: { session.timeRange = nil }
-                ) {
-                    Text("\(session.formattedOffset(range.lowerBound)) - \(session.formattedOffset(range.upperBound))")
-                        .font(IDEAppearance.Typography.caption)
-                }
+                    removeLabel: "Show the whole recording",
+                    onRemove: { session.timeRange = nil },
+                    content: {
+                        Text("\(session.formattedOffset(range.lowerBound)) - \(session.formattedOffset(range.upperBound))")
+                            .font(IDEAppearance.Typography.caption)
+                    })
             }
             ForEach(session.transforms) { transform in
                 IDEProfilerChip(
-                    fill: muted, removeLabel: "Remove this filter", onRemove: { session.removeTransform(transform) }
-                ) {
-                    Text(transform.title).font(IDEAppearance.Typography.caption).lineLimit(1)
-                }
+                    fill: muted,
+                    removeLabel: "Remove this filter",
+                    onRemove: { session.removeTransform(transform) },
+                    content: {
+                        Text(transform.title).font(IDEAppearance.Typography.caption).lineLimit(1)
+                    })
             }
             ForEach(session.classFilters) { filter in
                 IDEProfilerChip(
                     systemImage: "eye.slash", fill: muted,
-                    removeLabel: "Show these classes again", onRemove: { session.removeClassFilter(filter) }
-                ) {
-                    Text(filter.title).font(IDEAppearance.Typography.caption).lineLimit(1)
-                }
+                    removeLabel: "Show these classes again",
+                    onRemove: { session.removeClassFilter(filter) },
+                    content: {
+                        Text(filter.title).font(IDEAppearance.Typography.caption).lineLimit(1)
+                    })
             }
             if !session.transforms.isEmpty || !session.classFilters.isEmpty {
                 Button("Clear Filters", action: clearFilters)
@@ -208,7 +212,9 @@ struct IDEProfilerHeader: View {
         if dropped > 0 { parts.append("thread filter covers the first \(JavaSampleTable.capacity.formatted()) samples") }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
+}
 
+extension IDEProfilerHeader {
     // MARK: - Export
 
     private func copyFolded() {

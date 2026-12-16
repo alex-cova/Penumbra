@@ -26,7 +26,10 @@ import Testing
             pendingDecision: approval(), isPendingCardVisible: false, retry: retry, isRunning: true, status: "Running…",
             lingeringCount: 2, queueCount: 3)
         let presentation = IDEAgentRunPresentation.make(inputs)
-        guard case .decision = presentation.lane else { Issue.record("expected the decision"); return }
+        guard case .decision = presentation.lane else {
+            Issue.record("expected the decision")
+            return
+        }
         #expect(presentation.queueCount == 3)
         #expect(!presentation.allowsToast)
     }
@@ -34,7 +37,7 @@ import Testing
     @Test func aDecisionOnScreenLeavesTheStripEmptyAndNeverClaimsToBeWorking() {
         let presentation = IDEAgentRunPresentation.make(
             Inputs(pendingDecision: approval(), isPendingCardVisible: true, isRunning: true, status: "Waiting for your approval…"))
-        #expect(presentation.lane == .none)
+        #expect(presentation.lane == .absent)
         #expect(!presentation.allowsToast)
     }
 
@@ -56,7 +59,7 @@ import Testing
         #expect(lane == .failed(entryID: retryable.id, text: retryable.text, canRetry: true, canResume: false))
 
         let plain = failure()
-        guard case .failed(_, _, let canRetry, let canResume) = IDEAgentRunPresentation.make(Inputs(finalEntry: plain)).lane else {
+        guard case let .failed(_, _, canRetry, canResume) = IDEAgentRunPresentation.make(Inputs(finalEntry: plain)).lane else {
             Issue.record("expected the failure"); return
         }
         #expect(!canRetry && !canResume)
@@ -70,7 +73,7 @@ import Testing
 
     @Test func anOldErrorIsNotAFailureOnceSomethingFollowsIt() {
         let lane = IDEAgentRunPresentation.make(Inputs(finalEntry: IDEAgentEntry(kind: .user, text: "try again"))).lane
-        #expect(lane == .none)
+        #expect(lane == .absent)
     }
 
     @Test func aStopWithChangesSaysTheyAreKept() {
@@ -78,16 +81,16 @@ import Testing
         #expect(IDEAgentRunPresentation.make(Inputs(finalEntry: notice, endedByStop: true, changedFilesInLastTurn: 2)).lane
             == .stopped(changedFiles: 2))
         // Nothing was changed: the transcript's own "Stopped." is enough.
-        #expect(IDEAgentRunPresentation.make(Inputs(finalEntry: notice, endedByStop: true)).lane == .none)
+        #expect(IDEAgentRunPresentation.make(Inputs(finalEntry: notice, endedByStop: true)).lane == .absent)
         // The user has moved on.
         let next = IDEAgentEntry(kind: .user, text: "go on")
-        #expect(IDEAgentRunPresentation.make(Inputs(finalEntry: next, endedByStop: true, changedFilesInLastTurn: 2)).lane == .none)
+        #expect(IDEAgentRunPresentation.make(Inputs(finalEntry: next, endedByStop: true, changedFilesInLastTurn: 2)).lane == .absent)
     }
 
     @Test func staleProgressIsGoneTheMomentTheRunEnds() {
         // The status text may still be set for an instant; with no run it is not shown.
         let presentation = IDEAgentRunPresentation.make(Inputs(isRunning: false, status: "Running ./gradlew test…"))
-        #expect(presentation.lane == .none)
+        #expect(presentation.lane == .absent)
     }
 
     @Test func helpersThatOutliveTheReplyAreShown() {
@@ -131,7 +134,7 @@ import Testing
         #expect(IDEAgentActivityText.current(calls: [call("read_file", #"{"path":"src/Calc.java"}"#)]) == "Reading Calc.java…")
         #expect(IDEAgentActivityText.current(calls: [
             call("read_file", #"{"path":"a.java"}"#), call("read_file", #"{"path":"b.java"}"#),
-            call("read_file", #"{"path":"c.java"}"#),
+            call("read_file", #"{"path":"c.java"}"#)
         ]) == "Reading 3 files…")
     }
 
@@ -142,7 +145,7 @@ import Testing
     @Test func editingNamesTheFile() {
         #expect(IDEAgentActivityText.current(calls: [call("edit_file", #"{"path":"src/main/Calc.java"}"#)]) == "Editing Calc.java…")
         #expect(IDEAgentActivityText.current(calls: [
-            call("edit_file", #"{"path":"a"}"#), call("write_file", #"{"path":"b"}"#),
+            call("edit_file", #"{"path":"a"}"#), call("write_file", #"{"path":"b"}"#)
         ]) == "Editing 2 files…")
     }
 
@@ -156,7 +159,7 @@ import Testing
     @Test func mixedCallsShowTheTwoMostConsequential() {
         let text = IDEAgentActivityText.current(calls: [
             call("read_file", #"{"path":"a"}"#), call("edit_file", #"{"path":"Calc.java"}"#),
-            call("run_command", #"{"command":"ls"}"#),
+            call("run_command", #"{"command":"ls"}"#)
         ])
         #expect(text == "Running ls · Editing Calc.java…")
     }

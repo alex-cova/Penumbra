@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 private struct EndpointCommandTool: AgentTool {
     let ran: ACPLocked<[String]>
@@ -65,7 +65,10 @@ private struct EndpointCommandTool: AgentTool {
         let task = Task { await endpoint.run() }
         defer { task.cancel() }
         let outcome = await ACPVersionProbe.run(transport: clientTransport)
-        guard case .answeredLower(let version, _) = outcome else { Issue.record("expected an answer of 1: \(outcome)"); return }
+        guard case .answeredLower(let version, _) = outcome else {
+            Issue.record("expected an answer of 1: \(outcome)")
+            return
+        }
         #expect(version == 1)
     }
 
@@ -75,7 +78,7 @@ private struct EndpointCommandTool: AgentTool {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let rig = try rig(turns: [
-            .toolCalls((id: "c1", name: "run_command", arguments: #"{"command":"pwd"}"#)), .text("answer"),
+            .toolCalls((id: "c1", name: "run_command", arguments: #"{"command":"pwd"}"#)), .text("answer")
         ], tools: [EndpointCommandTool(ran: ran)], mode: .manual,
            endpointStore: SessionStore(directory: directory), recording: entries)
         defer { rig.task.cancel() }
@@ -103,7 +106,7 @@ private struct EndpointCommandTool: AgentTool {
         let child = MockLLMClient(turns: [.text("child report")])
         let rig = try rig(turns: [
             .toolCalls((id: "x", name: "explore", arguments: #"{"task":"find the entry point"}"#)),
-            .text("parent answer"),
+            .text("parent answer")
         ], tools: [ExploreTool(childClient: child), ReadFileTool()], supportsSubagents: true)
         defer { rig.task.cancel() }
         let events = await collectACP(await rig.client.send("inspect"))
@@ -143,7 +146,7 @@ private struct EndpointCommandTool: AgentTool {
         let rig = try rig(
             turns: [
                 .toolCalls((id: "c1", name: "run_command", arguments: #"{"command":"git status"}"#)),
-                .text("done"),
+                .text("done")
             ],
             tools: [EndpointCommandTool(ran: ran)], mode: .manual)
         defer { rig.task.cancel() }
@@ -165,7 +168,7 @@ private struct EndpointCommandTool: AgentTool {
         let rig = try rig(
             turns: [
                 .toolCalls((id: "c1", name: "run_command", arguments: #"{"command":"rm x"}"#)),
-                .text("ok, skipped"),
+                .text("ok, skipped")
             ],
             tools: [EndpointCommandTool(ran: ran)], mode: .manual)
         defer { rig.task.cancel() }
@@ -205,7 +208,7 @@ private struct EndpointCommandTool: AgentTool {
         let rig = try rig(
             turns: [
                 .toolCalls((id: "q1", name: "ask_user", arguments: #"{"question":"Pick a color"}"#)),
-                .text("answered"),
+                .text("answered")
             ],
             tools: [AskUserTool()],
             hostServices: ACPHostServices(askText: { prompt in
@@ -218,7 +221,10 @@ private struct EndpointCommandTool: AgentTool {
         #expect(events.compactMap { if case .textDelta(let t) = $0 { t } else { nil } }.joined() == "answered")
         #expect(events.last == .runEnded(.completed))
         let toolOutput = try #require(rig.clients.get().first?.requests.last?.items.last)
-        guard case .toolOutput(_, let output) = toolOutput else { Issue.record("expected the answer in the history"); return }
+        guard case .toolOutput(_, let output) = toolOutput else {
+            Issue.record("expected the answer in the history")
+            return
+        }
         #expect(output.contains("blue"))
         await rig.endpoint.stop()
     }
@@ -227,7 +233,7 @@ private struct EndpointCommandTool: AgentTool {
         let rig = try rig(
             turns: [
                 .toolCalls((id: "q1", name: "ask_user", arguments: #"{"question":"Pick a color"}"#)),
-                .text("skipped"),
+                .text("skipped")
             ],
             tools: [AskUserTool()],
             hostServices: ACPHostServices(askText: { _ in nil }))
@@ -243,7 +249,7 @@ private struct EndpointCommandTool: AgentTool {
         let rig = try rig(
             turns: [
                 .toolCalls((id: "r1", name: "read_file", arguments: #"{"path":"remote.txt"}"#)),
-                .text("done"),
+                .text("done")
             ],
             tools: ReadOnlyTools.all(),
             hostServices: ACPHostServices(readTextFile: { request in
@@ -256,7 +262,10 @@ private struct EndpointCommandTool: AgentTool {
         #expect(events.last == .runEnded(.completed))
         #expect(read.get() == ["remote.txt"])
         let toolOutput = try #require(rig.clients.get().first?.requests.last?.items.last)
-        guard case .toolOutput(_, let output) = toolOutput else { Issue.record("expected the remote text in the history"); return }
+        guard case .toolOutput(_, let output) = toolOutput else {
+            Issue.record("expected the remote text in the history")
+            return
+        }
         #expect(output.contains("content from the client"))
         await rig.endpoint.stop()
     }
@@ -287,7 +296,7 @@ private struct EndpointCommandTool: AgentTool {
         let rig = try rig(
             turns: [
                 .toolCalls((id: "c1", name: "run_command", arguments: #"{"command":"git status"}"#)),
-                .text("done"),
+                .text("done")
             ],
             tools: [EndpointCommandTool(ran: ran)], mode: .manual,
             endpointStore: SessionStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("acp-store-\(UUID().uuidString)", isDirectory: true)))

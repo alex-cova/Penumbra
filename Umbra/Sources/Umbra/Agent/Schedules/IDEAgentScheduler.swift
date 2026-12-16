@@ -30,7 +30,9 @@ final class IDEAgentScheduler {
     }
 
     func start() {
-        guard store != nil, task == nil else { return }
+        guard store != nil, task == nil else {
+            return
+        }
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.tick()
@@ -46,7 +48,9 @@ final class IDEAgentScheduler {
 
     func tick(now: Date = Date()) {
         syncProject(now: now)
-        guard let controller, root != nil else { return }
+        guard let controller, root != nil else {
+            return
+        }
         var changed = false
         for index in schedules.indices {
             switch IDEAgentScheduleTiming.decide(schedules[index], now: now, watchingSince: watchingSince) {
@@ -67,7 +71,9 @@ final class IDEAgentScheduler {
 
     /// Follows the window's project: another project's schedules are loaded, and its watch starts now.
     private func syncProject(now: Date) {
-        guard let store, let controller else { return }
+        guard let store, let controller else {
+            return
+        }
         let current = controller.projectRoot?.standardizedFileURL.path
         if current != root || revisionSeen != Self.revision {
             if current != root { watchingSince = now }
@@ -93,7 +99,9 @@ final class IDEAgentScheduler {
     }
 
     private func run(at index: Int, now: Date) {
-        guard let controller else { return }
+        guard let controller else {
+            return
+        }
         let schedule = schedules[index]
         schedules[index].lastRunAt = now
         // One run of a schedule at a time: a slow run is not stacked on.
@@ -106,8 +114,12 @@ final class IDEAgentScheduler {
         if let chat = controller.startScheduledRun(schedule, at: now) {
             schedules[index].lastChatID = chat.conversationID
             schedules[index].lastNote = nil
-            let run = IDEAgentScheduleRun(id: chat.receiptID, scheduleID: schedule.id, scheduleName: schedule.name,
-                                           conversationID: chat.conversationID, startedAt: now)
+            let run = IDEAgentScheduleRun(
+                id: chat.receiptID,
+                scheduleID: schedule.id,
+                scheduleName: schedule.name,
+                conversationID: chat.conversationID,
+                startedAt: now)
             Self.owners.setObject(chat, forKey: run.id as NSUUID)
             runs = IDEAgentScheduleRunLog.started(run, in: runs)
             saveRuns()
@@ -133,7 +145,9 @@ final class IDEAgentScheduler {
 
     func setPaused(_ paused: Bool, id: UUID) {
         syncProject(now: Date())
-        guard let index = schedules.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = schedules.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         schedules[index].isPaused = paused
         // Resuming counts from now, so a paused hour is not made up at once.
         if !paused { schedules[index].lastRunAt = Date() }
@@ -142,7 +156,9 @@ final class IDEAgentScheduler {
 
     func runNow(_ id: UUID) {
         syncProject(now: Date())
-        guard let index = schedules.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = schedules.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         run(at: index, now: Date())
         save()
     }
@@ -151,7 +167,9 @@ final class IDEAgentScheduler {
     func runEnded(
         conversationID: UUID, ending: RunEnding, filesChanged: Int, cost: Double?, iterationLimit: Int, at date: Date = Date()
     ) {
-        guard let run = runs.first(where: { $0.conversationID == conversationID && $0.endedAt == nil }) else { return }
+        guard let run = runs.first(where: { $0.conversationID == conversationID && $0.endedAt == nil }) else {
+            return
+        }
         Self.owners.removeObject(forKey: run.id as NSUUID)
         if revisionSeen != Self.revision, let store, let root {
             runs = IDEAgentScheduleRunLog.load(store: store, projectRoot: root)
@@ -165,13 +183,17 @@ final class IDEAgentScheduler {
     }
 
     private func saveRuns() {
-        guard let store, let root else { return }
+        guard let store, let root else {
+            return
+        }
         IDEAgentScheduleRunLog.save(runs, store: store, projectRoot: root)
         Self.revision += 1
     }
 
     private func save() {
-        guard let store, let root else { return }
+        guard let store, let root else {
+            return
+        }
         IDEAgentScheduleFile.save(schedules, store: store, projectRoot: root)
         Self.revision += 1
         revisionSeen = Self.revision
@@ -187,7 +209,9 @@ final class IDEAgentScheduler {
             let days = Int(interval / 86_400)
             return days == 1 ? "every day" : "every \(days) days"
         }
-        if interval.truncatingRemainder(dividingBy: 3_600) == 0 { return "every \(Int(interval / 3_600)) h" }
+        if interval.truncatingRemainder(dividingBy: 3_600) == 0 {
+            return "every \(Int(interval / 3_600)) h"
+        }
         return "every \(Int((interval / 60).rounded())) min"
     }
 }

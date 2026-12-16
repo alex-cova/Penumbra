@@ -47,8 +47,12 @@ final class IDEEditorTheme: @unchecked Sendable {
     /// next `rebuild` or a change of brightness, because `MarkdownPreviewRasterCache` holds highlights for one
     /// theme instance and a new one on every call would empty it each time.
     func syntaxTheme(dark: Bool) -> PaletteTheme {
-        if isDark == dark { return theme }
-        if let fallback, fallback.dark == dark { return fallback.theme }
+        if isDark == dark {
+            return theme
+        }
+        if let fallback, fallback.dark == dark {
+            return fallback.theme
+        }
         var palette = ThemeCatalog.palette(id: dark ? ThemeCatalog.defaultDarkID : ThemeCatalog.defaultLightID, fallbackDark: dark)
         if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
             palette = palette.withIncreasedContrast()

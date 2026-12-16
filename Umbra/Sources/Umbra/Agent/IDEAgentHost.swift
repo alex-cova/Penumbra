@@ -184,7 +184,9 @@ final class IDEAgentHostBox: @unchecked Sendable {
 
     func read<T: Sendable>(default fallback: T, _ body: @MainActor (any IDEAgentHost) -> T) async -> T {
         await MainActor.run {
-            guard let host else { return fallback }
+            guard let host else {
+                return fallback
+            }
             return body(host)
         }
     }
@@ -204,7 +206,9 @@ final class IDEAgentHostBox: @unchecked Sendable {
     /// The window's trust question; a closed window answers no.
     @MainActor
     func confirmGitTrust(_ repository: GitRepository) async -> Bool {
-        guard let host else { return false }
+        guard let host else {
+            return false
+        }
         return await host.agentConfirmGitTrust(repository)
     }
 
@@ -213,7 +217,9 @@ final class IDEAgentHostBox: @unchecked Sendable {
     }
 
     func commandEnvironment() async -> [String: String] {
-        guard let host else { return AgentCommandEnvironment.make(javaHome: nil) }
+        guard let host else {
+            return AgentCommandEnvironment.make(javaHome: nil)
+        }
         return await host.agentCommandEnvironment()
     }
 
@@ -224,13 +230,17 @@ final class IDEAgentHostBox: @unchecked Sendable {
 
     @MainActor
     func runProjectTask(_ name: String) async -> String {
-        guard let host else { return "This folder has no project tasks." }
+        guard let host else {
+            return "This folder has no project tasks."
+        }
         return await host.agentRunProjectTask(name)
     }
 
     @MainActor
     func runGradle(tasks: [String], options: [String], timeout: TimeInterval) async -> IDEGradleRunOutcome {
-        guard let host else { return .notStarted("The window is closed.") }
+        guard let host else {
+            return .notStarted("The window is closed.")
+        }
         return await withTaskCancellationHandler {
             await host.agentRunGradle(tasks: tasks, options: options, timeout: timeout)
         } onCancel: {
@@ -241,7 +251,9 @@ final class IDEAgentHostBox: @unchecked Sendable {
 
     @MainActor
     func runMaven(goals: [String], options: [String], timeout: TimeInterval) async -> IDEMavenRunOutcome {
-        guard let host else { return .notStarted("The window is closed.") }
+        guard let host else {
+            return .notStarted("The window is closed.")
+        }
         return await withTaskCancellationHandler {
             await host.agentRunMaven(goals: goals, options: options, timeout: timeout)
         } onCancel: {
@@ -259,13 +271,17 @@ final class IDEAgentHostBox: @unchecked Sendable {
 
     @MainActor
     func freshProblems(relativePaths: [String]) async -> IDEAgentFreshProblems {
-        guard let host else { return IDEAgentFreshProblems(unavailable: "The window is closed.") }
+        guard let host else {
+            return IDEAgentFreshProblems(unavailable: "The window is closed.")
+        }
         return await host.agentFreshProblems(relativePaths: relativePaths)
     }
 
     @MainActor
     func problemsAfterEdit(relativePaths: [String], timeout: TimeInterval) async -> String? {
-        guard let host else { return nil }
+        guard let host else {
+            return nil
+        }
         return await host.agentProblemsAfterEdit(relativePaths: relativePaths, timeout: timeout)
     }
 
@@ -367,9 +383,12 @@ struct IDEDiagnosticsTool: AgentTool {
 
     private static func rank(_ severity: String) -> Int {
         switch severity {
-        case "error": 0
-        case "warning": 1
-        default: 2
+        case "error":
+            0
+        case "warning":
+            1
+        default:
+            2
         }
     }
 }

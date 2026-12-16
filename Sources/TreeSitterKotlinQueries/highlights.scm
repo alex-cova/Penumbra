@@ -1,3 +1,4 @@
+; theme-language: kotlin
 ;; Based on the nvim-treesitter highlighting, which is under the Apache license.
 ;; See https://github.com/nvim-treesitter/nvim-treesitter/blob/f8ab59861eed4a1c168505e3433462ed800f2bae/queries/kotlin/highlights.scm
 ;;
@@ -40,7 +41,7 @@
 		(simple_identifier) @property))
 
 (enum_entry
-	(simple_identifier) @constant)
+	(simple_identifier) @constant.enum)
 
 (type_identifier) @type
 
@@ -97,7 +98,7 @@
 ;;; Function definitions
 
 (function_declaration
-	. (simple_identifier) @function)
+	. (simple_identifier) @function.declaration)
 
 (getter
 	("get") @function.builtin)
@@ -131,13 +132,13 @@
 
 ; function()
 (call_expression
-	. (simple_identifier) @function)
+	. (simple_identifier) @function.call)
 
 ; object.function() or object.property.function()
 (call_expression
 	(navigation_expression
 		(navigation_suffix
-			(simple_identifier) @function) . ))
+			(simple_identifier) @function.call) . ))
 
 (call_expression
 	. (simple_identifier) @function.builtin
@@ -376,3 +377,11 @@
 	(interpolation_expression_start) @punctuation.special
 	(interpolated_expression) @none
 	(interpolation_expression_end) @punctuation.special)
+
+(type_parameter (type_identifier) @type.parameter)
+(value_argument (simple_identifier) @parameter.named "=")
+
+; Top-level properties are distinct from member properties and locals.
+(source_file
+  (property_declaration
+    (variable_declaration (simple_identifier) @variable.package)))

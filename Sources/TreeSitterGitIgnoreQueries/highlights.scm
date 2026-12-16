@@ -1,3 +1,4 @@
+; theme-language: gitignore
 ; Written for Penumbra: the grammar (shunsambongi/tree-sitter-gitignore, MIT) ships no query.
 (comment) @comment
 

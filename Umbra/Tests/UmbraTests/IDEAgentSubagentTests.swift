@@ -1,10 +1,11 @@
+// swiftlint:disable file_length type_body_length
 import AgentKit
 import AgentKitMLX
 import Foundation
 import JavaIntelligence
 import LocalModelStore
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// Subagents with real work: a child's command asks on a card labelled with its agent, and
 /// stopping one child leaves the parent running.
@@ -35,7 +36,7 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: turns)
         let host = CommandHost(root: project)
         hosts.append(host)
-        let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings) { _ in client }
         controller.attach(host: host)
         return controller
     }
@@ -48,7 +49,7 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
         let client = ReactiveLLMClient(react)
         let host = CommandHost(root: project)
         hosts.append(host)
-        let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings) { _ in client }
         controller.attach(host: host)
         return controller
     }
@@ -93,7 +94,13 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(
             IDEAgentActivityView.liveRows(conversation.subagents).map { "\($0.child.id)\($0.depth)" }, ["A0", "B1"])
 
-        conversation.decide(callID: request.callID, child: "B", .approve)
+        try await approveChildAndRestore(conversation, host: host, store: store, callID: request.callID)
+    }
+
+    private func approveChildAndRestore(
+        _ conversation: IDEAgentConversation, host: CommandHost, store: SessionStore, callID: String
+    ) async throws {
+        conversation.decide(callID: callID, child: "B", .approve)
         XCTAssertFalse(conversation.isAwaitingUser)
         await waitFor("B finishes after its permission") { conversation.subagents["B"]?.state == .finished }
         XCTAssertEqual(conversation.subagents["B"]?.changedFiles, ["out.txt"])
@@ -119,7 +126,7 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
         }
         let summary = try XCTUnwrap(store.list(projectRoot: project.path).first)
         let restored = IDEAgentConversation(
-            settings: conversation.settings, store: store, clientFactory: { _ in MockLLMClient(turns: []) })
+            settings: conversation.settings, store: store) { _ in MockLLMClient(turns: []) }
         restored.host = host
         restored.load(try XCTUnwrap(store.load(summary.id, projectRoot: project.path)))
         XCTAssertEqual(restored.subagents.all.map(\.id), ["A", "B", "C"])
@@ -226,7 +233,7 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
         let conversation = IDEAgentConversation(
             settings: IDEAgentSettings(defaults: UserDefaults(suiteName: "umbra.agent.tests.\(UUID().uuidString)")!,
                                        keyStore: IDEAgentMemoryKeyStore()),
-            store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+            store: nil) { _ in MockLLMClient(turns: []) }
         let status = SubagentSessionStatus(
             id: "A", parentID: "root", title: "Reader", activity: .running, linkedCallID: "spawn", isLive: true)
         conversation.handle(.subagentSession(status))
@@ -260,7 +267,7 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
         let host = CommandHost(root: project)
         hosts.append(host)
         let conversation = IDEAgentConversation(
-            settings: settings, store: store, clientFactory: { _ in MockLLMClient(turns: []) })
+            settings: settings, store: store) { _ in MockLLMClient(turns: []) }
         conversation.host = host
         return (conversation, host)
     }
@@ -277,7 +284,7 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
             .toolCalls((id: "t1", name: "task", arguments: taskArgs)),
             .toolCalls((id: "c1", name: "run_command", arguments: #"{"command":"echo hi","reason":"a test"}"#)),
             .text("the child ran it"),
-            .text("done"),
+            .text("done")
         ])
         controller.draft = "delegate it"
         controller.send()
@@ -303,9 +310,13 @@ final class IDEAgentSubagentTests: XCTestCase, @unchecked Sendable {
             delayPerEvent: .milliseconds(300))
         let controller = makeReactiveController { request in
             let names = Set(request.tools.map(\.name))
-            if !names.contains("task") { return slow }
+            if !names.contains("task") {
+                return slow
+            }
             let hasOutput = request.items.contains { if case .toolOutput = $0 { true } else { false } }
-            if hasOutput { return .text("final answer") }
+            if hasOutput {
+                return .text("final answer")
+            }
             return .toolCalls((id: "t1", name: "task", arguments: taskArgs))
         }
         controller.draft = "start it in the background"
@@ -380,7 +391,8 @@ for line in sys.stdin:
     elif method == "session/prompt":
         child("root", "A", title="Explore parser", description="Find the parser", capabilities={"cancel":{}}, state={"state":"running"})
         update("A", {"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Looking at the parser"}})
-        update("A", {"sessionUpdate":"tool_call","toolCallId":"t1","title":"run_terminal_command","kind":"execute","status":"pending","rawInput":{"command":"swift test"}})
+        \#(#"update("A", {"sessionUpdate":"tool_call","toolCallId":"t1","title":"run_terminal_command","kind":"execute","status":"pending","# +
+            #""rawInput":{"command":"swift test"}})"#)
         update("A", {"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed","rawOutput":"ok"})
         child("A", "B", title="Check the lexer", state={"state":"running"})
         child("root", "C", title="Broken helper", state={"state":"idle","error":{"code":-32000,"message":"out of tokens"}})
@@ -388,7 +400,9 @@ for line in sys.stdin:
         if slow:
             created = request("terminal/create", {"sessionId":"B","command":"/bin/sh","args":["-c","sleep 3; echo late > late.txt"],"cwd":cwd})
             log("child-command " + ("started" if "result" in created else "refused"))
-        answer = request("session/request_permission", {"sessionId":"B","toolCall":{"toolCallId":"t1","title":"Run command","rawInput":{"command":"git status"}},"options":[{"optionId":"allow-once","name":"Allow once","kind":"allow_once"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"}]})
+        \#(#"answer = request("session/request_permission", {"sessionId":"B","toolCall":{"toolCallId":"t1","title":"Run "# +
+            #"command","rawInput":{"command":"git status"}},"options":[{"optionId":"allow-once","name":"Allow "# +
+            #"once","kind":"allow_once"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"}]})"#)
         option = answer.get("result",{}).get("outcome",{}).get("optionId")
         log("child-permission %s" % option)
         if option == "allow-once":
@@ -408,3 +422,5 @@ private final class ReactiveLLMClient: LLMClient, @unchecked Sendable {
         MockLLMClient(turns: [react(request)]).stream(request)
     }
 }
+
+// swiftlint:enable type_body_length

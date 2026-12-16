@@ -1,0 +1,641 @@
+section,source,base,values,status,target or gap
+attributes,ANNOTATION_ATTRIBUTE_NAME_ATTRIBUTES,,FOREGROUND=a1c377,exact,java:attribute.argument
+attributes,ANNOTATION_NAME_ATTRIBUTES,DEFAULT_METADATA,FOREGROUND=a8cc7c,exact,java:attribute.annotation
+attributes,ANONYMOUS_CLASS_NAME_ATTRIBUTES,,FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,BAD_CHARACTER,,EFFECT_COLOR=ec5d6f EFFECT_TYPE=4,unsupported,diagnostic or search overlay owns styling
+attributes,BASH.CONDITIONAL,,,unresolved,empty source style
+attributes,BASH.EXTERNAL_COMMAND,,FOREGROUND=ebc88d,approximate,shell:function (external status unknown)
+attributes,BASH.FUNCTION_DEF_NAME,,FONT_TYPE=1 EFFECT_TYPE=4,unsupported,no distinct verified capture
+attributes,BASH.LET_COMMAND,,FOREGROUND=82d2ce,unsupported,no distinct verified capture
+attributes,BASH.SHEBANG,BASH.LINE_COMMENT,,unresolved,missing base BASH.LINE_COMMENT
+attributes,BASH.SUBSHELL_COMMAND_PARENTHESES,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,BEAN.INACTIVE,,EFFECT_COLOR=676868 EFFECT_TYPE=-1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,BLOCK_TERMINAL_BLACK,,FOREGROUND=e0e1e4 BACKGROUND=18191b,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_BLACK_BRIGHT,,FOREGROUND=595959 BACKGROUND=424242,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_BLUE,,FOREGROUND=6daaf7 BACKGROUND=405c80,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_BLUE_BRIGHT,,FOREGROUND=67e6 BACKGROUND=314966,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_CURRENT_SEARCH_ENTRY,,FOREGROUND=ffffff BACKGROUND=225090,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_CYAN,,FOREGROUND=2ccce6 BACKGROUND=477880,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_CYAN_BRIGHT,,FOREGROUND=bad6 BACKGROUND=2f5f66,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_GENERATE_COMMAND_PROMPT_TEXT,,FOREGROUND=7f80f9,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_GREEN,,FOREGROUND=82d2ce BACKGROUND=437a6a,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_GREEN_BRIGHT,,FOREGROUND=9e6f BACKGROUND=2d6654,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_MAGENTA,,FOREGROUND=eb83e2 BACKGROUND=6b5280,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_MAGENTA_BRIGHT,,FOREGROUND=eb4dde BACKGROUND=4e3166,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_RED,,FOREGROUND=eb4056 BACKGROUND=804a52,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_RED_BRIGHT,,FOREGROUND=c7001b BACKGROUND=66333a,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_SEARCH_ENTRY,,FOREGROUND=e0e1e4 BACKGROUND=5c4013,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_WHITE,,FOREGROUND=c3c5c9 BACKGROUND=898989,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_WHITE_BRIGHT,,FOREGROUND=ffffff BACKGROUND=18191b,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_YELLOW,,FOREGROUND=fad075 BACKGROUND=80653e,outside editor,IDE surface
+attributes,BLOCK_TERMINAL_YELLOW_BRIGHT,,FOREGROUND=e09119 BACKGROUND=665234,outside editor,IDE surface
+attributes,BOOKMARKS_ATTRIBUTES,,ERROR_STRIPE_COLOR=d6d7da,unsupported,editor overlay outside token styling
+attributes,BREADCRUMBS_CURRENT,,FOREGROUND=ffffff BACKGROUND=ffffff,outside editor,IDE surface
+attributes,BREADCRUMBS_DEFAULT,,FOREGROUND=909194,outside editor,IDE surface
+attributes,BREADCRUMBS_HOVERED,,FOREGROUND=e0e1e4 BACKGROUND=ffffff,outside editor,IDE surface
+attributes,BREADCRUMBS_INACTIVE,,FOREGROUND=909194,outside editor,IDE surface
+attributes,BREAKPOINT_ATTRIBUTES,,,unresolved,empty source style
+attributes,CLASS_REFERENCE,,FOREGROUND=efb080,unsupported,no distinct verified capture
+attributes,CODE_LENS_BORDER_COLOR,,EFFECT_COLOR=9c9ea0,unsupported,editor overlay outside token styling
+attributes,COMPOSER_LOG_FAILED_COMMAND_TEXT,,FOREGROUND=ec5d6f FONT_TYPE=1,outside editor,IDE surface
+attributes,COMPOSER_LOG_SUCCESSFUL_COMMAND_TEXT,,FOREGROUND=69b090 FONT_TYPE=1,outside editor,IDE surface
+attributes,COMPOSE_INVISIBLE_PORT_BUTTON,,FOREGROUND=424242 EFFECT_COLOR=424242,outside editor,IDE surface
+attributes,COMPOSE_SERVICE_STATUS_ERROR,,FOREGROUND=ec5d6f BACKGROUND=ec5d6f,outside editor,IDE surface
+attributes,COMPOSE_SERVICE_STATUS_NEUTRAL,,FOREGROUND=898e94 BACKGROUND=898e94,outside editor,IDE surface
+attributes,CONDITIONALLY_NOT_COMPILED,,FOREGROUND=909194 FONT_TYPE=2,unsupported,needs semantic or project context
+attributes,CONSOLE_BLACK_OUTPUT,,FOREGROUND=e0e1e4 BACKGROUND=18191b,outside editor,IDE surface
+attributes,CONSOLE_BLUE_BRIGHT_OUTPUT,,FOREGROUND=67e6 BACKGROUND=314966,outside editor,IDE surface
+attributes,CONSOLE_BLUE_OUTPUT,,FOREGROUND=6daaf7 BACKGROUND=405c80,outside editor,IDE surface
+attributes,CONSOLE_CYAN_BRIGHT_OUTPUT,,FOREGROUND=bad6 BACKGROUND=2f5f66,outside editor,IDE surface
+attributes,CONSOLE_CYAN_OUTPUT,,FOREGROUND=2ccce6 BACKGROUND=477880,outside editor,IDE surface
+attributes,CONSOLE_ERROR_OUTPUT,,FOREGROUND=eb4056,outside editor,IDE surface
+attributes,CONSOLE_GRAY_OUTPUT,,FOREGROUND=c3c5c9 BACKGROUND=898989,outside editor,IDE surface
+attributes,CONSOLE_GREEN_BRIGHT_OUTPUT,,FOREGROUND=9e6f BACKGROUND=2d6654,outside editor,IDE surface
+attributes,CONSOLE_GREEN_OUTPUT,,FOREGROUND=82d2ce BACKGROUND=437a6a,outside editor,IDE surface
+attributes,CONSOLE_MAGENTA_BRIGHT_OUTPUT,,FOREGROUND=eb4dde BACKGROUND=4e3166,outside editor,IDE surface
+attributes,CONSOLE_MAGENTA_OUTPUT,,FOREGROUND=eb83e2 BACKGROUND=6b5280,outside editor,IDE surface
+attributes,CONSOLE_NORMAL_OUTPUT,,FOREGROUND=e0e1e4,outside editor,IDE surface
+attributes,CONSOLE_OUTPUT,,BACKGROUND=424242,outside editor,IDE surface
+attributes,CONSOLE_RANGE_TO_EXECUTE,,EFFECT_COLOR=409d78,outside editor,IDE surface
+attributes,CONSOLE_RED_BRIGHT_OUTPUT,,FOREGROUND=c7001b BACKGROUND=66333a,outside editor,IDE surface
+attributes,CONSOLE_RED_OUTPUT,,FOREGROUND=eb4056 BACKGROUND=804a52,outside editor,IDE surface
+attributes,CONSOLE_SYSTEM_OUTPUT,,FOREGROUND=82d2ce,outside editor,IDE surface
+attributes,CONSOLE_USER_INPUT,,FOREGROUND=e0e1e4,outside editor,IDE surface
+attributes,CONSOLE_WHITE_OUTPUT,,FOREGROUND=ffffff BACKGROUND=18191b,outside editor,IDE surface
+attributes,CONSOLE_YELLOW_BRIGHT_OUTPUT,,FOREGROUND=e09119 BACKGROUND=665234,outside editor,IDE surface
+attributes,CONSOLE_YELLOW_OUTPUT,,FOREGROUND=fad075 BACKGROUND=80653e,outside editor,IDE surface
+attributes,CONSTRUCTOR_DECLARATION_ATTRIBUTES,,FONT_TYPE=1,exact,java:type.constructor.declaration
+attributes,CSS.AMPERSAND,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,CSS.ATTRIBUTE_NAME,,FOREGROUND=af9cff,exact,css:property
+attributes,CSS.CLASS_NAME,,FOREGROUND=af9cff,exact,css:property
+attributes,CSS.COLOR,,FOREGROUND=ebc88d,exact,css:string.special
+attributes,CSS.FUNCTION,,FOREGROUND=af9cff,exact,css:function
+attributes,CSS.HASH,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,CSS.IDENT,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,CSS.IMPORTANT,,FOREGROUND=a8cc7c,exact,css:keyword.important
+attributes,CSS.KEYWORD,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,CSS.NUMBER,,FOREGROUND=ebc88d,exact,css:number
+attributes,CSS.PERCENT,,FOREGROUND=ebc88d,unsupported,no distinct verified capture
+attributes,CSS.PROPERTY_NAME,,FOREGROUND=82d2ce,exact,css:property.name
+attributes,CSS.PSEUDO,,FOREGROUND=af9cff,approximate,css:property (overlapping selector captures)
+attributes,CSS.TAG_NAME,,FOREGROUND=af9cff,exact,css:keyword.tag
+attributes,CSS.TERM_IDENTIFIER,,FOREGROUND=e394dc,unsupported,no distinct verified capture
+attributes,CSS.UNICODE.RANGE,,FOREGROUND=ebc88d,unsupported,no distinct verified capture
+attributes,CSS.UNIT,,FOREGROUND=ebc88d,exact,css:type
+attributes,CSS.URL,,FOREGROUND=add1de EFFECT_COLOR=4a565b EFFECT_TYPE=1,unsupported,no distinct verified capture
+attributes,CTRL_CLICKABLE,,FOREGROUND=4987e2 EFFECT_TYPE=1,unsupported,editor overlay outside token styling
+attributes,CUSTOM_INVALID_STRING_ESCAPE_ATTRIBUTES,,FOREGROUND=68e868 BACKGROUND=481515,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_KEYWORD1_ATTRIBUTES,,FOREGROUND=e3e3ff FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_KEYWORD2_ATTRIBUTES,,FOREGROUND=fda5ff FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_KEYWORD3_ATTRIBUTES,,FOREGROUND=71d7d7 FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_KEYWORD4_ATTRIBUTES,,FOREGROUND=ffc2c2 FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_LINE_COMMENT_ATTRIBUTES,,FOREGROUND=909194 FONT_TYPE=2,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_MULTI_LINE_COMMENT_ATTRIBUTES,,FOREGROUND=909194 FONT_TYPE=2,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_NUMBER_ATTRIBUTES,,FOREGROUND=ebc88d,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_STRING_ATTRIBUTES,,FOREGROUND=e394dc FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,CUSTOM_VALID_STRING_ESCAPE_ATTRIBUTES,,FOREGROUND=d6d6dd FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,DEBUGGER_INLINED_VALUES,,FOREGROUND=898e94 FONT_TYPE=2,outside editor,IDE surface
+attributes,DEBUGGER_INLINED_VALUES_EXECUTION_LINE,,FOREGROUND=bd919a FONT_TYPE=2,outside editor,IDE surface
+attributes,DEBUGGER_INLINED_VALUES_MODIFIED,,FOREGROUND=e09b70 FONT_TYPE=2,outside editor,IDE surface
+attributes,DEBUGGER_SMART_STEP_INTO_SELECTION,,BACKGROUND=6a3d88 EFFECT_COLOR=b174d9,outside editor,IDE surface
+attributes,DEBUGGER_SMART_STEP_INTO_TARGET,,BACKGROUND=55346a,outside editor,IDE surface
+attributes,DEFAULT_ATTRIBUTE,,FOREGROUND=af9cff,exact,attribute
+attributes,DEFAULT_BLOCK_COMMENT,,FOREGROUND=909194,exact,comment
+attributes,DEFAULT_BRACES,,FOREGROUND=e0e1e4,exact,punctuation
+attributes,DEFAULT_BRACKETS,,FOREGROUND=e0e1e4,exact,punctuation
+attributes,DEFAULT_CLASS_NAME,,FOREGROUND=87c3ff,exact,type
+attributes,DEFAULT_CLASS_REFERENCE,,FOREGROUND=87c3ff,exact,type
+attributes,DEFAULT_COMMA,,,unresolved,empty source style
+attributes,DEFAULT_CONSTANT,,FOREGROUND=af9cff,exact,constant
+attributes,DEFAULT_DOC_COMMENT,,FOREGROUND=909194,exact,comment
+attributes,DEFAULT_DOC_COMMENT_TAG,,FOREGROUND=82d2ce,approximate,comment.documentation.tag (provider dependent)
+attributes,DEFAULT_DOC_COMMENT_TAG_VALUE,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,DEFAULT_DOC_MARKUP,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,DEFAULT_DOT,,FOREGROUND=e0e1e4,exact,punctuation
+attributes,DEFAULT_ENTITY,,FOREGROUND=e09b70,unsupported,no distinct verified capture
+attributes,DEFAULT_FUNCTION_CALL,,FOREGROUND=ebc88d,exact,function
+attributes,DEFAULT_FUNCTION_DECLARATION,,FOREGROUND=ebc88d,exact,function
+attributes,DEFAULT_HIGHLIGHTED_REFERENCE,DEFAULT_STRING,FOREGROUND=e394dc,approximate,"string (base only, capture unverified)"
+attributes,DEFAULT_IDENTIFIER,,FOREGROUND=e0e1e4,exact,text
+attributes,DEFAULT_INSTANCE_FIELD,,FOREGROUND=af9cff,exact,property
+attributes,DEFAULT_INTERFACE_NAME,,FOREGROUND=87c3ff,exact,type
+attributes,DEFAULT_INVALID_STRING_ESCAPE,,FOREGROUND=82d2ce EFFECT_COLOR=ec5d6f EFFECT_TYPE=4,approximate,string.escape (missing invalid classification)
+attributes,DEFAULT_KEYWORD,,FOREGROUND=82d2ce,exact,keyword
+attributes,DEFAULT_LINE_COMMENT,,FOREGROUND=909194,exact,comment
+attributes,DEFAULT_METADATA,,FOREGROUND=a8cc7c,approximate,attribute.annotation (Java only)
+attributes,DEFAULT_NUMBER,,FOREGROUND=ebc88d,exact,number
+attributes,DEFAULT_OPERATION_SIGN,,FOREGROUND=e0e1e4,exact,operator
+attributes,DEFAULT_PARENTHS,,FOREGROUND=e0e1e4,exact,punctuation
+attributes,DEFAULT_PREDEFINED_SYMBOL,,FOREGROUND=82d2ce,exact,variable.builtin
+attributes,DEFAULT_REASSIGNED_LOCAL_VARIABLE,DEFAULT_LOCAL_VARIABLE,,unresolved,missing base DEFAULT_LOCAL_VARIABLE
+attributes,DEFAULT_REASSIGNED_PARAMETER,,EFFECT_COLOR=646b71 EFFECT_TYPE=1,unsupported,needs semantic or project context
+attributes,DEFAULT_SEMICOLON,,,unresolved,empty source style
+attributes,DEFAULT_STATIC_FIELD,,FOREGROUND=af9cff,exact,property
+attributes,DEFAULT_STATIC_METHOD,DEFAULT_FUNCTION_DECLARATION,FOREGROUND=ebc88d,approximate,"function (base only, capture unverified)"
+attributes,DEFAULT_STRING,,FOREGROUND=e394dc,exact,string
+attributes,DEFAULT_TAG,,FOREGROUND=a1c377,approximate,tag (HTML has its own override)
+attributes,DEFAULT_TEMPLATE_LANGUAGE_COLOR,TEXT,FOREGROUND=e0e1e4 BACKGROUND=18191b,approximate,"text + background (base only, capture unverified)"
+attributes,DEFAULT_VALID_STRING_ESCAPE,,FOREGROUND=82d2ce,exact,string.escape
+attributes,DELETED_TEXT_ATTRIBUTES,,FOREGROUND=bbbbbb BACKGROUND=d73251 EFFECT_COLOR=c3c3c3 EFFECT_TYPE=3,unsupported,no distinct verified capture
+attributes,DEPRECATED_ATTRIBUTES,,EFFECT_COLOR=e0e1e4 EFFECT_TYPE=3,unsupported,needs semantic or project context
+attributes,DIFF_CONFLICT,,BACKGROUND=5c4013 ERROR_STRIPE_COLOR=9f680c,unsupported,editor overlay outside token styling
+attributes,DIFF_DELETED,,BACKGROUND=782535 ERROR_STRIPE_COLOR=d73251,unsupported,editor overlay outside token styling
+attributes,DIFF_INSERTED,,BACKGROUND=164e3c ERROR_STRIPE_COLOR=14835e,unsupported,editor overlay outside token styling
+attributes,DIFF_MODIFIED,,BACKGROUND=10447f ERROR_STRIPE_COLOR=870e4,unsupported,editor overlay outside token styling
+attributes,DOC_TIPS_SHORTCUT,,FOREGROUND=898e94 EFFECT_COLOR=7a7f86,unsupported,editor overlay outside token styling
+attributes,DUPLICATE_FROM_SERVER,,BACKGROUND=30322b,unsupported,diagnostic or search overlay owns styling
+attributes,ENUM_CONST,,FOREGROUND=d6d6dd,exact,java:constant.enum
+attributes,ERRORS_ATTRIBUTES,,EFFECT_COLOR=e1465e ERROR_STRIPE_COLOR=e1465e EFFECT_TYPE=4,unsupported,diagnostic or search overlay owns styling
+attributes,EVALUATED_EXPRESSION_ATTRIBUTES,,BACKGROUND=3e4147,unsupported,editor overlay outside token styling
+attributes,EVALUATED_EXPRESSION_EXECUTION_LINE_ATTRIBUTES,,BACKGROUND=4c5157,unsupported,editor overlay outside token styling
+attributes,EXECUTIONPOINT_ATTRIBUTES,,BACKGROUND=3e1e26,unsupported,editor overlay outside token styling
+attributes,FILESTATUS_ERRORS,,EFFECT_COLOR=e1465e ERROR_STRIPE_COLOR=9e2927 EFFECT_TYPE=2,outside editor,IDE surface
+attributes,FOLDED_TEXT_ATTRIBUTES,,FOREGROUND=8c8c8c BACKGROUND=313c48,unsupported,editor overlay outside token styling
+attributes,FOLLOWED_HYPERLINK_ATTRIBUTES,,FOREGROUND=4b8dec EFFECT_COLOR=c7c7ff EFFECT_TYPE=1,unsupported,editor overlay outside token styling
+attributes,First symbol in list,,FOREGROUND=d6d6dd FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,GENERIC_SERVER_ERROR_OR_WARNING,,EFFECT_COLOR=e1465e ERROR_STRIPE_COLOR=e1465e EFFECT_TYPE=4,unsupported,diagnostic or search overlay owns styling
+attributes,GO_BUILTIN_CONSTANT,,FOREGROUND=82d2ce,exact,go:constant.builtin
+attributes,GO_BUILTIN_FUNCTION_CALL,,FOREGROUND=82d2ce,unsupported,needs semantic or project context
+attributes,GO_BUILTIN_TYPE_REFERENCE,,FOREGROUND=82d2ce,unsupported,needs semantic or project context
+attributes,GO_BUILTIN_VARIABLE,,FOREGROUND=82d2ce,unsupported,needs semantic or project context
+attributes,GO_COMMENT_REFERENCE,DEFAULT_LINE_COMMENT,FOREGROUND=909194,approximate,"comment (base only, capture unverified)"
+attributes,GO_EXPORTED_FUNCTION,,FONT_TYPE=1,unsupported,needs semantic or project context
+attributes,GO_EXPORTED_FUNCTION_CALL,,FOREGROUND=ebc88d,approximate,go:function (visibility unresolved)
+attributes,GO_EXPORTED_INTERFACE_REFERENCE,,FOREGROUND=87c3ff,unsupported,needs semantic or project context
+attributes,GO_EXPORTED_STRUCT_REFERENCE,,FOREGROUND=87c3ff,unsupported,needs semantic or project context
+attributes,GO_LOCAL_FUNCTION,,,unresolved,empty source style
+attributes,GO_LOCAL_FUNCTION_CALL,DEFAULT_FUNCTION_CALL,FOREGROUND=ebc88d,approximate,"function (base only, capture unverified)"
+attributes,GO_LOCAL_INTERFACE_REFERENCE,,FOREGROUND=87c3ff,unsupported,no distinct verified capture
+attributes,GO_LOCAL_STRUCT_REFERENCE,,FOREGROUND=87c3ff,unsupported,no distinct verified capture
+attributes,GO_METHOD_RECEIVER,,FOREGROUND=d6d6dd,unsupported,no distinct verified capture
+attributes,GO_PACKAGE,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,GO_PACKAGE_EXPORTED_INTERFACE,,,unresolved,empty source style
+attributes,GO_PACKAGE_EXPORTED_STRUCT,,,unresolved,empty source style
+attributes,GO_PACKAGE_LOCAL_INTERFACE,,,unresolved,empty source style
+attributes,GO_PACKAGE_LOCAL_STRUCT,,,unresolved,empty source style
+attributes,GO_SHADOWING_VARIABLE,,FOREGROUND=e09b70,unsupported,needs semantic or project context
+attributes,GO_SYNTAX_UPDATE,,EFFECT_COLOR=4b8dec EFFECT_TYPE=2,unsupported,no distinct verified capture
+attributes,GO_TYPE_REFERENCE,,FOREGROUND=82d2ce,unsupported,no distinct verified capture
+attributes,GO_TYPE_SPECIFICATION,,,unresolved,empty source style
+attributes,GRAMMAR_ERROR,,EFFECT_COLOR=865a15 EFFECT_TYPE=2,unsupported,diagnostic or search overlay owns styling
+attributes,HTML_ATTRIBUTE_NAME,DEFAULT_ATTRIBUTE,FOREGROUND=af9cff,exact,html:property
+attributes,HTML_ATTRIBUTE_VALUE,DEFAULT_STRING,FOREGROUND=e394dc,exact,html:string
+attributes,HTML_CODE,,,unresolved,empty source style
+attributes,HTML_CUSTOM_TAG_NAME,,FOREGROUND=e09b70,approximate,html:keyword.tag (no custom element distinction)
+attributes,HTML_ENTITY_REFERENCE,DEFAULT_ENTITY,FOREGROUND=e09b70,unsupported,no distinct verified capture
+attributes,HTML_TAG,,FOREGROUND=909194,approximate,html:punctuation.bracket (different color)
+attributes,HTML_TAG_NAME,,FOREGROUND=87c3ff,exact,html:keyword.tag
+attributes,HTTP_REQUEST_PARAMETER_NAME,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,HTTP_REQUEST_PARAMETER_VALUE,,FOREGROUND=e394dc,unsupported,no distinct verified capture
+attributes,HYPERLINK_ATTRIBUTES,,FOREGROUND=4b8dec EFFECT_TYPE=1,unsupported,editor overlay outside token styling
+attributes,IDENTIFIER_UNDER_CARET_ATTRIBUTES,,BACKGROUND=334252 ERROR_STRIPE_COLOR=5f7288,unsupported,diagnostic or search overlay owns styling
+attributes,IMPLICIT_ANONYMOUS_CLASS_PARAMETER_ATTRIBUTES,CLASS_NAME_ATTRIBUTES,,unresolved,missing base CLASS_NAME_ATTRIBUTES
+attributes,INACTIVE_HYPERLINK_ATTRIBUTES,,FOREGROUND=4b8dec EFFECT_COLOR=4b8dec EFFECT_TYPE=1,unsupported,editor overlay outside token styling
+attributes,INFO_ATTRIBUTES,,EFFECT_COLOR=646b71 ERROR_STRIPE_COLOR=5d636b EFFECT_TYPE=4,unsupported,diagnostic or search overlay owns styling
+attributes,INJECTED_LANGUAGE_FRAGMENT,,BACKGROUND=1f392d,unsupported,editor overlay outside token styling
+attributes,INLAY_BUTTON_DEFAULT,,FOREGROUND=898e94 EFFECT_COLOR=ffffff,unsupported,editor overlay outside token styling
+attributes,INLAY_BUTTON_FOCUSED,,FOREGROUND=e0e1e4 EFFECT_COLOR=ffffff,unsupported,editor overlay outside token styling
+attributes,INLAY_BUTTON_HINT,,FOREGROUND=898e94,unsupported,editor overlay outside token styling
+attributes,INLAY_BUTTON_HOVERED,,FOREGROUND=e0e1e4 EFFECT_COLOR=ffffff,unsupported,editor overlay outside token styling
+attributes,INLAY_DEFAULT,,FOREGROUND=898e94 BACKGROUND=ffffff,unsupported,editor overlay outside token styling
+attributes,INLAY_TEXT_WITHOUT_BACKGROUND,,FOREGROUND=898e94,unsupported,editor overlay outside token styling
+attributes,INLINE_PARAMETER_HINT,,FOREGROUND=898e94 BACKGROUND=ffffff,unsupported,editor overlay outside token styling
+attributes,INLINE_PARAMETER_HINT_CURRENT,,FOREGROUND=e0e1e4 BACKGROUND=225090,unsupported,editor overlay outside token styling
+attributes,INLINE_PARAMETER_HINT_HIGHLIGHTED,,FOREGROUND=e0e1e4 BACKGROUND=4c5157,unsupported,editor overlay outside token styling
+attributes,INLINE_PROMPT,,FOREGROUND=7f80f9,unsupported,editor overlay outside token styling
+attributes,INLINE_PROMPT_PROGRESS_DARK,,FOREGROUND=726cf9,unsupported,editor overlay outside token styling
+attributes,INLINE_PROMPT_PROGRESS_LIGHT,,FOREGROUND=bdc0fa,unsupported,editor overlay outside token styling
+attributes,INLINE_STACK_FRAMES,,BACKGROUND=382f3b,unsupported,editor overlay outside token styling
+attributes,INLINE_SUGGESTION,,FOREGROUND=7a7f86,unsupported,editor overlay outside token styling
+attributes,IVAR,,FOREGROUND=d6d6dd,unsupported,no distinct verified capture
+attributes,JAVA_DOC_MARKUP,,BACKGROUND=223f22,unsupported,no distinct verified capture
+attributes,JS.EXPORTED.FUNCTION,,FOREGROUND=ebc88d,approximate,javascript:function (visibility unresolved)
+attributes,JS.FUNCTION_DECLARATION_IDENTIFIER,,FONT_TYPE=1,exact,javascript:function.declaration
+attributes,JS.GLOBAL_FUNCTION,,FOREGROUND=ebc88d,approximate,javascript:function (scope unresolved)
+attributes,JS.GLOBAL_VARIABLE,,FOREGROUND=af9cff,unsupported,needs semantic or project context
+attributes,JS.INSTANCE_MEMBER_FUNCTION,DEFAULT_INSTANCE_METHOD,,unresolved,missing base DEFAULT_INSTANCE_METHOD
+attributes,JS.INSTANCE_MEMBER_VARIABLE,,FOREGROUND=d6d7da,approximate,javascript:property (different color and shared scope)
+attributes,JS.JSX_CLIENT_COMPONENT,,FOREGROUND=e09b70,unsupported,no distinct verified capture
+attributes,JS.LABEL,,FOREGROUND=d6d7da,unsupported,no distinct verified capture
+attributes,JS.LOCAL_VARIABLE,DEFAULT_LOCAL_VARIABLE,,unresolved,missing base DEFAULT_LOCAL_VARIABLE
+attributes,JS.PARAMETER,,FOREGROUND=a1c377,approximate,javascript:variable.parameter (simple parameters)
+attributes,JS.PARENTHS,,FOREGROUND=d1d1d1,unsupported,no distinct verified capture
+attributes,JS.REGEXP,,FOREGROUND=82d2ce,exact,javascript:string.special.regex
+attributes,JS.THIS_IDENTIFIER,,FOREGROUND=cc7c8a,exact,javascript:variable.builtin.this
+attributes,JSON.KEYWORD,,FOREGROUND=82d2ce,exact,json:boolean + constant.builtin
+attributes,JSON.PROPERTY_KEY,,FOREGROUND=af9cff,exact,json:property
+attributes,KOTLIN_ANNOTATION_ATTRIBUTE_NAME_ATTRIBUTES,,FOREGROUND=add1de,approximate,kotlin:parameter.named (annotation context unresolved)
+attributes,KOTLIN_BACKING_FIELD_VARIABLE,,,unresolved,empty source style
+attributes,KOTLIN_CONTEXT_ARGUMENT,KOTLIN_NAMED_ARGUMENT,FOREGROUND=add1de,approximate,"kotlin:parameter.named (base only, capture unverified)"
+attributes,KOTLIN_COROUTINE_DEBUGGER_VALUE,,FOREGROUND=f87c88,unsupported,no distinct verified capture
+attributes,KOTLIN_DYNAMIC_FUNCTION_CALL,,FOREGROUND=ebc88d,unsupported,needs semantic or project context
+attributes,KOTLIN_DYNAMIC_PROPERTY_CALL,,,unresolved,empty source style
+attributes,KOTLIN_ENUM_ENTRY,,FOREGROUND=af9cff FONT_TYPE=2,exact,kotlin:constant.enum
+attributes,KOTLIN_FUNCTION_DECLARATION,,FONT_TYPE=1,exact,kotlin:function.declaration
+attributes,KOTLIN_LABEL,,,unresolved,empty source style
+attributes,KOTLIN_LABEL_AT,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,KOTLIN_MUTABLE_VARIABLE,,EFFECT_COLOR=555558 EFFECT_TYPE=1,approximate,"kotlin:variable.local.mutable (file-local bindings, straight underline)"
+attributes,KOTLIN_NAMED_ARGUMENT,,FOREGROUND=add1de,exact,kotlin:parameter.named
+attributes,KOTLIN_PACKAGE_FUNCTION_CALL,,FOREGROUND=ebc88d,approximate,kotlin:function.call (scope unresolved)
+attributes,KOTLIN_PACKAGE_PROPERTY,,FOREGROUND=af9cff FONT_TYPE=2 EFFECT_COLOR=555558 EFFECT_TYPE=1,approximate,"kotlin:variable.package (declaration italics, mutable bindings underlined)"
+attributes,KOTLIN_SMART_CAST_RECEIVER,,BACKGROUND=1f392d,unsupported,needs semantic or project context
+attributes,KOTLIN_SMART_CAST_VALUE,,BACKGROUND=1f392d,unsupported,needs semantic or project context
+attributes,KOTLIN_SMART_CONSTANT,,BACKGROUND=1f392d,unsupported,needs semantic or project context
+attributes,KOTLIN_TYPE_PARAMETER,,FOREGROUND=add1de,exact,kotlin:type.parameter
+attributes,KUBERNETES_POD_STATUS_ERROR,,FOREGROUND=ec5d6f BACKGROUND=ec5d6f,outside editor,IDE surface
+attributes,KUBERNETES_POD_STATUS_OTHER,,FOREGROUND=898e94 BACKGROUND=898e94,outside editor,IDE surface
+attributes,KUBERNETES_POD_STATUS_SUCCESS,,FOREGROUND=409d78 BACKGROUND=409d78,outside editor,IDE surface
+attributes,LABEL,,FOREGROUND=83d6c5,unsupported,no distinct verified capture
+attributes,LESS_VARIABLE,,FOREGROUND=d6d6dd,unsupported,no dedicated grammar or IDE plugin binding
+attributes,LINE_FULL_COVERAGE,,FOREGROUND=14835e FONT_TYPE=1,unsupported,editor overlay outside token styling
+attributes,LINE_NONE_COVERAGE,,FOREGROUND=d73251 FONT_TYPE=1,unsupported,editor overlay outside token styling
+attributes,LINE_PARTIAL_COVERAGE,,FOREGROUND=9f680c FONT_TYPE=1,unsupported,editor overlay outside token styling
+attributes,LIVE_TEMPLATE_ATTRIBUTES,,EFFECT_COLOR=2a7deb,unsupported,editor overlay outside token styling
+attributes,LIVE_TEMPLATE_INACTIVE_SEGMENT,,EFFECT_COLOR=7a7f86,unsupported,editor overlay outside token styling
+attributes,LOCAL_VARIABLE_ATTRIBUTES,,,unresolved,empty source style
+attributes,LOG_DEBUG_OUTPUT,,FOREGROUND=71a3ef,outside editor,IDE surface
+attributes,LOG_ERROR_OUTPUT,,FOREGROUND=e394dc FONT_TYPE=1,outside editor,IDE surface
+attributes,LOG_EXPIRED_ENTRY,,FOREGROUND=595959,outside editor,IDE surface
+attributes,LOG_INFO_OUTPUT,,FOREGROUND=69b090,outside editor,IDE surface
+attributes,LOG_VERBOSE_OUTPUT,,FOREGROUND=e0e1e4,outside editor,IDE surface
+attributes,LOG_WARNING_OUTPUT,,FOREGROUND=f87c88,outside editor,IDE surface
+attributes,LUA_DOC_TAG,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,LUA_FIELD,,,unresolved,empty source style
+attributes,LUA_GLOBAL_FUNCTION_ID,,FOREGROUND=ebc88d,approximate,lua:function (scope unresolved)
+attributes,LUA_GLOBAL_VAR,,FOREGROUND=ebc88d,unsupported,needs semantic or project context
+attributes,LUA_NUMBER,,FOREGROUND=af9cff,exact,lua:number
+attributes,LUA_OPERATORS,,FOREGROUND=82d2ce,exact,lua:operator
+attributes,LUA_PARAMETER,,,unresolved,empty source style
+attributes,LUA_PRIMITIVE_TYPE,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,LUA_REGION_DESC,,FOREGROUND=909194,unsupported,no distinct verified capture
+attributes,LUA_SELF,,FOREGROUND=cc7c8a,exact,lua:variable.builtin
+attributes,LUA_STD_API,,FOREGROUND=ebc88d EFFECT_TYPE=2,unsupported,needs semantic or project context
+attributes,LUA_UP_VALUE,,EFFECT_TYPE=1,unsupported,needs semantic or project context
+attributes,MACRONAME,,FOREGROUND=efb080,unsupported,no distinct verified capture
+attributes,MARKDOWN_ALERT_TITLE_CAUTION,,FOREGROUND=f87c88 BACKGROUND=742831,unsupported,no distinct verified capture
+attributes,MARKDOWN_ALERT_TITLE_IMPORTANT,,FOREGROUND=c08fe0 BACKGROUND=55346a,unsupported,no distinct verified capture
+attributes,MARKDOWN_ALERT_TITLE_NOTE,,FOREGROUND=71a3ef BACKGROUND=224271,unsupported,no distinct verified capture
+attributes,MARKDOWN_ALERT_TITLE_TIP,,FOREGROUND=69b090 BACKGROUND=234939,unsupported,no distinct verified capture
+attributes,MARKDOWN_ALERT_TITLE_WARNING,,FOREGROUND=cd984d BACKGROUND=573d18,unsupported,diagnostic or search overlay owns styling
+attributes,MARKDOWN_AUTO_LINK,,FOREGROUND=4b8dec EFFECT_TYPE=1,unsupported,no distinct verified capture
+attributes,MARKDOWN_BLOCK_QUOTE,,FOREGROUND=999a9b BACKGROUND=2a2b2d,approximate,markdown:markup.quote (includes markers)
+attributes,MARKDOWN_BLOCK_QUOTE_MARKER,,FOREGROUND=7a7f86,unsupported,no distinct verified capture
+attributes,MARKDOWN_CITATION,,FOREGROUND=4b8dec,unsupported,no distinct verified capture
+attributes,MARKDOWN_CODE_BLOCK,,FOREGROUND=e0e1e4 BACKGROUND=2a2b2d,approximate,markup.raw (different background)
+attributes,MARKDOWN_CODE_FENCE,,FOREGROUND=e0e1e4 BACKGROUND=2a2b2d,approximate,markup.raw (different background)
+attributes,MARKDOWN_CODE_SPAN,DEFAULT_STRING,FOREGROUND=e394dc,approximate,"string (base only, capture unverified)"
+attributes,MARKDOWN_EXPLICIT_LINK,,FOREGROUND=4b8dec,approximate,markup.link.label and markup.link.url (separate ranges)
+attributes,MARKDOWN_FOOTNOTE_DEFINITION,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,MARKDOWN_HEADER,,FOREGROUND=c3c5c9 BACKGROUND=242527,unsupported,no distinct verified capture
+attributes,MARKDOWN_HEADER_LEVEL_1,,FOREGROUND=ebc88d,exact,markup.heading.1
+attributes,MARKDOWN_HEADER_LEVEL_2,,FOREGROUND=ebc88d,exact,markup.heading.2
+attributes,MARKDOWN_HEADER_LEVEL_3,,FOREGROUND=ebc88d,exact,markup.heading.3
+attributes,MARKDOWN_HEADER_LEVEL_4,,FOREGROUND=ebc88d,exact,markup.heading.4
+attributes,MARKDOWN_HEADER_LEVEL_5,,FOREGROUND=ebc88d,exact,markup.heading.5
+attributes,MARKDOWN_HEADER_LEVEL_6,,FOREGROUND=ebc88d,exact,markup.heading.6
+attributes,MARKDOWN_HTML_BLOCK,,FOREGROUND=e394dc,unsupported,no distinct verified capture
+attributes,MARKDOWN_INLINE_FOOTNOTE,,FOREGROUND=4b8dec,unsupported,no distinct verified capture
+attributes,MARKDOWN_INLINE_HTML,,FOREGROUND=e394dc,unsupported,no distinct verified capture
+attributes,MARKDOWN_LINK_DESTINATION,,FOREGROUND=4b8dec,exact,markup.link.url
+attributes,MARKDOWN_LINK_LABEL,,FOREGROUND=4b8dec,exact,markup.link.label
+attributes,MARKDOWN_LINK_TEXT,,FOREGROUND=4b8dec EFFECT_TYPE=1,approximate,markup.link.label (effect not verified)
+attributes,MARKDOWN_LIST_ITEM,,,unresolved,empty source style
+attributes,MARKDOWN_REFERENCE_LINK,,FOREGROUND=4b8dec,unsupported,no distinct verified capture
+attributes,MARKDOWN_STRIKE_THROUGH,,FOREGROUND=909194 EFFECT_TYPE=3,exact,markdown:markup.strikethrough
+attributes,MARKED_FOR_REMOVAL_ATTRIBUTES,,FOREGROUND=e0e1e4 EFFECT_COLOR=e0e1e4 EFFECT_TYPE=3,unsupported,needs semantic or project context
+attributes,MATCHED_BRACE_ATTRIBUTES,,BACKGROUND=154335 FONT_TYPE=1,unsupported,diagnostic or search overlay owns styling
+attributes,MERMAID_DIAGRAM_NAME,MERMAID_KEYWORD,FOREGROUND=82d2ce,approximate,"keyword (base only, capture unverified)"
+attributes,MERMAID_EDGE,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,MERMAID_FRONTMATTER_DELIMITER,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,MERMAID_GENERIC,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,MERMAID_IDENTIFIER,DEFAULT_IDENTIFIER,FOREGROUND=e0e1e4,approximate,"text (base only, capture unverified)"
+attributes,MERMAID_KEYWORD,DEFAULT_KEYWORD,FOREGROUND=82d2ce,approximate,"keyword (base only, capture unverified)"
+attributes,MERMAID_NOTE,MERMAID_STRING,,unresolved,missing base MERMAID_STRING
+attributes,MERMAID_TITLE,MERMAID_STRING,,unresolved,missing base MERMAID_STRING
+attributes,NG.SIGNAL,TS.INSTANCE_MEMBER_FUNCTION,,unresolved,missing base TS.INSTANCE_MEMBER_FUNCTION
+attributes,NGINX_IDENTIFIER,,FOREGROUND=af9cff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,NGINX_VALUE,,FOREGROUND=e0e1e4,unsupported,no dedicated grammar or IDE plugin binding
+attributes,NGINX_VARIABLE,,FOREGROUND=87c3ff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,NOT_TOP_FRAME_ATTRIBUTES,,BACKGROUND=142a43,unsupported,editor overlay outside token styling
+attributes,NOT_USED_ELEMENT_ATTRIBUTES,,FOREGROUND=9c9ea0,unsupported,diagnostic or search overlay owns styling
+attributes,OC.BUILTIN_TYPE_KEYWORD,,FOREGROUND=87c3ff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.CONDITIONALLY_NOT_COMPILED,,FOREGROUND=627347,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.CPP_KEYWORD,,FOREGROUND=83d6c5,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.DEPENDENT_CODE,,FOREGROUND=af9cff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.DIRECTIVE,,FOREGROUND=a2c477,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.EXTERN_VARIABLE,,FOREGROUND=d6d6dd,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.FUNCTION_DECLARATION,,FOREGROUND=e1e0e4 FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.KEYWORD,,FOREGROUND=83d6c5,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.LOCAL_VARIABLE,,FOREGROUND=d6d6dd,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.MACRONAME,,FOREGROUND=e1e0e4,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.MESSAGE_ARGUMENT,,FOREGROUND=efb080,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.NAMESPACE_LIKE,,FOREGROUND=87c3ff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.NUMBER,,FOREGROUND=ebc88d,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.PARAMETER,,FOREGROUND=d6d6dd,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.PROPERTY,,FOREGROUND=d6d6dd,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.SELFSUPERTHIS,,FOREGROUND=cc7c8a,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.STRING,,FOREGROUND=e394dc,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.STRUCT_FIELD,,FOREGROUND=af9cff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.STRUCT_LIKE,,FOREGROUND=87c3ff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.TEMPLATE_VALUE,,FOREGROUND=e1e0e4,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC.TYPEDEF,,FOREGROUND=87c3ff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,OC_FORMAT_TOKEN,,FOREGROUND=e394dc,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PACKAGE_PRIVATE_REFERENCE,,,unresolved,empty source style
+attributes,PERL_ANNOTATION,,FOREGROUND=909194,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_ARRAY,,,unresolved,empty source style
+attributes,PERL_ARRAY_BUILTIN,,,unresolved,empty source style
+attributes,PERL_AUTOLOAD,,,unresolved,empty source style
+attributes,PERL_DEREFERENCE,,FOREGROUND=82d2ce,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_EMBED_MARKER,,FOREGROUND=e394dc,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_GLOB_BUILTIN,,FOREGROUND=ebc88d,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_HASH,,,unresolved,empty source style
+attributes,PERL_HASH_BUILTIN,,,unresolved,empty source style
+attributes,PERL_LABEL,,EFFECT_COLOR=e0e1e4 EFFECT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_NUMBER,,FOREGROUND=ebc88d,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_PACKAGE,,,unresolved,empty source style
+attributes,PERL_PACKAGE_PRAGMA,,,unresolved,empty source style
+attributes,PERL_REGEX_QUOTE,,FOREGROUND=e394dc,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_SCALAR,,,unresolved,empty source style
+attributes,PERL_SCALAR_BUILTIN,,,unresolved,empty source style
+attributes,PERL_SQ_STRING,,FOREGROUND=e394dc,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_SUB_ATTRIBUTE,,,unresolved,empty source style
+attributes,PERL_SUB_DECLARATION,,FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_SUB_DEFINITION,,FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PERL_TAG,,FOREGROUND=af9cff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PHP_ALIAS_IDENTIFIER_DECLARATION,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,PHP_CLASS_SELF_REFERENCE,,FOREGROUND=cc7c8a,unsupported,no distinct verified capture
+attributes,PHP_CONSTANT,,FOREGROUND=af9cff FONT_TYPE=2,unsupported,no distinct verified capture
+attributes,PHP_FUNCTION,,FOREGROUND=e0e1e4 FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,PHP_GOTO_LABEL_IDENTIFIER,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,PHP_IDENTIFIER,,FOREGROUND=87c3ff,unsupported,no distinct verified capture
+attributes,PHP_NAMED_ARGUMENT,,,unresolved,empty source style
+attributes,PHP_PARAMETER,,FOREGROUND=add1de,unsupported,no distinct verified capture
+attributes,PHP_STATIC_METHOD,,FOREGROUND=ebc88d FONT_TYPE=2,unsupported,needs semantic or project context
+attributes,PHP_THIS_VAR,,FOREGROUND=cc7c8a,unsupported,no distinct verified capture
+attributes,PHP_VAR,,FOREGROUND=add1de,unsupported,no distinct verified capture
+attributes,PHP_VAR_VAR,,,unresolved,empty source style
+attributes,POWER_SHELL_COMMAND_NAME,,FOREGROUND=ebc88d,unsupported,no dedicated grammar or IDE plugin binding
+attributes,POWER_SHELL_COMMAND_PARAMETER,,,unresolved,empty source style
+attributes,POWER_SHELL_NUMBER,,FOREGROUND=af9cff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,POWER_SHELL_TYPE_NAME,,FONT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PRIVATE_REFERENCE,,,unresolved,empty source style
+attributes,PROPERTIES.INVALID_STRING_ESCAPE,,FOREGROUND=ffc66d BACKGROUND=450505 EFFECT_COLOR=ff0000 EFFECT_TYPE=4,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PROPERTIES.KEY,,FOREGROUND=82d2ce EFFECT_TYPE=1,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PROPERTIES.KEY_VALUE_SEPARATOR,DEFAULT_OPERATION_SIGN,FOREGROUND=e0e1e4,approximate,"operator (base only, capture unverified)"
+attributes,PROPERTIES.STRING_LITERAL_VALUE,,FOREGROUND=e394dc,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PROPERTIES.VALID_STRING_ESCAPE,,FOREGROUND=e0e1e4,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PROPERTIES.VALUE,,FOREGROUND=e0e1e4,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PROTECTED_REFERENCE,,,unresolved,empty source style
+attributes,PROTOCOL_REFERENCE,,FOREGROUND=efb080,unsupported,no distinct verified capture
+attributes,PROTOTEXT_IDENTIFIER,,FOREGROUND=83d6c5,unsupported,no dedicated grammar or IDE plugin binding
+attributes,PUBLIC_REFERENCE,,,unresolved,empty source style
+attributes,PY.ANNOTATION,,,unresolved,empty source style
+attributes,PY.BUILTIN_NAME,,FOREGROUND=ebc88d,exact,python:function.builtin
+attributes,PY.DECORATOR,,FOREGROUND=ebc88d,exact,python:function
+attributes,PY.KEYWORD_ARGUMENT,,,unresolved,empty source style
+attributes,PY.LOCAL_VARIABLE,,,unresolved,empty source style
+attributes,PY.METHOD_CALL,,FOREGROUND=ebc88d,exact,python:function.method
+attributes,PY.NESTED_FUNC_DEFINITION,,FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,PY.PREDEFINED_DEFINITION,,FONT_TYPE=1,unsupported,needs semantic or project context
+attributes,PY.PREDEFINED_USAGE,,,unresolved,empty source style
+attributes,PY.SELF_PARAMETER,,FOREGROUND=cc7c8a,approximate,python:variable.parameter.self (simple parameters)
+attributes,PY.STRING,,FOREGROUND=e394dc,exact,python:string
+attributes,PY.STRING.B,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,PY.TYPE_ANNOTATION,,FOREGROUND=87c3ff,approximate,python:type (partial grammar coverage)
+attributes,PY.TYPE_PARAMETER,,FOREGROUND=add1de,unsupported,no distinct verified capture
+attributes,REASSIGNED_LOCAL_VARIABLE_ATTRIBUTES,,,unresolved,empty source style
+attributes,RECORD_COMPONENT_ATTRIBUTES,,,unresolved,empty source style
+attributes,REGEXP.ESC_CHARACTER,DEFAULT_VALID_STRING_ESCAPE,FOREGROUND=82d2ce,approximate,"string.escape (base only, capture unverified)"
+attributes,REGEXP.META,DEFAULT_KEYWORD,FOREGROUND=82d2ce,approximate,"keyword (base only, capture unverified)"
+attributes,REGEXP.QUOTE_CHARACTER,DEFAULT_VALID_STRING_ESCAPE,FOREGROUND=82d2ce,approximate,"string.escape (base only, capture unverified)"
+attributes,REST.EXPLICIT,,FOREGROUND=83d6c5,unsupported,no dedicated grammar or IDE plugin binding
+attributes,RUNTIME_ERROR,,EFFECT_COLOR=f49810 ERROR_STRIPE_COLOR=e25a6b EFFECT_TYPE=5,unsupported,diagnostic or search overlay owns styling
+attributes,R_FIELD,,,unresolved,empty source style
+attributes,R_FUNCTION_DECLARATION,,FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,R_NAMED_ARGUMENT,,,unresolved,empty source style
+attributes,R_NAMESPACE,,,unresolved,empty source style
+attributes,R_NUMBER,,FOREGROUND=af9cff,exact,r:number
+attributes,R_OPERATION_SIGN,,FOREGROUND=82d2ce,exact,r:operator
+attributes,ReSharper.CSHARP_NAMESPACE_IDENTIFIER,,FOREGROUND=87c3ff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,SASS_COMMENT,CSS.COMMENT,,unresolved,missing base CSS.COMMENT
+attributes,SASS_IDENTIFIER,,FOREGROUND=af9cff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,SASS_MIXIN,,FOREGROUND=aaa0fa,unsupported,no dedicated grammar or IDE plugin binding
+attributes,SASS_NUMBER,,FOREGROUND=ebc88d,unsupported,no dedicated grammar or IDE plugin binding
+attributes,SASS_PROPERTY_NAME,,FOREGROUND=aaa0fa,unsupported,no dedicated grammar or IDE plugin binding
+attributes,SASS_STRING,,FOREGROUND=e394dc,unsupported,no dedicated grammar or IDE plugin binding
+attributes,SASS_VARIABLE,,FOREGROUND=87c3ff,unsupported,no dedicated grammar or IDE plugin binding
+attributes,SEARCH_RESULT_ATTRIBUTES,,BACKGROUND=4d3814,unsupported,diagnostic or search overlay owns styling
+attributes,SQL_COLUMN,,,unresolved,empty source style
+attributes,SQL_DATABASE_OBJECT,,,unresolved,empty source style
+attributes,SQL_LOCAL_ALIAS,,EFFECT_TYPE=1,unsupported,no distinct verified capture
+attributes,SQL_NUMBER,,FOREGROUND=af9cff,exact,sql:number
+attributes,SQL_PRIMARY_KEY_DEFINITION,,FOREGROUND=87c3ff,unsupported,no distinct verified capture
+attributes,SQL_REFERENCE_IDENTIFIER,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,SQL_SCHEMA,,,unresolved,empty source style
+attributes,SQL_TABLE,,,unresolved,empty source style
+attributes,SQL_TYPE,,FOREGROUND=87c3ff,exact,sql:type
+attributes,STATIC_FIELD_IMPORTED_ATTRIBUTES,,FOREGROUND=af9cff FONT_TYPE=2,approximate,java:property.static (missing italic import distinction)
+attributes,STATIC_FINAL_FIELD_ATTRIBUTES,,FOREGROUND=af9cff,exact,java:constant.static
+attributes,STATIC_FINAL_FIELD_IMPORTED_ATTRIBUTES,,FOREGROUND=af9cff FONT_TYPE=2,approximate,java:constant.static (missing italic import distinction)
+attributes,STATIC_METHOD_ATTRIBUTES,,FOREGROUND=ebc88d,exact,java:function.call.static
+attributes,STATIC_METHOD_IMPORTED_ATTRIBUTES,,FOREGROUND=ebc88d,approximate,java:function.call.static (import status unknown)
+attributes,TAB_SELECTED,,BACKGROUND=152a44,outside editor,IDE surface
+attributes,TAB_SELECTED_INACTIVE,,BACKGROUND=28292b,outside editor,IDE surface
+attributes,TAG_ATTR_KEY,,FOREGROUND=aaa0fa,unsupported,no distinct verified capture
+attributes,TEMPLATE_VARIABLE_ATTRIBUTES,,FOREGROUND=af9cff,unsupported,editor overlay outside token styling
+attributes,TERMINAL_CLASS_NAME_LOG_REFERENCE,,EFFECT_COLOR=7a7f86 EFFECT_TYPE=5,outside editor,IDE surface
+attributes,TERMINAL_COMMAND_TO_RUN_USING_IDE,,BACKGROUND=234939,outside editor,IDE surface
+attributes,TEXT,,FOREGROUND=e0e1e4 BACKGROUND=18191b,exact,text + background
+attributes,TEXT_SEARCH_RESULT_ATTRIBUTES,,BACKGROUND=4d3814 EFFECT_COLOR=765010 ERROR_STRIPE_COLOR=d49550,unsupported,diagnostic or search overlay owns styling
+attributes,TEXT_STYLE_ERROR,,EFFECT_COLOR=e09b70 EFFECT_TYPE=5,unsupported,diagnostic or search overlay owns styling
+attributes,TEXT_STYLE_SUGGESTION,,EFFECT_COLOR=87c3ff EFFECT_TYPE=5,unsupported,diagnostic or search overlay owns styling
+attributes,TEXT_STYLE_WARNING,,EFFECT_COLOR=facb66 EFFECT_TYPE=5,unsupported,diagnostic or search overlay owns styling
+attributes,TODO_DEFAULT_ATTRIBUTES,,FOREGROUND=81de8a ERROR_STRIPE_COLOR=d7445b,unsupported,diagnostic or search overlay owns styling
+attributes,TS.DOC_TYPE,,FOREGROUND=909194,unsupported,no distinct verified capture
+attributes,TS.INSTANCE_MEMBER_VARIABLE,,FOREGROUND=af9cff,approximate,typescript:property (static distinction unresolved)
+attributes,TS.PARAMETER,,FOREGROUND=d6d7da,exact,typescript:variable.parameter
+attributes,TS.TYPE_GUARD,,BACKGROUND=223f22,unsupported,no distinct verified capture
+attributes,TS.TYPE_PARAMETER,,FOREGROUND=a6c8d4,approximate,typescript:type.parameter (provider dependent)
+attributes,TYPEDEF,,FOREGROUND=82d2ce,unsupported,no distinct verified capture
+attributes,TYPE_PARAMETER_NAME_ATTRIBUTES,,FOREGROUND=add1de,exact,java:type.parameter
+attributes,TYPO,,EFFECT_COLOR=169068 EFFECT_TYPE=2,unsupported,diagnostic or search overlay owns styling
+attributes,TextMateCustomRule_log.debug,,FOREGROUND=71a3ef BACKGROUND=18191b,outside editor,IDE surface
+attributes,TextMateCustomRule_log.error,,FOREGROUND=e394dc BACKGROUND=18191b FONT_TYPE=1,outside editor,IDE surface
+attributes,TextMateCustomRule_log.info,,FOREGROUND=69b090 BACKGROUND=18191b,outside editor,IDE surface
+attributes,TextMateCustomRule_log.warning,,FOREGROUND=f87c88 BACKGROUND=18191b,outside editor,IDE surface
+attributes,UNMATCHED_BRACE_ATTRIBUTES,,BACKGROUND=583535,unsupported,diagnostic or search overlay owns styling
+attributes,WARNING_ATTRIBUTES,,EFFECT_COLOR=facb66 ERROR_STRIPE_COLOR=e59408 EFFECT_TYPE=4,unsupported,diagnostic or search overlay owns styling
+attributes,WRITE_IDENTIFIER_UNDER_CARET_ATTRIBUTES,,BACKGROUND=3d1d26 ERROR_STRIPE_COLOR=ffb0b5,unsupported,diagnostic or search overlay owns styling
+attributes,WRITE_SEARCH_RESULT_ATTRIBUTES,,BACKGROUND=51202b,unsupported,diagnostic or search overlay owns styling
+attributes,WRONG_REFERENCES_ATTRIBUTES,,EFFECT_COLOR=e1465e EFFECT_TYPE=4,unsupported,diagnostic or search overlay owns styling
+attributes,XML_ATTRIBUTE_NAME,DEFAULT_ATTRIBUTE,FOREGROUND=af9cff,approximate,"attribute (base only, capture unverified)"
+attributes,XML_CUSTOM_TAG_NAME,,FOREGROUND=e09b70,unsupported,no distinct verified capture
+attributes,XML_DOCTYPE,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,XML_ENTITY_REFERENCE,,FOREGROUND=e09b70,unsupported,no distinct verified capture
+attributes,XML_NS_PREFIX,,FOREGROUND=a1c377,unsupported,no distinct verified capture
+attributes,XML_PROLOGUE,,,unresolved,empty source style
+attributes,XML_TAG,,FOREGROUND=555558,unsupported,no distinct verified capture
+attributes,XML_TAG_DATA,TEXT,FOREGROUND=e0e1e4 BACKGROUND=18191b,approximate,"text + background (base only, capture unverified)"
+attributes,XML_TAG_NAME,,FOREGROUND=87c3ff,unsupported,no distinct verified capture
+attributes,YAML_ALIAS,,FOREGROUND=e09b70,exact,yaml:type.alias
+attributes,YAML_ANCHOR,,FOREGROUND=a8cc7c,exact,yaml:type.anchor
+attributes,YAML_SCALAR_LIST,,FOREGROUND=e0e1e4,approximate,yaml:string (no separate list color)
+attributes,YAML_SCALAR_STRING,,FOREGROUND=af9cff,exact,yaml:string
+attributes,YAML_SCALAR_VALUE,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,YAML_SINGLE_QUOTED_STRING,,FOREGROUND=af9cff,exact,yaml:string
+attributes,YAML_TEXT,,FOREGROUND=af9cff,unsupported,no distinct verified capture
+attributes,ZIG_BUILTIN,,FOREGROUND=a8cc7c,exact,zig:function.builtin
+attributes,ZIG_FIELD_TYPE,,FOREGROUND=87c3ff,unsupported,no distinct verified capture
+attributes,ZIG_FUNCTION_DECL,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,ZIG_VARIABLE,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,ZIG_VARIABLE_DECL,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.ASSOC_FUNCTION,,FOREGROUND=e0e1e4 FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,org.rust.ATTRIBUTE_PUNCTUATION,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.BOOLEAN,,FOREGROUND=82d2ce,unsupported,no distinct verified capture
+attributes,org.rust.CFG_DISABLED_CODE,,FOREGROUND=767676,unsupported,needs semantic or project context
+attributes,org.rust.CHAR,,FOREGROUND=ebc88d,unsupported,no distinct verified capture
+attributes,org.rust.CONSTANT,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.CONST_PARAMETER,,FOREGROUND=af9cff FONT_TYPE=2,unsupported,no distinct verified capture
+attributes,org.rust.CRATE,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.DOC_EMPHASIS,,FONT_TYPE=2,unsupported,no distinct verified capture
+attributes,org.rust.FUNCTION,,FOREGROUND=e0e1e4 FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,org.rust.LIFETIME,,FOREGROUND=a8cc7c,unsupported,no distinct verified capture
+attributes,org.rust.MACRO,,FOREGROUND=a8cc7c,exact,rust:function.macro
+attributes,org.rust.MACRO_BINDING_IDENTIFIER,,FOREGROUND=87c3ff,unsupported,no distinct verified capture
+attributes,org.rust.MACRO_COLON,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.MACRO_DOLLAR,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.MACRO_GROUP_ELEMENTS,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.MACRO_IDENTIFIER,,FOREGROUND=a8cc7c,exact,rust:function.macro
+attributes,org.rust.MACRO_RULES,,FOREGROUND=82d2ce,unsupported,no distinct verified capture
+attributes,org.rust.METHOD,,FOREGROUND=e0e1e4 FONT_TYPE=1,unsupported,no distinct verified capture
+attributes,org.rust.MODULE,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.MUT_BINDING,,FOREGROUND=e0e1e4,unsupported,needs semantic or project context
+attributes,org.rust.MUT_STATIC,,FOREGROUND=e0e1e4,unsupported,needs semantic or project context
+attributes,org.rust.PRIMITIVE_TYPE,,FOREGROUND=82bbf4,exact,rust:type.builtin
+attributes,org.rust.Q_OPERATOR,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.rust.SELF_EXPRESSION,,FOREGROUND=cc7c8a,exact,rust:variable.builtin
+attributes,org.rust.SELF_PARAMETER,,FOREGROUND=cc7c8a,approximate,rust:variable.builtin (parameter capture can override)
+attributes,org.rust.STATIC,,FOREGROUND=e0e1e4,unsupported,needs semantic or project context
+attributes,org.rust.TYPE_PARAMETER,,FOREGROUND=add1de,unsupported,no distinct verified capture
+attributes,org.rust.UNION,,FOREGROUND=85c0fc,unsupported,no distinct verified capture
+attributes,org.rust.UNSAFE_CODE,,BACKGROUND=5a3a14,unsupported,needs semantic or project context
+attributes,org.rust.VARIABLE,,FOREGROUND=e0e1e4,unsupported,no distinct verified capture
+attributes,org.toml.BOOLEAN,,FOREGROUND=82d2ce,exact,toml:constant.builtin
+attributes,org.toml.DATE,,FOREGROUND=af9cff,exact,toml:string.special
+colors,ADDED_LINES_COLOR,,14835E,unsupported,editor chrome without a corresponding palette role
+colors,ANNOTATIONS_COLOR,,9EA3A8,unsupported,editor chrome without a corresponding palette role
+colors,ANNOTATIONS_LAST_COMMIT_COLOR,,F8F8F9,unsupported,editor chrome without a corresponding palette role
+colors,ActionButton.iconTextForeground,,E0E1E4,outside editor,IDE surface
+colors,BLOCK_TERMINAL_BLOCK_BACKGROUND_END,,225090,outside editor,IDE surface
+colors,BLOCK_TERMINAL_BLOCK_BACKGROUND_START,,225090,outside editor,IDE surface
+colors,BLOCK_TERMINAL_DEFAULT_FOREGROUND,,E0E1E4,outside editor,IDE surface
+colors,BLOCK_TERMINAL_ERROR_BLOCK_STROKE_COLOR,,EC5D6F,outside editor,IDE surface
+colors,BLOCK_TERMINAL_GENERATE_COMMAND_CARET_COLOR,,726CF9,outside editor,IDE surface
+colors,BLOCK_TERMINAL_GENERATE_COMMAND_PLACEHOLDER_FOREGROUND,,7F80F9,outside editor,IDE surface
+colors,BLOCK_TERMINAL_INACTIVE_SELECTED_BLOCK_BACKGROUND,,4C5157,outside editor,IDE surface
+colors,BLOCK_TERMINAL_INACTIVE_SELECTED_BLOCK_STROKE_COLOR,,E0E1E4,outside editor,IDE surface
+colors,BLOCK_TERMINAL_PROMPT_SEPARATOR_COLOR,,FFFFFF1B,outside editor,IDE surface
+colors,BLOCK_TERMINAL_SELECTED_BLOCK_BACKGROUND,,18263C,outside editor,IDE surface
+colors,BLOCK_TERMINAL_SELECTED_BLOCK_STROKE_COLOR,,2A7DEB,outside editor,IDE surface
+colors,Bookmark.Mnemonic.iconBackground,,665234,outside editor,IDE surface
+colors,Bookmark.Mnemonic.iconBorderColor,,CD984D,outside editor,IDE surface
+colors,Bookmark.iconBackground,,CD984D,outside editor,IDE surface
+colors,CARET_COLOR,,E0E1E4,unsupported,editor chrome without a corresponding palette role
+colors,CARET_ROW_COLOR,,152538,exact,selectedLineBackground
+colors,CONSOLE_BACKGROUND_KEY,,18191B,outside editor,IDE surface
+colors,DELETED_LINES_COLOR,,D73251,unsupported,editor chrome without a corresponding palette role
+colors,DIFF_SEPARATOR_WAVE,,FFFFFF2C,unsupported,editor chrome without a corresponding palette role
+colors,DOCUMENTATION_COLOR,,252629,unsupported,editor chrome without a corresponding palette role
+colors,DOC_COMMENT_GUIDE,,14835E66,unsupported,editor chrome without a corresponding palette role
+colors,DOC_COMMENT_LINK,,4B8DEC,unsupported,editor chrome without a corresponding palette role
+colors,FILESTATUS_ADDED,,69B090,outside editor,IDE surface
+colors,FILESTATUS_COPIED,,69B090,outside editor,IDE surface
+colors,FILESTATUS_DELETED,,6E747B,outside editor,IDE surface
+colors,FILESTATUS_IDEA_FILESTATUS_DELETED_FROM_FILE_SYSTEM,,6E747B,outside editor,IDE surface
+colors,FILESTATUS_IDEA_FILESTATUS_IGNORED,,E09B70,outside editor,IDE surface
+colors,FILESTATUS_IDEA_FILESTATUS_MERGED_WITH_BOTH_CONFLICTS,,EC5D6F,outside editor,IDE surface
+colors,FILESTATUS_IDEA_FILESTATUS_MERGED_WITH_CONFLICTS,,EC5D6F,outside editor,IDE surface
+colors,FILESTATUS_IDEA_FILESTATUS_MERGED_WITH_PROPERTY_CONFLICTS,,EC5D6F,outside editor,IDE surface
+colors,FILESTATUS_IDEA_SVN_FILESTATUS_EXTERNAL,,749940,outside editor,IDE surface
+colors,FILESTATUS_IDEA_SVN_FILESTATUS_OBSTRUCTED,,73763D,outside editor,IDE surface
+colors,FILESTATUS_IDEA_SVN_REPLACED,,91B169,outside editor,IDE surface
+colors,FILESTATUS_IGNORE.PROJECT_VIEW.IGNORED,,6E747B,outside editor,IDE surface
+colors,FILESTATUS_MERGED,,E394DC,outside editor,IDE surface
+colors,FILESTATUS_MODIFIED,,71A3EF,outside editor,IDE surface
+colors,FILESTATUS_NOT_CHANGED_IMMEDIATE,,71A3EF,outside editor,IDE surface
+colors,FILESTATUS_NOT_CHANGED_RECURSIVE,,71A3EF,outside editor,IDE surface
+colors,FILESTATUS_RENAMED,,71A3EF,outside editor,IDE surface
+colors,FILESTATUS_UNKNOWN,,F87C88,outside editor,IDE surface
+colors,FILESTATUS_addedOutside,,69B090,outside editor,IDE surface
+colors,FILESTATUS_changelistConflict,,EC5D6F,outside editor,IDE surface
+colors,FILESTATUS_modifiedOutside,,71A3EF,outside editor,IDE surface
+colors,FOLDED_TEXT_BORDER_COLOR,,FFFFFF1B,unsupported,editor chrome without a corresponding palette role
+colors,GUTTER_BACKGROUND,,181818,exact,gutterBackground
+colors,HTML_TAG_TREE_LEVEL0,,87C3FF,unsupported,editor chrome without a corresponding palette role
+colors,HTML_TAG_TREE_LEVEL1,,E09B70,unsupported,editor chrome without a corresponding palette role
+colors,HTML_TAG_TREE_LEVEL2,,82D2CE,unsupported,editor chrome without a corresponding palette role
+colors,HTML_TAG_TREE_LEVEL3,,EBC88D,unsupported,editor chrome without a corresponding palette role
+colors,HTML_TAG_TREE_LEVEL4,,E394DC,unsupported,editor chrome without a corresponding palette role
+colors,HTML_TAG_TREE_LEVEL5,,AF9CFF,unsupported,editor chrome without a corresponding palette role
+colors,IGNORED_ADDED_LINES_BORDER_COLOR,,1E7857,unsupported,editor chrome without a corresponding palette role
+colors,IGNORED_DELETED_LINES_BORDER_COLOR,,C72C49,unsupported,editor chrome without a corresponding palette role
+colors,IGNORED_MODIFIED_LINES_BORDER_COLOR,,1868CB,unsupported,editor chrome without a corresponding palette role
+colors,IMAGES_GRID_LINE_COLOR,,424242,outside editor,IDE surface
+colors,IMAGES_WHITE_CELL_COLOR,,C3C3C3,outside editor,IDE surface
+colors,INDENT_GUIDE,,353535,unsupported,editor chrome without a corresponding palette role
+colors,LINE_NUMBERS_COLOR,,6E747B,exact,lineNumber
+colors,LINE_NUMBER_ON_CARET_ROW_COLOR,,E0E1E4,exact,selectedLinesLineNumber
+colors,LOOKUP_COLOR,,252629,outside editor,IDE surface
+colors,METHOD_SEPARATORS_COLOR,,FFFFFF2C,unsupported,editor chrome without a corresponding palette role
+colors,MODIFIED_LINES_COLOR,,0870E4,unsupported,editor chrome without a corresponding palette role
+colors,MODIFIED_TAB_ICON,,E0E1E4,outside editor,IDE surface
+colors,NEXT_EDIT.DIFF_ADD_BACKGROUND,,1F392D,outside editor,IDE surface
+colors,NEXT_EDIT.DIFF_AFTER_BACKGROUND,,1F392D,outside editor,IDE surface
+colors,NEXT_EDIT.DIFF_PANEL_BORDER,,625C80,outside editor,IDE surface
+colors,NEXT_EDIT.EDIT_RANGE.GUTTER_BACKGROUND,,2E2E61,outside editor,IDE surface
+colors,NEXT_EDIT.EDIT_RANGE.LINE_BACKGROUND,,222342,outside editor,IDE surface
+colors,NEXT_EDIT.INSIGHT_BACKGROUND,,2E2E61,outside editor,IDE surface
+colors,NEXT_EDIT.REMOVAL_BACKGROUND,,401A1E,outside editor,IDE surface
+colors,NEXT_EDIT.REVIEW_HINT.BACKGROUND,,3A3982,outside editor,IDE surface
+colors,NOTIFICATION_BACKGROUND,,1F3250,outside editor,IDE surface
+colors,RECENT_LOCATIONS_SELECTION,,353535,outside editor,IDE surface
+colors,RIGHT_MARGIN_COLOR,,353535,exact,pageGuideHairline
+colors,SELECTED_INDENT_GUIDE,,353535,unsupported,editor chrome without a corresponding palette role
+colors,SELECTED_TEARLINE_COLOR,,FFFFFF43,unsupported,editor chrome without a corresponding palette role
+colors,SELECTION_BACKGROUND,,225090,exact,selectionColor
+colors,SELECTION_BACKGROUND_INACTIVE,,4C5157,unsupported,editor chrome without a corresponding palette role
+colors,ScrollBar.Mac.Transparent.hoverThumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Mac.Transparent.hoverThumbColor,,E0E1E433,outside editor,IDE surface
+colors,ScrollBar.Mac.Transparent.hoverTrackColor,,E0E1E41A,outside editor,IDE surface
+colors,ScrollBar.Mac.Transparent.thumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Mac.Transparent.thumbColor,,E0E1E426,outside editor,IDE surface
+colors,ScrollBar.Mac.Transparent.trackColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Mac.hoverThumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Mac.hoverThumbColor,,E0E1E433,outside editor,IDE surface
+colors,ScrollBar.Mac.hoverTrackColor,,E0E1E41A,outside editor,IDE surface
+colors,ScrollBar.Mac.thumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Mac.thumbColor,,E0E1E426,outside editor,IDE surface
+colors,ScrollBar.Mac.trackColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Transparent.hoverThumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Transparent.hoverThumbColor,,E0E1E433,outside editor,IDE surface
+colors,ScrollBar.Transparent.hoverTrackColor,,E0E1E41A,outside editor,IDE surface
+colors,ScrollBar.Transparent.thumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.Transparent.thumbColor,,E0E1E426,outside editor,IDE surface
+colors,ScrollBar.Transparent.trackColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.background,,00000000,outside editor,IDE surface
+colors,ScrollBar.hoverThumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.hoverThumbColor,,E0E1E433,outside editor,IDE surface
+colors,ScrollBar.hoverTrackColor,,E0E1E41A,outside editor,IDE surface
+colors,ScrollBar.thumbBorderColor,,00000000,outside editor,IDE surface
+colors,ScrollBar.thumbColor,,E0E1E426,outside editor,IDE surface
+colors,ScrollBar.trackColor,,00000000,outside editor,IDE surface
+colors,TAB_UNDERLINE,,10447F,outside editor,IDE surface
+colors,TEARLINE_COLOR,,FFFFFF2C,unsupported,editor chrome without a corresponding palette role
+colors,VCS_ANNOTATIONS_COLOR_1,,916012,outside editor,IDE surface
+colors,VCS_ANNOTATIONS_COLOR_2,,6C4B18,outside editor,IDE surface
+colors,VCS_ANNOTATIONS_COLOR_3,,433016,outside editor,IDE surface
+colors,VCS_ANNOTATIONS_COLOR_4,,20180C,outside editor,IDE surface
+colors,VCS_ANNOTATIONS_COLOR_5,,0C0805,outside editor,IDE surface
+colors,VISUAL_INDENT_GUIDE,,353535,unsupported,editor chrome without a corresponding palette role
+colors,WHITESPACES,,555558,exact,invisibleCharacters
+colors,WHITESPACES_MODIFIED_LINES_COLOR,,9F680C,unsupported,editor chrome without a corresponding palette role

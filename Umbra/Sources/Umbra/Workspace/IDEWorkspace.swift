@@ -707,9 +707,12 @@ public final class IDEWorkspace {
     var activeEditingTextView: TextView {
         let host = host(for: workbench.activePaneID)
         switch workbench.activePane.selectedDocument?.contentKind {
-        case .diff: return host.diffViewer.editingTextView
-        case .multiBuffer: return host.multiBufferViewer.textView
-        default: return host.textView
+        case .diff:
+            return host.diffViewer.editingTextView
+        case .multiBuffer:
+            return host.multiBufferViewer.textView
+        default:
+            return host.textView
         }
     }
 

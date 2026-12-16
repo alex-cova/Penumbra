@@ -14,10 +14,10 @@ import XCTest
 /// `UMBRA_UI_TESTS=1 swift test --package-path Umbra --filter IDEAIChatSplitUITests`
 @MainActor
 final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
-    private var directory: URL!
-    private var workspace: IDEWorkspace!
-    private var window: NSWindow!
-    private var keeper: IDEWorkspace!
+    private var directory: URL?
+    private var workspace: IDEWorkspace?
+    private var window: NSWindow?
+    private var keeper: IDEWorkspace?
 
     override func setUp() async throws {
         try await MainActor.run {
@@ -25,19 +25,24 @@ final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
                 ProcessInfo.processInfo.environment["UMBRA_UI_TESTS"] == "1",
                 "set UMBRA_UI_TESTS=1 to run tests that need a window server")
             IDEWorkspace.isSessionPersistenceEnabled = false
-            directory = FileManager.default.temporaryDirectory.appendingPathComponent("chat-split-\(UUID().uuidString)", isDirectory: true)
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("chat-split-\(UUID().uuidString)", isDirectory: true)
                 .resolvingSymlinksInPath()
+            self.directory = directory
             try FileManager.default.createDirectory(at: directory.appendingPathComponent("docs"), withIntermediateDirectories: true)
             try (1...40).map { "Line \($0) of the plan." }.joined(separator: "\n")
                 .write(to: directory.appendingPathComponent("docs/PLAN.md"), atomically: true, encoding: .utf8)
-            keeper = IDEWorkspace()
+            let keeper = IDEWorkspace()
+            self.keeper = keeper
             IDEWindowRegistry.shared.register(keeper)
-            workspace = IDEWorkspace()
+            let workspace = IDEWorkspace()
+            self.workspace = workspace
             workspace.bootstrap()
             IDEWindowRegistry.shared.register(workspace)
-            window = NSWindow(
-                contentRect: NSRect(x: -4000, y: -4000, width: 1200, height: 800),
+            let window = NSWindow(
+                contentRect: NSRect(x: -4_000, y: -4_000, width: 1_200, height: 800),
                 styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            self.window = window
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: IDERootView().environment(workspace).frame(minWidth: 960, minHeight: 640))
             window.orderFront(nil)
@@ -60,17 +65,25 @@ final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
     }
 
     private func capture(_ name: String) async throws {
+        guard let window else {
+            return
+        }
         window.contentView?.layoutSubtreeIfNeeded()
         try? await Task.sleep(for: .milliseconds(500))
         window.contentView?.layoutSubtreeIfNeeded()
         guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
-              let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+              let view = window.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            return
+        }
         view.cacheDisplay(in: view.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
     }
 
     func testTheEditorOpensBesideTheChatAndCollapses() async throws {
+        let workspace = try XCTUnwrap(self.workspace)
+        let directory = try XCTUnwrap(self.directory)
         workspace.showsFirstRunGuide = false
         workspace.openProjectFolder(directory)
         workspace.agent.settings.acceptDisclosure(for: .anthropic)
@@ -95,6 +108,7 @@ final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
     }
 
     private func git(_ arguments: String...) throws {
+        let directory = try XCTUnwrap(self.directory)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"] + arguments
@@ -108,6 +122,8 @@ final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
 
     /// A file with uncommitted edits shows its change bands when it opens beside the chat, as it does in the editor.
     func testTheEditorBesideTheChatShowsUncommittedChanges() async throws {
+        let workspace = try XCTUnwrap(self.workspace)
+        let directory = try XCTUnwrap(self.directory)
         try git("init", "-q", "-b", "main")
         try git("add", "-A")
         try git("commit", "-q", "-m", "first")
@@ -138,6 +154,8 @@ final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
 
     /// A file open beside the chat that the agent then edits on disk reloads and shows its change bands.
     func testAnOpenFileEditedOnDiskShowsUncommittedChangesAfterTheReload() async throws {
+        let workspace = try XCTUnwrap(self.workspace)
+        let directory = try XCTUnwrap(self.directory)
         try git("init", "-q", "-b", "main")
         try git("add", "-A")
         try git("commit", "-q", "-m", "first")
@@ -159,7 +177,7 @@ final class IDEAIChatSplitUITests: XCTestCase, @unchecked Sendable {
             if !changes.isEmpty { break }
             try await Task.sleep(for: .milliseconds(100))
         }
-        XCTAssertEqual(workspace.activeEditor?.textView.text.contains("Line five, edited.") , true, "the buffer reloaded")
+        XCTAssertEqual(workspace.activeEditor?.textView.text.contains("Line five, edited."), true, "the buffer reloaded")
         XCTAssertEqual(changes.map(\.line), [5], "line 5 is marked after the reload")
     }
 }

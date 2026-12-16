@@ -262,7 +262,7 @@ final class JavaProfileTreeTests: XCTestCase {
             type: "jdk.ObjectAllocationSample", thread: "main", threadID: 1, frames: [main], isTruncated: false,
             attributes: ["weight": "2 kB", "objectClass": "byte[] (classLoader = bootstrap)"]
         ))
-        XCTAssertEqual(profile.allocation.totalSamples, 2000)
+        XCTAssertEqual(profile.allocation.totalSamples, 2_000)
         XCTAssertEqual(profile.allocation.foldedStacks(symbols: profile.symbols), ["app.Main.main;new byte[] 2000"])
 
         profile.ingest(JFRTextEvent(
@@ -380,7 +380,7 @@ final class JavaRunArtifactsTests: XCTestCase {
 
     func testAllocateListsNewestFirstAndKeepsProjectsApart() throws {
         let artifacts = JavaRunArtifacts(root: root)
-        let older = try makeRun(artifacts, kind: .coverage, age: 3600)
+        let older = try makeRun(artifacts, kind: .coverage, age: 3_600)
         let newer = try makeRun(artifacts, kind: .coverage, age: 60)
         _ = try artifacts.allocate(kind: .coverage, projectHash: "other")
         XCTAssertEqual(artifacts.runs(kind: .coverage, projectHash: "abc").map(\.id), [newer.id, older.id])
@@ -628,7 +628,9 @@ final class JavaProfileTransformTests: XCTestCase {
     private func node(_ tree: JavaProfileTree, _ path: [Int32]) -> Int {
         var current = JavaProfileTree.root
         for frame in path {
-            guard let next = tree.children(of: current).first(where: { tree.frame(of: $0) == frame }) else { return -1 }
+            guard let next = tree.children(of: current).first(where: { tree.frame(of: $0) == frame }) else {
+                return -1
+            }
             current = next
         }
         return current
@@ -1088,8 +1090,8 @@ final class JavaLiveCommandsTests: XCTestCase {
         70703 Jps -Dapplication.home=/jdk
         garbage line
         """
-        XCTAssertEqual(JavaLiveCommands.pids(inJPSOutput: output, runID: "abc123"), [70702, 70666])
-        XCTAssertEqual(JavaLiveCommands.pids(inJPSOutput: output, runID: "abc1234"), [70700])
+        XCTAssertEqual(JavaLiveCommands.pids(inJPSOutput: output, runID: "abc123"), [70_702, 70_666])
+        XCTAssertEqual(JavaLiveCommands.pids(inJPSOutput: output, runID: "abc1234"), [70_700])
         XCTAssertEqual(JavaLiveCommands.pids(inJPSOutput: output, runID: "nope"), [])
     }
 

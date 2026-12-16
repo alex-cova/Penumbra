@@ -44,8 +44,7 @@ struct IDEAIModeView: View {
         }
         .sheet(item: Bindable(workspace.aiMode).modelSetup) { tab in
             IDEAIModelSetupSheet(
-                agent: workspace.agent, mode: tab == .code ? .code : .chat,
-                onUse: { workspace.aiMode.selectModel($0, for: tab) })
+                agent: workspace.agent, mode: tab == .code ? .code : .chat) { workspace.aiMode.selectModel($0, for: tab) }
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }
     }
@@ -58,8 +57,10 @@ struct IDEAIMainView: View {
     var body: some View {
         Group {
             switch workspace.mode.aiTab {
-            case .chat: IDEAIChatView()
-            case .code: IDEAICodeView()
+            case .chat:
+                IDEAIChatView()
+            case .code:
+                IDEAICodeView()
             }
         }
         // The first time a tab shows with no usable model, the setup sheet opens by itself.

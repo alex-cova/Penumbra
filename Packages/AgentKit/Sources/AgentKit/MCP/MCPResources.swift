@@ -85,13 +85,17 @@ public enum MCPListKind: String, Sendable, Hashable, CaseIterable {
 extension MCPClient {
     static let maxResources = 500
     static let maxPrompts = 200
-    static let maxResourceBytes = 256 * 1024
-    static let maxPromptBytes = 64 * 1024
+    static let maxResourceBytes = 256 * 1_024
+    static let maxPromptBytes = 64 * 1_024
     static let maxURILength = 2_048
 
     public func listResources(timeout: Duration = .seconds(20)) async throws -> [MCPResourceInfo] {
-        guard offersResources else { return [] }
-        return try await pages("resources/list", key: "resources", limit: Self.maxResources, timeout: timeout, what: "its resource list") { item in
+        guard offersResources else {
+            return []
+        }
+        return try await pages(PageQuery(
+            method: "resources/list", key: "resources", limit: Self.maxResources, timeout: timeout, what: "its resource list"
+        )) { item in
             guard let uri = item["uri"]?.stringValue, !uri.isEmpty, uri.count <= Self.maxURILength,
                   !uri.contains(where: \.isNewline)
             else { return nil }
@@ -102,11 +106,19 @@ extension MCPClient {
     }
 
     public func listPrompts(timeout: Duration = .seconds(20)) async throws -> [MCPPromptInfo] {
-        guard offersPrompts else { return [] }
-        return try await pages("prompts/list", key: "prompts", limit: Self.maxPrompts, timeout: timeout, what: "its prompt list") { item in
-            guard let name = item["name"]?.stringValue, !name.isEmpty, name.count <= 200 else { return nil }
+        guard offersPrompts else {
+            return []
+        }
+        return try await pages(PageQuery(
+            method: "prompts/list", key: "prompts", limit: Self.maxPrompts, timeout: timeout, what: "its prompt list"
+        )) { item in
+            guard let name = item["name"]?.stringValue, !name.isEmpty, name.count <= 200 else {
+                return nil
+            }
             let arguments: [MCPPromptArgument] = (item["arguments"]?.arrayValue ?? []).prefix(32).compactMap { argument in
-                guard let name = argument["name"]?.stringValue, !name.isEmpty, name.count <= 200 else { return nil }
+                guard let name = argument["name"]?.stringValue, !name.isEmpty, name.count <= 200 else {
+                    return nil
+                }
                 return MCPPromptArgument(
                     name: name, description: Self.describe(argument["description"]?.stringValue),
                     isRequired: argument["required"]?.boolValue ?? false)
@@ -127,7 +139,9 @@ extension MCPClient {
             } else {
                 return nil
             }
-            guard contents.count > 1, let uri = content["uri"]?.stringValue else { return part }
+            guard contents.count > 1, let uri = content["uri"]?.stringValue else {
+                return part
+            }
             return "[\(Self.label(uri))]\n\(part)"
         }
         let (text, cut) = Self.cut(parts.joined(separator: "\n"), toBytes: Self.maxResourceBytes)
@@ -173,19 +187,27 @@ extension MCPClient {
         return MCPPromptMessages(messages: messages, isTruncated: truncated)
     }
 
+    private struct PageQuery {
+        var method: String
+        var key: String
+        var limit: Int
+        var timeout: Duration
+        var what: String
+    }
+
     /// One list across its pages, at most `maxPages` of them and `limit` entries.
-    private func pages<Entry>(
-        _ method: String, key: String, limit: Int, timeout: Duration, what: String, parse: (JSONValue) -> Entry?
-    ) async throws -> [Entry] {
+    private func pages<Entry>(_ query: PageQuery, parse: (JSONValue) -> Entry?) async throws -> [Entry] {
         var entries: [Entry] = []
         var cursor: String?
         for _ in 0..<Self.maxPages {
             let params: JSONValue? = cursor.map { .object(["cursor": .string($0)]) }
-            let page = try await call(method, params, timeout: timeout, what: what)
-            for item in page[key]?.arrayValue ?? [] {
+            let page = try await call(query.method, params, timeout: query.timeout, what: query.what)
+            for item in page[query.key]?.arrayValue ?? [] {
                 guard let entry = parse(item) else { continue }
                 entries.append(entry)
-                if entries.count >= limit { return entries }
+                if entries.count >= query.limit {
+                    return entries
+                }
             }
             guard let next = page["nextCursor"]?.stringValue, !next.isEmpty else { break }
             cursor = next
@@ -204,7 +226,9 @@ extension MCPClient {
 
     /// Cuts on a character boundary so the result is at most `limit` bytes of UTF-8.
     static func cut(_ text: String, toBytes limit: Int) -> (text: String, isCut: Bool) {
-        guard text.utf8.count > limit else { return (text, false) }
+        guard text.utf8.count > limit else {
+            return (text, false)
+        }
         var index = text.utf8.index(text.utf8.startIndex, offsetBy: max(0, limit))
         while index > text.startIndex, index.samePosition(in: text) == nil {
             index = text.utf8.index(before: index)

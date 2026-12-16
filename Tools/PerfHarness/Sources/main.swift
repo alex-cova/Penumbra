@@ -37,7 +37,7 @@ func printUsageAndExit() -> Never {
       snapshot-metal <path|synthetic> [--out DIR] [--discrete-atlas]
       typeset-long synthetic [--samples N]
       index-parse <path|synthetic> [--lang java] [--lines N] [--samples N]
-      metal-waits <path|synthetic> [--lines N] [--frames N] [--no-deferred] [--discrete-atlas]
+      metal-waits <path|synthetic> [--theme ID] [--lines N] [--frames N] [--no-deferred] [--discrete-atlas]
       java-inlay synthetic [--lines N] [--samples N]
       java-completion synthetic [--jars N] [--large-methods N] [--large-per-class N] [--unicode]
       java-anonymous synthetic [--samples N] [--edits N]
@@ -68,7 +68,7 @@ func printUsageAndExit() -> Never {
       swift-completion <path|synthetic> [--files N] [--lines N]
       ts-index <path|synthetic> [--files N]
       ts-completion <path|synthetic> [--files N] [--lines N]
-      enter-session <path|synthetic> [--lines N] [--samples N] [--hold-seconds S] [--enter-only] [--diagnostics N]
+      enter-session <path|synthetic> [--theme ID] [--lines N] [--samples N] [--hold-seconds S] [--enter-only] [--diagnostics N]
       markdown-preview <path|synthetic> [--sections N] [--samples N]
       multicaret synthetic [--lines N] [--samples N] [--carets 1,10,100,1000,10000] [--ops type,backspace,enter,undo]
 
@@ -154,7 +154,8 @@ do {
             lines: Int(flagValue("--lines", in: rest) ?? "") ?? 20_000,
             frames: Int(flagValue("--frames", in: rest) ?? "") ?? 240,
             deferredPresent: !hasFlag("--no-deferred", in: rest),
-            discreteAtlas: hasFlag("--discrete-atlas", in: rest)
+            discreteAtlas: hasFlag("--discrete-atlas", in: rest),
+            themeID: flagValue("--theme", in: rest)
         )
     case "snapshot-metal":
         MetalCommands.snapshotMetal(pathOrSynthetic: path, outputDir: flagValue("--out", in: rest), discreteAtlas: hasFlag("--discrete-atlas", in: rest))
@@ -312,7 +313,8 @@ do {
             EnterSessionProfile.run(pathOrSynthetic: path, lines: lines, samples: samples,
                                     holdSeconds: Double(flagValue("--hold-seconds", in: rest) ?? "") ?? 0,
                                     enterOnly: rest.contains("--enter-only"),
-                                    diagnostics: Int(flagValue("--diagnostics", in: rest) ?? "") ?? 0)
+                                    diagnostics: Int(flagValue("--diagnostics", in: rest) ?? "") ?? 0,
+                                    themeID: flagValue("--theme", in: rest))
         }
     case "markdown-preview":
         let sections = Int(flagValue("--sections", in: rest) ?? "") ?? 200

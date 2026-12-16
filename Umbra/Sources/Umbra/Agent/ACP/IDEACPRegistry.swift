@@ -65,7 +65,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "claude-agent-acp", args: [], isAdapter: true,
-                    note: "Adapter installed by Umbra, or a verified system copy."),
+                    note: "Adapter installed by Umbra, or a verified system copy.")
             ]),
         IDEACPPreset(
             id: "codex",
@@ -75,7 +75,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "codex-acp", args: [], isAdapter: true,
-                    note: "Adapter installed by Umbra, or a verified system copy."),
+                    note: "Adapter installed by Umbra, or a verified system copy.")
             ]),
         IDEACPPreset(
             id: "gemini",
@@ -85,7 +85,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "gemini", args: ["--acp"], isAdapter: false,
-                    note: "Native ACP. gemini --acp"),
+                    note: "Native ACP. gemini --acp")
             ]),
         IDEACPPreset(
             id: "opencode",
@@ -95,7 +95,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "opencode", args: ["acp"], isAdapter: false,
-                    note: "Native ACP. opencode acp"),
+                    note: "Native ACP. opencode acp")
             ]),
         // Kiro, Cursor and Muse speak ACP themselves. Commands verified against the installed CLIs on
         // 2026-11-16 (Kiro CLI 2.24.1, Cursor CLI 2026.11.05, Muse 1.4.20): initialize and session/new.
@@ -107,7 +107,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "kiro-cli", args: ["acp"], isAdapter: false,
-                    note: "Native ACP. kiro-cli acp"),
+                    note: "Native ACP. kiro-cli acp")
             ]),
         IDEACPPreset(
             id: "cursor",
@@ -117,7 +117,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "agent", args: ["acp"], isAdapter: false,
-                    note: "Native ACP. agent acp (Cursor's agent, checked by its install path)"),
+                    note: "Native ACP. agent acp (Cursor's agent, checked by its install path)")
             ]),
         IDEACPPreset(
             id: "muse",
@@ -127,7 +127,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "muse", args: ["acp"], isAdapter: false,
-                    note: "Native ACP. muse acp"),
+                    note: "Native ACP. muse acp")
             ]),
         IDEACPPreset(
             id: "antigravity",
@@ -137,7 +137,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "agy", args: ["acp"], isAdapter: false,
-                    note: "Native ACP. agy acp"),
+                    note: "Native ACP. agy acp")
             ]),
         IDEACPPreset(
             id: "copilot",
@@ -147,7 +147,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "copilot", args: ["--acp"], isAdapter: false,
-                    note: "Native ACP. copilot --acp"),
+                    note: "Native ACP. copilot --acp")
             ]),
         IDEACPPreset(
             id: "kimi",
@@ -157,7 +157,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "kimi", args: ["acp"], isAdapter: false,
-                    note: "Native ACP. kimi acp"),
+                    note: "Native ACP. kimi acp")
             ]),
         IDEACPPreset(
             id: "qwen",
@@ -167,7 +167,7 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "qwen", args: ["--acp"], isAdapter: false,
-                    note: "Native ACP. qwen --acp"),
+                    note: "Native ACP. qwen --acp")
             ]),
         IDEACPPreset(
             id: "grok",
@@ -177,8 +177,8 @@ enum IDEACPRegistry {
             launchers: [
                 IDEACPLauncher(
                     command: "grok", args: ["agent", "stdio"], isAdapter: false,
-                    note: "Native ACP. grok agent stdio"),
-            ]),
+                    note: "Native ACP. grok agent stdio")
+            ])
     ]
 
     static func preset(id: String) -> IDEACPPreset? { presets.first { $0.id == id } }
@@ -211,23 +211,35 @@ enum IDEACPAvailability: Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .installed: "Installed"
-        case .notInstalled: "Not installed"
-        case .adapterMissing: "Adapter not installed"
-        case .authenticationRequired: "Authentication required"
-        case .connected: "Connected"
-        case .disconnected: "Disconnected"
-        case .incompatibleProtocol: "Incompatible protocol"
-        case .failed: "Error"
-        case .disabled: "Disabled"
+        case .installed:
+            "Installed"
+        case .notInstalled:
+            "Not installed"
+        case .adapterMissing:
+            "Adapter not installed"
+        case .authenticationRequired:
+            "Authentication required"
+        case .connected:
+            "Connected"
+        case .disconnected:
+            "Disconnected"
+        case .incompatibleProtocol:
+            "Incompatible protocol"
+        case .failed:
+            "Error"
+        case .disabled:
+            "Disabled"
         }
     }
 
     var detail: String? {
         switch self {
-        case .authenticationRequired(let method): method
-        case .incompatibleProtocol(let message), .failed(let message): message
-        default: nil
+        case .authenticationRequired(let method):
+            method
+        case .incompatibleProtocol(let message), .failed(let message):
+            message
+        default:
+            nil
         }
     }
 }
@@ -252,21 +264,34 @@ enum IDEACPAvailabilityResolver {
     static func resolve(
         isEnabled: Bool, executableFound: Bool, probe: IDEACPProbe?, isLive: Bool, installable: Bool = false
     ) -> IDEACPAvailability {
-        if !isEnabled { return .disabled }
-        if isLive { return .connected }
+        if !isEnabled {
+            return .disabled
+        }
+        if isLive {
+            return .connected
+        }
         if let probe {
             switch probe.phase {
-            case .authenticationRequired(let method): return .authenticationRequired(method)
+            case .authenticationRequired(let method):
+                return .authenticationRequired(method)
             case .failed(let message):
-                if !executableFound { return installable ? .adapterMissing : .notInstalled }
-                if Self.isProtocolMismatch(message) { return .incompatibleProtocol(message) }
-                if Self.isDisconnect(message) { return .disconnected }
+                if !executableFound {
+                    return installable ? .adapterMissing : .notInstalled
+                }
+                if Self.isProtocolMismatch(message) {
+                    return .incompatibleProtocol(message)
+                }
+                if Self.isDisconnect(message) {
+                    return .disconnected
+                }
                 return .failed(message)
             case .connected, .running:
                 break
             }
         }
-        if !executableFound { return installable ? .adapterMissing : .notInstalled }
+        if !executableFound {
+            return installable ? .adapterMissing : .notInstalled
+        }
         return .installed
     }
 
@@ -289,10 +314,14 @@ enum IDEACPStartupStep: Equatable {
 
     var status: String {
         switch self {
-        case .starting(let agent): "Starting \(agent)…"
-        case .loadingSession(let agent): "Loading the \(agent) session…"
-        case .creatingSession(let agent): "Starting a \(agent) session…"
-        case .ready: "Thinking…"
+        case .starting(let agent):
+            "Starting \(agent)…"
+        case .loadingSession(let agent):
+            "Loading the \(agent) session…"
+        case .creatingSession(let agent):
+            "Starting a \(agent) session…"
+        case .ready:
+            "Thinking…"
         }
     }
 }
@@ -324,11 +353,15 @@ enum IDEACPSessionResume {
         if let savedSessionID, agentSupportsLoad {
             return .load(savedSessionID)
         }
-        if let savedSessionID, agentSupportsResume { return .resume(savedSessionID) }
+        if let savedSessionID, agentSupportsResume {
+            return .resume(savedSessionID)
+        }
         if savedSessionID != nil {
             return .create(notice: unsupportedNotice)
         }
-        if hasEarlierTranscript { return .create(notice: freshHistoryNotice) }
+        if hasEarlierTranscript {
+            return .create(notice: freshHistoryNotice)
+        }
         return .create(notice: nil)
     }
 }
@@ -344,7 +377,9 @@ enum IDEACPDiagnostics {
         let lines = scrubbed.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return nil }
+        guard !lines.isEmpty else {
+            return nil
+        }
         var tail = lines.suffix(maxLines).joined(separator: "\n")
         if tail.count > maxCharacters {
             tail = "…" + String(tail.suffix(maxCharacters))
@@ -360,16 +395,20 @@ enum IDEACPDiagnostics {
 struct IDEACPBinding: Equatable, Sendable, Codable {
     var agentID: UUID?
 
-    static let native = IDEACPBinding(agentID: nil)
-    static func agent(_ id: UUID) -> IDEACPBinding { IDEACPBinding(agentID: id) }
+    static let native = Self(agentID: nil)
+    static func agent(_ id: UUID) -> Self { Self(agentID: id) }
 }
 
 enum IDEACPBindingResolver {
     /// A chat with its own model choice (AI mode) wins, including a choice that names no ACP agent.
     /// Otherwise a pin wins over the default, so a later default does not move a transcript.
     static func agentID(pin: IDEACPBinding?, modelChoice: IDEAIModelChoice?, defaultID: UUID?) -> UUID? {
-        if let modelChoice { return modelChoice.acpAgentID }
-        if let pin { return pin.agentID }
+        if let modelChoice {
+            return modelChoice.acpAgentID
+        }
+        if let pin {
+            return pin.agentID
+        }
         return defaultID
     }
 }
@@ -407,8 +446,12 @@ enum IDEACPProviderSwitch {
     static func plan(
         selected: IDEACPChatRef, chats: [IDEACPChatRef], target: IDEACPBinding, defaultID: UUID?
     ) -> IDEACPSwitchEffect {
-        if selected.resolvedAgentID(defaultID: defaultID) == target.agentID { return .stay }
-        if selected.isEmpty, !selected.isRunning { return .rebind(selected.id) }
+        if selected.resolvedAgentID(defaultID: defaultID) == target.agentID {
+            return .stay
+        }
+        if selected.isEmpty, !selected.isRunning {
+            return .rebind(selected.id)
+        }
         let existing = chats.first {
             $0.id != selected.id && $0.isEmpty && !$0.isRunning
                 && $0.resolvedAgentID(defaultID: defaultID) == target.agentID
@@ -427,7 +470,7 @@ enum IDEACPSecretScrubber {
         let patterns = [
             #"sk-[A-Za-z0-9_\-]{8,}"#,
             #"(?i)bearer\s+[A-Za-z0-9._\-]{8,}"#,
-            #"(?i)(api[_-]?key|token|secret|password)\s*[=:]\s*\S+"#,
+            #"(?i)(api[_-]?key|token|secret|password)\s*[=:]\s*\S+"#
         ]
         for pattern in patterns {
             result = result.replacingOccurrences(of: pattern, with: "[redacted]", options: .regularExpression)
@@ -440,7 +483,9 @@ enum IDEACPAuth {
     /// A failed `session/new` that the agent described as authentication. A missing executable
     /// uses the same JSON-RPC code and must not be reported as a sign-in.
     static func isAuthenticationFailure(_ error: Error) -> Bool {
-        guard let acp = error as? ACPError, case .agentError(let rpc) = acp else { return false }
+        guard let acp = error as? ACPError, case .agentError(let rpc) = acp else {
+            return false
+        }
         let message = rpc.message.lowercased()
         return message.contains("auth") || message.contains("sign in") || message.contains("login")
             || message.contains("log in") || message.contains("logged in") || message.contains("unauthor")
@@ -449,9 +494,13 @@ enum IDEACPAuth {
     /// `isAuthenticationFailure`, or ACP's auth-required code (`-32000`) from an agent that advertised
     /// a way to sign in, whatever its wording.
     static func isAuthenticationRequired(_ error: Error, agentAdvertisedMethods: Bool) -> Bool {
-        if isAuthenticationFailure(error) { return true }
-        guard agentAdvertisedMethods, let acp = error as? ACPError, case .agentError(let rpc) = acp else { return false }
-        return rpc.code == -32000
+        if isAuthenticationFailure(error) {
+            return true
+        }
+        guard agentAdvertisedMethods, let acp = error as? ACPError, case .agentError(let rpc) = acp else {
+            return false
+        }
+        return rpc.code == -32_000
     }
 
     /// What to tell the user when an agent that never signs in on its own needs a login. The agent's
@@ -473,7 +522,9 @@ extension ACPConfigOption {
     /// so the UI does not invent a model list.
     var selectableChoices: [(value: String, title: String)] {
         (raw["options"]?.arrayValue ?? []).compactMap { option in
-            guard let value = option["value"]?.stringValue ?? option["id"]?.stringValue, !value.isEmpty else { return nil }
+            guard let value = option["value"]?.stringValue ?? option["id"]?.stringValue, !value.isEmpty else {
+                return nil
+            }
             return (value, option["name"]?.stringValue ?? value)
         }
     }
@@ -481,7 +532,9 @@ extension ACPConfigOption {
     /// The advertised values with the agent's description of each and its price multiplier, for the model list.
     var selectableChoiceDetails: [(value: String, title: String, detail: String?, rate: ACPChoiceRate?)] {
         (raw["options"]?.arrayValue ?? []).compactMap { option in
-            guard let value = option["value"]?.stringValue ?? option["id"]?.stringValue, !value.isEmpty else { return nil }
+            guard let value = option["value"]?.stringValue ?? option["id"]?.stringValue, !value.isEmpty else {
+                return nil
+            }
             let detail = option["description"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
             return (value, option["name"]?.stringValue ?? value, detail, ACPChoiceRate(option: option))
         }
@@ -489,7 +542,9 @@ extension ACPConfigOption {
 
     /// The model as a config option (Muse, Kiro 3.x): ACP's `model` category, or an uncategorized `model` id.
     var isModelOption: Bool {
-        if let category { return category == "model" }
+        if let category {
+            return category == "model"
+        }
         return id.lowercased() == "model"
     }
 
@@ -497,30 +552,42 @@ extension ACPConfigOption {
     /// captured 2026-11-21), or an uncategorized option named for it (`fast`, `speed`…). Nothing is shown for an
     /// agent that does not advertise one.
     var isSpeedOption: Bool {
-        guard !selectableChoices.isEmpty else { return false }
-        if category == "speed" { return true }
-        guard category == nil else { return false }
+        guard !selectableChoices.isEmpty else {
+            return false
+        }
+        if category == "speed" {
+            return true
+        }
+        guard category == nil else {
+            return false
+        }
         let key = (id + " " + name).lowercased()
         return key.contains("speed") || key.contains("fast")
     }
 
     /// Whether `value` of a speed option means the fast setting.
     static func isFastValue(_ value: String?) -> Bool {
-        guard let value = value?.lowercased() else { return false }
+        guard let value = value?.lowercased() else {
+            return false
+        }
         return ["on", "true", "1", "yes", "enabled"].contains(value) || value.contains("fast")
     }
 
     /// ACP's `thought_level` category, or an uncategorized option named for effort or reasoning
     /// (`effort`, `reasoning_effort`, …) from an agent that predates the category.
     var isEffortOption: Bool {
-        if let category { return category == "thought_level" }
+        if let category {
+            return category == "thought_level"
+        }
         let key = id.lowercased()
         return key.contains("effort") || key.contains("reasoning") || key == "thought_level"
     }
 
     /// The advertised title of the current value ("High" for `high`).
     var currentChoiceTitle: String? {
-        guard let current = currentValueDescription else { return nil }
+        guard let current = currentValueDescription else {
+            return nil
+        }
         return selectableChoices.first { $0.value == current }?.title ?? current
     }
 }
@@ -534,14 +601,19 @@ struct ACPChoiceRate: Equatable {
     let unit: String?
 
     init?(option: JSONValue) {
-        guard case .object(let meta)? = option["_meta"] else { return nil }
+        guard case .object(let meta)? = option["_meta"] else {
+            return nil
+        }
         for key in meta.keys.sorted() {
             guard case .object(let vendor)? = meta[key] else { continue }
             let number: Double?
             switch vendor["rateMultiplier"] {
-            case .int(let value)?: number = Double(value)
-            case .double(let value)?: number = value
-            default: number = nil
+            case .int(let value)?:
+                number = Double(value)
+            case .double(let value)?:
+                number = value
+            default:
+                number = nil
             }
             guard let number, number.isFinite, number >= 0 else { continue }
             multiplier = number
@@ -582,14 +654,20 @@ struct ACPModelVariant: Equatable {
     }
 
     init?(modelID: String) {
-        guard modelID.hasSuffix("]"), let open = modelID.lastIndex(of: "[") else { return nil }
+        guard modelID.hasSuffix("]"), let open = modelID.lastIndex(of: "[") else {
+            return nil
+        }
         let body = modelID[modelID.index(after: open)..<modelID.index(before: modelID.endIndex)]
         let pairs: [Parameter] = body.split(separator: ",").compactMap { part in
             let kv = part.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard kv.count == 2, !kv[0].isEmpty, !kv[1].isEmpty else { return nil }
+            guard kv.count == 2, !kv[0].isEmpty, !kv[1].isEmpty else {
+                return nil
+            }
             return Parameter(key: kv[0].lowercased(), value: kv[1])
         }
-        guard !pairs.isEmpty else { return nil }
+        guard !pairs.isEmpty else {
+            return nil
+        }
         parameters = pairs
     }
 

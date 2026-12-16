@@ -62,6 +62,9 @@ public struct ThemePalette: Sendable, Equatable, Identifiable {
     /// (``selectionHighlightColor(isDark:)``).
     public let selectionColor: UInt32?
 
+    public let highlights: [String: ThemeHighlightStyle]
+    public let languages: [String: LanguageStyles]
+
     public init(
         id: String,
         name: String,
@@ -96,7 +99,9 @@ public struct ThemePalette: Sendable, Equatable, Identifiable {
         markupRaw: UInt32? = nil,
         markupLinkURL: UInt32? = nil,
         markupLinkLabel: UInt32? = nil,
-        selectionColor: UInt32? = nil
+        selectionColor: UInt32? = nil,
+        highlights: [String: ThemeHighlightStyle] = [:],
+        languages: [String: LanguageStyles] = [:]
     ) {
         self.id = id
         self.name = name
@@ -132,6 +137,8 @@ public struct ThemePalette: Sendable, Equatable, Identifiable {
         self.markupLinkURL = markupLinkURL
         self.markupLinkLabel = markupLinkLabel
         self.selectionColor = selectionColor
+        self.highlights = highlights
+        self.languages = languages
     }
 
     /// Alpha of the selection overlay when a palette supplies ``selectionColor``.
@@ -169,7 +176,7 @@ public struct ThemePalette: Sendable, Equatable, Identifiable {
             diffPlus: diffPlus, diffMinus: diffMinus, diffDelta: diffDelta,
             markupHeading: markupHeading, markupQuote: markupQuote, markupRaw: markupRaw,
             markupLinkURL: markupLinkURL, markupLinkLabel: markupLinkLabel,
-            selectionColor: selectionColor
+            selectionColor: selectionColor, highlights: highlights, languages: languages
         )
     }
 

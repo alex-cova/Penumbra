@@ -1,6 +1,7 @@
 import AgentKit
 import AppKit
 import Observation
+// swiftlint:disable file_length
 
 /// What Settings shows for one server.
 struct IDEMCPServerState: Identifiable, Equatable {
@@ -46,6 +47,7 @@ struct IDEMCPToolRow: Identifiable, Equatable {
 @MainActor
 @Observable
 final class IDEMCPManager {
+// swiftlint:disable:previous type_body_length
     private let store: IDEMCPStore
     private(set) var project = IDEMCPProjectConfig.Loaded()
     private(set) var states: [IDEMCPServerState] = []
@@ -132,7 +134,7 @@ final class IDEMCPManager {
                 }
             }
             let authorizers = Dictionary(
-                targets.map { ($0.config.canonicalText, store.authorizer(for: $0.target)) }, uniquingKeysWith: { first, _ in first })
+                targets.map { ($0.config.canonicalText, store.authorizer(for: $0.target)) }) { first, _ in first }
             let hidden = store.hiddenMap
             let deferral = store.deferral(provider: provider)
             let key = active.map(\.canonicalText).sorted().joined(separator: "\u{1}") + "|" + root.path + "|" + provider
@@ -163,20 +165,20 @@ final class IDEMCPManager {
                 servers: active, trimming: .standard, hidden: hidden, deferral: deferral, modelResourceAccess: readable
             ) { config in
                 switch config.transport {
-                case .stdio(let command, let args, let env):
+                case let .stdio(command, args, env):
                     let environment = AgentCommandEnvironment.make(javaHome: nil, loginPath: loginPath, extras: env)
                     let definition = IDEACPDefinition(name: config.name, command: command, args: args)
                     guard definition.resolvedExecutable(pathValue: environment["PATH"] ?? "") != nil else {
-                        throw MCPError.server(code: -32000, message: "Could not find “\(command)” on PATH. Install it, or give its full path.")
+                        throw MCPError.server(code: -32_000, message: "Could not find “\(command)” on PATH. Install it, or give its full path.")
                     }
                     let transport = IDEACPTransport(definition: definition, workingDirectory: root, environment: environment)
                     registry.set(transport, for: config.name)
                     return transport
-                case .http(let url, let headers):
+                case let .http(url, headers):
                     guard let endpoint = URL(string: url), let scheme = endpoint.scheme?.lowercased(),
                           scheme == "http" || scheme == "https"
                     else {
-                        throw MCPError.server(code: -32000, message: "“\(config.name)” is not a valid http or https URL.")
+                        throw MCPError.server(code: -32_000, message: "“\(config.name)” is not a valid http or https URL.")
                     }
                     return MCPHTTPTransport(url: endpoint, headers: headers, authorizer: authorizers[config.canonicalText])
                 }
@@ -219,7 +221,9 @@ final class IDEMCPManager {
     /// Opens the server's sign-in page and keeps what comes back. Only ever run for a user's click.
     @discardableResult
     func signIn(_ target: IDEMCPSignInTarget) async -> Bool {
-        guard !signingIn.contains(target.key) else { return false }
+        guard !signingIn.contains(target.key) else {
+            return false
+        }
         signingIn.insert(target.key)
         signInErrors[target.key] = nil
         defer { signingIn.remove(target.key) }
@@ -227,7 +231,9 @@ final class IDEMCPManager {
         if let browser {
             open = browser
         } else {
-            guard let window = presentationAnchor() ?? NSApp.keyWindow ?? NSApp.mainWindow else { return false }
+            guard let window = presentationAnchor() ?? NSApp.keyWindow ?? NSApp.mainWindow else {
+                return false
+            }
             let web = IDEMCPWebSignIn(window: window)
             open = { url, scheme in try await web.open(url, scheme: scheme) }
         }
@@ -271,7 +277,7 @@ final class IDEMCPManager {
 
     private func running(_ server: String) async throws -> MCPHub {
         guard let hub, await hub.hasServer(server) else {
-            throw MCPError.server(code: -32000, message: "There is no running MCP server named “\(server)”.")
+            throw MCPError.server(code: -32_000, message: "There is no running MCP server named “\(server)”.")
         }
         return hub
     }

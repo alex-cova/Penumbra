@@ -10,17 +10,23 @@ enum IDEAIInspectorTab: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .changes: "Changes"
-        case .plan: "Plan"
-        case .browser: "Browser"
+        case .changes:
+            "Changes"
+        case .plan:
+            "Plan"
+        case .browser:
+            "Browser"
         }
     }
 
     var symbolName: String {
         switch self {
-        case .changes: "plusminus.circle"
-        case .plan: "list.bullet.clipboard"
-        case .browser: "globe"
+        case .changes:
+            "plusminus.circle"
+        case .plan:
+            "list.bullet.clipboard"
+        case .browser:
+            "globe"
         }
     }
 }
@@ -38,9 +44,12 @@ struct IDEAIInspector: View {
             tabBar
             Group {
                 switch workspace.mode.aiInspectorTab {
-                case .changes: IDEAIChangesTab()
-                case .plan: IDEAIPlanTab()
-                case .browser: IDEAIBrowserTab()
+                case .changes:
+                    IDEAIChangesTab()
+                case .plan:
+                    IDEAIPlanTab()
+                case .browser:
+                    IDEAIBrowserTab()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,8 +64,7 @@ struct IDEAIInspector: View {
                 IDEAIInspectorTabItem(
                     tab: tab,
                     isSelected: tab == workspace.mode.aiInspectorTab,
-                    badge: badge(for: tab),
-                    onSelect: { workspace.mode.aiInspectorTab = tab })
+                    badge: badge(for: tab)) { workspace.mode.aiInspectorTab = tab }
             }
             Spacer(minLength: 0)
             IDEIconButton(systemImage: "xmark", help: "Hide Changes, Plan and Browser") {
@@ -78,7 +86,9 @@ struct IDEAIInspector: View {
             return count > 0 ? "\(count)" : nil
         case .plan:
             let todos = workspace.agent.selected.todos
-            guard !todos.isEmpty else { return nil }
+            guard !todos.isEmpty else {
+                return nil
+            }
             return "\(todos.filter { $0.status == .completed }.count)/\(todos.count)"
         case .browser:
             return nil

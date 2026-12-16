@@ -2,8 +2,8 @@ import AppKit
 import Foundation
 import JavaIntelligence
 import Penumbra
-import XCTest
 @testable import Umbra
+import XCTest
 
 private func fixture(_ folder: String, _ name: String) -> URL {
     InstrumentationFixtures.url(folder, name)
@@ -252,8 +252,14 @@ final class IDEProfilerSessionTests: XCTestCase, @unchecked Sendable {
         let hopeless = IDEProfilerSession(recordings: [try recording()], title: "rec.jfr")
         hopeless.jfrCandidates = { [broken] in [broken] }
         hopeless.load()
-        try await waitUntil { if case .failed = hopeless.phase { return true } else { return false } }
-        guard case .failed(let message) = hopeless.phase else { return XCTFail("expected failure") }
+        try await waitUntil { if case .failed = hopeless.phase {
+            return true
+        } else {
+            return false
+        } }
+        guard case .failed(let message) = hopeless.phase else {
+            return XCTFail("expected failure")
+        }
         XCTAssertTrue(message.contains("Unsupported chunk version"), message)
     }
 
@@ -263,7 +269,11 @@ final class IDEProfilerSessionTests: XCTestCase, @unchecked Sendable {
         session.jfrCandidates = { [jdk] in [jdk] }
         session.confirmThresholdBytes = 3
         session.load()
-        try await waitUntil { if case .needsConfirmation = session.phase { return true } else { return false } }
+        try await waitUntil { if case .needsConfirmation = session.phase {
+            return true
+        } else {
+            return false
+        } }
         session.load(confirmed: true)
         try await waitUntil { session.phase == .ready }
     }

@@ -43,7 +43,8 @@ enum IDEACPExtensionKind: Equatable, Sendable {
 
     func make() -> any ACPClientExtension {
         switch self {
-        case .cursor: CursorACPExtension()
+        case .cursor:
+            CursorACPExtension()
         }
     }
 }
@@ -62,7 +63,7 @@ struct IDEACPAdapterEntry: Equatable, Sendable, Identifiable {
     var systemCommand: String?
     /// The provider's own CLI. It does not speak ACP and is never run as an adapter; finding it only
     /// means the adapter is worth offering to install.
-    var providerCLI: String? = nil
+    var providerCLI: String?
     var authHint: String
     /// Rough size of the whole install tree, platform binary included, for the disk check and the
     /// approval sheet. The registry only knows the adapter's own few megabytes.
@@ -73,9 +74,9 @@ struct IDEACPAdapterEntry: Equatable, Sendable, Identifiable {
     /// where a GUI app's `PATH` may not reach.
     var extraSearchDirectories: [String] = []
     /// Required when the command name is generic enough to belong to another program.
-    var executableIdentity: IDEACPExecutableIdentity? = nil
+    var executableIdentity: IDEACPExecutableIdentity?
     /// The CLI's own sign-in, shown when the agent says authentication is needed.
-    var loginCommand: String? = nil
+    var loginCommand: String?
     /// `.userInitiated` never starts the agent's login flow unasked.
     var authenticationPolicy: ACPAuthenticationPolicy = .automatic
     var extensions: [IDEACPExtensionKind] = []
@@ -84,9 +85,9 @@ struct IDEACPAdapterEntry: Equatable, Sendable, Identifiable {
     /// file and terminal services). Applied only when the agent advertised that id.
     var permissionModeMap: [PermissionMode: String] = [:]
     /// The agent mode to return to when Umbra leaves a mapped mode and the new one has no entry.
-    var defaultAgentModeID: String? = nil
+    var defaultAgentModeID: String?
     /// Where to get the CLI, shown when it is not installed. Umbra never installs it.
-    var installHint: String? = nil
+    var installHint: String?
     /// Shown beside the agent: its ACP support is early and may change.
     var isExperimental = false
 
@@ -102,12 +103,16 @@ struct IDEACPAdapterEntry: Equatable, Sendable, Identifiable {
         } else {
             target = nil
         }
-        guard let target, target != current, advertised.contains(target) else { return nil }
+        guard let target, target != current, advertised.contains(target) else {
+            return nil
+        }
         return target
     }
 
     var npm: IDEACPNpmSource? {
-        if case .npmPackage(let source) = kind { return source }
+        if case .npmPackage(let source) = kind {
+            return source
+        }
         return nil
     }
 
@@ -115,9 +120,12 @@ struct IDEACPAdapterEntry: Equatable, Sendable, Identifiable {
 
     var strategies: [String] {
         switch kind {
-        case .npmPackage: ["Isolated npm prefix, scripts disabled"]
-        case .nativeCLI: ["Existing CLI with native ACP support"]
-        case .custom: ["User-managed executable"]
+        case .npmPackage:
+            ["Isolated npm prefix, scripts disabled"]
+        case .nativeCLI:
+            ["Existing CLI with native ACP support"]
+        case .custom:
+            ["User-managed executable"]
         }
     }
 }
@@ -245,7 +253,7 @@ enum IDEACPAdapterCatalog {
             .manual: "promptUnmatched",
             .acceptEdits: "promptUnmatched",
             .auto: "onRequest",
-            .plan: "denyUnmatched",
+            .plan: "denyUnmatched"
         ],
         installHint: "Install Muse Code, then press Detect Again.",
         isExperimental: true)
@@ -351,7 +359,9 @@ enum IDEACPAdapterCatalog {
 
     static func entry(id: String) -> IDEACPAdapterEntry? { entries.first { $0.id == id } }
     static func entry(presetID: String?) -> IDEACPAdapterEntry? {
-        guard let presetID else { return nil }
+        guard let presetID else {
+            return nil
+        }
         return entries.first { $0.presetID == presetID }
     }
 

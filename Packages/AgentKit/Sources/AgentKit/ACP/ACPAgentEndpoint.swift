@@ -118,18 +118,18 @@ public actor ACPAgentEndpoint {
             clientElicitationForm = ACPClientCapabilities(jsonValue: params?["clientCapabilities"]).elicitationForm
             let lifecycle: JSONValue? = sessionStore == nil ? nil : .object([
                 "resume": .object([:]), "list": .object([:]),
-                "delete": .object([:]), "close": .object([:]),
+                "delete": .object([:]), "close": .object([:])
             ])
             let capabilities: JSONValue = .object([
                 "loadSession": .bool(sessionStore != nil),
                 "promptCapabilities": .object(["image": false, "audio": false, "embeddedContext": false]),
                 "mcpCapabilities": .object(["http": false, "sse": false]),
-                "sessionCapabilities": lifecycle ?? .object([:]),
+                "sessionCapabilities": lifecycle ?? .object([:])
             ])
             var result: [String: JSONValue] = [
                 "protocolVersion": .int(acpProtocolVersion),
                 "agentCapabilities": capabilities,
-                "authMethods": .array([]),
+                "authMethods": .array([])
             ]
             if let agentInfo { result["agentInfo"] = agentInfo.jsonValue }
             return .success(.object(result))
@@ -161,18 +161,22 @@ public actor ACPAgentEndpoint {
                 }
                 session = existing
             } else {
-                do { session = try await restore(id: uuid, cwd: cwd) }
-                catch { return .failure(.invalidParams("Unknown session. Start with session/new.")) }
+                do {
+                    session = try await restore(id: uuid, cwd: cwd)
+                } catch {
+                    return .failure(.invalidParams("Unknown session. Start with session/new."))
+                }
                 sessions[id] = session
                 sessionRoots[id] = cwd
             }
             if method == "session/load" {
-                do { try await replay(await session.items, id: id) }
-                catch { return .failure(.internalError("Could not replay session history.")) }
+                do { try await replay(await session.items, id: id) } catch { return .failure(.internalError("Could not replay session history.")) }
             }
             return .success(await sessionResponse(session: session, id: id))
         case "session/list":
-            guard let store = sessionStore else { return .success(.object(["sessions": .array([])])) }
+            guard let store = sessionStore else {
+                return .success(.object(["sessions": .array([])]))
+            }
             // Roots we can report: live sessions, plus an explicit filter (which may name a
             // root whose sessions all live in the store from an earlier process).
             var roots = Set(sessionRoots.values)
@@ -190,7 +194,7 @@ public actor ACPAgentEndpoint {
                         "sessionId": .string(summary.id.uuidString),
                         "cwd": .string(root),
                         "title": .string(summary.title),
-                        "updatedAt": .string(formatter.string(from: summary.updatedAt)),
+                        "updatedAt": .string(formatter.string(from: summary.updatedAt))
                     ]))
                 }
             }
@@ -251,29 +255,37 @@ public actor ACPAgentEndpoint {
         for item in items {
             let updates: [JSONValue]
             switch item {
-            case .user(let text): updates = [Self.chunk("user_message_chunk", text: text)]
+            case .user(let text):
+                updates = [Self.chunk("user_message_chunk", text: text)]
             case .userParts(let parts):
                 updates = parts.compactMap { part in
-                    if case .text(let text) = part { return Self.chunk("user_message_chunk", text: text) }
+                    if case .text(let text) = part {
+                        return Self.chunk("user_message_chunk", text: text)
+                    }
                     return nil
                 }
-            case .assistant(let text): updates = [Self.chunk("agent_message_chunk", text: text)]
-            case .toolCall(let call, let name, let arguments):
+            case .assistant(let text):
+                updates = [Self.chunk("agent_message_chunk", text: text)]
+            case let .toolCall(call, name, arguments):
                 updates = [Self.update(for: .toolCallStarted(id: call, name: name)),
                            Self.update(for: .toolCallArguments(id: call, name: name, arguments: arguments))].compactMap { $0 }
-            case .toolOutput(let call, let output):
+            case let .toolOutput(call, output):
                 updates = [Self.update(for: .toolCallFinished(id: call, name: "", output: ToolOutput(output)))].compactMap { $0 }
-            case .opaque: continue
+            case .opaque:
+                continue
             }
             for update in updates {
-                try await connection.notify(method: "session/update",
+                try await connection.notify(
+                    method: "session/update",
                     params: .object(["sessionId": .string(id), "update": update]))
             }
         }
     }
 
     private func remoteReader() -> (@Sendable (String) async throws -> String)? {
-        guard clientFS.readTextFile, let connection else { return nil }
+        guard clientFS.readTextFile, let connection else {
+            return nil
+        }
         return { path in
             let result = try await connection.request(
                 method: "fs/read_text_file",
@@ -286,7 +298,9 @@ public actor ACPAgentEndpoint {
     }
 
     private func persist(id: String) async {
-        guard let store = sessionStore, let session = sessions[id], let root = sessionRoots[id] else { return }
+        guard let store = sessionStore, let session = sessions[id], let root = sessionRoots[id] else {
+            return
+        }
         let snapshot = SessionSnapshot(
             id: session.sessionID, projectRoot: root, title: SessionStore.title(from: await session.items),
             items: await session.items, totalUsage: await session.totalUsage)
@@ -314,9 +328,9 @@ public actor ACPAgentEndpoint {
             "type": "select",
             "options": .array([
                 .object(["value": "ask", "name": "Ask every time"]),
-                .object(["value": "auto-allow", "name": "Always allow"]),
+                .object(["value": "auto-allow", "name": "Always allow"])
             ]),
-            "currentValue": .string(sessionPermissions[id] ?? "ask"),
+            "currentValue": .string(sessionPermissions[id] ?? "ask")
         ])])
     }
 
@@ -339,7 +353,9 @@ public actor ACPAgentEndpoint {
     // MARK: - Prompt turn (reversed mapping)
 
     private func prompt(session: AgentSession, sessionId: String, text: String) async -> Result<JSONValue, JSONRPCError> {
-        guard let connection else { return .failure(.internalError("The endpoint is not running.")) }
+        guard let connection else {
+            return .failure(.internalError("The endpoint is not running."))
+        }
         var ending: RunEnding = .completed
         let stream = await session.send(text)
         for await event in stream {
@@ -350,7 +366,7 @@ public actor ACPAgentEndpoint {
                 await answerApproval(request, session: session, connection: connection)
             case .questionAsked(let question):
                 await answerQuestion(question, session: session, connection: connection)
-            case .planProposed(let callID, let plan):
+            case let .planProposed(callID, plan):
                 await answerPlan(callID: callID, plan: plan, session: session, connection: connection)
             default:
                 if let update = Self.update(for: event, contextWindow: contextWindow) {
@@ -387,32 +403,35 @@ public actor ACPAgentEndpoint {
             return chunk("agent_message_chunk", text: text)
         case .reasoningDelta(let text):
             return chunk("agent_thought_chunk", text: text)
-        case .toolCallStarted(let id, let name):
+        case let .toolCallStarted(id, name):
             return .object([
                 "sessionUpdate": "tool_call", "toolCallId": .string(id), "title": .string(name),
-                "name": .string(name), "status": "pending", "content": .array([]),
+                "name": .string(name), "status": "pending", "content": .array([])
             ])
-        case .toolCallArguments(let id, _, let arguments):
+        case let .toolCallArguments(id, _, arguments):
             let raw = (try? JSONValue(parsing: arguments)) ?? .string(arguments)
             return .object(["sessionUpdate": "tool_call_update", "toolCallId": .string(id), "rawInput": raw])
-        case .toolCallOutput(let id, let chunkText), .toolCallOutputSnapshot(let id, let chunkText):
+        case let .toolCallOutput(id, chunkText), let .toolCallOutputSnapshot(id, chunkText):
             return .object([
                 "sessionUpdate": "tool_call_update", "toolCallId": .string(id), "status": "in_progress",
-                "content": .array([toolContent(chunkText)]),
+                "content": .array([toolContent(chunkText)])
             ])
-        case .toolCallFinished(let id, _, let output):
+        case let .toolCallFinished(id, _, output):
             return .object([
                 "sessionUpdate": "tool_call_update", "toolCallId": .string(id),
                 "status": output.isError ? "failed" : "completed",
-                "content": .array([toolContent(output.text)]),
+                "content": .array([toolContent(output.text)])
             ])
         case .todosUpdated(let items):
             let entries = items.map { item -> JSONValue in
                 let status: String
                 switch item.status {
-                case .pending: status = "pending"
-                case .inProgress: status = "in_progress"
-                case .completed: status = "completed"
+                case .pending:
+                    status = "pending"
+                case .inProgress:
+                    status = "in_progress"
+                case .completed:
+                    status = "completed"
                 }
                 return .object(["content": .string(item.content), "priority": "medium", "status": .string(status)])
             }
@@ -421,13 +440,13 @@ public actor ACPAgentEndpoint {
             return .object([
                 "sessionUpdate": "usage_update",
                 "used": .int(usage.inputTokens + usage.outputTokens),
-                "size": .int(contextWindow ?? 0),
+                "size": .int(contextWindow ?? 0)
             ])
         case .usageDetailed(_, let usage):
             return .object([
                 "sessionUpdate": "usage_update",
                 "used": .int(usage.inputTokens + usage.outputTokens),
-                "size": .int(contextWindow ?? 0),
+                "size": .int(contextWindow ?? 0)
             ])
         case .runStarted, .stateChanged, .turnRestarted, .retryScheduled, .rateLimit, .assistantMessage, .approvalRequested,
              .questionAsked, .planProposed, .unreadableToolCall, .compacted, .continuing, .stepFinished, .stopGateChecked,
@@ -439,7 +458,7 @@ public actor ACPAgentEndpoint {
     private static func chunk(_ type: String, text: String) -> JSONValue {
         .object([
             "sessionUpdate": .string(type),
-            "content": .object(["type": "text", "text": .string(text)]),
+            "content": .object(["type": "text", "text": .string(text)])
         ])
     }
 
@@ -459,7 +478,7 @@ public actor ACPAgentEndpoint {
             option("allow-once", "Allow once", "allow_once"),
             option("allow-always", "Always allow", "allow_always"),
             option("reject-once", "Reject", "reject_once"),
-            option("reject-always", "Always reject", "reject_always"),
+            option("reject-always", "Always reject", "reject_always")
         ]
         let rawInput: JSONValue = .object(["command": .string(request.command)])
         let outcome = await requestPermission(
@@ -517,7 +536,7 @@ public actor ACPAgentEndpoint {
     private func answerPlan(callID: String, plan: String, session: AgentSession, connection: ACPConnection) async {
         let options = [
             option("approve", "Approve plan", "allow_once"),
-            option("revise", "Request changes", "reject_once"),
+            option("revise", "Request changes", "reject_once")
         ]
         let outcome = await requestPermission(
             connection: connection, sessionId: session.sessionID.uuidString,
@@ -541,7 +560,7 @@ public actor ACPAgentEndpoint {
         let params: JSONValue = .object([
             "sessionId": .string(sessionId),
             "toolCall": .object(["toolCallId": .string(toolCallId), "title": .string(title), "rawInput": rawInput]),
-            "options": .array(options),
+            "options": .array(options)
         ])
         guard let result = try? await connection.request(method: "session/request_permission", params: params),
               let outcome = result["outcome"],

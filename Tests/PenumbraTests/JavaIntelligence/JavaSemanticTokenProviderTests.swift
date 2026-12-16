@@ -194,3 +194,27 @@ final class JavaSemanticTokenProviderTests: XCTestCase {
         XCTAssertNil(result)
     }
 }
+
+extension JavaSemanticTokenProviderTests {
+    func testDeclaredEnumEntryAndShadowingReceiver() async {
+        let found = await classify("""
+        enum Color { Green }
+        class Demo {
+            int count;
+            static int size() { return 0; }
+            Demo() { Object first = Color.Green; }
+            void run(Other Color) { Object second = Color.Green; }
+        }
+        """)
+        let green = found.filter { $0.text == "Green" }
+        XCTAssertEqual(green.map(\.token.highlightName), ["constant.enum", "constant.enum", "property.instance"])
+        XCTAssertTrue(found.contains { $0.text == "size" && $0.token.highlightName == "function.declaration.static" })
+        XCTAssertTrue(found.contains { $0.text == "Demo" && $0.token.highlightName == "constructor.declaration" })
+        XCTAssertTrue(found.contains { $0.text == "count" && $0.token.highlightName == "property.instance" })
+    }
+
+    func testAnnotationKeyDoesNotResolveToField() async {
+        let found = await classify("class Box { static final int key = 1; @Flag(key = key) void use() {} }")
+        XCTAssertEqual(found.filter { $0.text == "key" }.map(\.token.highlightName), ["constant.static", "constant.static"])
+    }
+}

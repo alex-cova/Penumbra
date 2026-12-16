@@ -18,7 +18,7 @@ enum IDEAgentMarkdownBlock: Equatable {
 struct IDEAgentMarkdownTable: Equatable {
     enum Alignment: Equatable {
         /// No colon in the delimiter row: text reads leading, a column of numbers reads trailing.
-        case none, leading, center, trailing
+        case unset, leading, center, trailing
     }
 
     var header: [String]
@@ -130,7 +130,9 @@ enum IDEAgentMarkdown {
     /// consecutive lines with box-drawing characters (and connector lines between them): two lines or more,
     /// or one line with several strokes, so a stray `│` in prose stays prose. Indentation is kept.
     private static func drawingEnd(in lines: [String], at start: Int) -> Int? {
-        guard boxCount(lines[start]) > 0 else { return nil }
+        guard boxCount(lines[start]) > 0 else {
+            return nil
+        }
         var end = start + 1
         var strokes = boxCount(lines[start])
         while end < lines.count {
@@ -154,9 +156,13 @@ enum IDEAgentMarkdown {
 
     private static func heading(_ trimmed: String) -> IDEAgentMarkdownBlock? {
         let hashes = trimmed.prefix { $0 == "#" }
-        guard (1...6).contains(hashes.count) else { return nil }
+        guard (1...6).contains(hashes.count) else {
+            return nil
+        }
         let rest = trimmed.dropFirst(hashes.count)
-        guard rest.hasPrefix(" ") else { return nil }
+        guard rest.hasPrefix(" ") else {
+            return nil
+        }
         return .heading(level: hashes.count, text: rest.trimmingCharacters(in: .whitespaces))
     }
 
@@ -186,11 +192,17 @@ enum IDEAgentMarkdown {
     /// then body rows until a blank line, a line with no pipe, or the start of another block. Without the
     /// delimiter row the lines are prose, as on GitHub.
     private static func table(in lines: [String], at start: Int) -> (table: IDEAgentMarkdownTable, next: Int)? {
-        guard start + 1 < lines.count else { return nil }
+        guard start + 1 < lines.count else {
+            return nil
+        }
         let headerLine = lines[start].trimmingCharacters(in: .whitespaces)
-        guard headerLine.contains("|") else { return nil }
+        guard headerLine.contains("|") else {
+            return nil
+        }
         let header = cells(headerLine)
-        guard let alignments = delimiterAlignments(lines[start + 1], columns: header.count) else { return nil }
+        guard let alignments = delimiterAlignments(lines[start + 1], columns: header.count) else {
+            return nil
+        }
         var rows: [[String]] = []
         var index = start + 2
         while index < lines.count {
@@ -209,16 +221,22 @@ enum IDEAgentMarkdown {
     /// The alignment of each column when `line` is a delimiter row (`|:--|:-:|--:|`) of `columns` cells.
     private static func delimiterAlignments(_ line: String, columns: Int) -> [IDEAgentMarkdownTable.Alignment]? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.contains("|") else { return nil }
+        guard trimmed.contains("|") else {
+            return nil
+        }
         let parts = cells(trimmed)
-        guard parts.count == columns else { return nil }
+        guard parts.count == columns else {
+            return nil
+        }
         var result: [IDEAgentMarkdownTable.Alignment] = []
         for part in parts {
             let leading = part.hasPrefix(":")
             let trailing = part.hasSuffix(":") && part.count > 1
             let dashes = part.dropFirst(leading ? 1 : 0).dropLast(trailing ? 1 : 0)
-            guard !dashes.isEmpty, dashes.allSatisfy({ $0 == "-" }) else { return nil }
-            result.append(leading && trailing ? .center : leading ? .leading : trailing ? .trailing : .none)
+            guard !dashes.isEmpty, dashes.allSatisfy({ $0 == "-" }) else {
+                return nil
+            }
+            result.append(leading && trailing ? .center : leading ? .leading : trailing ? .trailing : .unset)
         }
         return result
     }

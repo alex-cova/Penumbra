@@ -8,7 +8,9 @@ extension JSONValue {
     func int(_ key: String) -> Int? { self[key]?.intValue }
     var meta: JSONValue? { self["_meta"] }
     static func metaObject(_ meta: JSONValue?) -> (String, JSONValue)? {
-        guard let meta, meta != .null else { return nil }
+        guard let meta, meta != .null else {
+            return nil
+        }
         return ("_meta", meta)
     }
 }
@@ -34,7 +36,9 @@ public struct ACPImplementation: Sendable, Equatable {
         acpObject([("name", .string(name)), ("title", title.map(JSONValue.string)), ("version", .string(version))])
     }
     public init?(jsonValue: JSONValue) {
-        guard let name = jsonValue.string("name"), let version = jsonValue.string("version") else { return nil }
+        guard let name = jsonValue.string("name"), let version = jsonValue.string("version") else {
+            return nil
+        }
         self.name = name; self.title = jsonValue.string("title"); self.version = version
     }
 }
@@ -72,7 +76,7 @@ public struct ACPClientCapabilities: Sendable, Equatable {
             ("fs", fs.jsonValue), ("terminal", .bool(terminal)),
             ("elicitation", elicitationForm ? .object(["form": .object([:])]) : nil),
             ("subagents", subagents ? .object([:]) : nil),
-            ("_meta", meta),
+            ("_meta", meta)
         ])
     }
     public init(jsonValue: JSONValue?) {
@@ -209,34 +213,46 @@ public enum ACPContentBlock: Sendable, Equatable {
 
     public var textValue: String? {
         switch self {
-        case .text(let text): text
-        case .resourceText(_, let text, _): text
-        case .resourceLink(let name, let uri): "[\(name)](\(uri))"
-        default: nil
+        case .text(let text):
+            text
+        case .resourceText(_, let text, _):
+            text
+        case let .resourceLink(name, uri):
+            "[\(name)](\(uri))"
+        default:
+            nil
         }
     }
 
     public var jsonValue: JSONValue {
         switch self {
-        case .text(let text): .object(["type": "text", "text": .string(text)])
-        case .image(let data, let mime): .object(["type": "image", "data": .string(data), "mimeType": .string(mime)])
-        case .audio(let data, let mime): .object(["type": "audio", "data": .string(data), "mimeType": .string(mime)])
-        case .resourceLink(let name, let uri): .object(["type": "resource_link", "name": .string(name), "uri": .string(uri)])
-        case .resourceText(let uri, let text, let mime):
+        case .text(let text):
+            .object(["type": "text", "text": .string(text)])
+        case let .image(data, mime):
+            .object(["type": "image", "data": .string(data), "mimeType": .string(mime)])
+        case let .audio(data, mime):
+            .object(["type": "audio", "data": .string(data), "mimeType": .string(mime)])
+        case let .resourceLink(name, uri):
+            .object(["type": "resource_link", "name": .string(name), "uri": .string(uri)])
+        case let .resourceText(uri, text, mime):
             acpObject([("type", "resource"),
                        ("resource", acpObject([("uri", .string(uri)), ("text", .string(text)), ("mimeType", mime.map(JSONValue.string))]))])
-        case .resourceBlob(let uri, let blob, let mime):
+        case let .resourceBlob(uri, blob, mime):
             acpObject([("type", "resource"),
                        ("resource", acpObject([("uri", .string(uri)), ("blob", .string(blob)), ("mimeType", mime.map(JSONValue.string))]))])
-        case .unknown(let raw): raw
+        case .unknown(let raw):
+            raw
         }
     }
 
     public init(jsonValue: JSONValue) {
         switch jsonValue.string("type") {
-        case "text": self = .text(jsonValue.string("text") ?? "")
-        case "image": self = .image(data: jsonValue.string("data") ?? "", mimeType: jsonValue.string("mimeType") ?? "")
-        case "audio": self = .audio(data: jsonValue.string("data") ?? "", mimeType: jsonValue.string("mimeType") ?? "")
+        case "text":
+            self = .text(jsonValue.string("text") ?? "")
+        case "image":
+            self = .image(data: jsonValue.string("data") ?? "", mimeType: jsonValue.string("mimeType") ?? "")
+        case "audio":
+            self = .audio(data: jsonValue.string("data") ?? "", mimeType: jsonValue.string("mimeType") ?? "")
         case "resource_link":
             self = .resourceLink(name: jsonValue.string("name") ?? "", uri: jsonValue.string("uri") ?? "")
         case "resource":
@@ -246,11 +262,12 @@ public enum ACPContentBlock: Sendable, Equatable {
             } else {
                 self = .resourceBlob(uri: resource.string("uri") ?? "", blob: resource.string("blob") ?? "", mimeType: resource.string("mimeType"))
             }
-        default: self = .unknown(jsonValue)
+        default:
+            self = .unknown(jsonValue)
         }
     }
 
-    public static func textBlocks(for prompt: String) -> [ACPContentBlock] { [.text(prompt)] }
+    public static func textBlocks(for prompt: String) -> [Self] { [.text(prompt)] }
 }
 
 // MARK: - Sessions
@@ -279,7 +296,9 @@ public struct ACPSessionModeState: Sendable, Equatable {
         self.currentModeId = currentModeId; self.availableModes = availableModes
     }
     public init?(jsonValue: JSONValue?) {
-        guard let jsonValue, let current = jsonValue.string("currentModeId") else { return nil }
+        guard let jsonValue, let current = jsonValue.string("currentModeId") else {
+            return nil
+        }
         currentModeId = current
         availableModes = (jsonValue["availableModes"]?.arrayValue ?? []).map(ACPSessionMode.init(jsonValue:))
     }
@@ -314,11 +333,15 @@ public struct ACPSessionModelState: Sendable, Equatable {
     /// Nil when the agent sent no `models` object, or one with no usable model: the client then
     /// shows no model picker and never calls `session/set_model`.
     public init?(jsonValue: JSONValue?) {
-        guard let jsonValue, let current = jsonValue.string("currentModelId") else { return nil }
+        guard let jsonValue, let current = jsonValue.string("currentModelId") else {
+            return nil
+        }
         let models = (jsonValue["availableModels"]?.arrayValue ?? [])
             .map(ACPSessionModel.init(jsonValue:))
             .filter { !$0.modelId.isEmpty }
-        guard !models.isEmpty else { return nil }
+        guard !models.isEmpty else {
+            return nil
+        }
         currentModelId = current
         availableModels = models
     }
@@ -344,10 +367,14 @@ public struct ACPConfigOption: Sendable, Equatable {
     public var currentValueDescription: String? {
         if let value = raw["currentValue"] {
             switch value {
-            case .string(let text): return text
-            case .bool(let flag): return flag ? "on" : "off"
-            case .int(let number): return String(number)
-            default: return nil
+            case .string(let text):
+                return text
+            case .bool(let flag):
+                return flag ? "on" : "off"
+            case .int(let number):
+                return String(number)
+            default:
+                return nil
             }
         }
         return nil
@@ -381,16 +408,21 @@ public enum ACPStopReason: String, Sendable, Equatable {
     case unknown
 
     public init(raw: String?) {
-        self = raw.flatMap(ACPStopReason.init(rawValue:)) ?? .unknown
+        self = raw.flatMap(Self.init(rawValue:)) ?? .unknown
     }
 
     public var runEnding: RunEnding {
         switch self {
-        case .endTurn, .unknown: .completed
-        case .maxTokens: .lengthLimit
-        case .maxTurnRequests: .iterationCap
-        case .refusal: .contentFiltered
-        case .cancelled: .stopped
+        case .endTurn, .unknown:
+            .completed
+        case .maxTokens:
+            .lengthLimit
+        case .maxTurnRequests:
+            .iterationCap
+        case .refusal:
+            .contentFiltered
+        case .cancelled:
+            .stopped
         }
     }
 }
@@ -399,12 +431,12 @@ public enum ACPStopReason: String, Sendable, Equatable {
 
 public enum ACPToolKind: String, Sendable, Equatable {
     case read, edit, delete, move, search, execute, think, fetch, switchMode = "switch_mode", other
-    public init(raw: String?) { self = raw.flatMap(ACPToolKind.init(rawValue:)) ?? .other }
+    public init(raw: String?) { self = raw.flatMap(Self.init(rawValue:)) ?? .other }
 }
 
 public enum ACPToolCallStatus: String, Sendable, Equatable {
     case pending, inProgress = "in_progress", completed, failed
-    public init(raw: String?) { self = raw.flatMap(ACPToolCallStatus.init(rawValue:)) ?? .pending }
+    public init(raw: String?) { self = raw.flatMap(Self.init(rawValue:)) ?? .pending }
 }
 
 public enum ACPToolCallContent: Sendable, Equatable {
@@ -418,36 +450,44 @@ public enum ACPToolCallContent: Sendable, Equatable {
     public init(jsonValue: JSONValue) {
         switch jsonValue.string("type") {
         case "content":
-            if let block = jsonValue["content"] { self = .content(ACPContentBlock(jsonValue: block)) }
-            else { self = .unknown(jsonValue) }
+            if let block = jsonValue["content"] { self = .content(ACPContentBlock(jsonValue: block)) } else { self = .unknown(jsonValue) }
         case "diff":
             self = .diff(path: jsonValue.string("path") ?? "", oldText: jsonValue.string("oldText"), newText: jsonValue.string("newText") ?? "")
         case "terminal":
             self = .terminal(terminalId: jsonValue.string("terminalId") ?? "")
         case "session":
             self = .session(sessionId: jsonValue.string("sessionId") ?? "")
-        default: self = .unknown(jsonValue)
+        default:
+            self = .unknown(jsonValue)
         }
     }
 
     public var jsonValue: JSONValue {
         switch self {
-        case .content(let block): .object(["type": "content", "content": block.jsonValue])
-        case .diff(let path, let old, let new):
+        case .content(let block):
+            .object(["type": "content", "content": block.jsonValue])
+        case let .diff(path, old, new):
             acpObject([("type", "diff"), ("path", .string(path)), ("oldText", old.map(JSONValue.string)), ("newText", .string(new))])
-        case .terminal(let id): .object(["type": "terminal", "terminalId": .string(id)])
-        case .session(let id): .object(["type": "session", "sessionId": .string(id)])
-        case .unknown(let raw): raw
+        case .terminal(let id):
+            .object(["type": "terminal", "terminalId": .string(id)])
+        case .session(let id):
+            .object(["type": "session", "sessionId": .string(id)])
+        case .unknown(let raw):
+            raw
         }
     }
 
     /// Plain-text rendering for the transcript / model output.
     public var textValue: String? {
         switch self {
-        case .content(let block): block.textValue
-        case .diff(let path, _, let new): "Edited \(path)\n\(new)"
-        case .terminal(let id): "[terminal \(id)]"
-        case .session, .unknown: nil
+        case .content(let block):
+            block.textValue
+        case let .diff(path, _, new):
+            "Edited \(path)\n\(new)"
+        case .terminal(let id):
+            "[terminal \(id)]"
+        case .session, .unknown:
+            nil
         }
     }
 }
@@ -476,15 +516,19 @@ public struct ACPToolCall: Sendable, Equatable {
     }
 
     public var displayName: String {
-        if let name, !name.isEmpty { return name }
+        if let name, !name.isEmpty {
+            return name
+        }
         return title.isEmpty ? "tool" : title
     }
 
     public static func isCommandName(_ name: String) -> Bool {
-        let token = name.split(maxSplits: 1, whereSeparator: { $0.isWhitespace || $0 == "[" || $0 == "]" }).first?.lowercased()
+        let token = name.split(maxSplits: 1) { $0.isWhitespace || $0 == "[" || $0 == "]" }.first?.lowercased()
         return switch token {
-        case "run_command", "run_terminal_command", "executed_command", "executed-command", "executedcommand": true
-        default: false
+        case "run_command", "run_terminal_command", "executed_command", "executed-command", "executedcommand":
+            true
+        default:
+            false
         }
     }
 }
@@ -531,9 +575,12 @@ public struct ACPPlanEntry: Sendable, Equatable {
     }
     public var todoItem: TodoItem {
         switch status {
-        case .pending: TodoItem(content, .pending)
-        case .inProgress: TodoItem(content, .inProgress)
-        case .completed: TodoItem(content, .completed)
+        case .pending:
+            TodoItem(content, .pending)
+        case .inProgress:
+            TodoItem(content, .inProgress)
+        case .completed:
+            TodoItem(content, .completed)
         }
     }
 }
@@ -549,8 +596,9 @@ public struct ACPUsageUpdate: Sendable, Equatable {
         used = jsonValue.int("used") ?? 0
         size = jsonValue.int("size") ?? 0
         if let cost = jsonValue["cost"] {
-            if case .double(let amount) = cost["amount"] ?? .null { costAmount = amount }
-            else if let amount = cost["amount"]?.intValue { costAmount = Double(amount) }
+            if case .double(let amount) = cost["amount"] ?? .null {
+                costAmount = amount
+            } else if let amount = cost["amount"]?.intValue { costAmount = Double(amount) }
             costCurrency = cost.string("currency")
         }
     }
@@ -570,14 +618,18 @@ public struct ACPPromptUsage: Sendable, Equatable {
 
     /// Nil when the response carried no usage, or one with nothing in it.
     public init?(jsonValue: JSONValue?) {
-        guard let jsonValue, case .object = jsonValue else { return nil }
+        guard let jsonValue, case .object = jsonValue else {
+            return nil
+        }
         inputTokens = max(0, jsonValue.int("inputTokens") ?? 0)
         outputTokens = max(0, jsonValue.int("outputTokens") ?? 0)
         totalTokens = jsonValue.int("totalTokens")
         thoughtTokens = max(0, jsonValue.int("thoughtTokens") ?? 0)
         cachedReadTokens = max(0, jsonValue.int("cachedReadTokens") ?? 0)
         cachedWriteTokens = max(0, jsonValue.int("cachedWriteTokens") ?? 0)
-        guard inputTokens + outputTokens + cachedReadTokens + cachedWriteTokens > 0 else { return nil }
+        guard inputTokens + outputTokens + cachedReadTokens + cachedWriteTokens > 0 else {
+            return nil
+        }
     }
 
     /// In the shape the rest of Umbra counts in: cached tokens are part of the input. A total that is more than
@@ -697,20 +749,30 @@ public enum ACPPermissionOptionKind: Sendable, Equatable {
 
     public init(raw: String?) {
         switch raw {
-        case "allow_once": self = .allowOnce
-        case "allow_always": self = .allowAlways
-        case "reject_once": self = .rejectOnce
-        case "reject_always": self = .rejectAlways
-        default: self = .unknown(raw ?? "")
+        case "allow_once":
+            self = .allowOnce
+        case "allow_always":
+            self = .allowAlways
+        case "reject_once":
+            self = .rejectOnce
+        case "reject_always":
+            self = .rejectAlways
+        default:
+            self = .unknown(raw ?? "")
         }
     }
     public var rawValue: String {
         switch self {
-        case .allowOnce: "allow_once"
-        case .allowAlways: "allow_always"
-        case .rejectOnce: "reject_once"
-        case .rejectAlways: "reject_always"
-        case .unknown(let raw): raw
+        case .allowOnce:
+            "allow_once"
+        case .allowAlways:
+            "allow_always"
+        case .rejectOnce:
+            "reject_once"
+        case .rejectAlways:
+            "reject_always"
+        case .unknown(let raw):
+            raw
         }
     }
     public var isAllow: Bool { self == .allowOnce || self == .allowAlways }
@@ -749,17 +811,23 @@ public enum ACPRequestPermissionOutcome: Sendable, Equatable {
 
     public var jsonValue: JSONValue {
         switch self {
-        case .cancelled: .object(["outcome": "cancelled"])
-        case .selected(let id): .object(["outcome": "selected", "optionId": .string(id)])
+        case .cancelled:
+            .object(["outcome": "cancelled"])
+        case .selected(let id):
+            .object(["outcome": "selected", "optionId": .string(id)])
         }
     }
     public init?(jsonValue: JSONValue) {
         switch jsonValue.string("outcome") {
-        case "cancelled": self = .cancelled
+        case "cancelled":
+            self = .cancelled
         case "selected":
-            guard let id = jsonValue.string("optionId") else { return nil }
+            guard let id = jsonValue.string("optionId") else {
+                return nil
+            }
             self = .selected(optionId: id)
-        default: return nil
+        default:
+            return nil
         }
     }
 }
@@ -783,10 +851,14 @@ public struct ACPReadTextFileRequest: Sendable, Equatable {
     }
     /// Applies the 1-based `line`/`limit` window to a full text.
     public func windowed(_ text: String) -> String {
-        guard line != nil || limit != nil else { return text }
+        guard line != nil || limit != nil else {
+            return text
+        }
         let lines = text.components(separatedBy: "\n")
         let start = max(0, (line ?? 1) - 1)
-        guard start < lines.count else { return "" }
+        guard start < lines.count else {
+            return ""
+        }
         let end = limit.map { min(lines.count, start + $0) } ?? lines.count
         return lines[start..<end].joined(separator: "\n")
     }
@@ -820,11 +892,13 @@ public struct ACPCreateTerminalRequest: Sendable, Equatable {
 
     static func commandLine(_ command: String, args: [String]) -> String {
         ([command] + args).map { value in
-            if !value.isEmpty, value.allSatisfy({ $0.isLetter || $0.isNumber || "-._/=:".contains($0) }) { return value }
+            if !value.isEmpty, value.allSatisfy({ $0.isLetter || $0.isNumber || "-._/=:".contains($0) }) {
+                return value
+            }
             return "'" + value.replacing("'", with: "'\\''") + "'"
         }.joined(separator: " ")
     }
-    public static func == (lhs: ACPCreateTerminalRequest, rhs: ACPCreateTerminalRequest) -> Bool {
+    public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.sessionId == rhs.sessionId && lhs.command == rhs.command && lhs.args == rhs.args && lhs.cwd == rhs.cwd
     }
     public init(jsonValue: JSONValue) throws {
@@ -834,7 +908,9 @@ public struct ACPCreateTerminalRequest: Sendable, Equatable {
         args = (jsonValue["args"]?.arrayValue ?? []).compactMap(\.stringValue)
         cwd = jsonValue.string("cwd")
         env = (jsonValue["env"]?.arrayValue ?? []).compactMap { entry in
-            guard let name = entry.string("name"), let value = entry.string("value") else { return nil }
+            guard let name = entry.string("name"), let value = entry.string("value") else {
+                return nil
+            }
             return (name: name, value: value)
         }
         outputByteLimit = jsonValue.int("outputByteLimit")
@@ -859,15 +935,20 @@ public enum ACPElicitationOutcome: Sendable, Equatable {
 
     /// The accepted free-text answer under the endpoint's single-field form, if any.
     public var acceptedText: String? {
-        guard case .accept(let content) = self else { return nil }
+        guard case .accept(let content) = self else {
+            return nil
+        }
         return content?["answer"]?.stringValue
     }
 
     public init(jsonValue: JSONValue) {
         switch jsonValue.string("action") {
-        case "accept": self = .accept(content: jsonValue["content"]?.objectValue)
-        case "decline": self = .decline
-        default: self = .cancel
+        case "accept":
+            self = .accept(content: jsonValue["content"]?.objectValue)
+        case "decline":
+            self = .decline
+        default:
+            self = .cancel
         }
     }
 
@@ -879,8 +960,8 @@ public enum ACPElicitationOutcome: Sendable, Equatable {
             "requestedSchema": .object([
                 "type": "object", "title": .string(prompt.title),
                 "properties": .object([field: .object(["type": "string", "description": .string(prompt.message)])]),
-                "required": .array([.string(field)]),
-            ]),
+                "required": .array([.string(field)])
+            ])
         ]
         if let sessionId = prompt.sessionId { object["sessionId"] = .string(sessionId) }
         if let toolCallId = prompt.toolCallId { object["toolCallId"] = .string(toolCallId) }
@@ -904,7 +985,7 @@ public struct ACPTerminalOutput: Sendable, Equatable {
         if exitCode != nil || signal != nil {
             return acpObject([
                 ("output", .string(output)), ("truncated", .bool(truncated)),
-                ("exitStatus", acpObject([("exitCode", exitCode.map(JSONValue.int)), ("signal", signal.map(JSONValue.string))])),
+                ("exitStatus", acpObject([("exitCode", exitCode.map(JSONValue.int)), ("signal", signal.map(JSONValue.string))]))
             ])
         }
         return acpObject([("output", .string(output)), ("truncated", .bool(truncated))])

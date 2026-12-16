@@ -57,14 +57,15 @@ final class TreeSitterQueryCursor {
             let mappedPredicates = query.mappedPredicates(forPatternIndex: UInt32(match.pattern_index))
             let captures: [TreeSitterCapture] = captureBuffer.compactMap { capture in
                 let node = TreeSitterNode(node: capture.node, tree: self.node.tree)
-                let captureName = query.captureName(forId: capture.index)
+                let captureName = query.catalog.names[Int(capture.index)]
                 return TreeSitterCapture(
                     node: node,
                     index: capture.index,
                     name: captureName,
                     mappedPredicates: mappedPredicates,
-                    nameComponentCount: query.nameComponentCount(forId: capture.index),
-                    patternIndex: UInt32(match.pattern_index)
+                    nameComponentCount: query.catalog.componentCounts[Int(capture.index)],
+                    patternIndex: UInt32(match.pattern_index),
+                    catalog: query.catalog
                 )
             }
             if mappedPredicates.textPredicates.isEmpty {

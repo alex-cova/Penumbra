@@ -2,8 +2,8 @@
 import Foundation
 @_spi(Benchmarks) import LanguageSyntax
 @_spi(Benchmarks) import Penumbra
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// What the window does around an edit, counted (F-04).
 ///
@@ -57,7 +57,9 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
             self.textView = host.textView
             let expectedLength = self.fixture.utf16.count
             try await self.settle("loading Big.java (expected buffer length \(expectedLength))") {
-                guard let selected = self.workspace.workbench.activePane.selectedDocument else { return false }
+                guard let selected = self.workspace.workbench.activePane.selectedDocument else {
+                    return false
+                }
                 return selected.url == url && host.loadedDocumentID == selected.id
                     && host.textView.documentLength == expectedLength
             }
@@ -291,7 +293,9 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
     }
 
     private var hasCurrentOutline: Bool {
-        guard let built = workspace.structure.builtFor else { return false }
+        guard let built = workspace.structure.builtFor else {
+            return false
+        }
         return built.view == ObjectIdentifier(textView) && built.generation == textView.contentGeneration
             && workspace.structure.store.root != nil
     }

@@ -67,6 +67,8 @@ public final class StringSyntaxHighlighter {
         applyLineHeightMultiplier(to: mutableAttributedString)
         let byteRange = ByteRange(from: 0, to: text.byteCount)
         let syntaxHighlighter = internalLanguageMode.createLineSyntaxHighlighter()
+        // Amortize the per-query lookup across a full string. Interactive lines use named styles.
+        (syntaxHighlighter as? TreeSitterSyntaxHighlighter)?.usesCaptureTables = true
         syntaxHighlighter.theme = theme
         let syntaxHighlighterInput = LineSyntaxHighlighterInput(
             attributedString: mutableAttributedString,

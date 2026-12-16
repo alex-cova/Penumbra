@@ -1,3 +1,4 @@
+; theme-language: go
 ; Function calls
 
 (call_expression

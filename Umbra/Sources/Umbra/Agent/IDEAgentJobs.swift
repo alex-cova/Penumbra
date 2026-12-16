@@ -5,7 +5,7 @@ import UmbraAgentSupport
 /// The end of a command's output, kept apart from any card. Appended to by the process's reader on any
 /// thread, and bounded however much the command prints.
 nonisolated final class IDEAgentJobOutput: @unchecked Sendable {
-    static let limit = 64 * 1024
+    static let limit = 64 * 1_024
     private static let droppedNote = "[Earlier output is not kept.]\n"
 
     private let lock = NSLock()
@@ -20,7 +20,9 @@ nonisolated final class IDEAgentJobOutput: @unchecked Sendable {
         lock.withLock {
             bytes.append(contentsOf: text.utf8)
             // Cut only at twice the limit, so a chatty command does not move the buffer on every chunk.
-            guard bytes.count > 2 * Self.limit else { return }
+            guard bytes.count > 2 * Self.limit else {
+                return
+            }
             bytes.removeFirst(bytes.count - Self.limit)
             dropped = true
         }
@@ -29,8 +31,8 @@ nonisolated final class IDEAgentJobOutput: @unchecked Sendable {
     var text: String {
         lock.withLock {
             let cut = dropped || bytes.count > Self.limit
-            let tail = bytes.suffix(Self.limit).drop(while: { cut && $0 & 0b1100_0000 == 0b1000_0000 })
-            return (cut ? Self.droppedNote : "") + String(decoding: tail, as: UTF8.self)
+            let tail = bytes.suffix(Self.limit).drop { cut && $0 & 0b1100_0000 == 0b1000_0000 }
+            return (cut ? Self.droppedNote : "") + (String(bytes: tail, encoding: .utf8) ?? "")
         }
     }
 }
@@ -56,10 +58,15 @@ nonisolated struct IDEAgentJob: Identifiable, Sendable {
         case unknown
 
         init(_ result: AgentCommandResult) {
-            self = if result.cancelled { .stopped }
-                else if result.timedOut { .timedOut }
-                else if let code = result.exitCode { .exited(code) }
-                else { .signalled(result.signal ?? 0) }
+            if result.cancelled {
+                self = .stopped
+            } else if result.timedOut {
+                self = .timedOut
+            } else if let code = result.exitCode {
+                self = .exited(code)
+            } else {
+                self = .signalled(result.signal ?? 0)
+            }
         }
     }
 
@@ -88,28 +95,40 @@ nonisolated struct IDEAgentJob: Identifiable, Sendable {
 
     var isError: Bool {
         switch ending {
-        case nil, .exited(0), .stopped: false
-        default: true
+        case nil, .exited(0), .stopped:
+            false
+        default:
+            true
         }
     }
 
     var stateText: String {
         switch ending {
-        case nil: "Running"
-        case .exited(let code): code == 0 ? "Finished" : "Exited with code \(code)"
-        case .signalled(let signal): "Ended by signal \(signal)"
-        case .stopped: "Stopped"
-        case .timedOut: "Stopped at its time limit"
-        case .failed(let reason): "Could not run: \(reason)"
-        case .unknown: "Unknown: Umbra closed while it was running"
+        case nil:
+            "Running"
+        case .exited(let code):
+            code == 0 ? "Finished" : "Exited with code \(code)"
+        case .signalled(let signal):
+            "Ended by signal \(signal)"
+        case .stopped:
+            "Stopped"
+        case .timedOut:
+            "Stopped at its time limit"
+        case .failed(let reason):
+            "Could not run: \(reason)"
+        case .unknown:
+            "Unknown: Umbra closed while it was running"
         }
     }
 
     var originText: String {
         switch origin {
-        case .you: "You ran this"
-        case .agent: "Agent command"
-        case .terminal: "Agent terminal"
+        case .you:
+            "You ran this"
+        case .agent:
+            "Agent command"
+        case .terminal:
+            "Agent terminal"
         }
     }
 }
@@ -129,6 +148,8 @@ nonisolated struct IDEAgentPersistedJob: Codable, Sendable {
     var endedAt: Date?
     var ending: IDEAgentJob.Ending?
     var output: String
+    // legacy absent key
+    // swiftlint:disable:next discouraged_optional_boolean
     var needsLostSettings: Bool?
 
     init(_ job: IDEAgentJob) {
@@ -223,7 +244,9 @@ final class IDEAgentJobs {
 
     private func finish(_ id: UUID, _ ending: IDEAgentJob.Ending) {
         stops[id] = nil
-        guard let index = all.firstIndex(where: { $0.id == id }), all[index].isRunning else { return }
+        guard let index = all.firstIndex(where: { $0.id == id }), all[index].isRunning else {
+            return
+        }
         all[index].ending = ending
         all[index].endedAt = Date()
         onChange()

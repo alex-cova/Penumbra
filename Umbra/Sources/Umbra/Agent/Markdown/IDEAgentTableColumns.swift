@@ -24,9 +24,13 @@ enum IDEAgentTableColumns {
     static func widths(natural: [CGFloat], floors: [CGFloat], available: CGFloat) -> Result {
         let floors = zip(natural, floors).map { min($0, $1) }
         let naturalTotal = natural.reduce(0, +)
-        if naturalTotal <= available { return Result(widths: natural, overflows: false) }
+        if naturalTotal <= available {
+            return Result(widths: natural, overflows: false)
+        }
         let floorTotal = floors.reduce(0, +)
-        if floorTotal >= available { return Result(widths: floors, overflows: floorTotal > available) }
+        if floorTotal >= available {
+            return Result(widths: floors, overflows: floorTotal > available)
+        }
         let spare = available - floorTotal
         let wants = zip(natural, floors).map { $0 - $1 }
         let wanted = wants.reduce(0, +)

@@ -1,6 +1,6 @@
 import AgentKit
-import XCTest
 @testable import Umbra
+import XCTest
 
 final class IDEACPChosenSettingsTests: XCTestCase {
     private let agent = UUID()
@@ -8,7 +8,7 @@ final class IDEACPChosenSettingsTests: XCTestCase {
     private func option(_ id: String, category: String?, current: String, values: [String]) -> ACPConfigOption {
         var object: [String: JSONValue] = [
             "id": .string(id), "name": .string(id), "type": .string("select"), "currentValue": .string(current),
-            "options": .array(values.map { .object(["value": .string($0), "name": .string($0)]) }),
+            "options": .array(values.map { .object(["value": .string($0), "name": .string($0)]) })
         ]
         if let category { object["category"] = .string(category) }
         return ACPConfigOption(jsonValue: .object(object))

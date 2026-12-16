@@ -37,7 +37,7 @@ nonisolated struct IDEAgentCommandSupport: Sendable {
     let root: URL
     let box: IDEAgentHostBox
     /// The chat's jobs, so a command can be seen and stopped without stopping the run.
-    var jobs: IDEAgentJobs? = nil
+    var jobs: IDEAgentJobs?
 
     func triage(_ context: ToolContext) async -> IDEAgentBufferTriage.Result {
         let unsaved = await box.read(default: [:]) { $0.agentUnsavedBuffers() }
@@ -60,12 +60,16 @@ nonisolated struct IDEAgentCommandSupport: Sendable {
 
     func saveAgentBuffers(_ context: ToolContext) async {
         let triage = await triage(context)
-        guard !triage.agentOwned.isEmpty else { return }
+        guard !triage.agentOwned.isEmpty else {
+            return
+        }
         await box.saveBuffers(relativePaths: triage.agentOwned)
     }
 
     func timeout(_ arguments: ToolArguments, default fallback: TimeInterval, maximum: TimeInterval) throws -> TimeInterval {
-        guard let seconds = try arguments.optionalInt("timeout_seconds") else { return fallback }
+        guard let seconds = try arguments.optionalInt("timeout_seconds") else {
+            return fallback
+        }
         return min(maximum, max(5, TimeInterval(seconds)))
     }
 }
@@ -90,15 +94,19 @@ nonisolated enum IDEGradleCommandLine {
     /// task, is not split: the tool would run its default, and the shell can say so.
     static func split(_ command: String, launchers: Set<String>) -> (tasks: [String], options: [String])? {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.rangeOfCharacter(from: shellCharacters) == nil else { return nil }
-        let words = trimmed.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+        guard trimmed.rangeOfCharacter(from: shellCharacters) == nil else {
+            return nil
+        }
+        let words = trimmed.split { $0 == " " || $0 == "\t" }.map(String.init)
         // A word that starts with these is a comment, a home directory or a command expansion.
         guard !words.contains(where: { $0.hasPrefix("#") || $0.hasPrefix("~") || $0.hasPrefix("=") }),
               let launcher = words.first, launchers.contains(launcher)
         else { return nil }
         let rest = Array(words.dropFirst())
         let tasks = Array(rest.prefix { !$0.hasPrefix("-") })
-        guard !tasks.isEmpty else { return nil }
+        guard !tasks.isEmpty else {
+            return nil
+        }
         return (tasks, Array(rest.dropFirst(tasks.count)))
     }
 }
@@ -125,7 +133,7 @@ struct IDERunCommandTool: AgentTool {
 
     let support: IDEAgentCommandSupport
     /// The session's sandbox choice. `nil` runs commands directly.
-    var sandbox: IDEAgentSandboxChoice? = nil
+    var sandbox: IDEAgentSandboxChoice?
     /// In a Gradle project a plain Gradle command goes to the window's Gradle runner, like the
     /// `gradle` tool: trust prompt, console, Problems and a summary instead of the whole log.
     var isGradleProject = false
@@ -153,19 +161,27 @@ struct IDERunCommandTool: AgentTool {
             parameters: [
                 ToolParameter("command", .string, "The shell command."),
                 ToolParameter("reason", .string, "One sentence on why you need to run it, shown to the user."),
-                ToolParameter("timeout_seconds", .integer, "Default 120, at most 600.", optional: true),
+                ToolParameter("timeout_seconds", .integer, "Default 120, at most 600.", optional: true)
             ])
     }
 
     func permissionSubject(for arguments: ToolArguments) -> PermissionSubject {
-        guard let command = try? arguments.optionalString("command") else { return .none }
-        if let gradle = gradleRoute(command) { return .command(gradle.line) }
-        if let maven = mavenRoute(command) { return .command(maven.line) }
+        guard let command = try? arguments.optionalString("command") else {
+            return .none
+        }
+        if let gradle = gradleRoute(command) {
+            return .command(gradle.line)
+        }
+        if let maven = mavenRoute(command) {
+            return .command(maven.line)
+        }
         return .command(command)
     }
 
     func approvalRequest(for arguments: ToolArguments, context: ToolContext) async -> ApprovalRequest? {
-        guard let command = try? arguments.string("command") else { return nil }
+        guard let command = try? arguments.string("command") else {
+            return nil
+        }
         let triage = await support.triage(context)
         var notes = support.notes(triage)
         if let gradle = gradleRoute(command) {
@@ -246,7 +262,9 @@ struct IDERunCommandTool: AgentTool {
                 progress?(chunk)
                 box.showCommand(id: commandID, title: command, line: chunk)
             }
-            guard let jobs else { return try await AgentCommandRunner.run(spec, onOutput: onOutput) }
+            guard let jobs else {
+                return try await AgentCommandRunner.run(spec, onOutput: onOutput)
+            }
             var job = IDEAgentJob(origin: .agent, command: command, directory: workingDirectory.path)
             job.callID = callID
             return try await jobs.run(spec, as: job, onOutput: onOutput)
@@ -274,7 +292,9 @@ struct IDERunCommandTool: AgentTool {
             return await Self.format(command: command, result: rerun, timeout: timeout, context: context)
                 + "\n" + blocked + " Retried outside the sandbox.]"
         }
-        guard let ask = context.ask else { return formatted + "\n" + blocked + " Kept the sandboxed result.]" }
+        guard let ask = context.ask else {
+            return formatted + "\n" + blocked + " Kept the sandboxed result.]"
+        }
         let answer = await ask(UserQuestion(
             callID: context.callID, question: "Run outside the sandbox?",
             options: [retryOutsideOption, keepSandboxedOption]))
@@ -345,19 +365,23 @@ struct IDEGradleTool: AgentTool {
                 ToolParameter("tasks", .array(of: .string), "Task names, e.g. [\"classes\"] or [\":app:build\"]."),
                 ToolParameter("options", .array(of: .string), "Extra Gradle arguments, e.g. [\"--info\"].", optional: true),
                 ToolParameter("reason", .string, "One sentence on why, shown to the user."),
-                ToolParameter("timeout_seconds", .integer, "Default 300, at most 900.", optional: true),
+                ToolParameter("timeout_seconds", .integer, "Default 300, at most 900.", optional: true)
             ])
     }
 
     /// The command line a permission rule such as `Bash(gradle build:*)` matches.
     func permissionSubject(for arguments: ToolArguments) -> PermissionSubject {
-        guard let tasks = try? arguments.stringArray("tasks"), !tasks.isEmpty else { return .none }
+        guard let tasks = try? arguments.stringArray("tasks"), !tasks.isEmpty else {
+            return .none
+        }
         let options = (try? arguments.optionalStringArray("options")) ?? []
         return .command((["gradle"] + tasks + options).joined(separator: " "))
     }
 
     func approvalRequest(for arguments: ToolArguments, context: ToolContext) async -> ApprovalRequest? {
-        guard let tasks = try? arguments.stringArray("tasks"), !tasks.isEmpty else { return nil }
+        guard let tasks = try? arguments.stringArray("tasks"), !tasks.isEmpty else {
+            return nil
+        }
         let options = (try? arguments.optionalStringArray("options")) ?? []
         let triage = await support.triage(context)
         return ApprovalRequest(
@@ -399,19 +423,23 @@ struct IDEMavenTool: AgentTool {
                 ToolParameter("goals", .array(of: .string), "Goals or phases, e.g. [\"test-compile\"] or [\"clean\", \"package\"]."),
                 ToolParameter("options", .array(of: .string), "Extra Maven arguments, e.g. [\"-pl\", \"app\", \"-am\"] or [\"-DskipTests\"].", optional: true),
                 ToolParameter("reason", .string, "One sentence on why, shown to the user."),
-                ToolParameter("timeout_seconds", .integer, "Default 300, at most 900.", optional: true),
+                ToolParameter("timeout_seconds", .integer, "Default 300, at most 900.", optional: true)
             ])
     }
 
     /// The command line a permission rule such as `Bash(mvn test:*)` matches.
     func permissionSubject(for arguments: ToolArguments) -> PermissionSubject {
-        guard let goals = try? arguments.stringArray("goals"), !goals.isEmpty else { return .none }
+        guard let goals = try? arguments.stringArray("goals"), !goals.isEmpty else {
+            return .none
+        }
         let options = (try? arguments.optionalStringArray("options")) ?? []
         return .command((["mvn"] + goals + options).joined(separator: " "))
     }
 
     func approvalRequest(for arguments: ToolArguments, context: ToolContext) async -> ApprovalRequest? {
-        guard let goals = try? arguments.stringArray("goals"), !goals.isEmpty else { return nil }
+        guard let goals = try? arguments.stringArray("goals"), !goals.isEmpty else {
+            return nil
+        }
         let options = (try? arguments.optionalStringArray("options")) ?? []
         let triage = await support.triage(context)
         return ApprovalRequest(
@@ -476,17 +504,21 @@ struct IDEProjectTaskTool: AgentTool {
             """,
             parameters: [
                 ToolParameter("task", .string, "The task path, exactly as the project lists it."),
-                ToolParameter("reason", .string, "One sentence on why, shown to the user."),
+                ToolParameter("reason", .string, "One sentence on why, shown to the user.")
             ])
     }
 
     func permissionSubject(for arguments: ToolArguments) -> PermissionSubject {
-        guard let task = try? arguments.string("task"), !task.isEmpty else { return .none }
+        guard let task = try? arguments.string("task"), !task.isEmpty else {
+            return .none
+        }
         return .command("project_task \(task)")
     }
 
     func approvalRequest(for arguments: ToolArguments, context: ToolContext) async -> ApprovalRequest? {
-        guard let task = try? arguments.string("task"), !task.isEmpty else { return nil }
+        guard let task = try? arguments.string("task"), !task.isEmpty else {
+            return nil
+        }
         return ApprovalRequest(
             title: "Run project task", command: "project_task \(task)",
             workingDirectory: context.workspace.rootPath, reason: try? arguments.optionalString("reason"),
@@ -524,7 +556,7 @@ struct IDERunTestsTool: AgentTool {
                 ToolParameter("tests", .array(of: .string), "Filters such as \"com.example.FooTest\" or \"FooTest.bar\". Empty runs everything.", optional: true),
                 ToolParameter("module", .string, "Gradle project path such as \":app\". Default: the root project.", optional: true),
                 ToolParameter("reason", .string, "One sentence on why, shown to the user."),
-                ToolParameter("timeout_seconds", .integer, "Default 300, at most 900.", optional: true),
+                ToolParameter("timeout_seconds", .integer, "Default 300, at most 900.", optional: true)
             ])
     }
 
@@ -542,12 +574,16 @@ struct IDERunTestsTool: AgentTool {
     }
 
     func permissionSubject(for arguments: ToolArguments) -> PermissionSubject {
-        guard let command = try? command(arguments) else { return .none }
+        guard let command = try? command(arguments) else {
+            return .none
+        }
         return .command(([isMaven ? "mvn" : "gradle"] + command.tasks + command.options).joined(separator: " "))
     }
 
     func approvalRequest(for arguments: ToolArguments, context: ToolContext) async -> ApprovalRequest? {
-        guard let command = try? command(arguments) else { return nil }
+        guard let command = try? command(arguments) else {
+            return nil
+        }
         let triage = await support.triage(context)
         return ApprovalRequest(
             title: "Run tests", command: ([isMaven ? "mvn" : "gradle"] + command.tasks + command.options).joined(separator: " "),

@@ -31,7 +31,9 @@ final class IDEAgentConversation: Identifiable {
     private func noteEntriesShape() {
         let count = entries.count
         let lastID = entries.last?.id
-        guard count != entryCount || lastID != lastEntryID else { return }
+        guard count != entryCount || lastID != lastEntryID else {
+            return
+        }
         entryCount = count
         lastEntryID = lastID
         let hasCommands = entries.contains { entry in
@@ -175,7 +177,9 @@ final class IDEAgentConversation: Identifiable {
     func waitForWorker() async { await runTask?.value }
     /// The folder this chat reads and writes: the override when set, else the window's project.
     var effectiveRoot: URL? {
-        if delegation?.archived == true { return nil }
+        if delegation?.archived == true {
+            return nil
+        }
         return rootOverride ?? host?.agentProjectRoot
     }
 
@@ -187,18 +191,20 @@ final class IDEAgentConversation: Identifiable {
     }
     /// Builds the client for a chat that has its own choice. The factory given at creation serves the
     /// chats that follow the settings, so existing callers and tests are unchanged.
-    @ObservationIgnored var choiceClientFactory: @MainActor (IDEAgentSettings, IDEAIModelChoice) throws -> any LLMClient = {
-        try $0.makeClient(for: $1)
+    @ObservationIgnored var choiceClientFactory: @MainActor (IDEAgentSettings, IDEAIModelChoice) throws -> any LLMClient = { settings, choice in
+        try settings.makeClient(for: choice)
     }
     /// Resolves the helper child client for `/local` and other direct helper runs. Tests replace
     /// it with a scripted client; production resolves through the settings like `task` children do.
-    @ObservationIgnored var helperClientFactory: @MainActor (IDEAgentSettings) throws -> ChildClient = {
-        try $0.clientFactory().childClient(for: "helper")
+    @ObservationIgnored var helperClientFactory: @MainActor (IDEAgentSettings) throws -> ChildClient = { settings in
+        try settings.clientFactory().childClient(for: "helper")
     }
 
     /// What this chat uses now: its own choice, else the global settings.
     var effectiveChoice: IDEAIModelChoice {
-        if let modelChoice { return modelChoice }
+        if let modelChoice {
+            return modelChoice
+        }
         var choice = settings.currentChoice
         // A pin is this chat's agent. The global default stays on `currentChoice` for chats
         // that have not chosen one, and must not leak onto a chat bound to Umbra Native.
@@ -214,7 +220,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// The external agent driving this chat, when it has one and may run it.
     private var acpDefinition: IDEACPDefinition? {
-        guard let id = resolvedACPAgentID else { return nil }
+        guard let id = resolvedACPAgentID else {
+            return nil
+        }
         return settings.acpAgent(id: id)
     }
 
@@ -227,11 +235,15 @@ final class IDEAgentConversation: Identifiable {
 
     /// Why a resolved agent cannot run, or nil when this chat uses Umbra Native or a runnable agent.
     var acpUnavailableReason: String? {
-        guard let id = resolvedACPAgentID else { return nil }
+        guard let id = resolvedACPAgentID else {
+            return nil
+        }
         guard let agent = settings.acpAgents.first(where: { $0.id == id }) else {
             return "The selected agent is no longer configured."
         }
-        if !agent.isEnabled { return "\(agent.displayName) is disabled. Enable it in Agent Settings." }
+        if !agent.isEnabled {
+            return "\(agent.displayName) is disabled. Enable it in Agent Settings."
+        }
         if !settings.acpAllowedAgentIDs.contains(id) {
             return "Allow \(agent.displayName) before sending. That starts its program on this Mac."
         }
@@ -328,7 +340,9 @@ final class IDEAgentConversation: Identifiable {
     var acpDisplayedConfigOptions: [ACPConfigOption] {
         let shown = Set([acpModelOption?.id, acpEffortOption?.id, acpSpeedOption?.id].compactMap { $0 })
         return acpConfigOptions.filter { option in
-            if shown.contains(option.id) { return false }
+            if shown.contains(option.id) {
+                return false
+            }
             return acpAvailableModes.isEmpty || option.category != "mode"
         }
     }
@@ -449,7 +463,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// How full the model's window is, from 0 to 1; `nil` when the window or the use is not known.
     var contextFraction: Double? {
-        guard let window = settings.contextWindow(for: effectiveChoice), window > 0, let contextTokens else { return nil }
+        guard let window = settings.contextWindow(for: effectiveChoice), window > 0, let contextTokens else {
+            return nil
+        }
         return min(1, Double(contextTokens) / Double(window))
     }
 
@@ -468,14 +484,18 @@ final class IDEAgentConversation: Identifiable {
     /// A chat bound to an external agent skips that gate. Allow, and a disabled or missing agent, are
     /// reported by `acpUnavailableReason` so the send does not fall through to the native model.
     var hasConsent: Bool {
-        if resolvedACPAgentID != nil { return true }
+        if resolvedACPAgentID != nil {
+            return true
+        }
         return settings.hasAcceptedDisclosure(for: effectiveChoice.provider)
     }
 
     // MARK: - Sending
 
     func send() {
-        guard canSend else { return }
+        guard canSend else {
+            return
+        }
         submit(text: draft.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
@@ -527,7 +547,9 @@ final class IDEAgentConversation: Identifiable {
                 appendNotice("This model cannot see images, \(kept). Describe what they show in words, or switch to a vision model.")
             }
         }
-        guard let root = effectiveRoot else { return "" }
+        guard let root = effectiveRoot else {
+            return ""
+        }
         // Without a vision model the image files keep the `@` mention path too.
         let mentioned = modelSeesImages ? rest : urls
         return mentioned.map { IDEAgentMentionToken.format(path: IDEAgentMentionPath.relative($0, root: root)) }
@@ -538,7 +560,9 @@ final class IDEAgentConversation: Identifiable {
     /// command's expansion, a skill's instructions), which the row offers as `detail`. `allowedTools` are
     /// permission rules for this run only. The draft is cleared once the message is on its way.
     func submit(text: String, modelText: String? = nil, allowedTools: [String] = [], mentionsInTextOnly: Bool = false) {
-        guard !isRunning, !isCompacting, hasConsent, (!text.isEmpty || !pendingImages.isEmpty), let host else { return }
+        guard !isRunning, !isCompacting, hasConsent, !text.isEmpty || !pendingImages.isEmpty, let host else {
+            return
+        }
         guard let root = effectiveRoot else {
             append(.init(kind: .error, text: "Open a project folder first; the agent works inside one."))
             return
@@ -572,58 +596,35 @@ final class IDEAgentConversation: Identifiable {
         // A server's prompt may contain `@names` of its own; only what the user typed attaches anything.
         let mentionText = mentionsInTextOnly ? text : body
         let entryID = entry.id
+        let message = OutgoingMessage(
+            context: context, body: body, mentionText: mentionText, typed: text, entryID: entryID, root: root)
         if isACPConversation {
             openACPRun(root: root, host: host) { acp in
-                let resolution = await IDEAgentMentionResolver.resolve(mentionText, sources: self.mentionSources(root: root, typed: text))
-                self.noteBrowserNotesSent(resolution)
-                if let index = self.entries.firstIndex(where: { $0.id == entryID }) {
-                    self.entries[index].attachments = resolution.attachments.map(\.summary)
-                }
-                if self.stopRequested { return nil }
-                if let index = self.entries.lastIndex(where: \.canRetry) { self.entries[index].canRetry = false }
-                let message = context + "\n\n" + body + resolution.modelBlock
-                return await acp.send(prompt: self.acpPrompt(message, before: entryID))
+                await self.sendACP(message, to: acp)
             }
             return
         }
         openRun(root: root, host: host) { session in
-            var framed = await self.frame(
-                context: context, body: body, mentionText: mentionText, typed: text, entryID: entryID, root: root, session: session)
-            if let handoff = await self.nativeHandoff(before: entryID, session: session, requestBytes: framed.utf8.count) {
-                framed = handoff + "\n\n" + framed
-            }
-            if self.stopRequested { return nil }
-            // The new message is on its way, so the previous failure's Retry no longer applies, nor Resume.
-            if let index = self.entries.lastIndex(where: \.canRetry) { self.entries[index].canRetry = false }
-            self.clearResume()
-            guard !images.isEmpty else { return await session.send(framed) }
-            // Image bytes live beside the session, referenced by id; never inline in the history.
-            var parts: [UserPart] = [.text(framed)]
-            if let store = self.store {
-                for image in images {
-                    guard let id = try? store.saveImage(
-                        image.data, mediaType: image.mediaType,
-                        sessionID: self.conversationID, projectRoot: root.path)
-                    else { continue }
-                    parts.append(.image(id: id, mediaType: image.mediaType))
-                }
-            }
-            return await session.send(parts: parts)
+            await self.sendLocal(message, images: images, session: session)
         }
     }
 
     /// Tries the send that failed because the provider could not be reached. The message is already in
     /// the transcript and in the history, so this does not add another copy of it.
     func retry() {
-        guard !isRunning, !isCompacting, hasConsent, let host, let root = effectiveRoot else { return }
-        guard entries.contains(where: \.canRetry) else { return }
+        guard !isRunning, !isCompacting, hasConsent, let host, let root = effectiveRoot else {
+            return
+        }
+        guard entries.contains(where: \.canRetry) else {
+            return
+        }
         willSend?()
         commandCatalog?.invalidate()
         promptRecall.reset()
         dismissRetryError = true
         if isACPConversation {
             // The message is already in the transcript; resend its text to the external agent.
-            let last = entries.last(where: { $0.kind == .user })
+            let last = entries.last { $0.kind == .user }
             let text = last?.text ?? ""
             openACPRun(root: root, host: host) { acp in await acp.send(prompt: self.acpPrompt(text, before: last?.id)) }
             return
@@ -636,8 +637,12 @@ final class IDEAgentConversation: Identifiable {
     /// Carries on with a run the app was closed in the middle of. The saved history already holds its
     /// finished steps; the session tells the model what happened. Nothing is added to the transcript.
     func resume() {
-        guard !isRunning, !isCompacting, hasConsent, !isACPConversation, let host, let root = effectiveRoot else { return }
-        guard entries.contains(where: \.canResume) else { return }
+        guard !isRunning, !isCompacting, hasConsent, !isACPConversation, let host, let root = effectiveRoot else {
+            return
+        }
+        guard entries.contains(where: \.canResume) else {
+            return
+        }
         willSend?()
         commandCatalog?.invalidate()
         promptRecall.reset()
@@ -660,7 +665,9 @@ final class IDEAgentConversation: Identifiable {
         isRunning = true
         status = "Thinking…"
         runTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let activeSession: AgentSession
             do {
                 activeSession = try await self.currentSession(root: root, host: host)
@@ -684,8 +691,12 @@ final class IDEAgentConversation: Identifiable {
             await activeSession.setMode(self.mode)
             await activeSession.setRules(self.currentRules(root: root))
             // Stop pressed while the session was being made or a model loaded: end here, before anything is sent.
-            if self.stopRequested { return self.endBeforeStarting() }
-            guard let stream = await makeStream(activeSession) else { return self.endBeforeStarting() }
+            if self.stopRequested {
+                return self.endBeforeStarting()
+            }
+            guard let stream = await makeStream(activeSession) else {
+                return self.endBeforeStarting()
+            }
             if self.dismissRetryError {
                 self.dismissRetryError = false
                 if let index = self.entries.lastIndex(where: \.canRetry) { self.entries.remove(at: index) }
@@ -706,7 +717,9 @@ final class IDEAgentConversation: Identifiable {
         isRunning = true
         status = "Thinking…"
         runTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let snapshotTask = Task.detached { IDEACPWorkspaceSnapshot.capture(root: root) }
             // An early start that is still connecting becomes this run's session.
             await self.acpPrepareTask?.value
@@ -721,8 +734,12 @@ final class IDEAgentConversation: Identifiable {
             let snapshot = await snapshotTask.value
             await active.setMode(self.mode)
             await active.setRules(self.currentRules(root: root))
-            if self.stopRequested { return self.endBeforeStarting() }
-            guard let stream = await makeStream(active) else { return self.endBeforeStarting() }
+            if self.stopRequested {
+                return self.endBeforeStarting()
+            }
+            guard let stream = await makeStream(active) else {
+                return self.endBeforeStarting()
+            }
             if self.dismissRetryError {
                 self.dismissRetryError = false
                 if let index = self.entries.lastIndex(where: \.canRetry) { self.entries.remove(at: index) }
@@ -745,7 +762,9 @@ final class IDEAgentConversation: Identifiable {
               let host, let root = effectiveRoot
         else { return }
         acpPrepareTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             defer { self.acpPrepareTask = nil }
             do {
                 _ = try await self.currentACPSession(root: root, host: host)
@@ -760,13 +779,15 @@ final class IDEAgentConversation: Identifiable {
     /// phases come from real signals, never a timer). Only while a run shows a status; an early start from
     /// the model picker says nothing here.
     private func showStartupStep(_ step: IDEACPStartupStep) {
-        guard isRunning else { return }
+        guard isRunning else {
+            return
+        }
         status = step.status
     }
 
     private func currentACPSession(root: URL, host: any IDEAgentHost) async throws -> ACPClientSession {
         guard let definition = acpDefinition else {
-            throw ACPError.agentError(JSONRPCError(code: -32000, message: "No ACP agent is selected and allowed in Settings ▸ Agent."))
+            throw ACPError.agentError(JSONRPCError(code: -32_000, message: "No ACP agent is selected and allowed in Settings ▸ Agent."))
         }
         await subagentStop?.value
         // Asking for v2 is part of what a session is, so toggling it starts a new process; a v1 row's fingerprint is unchanged.
@@ -791,10 +812,10 @@ final class IDEAgentConversation: Identifiable {
         await previousTransport?.waitForExit()
         let box = IDEAgentHostBox(host)
         let writeFlag = self.writeFlag
-        let workspace = IDEAgentWorkspace(root: root, box: box, isolated: rootOverride != nil, onWrite: { [weak self] path, before, after in
+        let workspace = IDEAgentWorkspace(root: root, box: box, isolated: rootOverride != nil) { [weak self] path, before, after in
             let isRevert = writeFlag.isReverting
             Task { @MainActor in self?.noteAgentWrite(path: path, before: before, after: after, isRevert: isRevert) }
-        })
+        }
         agentWorkspace = workspace
         var environment = await host.agentCommandEnvironment()
         for (key, value) in definition.env { environment[key] = value }
@@ -808,7 +829,7 @@ final class IDEAgentConversation: Identifiable {
             launch = resolved
         case .unavailable(let reason):
             acpLiveState = .failed(reason.message)
-            throw ACPError.agentError(JSONRPCError(code: -32000, message: reason.message))
+            throw ACPError.agentError(JSONRPCError(code: -32_000, message: reason.message))
         }
         acpLiveState = .connecting
         // The process holds a lease on its adapter version for as long as it runs, in the same
@@ -843,7 +864,9 @@ final class IDEAgentConversation: Identifiable {
         let childEvents = await created.childEvents()
         acpChildTask = Task { [weak self] in
             for await event in childEvents {
-                guard let self, self.acpSession === created else { return }
+                guard let self, self.acpSession === created else {
+                    return
+                }
                 self.handle(event)
             }
         }
@@ -860,8 +883,10 @@ final class IDEAgentConversation: Identifiable {
                 hasEarlierTranscript: earlier)
             // A new session that will be handed earlier messages, or a restored one that was, can read the rest.
             let servesArchive: Bool = switch plan {
-            case .load, .resume: !conversationArchive.isEmpty
-            case .create: earlier || !carriedTurns.isEmpty
+            case .load, .resume:
+                !conversationArchive.isEmpty
+            case .create:
+                earlier || !carriedTurns.isEmpty
             }
             await serveConversationArchive(to: created, if: servesArchive)
             switch plan {
@@ -948,24 +973,23 @@ final class IDEAgentConversation: Identifiable {
             // and Codex adapters also answer -32000 for a missing CLI, which is not a sign-in.
             let userInitiated = provider?.authenticationPolicy == .userInitiated
             if IDEACPAuth.isAuthenticationFailure(error)
-                || (userInitiated && IDEACPAuth.isAuthenticationRequired(error, agentAdvertisedMethods: !methods.isEmpty))
-            {
+                || (userInitiated && IDEACPAuth.isAuthenticationRequired(error, agentAdvertisedMethods: !methods.isEmpty)) {
                 acpLiveState = .authenticationRequired(method)
                 if provider?.authenticationPolicy == .userInitiated {
                     let agentMessage = (error as? ACPError).flatMap { if case .agentError(let rpc) = $0 { rpc.message } else { nil } } ?? ""
                     throw ACPError.agentError(JSONRPCError(
-                        code: -32000,
+                        code: -32_000,
                         message: IDEACPAuth.signInMessage(
                             agent: definition.displayName, agentMessage: agentMessage, loginCommand: provider?.loginCommand)))
                 }
                 throw ACPError.agentError(JSONRPCError(
-                    code: -32000,
+                    code: -32_000,
                     message: "\(definition.displayName) needs authentication (\(method))."))
             }
             let message = Self.acpDiagnostic(
                 IDEACPSecretScrubber.scrub(error.localizedDescription), stderr: failedTransport?.recentStderr ?? "")
             acpLiveState = .failed(message)
-            throw ACPError.agentError(JSONRPCError(code: -32000, message: message))
+            throw ACPError.agentError(JSONRPCError(code: -32_000, message: message))
         }
     }
 
@@ -981,14 +1005,18 @@ final class IDEAgentConversation: Identifiable {
             lastACPSessionID = nil
             acpLaunchFingerprint = nil
         }
-        guard isEmpty, !isRunning else { return }
+        guard isEmpty, !isRunning else {
+            return
+        }
         releaseACPProcess()
     }
 
     /// The prompt for an external agent: the message, after the earlier conversation when this session is new
     /// and the agent never saw it. `entryID` is the message's own row; only what comes before it is handed off.
     private func acpPrompt(_ message: String, before entryID: UUID?) -> [ACPContentBlock] {
-        guard acpOwesHandoff || !carriedTurns.isEmpty else { return [.text(message)] }
+        guard acpOwesHandoff || !carriedTurns.isEmpty else {
+            return [.text(message)]
+        }
         acpOwesHandoff = false
         let turns = entryID == nil ? carriedTurns + IDEACPHandoff.turns(from: entries) : pendingHandoffTurns(before: entryID)
         // What `read_conversation` reads: the turns of this handoff, by its numbers. Written before the prompt goes.
@@ -1061,8 +1089,10 @@ final class IDEAgentConversation: Identifiable {
     static func holdsConversation(_ items: [ConversationItem]) -> Bool {
         items.contains { item in
             switch item {
-            case .user, .userParts, .assistant: true
-            default: false
+            case .user, .userParts, .assistant:
+                true
+            default:
+                false
             }
         }
     }
@@ -1082,7 +1112,9 @@ final class IDEAgentConversation: Identifiable {
     /// Remembers the agent this transcript started with. A chat that already chose a model
     /// keeps that choice; an unpinned docked chat takes the default it is about to use.
     private func pinProviderIfNeeded(root: URL) {
-        guard acpPin == nil, modelChoice == nil else { return }
+        guard acpPin == nil, modelChoice == nil else {
+            return
+        }
         acpPin = IDEACPBinding(agentID: settings.agentIDForNewChats(in: host?.agentProjectRoot ?? root))
     }
 
@@ -1117,8 +1149,12 @@ final class IDEAgentConversation: Identifiable {
     /// Appends a scrubbed, short stderr tail when the agent wrote one.
     private static func acpDiagnostic(_ message: String, stderr: String) -> String {
         let scrubbed = IDEACPSecretScrubber.scrub(message)
-        guard let detail = IDEACPDiagnostics.detail(stderr) else { return scrubbed }
-        if scrubbed.contains(detail) { return scrubbed }
+        guard let detail = IDEACPDiagnostics.detail(stderr) else {
+            return scrubbed
+        }
+        if scrubbed.contains(detail) {
+            return scrubbed
+        }
         return scrubbed + "\n" + detail
     }
 
@@ -1135,44 +1171,62 @@ final class IDEAgentConversation: Identifiable {
         let previous = acpHeaderTask
         acpHeaderTask = Task { @MainActor [weak self] in
             await previous?.value
-            guard let self, epoch == self.acpHeaderEpoch else { return }
+            guard let self, epoch == self.acpHeaderEpoch else {
+                return
+            }
             await work(epoch)
         }
     }
 
     /// Sets one option the agent advertised. Values come from that option, not from a built-in list.
     func setACPConfig(id: String, value: String) {
-        guard let acpSession else { return }
+        guard let acpSession else {
+            return
+        }
         let session = acpSession
         let option = acpConfigOptions.first { $0.id == id }
         let agentID = resolvedACPAgentID
         enqueueACPHeader { [weak self] epoch in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             do {
-                guard let sessionID = await session.sessionId else { return }
+                guard let sessionID = await session.sessionId else {
+                    return
+                }
                 let options = try await session.setConfigOption(
                     sessionId: sessionID, configId: id, value: value)
                 // Chosen even when the chat was emptied meanwhile: the next session starts with it.
                 if let option { self.acpChosen.chooseOption(option, value: value, agentID: agentID) }
-                guard epoch == self.acpHeaderEpoch else { return }
+                guard epoch == self.acpHeaderEpoch else {
+                    return
+                }
                 self.acpConfigOptions = options
             } catch {
-                guard epoch == self.acpHeaderEpoch else { return }
+                guard epoch == self.acpHeaderEpoch else {
+                    return
+                }
                 self.appendError(IDEACPSecretScrubber.scrub(error.localizedDescription))
             }
         }
     }
 
     private func refreshACPHeaderState() {
-        guard let acpSession else { return }
+        guard let acpSession else {
+            return
+        }
         let session = acpSession
         enqueueACPHeader { [weak self] epoch in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let modes = await session.modeState?.availableModes ?? []
             let modeID = await session.currentModeId
             let options = await session.configOptions
             let models = await session.modelState
-            guard epoch == self.acpHeaderEpoch else { return }
+            guard epoch == self.acpHeaderEpoch else {
+                return
+            }
             self.acpAvailableModes = modes
             self.acpCurrentModeID = modeID
             self.acpConfigOptions = options
@@ -1184,18 +1238,26 @@ final class IDEAgentConversation: Identifiable {
 
     /// Switches the agent's model (`session/set_model`), only among the models it advertised.
     func setACPModel(_ modelID: String) {
-        guard let acpSession, acpAvailableModels.contains(where: { $0.modelId == modelID }) else { return }
+        guard let acpSession, acpAvailableModels.contains(where: { $0.modelId == modelID }) else {
+            return
+        }
         let session = acpSession
         let agentID = resolvedACPAgentID
         enqueueACPHeader { [weak self] epoch in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             do {
                 try await session.setModel(modelID)
                 self.acpChosen.chooseModel(modelID, agentID: agentID)
-                guard epoch == self.acpHeaderEpoch else { return }
+                guard epoch == self.acpHeaderEpoch else {
+                    return
+                }
                 self.acpCurrentModelID = modelID
             } catch {
-                guard epoch == self.acpHeaderEpoch else { return }
+                guard epoch == self.acpHeaderEpoch else {
+                    return
+                }
                 self.appendError(IDEACPSecretScrubber.scrub(error.localizedDescription))
             }
         }
@@ -1207,7 +1269,9 @@ final class IDEAgentConversation: Identifiable {
     /// request that fails is said once and not tried again.
     private func applyChosenSettings(to session: ACPClientSession) async {
         acpChosen.dropUnless(agentID: resolvedACPAgentID)
-        guard !acpChosen.isEmpty else { return }
+        guard !acpChosen.isEmpty else {
+            return
+        }
         var tried: Set<String> = []
         while let step = acpChosen.nextStep(
             models: await session.modelState, options: await session.configOptions, excluding: tried) {
@@ -1216,8 +1280,10 @@ final class IDEAgentConversation: Identifiable {
                 switch step {
                 case .setModel(let modelID):
                     try await session.setModel(modelID)
-                case .setOption(let id, let value):
-                    guard let sessionID = await session.sessionId else { return }
+                case let .setOption(id, value):
+                    guard let sessionID = await session.sessionId else {
+                        return
+                    }
                     try await session.setConfigOption(sessionId: sessionID, configId: id, value: value)
                 }
             } catch {
@@ -1230,22 +1296,30 @@ final class IDEAgentConversation: Identifiable {
     /// Sets the agent's own mode to match Umbra's permission mode when its catalog entry maps one
     /// (Muse's approval modes, Cursor's plan mode) and the agent advertised that mode.
     private func applyAgentMode(for mode: PermissionMode, session: ACPClientSession) async {
-        guard let entry = acpProviderEntry, !entry.permissionModeMap.isEmpty else { return }
+        guard let entry = acpProviderEntry, !entry.permissionModeMap.isEmpty else {
+            return
+        }
         let advertised = await session.modeState?.availableModes.map(\.id) ?? []
         let current = await session.currentModeId
-        guard let target = entry.agentModeID(for: mode, current: current, advertised: advertised) else { return }
+        guard let target = entry.agentModeID(for: mode, current: current, advertised: advertised) else {
+            return
+        }
         do {
             try await session.setAgentMode(target)
             acpCurrentModeID = target
         } catch {
-            appendNotice("Could not switch \(acpAgentName ?? entry.name) to its “\(target)” mode: \(IDEACPSecretScrubber.scrub(error.localizedDescription))")
+            appendNotice(
+                "Could not switch \(acpAgentName ?? entry.name) to its “\(target)” mode: " +
+                "\(IDEACPSecretScrubber.scrub(error.localizedDescription))")
         }
     }
 
     /// Switches the external agent's own mode (`session/set_mode`). Umbra's `PermissionMode`
     /// continues to gate local fs/terminal effects independently (plan step 6).
     func setACPMode(_ modeID: String) {
-        guard let acpSession else { return }
+        guard let acpSession else {
+            return
+        }
         Task {
             do {
                 try await acpSession.setAgentMode(modeID)
@@ -1264,7 +1338,9 @@ final class IDEAgentConversation: Identifiable {
         let updates = Task { [weak self] in
             var lastSaved: [IDEAgentFileChange] = []
             while !Task.isCancelled {
-                guard let self, self.isRunning else { return }
+                guard let self, self.isRunning else {
+                    return
+                }
                 let run = self.currentRun
                 let checkpointed = await Self.completedChanges(session.checkpoints, run: run)
                 let terminals = await session.stoppableTerminalCalls
@@ -1273,7 +1349,9 @@ final class IDEAgentConversation: Identifiable {
                 let scan = Task.detached(priority: .utility) { IDEACPWorkspaceSnapshot.capture(root: root) }
                 let current = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
                 guard !Task.isCancelled, self.currentRun == run, self.isRunning else {
-                    if Task.isCancelled || !self.isRunning { return }
+                    if Task.isCancelled || !self.isRunning {
+                        return
+                    }
                     continue
                 }
                 let known = Set(checkpointed.map(\.path))
@@ -1283,7 +1361,9 @@ final class IDEAgentConversation: Identifiable {
                 if lastSaved != checkpointed {
                     lastSaved = checkpointed
                     let saved = await session.checkpoints?.snapshot() ?? []
-                    guard !Task.isCancelled, self.isRunning else { return }
+                    guard !Task.isCancelled, self.isRunning else {
+                        return
+                    }
                     self.persist(items: Self.acpItems(self.entries), checkpoints: saved, interrupted: true)
                 }
                 try? await Task.sleep(for: .seconds(2))
@@ -1295,11 +1375,15 @@ final class IDEAgentConversation: Identifiable {
             if case .runStarted = event { refreshACPHeaderState() }
         }
         updates.cancel()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         flush()
         if let currentRun, let checkpoints = session.checkpoints {
             let after = await Task.detached { IDEACPWorkspaceSnapshot.capture(root: root) }.value
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             let reported = Self.relativeEdits(await session.reportedFileEdits, root: root)
             changeScanLimited = after.isLimited || snapshot.isLimited
             let excludeUnconfirmed = sharedCheckoutDuringRun
@@ -1334,7 +1418,7 @@ final class IDEAgentConversation: Identifiable {
         persist(items: Self.acpItems(entries), checkpoints: await session.checkpoints?.snapshot() ?? [])
         onRunFinished?()
         if let ending = lastEnding {
-            let lastAnswer = entries.last(where: { $0.kind == .assistant })?.text ?? ""
+            let lastAnswer = entries.last { $0.kind == .assistant }?.text ?? ""
             onAttention?(.finished(ending, summary: Self.firstLine(of: lastAnswer, limit: 140)))
         }
         if case .failed(let message) = lastEnding {
@@ -1351,7 +1435,9 @@ final class IDEAgentConversation: Identifiable {
         -> [String: ACPClientSession.ReportedFileEdit] {
         let jail = PathJail(root: root)
         return edits.values.reduce(into: [:]) { paths, edit in
-            guard let url = try? jail.resolve(edit.path) else { return }
+            guard let url = try? jail.resolve(edit.path) else {
+                return
+            }
             paths[jail.relativePath(of: url)] = edit
         }
     }
@@ -1359,7 +1445,9 @@ final class IDEAgentConversation: Identifiable {
     func markSharedCheckout() { sharedCheckoutDuringRun = true }
 
     private func appendReviewOnlyChanges(_ changes: [IDEAgentFileChange]) {
-        guard !changes.isEmpty else { return }
+        guard !changes.isEmpty else {
+            return
+        }
         let id = UUID()
         let blobs = checkpointBlobs()
         for change in changes {
@@ -1409,15 +1497,73 @@ final class IDEAgentConversation: Identifiable {
         drainQueue()
     }
 
+    /// The message `submit` hands to a backend: transcript text, model text, and where mentions resolve.
+    private struct OutgoingMessage {
+        var context: String
+        var body: String
+        var mentionText: String
+        var typed: String
+        var entryID: UUID
+        var root: URL
+    }
+
+    /// Resolves `@` mentions and sends the prompt to the external agent.
+    private func sendACP(_ message: OutgoingMessage, to acp: ACPClientSession) async -> AsyncStream<AgentEvent>? {
+        let resolution = await IDEAgentMentionResolver.resolve(
+            message.mentionText, sources: mentionSources(root: message.root, typed: message.typed))
+        noteBrowserNotesSent(resolution)
+        if let index = entries.firstIndex(where: { $0.id == message.entryID }) {
+            entries[index].attachments = resolution.attachments.map(\.summary)
+        }
+        if stopRequested {
+            return nil
+        }
+        if let index = entries.lastIndex(where: \.canRetry) { entries[index].canRetry = false }
+        let text = message.context + "\n\n" + message.body + resolution.modelBlock
+        return await acp.send(prompt: acpPrompt(text, before: message.entryID))
+    }
+
+    /// Frames the message, including mentions, a native handoff and any images, and sends it.
+    private func sendLocal(
+        _ message: OutgoingMessage, images: [IDEAttachedImage], session: AgentSession
+    ) async -> AsyncStream<AgentEvent>? {
+        var framed = await frame(message, session: session)
+        if let handoff = await nativeHandoff(before: message.entryID, session: session, requestBytes: framed.utf8.count) {
+            framed = handoff + "\n\n" + framed
+        }
+        if stopRequested {
+            return nil
+        }
+        // The new message is on its way, so the previous failure's Retry no longer applies, nor Resume.
+        if let index = entries.lastIndex(where: \.canRetry) { entries[index].canRetry = false }
+        clearResume()
+        guard !images.isEmpty else {
+            return await session.send(framed)
+        }
+        // Image bytes live beside the session, referenced by id; never inline in the history.
+        var parts: [UserPart] = [.text(framed)]
+        if let store = self.store {
+            for image in images {
+                guard let id = try? store.saveImage(
+                    image.data, mediaType: image.mediaType,
+                    sessionID: self.conversationID, projectRoot: message.root.path)
+                else { continue }
+                parts.append(.image(id: id, mediaType: image.mediaType))
+            }
+        }
+        return await session.send(parts: parts)
+    }
+
     /// What the model is sent: the editor's state, the message, and what its `@` mentions attach. Files
     /// attached whole are recorded as read, so an edit to one needs no `read_file` first.
-    private func frame(
-        context: String, body: String, mentionText: String, typed: String, entryID: UUID, root: URL, session: AgentSession
-    ) async -> String {
-        if delegation != nil { return body }
-        let resolution = await IDEAgentMentionResolver.resolve(mentionText, sources: mentionSources(root: root, typed: typed))
+    private func frame(_ message: OutgoingMessage, session: AgentSession) async -> String {
+        if delegation != nil {
+            return message.body
+        }
+        let resolution = await IDEAgentMentionResolver.resolve(
+            message.mentionText, sources: mentionSources(root: message.root, typed: message.typed))
         noteBrowserNotesSent(resolution)
-        if let index = entries.firstIndex(where: { $0.id == entryID }) {
+        if let index = entries.firstIndex(where: { $0.id == message.entryID }) {
             entries[index].attachments = resolution.attachments.map(\.summary)
             // Where this message will sit in the history: what rewinding cuts before.
             entries[index].itemIndex = await session.items.count
@@ -1430,16 +1576,18 @@ final class IDEAgentConversation: Identifiable {
         for attachment in resolution.attachments {
             if let read = attachment.readFile { await session.recordRead(path: read.path, text: read.text) }
         }
-        return context + "\n\n" + body + resolution.modelBlock
+        return message.context + "\n\n" + message.body + resolution.modelBlock
     }
 
     /// A file was written by this chat's run: tell Local History which chat and message did it.
     private func noteAgentWrite(path: String, before: String?, after: String?, isRevert: Bool) {
-        guard rootOverride == nil else { return }
+        guard rootOverride == nil else {
+            return
+        }
         if isRevert {
             host?.agentRecordWrite(path: path, before: before, after: after, source: .revert, group: nil)
         } else {
-            let prompt = entries.last(where: { $0.kind == .user })?.text ?? ""
+            let prompt = entries.last { $0.kind == .user }?.text ?? ""
             host?.agentRecordWrite(
                 path: path, before: before, after: after, source: .agent(tab: title, prompt: String(prompt.prefix(200))), group: currentRun)
         }
@@ -1447,7 +1595,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// The notes this message carried are marked sent, and the next message attaches open notes again.
     private func noteBrowserNotesSent(_ resolution: IDEAgentMentionResolution) {
-        guard !resolution.sentNoteIDs.isEmpty else { return }
+        guard !resolution.sentNoteIDs.isEmpty else {
+            return
+        }
         host?.agentBrowserTab?.markBrowserNotesSent(resolution.sentNoteIDs)
         attachesBrowserNotes = true
     }
@@ -1459,7 +1609,7 @@ final class IDEAgentConversation: Identifiable {
             let named = Set(IDEAgentMentionToken.scan(typed).map(\.text))
             sources.readMCPResource = { [weak mcp] server, uri in
                 guard named.contains("mcp:\(server):\(uri)"), let mcp else {
-                    throw MCPError.server(code: -32000, message: "an MCP resource is attached only when you name it in your message")
+                    throw MCPError.server(code: -32_000, message: "an MCP resource is attached only when you name it in your message")
                 }
                 return try await mcp.readResource(server: server, uri: uri)
             }
@@ -1479,19 +1629,22 @@ final class IDEAgentConversation: Identifiable {
         sources.terminalTail = { [weak host] in host?.agentTerminalTail(lines: $0) }
         sources.browserNotes = { [weak host] in host?.agentBrowserTab?.browserNotes() ?? [] }
         sources.pendingBrowserNotes = { [weak self, weak host] in
-            guard let self, self.attachesBrowserNotes else { return [] }
+            guard let self, self.attachesBrowserNotes else {
+                return []
+            }
             return (host?.agentBrowserTab?.browserNotes() ?? []).filter { $0.status == .open }
         }
         sources.skill = { [weak self] name in self?.commandCatalog?.skillCatalog.skill(named: name) }
         if let workspace = agentWorkspace, let host {
             let box = IDEAgentHostBox(host)
             var git = IDEAgentGitSource(
-                projectRoot: root, secretPatterns: secrets,
-                unsavedBuffers: { await box.read(default: [:]) { $0.agentUnsavedBuffers() } })
+                projectRoot: root, secretPatterns: secrets) { await box.read(default: [:]) { $0.agentUnsavedBuffers() } }
             git.runner = host.agentGitRunner()
             git.confirmTrust = { await box.confirmGitTrust($0) }
             sources.gitDiff = {
-                guard await GitRepository.discover(from: root, runner: git.runner) != nil else { return nil }
+                guard await GitRepository.discover(from: root, runner: git.runner) != nil else {
+                    return nil
+                }
                 let context = ToolContext(workspace: workspace, ledger: ReadLedger(), callID: "mention")
                 let output = await IDEGitDiffTool(source: git).execute(argumentsJSON: "{}", context: context)
                 return output.isError ? nil : output.text
@@ -1509,7 +1662,9 @@ final class IDEAgentConversation: Identifiable {
     @discardableResult
     func runShell(_ command: String) -> Bool {
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isRunning, !isCompacting, !trimmed.isEmpty, let host, let root = effectiveRoot else { return false }
+        guard !isRunning, !isCompacting, !trimmed.isEmpty, let host, let root = effectiveRoot else {
+            return false
+        }
         draft = ""
         promptRecall.reset()
         if let background = Self.backgroundCommand(trimmed) {
@@ -1538,8 +1693,7 @@ final class IDEAgentConversation: Identifiable {
                 let environment = await host.agentCommandEnvironment()
                 let result = try await jobs.run(
                     AgentCommandSpec(command: trimmed, workingDirectory: root, environment: environment, timeout: timeout),
-                    as: started,
-                    onOutput: { chunk in Task { @MainActor in self?.handle(.toolCallOutput(id: callID, chunk: chunk)) } })
+                    as: started) { chunk in Task { @MainActor in self?.handle(.toolCallOutput(id: callID, chunk: chunk)) } }
                 formatted = IDERunCommandTool.format(command: trimmed, result: result, timeout: timeout)
                 output = ToolOutput(formatted, isError: result.exitCode != 0)
                 if result.timedOut { self?.appendNotice("To leave a command running, end it with &: !\(trimmed) &") }
@@ -1547,22 +1701,31 @@ final class IDEAgentConversation: Identifiable {
                 formatted = "$ \(trimmed)\n\(error.localizedDescription)"
                 output = .error(error.localizedDescription)
             }
-            guard let self else { return }
-            self.handle(.toolCallFinished(id: callID, name: "run_command", output: output))
-            self.shellContext.append(formatted)
-            self.shellContext = IDEAgentShellContext.bounded(self.shellContext)
-            self.activityOutcome = Task.isCancelled ? "Stopped" : output.isError ? "Failed" : "Completed"
-            self.isRunning = false
-            self.status = nil
-            self.shellTask = nil
-            self.saveHostActivity()
+            guard let self else {
+                return
+            }
+            self.finishUserShell(callID: callID, output: output, formatted: formatted)
         }
         return false
     }
 
+    /// Puts the user-run command's output on the transcript and ends that run.
+    private func finishUserShell(callID: String, output: ToolOutput, formatted: String) {
+        handle(.toolCallFinished(id: callID, name: "run_command", output: output))
+        shellContext.append(formatted)
+        shellContext = IDEAgentShellContext.bounded(shellContext)
+        activityOutcome = Task.isCancelled ? "Stopped" : output.isError ? "Failed" : "Completed"
+        isRunning = false
+        status = nil
+        shellTask = nil
+        saveHostActivity()
+    }
+
     /// The command of a `!command &` line: one trailing `&`, not `&&`, `|&` or an escaped one.
     static func backgroundCommand(_ command: String) -> String? {
-        guard command.hasSuffix("&"), let before = command.dropLast().last, !"&|\\>".contains(before) else { return nil }
+        guard command.hasSuffix("&"), let before = command.dropLast().last, !"&|\\>".contains(before) else {
+            return nil
+        }
         let rest = command.dropLast().trimmingCharacters(in: .whitespacesAndNewlines)
         return rest.isEmpty ? nil : rest
     }
@@ -1615,7 +1778,9 @@ final class IDEAgentConversation: Identifiable {
         isRunning = true
         status = "Asking the helper model…"
         runTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let box = IDEAgentHostBox(host)
             let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: box, isolated: self.rootOverride != nil)
             self.agentWorkspace = workspace
@@ -1626,8 +1791,7 @@ final class IDEAgentConversation: Identifiable {
                 contextWindow: child.contextWindow,
                 mode: .plan,
                 permissions: self.currentRules(root: root),
-                secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
-                shapeToolOutput: { IDEAgentOutputScrubber.shape($0) })
+                secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns)) { IDEAgentOutputScrubber.shape($0) }
             let helperSession = AgentSession(
                 client: child.client,
                 tools: ReadOnlyTools.all(secretPatterns: settings.secretFilePatterns),
@@ -1664,7 +1828,9 @@ final class IDEAgentConversation: Identifiable {
     /// Writes a message while a run is going. It joins the conversation at the model's next turn.
     func enqueue(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isRunning, !trimmed.isEmpty else { return }
+        guard isRunning, !trimmed.isEmpty else {
+            return
+        }
         queue.append(QueuedMessage(text: trimmed))
         draft = ""
         promptRecall.reset()
@@ -1680,7 +1846,9 @@ final class IDEAgentConversation: Identifiable {
     /// takes the message back.
     @discardableResult
     func updateQueued(_ id: UUID, text: String) -> Bool {
-        guard let index = queue.firstIndex(where: { $0.id == id }) else { return false }
+        guard let index = queue.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { queue.remove(at: index) } else { queue[index].text = trimmed }
         return true
@@ -1690,7 +1858,9 @@ final class IDEAgentConversation: Identifiable {
     /// field when that is empty. False when the field has text, which is never replaced.
     func keepEditOfDeliveredMessage(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard !trimmed.isEmpty, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
         draft = trimmed
         promptRecall.reset()
         return true
@@ -1699,7 +1869,9 @@ final class IDEAgentConversation: Identifiable {
     /// Called by the session at a turn boundary: moves the queue into the transcript, resolving each
     /// message's `@` mentions, and returns what the model is to be sent.
     private func deliverQueued(itemCount: Int) async -> [String] {
-        guard !queue.isEmpty, let root = effectiveRoot else { return [] }
+        guard !queue.isEmpty, let root = effectiveRoot else {
+            return []
+        }
         let batch = queue
         queue = []
         flush()
@@ -1741,7 +1913,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// Changes the mode for the calls that follow, mid-run if need be.
     func setMode(_ newMode: PermissionMode) {
-        guard newMode != mode else { return }
+        guard newMode != mode else {
+            return
+        }
         mode = newMode
         if let session { Task { await session.setMode(newMode) } }
         if let acpSession {
@@ -1803,7 +1977,9 @@ final class IDEAgentConversation: Identifiable {
     }
 
     private func pushRules() {
-        guard let root = effectiveRoot else { return }
+        guard let root = effectiveRoot else {
+            return
+        }
         let rules = currentRules(root: root)
         if let session { Task { await session.setRules(rules) } }
         if let acpSession { Task { await acpSession.setRules(rules) } }
@@ -1846,7 +2022,9 @@ final class IDEAgentConversation: Identifiable {
     }
 
     func stopLoop(silent: Bool = false) {
-        guard loopTask != nil else { return }
+        guard loopTask != nil else {
+            return
+        }
         loopTask?.cancel()
         loopTask = nil
         if !silent { appendNotice("Loop stopped.") }
@@ -1890,8 +2068,7 @@ final class IDEAgentConversation: Identifiable {
             return false
         case .failed, .contentFiltered, .degenerateOutput, .lengthLimit, .iterationCap, .repeatedCall:
             if let ending = lastEnding,
-               let message = IDEAgentToolSummary.endingMessage(ending, iterationLimit: settings.iterationCap)
-            {
+               let message = IDEAgentToolSummary.endingMessage(ending, iterationLimit: settings.iterationCap) {
                 appendNotice("Loop stopped: \(message.text)")
             } else {
                 appendNotice("Loop stopped.")
@@ -1911,7 +2088,9 @@ final class IDEAgentConversation: Identifiable {
         stopRequested = true
         cancelElicitations()
         // Stop ends everything, the helpers a finished turn left working included.
-        guard isRunning else { return stopLingeringSubagents() }
+        guard isRunning else {
+            return stopLingeringSubagents()
+        }
         if let session { Task { await session.stop() } }
         if let localSession { Task { await localSession.stop() } }
         if let acpSession {
@@ -1977,8 +2156,12 @@ final class IDEAgentConversation: Identifiable {
 
     /// What the tab says: the user's name for it, else the first message, else what was saved.
     var title: String {
-        if let customTitle, !customTitle.isEmpty { return customTitle }
-        if let first = entries.first(where: { $0.kind == .user }) { return Self.title(fromMessage: first.text) }
+        if let customTitle, !customTitle.isEmpty {
+            return customTitle
+        }
+        if let first = entries.first(where: { $0.kind == .user }) {
+            return Self.title(fromMessage: first.text)
+        }
         return summaryTitle ?? "New Chat"
     }
 
@@ -1991,7 +2174,9 @@ final class IDEAgentConversation: Identifiable {
     static func title(fromMessage text: String) -> String {
         let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
         let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.count > maxTitleLength else { return trimmed.isEmpty ? "New Chat" : trimmed }
+        guard trimmed.count > maxTitleLength else {
+            return trimmed.isEmpty ? "New Chat" : trimmed
+        }
         return String(trimmed.prefix(maxTitleLength - 1)) + "…"
     }
 
@@ -2033,7 +2218,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// Replaces the conversation with a saved one.
     func load(_ snapshot: SessionSnapshot) {
-        guard !isRunning else { return }
+        guard !isRunning else {
+            return
+        }
         stopLoop(silent: true)
         endSession()
         let saved = IDEAgentSavedTranscript.decode(snapshot.host)
@@ -2064,6 +2251,34 @@ final class IDEAgentConversation: Identifiable {
         restoredItems = droppingOpaque(snapshot.items)
         // Idle subagents come back with the conversation, so `session:` continues them by id.
         restoredChildren = snapshot.children
+        let identity = LoadedIdentity(
+            customTitle: saved.customTitle,
+            modelChoice: saved.modelChoice,
+            acpPinnedNative: saved.acpPinnedNative,
+            acpPinnedAgentID: saved.acpPinnedAgentID,
+            acpSessionID: saved.acpSessionID,
+            acpLaunchFingerprint: saved.acpLaunchFingerprint,
+            runInProgress: saved.runInProgress,
+            queued: saved.queued)
+        applyLoadedIdentity(snapshot, saved: identity, blobs: blobs)
+    }
+
+    /// The identity and ACP pin saved with a chat, plus whether a run was cut off.
+    private struct LoadedIdentity {
+        var customTitle: String?
+        var modelChoice: IDEAIModelChoice?
+        var acpPinnedNative: Bool
+        var acpPinnedAgentID: UUID?
+        var acpSessionID: String?
+        var acpLaunchFingerprint: String?
+        var runInProgress: Bool
+        var queued: [String]
+    }
+
+    /// Restores the saved chat's identity and ACP pin, then an interrupted run, once the transcript is in place.
+    private func applyLoadedIdentity(
+        _ snapshot: SessionSnapshot, saved: LoadedIdentity, blobs: IDEAgentCheckpointBlobs?
+    ) {
         chatRules = PermissionRules()
         conversationID = snapshot.id
         createdAt = snapshot.createdAt
@@ -2101,9 +2316,13 @@ final class IDEAgentConversation: Identifiable {
         let displayed = Set(entries.compactMap(\.run))
         for run in restoredRuns where !run.isReverted && !displayed.contains(run.id) {
             let changes = run.changes.compactMap { change -> IDEAgentFileChange? in
-                guard change.lastWrittenHash != nil || change.isDeletion == true else { return nil }
+                guard change.lastWrittenHash != nil || change.isDeletion == true else {
+                    return nil
+                }
                 let original = blobs?.get(run: run.id, path: change.path)
-                guard change.isCreation || original != nil else { return nil }
+                guard change.isCreation || original != nil else {
+                    return nil
+                }
                 return IDEAgentFileChange(path: change.path, original: original, isDeletion: change.isDeletion == true)
             }
             guard !changes.isEmpty else { continue }
@@ -2145,12 +2364,16 @@ final class IDEAgentConversation: Identifiable {
 
     /// The originals of the files agents changed, on disk beside this project's conversations.
     private func checkpointBlobs() -> IDEAgentCheckpointBlobs? {
-        guard let store, let root = effectiveRoot else { return nil }
+        guard let store, let root = effectiveRoot else {
+            return nil
+        }
         return IDEAgentCheckpointBlobs(store: store, projectRoot: root.path)
     }
 
     private func ensureCheckpointLog() async -> CheckpointLog {
-        if let checkpointLog { return checkpointLog }
+        if let checkpointLog {
+            return checkpointLog
+        }
         let log = CheckpointLog(blobs: checkpointBlobs())
         await log.restore(restoredRuns)
         checkpointLog = log
@@ -2163,7 +2386,9 @@ final class IDEAgentConversation: Identifiable {
         items: [ConversationItem], checkpoints: [RunSnapshot], entries savedEntries: ArraySlice<IDEAgentEntry>? = nil,
         interrupted: Bool = false, children: [ChildSnapshot]? = nil
     ) {
-        guard let store, let root = host?.agentProjectRoot, !items.isEmpty || !jobs.all.isEmpty || !recentRuns.isEmpty else { return }
+        guard let store, let root = host?.agentProjectRoot, !items.isEmpty || !jobs.all.isEmpty || !recentRuns.isEmpty else {
+            return
+        }
         lastSavedCheckpoints = checkpoints
         let snapshot = SessionSnapshot(
             id: conversationID, projectRoot: root.path, title: customTitle ?? (items.isEmpty ? title : SessionStore.title(from: items)),
@@ -2301,7 +2526,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// The notice's button. The server's tools are offered from the next message.
     func signInToMCP(_ target: IDEMCPSignInTarget, entryID: IDEAgentEntry.ID) async {
-        guard let mcp else { return }
+        guard let mcp else {
+            return
+        }
         let signedIn = await mcp.signIn(target)
         if signedIn {
             if let index = entries.firstIndex(where: { $0.id == entryID }) { entries[index].mcpSignIn = nil }
@@ -2326,7 +2553,9 @@ final class IDEAgentConversation: Identifiable {
         // One MLX model stays resident: a helper on MLX while the chat is also MLX uses the same
         // model, else the helper is off for this chat (the `/local` command refuses the same way).
         let helperClashesMLX: Bool = {
-            guard let helper = settings.helperChoice else { return false }
+            guard let helper = settings.helperChoice else {
+                return false
+            }
             return helper.provider == .mlx && effectiveChoice.provider == .mlx && helper.model != effectiveChoice.model
         }()
         let helperReady = settings.helperChoice != nil
@@ -2357,10 +2586,9 @@ final class IDEAgentConversation: Identifiable {
         // user approves exactly it; a changed block asks again.
         let hookEntries = delegation == nil ? IDEAgentHookFiles.load(projectRoot: root, appFile: appPermissionsFile) : []
         let trustedHooks = await IDEAgentHookConsent.resolve(
-            entries: hookEntries, trust: hookTrust,
-            confirm: { [weak host, hookEntries] in
+            entries: hookEntries, trust: hookTrust) { [weak host, hookEntries] in
                 await host?.agentConfirmToolHooks(hookEntries.filter { $0.origin != .app }) ?? false
-            })
+            }
         // A session about to be handed this chat's earlier messages (`nativeHandoff`) gets `read_conversation`
         // over them, so the archive is fixed now, before the tool list is.
         if conversationArchive.isEmpty {
@@ -2372,7 +2600,9 @@ final class IDEAgentConversation: Identifiable {
         let fingerprint = settings.fingerprint(for: choice) + "|" + root.path + "|" + String(host.agentIsGradleProject) + String(host.agentIsMavenProject) + "|" + (skills?.fingerprint ?? "")
             + "|" + agents.fingerprint + "|" + mcpFingerprint + "|" + ProjectMemory.fingerprint(of: memoryText)
             + "|" + IDEAgentHookTrust.fingerprint(of: hookEntries) + (conversationArchive.isEmpty ? "" : "|conversation-archive")
-        if let session, sessionFingerprint == fingerprint { return session }
+        if let session, sessionFingerprint == fingerprint {
+            return session
+        }
 
         let client = modelChoice == nil ? try clientFactory(settings) : try choiceClientFactory(settings, choice)
         // A settings change keeps the conversation, minus provider items that only the old model
@@ -2386,11 +2616,11 @@ final class IDEAgentConversation: Identifiable {
         restoredItems = nil
         let box = IDEAgentHostBox(host)
         let writeFlag = self.writeFlag
-        let workspace = IDEAgentWorkspace(root: root, box: box, isolated: rootOverride != nil, onWrite: { [weak self] path, before, after in
+        let workspace = IDEAgentWorkspace(root: root, box: box, isolated: rootOverride != nil) { [weak self] path, before, after in
             // Read now, while the write is happening: a revert is over by the time the main actor gets to it.
             let isRevert = writeFlag.isReverting
             Task { @MainActor in self?.noteAgentWrite(path: path, before: before, after: after, isRevert: isRevert) }
-        })
+        }
         agentWorkspace = workspace
         if let delegation {
             let configuration = AgentConfiguration(
@@ -2404,8 +2634,7 @@ final class IDEAgentConversation: Identifiable {
                 secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
                 maxRunTokens: settings.maxRunTokens > 0 ? settings.maxRunTokens : nil,
                 maxRunSeconds: settings.maxRunSeconds > 0 ? TimeInterval(settings.maxRunSeconds) : nil,
-                runIsOverCost: settings.runIsOverCost(for: choice),
-                shapeToolOutput: { IDEAgentOutputScrubber.shape($0) })
+                runIsOverCost: settings.runIsOverCost(for: choice)) { IDEAgentOutputScrubber.shape($0) }
             var tools = ReadOnlyTools.all(secretPatterns: settings.secretFilePatterns)
             if delegation.branch != nil, rootOverride != nil { tools += EditingTools.all() }
             let worker = AgentSession(client: client, tools: tools, workspace: workspace,
@@ -2462,14 +2691,13 @@ final class IDEAgentConversation: Identifiable {
         tools += [TodoTool(), AskUserTool(), ExitPlanModeTool(), ExploreTool(model: exploreModel), TaskTool(catalog: agents)]
         if let memoryDirectory { tools.append(RememberTool(memoryDirectory: memoryDirectory)) }
         var git = IDEAgentGitSource(
-            projectRoot: root, secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
-            unsavedBuffers: { await box.read(default: [:]) { $0.agentUnsavedBuffers() } })
+            projectRoot: root, secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns)) { await box.read(default: [:]) { $0.agentUnsavedBuffers() } }
         git.runner = await box.gitRunner()
         git.confirmTrust = { await box.confirmGitTrust($0) }
         if await GitRepository.discover(from: root, runner: git.runner) != nil {
             tools += [
                 IDEGitStatusTool(source: git), IDEGitDiffTool(source: git),
-                IDEGitLogTool(source: git), IDEGitCommitTool(source: git), IDEGitBranchTool(source: git),
+                IDEGitLogTool(source: git), IDEGitCommitTool(source: git), IDEGitBranchTool(source: git)
             ]
         }
         // A worktree chat has no index of its own; the window's would name files outside it.
@@ -2479,12 +2707,12 @@ final class IDEAgentConversation: Identifiable {
             if let search = host.agentSymbolSearch() {
                 tools += [
                     IDEFindSymbolTool(search: search),
-                    IDEExploreSymbolTool(search: search, navigator: navigator, lineText: lineText),
+                    IDEExploreSymbolTool(search: search, navigator: navigator, lineText: lineText)
                 ]
             }
             tools += [
                 IDEGoToDefinitionTool(navigator: navigator, lineText: lineText),
-                IDEFindUsagesTool(navigator: navigator, lineText: lineText),
+                IDEFindUsagesTool(navigator: navigator, lineText: lineText)
             ]
             if let hover = host.agentHoverEngine() {
                 tools.append(IDEHoverTool(engine: hover))
@@ -2503,23 +2731,22 @@ final class IDEAgentConversation: Identifiable {
         let isMaven = host.agentIsMavenProject
         let stopGateOn = settings.runTestsBeforeFinishing && (host.agentIsGradleProject || isMaven)
         var stopGatePolicies: [any TurnPolicy] = stopGateOn
-            ? [StopGatePolicy(check: { [support] _ in
+            ? [StopGatePolicy { [support] _ in
                 isMaven ? try await Self.runMavenTestsForStopGate(support: support) : try await Self.runTestsForStopGate(support: support)
-            })]
+            }]
             : []
         // User-configured Stop hooks run through their own policy, beside the test gate.
         let stopHookEntries = trustedHooks.filter { $0.event == .stop }
         let hookContext = IDEAgentHookHost.Context(
             sessionID: conversationID.uuidString, root: root,
-            environment: await box.commandEnvironment(),
-            onWarning: { [weak self] text in Task { @MainActor in self?.appendNotice(text) } })
+            environment: await box.commandEnvironment()) { [weak self] text in Task { @MainActor in self?.appendNotice(text) } }
         if !stopHookEntries.isEmpty {
             stopGatePolicies.append(HookStopPolicy(check: IDEAgentHookHost.stopCheck(
                 entries: stopHookEntries, context: hookContext)))
         }
         // Output too large to show is kept beside the conversation; the sweep drops what is old.
-        let toolOutputs = store.map {
-            IDEAgentToolOutputs(store: $0, projectRoot: root.path, conversationID: conversationID)
+        let toolOutputs = store.map { savedStore in
+            IDEAgentToolOutputs(store: savedStore, projectRoot: root.path, conversationID: conversationID)
         }
         if let toolOutputs {
             let directory = toolOutputs.directory
@@ -2542,7 +2769,7 @@ final class IDEAgentConversation: Identifiable {
             mode: mode,
             permissions: currentRules(root: root),
             gate: fileClaims.map { claims in
-                IDEAgentClaimsGate(claims: claims, tab: id, title: { [weak self] in self?.title ?? "another chat" })
+                IDEAgentClaimsGate(claims: claims, tab: id) { [weak self] in self?.title ?? "another chat" }
             },
             secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
             pendingMessages: { [weak self] itemCount in await self?.deliverQueued(itemCount: itemCount) ?? [] },
@@ -2618,7 +2845,9 @@ final class IDEAgentConversation: Identifiable {
                 commandLine: "gradle test", root: support.root, started: started,
                 exitCode: nil, stdout: partial.stdout, stderr: partial.stderr, timedOut: true))
         case .finished(let result):
-            if result.exitCode == 0 { return .pass }
+            if result.exitCode == 0 {
+                return .pass
+            }
             return .block(reason: gateSummary(
                 commandLine: "gradle test", root: support.root, started: started,
                 exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr, timedOut: false))
@@ -2640,9 +2869,12 @@ final class IDEAgentConversation: Identifiable {
             return IDEMavenSummary.make(input)
         }
         switch outcome {
-        case .notStarted, .failed: return .skip
-        case .cancelled: throw CancellationError()
-        case .timedOut(let partial): return .block(reason: summary(partial, timedOut: true))
+        case .notStarted, .failed:
+            return .skip
+        case .cancelled:
+            throw CancellationError()
+        case .timedOut(let partial):
+            return .block(reason: summary(partial, timedOut: true))
         case .finished(let result):
             return result.exitCode == 0 ? .pass : .block(reason: summary(result, timedOut: false))
         }
@@ -2685,21 +2917,29 @@ final class IDEAgentConversation: Identifiable {
         flush()
         stepItems = items
         stepEntryCount = entries.count
-        guard stepSaveTask == nil else { return }
+        guard stepSaveTask == nil else {
+            return
+        }
         let wait = max(0, Self.stepSaveInterval - Date().timeIntervalSince(lastStepSave))
         stepSaveTask = Task { [weak self] in
             if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self else {
+                return
+            }
             self.stepSaveTask = nil
             await self.saveStep()
         }
     }
 
     private func saveStep() async {
-        guard isRunning, let session else { return }
+        guard isRunning, let session else {
+            return
+        }
         let checkpoints = await session.checkpoints.snapshot()
         // The run may have ended while the checkpoints were read: its own save is the later one.
-        guard isRunning, let items = stepItems else { return }
+        guard isRunning, let items = stepItems else {
+            return
+        }
         stepCheckpoints = checkpoints
         lastStepSave = Date()
         persist(items: items, checkpoints: checkpoints, entries: entries.prefix(stepEntryCount), interrupted: true)
@@ -2709,7 +2949,9 @@ final class IDEAgentConversation: Identifiable {
     /// as interrupted before the run is cancelled and the host goes, so the conversation reopens with its
     /// work and a Resume button rather than without the run's latest steps.
     private func saveInterrupted() {
-        guard isRunning, !isACPConversation, let items = stepItems else { return }
+        guard isRunning, !isACPConversation, let items = stepItems else {
+            return
+        }
         stepSaveTask?.cancel()
         stepSaveTask = nil
         persist(items: items, checkpoints: stepCheckpoints, entries: entries.prefix(stepEntryCount), interrupted: true)
@@ -2720,13 +2962,17 @@ final class IDEAgentConversation: Identifiable {
     private func consume(_ stream: AsyncStream<AgentEvent>, session: AgentSession) async {
         let updates = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self, self.isRunning else { return }
+                guard let self, self.isRunning else {
+                    return
+                }
                 let run = self.currentRun
                 let changes = await Self.completedChanges(session.checkpoints, run: run)
                 let infos = await session.childInfos
                 let children = infos.filter(\.isRunning)
                 let calls = await session.runningChildCalls
-                guard !Task.isCancelled, self.isRunning else { return }
+                guard !Task.isCancelled, self.isRunning else {
+                    return
+                }
                 if self.currentRun == run { self.publishLiveChanges(changes) }
                 if self.runningChildren != children { self.runningChildren = children }
                 if self.runningChildCalls != calls { self.runningChildCalls = calls }
@@ -2738,7 +2984,9 @@ final class IDEAgentConversation: Identifiable {
         await claimRun(session: session)
         for await event in stream { handle(event) }
         updates.cancel()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else {
+            return
+        }
         flush()
         stepSaveTask?.cancel()
         stepSaveTask = nil
@@ -2758,7 +3006,7 @@ final class IDEAgentConversation: Identifiable {
         persist(items: finalItems, checkpoints: finalCheckpoints, children: finalChildren)
         onRunFinished?()
         if let ending = lastEnding {
-            let lastAnswer = entries.last(where: { $0.kind == .assistant })?.text ?? ""
+            let lastAnswer = entries.last { $0.kind == .assistant }?.text ?? ""
             onAttention?(.finished(ending, summary: Self.firstLine(of: lastAnswer, limit: 140)))
         }
         drainQueue()
@@ -2769,9 +3017,12 @@ final class IDEAgentConversation: Identifiable {
         let texts = queue.map(\.text)
         queue = []
         switch Self.drainAction(queued: texts, ending: lastEnding) {
-        case .none: break
-        case .send(let text): submit(text: text)
-        case .restore(let text): draft = draft.isEmpty ? text : draft + "\n\n" + text
+        case .none:
+            break
+        case .send(let text):
+            submit(text: text)
+        case .restore(let text):
+            draft = draft.isEmpty ? text : draft + "\n\n" + text
         }
     }
 
@@ -2785,16 +3036,22 @@ final class IDEAgentConversation: Identifiable {
     }
 
     static func drainAction(queued: [String], ending: RunEnding?) -> DrainAction {
-        guard !queued.isEmpty else { return .none }
+        guard !queued.isEmpty else {
+            return .none
+        }
         let text = queued.joined(separator: "\n\n")
         return ending == .completed ? .send(text) : .restore(text)
     }
 
     /// "N files changed" for a run that changed any, after its closing notice.
     private func appendChangeSummary(for run: RunID?, session: AgentSession) async {
-        guard let run else { return }
+        guard let run else {
+            return
+        }
         let changes = await Self.completedChanges(session.checkpoints, run: run)
-        guard !changes.isEmpty else { return }
+        guard !changes.isEmpty else {
+            return
+        }
         var entry = IDEAgentEntry(kind: .changes, text: "")
         entry.run = run
         entry.fileChanges = changes
@@ -2802,9 +3059,13 @@ final class IDEAgentConversation: Identifiable {
     }
 
     private static func completedChanges(_ log: CheckpointLog?, run: RunID?) async -> [IDEAgentFileChange] {
-        guard let log, let run else { return [] }
+        guard let log, let run else {
+            return []
+        }
         return await log.changes(in: run).compactMap { change in
-            guard change.lastWrittenHash != nil || change.isDeletion else { return nil }
+            guard change.lastWrittenHash != nil || change.isDeletion else {
+                return nil
+            }
             return IDEAgentFileChange(path: change.path, original: change.original, observedHash: change.lastWrittenHash,
                                       isDeletion: change.isDeletion)
         }
@@ -2818,7 +3079,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// Answers the question on a command's card. The run is paused until this is called, or Stop.
     func decide(callID: String, _ decision: ApprovalDecision) {
-        guard session != nil || acpSession != nil else { return }
+        guard session != nil || acpSession != nil else {
+            return
+        }
         let outcome = Self.outcome(of: decision)
         if let index = entries.lastIndex(where: { $0.approval?.callID == callID }) ?? toolIndex(callID) {
             entries[index].approval = nil
@@ -2832,13 +3095,17 @@ final class IDEAgentConversation: Identifiable {
 
     /// Answers an `ask_user` card; `nil` skips it, and the model is told to use its judgment.
     func answer(callID: String, text: String?) {
-        guard session != nil || acpSession != nil else { return }
+        guard session != nil || acpSession != nil else {
+            return
+        }
         if let index = toolIndex(callID) ?? entries.lastIndex(where: { $0.question?.callID == callID }) {
             entries[index].question = nil
             entries[index].questionOutcome = text == nil ? "Skipped" : "Answered"
         }
-        subagents.updateAll {
-            if !$0.isExternal { $0.resolve(callID: callID, question: text == nil ? "Skipped" : "Answered") }
+        subagents.updateAll { (subagent: inout IDEAgentSubagent) in
+            if !subagent.isExternal {
+                subagent.resolve(callID: callID, question: text == nil ? "Skipped" : "Answered")
+            }
         }
         refreshAwaiting()
         if let session { Task { await session.answerQuestion(callID: callID, answer: text) } }
@@ -2860,7 +3127,9 @@ final class IDEAgentConversation: Identifiable {
     /// Serves `ACPClientSession`'s `askText`: shows the elicitation as a card and waits.
     /// Plan mode declines without a card, mirroring permission auto-reject.
     private func askElicitation(_ prompt: ACPElicitationPrompt) async -> String? {
-        guard mode != .plan else { return nil }
+        guard mode != .plan else {
+            return nil
+        }
         let callID = prompt.toolCallId ?? UUID().uuidString
         if let index = toolIndex(callID) {
             entries[index].elicitation = prompt
@@ -2890,7 +3159,9 @@ final class IDEAgentConversation: Identifiable {
     /// Answers a plan card. Approving also switches this chat to that mode. A card showing a
     /// subagent's plan resolves with the child's call id, which the session routes to it.
     func approvePlan(callID: String, mode: PermissionMode) {
-        guard session != nil || acpSession != nil else { return }
+        guard session != nil || acpSession != nil else {
+            return
+        }
         let routed = subagentPlanCalls.removeValue(forKey: callID) ?? callID
         if let index = toolIndex(callID) {
             entries[index].plan = nil
@@ -2919,7 +3190,9 @@ final class IDEAgentConversation: Identifiable {
             Task { await acpSession.resolvePlan(callID: callID, decision: .revise(feedback)) }
             return
         }
-        guard let session else { return }
+        guard let session else {
+            return
+        }
         let routed = subagentPlanCalls.removeValue(forKey: callID) ?? callID
         if let index = toolIndex(callID) {
             entries[index].plan = nil
@@ -2932,13 +3205,17 @@ final class IDEAgentConversation: Identifiable {
     /// Whether the run behind a "files changed" card was checked: its own entries, from the prompt that started it
     /// up to the card (`IDEAgentRunVerification`).
     func verification(forChangesCard id: UUID) -> IDEAgentRunVerification {
-        guard let card = entries.firstIndex(where: { $0.id == id }) else { return .notRun }
+        guard let card = entries.firstIndex(where: { $0.id == id }) else {
+            return .notRun
+        }
         let start = entries[..<card].lastIndex { $0.kind == .user } ?? 0
         return IDEAgentRunVerification.make(entries: Array(entries[start..<card]))
     }
 
     func showDiff(for change: IDEAgentFileChange) {
-        guard let root = effectiveRoot else { return }
+        guard let root = effectiveRoot else {
+            return
+        }
         host?.agentShowDiff(relativePath: change.path, original: change.original, root: root)
     }
 
@@ -2949,7 +3226,9 @@ final class IDEAgentConversation: Identifiable {
               let entry = entries.first(where: { $0.id == entryID }), let run = entry.run, !entry.isReverted, !entry.isReviewOnly
         else { return }
         Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             do {
                 let report: RevertReport
                 self.writeFlag.isReverting = true
@@ -2960,7 +3239,8 @@ final class IDEAgentConversation: Identifiable {
                     // After a relaunch there is no session yet, and reverting must not need one (it would
                     // need a working provider setup): the log and the workspace are enough.
                     let log = await self.ensureCheckpointLog()
-                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
+                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(
+                        root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
                     report = await log.revert(run, using: workspace)
                 }
                 self.finishRevert(entryID: entryID, report: report)
@@ -2974,13 +3254,19 @@ final class IDEAgentConversation: Identifiable {
     /// first so a file several runs changed ends as it was before the oldest. Cards already reverted are
     /// skipped; files edited afterwards are left alone and named, as with a single card.
     func revertRuns(entryIDs: [UUID]) {
-        guard !isRunning, let host, let root = effectiveRoot else { return }
+        guard !isRunning, let host, let root = effectiveRoot else {
+            return
+        }
         let wanted = Set(entryIDs)
         let cards = entries.filter { wanted.contains($0.id) && $0.kind == .changes && !$0.isReverted && !$0.isReviewOnly && $0.run != nil }
         let runs = cards.compactMap(\.run)
-        guard !runs.isEmpty else { return }
+        guard !runs.isEmpty else {
+            return
+        }
         Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             do {
                 let report: RevertReport
                 self.writeFlag.isReverting = true
@@ -2989,7 +3275,8 @@ final class IDEAgentConversation: Identifiable {
                     report = try await session.revertRuns(runs)
                 } else {
                     let log = await self.ensureCheckpointLog()
-                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
+                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(
+                        root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
                     report = await log.revertRuns(runs, using: workspace)
                 }
                 for card in cards {
@@ -3007,7 +3294,9 @@ final class IDEAgentConversation: Identifiable {
     }
 
     private func finishRevert(entryID: UUID, report: RevertReport) {
-        guard let index = entries.firstIndex(where: { $0.id == entryID }) else { return }
+        guard let index = entries.firstIndex(where: { $0.id == entryID }) else {
+            return
+        }
         entries[index].conflicts = report.conflicts.map { IDEAgentFileChange(path: $0.path, original: $0.original) }
         entries[index].isReverted = report.isComplete
         announce(report)
@@ -3034,7 +3323,9 @@ final class IDEAgentConversation: Identifiable {
             appendNotice("Shortening is not available for an external ACP agent.")
             return
         }
-        guard !isRunning, !isCompacting, let host, let root = effectiveRoot else { return }
+        guard !isRunning, !isCompacting, let host, let root = effectiveRoot else {
+            return
+        }
         guard session != nil || !(restoredItems ?? []).isEmpty else {
             appendNotice("There is nothing to shorten yet.")
             return
@@ -3074,7 +3365,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// Whether the hover controls on a message can go back to it.
     func canRewind(to entry: IDEAgentEntry) -> Bool {
-        guard !isRunning, entry.kind == .user else { return false }
+        guard !isRunning, entry.kind == .user else {
+            return false
+        }
         return isACPConversation || entry.itemIndex != nil
     }
 
@@ -3082,9 +3375,12 @@ final class IDEAgentConversation: Identifiable {
     static func acpItems(_ entries: some Sequence<IDEAgentEntry>) -> [ConversationItem] {
         entries.compactMap { entry in
             switch entry.kind {
-            case .user: .user(entry.text)
-            case .assistant: .assistant(entry.text)
-            default: nil
+            case .user:
+                .user(entry.text)
+            case .assistant:
+                .assistant(entry.text)
+            default:
+                nil
             }
         }
     }
@@ -3120,7 +3416,9 @@ final class IDEAgentConversation: Identifiable {
             return true
         }
 
-        if isACPConversation { return await rewindACPConversation(at: position, report: report) }
+        if isACPConversation {
+            return await rewindACPConversation(at: position, report: report)
+        }
         let itemIndex = target.itemIndex
         if let session {
             do { try await session.rewind(toBeforeItem: itemIndex) } catch {
@@ -3188,7 +3486,9 @@ final class IDEAgentConversation: Identifiable {
     /// What a fork starts from: this chat's transcript and history up to before `entryID` (all of it if
     /// `nil`). "Files changed" cards are left out: their originals belong to this chat. `nil` while a run is going.
     func forkState(before entryID: UUID?) async -> (entries: [IDEAgentEntry], items: [ConversationItem], title: String)? {
-        guard !isRunning else { return nil }
+        guard !isRunning else {
+            return nil
+        }
         if isACPConversation {
             // The agent's own history cannot be copied; the fork's first message hands its transcript to a
             // new session instead (`acpOwesHandoff`).
@@ -3217,7 +3517,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// Makes this (new, empty) chat a fork of another.
     func adoptFork(entries newEntries: [IDEAgentEntry], items: [ConversationItem], title: String, archive: [HandoffTurn] = []) {
-        guard isEmpty, !isRunning else { return }
+        guard isEmpty, !isRunning else {
+            return
+        }
         entries = newEntries
         // The forked history may hold a handoff whose notes point at `read_conversation`.
         conversationArchive = Self.holdsConversation(items) ? archive : []
@@ -3263,7 +3565,9 @@ final class IDEAgentConversation: Identifiable {
     /// Sends the request that is waiting to be retried now instead of when its wait ends. Does nothing
     /// when no retry is waiting.
     func retryNow() {
-        guard retryState != nil, let session, session.retryNow() else { return }
+        guard retryState != nil, let session, session.retryNow() else {
+            return
+        }
         retryState?.nextAttemptAt = Date()
     }
 
@@ -3278,7 +3582,7 @@ final class IDEAgentConversation: Identifiable {
             inputs.finalEntry = entries.last
             inputs.endedByStop = activityOutcome == "Stopped"
             if let last = entries.lastIndex(where: { $0.kind == .user }) {
-                inputs.changedFilesInLastTurn = entries[last...].last(where: { $0.kind == .changes })?.fileChanges.count ?? 0
+                inputs.changedFilesInLastTurn = entries[last...].last { $0.kind == .changes }?.fileChanges.count ?? 0
             }
         }
         return IDEAgentRunPresentation.make(inputs)
@@ -3286,7 +3590,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// The entry the user has to act on (an approval, a question, a plan), the first one when several wait.
     var pendingDecision: IDEAgentEntry? {
-        guard isAwaitingUser else { return nil }
+        guard isAwaitingUser else {
+            return nil
+        }
         return entries.first { $0.isWaitingForUser || isWaitingOnSubagent($0) }
     }
 
@@ -3304,7 +3610,9 @@ final class IDEAgentConversation: Identifiable {
         let line = summary.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .last { !$0.isEmpty } ?? ""
-        guard !line.isEmpty else { return "Thinking…" }
+        guard !line.isEmpty else {
+            return "Thinking…"
+        }
         return line.count <= limit ? "Thinking: \(line)" : "Thinking: \(line.prefix(limit - 1))…"
     }
 
@@ -3313,8 +3621,10 @@ final class IDEAgentConversation: Identifiable {
             // The resent request is answering (or the run ended): the wait is over.
             retryState = nil
             switch event {
-            case .textDelta, .reasoningDelta, .toolCallOutput: status = "Thinking…"
-            default: break // sets its own status below
+            case .textDelta, .reasoningDelta, .toolCallOutput:
+                status = "Thinking…"
+            default:
+                break // sets its own status below
             }
         }
         if case .textDelta(let delta) = event {
@@ -3334,12 +3644,12 @@ final class IDEAgentConversation: Identifiable {
             status = Self.thinkingStatus(reasoningSummary)
             return
         }
-        if case .toolCallOutput(let id, let chunk) = event {
+        if case let .toolCallOutput(id, chunk) = event {
             pendingOutput[id, default: ""] += chunk
             scheduleFlush()
             return
         }
-        if case .subagent(let outer, let inner) = event, Self.isStreamedPiece(inner), let id = subagentID(for: outer) {
+        if case let .subagent(outer, inner) = event, Self.isStreamedPiece(inner), let id = subagentID(for: outer) {
             pendingChildEvents.append((id, inner))
             scheduleFlush()
             return
@@ -3351,7 +3661,8 @@ final class IDEAgentConversation: Identifiable {
             currentRun = id
         case .stateChanged(let state):
             switch state {
-            case .idle: status = nil
+            case .idle:
+                status = nil
             case .streaming:
                 turnStart = entries.count
                 reasoningSummary = ""
@@ -3359,13 +3670,18 @@ final class IDEAgentConversation: Identifiable {
             case .runningTools(let names):
                 // What the calls do, from their arguments, instead of their tool names.
                 let calls = entries[min(turnStart, entries.count)...].compactMap { entry -> IDEAgentActivityText.Call? in
-                    guard case .toolCall(let name) = entry.kind, entry.output == nil else { return nil }
+                    guard case .toolCall(let name) = entry.kind, entry.output == nil else {
+                        return nil
+                    }
                     return IDEAgentActivityText.Call(name: name, arguments: entry.text)
                 }
                 status = IDEAgentActivityText.current(calls: calls) ?? "Running \(names.joined(separator: ", "))…"
-            case .awaitingApproval: status = "Waiting for your approval…"
-            case .awaitingAnswer: status = "Waiting for your answer…"
-            case .awaitingPlanApproval: status = "Waiting for you to approve the plan…"
+            case .awaitingApproval:
+                status = "Waiting for your approval…"
+            case .awaitingAnswer:
+                status = "Waiting for your answer…"
+            case .awaitingPlanApproval:
+                status = "Waiting for you to approve the plan…"
             }
         case .textDelta, .reasoningDelta:
             break // handled above, before the flush
@@ -3374,7 +3690,7 @@ final class IDEAgentConversation: Identifiable {
             status = "Retrying…"
         case .rateLimit(let latest):
             rateLimit = latest
-        case .retryScheduled(let attempt, let delay):
+        case let .retryScheduled(attempt, delay):
             status = IDEAgentToolSummary.retryStatus(attempt: attempt, delay: delay, rateLimit: rateLimit)
             retryState = IDEAgentRetryState(
                 attempt: attempt, nextAttemptAt: Date().addingTimeInterval(delay), exhaustedLimit: rateLimit?.exhausted)
@@ -3389,7 +3705,7 @@ final class IDEAgentConversation: Identifiable {
             } else {
                 append(.init(kind: .assistant, text: text))
             }
-        case .toolCallStarted(let id, let name):
+        case let .toolCallStarted(id, name):
             closeStreamingEntry()
             var entry = IDEAgentEntry(kind: .toolCall(name: name), text: "", callID: id)
             entry.toolStartedAt = Date()
@@ -3398,7 +3714,7 @@ final class IDEAgentConversation: Identifiable {
             for child in subagents.all where child.isExternal && child.callID == id && child.parentID == nil {
                 placeSubagent(child.id)
             }
-        case .toolCallArguments(let id, let name, let arguments):
+        case let .toolCallArguments(id, name, arguments):
             if let index = toolIndex(id) {
                 entries[index].text = arguments
                 if name == "run_command" { entries[index].kind = .toolCall(name: name) }
@@ -3411,7 +3727,7 @@ final class IDEAgentConversation: Identifiable {
                     }
                 }
             }
-        case .toolCallFinished(let id, _, let output):
+        case let .toolCallFinished(id, _, output):
             if let index = toolIndex(id) {
                 entries[index].output = output
                 entries[index].toolFinishedAt = Date()
@@ -3424,7 +3740,7 @@ final class IDEAgentConversation: Identifiable {
             refreshAwaiting()
         case .toolCallOutput:
             break
-        case .toolCallOutputSnapshot(let id, let text):
+        case let .toolCallOutputSnapshot(id, text):
             if let index = toolIndex(id), entries[index].output == nil {
                 entries[index].liveOutput = text
                 entries[index].liveOutputIsSnapshot = true
@@ -3437,7 +3753,7 @@ final class IDEAgentConversation: Identifiable {
             if let index = toolIndex(question.callID) { entries[index].question = question }
             isAwaitingUser = true
             onAttention?(.needsYou(question.question))
-        case .planProposed(let callID, let plan):
+        case let .planProposed(callID, plan):
             if let index = toolIndex(callID) { entries[index].plan = plan }
             isAwaitingUser = true
             onAttention?(.needsYou("A plan is ready for your approval."))
@@ -3451,14 +3767,14 @@ final class IDEAgentConversation: Identifiable {
             if report.summarizedItems > 0 { for index in entries.indices { entries[index].itemIndex = nil } }
             if report.estimatedTokensAfter > 0 { contextTokens = report.estimatedTokensAfter }
             if let notice = Self.compactionNotice(report) { append(.init(kind: .notice, text: notice)) }
-        case .continuing(let reason, let attempt):
+        case let .continuing(reason, attempt):
             append(.init(kind: .notice, text: IDEAgentToolSummary.continuationNotice(reason, attempt: attempt)))
         case .stepFinished(let items):
             noteStep(items)
-        case .stopGateChecked(let passed, let summary):
+        case let .stopGateChecked(passed, summary):
             // A pass is silent; a block shows why the run continues instead of ending.
             if !passed { append(.init(kind: .notice, text: summary)) }
-        case .subagent(let parentID, let inner):
+        case let .subagent(parentID, inner):
             if subagents[parentID]?.isExternal == true {
                 applyToExternalSubagent(parentID, inner)
                 break
@@ -3487,7 +3803,7 @@ final class IDEAgentConversation: Identifiable {
                 }
                 isAwaitingUser = true
                 onAttention?(.needsYou("\(agent) asks: \(question.question)"))
-            case .planProposed(let childCallID, let plan):
+            case let .planProposed(childCallID, plan):
                 if let index = parentIndex, let callID = entries[index].callID {
                     entries[index].plan = plan
                     subagentPlanCalls[callID] = childCallID
@@ -3501,7 +3817,7 @@ final class IDEAgentConversation: Identifiable {
                     entries[index].liveOutput = IDEAgentLiveOutput.append(
                         entries[index].liveOutput, "\n\(agent): \(name)…")
                 }
-            case .toolCallFinished(let id, let name, let output):
+            case let .toolCallFinished(id, name, output):
                 // A finished child call clears a card it raised: it is answered, whatever it was.
                 for index in entries.indices where entries[index].approval?.callID == id {
                     entries[index].approval = nil
@@ -3523,7 +3839,7 @@ final class IDEAgentConversation: Identifiable {
             }
         case .subagentSession(let status):
             noteSubagent(status)
-        case .subagentFinished(_, let agent, let description, _, let ending):
+        case let .subagentFinished(_, agent, description, _, ending):
             // A background child's report goes to the model as a note; the user sees that it finished.
             var text = "Subagent “\(description)” (\(agent)) finished in the background."
             if case .failed(let message) = ending { text = "Subagent “\(description)” (\(agent)) failed: \(message)" }
@@ -3534,16 +3850,20 @@ final class IDEAgentConversation: Identifiable {
             // The input of the latest turn is what the window holds right now. The tokens and
             // price land with the `.usageDetailed` that follows this event.
             if turnUsage.inputTokens > 0 { contextTokens = turnUsage.inputTokens }
-        case .usageDetailed(let model, let turnUsage):
+        case let .usageDetailed(model, turnUsage):
             // An external agent that names no model is listed under its own name, with no price.
             bookUsage(turnUsage, model: model.isEmpty && isACPConversation ? (acpAgentName ?? "External agent") : model)
         case .runEnded(let ending):
             lastEnding = ending
             switch ending {
-            case .completed: activityOutcome = "Completed"
-            case .stopped: activityOutcome = "Stopped"
-            case .failed: activityOutcome = "Failed"
-            default: activityOutcome = "Ended early"
+            case .completed:
+                activityOutcome = "Completed"
+            case .stopped:
+                activityOutcome = "Stopped"
+            case .failed:
+                activityOutcome = "Failed"
+            default:
+                activityOutcome = "Ended early"
             }
             closeStreamingEntry()
             // A native child ends with the run that holds it; an external one can carry on.
@@ -3577,16 +3897,24 @@ final class IDEAgentConversation: Identifiable {
 
     /// Removes the model turn that failed before it was saved. A user message is never part of it.
     private func dropUncommittedTurn() {
-        guard entries.indices.contains(turnStart) else { return }
-        guard !entries[turnStart...].contains(where: { $0.kind == .user }) else { return }
+        guard entries.indices.contains(turnStart) else {
+            return
+        }
+        guard !entries[turnStart...].contains(where: { $0.kind == .user }) else {
+            return
+        }
         entries.removeSubrange(turnStart...)
     }
 
     /// What the transcript says when the agent shortened its own context. Nothing for a pass that changed nothing.
     static func compactionNotice(_ report: CompactionReport) -> String? {
-        guard report.changedAnything else { return nil }
+        guard report.changedAnything else {
+            return nil
+        }
         var parts: [String] = []
-        if report.stubbedOutputs > 0 { parts.append("cleared \(report.stubbedOutputs) old tool \(report.stubbedOutputs == 1 ? "output" : "outputs")") }
+        if report.stubbedOutputs > 0 {
+            parts.append("cleared \(report.stubbedOutputs) old tool \(report.stubbedOutputs == 1 ? "output" : "outputs")")
+        }
         if report.summarizedItems > 0 { parts.append("summarized \(report.summarizedItems) earlier messages") }
         var text = "Context was getting full: " + parts.joined(separator: " and ") + "."
         if report.summaryFailed { text += " The summary could not be written, so only old outputs were cleared." }
@@ -3607,7 +3935,9 @@ final class IDEAgentConversation: Identifiable {
 
     /// The agent behind a `task` card's arguments, for labelling a child's progress and approvals.
     private func subagentName(for entry: IDEAgentEntry) -> String {
-        if case .toolCall(let name) = entry.kind, name == "explore" { return "explore" }
+        if case .toolCall(let name) = entry.kind, name == "explore" {
+            return "explore"
+        }
         guard let object = (try? JSONValue(parsing: entry.text))?.objectValue,
               let agent = object["agent"]?.stringValue, !agent.isEmpty
         else { return "Subagent" }
@@ -3616,12 +3946,16 @@ final class IDEAgentConversation: Identifiable {
 
     /// Stops one running subagent by its session id and leaves the rest of the run going.
     func stopSubagent(sessionID: String) {
-        guard let session else { return }
+        guard let session else {
+            return
+        }
         Task { await session.stopChild(id: sessionID) }
     }
 
     func stopCommand(entryID: UUID) {
-        guard let callID = entries.first(where: { $0.id == entryID })?.callID else { return }
+        guard let callID = entries.first(where: { $0.id == entryID })?.callID else {
+            return
+        }
         if let job = jobs.running.last(where: { $0.callID == callID }) {
             jobs.stop(job.id)
         } else if callID.hasPrefix("shell-") {
@@ -3633,7 +3967,7 @@ final class IDEAgentConversation: Identifiable {
 
     var commandItems: [IDEAgentCommandItem] {
         IDEAgentCommandLog.items(
-            entries, jobs: jobs.all, isExternalAgent: reportsForeignCommands, helper: { [subagents] in subagents[$0]?.title })
+            entries, jobs: jobs.all, isExternalAgent: reportsForeignCommands) { [subagents] in subagents[$0]?.title }
     }
 
     /// Whether an external agent runs commands of its own here, which Umbra only hears about.
@@ -3642,7 +3976,9 @@ final class IDEAgentConversation: Identifiable {
     /// Run Again: the user's own run of a finished job, as it ran (folder, added variables, sandbox), in
     /// the background, so it can stay running while you work.
     func rerunJob(_ id: UUID) {
-        guard let job = jobs[id], !job.isRunning, job.cannotRerun == nil, host != nil else { return }
+        guard let job = jobs[id], !job.isRunning, job.cannotRerun == nil, host != nil else {
+            return
+        }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: job.directory, isDirectory: &isDirectory), isDirectory.boolValue else {
             appendNotice("Cannot run that command again: \(job.directory) is gone.")
@@ -3658,7 +3994,9 @@ final class IDEAgentConversation: Identifiable {
         _ command: String, directory: String, environment extra: [String: String] = [:],
         sandboxProfile: String? = nil, prompt: String
     ) {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         let jobs = self.jobs
         let generation = jobs.generation
         var job = IDEAgentJob(origin: .you, command: command, directory: directory)
@@ -3669,7 +4007,9 @@ final class IDEAgentConversation: Identifiable {
             var environment = await host.agentCommandEnvironment()
             environment.merge(extra) { $1 }
             // The chat was closed or emptied while the environment was read.
-            guard jobs.generation == generation else { return }
+            guard jobs.generation == generation else {
+                return
+            }
             _ = try? await jobs.run(
                 AgentCommandSpec(
                     command: command, workingDirectory: URL(fileURLWithPath: directory, isDirectory: true),
@@ -3680,34 +4020,47 @@ final class IDEAgentConversation: Identifiable {
 
     /// Shell commands and startup errors belong to the UI. Keep the last complete model turn intact.
     private func saveHostActivity() {
-        guard let store, let root = host?.agentProjectRoot else { return }
+        guard let store, let root = host?.agentProjectRoot else {
+            return
+        }
         let snapshot = store.load(conversationID, projectRoot: root.path)
         persist(items: snapshot?.items ?? restoredItems ?? [], checkpoints: lastSavedCheckpoints,
                 children: snapshot?.children)
     }
 
     private func saveJobChange() {
-        guard isRunning, shellTask == nil else { saveHostActivity(); return }
-        guard let store, let root = host?.agentProjectRoot else { return }
+        guard isRunning, shellTask == nil else {
+            saveHostActivity()
+            return
+        }
+        guard let store, let root = host?.agentProjectRoot else {
+            return
+        }
         // Jobs may start between safe model checkpoints. Update only the job list
         // so unfinished tool calls never enter the resumable model history.
         guard var snapshot = store.load(conversationID, projectRoot: root.path), let data = snapshot.host,
               var saved = try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: data) else { return }
         saved.jobs = jobs.saved
-        guard let updated = try? JSONEncoder().encode(saved) else { return }
+        guard let updated = try? JSONEncoder().encode(saved) else {
+            return
+        }
         snapshot.host = updated
         try? store.save(snapshot)
     }
 
     private func resave() {
-        guard !isRunning else { return }
+        guard !isRunning else {
+            return
+        }
         if acpSession != nil {
             saveAfterSubagent()
         } else if let session {
             Task { [weak self] in
                 let items = await session.items
                 let checkpoints = await session.checkpoints.snapshot()
-                guard let self, !self.isRunning, self.session === session else { return }
+                guard let self, !self.isRunning, self.session === session else {
+                    return
+                }
                 self.persist(items: items, checkpoints: checkpoints)
             }
         } else {
@@ -3716,14 +4069,18 @@ final class IDEAgentConversation: Identifiable {
     }
 
     func canStopCommand(entryID: UUID) -> Bool {
-        guard let entry = entries.first(where: { $0.id == entryID }), entry.output == nil, let callID = entry.callID else { return false }
+        guard let entry = entries.first(where: { $0.id == entryID }), entry.output == nil, let callID = entry.callID else {
+            return false
+        }
         return callID.hasPrefix("shell-") || stoppableTerminalCalls.contains(callID)
             || jobs.running.contains { $0.callID == callID }
     }
 
     /// Stops the running child started by one `task`/`explore` call, if any.
     func stopSubagentsForCall(_ parentCallID: String) {
-        guard let session else { return }
+        guard let session else {
+            return
+        }
         Task {
             let running = await session.runningChildCalls
             if let id = running[parentCallID] { await session.stopChild(id: id) }
@@ -3734,16 +4091,21 @@ final class IDEAgentConversation: Identifiable {
 
     private static func isStreamedPiece(_ event: AgentEvent) -> Bool {
         switch event {
-        case .textDelta, .toolCallOutput: true
-        default: false
+        case .textDelta, .toolCallOutput:
+            true
+        default:
+            false
         }
     }
 
     private static func outcome(of decision: ApprovalDecision) -> String {
         switch decision {
-        case .approve: "Approved"
-        case .approveEditing: "Edited and approved"
-        case .deny: "Denied"
+        case .approve:
+            "Approved"
+        case .approveEditing:
+            "Edited and approved"
+        case .deny:
+            "Denied"
         }
     }
 
@@ -3756,15 +4118,21 @@ final class IDEAgentConversation: Identifiable {
     /// Answers a card; `child` is the helper agent whose card it is, nil for the chat's own.
     func decide(callID: String, child: String?, _ decision: ApprovalDecision) {
         // A native child's card is answered through the chat's session, which routes it.
-        guard let child, subagents[child]?.isExternal == true else { return decide(callID: callID, decision) }
-        guard let acpSession else { return }
+        guard let child, subagents[child]?.isExternal == true else {
+            return decide(callID: callID, decision)
+        }
+        guard let acpSession else {
+            return
+        }
         subagents.update(child) { $0.resolve(callID: callID, approval: Self.outcome(of: decision)) }
         refreshAwaiting()
         Task { await acpSession.resolveApproval(callID: callID, childSessionID: child, decision: decision) }
     }
 
     func answer(callID: String, child: String?, text: String?) {
-        guard let child, subagents[child]?.isExternal == true else { return answer(callID: callID, text: text) }
+        guard let child, subagents[child]?.isExternal == true else {
+            return answer(callID: callID, text: text)
+        }
         subagents.update(child) { $0.resolve(callID: callID, question: text == nil ? "Skipped" : "Answered") }
         refreshAwaiting()
     }
@@ -3772,10 +4140,14 @@ final class IDEAgentConversation: Identifiable {
     /// The record an event wrapped with `outer` belongs to: an external child's session id, or for a
     /// native child, the record on the `task`/`explore` card `outer` names (made on its first event).
     private func subagentID(for outer: String) -> String? {
-        if subagents[outer]?.isExternal == true { return outer }
+        if subagents[outer]?.isExternal == true {
+            return outer
+        }
         guard let index = toolIndex(outer), case .toolCall(let name) = entries[index].kind,
               name == "task" || name == "explore" else { return nil }
-        if let id = entries[index].subagentIDs.first(where: { subagents[$0]?.isExternal == false }) { return id }
+        if let id = entries[index].subagentIDs.first(where: { subagents[$0]?.isExternal == false }) {
+            return id
+        }
         let arguments = (try? JSONValue(parsing: entries[index].text))?.objectValue
         let task = ["prompt", "task", "question"].lazy.compactMap { arguments?[$0]?.stringValue }.first ?? ""
         let named = arguments?["description"]?.stringValue ?? ""
@@ -3784,7 +4156,9 @@ final class IDEAgentConversation: Identifiable {
             title: named.isEmpty ? IDEAgentSubagent.line(task.isEmpty ? name : task) : named,
             agent: subagentName(for: entries[index]), task: task, state: .running, startedAt: Date(),
             callID: outer, isExternal: false)
-        guard subagents.put(child) else { return nil }
+        guard subagents.put(child) else {
+            return nil
+        }
         entries[index].subagentIDs.append(child.id)
         return child.id
     }
@@ -3804,7 +4178,9 @@ final class IDEAgentConversation: Identifiable {
     private func noteSubagent(_ status: SubagentSessionStatus) {
         let was = subagents[status.id]
         subagents.note(status, root: effectiveRoot)
-        guard subagents[status.id] != nil else { return }
+        guard subagents[status.id] != nil else {
+            return
+        }
         subagents.update(status.id) { $0.callID = status.linkedCallID ?? $0.callID }
         placeSubagent(status.id)
         refreshAwaiting()
@@ -3814,7 +4190,9 @@ final class IDEAgentConversation: Identifiable {
     /// Gives an external child one row in its parent's transcript: the call that links to it, else a
     /// row of its own.
     private func placeSubagent(_ id: String) {
-        guard let child = subagents[id] else { return }
+        guard let child = subagents[id] else {
+            return
+        }
         if let parent = child.parentID {
             subagents.update(parent) { Self.place(child, in: &$0.entries, owner: parent) }
         } else {
@@ -3843,7 +4221,9 @@ final class IDEAgentConversation: Identifiable {
         let wasWaiting = subagents[id]?.waiting.count ?? 0
         subagents.update(id) { $0.apply(event) }
         refreshAwaiting()
-        guard let child = subagents[id], child.waiting.count > wasWaiting else { return }
+        guard let child = subagents[id], child.waiting.count > wasWaiting else {
+            return
+        }
         onAttention?(.needsYou("\(child.title): \(child.lastUpdate)"))
     }
 
@@ -3851,17 +4231,23 @@ final class IDEAgentConversation: Identifiable {
     private func settleExternalSubagents() {
         acpChildTask?.cancel()
         acpChildTask = nil
-        guard !subagents.isEmpty else { return }
+        guard !subagents.isEmpty else {
+            return
+        }
         subagents.settle(where: \.isExternal, to: .unknown)
         refreshAwaiting()
     }
 
     /// Between runs nothing else saves the chat, so a child that finishes then does.
     private func saveAfterSubagent() {
-        guard !isRunning, let acpSession else { return }
+        guard !isRunning, let acpSession else {
+            return
+        }
         Task { [weak self] in
             let checkpoints = await acpSession.checkpoints?.snapshot() ?? []
-            guard let self, !self.isRunning, self.acpSession === acpSession else { return }
+            guard let self, !self.isRunning, self.acpSession === acpSession else {
+                return
+            }
             self.persist(items: Self.acpItems(self.entries), checkpoints: checkpoints)
         }
     }
@@ -3869,13 +4255,17 @@ final class IDEAgentConversation: Identifiable {
     /// Whether a helper agent can be stopped on its own.
     func canStopSubagent(_ child: IDEAgentSubagent) -> Bool {
         // An ended child may still advertise `cancel`; there is nothing left to stop.
-        if child.isExternal { return child.canCancel && !child.hasEnded && acpSession != nil }
+        if child.isExternal {
+            return child.canCancel && !child.hasEnded && acpSession != nil
+        }
         return child.isLive && child.callID.map { runningChildCalls[$0] != nil } == true
     }
 
     /// External children still working after the turn that started them ended.
     var lingeringSubagents: [IDEAgentSubagent] {
-        guard !isRunning, acpSession != nil else { return [] }
+        guard !isRunning, acpSession != nil else {
+            return []
+        }
         return subagents.all.filter { $0.isExternal && !$0.hasEnded && ($0.isLive || $0.canCancel) }
     }
 
@@ -3883,7 +4273,9 @@ final class IDEAgentConversation: Identifiable {
     /// or cannot be asked, the agent's process is closed, which also ends the commands they started.
     private func stopLingeringSubagents() {
         let lingering = lingeringSubagents
-        guard !lingering.isEmpty, !isStoppingSubagents, let acpSession else { return }
+        guard !lingering.isEmpty, !isStoppingSubagents, let acpSession else {
+            return
+        }
         isStoppingSubagents = true
         // The next message waits for this (`currentACPSession`), so it cannot start on a process about to close.
         subagentStop = Task { [weak self] in
@@ -3894,9 +4286,13 @@ final class IDEAgentConversation: Identifiable {
             while self?.acpSession === acpSession, self?.hasUnendedSubagent(ids) == true, Date() < deadline {
                 try? await Task.sleep(for: .milliseconds(50))
             }
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             defer { self.isStoppingSubagents = false }
-            guard self.acpSession === acpSession else { return }
+            guard self.acpSession === acpSession else {
+                return
+            }
             if self.hasUnendedSubagent(ids) {
                 self.subagents.settle(where: \.isExternal, to: .cancelled)
                 self.releaseACPProcess()
@@ -3907,7 +4303,9 @@ final class IDEAgentConversation: Identifiable {
             }
             self.refreshAwaiting()
             let checkpoints = await acpSession.checkpoints?.snapshot() ?? []
-            guard !self.isRunning else { return }
+            guard !self.isRunning else {
+                return
+            }
             self.persist(items: Self.acpItems(self.entries), checkpoints: checkpoints)
         }
     }
@@ -3918,9 +4316,13 @@ final class IDEAgentConversation: Identifiable {
 
     /// Stops one helper agent and leaves its parent and siblings going.
     func stopSubagent(id: String) {
-        guard let child = subagents[id] else { return }
+        guard let child = subagents[id] else {
+            return
+        }
         if child.isExternal {
-            guard let acpSession else { return }
+            guard let acpSession else {
+                return
+            }
             Task { await acpSession.stopChild(sessionID: id) }
         } else if let call = child.callID {
             stopSubagentsForCall(call)
@@ -3966,10 +4368,14 @@ final class IDEAgentConversation: Identifiable {
     }
 
     private func scheduleFlush() {
-        guard flushTask == nil else { return }
+        guard flushTask == nil else {
+            return
+        }
         flushTask = Task { [weak self] in
             try? await Task.sleep(for: Self.flushInterval)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             self?.flush()
         }
     }
@@ -3990,7 +4396,9 @@ final class IDEAgentConversation: Identifiable {
             for (id, event) in pendingChildEvents { subagents.update(id) { $0.apply(event) } }
             pendingChildEvents = []
         }
-        guard !pendingText.isEmpty else { return }
+        guard !pendingText.isEmpty else {
+            return
+        }
         defer { pendingText = "" }
         if let index = streamingIndex {
             entries[index].text += pendingText
@@ -4022,7 +4430,9 @@ enum IDEAgentShellContext {
 
     /// The text put before the user's next message, or nothing.
     static func prefix(for commands: [String]) -> String {
-        guard !commands.isEmpty else { return "" }
+        guard !commands.isEmpty else {
+            return ""
+        }
         return UntrustedContent.wrap(commands.joined(separator: "\n\n"), source: "commands the user ran") + "\n\n"
     }
 
@@ -4040,7 +4450,7 @@ enum IDEAgentError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .modelWindowTooSmall(let model, let window, let needed):
+        case let .modelWindowTooSmall(model, window, needed):
             "\(model) has a \(window.formatted())-token context, and Code's instructions and tools need about \(needed.formatted()) of it. Use it in Chat, or pick another model."
         }
     }

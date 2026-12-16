@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 /// P2.4: ACP v1 stays the default. These tests pin what a default `ACPClientSession` puts on the wire and how it
 /// reacts to an agent's protocol version, so ACP v2 work (opt-in, `docs/ACP_V2_EVALUATION.md`) cannot change it.
@@ -10,7 +10,7 @@ import Testing
     private static let v1ClientMethods: Set<String> = [
         "initialize", "authenticate", "session/new", "session/load", "session/resume", "session/list",
         "session/close", "session/delete", "session/prompt", "session/cancel", "session/set_mode",
-        "session/set_model", "session/set_config_option",
+        "session/set_model", "session/set_config_option"
     ]
 
     private func drive(_ session: ACPClientSession, prompt: String) async -> [AgentEvent] {

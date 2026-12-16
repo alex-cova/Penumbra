@@ -6,7 +6,9 @@ enum IDEAgentTranscriptFind {
     /// ignoring case and diacritics. An empty or blank query finds nothing.
     static func matches(_ query: String, in entries: [IDEAgentEntry]) -> [UUID] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return [] }
+        guard !needle.isEmpty else {
+            return []
+        }
         return entries.compactMap { entry in
             searchableTexts(of: entry).contains { contains($0, needle) } ? entry.id : nil
         }
@@ -33,7 +35,9 @@ enum IDEAgentTranscriptFind {
     /// The match to show after `current` when moving by `step` (1 or -1), wrapping around. With no current
     /// match (a new query), the first one, or the last when going back.
     static func next(after current: UUID?, by step: Int, in matches: [UUID]) -> UUID? {
-        guard !matches.isEmpty else { return nil }
+        guard !matches.isEmpty else {
+            return nil
+        }
         guard let current, let index = matches.firstIndex(of: current) else {
             return step >= 0 ? matches.first : matches.last
         }
@@ -42,8 +46,12 @@ enum IDEAgentTranscriptFind {
 
     /// "3 of 12", or "No results" for a query that found nothing.
     static func position(of current: UUID?, in matches: [UUID]) -> String {
-        guard !matches.isEmpty else { return "No results" }
-        guard let current, let index = matches.firstIndex(of: current) else { return "\(matches.count) found" }
+        guard !matches.isEmpty else {
+            return "No results"
+        }
+        guard let current, let index = matches.firstIndex(of: current) else {
+            return "\(matches.count) found"
+        }
         return "\(index + 1) of \(matches.count)"
     }
 

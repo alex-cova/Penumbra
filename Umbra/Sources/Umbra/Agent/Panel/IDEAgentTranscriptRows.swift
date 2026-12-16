@@ -10,8 +10,10 @@ enum IDEAgentTranscriptRow: Identifiable, Equatable {
     /// A group takes its first entry's id, so the row keeps its identity while the group grows.
     var id: UUID {
         switch self {
-        case .entry(let entry): entry.id
-        case .work(let group): group.id
+        case .entry(let entry):
+            entry.id
+        case .work(let group):
+            group.id
         }
     }
 
@@ -26,10 +28,25 @@ enum IDEAgentTranscriptRow: Identifiable, Equatable {
 /// is adding to it and closed after, except that a reader who has scrolled up keeps a group open that they
 /// saw open: closing it would pull the text they are reading upward.
 enum IDEAgentWorkGroupExpansion {
-    static func isExpanded(toggle: Bool?, isLive: Bool, wasOpenWhileLive: Bool, isPinned: Bool) -> Bool {
-        if let toggle { return toggle }
-        if isLive { return true }
-        return wasOpenWhileLive && !isPinned
+    /// The user's choice for a work group. Absent from the toggle map means the group follows the run.
+    enum Toggle {
+        case automatic
+        case expanded
+        case collapsed
+    }
+
+    static func isExpanded(toggle: Toggle, isLive: Bool, wasOpenWhileLive: Bool, isPinned: Bool) -> Bool {
+        switch toggle {
+        case .expanded:
+            return true
+        case .collapsed:
+            return false
+        case .automatic:
+            if isLive {
+                return true
+            }
+            return wasOpenWhileLive && !isPinned
+        }
     }
 }
 
@@ -74,8 +91,10 @@ enum IDEAgentTranscriptRows {
     /// Tools whose call runs a command line.
     static func isCommandTool(_ name: String) -> Bool {
         switch name {
-        case "run_command", "gradle", "run_tests", "maven": true
-        default: ACPToolCall.isCommandName(name)
+        case "run_command", "gradle", "run_tests", "maven":
+            true
+        default:
+            ACPToolCall.isCommandName(name)
         }
     }
 
@@ -118,13 +137,25 @@ enum IDEAgentTranscriptRows {
 
     /// A tool call that can be folded away. Anything that asks the user something, or failed, cannot.
     static func isGroupable(_ entry: IDEAgentEntry) -> Bool {
-        guard case .toolCall(let name) = entry.kind else { return false }
-        if name == "exit_plan_mode" || entry.plan != nil { return false }
+        guard case .toolCall(let name) = entry.kind else {
+            return false
+        }
+        if name == "exit_plan_mode" || entry.plan != nil {
+            return false
+        }
         // A helper agent's status, cards and Stop stay in view.
-        if !entry.subagentIDs.isEmpty { return false }
-        if entry.question != nil || entry.elicitation != nil { return false }
-        if entry.approval != nil, entry.output == nil { return false }
-        if entry.output?.isError == true { return false }
+        if !entry.subagentIDs.isEmpty {
+            return false
+        }
+        if entry.question != nil || entry.elicitation != nil {
+            return false
+        }
+        if entry.approval != nil, entry.output == nil {
+            return false
+        }
+        if entry.output?.isError == true {
+            return false
+        }
         return true
     }
 
@@ -156,9 +187,13 @@ enum IDEAgentTranscriptRows {
     /// The files a unified diff writes: its `+++ b/path` lines.
     static func patchedPaths(_ patch: String) -> [String] {
         patch.split(separator: "\n").compactMap { line in
-            guard line.hasPrefix("+++ ") else { return nil }
+            guard line.hasPrefix("+++ ") else {
+                return nil
+            }
             var path = line.dropFirst(4).trimmingCharacters(in: .whitespaces)
-            if path == "/dev/null" { return nil }
+            if path == "/dev/null" {
+                return nil
+            }
             if path.hasPrefix("b/") { path.removeFirst(2) }
             return path.isEmpty ? nil : path
         }
@@ -168,9 +203,12 @@ enum IDEAgentTranscriptRows {
     static func rowID(containing entryID: UUID, in rows: [IDEAgentTranscriptRow]) -> UUID? {
         for row in rows {
             switch row {
-            case .entry(let entry) where entry.id == entryID: return entry.id
-            case .work(let group) where group.entries.contains(where: { $0.id == entryID }): return group.id
-            default: continue
+            case .entry(let entry) where entry.id == entryID:
+                return entry.id
+            case .work(let group) where group.entries.contains { $0.id == entryID }:
+                return group.id
+            default:
+                continue
             }
         }
         return nil

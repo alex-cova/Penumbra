@@ -1,6 +1,7 @@
+// swiftlint:disable file_length
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 /// A scripted ACP v2 (Preview) agent. It answers in v2's shapes and records every request and notification it gets.
 final class FakeACPV2Agent: @unchecked Sendable {
@@ -23,16 +24,20 @@ final class FakeACPV2Agent: @unchecked Sendable {
         "configId": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": "default",
         "options": .array([
             .object(["value": "default", "name": "Default"]),
-            .object(["value": "plan", "name": "Plan", "description": "Read only"]),
-        ]),
+            .object(["value": "plan", "name": "Plan", "description": "Read only"])
+        ])
     ])
 
     init(transport: ACPInMemoryTransport, initialize: JSONValue? = nil) async {
         connection = ACPConnection(transport: transport)
-        initializeResult = initialize ?? (try! JSONValue(parsing: """
+        if let initialize {
+            initializeResult = initialize
+        } else {
+            initializeResult = (try? JSONValue(parsing: """
             {"protocolVersion":2,"info":{"name":"FakeV2","version":"1"},"authMethods":[{"methodId":"key","name":"Key","type":"agent"}],
              "capabilities":{"session":{"prompt":{"image":{}},"mcp":{"stdio":{},"http":{}},"delete":{}}}}
-            """))
+            """)) ?? .object([:])
+        }
         await connection.setRequestHandler { [self] method, params in await handle(method, params) }
         await connection.setNotificationHandler { [self] method, _ in notifications.mutate { $0.append(method) } }
         await connection.start()
@@ -49,7 +54,9 @@ final class FakeACPV2Agent: @unchecked Sendable {
             await onResume(self)
             return .success(.object(["configOptions": .array([Self.modeOption])]))
         case "session/prompt":
-            if let promptError { return .failure(promptError) }
+            if let promptError {
+                return .failure(promptError)
+            }
             Task { [self] in
                 try? await Task.sleep(for: .milliseconds(20))
                 await onTurn(self, params)
@@ -66,7 +73,7 @@ final class FakeACPV2Agent: @unchecked Sendable {
 
     func update(_ update: JSONValue, session: String? = nil) async {
         try? await connection.notify(method: "session/update", params: .object([
-            "sessionId": .string(session ?? sessionID), "update": update,
+            "sessionId": .string(session ?? sessionID), "update": update
         ]))
     }
 
@@ -80,7 +87,7 @@ final class FakeACPV2Agent: @unchecked Sendable {
     func message(_ kind: String, _ text: String, id: String = "m-agent") async {
         await update(.object([
             "sessionUpdate": .string(kind), "messageId": .string(id),
-            "content": .array([.object(["type": "text", "text": .string(text)])]),
+            "content": .array([.object(["type": "text", "text": .string(text)])])
         ]))
     }
 
@@ -97,8 +104,8 @@ final class FakeACPV2Agent: @unchecked Sendable {
             "subject": .object(["type": "command", "command": "git status", "cwd": "/tmp/project", "toolCallId": .string(toolCallId)]),
             "options": .array([
                 .object(["optionId": "allow", "name": "Allow", "kind": "allow_once"]),
-                .object(["optionId": "reject", "name": "Reject", "kind": "reject_once"]),
-            ]),
+                .object(["optionId": "reject", "name": "Reject", "kind": "reject_once"])
+            ])
         ]))
     }
 
@@ -107,6 +114,7 @@ final class FakeACPV2Agent: @unchecked Sendable {
 }
 
 @Suite struct ACPV2Tests {
+// swiftlint:disable:previous type_body_length
     private func make(
         _ configure: (FakeACPV2Agent) -> Void = { _ in }, initialize: JSONValue? = nil, version: Int = 2
     ) async -> (ACPClientSession, FakeACPV2Agent) {
@@ -206,7 +214,7 @@ final class FakeACPV2Agent: @unchecked Sendable {
         let (client, peer) = acpPair()
         let connection = ACPConnection(transport: peer)
         await connection.setRequestHandler { _, _ in
-            .failure(JSONRPCError(code: -32022, message: "Unsupported", data: .object(["requested": 2, "supported": .array([3])])))
+            .failure(JSONRPCError(code: -32_022, message: "Unsupported", data: .object(["requested": 2, "supported": .array([3])])))
         }
         await connection.start()
         let session = ACPClientSession(transport: client, cwd: "/tmp/project", preferredProtocolVersion: 2)
@@ -255,7 +263,7 @@ final class FakeACPV2Agent: @unchecked Sendable {
         let (session, _) = await make { agent in
             agent.onTurn = { agent, _ in
                 await agent.state("running")
-                await agent.state("idle", stopReason: "error", error: .object(["code": -32000, "message": "Authentication required"]))
+                await agent.state("idle", stopReason: "error", error: .object(["code": -32_000, "message": "Authentication required"]))
             }
         }
         let events = await drive(session)
@@ -264,14 +272,14 @@ final class FakeACPV2Agent: @unchecked Sendable {
     }
 
     @Test func aPromptRefusedBeforeInsertionFailsTheRun() async throws {
-        let (session, _) = await make { $0.promptError = JSONRPCError(code: -32602, message: "Prompt must not be empty") }
+        let (session, _) = await make { $0.promptError = JSONRPCError(code: -32_602, message: "Prompt must not be empty") }
         let events = await drive(session)
         #expect(events.last == .runEnded(.failed("Prompt must not be empty")))
         await session.close()
     }
 
     @Test func aPromptCancelledBeforeInsertionEndsTheRunAsStopped() async throws {
-        let (session, _) = await make { $0.promptError = JSONRPCError(code: -32800, message: "Cancelled") }
+        let (session, _) = await make { $0.promptError = JSONRPCError(code: -32_800, message: "Cancelled") }
         let events = await drive(session)
         #expect(events.last == .runEnded(.stopped))
         await session.close()
@@ -360,15 +368,18 @@ final class FakeACPV2Agent: @unchecked Sendable {
             agent.onTurn = { agent, _ in
                 await agent.state("running")
                 for method in ["fs/read_text_file", "fs/write_text_file", "terminal/create"] {
-                    do { _ = try await agent.connection.request(method: method, params: .object(["sessionId": "s1", "path": "/tmp/x"])) }
-                    catch let ACPError.agentError(error) { refusals.mutate { $0.append(error.code) } }
-                    catch {}
+                    do {
+                        _ = try await agent.connection.request(
+                            method: method, params: .object(["sessionId": "s1", "path": "/tmp/x"]))
+                    } catch let ACPError.agentError(error) {
+                        refusals.mutate { $0.append(error.code) }
+                    } catch {}
                 }
                 await agent.state("idle", stopReason: "end_turn")
             }
         }
         _ = await drive(session)
-        #expect(refusals.get() == [-32601, -32601, -32601])
+        #expect(refusals.get() == [-32_601, -32_601, -32_601])
         await session.close()
     }
 
@@ -381,7 +392,7 @@ final class FakeACPV2Agent: @unchecked Sendable {
         try await Task.sleep(for: .milliseconds(100))
         peer.sendRaw(Data(#"[{"jsonrpc":"2.0","method":"session/update"}]"#.utf8 + [10]))
         try await Task.sleep(for: .milliseconds(200))
-        let text = agentSide.get().map { String(decoding: $0, as: UTF8.self) }.joined()
+        let text = agentSide.get().map { String(bytes: $0, encoding: .utf8) ?? "" }.joined()
         #expect(text.contains("-32600"))
         reader.cancel()
         await session.close()

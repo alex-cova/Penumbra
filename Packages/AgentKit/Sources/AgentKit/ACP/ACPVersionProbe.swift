@@ -26,7 +26,7 @@ public enum ACPVersionProbe {
         .object([
             "protocolVersion": .int(version),
             "info": .object(["name": .string(name), "version": .string(clientVersion)]),
-            "capabilities": .object([:]),
+            "capabilities": .object([:])
         ])
     }
 
@@ -43,7 +43,7 @@ public enum ACPVersionProbe {
                 method: "initialize", params: requestParams(version: requestedVersion), timeout: timeout)
             outcome = classify(response: response, requested: requestedVersion)
         } catch let error as ACPError {
-            if case .agentError(let rpc) = error, rpc.code == -32022 {
+            if case .agentError(let rpc) = error, rpc.code == -32_022 {
                 outcome = .rejected(
                     requested: rpc.data?.int("requested"),
                     supported: rpc.data?["supported"]?.arrayValue?.compactMap(\.intValue) ?? [],
@@ -62,7 +62,9 @@ public enum ACPVersionProbe {
         guard let version = response.int("protocolVersion") else {
             return .failed("The initialize result has no protocolVersion.")
         }
-        if version < requested { return .answeredLower(version: version, response: response) }
+        if version < requested {
+            return .answeredLower(version: version, response: response)
+        }
         // v2's `info` is required and `capabilities` replaces `agentCapabilities`.
         guard response["info"] != nil, response["capabilities"] != nil, response["agentCapabilities"] == nil else {
             return .claimedWithoutShape(version: version, response: response)

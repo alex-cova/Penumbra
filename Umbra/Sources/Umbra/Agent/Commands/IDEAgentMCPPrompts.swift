@@ -15,7 +15,9 @@ enum IDEAgentMCPPrompts {
         let declared = prompt.arguments.map(\.name)
         var values: [String: String] = [:]
         func named(_ word: String) -> (String, String)? {
-            guard let equals = word.firstIndex(of: "=") else { return nil }
+            guard let equals = word.firstIndex(of: "=") else {
+                return nil
+            }
             let name = String(word[..<equals])
             return declared.contains(name) ? (name, String(word[word.index(after: equals)...])) : nil
         }
@@ -27,7 +29,9 @@ enum IDEAgentMCPPrompts {
                 values[name] = value
             }
         } else if !words.isEmpty {
-            guard !declared.isEmpty else { return .failure(ArgumentError(message: "This prompt takes no arguments.")) }
+            guard !declared.isEmpty else {
+                return .failure(ArgumentError(message: "This prompt takes no arguments."))
+            }
             for (index, word) in words.enumerated() {
                 if index < declared.count {
                     values[declared[index]] = word
@@ -96,11 +100,15 @@ extension IDEAgentConversation {
     /// Starts the servers if this is the first message, asks for the prompt and sends it. `typed` is
     /// put back in the field when that does not work out.
     func runMCPPrompt(name: String, arguments text: String, typed: String) {
-        guard canRunCommands, !isPreparingMCPPrompt, let host, let mcp, let root = effectiveRoot else { return }
+        guard canRunCommands, !isPreparingMCPPrompt, let host, let mcp, let root = effectiveRoot else {
+            return
+        }
         isPreparingMCPPrompt = true
         draft = ""
         Task { @MainActor [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             defer { isPreparingMCPPrompt = false }
             let prepared = await prepareMCP(mcp, root: root, host: host)
             appendMCPNotices(prepared)
@@ -114,13 +122,19 @@ extension IDEAgentConversation {
             }
             let values: [String: String]
             switch IDEAgentMCPPrompts.arguments(text, for: prompt.prompt) {
-            case .success(let parsed): values = parsed
-            case .failure(let error): return fail(error.message)
+            case .success(let parsed):
+                values = parsed
+            case .failure(let error):
+                return fail(error.message)
             }
             do {
                 let messages = try await mcp.messages(for: prompt, arguments: values)
-                guard canRunCommands else { return fail("\(typed) was not sent: a run started while the server answered.") }
-                guard !messages.messages.isEmpty else { return fail("/\(name) returned nothing.") }
+                guard canRunCommands else {
+                    return fail("\(typed) was not sent: a run started while the server answered.")
+                }
+                guard !messages.messages.isEmpty else {
+                    return fail("/\(name) returned nothing.")
+                }
                 // What was typed while waiting stays in the field.
                 let since = draft
                 submit(

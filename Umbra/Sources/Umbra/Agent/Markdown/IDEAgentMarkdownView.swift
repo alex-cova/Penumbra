@@ -31,7 +31,9 @@ struct IDEAgentMarkdownView: View {
     private func linkedMarkdown(_ text: String) -> AttributedString {
         let root = workspace.project.rootURL
         let linked = IDEAgentFileLinks.linkify(text) { path in
-            guard let root else { return false }
+            guard let root else {
+                return false
+            }
             return IDEAgentFileLinks.resolve(path, under: root) != nil
         }
         return IDEAgentFormat.markdown(linked)
@@ -41,9 +43,15 @@ struct IDEAgentMarkdownView: View {
     /// linked, a Markdown destination is checked here. One that does not stays an ordinary link, and following
     /// it says so (`openCitedFile`).
     private func isProjectFile(_ url: URL) -> Bool {
-        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else { return false }
-        if url.scheme == IDEAgentFileLinks.scheme { return true }
-        guard let root = workspace.project.rootURL else { return false }
+        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else {
+            return false
+        }
+        if url.scheme == IDEAgentFileLinks.scheme {
+            return true
+        }
+        guard let root = workspace.project.rootURL else {
+            return false
+        }
         return IDEAgentFileLinks.resolve(reference.path, under: root) != nil
     }
 
@@ -53,7 +61,7 @@ struct IDEAgentMarkdownView: View {
 
     @ViewBuilder private func view(for block: IDEAgentMarkdownBlock, isLive: Bool) -> some View {
         switch block {
-        case .heading(let level, let text):
+        case let .heading(level, text):
             prose(text)
                 .font(level <= 2 ? IDEAppearance.Typography.sectionHeader.weight(.bold) : IDEAppearance.Typography.body.weight(.semibold))
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
@@ -63,7 +71,7 @@ struct IDEAgentMarkdownView: View {
                 .font(IDEAppearance.Typography.body)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .fixedSize(horizontal: false, vertical: true)
-        case .listItem(let marker, let indent, let text):
+        case let .listItem(marker, indent, text):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(marker)
                     .font(IDEAppearance.Typography.body)
@@ -83,7 +91,7 @@ struct IDEAgentMarkdownView: View {
                 .overlay(alignment: .leading) {
                     Rectangle().fill(IDEAppearance.ColorToken.border).frame(width: 2)
                 }
-        case .code(let language, let code):
+        case let .code(language, code):
             IDEAgentCodeBlock(language: language, code: code, isLive: isLive)
         case .rule:
             Divider().overlay(IDEAppearance.ColorToken.border)
@@ -139,7 +147,9 @@ private struct IDEAgentCodeBlock: View {
         .background(IDEAppearance.ColorToken.editor)
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
         .task(id: RenderKey(code: code, language: language, appearance: IDEAgentRichBlocks.appearanceKey, isLive: isLive)) {
-            if isLive { return }
+            if isLive {
+                return
+            }
             if IDEAgentRichBlocks.isMermaid(language) {
                 diagram = await IDEAgentRichBlocks.diagram(code)
             } else {
@@ -152,7 +162,7 @@ private struct IDEAgentCodeBlock: View {
     /// ready. A diagram that cannot be drawn falls back to its source with the reason.
     @ViewBuilder private var content: some View {
         switch diagram {
-        case .image(let image, let size) where IDEAgentRichBlocks.isMermaid(language):
+        case let .image(image, size) where IDEAgentRichBlocks.isMermaid(language):
             Image(decorative: image, scale: 1)
                 .resizable()
                 .aspectRatio(size, contentMode: .fit)
@@ -247,9 +257,15 @@ private struct IDEAgentCodeBlock: View {
 
     /// Whether `url` leads to a file that exists in the project.
     static func isProjectFile(_ url: URL, in workspace: IDEWorkspace) -> Bool {
-        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else { return false }
-        if url.scheme == IDEAgentFileLinks.scheme { return true }
-        guard let root = workspace.project.rootURL else { return false }
+        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else {
+            return false
+        }
+        if url.scheme == IDEAgentFileLinks.scheme {
+            return true
+        }
+        guard let root = workspace.project.rootURL else {
+            return false
+        }
         return IDEAgentFileLinks.resolve(reference.path, under: root) != nil
     }
 }

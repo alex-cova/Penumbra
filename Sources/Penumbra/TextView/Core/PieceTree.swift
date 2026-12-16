@@ -266,7 +266,7 @@ final class PieceTree {
         var checkpoints: [UTF8DocumentScanner.Checkpoint]
     }
 
-    static let prefetchByteCap = 256 * 1024
+    static let prefetchByteCap = 256 * 1_024
 
     private var original: FileMapping? {
         didSet {
@@ -432,7 +432,7 @@ final class PieceTree {
         )
         tree = PieceNodeTree(minimumValue: 0, rootValue: 0, rootData: PieceNodeData(empty))
         tree.childrenUpdater = PieceChildrenUpdater()
-        if stripped.count > 0 {
+        if !stripped.isEmpty {
             let piece = Piece(
                 source: .original,
                 utf8Offset: bomBytes,
@@ -1039,7 +1039,7 @@ final class PieceTree {
         }
     }
 
-    private static let addCheckpointStride = 4 * 1024
+    private static let addCheckpointStride = 4 * 1_024
 
     // MARK: - Reads
 
@@ -1311,7 +1311,7 @@ final class PieceTree {
     }
 
     private func lastCheckpoint(utf16Offset: Int) -> UTF8DocumentScanner.Checkpoint? {
-        lastCheckpoint(where: { $0.utf16Offset <= utf16Offset })
+        lastCheckpoint { $0.utf16Offset <= utf16Offset }
     }
 
     private func lastCheckpoint(
@@ -1336,7 +1336,7 @@ final class PieceTree {
     }
 
     private func lastCheckpoint(utf8Offset: Int) -> UTF8DocumentScanner.Checkpoint? {
-        lastCheckpoint(where: { $0.utf8Offset <= utf8Offset })
+        lastCheckpoint { $0.utf8Offset <= utf8Offset }
     }
 
     private func lastCheckpoint(where predicate: (UTF8DocumentScanner.Checkpoint) -> Bool) -> UTF8DocumentScanner.Checkpoint? {

@@ -4,7 +4,7 @@ import SubprocessKit
 
 /// A shell command for the agent: run with `/bin/zsh -c` (not a login shell) in the project, with
 /// stdin closed and a built environment rather than the app's own.
-public nonisolated struct AgentCommandSpec: Sendable {
+nonisolated public struct AgentCommandSpec: Sendable {
     public var command: String
     public var workingDirectory: URL
     public var environment: [String: String]
@@ -36,7 +36,7 @@ public nonisolated struct AgentCommandSpec: Sendable {
     }
 }
 
-public nonisolated struct AgentCommandResult: Sendable, Equatable {
+nonisolated public struct AgentCommandResult: Sendable, Equatable {
     /// `nil` when the process was killed by a signal.
     public var exitCode: Int32?
     public var signal: Int32?
@@ -62,19 +62,20 @@ public nonisolated struct AgentCommandResult: Sendable, Equatable {
     }
 }
 
-public nonisolated enum AgentCommandError: Error, LocalizedError, Equatable {
+nonisolated public enum AgentCommandError: Error, LocalizedError, Equatable {
     case launchFailed(String)
 
     public var errorDescription: String? {
         switch self {
-        case .launchFailed(let detail): "The command could not be started: \(detail)"
+        case .launchFailed(let detail):
+            "The command could not be started: \(detail)"
         }
     }
 }
 
 /// What a command's environment holds. Built, not inherited: the app's own environment can carry
 /// credentials the user never meant a model-driven command to see.
-public nonisolated enum AgentCommandEnvironment {
+nonisolated public enum AgentCommandEnvironment {
     public static let basePath = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin", "/usr/local/bin"]
 
     /// - Parameter loginPath: the entries of the user's login-shell `PATH` (`IDELoginShellPath`), which
@@ -100,7 +101,7 @@ public nonisolated enum AgentCommandEnvironment {
             "TMPDIR": temporaryDirectory,
             "LANG": "en_US.UTF-8",
             "TERM": "dumb",
-            "NO_COLOR": "1",
+            "NO_COLOR": "1"
         ]
         if let javaHome { environment["JAVA_HOME"] = javaHome.path }
         // Extras win, except that PATH entries are added in front rather than replacing the base.
@@ -114,7 +115,7 @@ public nonisolated enum AgentCommandEnvironment {
 /// Runs a command in its own process group, so a timeout or Stop ends its children too (killing
 /// only the shell leaves them running), and nothing it started outlives it. The spawning, the
 /// bounded capture and the kill live in SubprocessKit; this is the agent's policy on top.
-public nonisolated enum AgentCommandRunner {
+nonisolated public enum AgentCommandRunner {
     /// Keep the start and the end of the output. A build's verdict is at the bottom, so the tail
     /// gets the larger share.
     public static let outputCapture = OutputCapture.bounded(head: 64 * 1_024, tail: 192 * 1_024)
@@ -155,7 +156,7 @@ public nonisolated enum AgentCommandRunner {
 
 /// `UTF8ChunkDecoder` for a `@Sendable` callback. SubprocessKit calls the output handler one chunk
 /// at a time on a single queue, so the lock only makes the hand-over to the caller's thread safe.
-private nonisolated final class ChunkTextDecoder: @unchecked Sendable {
+nonisolated private final class ChunkTextDecoder: @unchecked Sendable {
     private let lock = NSLock()
     private var decoder = UTF8ChunkDecoder()
 

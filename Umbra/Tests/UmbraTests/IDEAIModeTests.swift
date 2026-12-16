@@ -1,6 +1,7 @@
+// swiftlint:disable type_body_length
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 /// AI mode is a window mode: it covers the editor, is saved with the window, and leaves the
 /// editor's own state alone.
@@ -384,3 +385,5 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(IDEAISettings.shared.codeChoice, choice)
     }
 }
+
+// swiftlint:enable type_body_length

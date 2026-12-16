@@ -25,7 +25,7 @@ enum IDEAgentRichBlocks {
     }
 
     /// Chat colours as a preview style: a diagram is drawn for the card it sits on.
-    private nonisolated static func makeStyle() -> MarkdownPreviewStyle {
+    nonisolated private static func makeStyle() -> MarkdownPreviewStyle {
         MarkdownPreviewStyle(
             bodyColor: IDEAppearance.NSToken.foreground,
             backgroundColor: IDEAppearance.NSToken.editor)
@@ -33,7 +33,8 @@ enum IDEAgentRichBlocks {
 
     /// Changes whenever the colours a rendered block depends on change.
     static var appearanceKey: String {
-        "\(IDEAppearance.scheme.isDark)-\(IDEAppearance.scheme.editor)-\(IDEEditorTheme.shared.themeID)-\(IDEEditorTheme.shared.current.font.pointSize)"
+        "\(IDEAppearance.scheme.isDark)-\(IDEAppearance.scheme.editor)"
+            + "-\(IDEEditorTheme.shared.themeID)-\(IDEEditorTheme.shared.current.font.pointSize)"
     }
 
     static func isMermaid(_ language: String?) -> Bool {
@@ -45,7 +46,9 @@ enum IDEAgentRichBlocks {
     /// chat's brightness (`IDEEditorTheme.syntaxTheme(dark:)`). The colours only: the font is left to the
     /// view, so the block keeps the chat's code size.
     static func highlight(_ code: String, language: String?) async -> AttributedString? {
-        guard language != nil, code.count <= maxHighlightedCharacters else { return nil }
+        guard language != nil, code.count <= maxHighlightedCharacters else {
+            return nil
+        }
         let document = MarkdownPreviewDocument(blocks: [
             MarkdownPreviewBlock(kind: .codeBlock(language: language, source: code))
         ])
@@ -57,7 +60,9 @@ enum IDEAgentRichBlocks {
             syntaxTheme: IDEEditorTheme.shared.syntaxTheme(dark: IDEAppearance.scheme.isDark),
             codeBlockLanguageResolver: { IDELanguageSupport.language(forIdentifier: $0) },
             cache: cache)
-        guard let highlighted = result.highlightedCode[0] else { return nil }
+        guard let highlighted = result.highlightedCode[0] else {
+            return nil
+        }
         let colored = NSMutableAttributedString(attributedString: highlighted)
         let whole = NSRange(location: 0, length: colored.length)
         colored.removeAttribute(.font, range: whole)

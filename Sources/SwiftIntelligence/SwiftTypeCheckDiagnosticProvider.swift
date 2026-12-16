@@ -81,28 +81,28 @@ struct SwiftTypeCheck {
     /// Apple's modules. A project that declares a type under one of their names gets its own.
     private static let systemModules: Set<String> = [
         "Swift", "Foundation", "SwiftUI", "AppKit", "UIKit", "Combine", "Observation", "XCTest", "Testing", "os",
-        "OSLog", "Dispatch", "CoreGraphics", "QuartzCore", "CoreText", "CryptoKit", "UniformTypeIdentifiers",
+        "OSLog", "Dispatch", "CoreGraphics", "QuartzCore", "CoreText", "CryptoKit", "UniformTypeIdentifiers"
     ]
 
     /// Protocols whose conformance adds only members listed in `implicitMembers`.
     private static let knownProtocols: Set<String> = [
-        "Sendable", "Equatable", "Hashable", "Codable", "Encodable", "Decodable", "Identifiable", "CaseIterable",
+        "Sendable", "Equatable", "Hashable", "Codable", "Encodable", "Decodable", "Identifiable", "CaseIterable"
     ]
     private static let implicitMembers: Set<String> = [
         "self", "init", "Type", "Protocol", "hashValue", "hash", "encode", "id", "allCases",
         // Associated and synthesized types of the conformances above.
-        "ID", "AllCases", "CodingKeys",
+        "ID", "AllCases", "CodingKeys"
     ]
     private static let harmlessAttributes: Set<String> = [
         "MainActor", "available", "frozen", "unchecked", "preconcurrency", "discardableResult", "inlinable",
         "usableFromInline", "objc", "nonobjc", "ViewBuilder", "Sendable", "escaping", "backDeployed",
         "Published", "State", "Binding", "Environment", "EnvironmentObject", "StateObject", "ObservedObject",
-        "AppStorage", "SceneStorage", "FocusState", "ObservationIgnored", "Test", "Suite", "nonisolated",
+        "AppStorage", "SceneStorage", "FocusState", "ObservationIgnored", "Test", "Suite", "nonisolated"
     ]
     /// Names that often mean a generic parameter or an associated type of a type this cannot see.
     private static let ambiguousNames: Set<String> = [
         "Element", "Body", "Index", "Key", "Value", "ID", "Iterator", "Output", "Failure", "Input", "State",
-        "Context", "Coordinator", "Configuration",
+        "Context", "Coordinator", "Configuration"
     ]
 
     mutating func finding(for use: SwiftFileModel.Use) async -> Finding? {
@@ -146,7 +146,7 @@ struct SwiftTypeCheck {
                 return nil
             }
             return (type.name, false)
-        case .name(let name, let at):
+        case let .name(name, at):
             if let binding = model.binding(named: name, at: at) {
                 guard binding.symbolKind == .parameter || binding.symbolKind == .local,
                       let type = binding.typeName ?? Self.constructed(by: binding.source),
@@ -235,14 +235,17 @@ struct SwiftTypeCheck {
     // MARK: The type
 
     private mutating func surface(of name: String) async -> Surface? {
-        if let cached = surfaces[name] { return cached }
+        if let cached = surfaces[name] {
+            return cached
+        }
         let found = await makeSurface(of: name)
         surfaces[name] = found
         return found
     }
-
     private func makeSurface(of name: String) async -> Surface? {
-        guard !Self.ambiguousNames.contains(name), !declaresGeneric(name, in: model.declarations) else { return nil }
+        guard !Self.ambiguousNames.contains(name), !declaresGeneric(name, in: model.declarations) else {
+            return nil
+        }
         // Each name with the file that writes it, which decides what the name can mean.
         var queue = [(name: name, from: url, imports: model.imports)]
         var seen = Set<String>()
@@ -263,12 +266,16 @@ struct SwiftTypeCheck {
                   [.struct, .class, .enum, .protocol].contains(type.declaration.kind),
                   await means(type, in: next.from, imports: next.imports) else { return nil }
             if current == name {
-                guard type.declaration.kind != .protocol else { return nil }
+                guard type.declaration.kind != .protocol else {
+                    return nil
+                }
                 result = Surface(kind: type.declaration.kind, members: [], bodyInitializers: 0, conformsToDecodable: false)
                 result?.bodyInitializers = type.declaration.members.filter { $0.kind == .initializer }.count
             }
             for part in [type] + surface.extensions {
-                guard await isPlain(part) else { return nil }
+                guard await isPlain(part) else {
+                    return nil
+                }
                 members.append(contentsOf: part.declaration.members)
                 let imports = await index.model(for: part.url)?.imports ?? []
                 queue.append(contentsOf: part.declaration.inherits.map { ($0, part.url, imports) })
@@ -278,19 +285,21 @@ struct SwiftTypeCheck {
         result?.conformsToDecodable = decodable
         return result
     }
-
     /// Whether the name of `type`, written in `file`, can only be this declaration. A type of the
     /// file's own module shadows every import. Otherwise a dependency may have one of the same name,
     /// so the file may import only Apple's modules and the type's.
     private func means(_ type: SwiftIndex.TypeRef, in file: URL, imports: [SwiftFileModel.Import]) async -> Bool {
         let home = await index.module(of: file)
         if let module = type.module {
-            if module == home { return true }
-            guard imports.contains(where: { $0.module == module }) else { return false }
+            if module == home {
+                return true
+            }
+            guard imports.contains(where: { $0.module == module }) else {
+                return false
+            }
         }
         return imports.allSatisfy { Self.systemModules.contains($0.module) || $0.module == type.module }
     }
-
     /// Nothing about this declaration can add members the index does not list.
     private func isPlain(_ ref: SwiftIndex.TypeRef) async -> Bool {
         func harmless(_ declaration: SwiftFileModel.Declaration) -> Bool {
@@ -301,16 +310,17 @@ struct SwiftTypeCheck {
               other.errors.isEmpty else { return false }
         // A freestanding macro in member position declares names nothing here can see.
         let utf8 = Array(source.utf8)
-        guard ref.declaration.bodyBytes.upperBound <= utf8.count else { return false }
+        guard ref.declaration.bodyBytes.upperBound <= utf8.count else {
+            return false
+        }
         return !String(decoding: utf8[ref.declaration.bodyBytes], as: UTF8.self)
             .split(separator: "\n")
             .contains { line in
-                let line = line.drop(while: { $0 == " " || $0 == "\t" })
+                let line = line.drop { $0 == " " || $0 == "\t" }
                 // Conditions only choose among the members written, which are all listed.
                 return line.hasPrefix("#") && !["#if", "#elseif", "#else", "#endif"].contains(where: line.hasPrefix)
             }
     }
-
     private func declaresGeneric(_ name: String, in declarations: [SwiftFileModel.Declaration]) -> Bool {
         declarations.contains { $0.generics.contains(name) || declaresGeneric(name, in: $0.members) }
     }
@@ -330,18 +340,22 @@ struct SwiftTypeCheck {
             return Finding(message: "'\(type)' has no member '\(member)'", code: "no-member")
         }
         // A method reached through the type takes the instance first, so its labels are not these.
-        guard use.isCall, named.allSatisfy({ $0.kind == .function && (!isMetatype || $0.isStatic) }) else { return nil }
+        guard use.isCall, named.allSatisfy({ $0.kind == .function && (!isMetatype || $0.isStatic) }) else {
+            return nil
+        }
         return labelFinding(use, candidates: named, what: "\(type).\(member)")
     }
-
     private mutating func initializerFinding(_ use: SwiftFileModel.Use, type: String) async -> Finding? {
         // Without an initializer in its own braces a type has a memberwise or default one to work out,
         // which this does not do.
-        guard let surface = await surface(of: type), surface.kind != .enum, surface.bodyInitializers > 0 else { return nil }
-        if surface.conformsToDecodable, use.callLabels == ["from"] { return nil }
+        guard let surface = await surface(of: type), surface.kind != .enum, surface.bodyInitializers > 0 else {
+            return nil
+        }
+        if surface.conformsToDecodable, use.callLabels == ["from"] {
+            return nil
+        }
         return labelFinding(use, candidates: surface.members.filter { $0.kind == .initializer }, what: type)
     }
-
     private func labelFinding(
         _ use: SwiftFileModel.Use, candidates: [SwiftFileModel.Declaration], what: String
     ) -> Finding? {
@@ -351,7 +365,9 @@ struct SwiftTypeCheck {
               let end = closingParenthesis(from: at), !isArgumentNameList(at...end) else { return nil }
         at = end + 1
         while at < bytes.count, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[at]) { at += 1 }
-        if at < bytes.count, bytes[at] == UInt8(ascii: "{") { return nil }
+        if at < bytes.count, bytes[at] == UInt8(ascii: "{") {
+            return nil
+        }
         let labels = use.callLabels
         for candidate in candidates {
             if candidate.parameters.contains(where: \.isVariadic) || Self.accepts(candidate.parameters, labels: labels) {
@@ -363,7 +379,6 @@ struct SwiftTypeCheck {
             message: "'\(what)' takes \(Set(shapes).sorted().joined(separator: " or ")), not these argument labels",
             code: "argument-labels")
     }
-
     /// `name(from:)` names a function without calling it.
     private func isArgumentNameList(_ parentheses: ClosedRange<Int>) -> Bool {
         let inner = bytes[parentheses].dropFirst().dropLast()

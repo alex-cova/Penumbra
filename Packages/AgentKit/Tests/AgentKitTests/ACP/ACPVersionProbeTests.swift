@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 /// `ACPVersionProbe` asks an agent for protocol 2 with one `initialize` and nothing else (P2.4).
 @Suite struct ACPVersionProbeTests {
@@ -22,7 +22,10 @@ import Testing
         let connection = ACPConnection(transport: peer)
         await connection.setRequestHandler { method, requestParams in
             methods.mutate { $0.append(method) }
-            if method == "initialize" { params.set(requestParams); return answer(requestParams) }
+            if method == "initialize" {
+                params.set(requestParams)
+                return answer(requestParams)
+            }
             return .failure(.methodNotFound(method))
         }
         await connection.start()
@@ -35,9 +38,9 @@ import Testing
             "info": .object(["name": "Adapter", "version": "9"]),
             "capabilities": .object([
                 "cancel": .object([:]),
-                "session": .object(["prompt": .object(["image": .object([:])]), "resume": .object([:])]),
+                "session": .object(["prompt": .object(["image": .object([:])]), "resume": .object([:])])
             ]),
-            "authMethods": .array([]),
+            "authMethods": .array([])
         ])
         let peer = await agent { _ in .success(response) }
         let (methods, params) = (peer.methods, peer.params)
@@ -55,7 +58,7 @@ import Testing
 
     @Test func anAgentThatEchoesTheVersionInTheOldShapeIsNotAV2Agent() async {
         let response: JSONValue = .object([
-            "protocolVersion": 2, "agentCapabilities": .object(["loadSession": true]), "authMethods": .array([]),
+            "protocolVersion": 2, "agentCapabilities": .object(["loadSession": true]), "authMethods": .array([])
         ])
         let peer = await agent { _ in .success(response) }
         let outcome = await ACPVersionProbe.run(transport: peer.transport)
@@ -75,7 +78,7 @@ import Testing
 
     @Test func aV1OnlyAgentAnswersLower() async {
         let response: JSONValue = .object([
-            "protocolVersion": 1, "agentCapabilities": .object(["loadSession": true]), "authMethods": .array([]),
+            "protocolVersion": 1, "agentCapabilities": .object(["loadSession": true]), "authMethods": .array([])
         ])
         let peer = await agent { _ in .success(response) }
         let outcome = await ACPVersionProbe.run(transport: peer.transport)
@@ -87,7 +90,7 @@ import Testing
     @Test func aRejectionNamesTheVersionsTheAgentSupports() async {
         let peer = await agent { _ in
             .failure(JSONRPCError(
-                code: -32022, message: "Unsupported protocol version",
+                code: -32_022, message: "Unsupported protocol version",
                 data: .object(["requested": 2, "supported": .array([3])])))
         }
         let outcome = await ACPVersionProbe.run(transport: peer.transport)
@@ -96,10 +99,13 @@ import Testing
     }
 
     @Test func anotherErrorIsAFailure() async {
-        let peer = await agent { _ in .failure(JSONRPCError(code: -32602, message: "Invalid params")) }
+        let peer = await agent { _ in .failure(JSONRPCError(code: -32_602, message: "Invalid params")) }
         let outcome = await ACPVersionProbe.run(transport: peer.transport)
         _ = peer.connection
-        guard case .failed(let reason) = outcome else { Issue.record("expected a failure: \(outcome)"); return }
+        guard case .failed(let reason) = outcome else {
+            Issue.record("expected a failure: \(outcome)")
+            return
+        }
         #expect(reason.contains("Invalid params"))
     }
 
@@ -107,12 +113,18 @@ import Testing
         let peer = await agent { _ in .success(.object(["authMethods": .array([])])) }
         let outcome = await ACPVersionProbe.run(transport: peer.transport)
         _ = peer.connection
-        guard case .failed = outcome else { Issue.record("expected a failure: \(outcome)"); return }
+        guard case .failed = outcome else {
+            Issue.record("expected a failure: \(outcome)")
+            return
+        }
     }
 
     @Test func aSilentAgentTimesOut() async {
         let (client, _) = acpPair()
         let outcome = await ACPVersionProbe.run(transport: client, timeout: .milliseconds(100))
-        guard case .failed = outcome else { Issue.record("expected a failure: \(outcome)"); return }
+        guard case .failed = outcome else {
+            Issue.record("expected a failure: \(outcome)")
+            return
+        }
     }
 }

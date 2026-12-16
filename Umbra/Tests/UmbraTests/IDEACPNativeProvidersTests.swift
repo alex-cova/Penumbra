@@ -2,8 +2,8 @@ import AgentKit
 import AppKit
 import Foundation
 import SwiftUI
-import XCTest
 @testable import Umbra
+import XCTest
 
 // MARK: - A mock of each provider
 
@@ -175,7 +175,8 @@ for line in sys.stdin:
         key = {"model": "model", "effortLevel": "effort"}.get(params.get("configId"))
         if key: kiro3[key] = params.get("value")
         # Like Kiro: the answer has the options as they were, the new effort levels follow in an update.
-        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"configOptions": kiro3_options(kiro3["model"], kiro3["effort"]) if key == "effort" else SESSION["configOptions"]}})
+        \#(#"send({"jsonrpc": "2.0", "id": msg["id"], "result": {"configOptions": kiro3_options(kiro3["model"], kiro3["effort"]) if key == "# +
+            #""effort" else SESSION["configOptions"]}})"#)
         notify("session/update", {"sessionId": "s-1", "update": {"sessionUpdate": "config_option_update",
                "configOptions": kiro3_options(kiro3["model"], kiro3["effort"])}})
     elif method in ("session/set_mode", "session/set_model", "session/set_config_option"):
@@ -185,7 +186,8 @@ for line in sys.stdin:
         text("Hello from " + provider)
         if provider == "cursor" and "ask" in prompt:
             answer = request("cursor/ask_question", {"sessionId": "s-1", "toolCallId": "ask-1", "title": "Question",
-                "questions": [{"id": "q1", "prompt": "Which mode?", "options": [{"id": "agent", "label": "Agent"}, {"id": "plan", "label": "Plan"}]}]})
+                \#(#""questions": [{"id": "q1", "prompt": "Which mode?", "options": [{"id": "agent", "label": "Agent"}, {"id": "plan", "label": "# +
+                    #""Plan"}]}]})"#)
             outcome = answer.get("result", {}).get("outcome", {})
             picked = ",".join(a["selectedOptionIds"][0] for a in outcome.get("answers", []))
             text(" asked:" + outcome.get("outcome", "none") + ":" + picked)
@@ -200,7 +202,8 @@ for line in sys.stdin:
             text(" unknown:" + str(answer.get("error", {}).get("code", "answered")))
         result = {"stopReason": "end_turn"}
         # Like Claude Code: the turn's own count, with the cache kept out of inputTokens (the total says so).
-        if provider == "kiro3": result["usage"] = {"inputTokens": 100, "outputTokens": 20, "totalTokens": 1020, "cachedReadTokens": 800, "cachedWriteTokens": 100}
+        \#(#"if provider == "kiro3": result["usage"] = {"inputTokens": 100, "outputTokens": 20, "totalTokens": 1020, "cachedReadTokens": 800, "# +
+            #""cachedWriteTokens": 100}"#)
         send({"jsonrpc": "2.0", "id": msg["id"], "result": result})
 """#
 
@@ -278,7 +281,7 @@ final class IDEACPNativeProviderCatalogTests: XCTestCase, @unchecked Sendable {
         // As on the Mac this was written on: Grok's `agent` comes first on the login PATH.
         let links = [
             "/Users/me/.grok/bin/agent": "/Users/me/.grok/downloads/grok-1.0.77-macos-aarch64",
-            "/Users/me/.local/bin/agent": "/Users/me/.local/share/cursor-agent/versions/2026.11.05/cursor-agent",
+            "/Users/me/.local/bin/agent": "/Users/me/.local/share/cursor-agent/versions/2026.11.05/cursor-agent"
         ]
         let launch = try XCTUnwrap(resolve(
             "cursor", path: "/Users/me/.grok/bin:/Users/me/.local/bin",
@@ -291,7 +294,7 @@ final class IDEACPNativeProviderCatalogTests: XCTestCase, @unchecked Sendable {
         let result = resolve(
             "cursor", path: "/Users/me/.grok/bin", present: ["/Users/me/.grok/bin/agent"],
             links: ["/Users/me/.grok/bin/agent": "/Users/me/.grok/downloads/grok"])
-        guard case .unavailable(let reason) = result, case .cliUnverified(let command, let path, let agent) = reason else {
+        guard case .unavailable(let reason) = result, case let .cliUnverified(command, path, agent) = reason else {
             return XCTFail("expected an unverified CLI, got \(result)")
         }
         XCTAssertEqual(command, "agent")
@@ -354,7 +357,7 @@ final class IDEACPNativeProviderCatalogTests: XCTestCase, @unchecked Sendable {
     }
 
     func testAuthRequiredIsRecognizedByCodeWhenTheAgentOffersASignIn() {
-        let error = ACPError.agentError(JSONRPCError(code: -32000, message: "Session could not start"))
+        let error = ACPError.agentError(JSONRPCError(code: -32_000, message: "Session could not start"))
         XCTAssertTrue(IDEACPAuth.isAuthenticationRequired(error, agentAdvertisedMethods: true))
         XCTAssertFalse(IDEACPAuth.isAuthenticationRequired(error, agentAdvertisedMethods: false),
                        "a missing executable uses the same code and is not a sign-in")
@@ -403,7 +406,7 @@ final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendab
             id: row.id, name: row.name, commandLine: "/usr/bin/python3 \(script) \(mock ?? presetID) \(log.path) \(pidFile.path)"))
         settings.setACPAllowed(true, agentID: row.id)
         settings.acpActiveAgentID = row.id
-        let conversation = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let conversation = IDEAgentConversation(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         conversation.host = host
         chats.append(conversation)
         return (conversation, settings)
@@ -488,7 +491,7 @@ final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendab
     /// The Codex and Claude Code adapters advertise all three: model, effort (`thought_level`) and speed (`speed`).
     func testCodexAndClaudeCodeGetModelEffortAndSpeed() async throws {
         for (preset, mock, effortID, speedID) in [
-            ("codex", "codex", "reasoning_effort", "fast-mode"), ("claude-code", "claude", "effort", "fast"),
+            ("codex", "codex", "reasoning_effort", "fast-mode"), ("claude-code", "claude", "effort", "fast")
         ] {
             let (chat, _) = chat(preset, mock: mock)
             chat.prepareACP()
@@ -629,7 +632,9 @@ final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendab
 
     /// Writes a PNG to `AI_MODE_PNG_DIR` to look at; does nothing without it.
     private func renderForLooking<V: View>(_ view: V, name: String, size: NSSize) throws {
-        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"] else { return }
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"] else {
+            return
+        }
         let host = NSHostingView(rootView: view
             .background(IDEAppearance.ColorToken.panel)
             .preferredColorScheme(IDEAppearance.preferredColorScheme))
@@ -637,7 +642,9 @@ final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendab
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            return
+        }
         host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
@@ -763,7 +770,7 @@ final class IDEACPMoreNativeProviderCatalogTests: XCTestCase, @unchecked Sendabl
         ("opencode", "OpenCode", "opencode", ["acp"]),
         ("kimi", "Kimi Code", "kimi", ["acp"]),
         ("qwen", "Qwen Code", "qwen", ["--acp"]),
-        ("grok", "Grok Build", "grok", ["agent", "stdio"]),
+        ("grok", "Grok Build", "grok", ["agent", "stdio"])
     ]
 
     func testCommandsAndRegistration() throws {
@@ -784,17 +791,17 @@ final class IDEACPMoreNativeProviderCatalogTests: XCTestCase, @unchecked Sendabl
     func testDiscoveryUsesPathThenInstallerFoldersAndNeverRunsAnything() throws {
         for item in expected {
             let preset = try XCTUnwrap(IDEACPRegistry.preset(id: item.id))
-            let found = preset.resolution(active: nil, pathValue: "/opt/homebrew/bin:/usr/bin",
-                                          isExecutable: { $0 == "/opt/homebrew/bin/\(item.command)" })
+            let found = preset.resolution(active: nil, pathValue: "/opt/homebrew/bin:/usr/bin") { $0 == "/opt/homebrew/bin/\(item.command)" }
             XCTAssertEqual(found.launch?.executable, "/opt/homebrew/bin/\(item.command)")
             XCTAssertEqual(found.launch?.args, item.args)
-            XCTAssertEqual(preset.resolution(active: nil, pathValue: "/usr/bin", isExecutable: { _ in false }),
+            XCTAssertEqual(preset.resolution(active: nil, pathValue: "/usr/bin") { _ in false },
                            .unavailable(.cliMissing(item.command)))
         }
         let home = NSHomeDirectory()
         let agy = try XCTUnwrap(IDEACPRegistry.preset(id: "antigravity"))
-        XCTAssertEqual(agy.resolution(active: nil, pathValue: "/usr/bin",
-                                      isExecutable: { $0 == "\(home)/.local/bin/agy" }).launch?.executable, "\(home)/.local/bin/agy")
+        XCTAssertEqual(
+            agy.resolution(active: nil, pathValue: "/usr/bin") { $0 == "\(home)/.local/bin/agy" }.launch?.executable,
+            "\(home)/.local/bin/agy")
     }
 
     func testAntigravityModesAreApprovalPoliciesAppliedOnlyWhenAdvertised() {

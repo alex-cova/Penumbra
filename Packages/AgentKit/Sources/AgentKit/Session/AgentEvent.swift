@@ -135,7 +135,7 @@ public enum AgentEvent: Sendable, Equatable {
     case stopGateChecked(passed: Bool, summary: String)
     /// An event from a child subagent session, for progress UI. The parent's own run still ends
     /// with exactly one top-level `.runEnded`.
-    indirect case subagent(id: String, event: AgentEvent)
+    indirect case subagent(id: String, event: Self)
     /// An external agent announced a child session or changed what it says about one.
     case subagentSession(SubagentSessionStatus)
     /// A subagent started with `background` finished. Its report is on its way to the model as a note

@@ -112,7 +112,7 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
             call("write_file", "B.txt", output: ToolOutput("ok")),
             call("edit_file", "A.txt", output: ToolOutput("ok")),
             call("edit_file", "Failed.txt", output: .error("no")),
-            call("edit_file", "Waiting.txt", output: nil),
+            call("edit_file", "Waiting.txt", output: nil)
         ]
         XCTAssertEqual(IDEAIChangedFiles.pendingPaths(in: entries, isRunning: true), ["A.txt", "B.txt"])
         XCTAssertEqual(IDEAIChangedFiles.pendingPaths(in: entries, isRunning: false), [], "a finished run has its card")
@@ -213,7 +213,9 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
 
     func testAddressesGetTheRightSchemeAndOnlyTheWebIsOpened() {
         func url(_ text: String) -> String? {
-            if case .url(let url) = IDEAIBrowserAddress.normalize(text) { return url.absoluteString }
+            if case .url(let url) = IDEAIBrowserAddress.normalize(text) {
+                return url.absoluteString
+            }
             return nil
         }
         XCTAssertEqual(url("localhost:3000"), "http://localhost:3000")
@@ -255,7 +257,7 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
             command("ready - started server on 0.0.0.0:3000, url: http://localhost:3000"),
             IDEAgentEntry(kind: .assistant, text: "see http://localhost:9999 for docs"),
             command("Listening on http://127.0.0.1:5173/."),
-            command("again http://localhost:3000, nothing else; and http://0.0.0.0:4000/path)."),
+            command("again http://localhost:3000, nothing else; and http://0.0.0.0:4000/path).")
         ]
         let servers = IDEAIBrowserAddress.localServers(in: entries).map(\.absoluteString)
         XCTAssertEqual(servers, ["http://localhost:4000/path", "http://localhost:3000", "http://127.0.0.1:5173/"])
@@ -402,9 +404,9 @@ final class IDEAIInspectorRevertTests: XCTestCase, @unchecked Sendable {
             .text("done"), .text("checked"),
             .toolCalls((id: "r2", name: "read_file", arguments: #"{"path":"A.txt"}"#)),
             .toolCalls((id: "e2", name: "edit_file", arguments: #"{"path":"A.txt","old_string":"three","new_string":"3"}"#)),
-            .text("done"), .text("checked"),
+            .text("done"), .text("checked")
         ])
-        let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings) { _ in client }
         controller.attach(host: workspace.agentBridge)
         controller.newConversation()
 

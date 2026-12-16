@@ -121,7 +121,7 @@ public struct UmbraAgentRunResult: Sendable {
                 var object: [String: Any] = ["kind": refusal.kind, "title": refusal.title]
                 if let command = refusal.command { object["command"] = command }
                 return object
-            },
+            }
         ]
     }
 
@@ -134,15 +134,24 @@ public struct UmbraAgentRunResult: Sendable {
 
     public static func endingName(_ ending: RunEnding) -> String {
         switch ending {
-        case .completed: "completed"
-        case .lengthLimit: "length_limit"
-        case .contentFiltered: "content_filtered"
-        case .degenerateOutput: "degenerate_output"
-        case .iterationCap: "iteration_cap"
-        case .budget: "budget"
-        case .stopped: "stopped"
-        case .repeatedCall(let name): "repeated_call:\(name)"
-        case .failed(let message): "failed:\(message)"
+        case .completed:
+            "completed"
+        case .lengthLimit:
+            "length_limit"
+        case .contentFiltered:
+            "content_filtered"
+        case .degenerateOutput:
+            "degenerate_output"
+        case .iterationCap:
+            "iteration_cap"
+        case .budget:
+            "budget"
+        case .stopped:
+            "stopped"
+        case .repeatedCall(let name):
+            "repeated_call:\(name)"
+        case .failed(let message):
+            "failed:\(message)"
         }
     }
 }
@@ -174,7 +183,9 @@ public enum UmbraAgentHeadlessRun {
     public enum RunError: Error, CustomStringConvertible, Sendable {
         case message(String)
         public var description: String {
-            if case .message(let text) = self { return text }
+            if case .message(let text) = self {
+                return text
+            }
             return ""
         }
     }
@@ -303,7 +314,7 @@ public enum UmbraAgentHeadlessRun {
             case .questionAsked(let question):
                 refusals.append(UmbraAgentRefusal(kind: "question", title: question.question))
                 await session.answerQuestion(callID: question.callID, answer: nil)
-            case .planProposed(let callID, let plan):
+            case let .planProposed(callID, plan):
                 refusals.append(UmbraAgentRefusal(kind: "plan", title: String(plan.prefix(120))))
                 await session.resolvePlan(callID: callID, decision: .revise("Non-interactive run: plans need a person."))
             case .usage(let delta):
@@ -347,7 +358,9 @@ public enum UmbraAgentHeadlessRun {
     // MARK: - Sessions
 
     static func store(for request: UmbraAgentRunRequest) -> SessionStore {
-        if let directory = request.sessionsDirectory { return SessionStore(directory: directory) }
+        if let directory = request.sessionsDirectory {
+            return SessionStore(directory: directory)
+        }
         if let directory = try? SessionStore.defaultDirectory(appFolder: "com.umbra.editor") {
             return SessionStore(directory: directory)
         }
@@ -365,7 +378,9 @@ public enum UmbraAgentHeadlessRun {
     ) async {
         let items = await session.items
         let usage = await session.totalUsage
-        guard !items.isEmpty else { return }
+        guard !items.isEmpty else {
+            return
+        }
         let snapshot = SessionSnapshot(
             id: sessionID, projectRoot: root.path,
             title: SessionStore.title(from: items),
@@ -383,7 +398,7 @@ public enum UmbraAgentHeadlessRun {
             workingDirectory: request.workingDirectory.path)
     }
 
-    // MARK: -Instructions, skills, MCP
+    // MARK: - Instructions, skills, MCP
 
     static func loadProjectNotes(root: URL) -> String? {
         for name in ["AGENTS.md", "CLAUDE.md"] {
@@ -414,14 +429,16 @@ public enum UmbraAgentHeadlessRun {
             guard let data = try? Data(contentsOf: url) else { continue }
             if let file = try? MCPConfigFile.parse(data) { servers += file.servers }
         }
-        guard !servers.isEmpty else { return nil }
+        guard !servers.isEmpty else {
+            return nil
+        }
         let hub = MCPHub(servers: servers, trimming: .standard) { config in
             switch config.transport {
-            case .stdio(let command, let args, let env):
+            case let .stdio(command, args, env):
                 var merged = environment
                 for (key, value) in env { merged[key] = value }
                 return try UmbraAgentProcessTransport(command: command, args: args, environment: merged)
-            case .http(let url, let headers):
+            case let .http(url, headers):
                 guard let endpoint = URL(string: url) else {
                     throw RunError.message("“\(config.name)” is not a valid http or https URL.")
                 }
@@ -449,15 +466,15 @@ public enum UmbraAgentHeadlessRun {
             return line(["type": "text_delta", "text": text])
         case .assistantMessage(let text):
             return line(["type": "assistant_message", "text": text])
-        case .toolCallStarted(let id, let name):
+        case let .toolCallStarted(id, name):
             return line(["type": "tool_call_started", "id": id, "name": name])
-        case .toolCallFinished(let id, let name, let output):
+        case let .toolCallFinished(id, name, output):
             return line(["type": "tool_call_finished", "id": id, "name": name, "output": output.text])
         case .approvalRequested(let approval):
             return line(["type": "approval_requested", "id": approval.callID, "title": approval.title, "command": approval.command])
         case .questionAsked(let question):
             return line(["type": "question_asked", "id": question.callID, "question": question.question])
-        case .planProposed(let callID, let plan):
+        case let .planProposed(callID, plan):
             return line(["type": "plan_proposed", "id": callID, "plan": plan])
         case .usage(let delta):
             return line(["type": "usage", "input_tokens": delta.inputTokens, "output_tokens": delta.outputTokens])

@@ -68,8 +68,8 @@ final class IDEACPTerminalStore: @unchecked Sendable {
                 return
             }
             truncated = true
-            let suffix = bytes.suffix(byteLimit).drop(while: { $0 & 0b1100_0000 == 0b1000_0000 })
-            output = String(decoding: suffix, as: UTF8.self)
+            let suffix = bytes.suffix(byteLimit).drop { $0 & 0b1100_0000 == 0b1000_0000 }
+            output = String(bytes: suffix, encoding: .utf8) ?? ""
         }
     }
 
@@ -96,15 +96,17 @@ final class IDEACPTerminalStore: @unchecked Sendable {
         let cwd = try request.cwd.map { try workspace.disk.jail.resolve($0) } ?? root
         var commandEnvironment = environment
         for variable in request.env { commandEnvironment[variable.name] = variable.value }
-        let byteLimit = min(max(request.outputByteLimit ?? 256 * 1024, 0), 256 * 1024)
+        let byteLimit = min(max(request.outputByteLimit ?? 256 * 1_024, 0), 256 * 1_024)
         lock.withLock { entries[id] = Entry(byteLimit: byteLimit) }
         var job = IDEAgentJob(origin: .terminal, command: commandLine, directory: cwd.path)
         job.sessionID = request.sessionId
         job.terminalID = id
-        job.environment = Dictionary(request.env.map { ($0.name, $0.value) }, uniquingKeysWith: { $1 })
+        job.environment = Dictionary(request.env.map { ($0.name, $0.value) }) { $1 }
         let started = job
         let task = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             do {
                 let spec = AgentCommandSpec(
                     command: commandLine, workingDirectory: cwd, environment: commandEnvironment,
@@ -137,7 +139,9 @@ final class IDEACPTerminalStore: @unchecked Sendable {
 
     func output(_ id: String) async -> ACPTerminalOutput {
         lock.withLock {
-            guard let entry = entries[id] else { return ACPTerminalOutput(output: "") }
+            guard let entry = entries[id] else {
+                return ACPTerminalOutput(output: "")
+            }
             return ACPTerminalOutput(output: entry.output, truncated: entry.truncated,
                                      exitCode: entry.finished ? entry.exitCode.map(Int.init) : nil,
                                      signal: entry.finished ? entry.signal.map(String.init) : nil)
@@ -147,7 +151,9 @@ final class IDEACPTerminalStore: @unchecked Sendable {
     func waitForExit(_ id: String) async -> ACPTerminalOutput {
         while !Task.isCancelled {
             let done: Bool = lock.withLock { entries[id]?.finished ?? true }
-            if done { return await output(id) }
+            if done {
+                return await output(id)
+            }
             try? await Task.sleep(for: .milliseconds(25))
         }
         return await output(id)

@@ -81,7 +81,7 @@ extension IDEAgentComposerCard where Attachments == EmptyView {
     ) {
         self.init(
             isRunning: isRunning, canSend: canSend, send: send, stop: stop, focus: focus,
-            field: field, leading: leading, trailing: trailing, attachments: { EmptyView() })
+            field: field, leading: leading, trailing: trailing) { EmptyView() }
     }
 }
 

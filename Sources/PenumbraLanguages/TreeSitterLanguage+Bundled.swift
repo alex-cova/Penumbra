@@ -9,6 +9,7 @@ public extension TreeSitterLanguage {
     static var javaScript: TreeSitterLanguage {
         let highlightsQuery = QueryResources.combinedQuery(fromFilesAt: [
             QueryResources.url(named: "highlights", in: "JavaScript"),
+            QueryResources.url(named: "highlights-parameters", in: "JavaScript"),
             QueryResources.url(named: "highlights-jsx", in: "JavaScript")
         ].compactMap { $0 })
         let injectionsQuery = QueryResources.query(named: "injections", in: "JavaScript")

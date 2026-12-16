@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 // MARK: - A fake server
 
@@ -72,31 +72,16 @@ final class FakeMCPServer: @unchecked Sendable {
         lock.withLock { _seen.append(method) }
         switch method {
         case "initialize":
-            lock.withLock { _initializeParams = params }
-            if !respondToInitialize { return .failure(JSONRPCError(code: -1, message: "never")) }
-            var result: [String: JSONValue] = [
-                "protocolVersion": .string(version), "serverInfo": ["name": "fake", "version": "1"],
-                "capabilities": .object(capabilities),
-            ]
-            if let instructions { result["instructions"] = .string(instructions) }
-            return .success(.object(result))
+            return initialization(params)
         case "tools/list":
-            let index = params?["cursor"]?.stringValue.flatMap(Int.init) ?? 0
-            let page = index < pages.count ? pages[index] : []
-            var result: [String: JSONValue] = ["tools": .array(page.map { tool in
-                var object: [String: JSONValue] = ["name": .string(tool.name), "description": .string(tool.description), "inputSchema": tool.schema]
-                if let readOnly = tool.readOnly { object["annotations"] = ["readOnlyHint": .bool(readOnly)] }
-                return .object(object)
-            })]
-            if index + 1 < pages.count { result["nextCursor"] = .string(String(index + 1)) }
-            return .success(.object(result))
+            return toolPage(params)
         case "resources/list":
-            if failsResourceList { return .failure(JSONRPCError(code: -32000, message: "no listing today")) }
+            if failsResourceList {
+                return .failure(JSONRPCError(code: -32_000, message: "no listing today"))
+            }
             return paged(resources ?? [], key: "resources", params: params)
         case "resources/read":
-            let uri = params?["uri"]?.stringValue ?? ""
-            guard let found = contents[uri] else { return .failure(JSONRPCError(code: -32002, message: "Resource not found")) }
-            return .success(["contents": .array(found)])
+            return resourceContents(params)
         case "prompts/list":
             return paged(prompts ?? [], key: "prompts", params: params)
         case "prompts/get":
@@ -112,6 +97,41 @@ final class FakeMCPServer: @unchecked Sendable {
         default:
             return .failure(.methodNotFound(method))
         }
+    }
+
+    private func initialization(_ params: JSONValue?) -> Result<JSONValue, JSONRPCError> {
+        lock.withLock { _initializeParams = params }
+        if !respondToInitialize {
+            return .failure(JSONRPCError(code: -1, message: "never"))
+        }
+        var result: [String: JSONValue] = [
+            "protocolVersion": .string(version), "serverInfo": ["name": "fake", "version": "1"],
+            "capabilities": .object(capabilities)
+        ]
+        if let instructions { result["instructions"] = .string(instructions) }
+        return .success(.object(result))
+    }
+
+    private func toolPage(_ params: JSONValue?) -> Result<JSONValue, JSONRPCError> {
+        let index = params?["cursor"]?.stringValue.flatMap(Int.init) ?? 0
+        let page = index < pages.count ? pages[index] : []
+        var result: [String: JSONValue] = ["tools": .array(page.map { tool in
+            var object: [String: JSONValue] = [
+                "name": .string(tool.name), "description": .string(tool.description), "inputSchema": tool.schema
+            ]
+            if let readOnly = tool.readOnly { object["annotations"] = ["readOnlyHint": .bool(readOnly)] }
+            return .object(object)
+        })]
+        if index + 1 < pages.count { result["nextCursor"] = .string(String(index + 1)) }
+        return .success(.object(result))
+    }
+
+    private func resourceContents(_ params: JSONValue?) -> Result<JSONValue, JSONRPCError> {
+        let uri = params?["uri"]?.stringValue ?? ""
+        guard let found = contents[uri] else {
+            return .failure(JSONRPCError(code: -32_002, message: "Resource not found"))
+        }
+        return .success(["contents": .array(found)])
     }
 
     func stop() async { await connection.close() }
@@ -193,7 +213,7 @@ private func connectedClient(
     @Test func toolsAreListedAcrossPagesWithTheirSchemasAndHints() async throws {
         let (clientEnd, serverEnd) = ACPInMemoryTransport.pair()
         _ = FakeMCPServer(transport: serverEnd, pages: [
-            [.init(name: "a", description: "first", readOnly: true)], [.init(name: "b")], [.init(name: "c")],
+            [.init(name: "a", description: "first", readOnly: true)], [.init(name: "b")], [.init(name: "c")]
         ])
         let client = MCPClient(transport: clientEnd)
         try await client.start(timeout: .seconds(5))
@@ -212,16 +232,16 @@ private func connectedClient(
     }
 
     @Test func resultBlocksBecomeText() async throws {
-        let (client, _) = try await connectedClient {
-            $0.call = { _, _ in .success([
+        let (client, _) = try await connectedClient { server in
+            server.call = { _, _ in .success([
                 "content": [
                     ["type": "text", "text": "line one"],
                     ["type": "image", "data": "AAAA", "mimeType": "image/png"],
                     ["type": "resource", "resource": ["uri": "file:///a.txt", "text": "from a resource"]],
                     ["type": "resource", "resource": ["uri": "file:///b.bin", "blob": "AAAA"]],
                     ["type": "resource_link", "name": "docs", "uri": "https://x.test/docs"],
-                    ["type": "text", "text": "line two"],
-                ],
+                    ["type": "text", "text": "line two"]
+                ]
             ]) }
         }
         let result = try await client.callTool(name: "t", arguments: .object([:]), timeout: .seconds(5))
@@ -238,8 +258,8 @@ private func connectedClient(
     }
 
     @Test func structuredContentAloneIsStillHeardAndIsErrorIsCarried() async throws {
-        let (client, _) = try await connectedClient {
-            $0.call = { name, _ in
+        let (client, _) = try await connectedClient { server in
+            server.call = { name, _ in
                 name == "bad"
                     ? .success(["content": [["type": "text", "text": "it broke"]], "isError": true])
                     : .success(["structuredContent": ["count": 3]])
@@ -252,13 +272,15 @@ private func connectedClient(
     }
 
     @Test func rpcErrorsTimeoutsAndAStoppedServerAreDistinct() async throws {
-        let (client, server) = try await connectedClient {
-            $0.call = { name, _ in
-                if name == "fail" { return .failure(JSONRPCError(code: -32602, message: "bad arguments")) }
+        let (client, server) = try await connectedClient { server in
+            server.call = { name, _ in
+                if name == "fail" {
+                    return .failure(JSONRPCError(code: -32_602, message: "bad arguments"))
+                }
                 return .failure(JSONRPCError(code: -1, message: "unused"))
             }
         }
-        await #expect(throws: MCPError.server(code: -32602, message: "bad arguments")) {
+        await #expect(throws: MCPError.server(code: -32_602, message: "bad arguments")) {
             _ = try await client.callTool(name: "fail", arguments: .object([:]), timeout: .seconds(5))
         }
         await server.stop()
@@ -366,16 +388,18 @@ private func rpcBody(_ request: URLRequest) -> [String: Any] {
         stream.open()
         defer { stream.close() }
         var bytes = Data()
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 4096)
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 4_096)
         defer { buffer.deallocate() }
         while stream.hasBytesAvailable {
-            let count = stream.read(buffer, maxLength: 4096)
+            let count = stream.read(buffer, maxLength: 4_096)
             if count <= 0 { break }
             bytes.append(buffer, count: count)
         }
         data = bytes
     }
-    guard let data, let json = try? JSONSerialization.jsonObject(with: data) else { return [:] }
+    guard let data, let json = try? JSONSerialization.jsonObject(with: data) else {
+        return [:]
+    }
     return json as? [String: Any] ?? [:]
 }
 
@@ -387,7 +411,7 @@ private func jsonReply(_ object: [String: JSONValue], sessionID: String? = nil) 
 
 private let mcpInitializeResult: [String: JSONValue] = [
     "protocolVersion": "2025-06-18", "serverInfo": ["name": "remote", "version": "1"],
-    "capabilities": ["tools": [:]],
+    "capabilities": ["tools": [:]]
 ]
 
 private final class Posted: @unchecked Sendable {
@@ -409,6 +433,10 @@ private final class Posted: @unchecked Sendable {
     }
 
     func first(_ method: String) -> Message? { lock.withLock { messages.first { $0.method == method } } }
+
+    func contains(_ method: String) -> Bool {
+        lock.withLock { messages.contains { $0.method == method } }
+    }
 }
 
 private func eventually(_ condition: () -> Bool) async throws {
@@ -425,11 +453,11 @@ private func eventually(_ condition: () -> Bool) async throws {
                 return jsonReply(["jsonrpc": "2.0", "id": 1, "result": .object(mcpInitializeResult)], sessionID: "session-1")
             case ("POST", "tools/list"):
                 return jsonReply(["jsonrpc": "2.0", "id": 2, "result": [
-                    "tools": [["name": "echo", "description": "echoes", "inputSchema": ["type": "object"]]],
+                    "tools": [["name": "echo", "description": "echoes", "inputSchema": ["type": "object"]]]
                 ]])
             case ("POST", "tools/call"):
                 return jsonReply(["jsonrpc": "2.0", "id": 3, "result": [
-                    "content": [["type": "text", "text": "echo!"]],
+                    "content": [["type": "text", "text": "echo!"]]
                 ]])
             default:
                 return MCPStubURLProtocol.Reply(status: 202)
@@ -468,9 +496,11 @@ private func eventually(_ condition: () -> Bool) async throws {
             case ("POST", "initialize"):
                 return jsonReply(["jsonrpc": "2.0", "id": 1, "result": .object(mcpInitializeResult)], sessionID: "session-1")
             case ("POST", "tools/call"):
-                if params?["name"] as? String == "slow" { return MCPStubURLProtocol.Reply(held: true) }
+                if params?["name"] as? String == "slow" {
+                    return MCPStubURLProtocol.Reply(held: true)
+                }
                 return jsonReply(["jsonrpc": "2.0", "id": .int(body["id"] as? Int ?? 0), "result": [
-                    "content": [["type": "text", "text": "fast!"]],
+                    "content": [["type": "text", "text": "fast!"]]
                 ]])
             default:
                 return MCPStubURLProtocol.Reply(status: 202)
@@ -484,10 +514,10 @@ private func eventually(_ condition: () -> Bool) async throws {
         let client = MCPClient(transport: transport)
         try await client.start(timeout: .seconds(5))
         let slow = Task { try await client.callTool(name: "slow", arguments: [:], timeout: .seconds(20)) }
-        try await eventually { posted.first("tools/call") != nil }
+        try await eventually { posted.contains("tools/call") }
         slow.cancel()
         await #expect(throws: CancellationError.self) { try await slow.value }
-        try await eventually { posted.first("notifications/cancelled") != nil && MCPStubURLProtocol.abandonedCount == 1 }
+        try await eventually { posted.contains("notifications/cancelled") && MCPStubURLProtocol.abandonedCount == 1 }
         let call = try #require(posted.first("tools/call"))
         let cancel = try #require(posted.first("notifications/cancelled"))
         #expect(cancel.requestID == call.id)
@@ -506,7 +536,7 @@ private func eventually(_ condition: () -> Bool) async throws {
         await #expect(throws: MCPError.timedOut("slow")) {
             _ = try await client.callTool(name: "slow", arguments: [:], timeout: .milliseconds(300))
         }
-        try await eventually { posted.first("notifications/cancelled") != nil && MCPStubURLProtocol.abandonedCount == 1 }
+        try await eventually { posted.contains("notifications/cancelled") && MCPStubURLProtocol.abandonedCount == 1 }
         let cancel = try #require(posted.first("notifications/cancelled"))
         #expect(cancel.requestID == posted.first("tools/call")?.id)
         #expect(cancel.reason == "The request timed out.")
@@ -588,7 +618,7 @@ private func eventually(_ condition: () -> Bool) async throws {
             MCPStubURLProtocol.Reply(status: 302, headers: ["Location": "https://evil.test/mcp"])
         }
         await #expect(throws: ACPError.agentError(JSONRPCError(
-            code: -32000,
+            code: -32_000,
             message: "The MCP server redirected to evil.test, which is outside its configured address, so the request was not followed."))) {
             try await transport.send(Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#.utf8))
         }
@@ -637,7 +667,7 @@ private func eventually(_ condition: () -> Bool) async throws {
         #expect(file.servers == [
             MCPServerConfig(name: "bare-url", url: "https://x.test/other"),
             MCPServerConfig(name: "github", command: "npx", args: ["-y", "@modelcontextprotocol/server-github"], env: ["TOKEN": "abc"]),
-            MCPServerConfig(name: "remote", url: "https://x.test/mcp", headers: ["Authorization": "Bearer t"]),
+            MCPServerConfig(name: "remote", url: "https://x.test/mcp", headers: ["Authorization": "Bearer t"])
         ])
         #expect(Dictionary(uniqueKeysWithValues: file.skipped.map { ($0.name, $0.reason) }).keys.sorted() == ["bad-scheme", "empty", "sse", "weird"])
         #expect(file.skipped.first { $0.name == "sse" }?.reason.contains("SSE") == true)
@@ -662,7 +692,7 @@ private func eventually(_ condition: () -> Bool) async throws {
             MCPServerConfig(name: "a", command: "npx", args: ["y"], env: ["K": "v"]),
             MCPServerConfig(name: "a", command: "npx", args: ["x"], env: ["K": "w"]),
             MCPServerConfig(name: "a", command: "npx", args: ["x"], env: ["K": "v", "L": "1"]),
-            MCPServerConfig(name: "a", command: "npx", args: ["x", ""], env: ["K": "v"]),
+            MCPServerConfig(name: "a", command: "npx", args: ["x", ""], env: ["K": "v"])
         ] { #expect(changed.canonicalText != base.canonicalText) }
     }
 
@@ -676,7 +706,7 @@ private func eventually(_ condition: () -> Bool) async throws {
             MCPServerConfig(name: "a", url: "https://y.test/mcp", headers: ["Authorization": "Bearer t"]),
             MCPServerConfig(name: "a", url: "https://x.test/mcp", headers: ["Authorization": "Bearer u"]),
             MCPServerConfig(name: "a", url: "https://x.test/mcp"),
-            MCPServerConfig(name: "a", command: "npx"),
+            MCPServerConfig(name: "a", command: "npx")
         ] { #expect(changed.canonicalText != base.canonicalText) }
     }
 
@@ -710,14 +740,17 @@ private func eventually(_ condition: () -> Bool) async throws {
         #expect(!plainServer.seen.contains("resources/list") && !plainServer.seen.contains("prompts/list"))
 
         let resources = (1...5).map { resource("file:///\($0)") } + [["name": "no uri"], ["uri": "a\nb", "name": "two lines"]]
-        let (client, server) = try await connectedClient {
-            $0.resources = resources
-            $0.prompts = [["name": "review", "description": "Reviews", "arguments": [["name": "file", "required": true], ["name": "tone"]]]]
+        let (client, server) = try await connectedClient { server in
+            server.resources = resources
+            server.prompts = [[
+                "name": "review", "description": "Reviews",
+                "arguments": [["name": "file", "required": true], ["name": "tone"]]
+            ]]
         }
         #expect(try await client.listResources().map(\.uri) == (1...5).map { "file:///\($0)" })
         let prompts = try await client.listPrompts()
         #expect(prompts == [MCPPromptInfo(name: "review", description: "Reviews", arguments: [
-            MCPPromptArgument(name: "file", isRequired: true), MCPPromptArgument(name: "tone"),
+            MCPPromptArgument(name: "file", isRequired: true), MCPPromptArgument(name: "tone")
         ])])
         await client.close()
         await server.stop()
@@ -726,11 +759,11 @@ private func eventually(_ condition: () -> Bool) async throws {
     }
 
     @Test func aResourceIsReadAsBoundedTextAndBinaryIsOnlyNamed() async throws {
-        let (client, server) = try await connectedClient {
-            $0.resources = []
-            $0.contents = [
+        let (client, server) = try await connectedClient { server in
+            server.resources = []
+            server.contents = [
                 "doc:two": [["uri": "doc:a", "text": "alpha"], ["uri": "doc:b", "blob": "AAAA", "mimeType": "image/png"]],
-                "doc:big": [["uri": "doc:big", "text": .string(String(repeating: "é", count: 200_000))]],
+                "doc:big": [["uri": "doc:big", "text": .string(String(repeating: "é", count: 200_000))]]
             ]
         }
         let two = try await client.readResource(uri: "doc:two", timeout: .seconds(5))
@@ -739,7 +772,7 @@ private func eventually(_ condition: () -> Bool) async throws {
         let big = try await client.readResource(uri: "doc:big", timeout: .seconds(5))
         #expect(big.isTruncated)
         #expect(big.text.utf8.count == MCPClient.maxResourceBytes)
-        await #expect(throws: MCPError.server(code: -32002, message: "Resource not found")) {
+        await #expect(throws: MCPError.server(code: -32_002, message: "Resource not found")) {
             _ = try await client.readResource(uri: "doc:none", timeout: .seconds(5))
         }
         await client.close()
@@ -747,15 +780,15 @@ private func eventually(_ condition: () -> Bool) async throws {
     }
 
     @Test func aPromptKeepsRolesEmbeddedResourcesAndASizeLimit() async throws {
-        let (client, server) = try await connectedClient {
-            $0.prompts = []
-            $0.promptMessages = [
+        let (client, server) = try await connectedClient { server in
+            server.prompts = []
+            server.promptMessages = [
                 ["role": "user", "content": ["type": "text", "text": "Review this."]],
                 ["role": "assistant", "content": ["type": "text", "text": "Sure."]],
                 ["role": "user", "content": ["type": "resource", "resource": ["uri": "doc:a", "text": "alpha"]]],
                 ["role": "user", "content": ["type": "image", "data": "AAAA", "mimeType": "image/png"]],
                 ["role": "user", "content": ["type": "text", "text": .string(String(repeating: "x", count: 70_000))]],
-                ["role": "user", "content": ["type": "text", "text": "never kept"]],
+                ["role": "user", "content": ["type": "text", "text": "never kept"]]
             ]
         }
         let prompt = try await client.getPrompt(name: "review", arguments: ["file": "a.swift"], timeout: .seconds(5))

@@ -103,16 +103,26 @@ struct UmbraAgent {
     static func storedField(_ name: String, provider: UmbraAgentProvider, defaults: UserDefaults) -> String? {
         let raw: String
         switch provider {
-        case .openAIResponses: raw = "responses"
-        case .chatCompletions: raw = "chat"
-        case .anthropic: raw = "anthropic"
-        case .meta: raw = "meta"
-        case .ollama: raw = "ollama"
-        case .mlx: raw = "mlx"
-        case .apple: raw = "apple"
-        case .applePCC: raw = "apple-pcc"
+        case .openAIResponses:
+            raw = "responses"
+        case .chatCompletions:
+            raw = "chat"
+        case .anthropic:
+            raw = "anthropic"
+        case .meta:
+            raw = "meta"
+        case .ollama:
+            raw = "ollama"
+        case .mlx:
+            raw = "mlx"
+        case .apple:
+            raw = "apple"
+        case .applePCC:
+            raw = "apple-pcc"
         }
-        if raw == "responses" { return defaults.string(forKey: "umbra.agent.\(name)") }
+        if raw == "responses" {
+            return defaults.string(forKey: "umbra.agent.\(name)")
+        }
         return defaults.string(forKey: "umbra.agent.\(name).\(raw)")
     }
 }

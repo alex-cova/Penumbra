@@ -24,7 +24,7 @@ struct IDEAgentWorkerReview: Sendable {
 
         /// Keep full blob IDs in the patch used for validation, out of the code preview.
         var displayDiff: String {
-            String(decoding: patch, as: UTF8.self)
+            (String(bytes: patch, encoding: .utf8) ?? "")
                 .components(separatedBy: "\n")
                 .filter { !$0.hasPrefix("index ") }
                 .joined(separator: "\n")
@@ -43,8 +43,10 @@ struct IDEAgentWorkerReview: Sendable {
               store.records().contains(where: { $0.path == checkout.path && $0.branch == branch }),
               let repo = await GitRepository.discover(from: project, runner: runner),
               repo.root.resolvingSymlinksInPath().path != checkout.resolvingSymlinksInPath().path,
-              let tree = try await repo.worktreeList().first(where: {
-                  $0.branch == branch && URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path == checkout.resolvingSymlinksInPath().path
+              let tree = try await repo.worktreeList().first(where: { worktree in
+                  worktree.branch == branch
+                      && URL(fileURLWithPath: worktree.path).resolvingSymlinksInPath().path
+                      == checkout.resolvingSymlinksInPath().path
               })
         else { throw GitError.invalidRequest("The assigned worker checkout or branch is no longer available.") }
         return (repo, tree.head)
@@ -65,8 +67,7 @@ struct IDEAgentWorkerReview: Sendable {
         }
         var args = ["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
                     "--src-prefix=a/", "--dst-prefix=b/", "--find-renames"]
-        if paths == nil { args += ["--name-status", "-z"] }
-        else { args += ["--full-index", "--patch"] }
+        if paths == nil { args += ["--name-status", "-z"] } else { args += ["--full-index", "--patch"] }
         args.append(scope == .pending ? head : base)
         if scope == .committed { args.append(head) }
         args += ["--"] + (paths ?? [])
@@ -97,10 +98,26 @@ struct IDEAgentWorkerReview: Sendable {
 
     private func checkDestination(_ paths: [String], root: URL, unsaved: Set<String>) async throws {
         try checkBuffers(paths, root: root, unsaved: unsaved)
-        let status = try await runner.run(["--literal-pathspecs", "status", "--porcelain", "-z",
-            "--untracked-files=all", "--ignored", "--"] + paths, in: root)
-        let committed = try await runner.run(["--literal-pathspecs", "diff", "--name-only", "-z",
-            "--no-ext-diff", "--no-textconv", base, "HEAD", "--"] + paths, in: root)
+        let status = try await runner.run([
+            "--literal-pathspecs",
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+            "--ignored",
+            "--"
+        ] + paths, in: root)
+        let committed = try await runner.run([
+            "--literal-pathspecs",
+            "diff",
+            "--name-only",
+            "-z",
+            "--no-ext-diff",
+            "--no-textconv",
+            base,
+            "HEAD",
+            "--"
+        ] + paths, in: root)
         guard status.stdout.isEmpty, committed.stdout.isEmpty else {
             throw GitError.invalidRequest("Project files differ from the worker base. Resolve local or overlapping changes first.")
         }
@@ -120,13 +137,20 @@ struct IDEAgentWorkerReview: Sendable {
         var discardBlock: String?
         if snapshot.scope != .committed {
             try checkBuffers(names, root: checkout, unsaved: unsaved)
-            let staged = try await runner.run(["--literal-pathspecs", "diff", "--cached", "--name-only",
-                "--no-ext-diff", "--no-textconv", "-z", "--"] + names, in: checkout)
+            let staged = try await runner.run([
+                "--literal-pathspecs",
+                "diff",
+                "--cached",
+                "--name-only",
+                "--no-ext-diff",
+                "--no-textconv",
+                "-z",
+                "--"
+            ] + names, in: checkout)
             if !staged.stdout.isEmpty { discardBlock = "Unstage this change in the worker before discarding it." }
         }
         if snapshot.scope == .combined {
-            do { try await checkDestination(names, root: repo.root, unsaved: unsaved) }
-            catch { conflict = error.localizedDescription }
+            do { try await checkDestination(names, root: repo.root, unsaved: unsaved) } catch { conflict = error.localizedDescription }
         }
         return Preview(snapshot: snapshot, file: file, patch: patch, conflict: conflict, discardBlock: discardBlock)
     }

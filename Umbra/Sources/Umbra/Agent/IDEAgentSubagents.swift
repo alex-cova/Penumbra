@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+// swiftlint:disable file_length
 
 /// A helper agent of a chat: a native `task`/`explore` child, or a child session an external agent
 /// announced (ACP subagents). Each is shown on one row of its parent's transcript.
@@ -40,81 +41,182 @@ struct IDEAgentSubagent: Identifiable, Equatable {
 
     var stateText: String {
         switch state {
-        case .running: "Working"
-        case .waiting: "Waiting for you"
-        case .finished: "Finished"
-        case .failed: "Failed"
-        case .cancelled: "Stopped"
-        case .unknown: "Status unknown"
+        case .running:
+            "Working"
+        case .waiting:
+            "Waiting for you"
+        case .finished:
+            "Finished"
+        case .failed:
+            "Failed"
+        case .cancelled:
+            "Stopped"
+        case .unknown:
+            "Status unknown"
         }
     }
 
     static let maxEntries = 200
     static let maxText = 40_000
     static let maxFiles = 200
+}
 
+extension IDEAgentSubagent {
     /// One event of the child's own run.
     mutating func apply(_ event: AgentEvent, now: Date = Date()) {
+        guard handled(event, now: now) else {
+            return
+        }
+        updatedAt = now
+        refreshWaiting()
+    }
+
+    private mutating func handled(_ event: AgentEvent, now: Date) -> Bool {
+        switch event {
+        case .textDelta, .assistantMessage, .turnRestarted:
+            applyMessage(event)
+        case .runStarted, .runEnded:
+            applyRun(event, now: now)
+        case .toolCallStarted, .toolCallArguments, .toolCallOutput, .toolCallOutputSnapshot, .toolCallFinished:
+            applyTool(event, now: now)
+        case .approvalRequested, .questionAsked:
+            applyQuestion(event, now: now)
+        default:
+            return false
+        }
+        return true
+    }
+
+    private mutating func applyMessage(_ event: AgentEvent) {
         switch event {
         case .textDelta(let delta):
-            if let index = entries.indices.last, entries[index].kind == .assistant, entries[index].isStreaming {
-                entries[index].text = Self.capped(entries[index].text + delta)
-                lastUpdate = Self.line(entries[index].text)
-            } else {
-                var entry = entry(.assistant, Self.capped(delta))
-                entry.isStreaming = true
-                append(entry)
-                lastUpdate = Self.line(delta)
-            }
+            appendDelta(delta)
         case .assistantMessage(let text):
-            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { break }
-            if let index = entries.lastIndex(where: { $0.kind == .assistant && $0.isStreaming }) {
-                entries[index].text = Self.capped(text)
-                entries[index].isStreaming = false
-            } else {
-                append(entry(.assistant, Self.capped(text)))
-            }
-            lastUpdate = Self.line(text)
+            replaceStreaming(text)
         case .turnRestarted:
             // The provider resends the whole turn: drop the text of the cut one.
             while entries.last?.kind == .assistant { entries.removeLast() }
+        default:
+            break
+        }
+    }
+
+    private mutating func appendDelta(_ delta: String) {
+        if let index = entries.indices.last, entries[index].kind == .assistant, entries[index].isStreaming {
+            entries[index].text = Self.capped(entries[index].text + delta)
+            lastUpdate = Self.line(entries[index].text)
+        } else {
+            var entry = entry(.assistant, Self.capped(delta))
+            entry.isStreaming = true
+            append(entry)
+            lastUpdate = Self.line(delta)
+        }
+    }
+
+    private mutating func replaceStreaming(_ text: String) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        if let index = entries.lastIndex(where: { $0.kind == .assistant && $0.isStreaming }) {
+            entries[index].text = Self.capped(text)
+            entries[index].isStreaming = false
+        } else {
+            append(entry(.assistant, Self.capped(text)))
+        }
+        lastUpdate = Self.line(text)
+    }
+
+    private mutating func applyRun(_ event: AgentEvent, now: Date) {
+        switch event {
         case .runStarted:
             state = .running
             finishedAt = nil
-        case .toolCallStarted(let id, let name):
-            closeStreaming()
-            var entry = entry(.toolCall(name: name), "", callID: id)
-            entry.toolStartedAt = now
-            append(entry)
-            lastUpdate = "\(name)…"
-        case .toolCallArguments(let id, let name, let arguments):
-            guard let index = callIndex(id) else { break }
-            entries[index].text = Self.capped(arguments)
-            entries[index].kind = .toolCall(name: name)
-            if IDEAgentTranscriptRows.isCommandTool(name) {
-                let input = try? JSONValue(parsing: arguments)
-                let cwd = input?["cwd"]?.stringValue ?? input?["workdir"]?.stringValue
-                entries[index].workingDirectory = cwd?.isEmpty == false ? cwd : nil
+        case .runEnded(let ending):
+            finishRun(ending, now: now)
+        default:
+            break
+        }
+    }
+
+    private mutating func finishRun(_ ending: RunEnding, now: Date) {
+        switch ending {
+        case .completed:
+            state = .finished
+        case .stopped:
+            state = .cancelled
+        case .failed(let message):
+            state = .failed
+            problem = message
+        default:
+            state = .finished
+        }
+        finishedAt = now
+        settle(note: nil)
+    }
+
+    private mutating func applyTool(_ event: AgentEvent, now: Date) {
+        switch event {
+        case let .toolCallStarted(id, name):
+            startTool(id: id, name: name, now: now)
+        case let .toolCallArguments(id, name, arguments):
+            noteToolArguments(id: id, name: name, arguments: arguments)
+        case let .toolCallOutput(id, chunk):
+            guard let index = callIndex(id) else {
+                return
             }
-            lastUpdate = IDEAgentToolSummary.title(name: name, arguments: arguments)
-        case .toolCallOutput(let id, let chunk):
-            guard let index = callIndex(id) else { break }
             entries[index].liveOutput = IDEAgentLiveOutput.append(entries[index].liveOutput, chunk, limit: Self.maxText)
-        case .toolCallOutputSnapshot(let id, let text):
-            guard let index = callIndex(id), entries[index].output == nil else { break }
+        case let .toolCallOutputSnapshot(id, text):
+            guard let index = callIndex(id), entries[index].output == nil else {
+                return
+            }
             entries[index].liveOutput = text
             entries[index].liveOutputIsSnapshot = true
-        case .toolCallFinished(let id, let name, let output):
-            guard let index = callIndex(id) else { break }
-            entries[index].output = ToolOutput(Self.capped(output.text), isError: output.isError)
-            entries[index].toolFinishedAt = now
-            entries[index].approval = nil
-            entries[index].question = nil
-            if output.isError {
-                lastUpdate = "\(name) failed"
-            } else if !isExternal {
-                addChangedFiles(Self.editedPaths(name: name, arguments: entries[index].text))
-            }
+        case let .toolCallFinished(id, name, output):
+            finishTool(id: id, name: name, output: output, now: now)
+        default:
+            break
+        }
+    }
+
+    private mutating func startTool(id: String, name: String, now: Date) {
+        closeStreaming()
+        var entry = entry(.toolCall(name: name), "", callID: id)
+        entry.toolStartedAt = now
+        append(entry)
+        lastUpdate = "\(name)…"
+    }
+
+    private mutating func noteToolArguments(id: String, name: String, arguments: String) {
+        guard let index = callIndex(id) else {
+            return
+        }
+        entries[index].text = Self.capped(arguments)
+        entries[index].kind = .toolCall(name: name)
+        if IDEAgentTranscriptRows.isCommandTool(name) {
+            let input = try? JSONValue(parsing: arguments)
+            let cwd = input?["cwd"]?.stringValue ?? input?["workdir"]?.stringValue
+            entries[index].workingDirectory = cwd?.isEmpty == false ? cwd : nil
+        }
+        lastUpdate = IDEAgentToolSummary.title(name: name, arguments: arguments)
+    }
+
+    private mutating func finishTool(id: String, name: String, output: ToolOutput, now: Date) {
+        guard let index = callIndex(id) else {
+            return
+        }
+        entries[index].output = ToolOutput(Self.capped(output.text), isError: output.isError)
+        entries[index].toolFinishedAt = now
+        entries[index].approval = nil
+        entries[index].question = nil
+        if output.isError {
+            lastUpdate = "\(name) failed"
+        } else if !isExternal {
+            addChangedFiles(Self.editedPaths(name: name, arguments: entries[index].text))
+        }
+    }
+
+    private mutating func applyQuestion(_ event: AgentEvent, now: Date) {
+        switch event {
         case .approvalRequested(var request):
             request.title = "[\(title)] \(request.title)"
             let index = callIndex(request.callID) ?? appendCall(request.callID, name: request.toolName, now: now)
@@ -124,24 +226,13 @@ struct IDEAgentSubagent: Identifiable, Equatable {
             let index = callIndex(question.callID) ?? appendCall(question.callID, name: "ask_user", now: now)
             entries[index].question = question
             lastUpdate = Self.line(question.question)
-        case .runEnded(let ending):
-            switch ending {
-            case .completed: state = .finished
-            case .stopped: state = .cancelled
-            case .failed(let message):
-                state = .failed
-                problem = message
-            default: state = .finished
-            }
-            finishedAt = now
-            settle(note: nil)
         default:
-            return
+            break
         }
-        updatedAt = now
-        refreshWaiting()
     }
+}
 
+extension IDEAgentSubagent {
     /// Takes a waiting card back and records what was chosen.
     mutating func resolve(callID: String, approval outcome: String? = nil, question answer: String? = nil) {
         guard let index = entries.lastIndex(where: { $0.approval?.callID == callID || $0.question?.callID == callID })
@@ -233,6 +324,61 @@ struct IDEAgentSubagent: Identifiable, Equatable {
         }
         return object["path"]?.stringValue.map { [$0] } ?? []
     }
+
+    fileprivate mutating func recordReportedFiles(_ paths: [String], root: URL?) {
+        if let root {
+            let jail = PathJail(root: root)
+            addChangedFiles(paths.map { path in
+                (try? jail.resolve(path)).map(jail.relativePath(of:)) ?? path
+            })
+        } else {
+            addChangedFiles(paths)
+        }
+    }
+
+    fileprivate mutating func recordActivity(_ status: SubagentSessionStatus) {
+        switch status.activity {
+        case .running, .other:
+            state = .running
+        case .requiresAction:
+            state = .waiting
+        case let .idle(reason, error):
+            recordIdle(reason: reason, error: error)
+        // A lost connection says nothing new about a child that had already ended.
+        case .unknown:
+            if status.isLive || !hasEnded { state = .unknown }
+        case nil:
+            break
+        }
+    }
+
+    private mutating func recordIdle(reason: String?, error: String?) {
+        if let error {
+            state = .failed
+            problem = error
+        } else {
+            state = reason == "cancelled" ? .cancelled : .finished
+        }
+    }
+
+    fileprivate mutating func recordLiveness(_ status: SubagentSessionStatus, wasLive: Bool, now: Date) {
+        if !status.isLive, isLive { state = .unknown }
+        // A card still open means it is waiting, whatever the agent's last word was.
+        if entries.contains(where: \.isWaitingForUser), isLive || state == .unknown {
+            state = status.isLive ? .waiting : .unknown
+        }
+        recordFinished(wasLive: wasLive, now: now)
+        // Idle or gone: nothing of the last turn is left to answer.
+        if !isLive, status.activity != nil { settle(note: nil) }
+    }
+
+    private mutating func recordFinished(wasLive: Bool, now: Date) {
+        if isLive {
+            finishedAt = nil
+        } else if wasLive || (finishedAt == nil && state != .unknown) {
+            finishedAt = now
+        }
+    }
 }
 
 /// The helper agents of one chat, in the order they appeared. Pure.
@@ -250,7 +396,9 @@ struct IDEAgentSubagents: Equatable {
 
     /// The child itself and every child below it, parents first.
     func subtree(of id: String) -> [IDEAgentSubagent] {
-        guard let root = self[id] else { return [] }
+        guard let root = self[id] else {
+            return []
+        }
         var found = [root]
         var next = 0
         while next < found.count {
@@ -286,7 +434,9 @@ struct IDEAgentSubagents: Equatable {
     }
 
     mutating func update(_ id: String, _ change: (inout IDEAgentSubagent) -> Void) {
-        guard let index = all.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = all.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         change(&all[index])
     }
 
@@ -304,41 +454,10 @@ struct IDEAgentSubagents: Equatable {
         if let title = status.title, !title.isEmpty { child.title = title }
         if let description = status.description { child.task = description }
         child.canCancel = status.canCancel
-        if let root {
-            let jail = PathJail(root: root)
-            child.addChangedFiles(status.changedFiles.map { path in
-                (try? jail.resolve(path)).map(jail.relativePath(of:)) ?? path
-            })
-        } else {
-            child.addChangedFiles(status.changedFiles)
-        }
+        child.recordReportedFiles(status.changedFiles, root: root)
         let wasLive = child.isLive
-        switch status.activity {
-        case .running, .other: child.state = .running
-        case .requiresAction: child.state = .waiting
-        case .idle(let reason, let error):
-            if let error {
-                child.state = .failed
-                child.problem = error
-            } else {
-                child.state = reason == "cancelled" ? .cancelled : .finished
-            }
-        // A lost connection says nothing new about a child that had already ended.
-        case .unknown: if status.isLive || !child.hasEnded { child.state = .unknown }
-        case nil: break
-        }
-        if !status.isLive, child.isLive { child.state = .unknown }
-        // A card still open means it is waiting, whatever the agent's last word was.
-        if child.entries.contains(where: \.isWaitingForUser), child.isLive || child.state == .unknown {
-            child.state = status.isLive ? .waiting : .unknown
-        }
-        if child.isLive {
-            child.finishedAt = nil
-        } else if wasLive || (child.finishedAt == nil && child.state != .unknown) {
-            child.finishedAt = now
-        }
-        // Idle or gone: nothing of the last turn is left to answer.
-        if !child.isLive, status.activity != nil { child.settle(note: nil) }
+        child.recordActivity(status)
+        child.recordLiveness(status, wasLive: wasLive, now: now)
         if child.lastUpdate.isEmpty, let message = status.lastMessage {
             child.lastUpdate = IDEAgentSubagent.line(message)
         }
@@ -349,9 +468,13 @@ struct IDEAgentSubagents: Equatable {
     /// The connection or the run that held these children is gone.
     mutating func settle(where match: (IDEAgentSubagent) -> Bool, to state: IDEAgentSubagent.State, now: Date = Date()) {
         updateAll { child in
-            guard match(child) else { return }
+            guard match(child) else {
+                return
+            }
             child.canCancel = false
-            guard child.isLive || child.entries.contains(where: \.isWaitingForUser) else { return }
+            guard child.isLive || child.entries.contains(where: \.isWaitingForUser) else {
+                return
+            }
             child.state = state
             child.finishedAt = now
             child.settle(note: nil)

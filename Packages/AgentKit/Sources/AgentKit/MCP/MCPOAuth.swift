@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import CryptoKit
 import Foundation
 
@@ -31,13 +32,20 @@ public enum MCPOAuthError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .insecureEndpoint(let url): "Signing in needs https, and “\(url)” is not."
-        case .discovery(let detail): "Could not work out how to sign in: \(detail)"
-        case .noRegistration(let host): "\(host) does not let apps register themselves, which Umbra needs to sign in."
-        case .denied(let detail): "The sign-in was refused: \(detail)"
-        case .invalidCallback(let detail): "The sign-in answer could not be used: \(detail)"
-        case .token(let detail): "The server did not give a token: \(detail)"
-        case .network(let detail): "Could not reach the sign-in server: \(detail)"
+        case .insecureEndpoint(let url):
+            "Signing in needs https, and “\(url)” is not."
+        case .discovery(let detail):
+            "Could not work out how to sign in: \(detail)"
+        case .noRegistration(let host):
+            "\(host) does not let apps register themselves, which Umbra needs to sign in."
+        case .denied(let detail):
+            "The sign-in was refused: \(detail)"
+        case .invalidCallback(let detail):
+            "The sign-in answer could not be used: \(detail)"
+        case .token(let detail):
+            "The server did not give a token: \(detail)"
+        case .network(let detail):
+            "Could not reach the sign-in server: \(detail)"
         }
     }
 }
@@ -65,14 +73,18 @@ public struct MCPOAuthCredential: Codable, Sendable, Equatable, CustomStringConv
     func identifying(_ fields: [String: String]) -> (fields: [String: String], basic: (id: String, secret: String)?) {
         var fields = fields
         fields["client_id"] = clientID
-        guard let clientSecret else { return (fields, nil) }
-        if usesBasicAuth { return (fields, (clientID, clientSecret)) }
+        guard let clientSecret else {
+            return (fields, nil)
+        }
+        if usesBasicAuth {
+            return (fields, (clientID, clientSecret))
+        }
         fields["client_secret"] = clientSecret
         return (fields, nil)
     }
 
-    public static func load(from store: any MCPOAuthStore, key: String) -> MCPOAuthCredential? {
-        store.load(key).flatMap { try? JSONDecoder().decode(MCPOAuthCredential.self, from: $0) }
+    public static func load(from store: any MCPOAuthStore, key: String) -> Self? {
+        store.load(key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
     }
 
     func save(to store: any MCPOAuthStore, key: String) throws {
@@ -83,7 +95,9 @@ public struct MCPOAuthCredential: Codable, Sendable, Equatable, CustomStringConv
 public enum MCPOAuth {
     /// The server's URL as tokens are asked for it: no fragment, default port or bare slash.
     public static func canonicalResource(_ url: URL) -> String {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url.absoluteString }
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else {
+            return url.absoluteString
+        }
         parts.scheme = parts.scheme?.lowercased()
         parts.host = parts.host?.lowercased()
         parts.fragment = nil
@@ -95,9 +109,12 @@ public enum MCPOAuth {
     /// Tokens and codes travel only over https, or to this Mac.
     public static func isSecure(_ url: URL) -> Bool {
         switch url.scheme?.lowercased() {
-        case "https": url.host?.isEmpty == false
-        case "http": ["localhost", "127.0.0.1", "::1", "[::1]"].contains(url.host?.lowercased() ?? "")
-        default: false
+        case "https":
+            url.host?.isEmpty == false
+        case "http":
+            ["localhost", "127.0.0.1", "::1", "[::1]"].contains(url.host?.lowercased() ?? "")
+        default:
+            false
         }
     }
 
@@ -114,22 +131,30 @@ public enum MCPOAuth {
     /// `expires_in`, which servers send as a number or as text.
     static func expiry(_ value: JSONValue?) -> Date? {
         let seconds: Double? = switch value {
-        case .int(let number): Double(number)
-        case .double(let number): number
-        case .string(let text): Double(text)
-        default: nil
+        case .int(let number):
+            Double(number)
+        case .double(let number):
+            number
+        case .string(let text):
+            Double(text)
+        default:
+            nil
         }
         return seconds.map { Date().addingTimeInterval($0) }
     }
 
     /// The `resource_metadata` URL of a `WWW-Authenticate: Bearer …` header, and its `scope`.
     static func challenge(_ header: String?) -> (resourceMetadata: String?, scope: String?) {
-        guard let header else { return (nil, nil) }
+        guard let header else {
+            return (nil, nil)
+        }
         func value(_ name: String) -> String? {
             guard let regex = try? NSRegularExpression(pattern: "(?:^|[\\s,])\(name)\\s*=\\s*(?:\"([^\"]*)\"|([^\\s,]+))", options: .caseInsensitive)
             else { return nil }
             let text = header as NSString
-            guard let match = regex.firstMatch(in: header, range: NSRange(location: 0, length: text.length)) else { return nil }
+            guard let match = regex.firstMatch(in: header, range: NSRange(location: 0, length: text.length)) else {
+                return nil
+            }
             for group in 1...2 where match.range(at: group).location != NSNotFound { return text.substring(with: match.range(at: group)) }
             return nil
         }
@@ -161,12 +186,18 @@ public enum MCPOAuth {
     }()
 }
 
+private struct MCPOAuthReply: Sendable {
+    var status: Int
+    var headers: [String: String]
+    var body: Data
+}
+
 /// The few HTTP calls OAuth needs, with bounded bodies.
 struct MCPOAuthHTTP: Sendable {
-    static let maxBodyBytes = 1024 * 1024
+    static let maxBodyBytes = 1_024 * 1_024
     let session: URLSession
 
-    func send(_ request: URLRequest) async throws -> (status: Int, headers: [String: String], body: Data) {
+    fileprivate func send(_ request: URLRequest) async throws -> MCPOAuthReply {
         let data: Data
         let response: URLResponse
         do {
@@ -181,7 +212,7 @@ struct MCPOAuthHTTP: Sendable {
         for (name, value) in http.allHeaderFields {
             if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
         }
-        return (http.statusCode, headers, data)
+        return MCPOAuthReply(status: http.statusCode, headers: headers, body: data)
     }
 
     /// A JSON object at `url`, or `nil` when there is none there.
@@ -190,7 +221,7 @@ struct MCPOAuthHTTP: Sendable {
         var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let reply = try await send(request)
-        guard reply.status == 200, let value = try? JSONValue(parsing: String(decoding: reply.body, as: UTF8.self)),
+        guard reply.status == 200, let value = try? JSONValue(parsing: String(bytes: reply.body, encoding: .utf8) ?? ""),
               value.objectValue != nil
         else { return nil }
         return value
@@ -209,7 +240,7 @@ struct MCPOAuthHTTP: Sendable {
         request.httpBody = Data(fields.sorted { $0.key < $1.key }.map { "\(Self.encode($0.key))=\(Self.encode($0.value))" }
             .joined(separator: "&").utf8)
         let reply = try await send(request)
-        return (reply.status, try? JSONValue(parsing: String(decoding: reply.body, as: UTF8.self)))
+        return (reply.status, try? JSONValue(parsing: String(bytes: reply.body, encoding: .utf8) ?? ""))
     }
 
     private static func encode(_ text: String) -> String {
@@ -277,19 +308,7 @@ public struct MCPOAuthFlow: Sendable {
         let verifier = MCPOAuth.randomToken(), state = MCPOAuth.randomToken()
         let resource = MCPOAuth.canonicalResource(endpoint)
         let scope = challenge.scope ?? (scopes.isEmpty ? nil : scopes.joined(separator: " "))
-        guard var parts = URLComponents(url: server.authorization, resolvingAgainstBaseURL: true) else {
-            throw MCPOAuthError.discovery("the authorization address is not usable")
-        }
-        var items = parts.queryItems ?? []
-        items += [
-            URLQueryItem(name: "response_type", value: "code"), URLQueryItem(name: "client_id", value: client.id),
-            URLQueryItem(name: "redirect_uri", value: redirectURI), URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "code_challenge", value: MCPOAuth.challengeS256(verifier)),
-            URLQueryItem(name: "code_challenge_method", value: "S256"), URLQueryItem(name: "resource", value: resource),
-        ]
-        if let scope { items.append(URLQueryItem(name: "scope", value: scope)) }
-        parts.queryItems = items
-        guard let authorize = parts.url else { throw MCPOAuthError.discovery("the authorization address is not usable") }
+        let authorize = try authorizeURL(server: server, clientID: client.id, verifier: verifier, state: state, scope: scope)
 
         let callback: URL
         do {
@@ -303,7 +322,7 @@ public struct MCPOAuthFlow: Sendable {
 
         var fields = [
             "grant_type": "authorization_code", "code": code, "redirect_uri": redirectURI, "client_id": client.id,
-            "code_verifier": verifier, "resource": resource,
+            "code_verifier": verifier, "resource": resource
         ]
         if let secret = client.secret, !client.usesBasic { fields["client_secret"] = secret }
         let reply = try await http.form(
@@ -343,7 +362,7 @@ public struct MCPOAuthFlow: Sendable {
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         let body: JSONValue = ["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
             "protocolVersion": .string(MCPClient.supportedVersions[0]), "capabilities": [:],
-            "clientInfo": ["name": .string(clientName), "version": "1.0"],
+            "clientInfo": ["name": .string(clientName), "version": "1.0"]
         ]]
         request.httpBody = Data(try body.serialized().utf8)
         let reply = try await http.send(request)
@@ -374,7 +393,9 @@ public struct MCPOAuthFlow: Sendable {
         }
 
         // A 2025-03-26 server is its own authorization server, with metadata or at fixed paths.
-        if let server = try await authorizationServer(issuer: origin) { return (server, server.scopes) }
+        if let server = try await authorizationServer(issuer: origin) {
+            return (server, server.scopes)
+        }
         return (Server(
             issuer: origin.absoluteString, authorization: origin.appendingPathComponent("authorize"),
             token: origin.appendingPathComponent("token"), registration: origin.appendingPathComponent("register"),
@@ -391,12 +412,14 @@ public struct MCPOAuthFlow: Sendable {
 
     private func authorizationServer(issuer: URL) async throws -> Server? {
         guard MCPOAuth.isSecure(issuer) else { throw MCPOAuthError.insecureEndpoint(issuer.absoluteString) }
-        guard let origin = MCPOAuth.origin(of: issuer) else { return nil }
+        guard let origin = MCPOAuth.origin(of: issuer) else {
+            return nil
+        }
         var path = issuer.path
         while path.hasSuffix("/") { path.removeLast() }
         var candidates = [
             origin.appendingPathComponent(".well-known/oauth-authorization-server" + path),
-            origin.appendingPathComponent(".well-known/openid-configuration" + path),
+            origin.appendingPathComponent(".well-known/openid-configuration" + path)
         ]
         if !path.isEmpty { candidates.append(issuer.appendingPathComponent(".well-known/openid-configuration")) }
         for candidate in candidates {
@@ -438,17 +461,37 @@ public struct MCPOAuthFlow: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let body: JSONValue = [
             "client_name": .string(clientName), "redirect_uris": [.string(redirectURI)], "token_endpoint_auth_method": "none",
-            "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+            "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"]
         ]
         request.httpBody = Data(try body.serialized().utf8)
         let reply = try await http.send(request)
-        let json = try? JSONValue(parsing: String(decoding: reply.body, as: UTF8.self))
+        let json = try? JSONValue(parsing: String(bytes: reply.body, encoding: .utf8) ?? "")
         guard (200..<300).contains(reply.status), let id = json?["client_id"]?.stringValue, !id.isEmpty else {
             if reply.status == 404 || reply.status == 405 { throw MCPOAuthError.noRegistration(host) }
             throw MCPOAuthError.denied(json?["error_description"]?.stringValue ?? "registration failed with status \(reply.status)")
         }
         let secret = json?["client_secret"]?.stringValue
         return Client(id: id, secret: secret, usesBasic: secret != nil && json?["token_endpoint_auth_method"]?.stringValue == "client_secret_basic")
+    }
+}
+
+extension MCPOAuthFlow {
+    private func authorizeURL(server: Server, clientID: String, verifier: String, state: String, scope: String?) throws -> URL {
+        guard var parts = URLComponents(url: server.authorization, resolvingAgainstBaseURL: true) else {
+            throw MCPOAuthError.discovery("the authorization address is not usable")
+        }
+        let resource = MCPOAuth.canonicalResource(endpoint)
+        var items = parts.queryItems ?? []
+        items += [
+            URLQueryItem(name: "response_type", value: "code"), URLQueryItem(name: "client_id", value: clientID),
+            URLQueryItem(name: "redirect_uri", value: redirectURI), URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: MCPOAuth.challengeS256(verifier)),
+            URLQueryItem(name: "code_challenge_method", value: "S256"), URLQueryItem(name: "resource", value: resource)
+        ]
+        if let scope { items.append(URLQueryItem(name: "scope", value: scope)) }
+        parts.queryItems = items
+        guard let authorize = parts.url else { throw MCPOAuthError.discovery("the authorization address is not usable") }
+        return authorize
     }
 }
 
@@ -473,12 +516,16 @@ public actor MCPOAuthAuthorizer: MCPAuthorizer {
 
     /// The credential, when there is one for this very server.
     private var credential: MCPOAuthCredential? {
-        guard let found = MCPOAuthCredential.load(from: store, key: key), found.resource == resource else { return nil }
+        guard let found = MCPOAuthCredential.load(from: store, key: key), found.resource == resource else {
+            return nil
+        }
         return found
     }
 
     public func token() async -> String? {
-        guard let credential else { return nil }
+        guard let credential else {
+            return nil
+        }
         if let expiresAt = credential.expiresAt, expiresAt.timeIntervalSinceNow < Self.expiryMargin, credential.refreshToken != nil {
             return await refresh() ?? credential.accessToken
         }
@@ -486,14 +533,20 @@ public actor MCPOAuthAuthorizer: MCPAuthorizer {
     }
 
     public func rejected(token: String?) async -> String? {
-        guard let credential else { return nil }
+        guard let credential else {
+            return nil
+        }
         // Another request already got a new one, or the user signed in since.
-        if credential.accessToken != token { return credential.accessToken }
+        if credential.accessToken != token {
+            return credential.accessToken
+        }
         return await refresh()
     }
 
     private func refresh() async -> String? {
-        if let refreshing { return await refreshing.value }
+        if let refreshing {
+            return await refreshing.value
+        }
         let task = Task { await performRefresh() }
         refreshing = task
         let token = await task.value
@@ -502,11 +555,17 @@ public actor MCPOAuthAuthorizer: MCPAuthorizer {
     }
 
     private func performRefresh() async -> String? {
-        guard var credential, let refreshToken = credential.refreshToken else { return nil }
+        guard var credential, let refreshToken = credential.refreshToken else {
+            return nil
+        }
         let request = credential.identifying(["grant_type": "refresh_token", "refresh_token": refreshToken, "resource": resource])
-        guard let reply = try? await http.form(credential.tokenEndpoint, fields: request.fields, basic: request.basic) else { return nil }
+        guard let reply = try? await http.form(credential.tokenEndpoint, fields: request.fields, basic: request.basic) else {
+            return nil
+        }
         // Signed out, or signed in again, while the server was answering: that decision stands.
-        guard self.credential?.refreshToken == refreshToken else { return nil }
+        guard self.credential?.refreshToken == refreshToken else {
+            return nil
+        }
         guard (200..<300).contains(reply.status), let access = reply.json?["access_token"]?.stringValue, !access.isEmpty else {
             // Spent for good: forget it, so the next attempt does not try again.
             if reply.json?["error"]?.stringValue == "invalid_grant" {
@@ -528,7 +587,9 @@ public actor MCPOAuthAuthorizer: MCPAuthorizer {
         _ = await refreshing?.value
         let old = credential
         store.delete(key)
-        guard let old, let revocation = old.revocationEndpoint else { return }
+        guard let old, let revocation = old.revocationEndpoint else {
+            return
+        }
         for (token, hint) in [(old.refreshToken, "refresh_token"), (old.accessToken, "access_token")] {
             guard let token else { continue }
             let request = old.identifying(["token": token, "token_type_hint": hint])

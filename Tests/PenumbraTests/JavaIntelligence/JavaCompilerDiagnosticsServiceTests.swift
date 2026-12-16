@@ -1,6 +1,6 @@
-import XCTest
 import EditorIntelligence
 @testable import JavaIntelligence
+import XCTest
 
 /// A launcher that never starts a process: it reads the buffer `javac` was told to compile and
 /// answers from a closure, so tests control the compiler's output and timing.
@@ -37,7 +37,9 @@ private actor CompileGate {
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func wait() async {
-        if released { return }
+        if released {
+            return
+        }
         await withCheckedContinuation { waiters.append($0) }
     }
 
@@ -89,7 +91,9 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
     private func waitUntil(timeout: TimeInterval = 3, _ condition: @escaping () async -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if await condition() { return }
+            if await condition() {
+                return
+            }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTFail("Timed out waiting for condition")
@@ -398,7 +402,9 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
 
     func testFailedInvocationKeepsThePreviousResult() async throws {
         let launcher = FakeJavacLauncher { path, text, _ in
-            if text.contains("crash") { return .init(exitCode: 3, stdout: "", stderr: "internal error") }
+            if text.contains("crash") {
+                return .init(exitCode: 3, stdout: "", stderr: "internal error")
+            }
             return .init(exitCode: 1, stdout: "", stderr: "\(path):1: error: real\nx\n^\n1 error\n")
         }
         let service = JavaCompilerDiagnosticsService(launcher: launcher, idleDelay: .milliseconds(10))
@@ -421,7 +427,7 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
             JavacMessage(file: "/work/src/Foo.java", line: 1, column: 0, severity: .error, message: "mine"),
             JavacMessage(file: "/proj/Other.java", line: 1, column: 0, severity: .error, message: "theirs"),
             JavacMessage(file: nil, line: 0, column: nil, severity: .warning, message: "[options] noise"),
-            JavacMessage(file: nil, line: 0, column: nil, severity: .error, message: "release not supported"),
+            JavacMessage(file: nil, line: 0, column: nil, severity: .error, message: "release not supported")
         ]
         let diagnostics = JavaCompilerDiagnosticsService.diagnostics(from: messages, compiledFile: compiled, text: "class Foo {}")
         XCTAssertEqual(diagnostics.map(\.message), ["mine", "release not supported"])

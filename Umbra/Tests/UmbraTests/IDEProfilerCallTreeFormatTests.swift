@@ -1,6 +1,6 @@
 import JavaIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 final class IDEProfilerCallTreeFormatTests: XCTestCase {
     func testPercentReadsLikeIntelliJs() {
@@ -15,7 +15,7 @@ final class IDEProfilerCallTreeFormatTests: XCTestCase {
     func testLibraryCallsText() {
         XCTAssertNil(IDEProfilerCallTreeFormat.libraryCallsText(0))
         XCTAssertEqual(IDEProfilerCallTreeFormat.libraryCallsText(1), "+1 library call")
-        XCTAssertEqual(IDEProfilerCallTreeFormat.libraryCallsText(4414), "+4,414 library calls")
+        XCTAssertEqual(IDEProfilerCallTreeFormat.libraryCallsText(4_414), "+4,414 library calls")
     }
 
     func testSignatureKeepsClassNameAndParametersApart() {

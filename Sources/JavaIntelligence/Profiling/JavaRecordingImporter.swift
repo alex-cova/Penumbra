@@ -52,7 +52,9 @@ public enum JavaRecordingImporter {
     ) async throws -> JavaProfile {
         let state = ImportState(wanted: Set(events))
         for recording in recordings {
-            try await printRecording(jfr: jfr, recording: recording, events: events, stackDepth: stackDepth, state: state, progress: progress)
+            try await printRecording(
+                jfr: jfr, recording: recording, state: state,
+                request: PrintRequest(events: events, stackDepth: stackDepth, progress: progress))
         }
         return state.profile
     }
@@ -70,22 +72,26 @@ public enum JavaRecordingImporter {
         heapLadderGiB.filter { rung in rung.map { $0 * 2 <= physicalGiB } ?? true }
     }
 
-    private static func printRecording(
-        jfr: URL, recording: URL, events: [String], stackDepth: Int, state: ImportState,
-        progress: (@Sendable (Int) -> Void)?
-    ) async throws {
+    /// Events, stack depth and progress for one `jfr print`, kept together so the call stays small.
+    private struct PrintRequest {
+        var events: [String]
+        var stackDepth: Int
+        var progress: (@Sendable (Int) -> Void)?
+    }
+
+    private static func printRecording(jfr: URL, recording: URL, state: ImportState, request: PrintRequest) async throws {
         let physicalGiB = Int(ProcessInfo.processInfo.physicalMemory / (1 << 30))
         for cap in heapRungs(physicalGiB: physicalGiB) {
             try Task.checkCancellation()
             let checkpoint = state.checkpoint()
             let call = JavaFlightRecorder.printInvocation(
-                jfr: jfr, recording: recording, events: events, stackDepth: stackDepth, maxHeapGiB: cap
+                jfr: jfr, recording: recording, events: request.events, stackDepth: request.stackDepth, maxHeapGiB: cap
             )
-            var request = SubprocessRequest(executable: call.executable.path, arguments: call.arguments)
-            request.stdoutCapture = .discard
-            request.stderrCapture = .bounded(head: 2_000, tail: 2_000)
-            let result = try await run(request) { data in
-                state.feed(data, progress: progress)
+            var subprocess = SubprocessRequest(executable: call.executable.path, arguments: call.arguments)
+            subprocess.stdoutCapture = .discard
+            subprocess.stderrCapture = .bounded(head: 2_000, tail: 2_000)
+            let result = try await run(subprocess) { data in
+                state.feed(data, progress: request.progress)
             }
             if result.exit.succeeded {
                 state.finishRecording()
@@ -158,7 +164,9 @@ public enum JavaRecordingImporter {
         func feed(_ data: Data, progress: (@Sendable (Int) -> Void)?) {
             let lines: Int? = lock.withLock {
                 parser.feed(data) { [self] event in profile_.ingest(event) }
-                guard parser.linesRead - lastReported >= 20_000 else { return nil }
+                guard parser.linesRead - lastReported >= 20_000 else {
+                    return nil
+                }
                 lastReported = parser.linesRead
                 return parser.linesRead
             }

@@ -68,7 +68,9 @@ final class IDEAgentScrollPosition {
 
     /// The visible part as shares of the content: (top, bottom), both in 0…1.
     var visibleRange: (top: Double, bottom: Double) {
-        guard metrics.contentHeight > 0 else { return (0, 1) }
+        guard metrics.contentHeight > 0 else {
+            return (0, 1)
+        }
         let top = max(0, metrics.offset / metrics.contentHeight)
         let bottom = min(1, (metrics.offset + metrics.viewportHeight) / metrics.contentHeight)
         return (Double(top), Double(max(top, bottom)))
@@ -118,8 +120,12 @@ struct IDEAgentMinimapRail: View {
     }
 
     private func color(_ item: IDEAgentMinimapItem) -> Color {
-        if item.isWaiting { return .orange }
-        if item.changedFiles { return IDEAppearance.ColorToken.accent }
+        if item.isWaiting {
+            return .orange
+        }
+        if item.changedFiles {
+            return IDEAppearance.ColorToken.accent
+        }
         return IDEAppearance.ColorToken.muted
     }
 }

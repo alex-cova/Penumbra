@@ -53,7 +53,13 @@ enum IDEAgentFormat {
     }
 
     /// `[label](destination)`: no nesting, no spaces in the destination.
-    private static let markdownLinkPattern = try! NSRegularExpression(pattern: #"\[([^\[\]\n]+)\]\(([^()\s]+)\)"#)
+    private static let markdownLinkPattern: NSRegularExpression = {
+        do {
+            return try NSRegularExpression(pattern: #"\[([^\[\]\n]+)\]\(([^()\s]+)\)"#)
+        } catch {
+            fatalError("invalid markdown link pattern: \(error)")
+        }
+    }()
 
     /// Inline Markdown with line breaks kept; plain text if it doesn't parse.
     static func markdown(_ text: String) -> AttributedString {

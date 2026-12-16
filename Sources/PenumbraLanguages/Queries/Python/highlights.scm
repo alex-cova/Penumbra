@@ -1,3 +1,4 @@
+; theme-language: python
 ; Identifier naming conventions
 
 ((identifier) @constructor
@@ -26,7 +27,7 @@
 ; Function definitions
 
 (function_definition
-  name: (identifier) @function)
+  name: (identifier) @function.declaration)
 
 (identifier) @variable
 (attribute attribute: (identifier) @property)
@@ -122,3 +123,7 @@
   "with"
   "yield"
 ] @keyword
+
+((parameters (identifier) @variable.parameter.self)
+ (#eq? @variable.parameter.self "self"))
+(parameters (identifier) @variable.parameter)

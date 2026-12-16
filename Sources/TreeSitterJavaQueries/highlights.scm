@@ -1,23 +1,26 @@
+; theme-language: java
 ; Methods
 
 (method_declaration
-  name: (identifier) @function.method)
+  name: (identifier) @function.method.declaration)
 (method_invocation
-  name: (identifier) @function.method)
+  name: (identifier) @function.method.call)
 (super) @function.builtin
 
 ; Annotations
 
+(element_value_pair key: (identifier) @attribute.argument)
+
 (annotation
-  name: (identifier) @attribute)
+  name: (identifier) @attribute.annotation)
 (marker_annotation
-  name: (identifier) @attribute)
+  name: (identifier) @attribute.annotation)
 (annotation
   name: (scoped_identifier
-    name: (identifier) @attribute))
+    name: (identifier) @attribute.annotation))
 (marker_annotation
   name: (scoped_identifier
-    name: (identifier) @attribute))
+    name: (identifier) @attribute.annotation))
 
 "@" @operator
 
@@ -54,7 +57,9 @@
  (#match? @type "^[A-Z]"))
 
 (constructor_declaration
-  name: (identifier) @type)
+  name: (identifier) @type.constructor.declaration)
+(compact_constructor_declaration
+  name: (identifier) @type.constructor.declaration)
 
 ((import_declaration
   (scoped_identifier
@@ -73,7 +78,7 @@
 ; the same names as the Java semantic pass so its colours land on top without a visible change.
 
 (enum_constant
-  name: (identifier) @constant)
+  name: (identifier) @constant.enum)
 (field_declaration
   declarator: (variable_declarator
     name: (identifier) @property))

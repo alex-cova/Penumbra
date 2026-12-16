@@ -11,12 +11,25 @@ enum TreeSitterQueryError: Error {
 }
 
 final class TreeSitterQuery {
+    // Only this immutable metadata travels with captures. It does not retain a parser or syntax tree.
+    final class CaptureCatalog: Sendable {
+        let language: String?
+        let names: [String]
+        let componentCounts: [Int]
+
+        init(language: String?, names: [String]) {
+            self.language = language
+            self.names = names
+            componentCounts = names.map { $0.split(separator: ".").count }
+        }
+    }
+
+    let catalog: CaptureCatalog
+    var themeLanguage: String? { catalog.language }
     let pointer: OpaquePointer
 
     private let language: TreeSitterLanguagePointer
     private let cacheLock = NSLock()
-    private var cachedCaptureNames: [UInt32: String] = [:]
-    private var cachedNameComponentCounts: [UInt32: Int] = [:]
     private var cachedPredicates: [UInt32: [TreeSitterPredicate]] = [:]
     private var cachedMappedPredicates: [UInt32: TreeSitterPredicateMapper.MapResult] = [:]
     private var patternCount: UInt32 {
@@ -24,6 +37,10 @@ final class TreeSitterQuery {
     }
 
     init(source: String, language: TreeSitterLanguagePointer) throws {
+        let marker = "; theme-language: "
+        // Combined TypeScript queries include the JavaScript patterns first.
+        let themeLanguage = source.split(whereSeparator: \.isNewline).last(where: { $0.hasPrefix(marker) })
+            .map { String($0.dropFirst(marker.count)) }
         let errorOffset = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
         let errorType = UnsafeMutablePointer<TSQueryError>.allocate(capacity: 1)
         let pointer = source.withCString { cstr in
@@ -48,6 +65,11 @@ final class TreeSitterQuery {
             if let pointer = pointer {
                 self.language = language
                 self.pointer = pointer
+                let names = (0..<ts_query_capture_count(pointer)).map { index in
+                    var length: UInt32 = 0
+                    return String(cString: ts_query_capture_name_for_id(pointer, index, &length)!)
+                }
+                catalog = CaptureCatalog(language: themeLanguage, names: names)
             } else {
                 throw TreeSitterQueryError.unknown
             }
@@ -56,38 +78,6 @@ final class TreeSitterQuery {
 
     deinit {
         ts_query_delete(pointer)
-    }
-
-    func captureName(forId id: UInt32) -> String {
-        cacheLock.lock()
-        if let cached = cachedCaptureNames[id] {
-            cacheLock.unlock()
-            return cached
-        }
-        cacheLock.unlock()
-        let lengthPointer = UnsafeMutablePointer<UInt32>.allocate(capacity: 1)
-        let cString = ts_query_capture_name_for_id(pointer, id, lengthPointer)
-        lengthPointer.deallocate()
-        let name = String(cString: cString!)
-        cacheLock.lock()
-        cachedCaptureNames[id] = name
-        cachedNameComponentCounts[id] = name.split(separator: ".").count
-        cacheLock.unlock()
-        return name
-    }
-
-    func nameComponentCount(forId id: UInt32) -> Int {
-        cacheLock.lock()
-        if let cached = cachedNameComponentCounts[id] {
-            cacheLock.unlock()
-            return cached
-        }
-        cacheLock.unlock()
-        _ = captureName(forId: id)
-        cacheLock.lock()
-        let count = cachedNameComponentCounts[id] ?? 1
-        cacheLock.unlock()
-        return count
     }
 
     func predicates(forPatternIndex index: UInt32) -> [TreeSitterPredicate] {

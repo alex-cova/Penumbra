@@ -83,7 +83,9 @@ final class IDEWindowModeController {
     var isTerminalMode: Bool { current == .terminal }
 
     private func noteChanged() {
-        guard !isRestoring else { return }
+        guard !isRestoring else {
+            return
+        }
         host?.saveSession()
     }
 
@@ -92,7 +94,9 @@ final class IDEWindowModeController {
     /// Shows AI mode over the window, on `tab` when given. The editor keeps its state underneath.
     func showAIMode(tab: IDEAITab? = nil) {
         if let tab { aiTab = tab }
-        guard current != .ai else { return }
+        guard current != .ai else {
+            return
+        }
         host?.prepareForAIMode()
         current = .ai
     }
@@ -135,7 +139,9 @@ final class IDEWindowModeController {
     /// What the editor-side opens do first: a file, a diff or Settings is shown in the editor, so AI
     /// mode steps aside.
     func leaveAIModeForEditor() {
-        guard current == .ai else { return }
+        guard current == .ai else {
+            return
+        }
         current = .editor
     }
 
@@ -146,7 +152,9 @@ final class IDEWindowModeController {
     /// terminal surface, so the shells are the same views as the docked panel's and none restarts
     /// when the window changes mode.
     func showTerminalMode() {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         host.bottomPanel.selectedTab = .terminal
         host.terminal.showTerminal()
         if !host.bottomPanel.tabs.contains(where: { $0.agentCommandID == nil }) {
@@ -164,7 +172,9 @@ final class IDEWindowModeController {
     /// Back to the editor with the terminal docked under it, as it was before it covered the window.
     /// `focusEditor` is for a switch the user asked for; a file being opened focuses itself.
     func leaveTerminalModeForEditor(focusEditor: Bool = false) {
-        guard current == .terminal, let host else { return }
+        guard current == .terminal, let host else {
+            return
+        }
         current = .editor
         if host.bottomPanel.isExpanded { host.terminal.toggleBottomPanelExpanded() }
         host.refreshEditorKeyLoop()
@@ -180,15 +190,20 @@ final class IDEWindowModeController {
     /// Applies the startup mode to a window that has nothing to restore. `.ide` leaves the window as
     /// it is, so Welcome and "Open with empty file" behave as they always did.
     func applyStartupModeIfNeeded() {
-        guard current == .editor, host?.isEmpty == true, let mode = host?.startupMode else { return }
+        guard current == .editor, host?.isEmpty == true, let mode = host?.startupMode else {
+            return
+        }
         applyStartupMode(mode)
     }
 
     private func applyStartupMode(_ mode: IDEStartupMode) {
         switch mode {
-        case .ide: break
-        case .agentic: showAIMode(tab: .code)
-        case .terminal: showTerminalMode()
+        case .ide:
+            break
+        case .agentic:
+            showAIMode(tab: .code)
+        case .terminal:
+            showTerminalMode()
         }
     }
 

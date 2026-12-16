@@ -1,3 +1,4 @@
+; theme-language: scala
 ; From tree-sitter-scala d25364a (queries/highlights.scm), with the patterns in reverse order:
 ; Penumbra lets the earlier pattern win, upstream the later one. See THIRD_PARTY_NOTICES.md.
 

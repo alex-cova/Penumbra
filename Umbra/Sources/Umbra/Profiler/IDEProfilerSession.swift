@@ -52,19 +52,27 @@ final class IDEProfilerSession {
 
         var id: String {
             switch self {
-            case .focusSubtree(let node, _): return "focus-subtree-\(node)"
-            case .focusCall(let method, _): return "focus-call-\(method)"
-            case .excludeSubtree(let node, _): return "exclude-subtree-\(node)"
-            case .excludeCalls(let method, _): return "exclude-calls-\(method)"
+            case .focusSubtree(let node, _):
+                return "focus-subtree-\(node)"
+            case .focusCall(let method, _):
+                return "focus-call-\(method)"
+            case .excludeSubtree(let node, _):
+                return "exclude-subtree-\(node)"
+            case .excludeCalls(let method, _):
+                return "exclude-calls-\(method)"
             }
         }
 
         var title: String {
             switch self {
-            case .focusSubtree(_, let label): return "Subtree: \(label)"
-            case .focusCall(_, let label): return "Call: \(label)"
-            case .excludeSubtree(_, let label): return "Without subtree: \(label)"
-            case .excludeCalls(_, let label): return "Without: \(label)"
+            case .focusSubtree(_, let label):
+                return "Subtree: \(label)"
+            case .focusCall(_, let label):
+                return "Call: \(label)"
+            case .excludeSubtree(_, let label):
+                return "Without subtree: \(label)"
+            case .excludeCalls(_, let label):
+                return "Without: \(label)"
             }
         }
     }
@@ -78,17 +86,23 @@ final class IDEProfilerSession {
 
         var id: String {
             switch self {
-            case .jdk: return "jdk"
-            case .libraries: return "libraries"
-            case .pattern(let pattern): return "pattern-\(pattern.text)"
+            case .jdk:
+                return "jdk"
+            case .libraries:
+                return "libraries"
+            case .pattern(let pattern):
+                return "pattern-\(pattern.text)"
             }
         }
 
         var title: String {
             switch self {
-            case .jdk: return "Hiding JDK classes"
-            case .libraries: return "Hiding libraries"
-            case .pattern(let pattern): return "Hiding \(pattern.text)"
+            case .jdk:
+                return "Hiding JDK classes"
+            case .libraries:
+                return "Hiding libraries"
+            case .pattern(let pattern):
+                return "Hiding \(pattern.text)"
             }
         }
     }
@@ -147,7 +161,9 @@ final class IDEProfilerSession {
     /// nodes were made on the other shape of the tree.
     var collapsesRecursion = false {
         didSet {
-            guard collapsesRecursion != oldValue else { return }
+            guard collapsesRecursion != oldValue else {
+                return
+            }
             transforms = []
             resetNavigation()
         }
@@ -156,7 +172,9 @@ final class IDEProfilerSession {
     /// changing them clears the "what if"s, whose nodes were made on the other shape of the tree.
     var classFilters: [ClassFilter] = [] {
         didSet {
-            guard classFilters != oldValue else { return }
+            guard classFilters != oldValue else {
+                return
+            }
             transforms = []
             resetNavigation()
         }
@@ -191,7 +209,7 @@ final class IDEProfilerSession {
     /// JDKs to read the recording with, best first: the project's, then the newest installed. A
     /// newer `jfr` reads older recordings, so a failure moves on to the next.
     @ObservationIgnored var jfrCandidates: (() async -> [JDKInstallation])?
-    @ObservationIgnored var confirmThresholdBytes = 500 * 1024 * 1024
+    @ObservationIgnored var confirmThresholdBytes = 500 * 1_024 * 1_024
     @ObservationIgnored var openFrame: ((_ className: String, _ line: Int, _ sourcePath: String?) -> Void)?
     @ObservationIgnored var chooseJDK: (() -> Void)?
     /// Hands focus back to the editor (Escape in a list). The tab's hosting view has no workspace
@@ -226,7 +244,9 @@ final class IDEProfilerSession {
 
     func load(confirmed: Bool = false) {
         // A run in progress has nothing to read yet; `finishLive` calls this once it has.
-        if phase == .live { return }
+        if phase == .live {
+            return
+        }
         task?.cancel()
         generation += 1
         let current = generation
@@ -261,18 +281,22 @@ final class IDEProfilerSession {
                 total + ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0)
             }
             if !confirmed, bytes > threshold {
-                self?.finish(generation: current, phase: .needsConfirmation(megabytes: bytes / (1024 * 1024)))
+                self?.finish(generation: current, phase: .needsConfirmation(megabytes: bytes / (1_024 * 1_024)))
                 return
             }
             var lastFailure = "The recording could not be read."
             for jdk in candidates.prefix(3) {
-                guard !Task.isCancelled, let jfr = jdk.jfr else { return }
+                guard !Task.isCancelled, let jfr = jdk.jfr else {
+                    return
+                }
                 // The header read is quick and tells how big the import is before the stacks stream.
                 if let first = recordings.first,
                    let summary = try? await JavaRecordingImporter.summary(jfr: jfr, recording: first) {
                     self?.setSummary(summary, generation: current)
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 self?.setPhase(.reading(lines: 0), generation: current)
                 do {
                     let profile = try await JavaRecordingImporter.importProfile(
@@ -319,7 +343,9 @@ final class IDEProfilerSession {
     func finishLive(recordings: [URL]) {
         self.recordings = recordings
         live?.stop()
-        guard phase == .live || phase == .idle else { return }
+        guard phase == .live || phase == .idle else {
+            return
+        }
         phase = .idle
         load(confirmed: false)
     }
@@ -327,16 +353,22 @@ final class IDEProfilerSession {
     /// The run ended without a recording: the tab says so.
     func failLive(_ message: String) {
         live?.stop()
-        guard phase == .live else { return }
+        guard phase == .live else {
+            return
+        }
         phase = .failed(message)
     }
 
     private func finish(generation: Int, phase: Phase) {
-        guard generation == self.generation else { return }
+        guard generation == self.generation else {
+            return
+        }
         self.phase = phase
         switch phase {
-        case .failed, .needsJDK, .needsConfirmation: onLoaded?()
-        default: break
+        case .failed, .needsJDK, .needsConfirmation:
+            onLoaded?()
+        default:
+            break
         }
     }
 
@@ -345,17 +377,23 @@ final class IDEProfilerSession {
     }
 
     private func setSummary(_ summary: JFRSummary, generation: Int) {
-        guard generation == self.generation else { return }
+        guard generation == self.generation else {
+            return
+        }
         self.summary = summary
     }
 
     private func setProgress(lines: Int, generation: Int) {
-        guard generation == self.generation, case .reading = phase else { return }
+        guard generation == self.generation, case .reading = phase else {
+            return
+        }
         phase = .reading(lines: lines)
     }
 
     private func setProfile(_ profile: JavaProfile, generation: Int) {
-        guard generation == self.generation else { return }
+        guard generation == self.generation else {
+            return
+        }
         self.profile = profile
         loadedAt = Date()
         samplePeriodMilliseconds = profile.estimatedCPUSamplePeriodMilliseconds() ?? 10
@@ -386,21 +424,29 @@ final class IDEProfilerSession {
     /// The tree of the selected kind and thread, with recursion collapsed and the "what if"s applied.
     /// Kept for as long as none of those change, since every view reads it on every update.
     var tree: JavaProfileTree? {
-        guard let profile, let sampleKind else { return nil }
+        guard let profile, let sampleKind else {
+            return nil
+        }
         let key = DisplayKey(
             kind: kind, thread: thread, collapse: collapsesRecursion, transforms: transforms, generation: generation,
             range: timeRange, classFilters: classFilters
         )
-        if let cached = displayCache, cached.key == key { return cached.tree }
+        if let cached = displayCache, cached.key == key {
+            return cached.tree
+        }
         let symbols = profile.symbols
         var result = hidingClassFilters(in: profile.tree(of: sampleKind, thread: thread, range: timeRange), symbols: symbols)
         if collapsesRecursion { result = result.collapsingRecursion(symbols: symbols) }
         for transform in transforms {
             switch transform {
-            case .focusSubtree(let node, _): result = result.focusingOnSubtree(of: node)
-            case .focusCall(let method, _): result = result.focusingOnCall(of: method, symbols: symbols)
-            case .excludeSubtree(let node, _): result = result.excludingSubtree(of: node)
-            case .excludeCalls(let method, _): result = result.excludingCalls(of: method, symbols: symbols)
+            case .focusSubtree(let node, _):
+                result = result.focusingOnSubtree(of: node)
+            case .focusCall(let method, _):
+                result = result.focusingOnCall(of: method, symbols: symbols)
+            case .excludeSubtree(let node, _):
+                result = result.excludingSubtree(of: node)
+            case .excludeCalls(let method, _):
+                result = result.excludingCalls(of: method, symbols: symbols)
             }
         }
         displayCache = (key, result)
@@ -420,7 +466,9 @@ final class IDEProfilerSession {
     /// `tree` without the frames of the hidden classes (both profiles of a comparison go through
     /// this, so a hidden library is hidden on each side).
     private func hidingClassFilters(in tree: JavaProfileTree, symbols: JavaProfileSymbols) -> JavaProfileTree {
-        guard !classFilters.isEmpty else { return tree }
+        guard !classFilters.isEmpty else {
+            return tree
+        }
         let filters = classFilters
         return tree.hidingFrames(symbols: symbols) { method in
             !method.className.isEmpty && filters.contains { self.hides($0, className: method.className) }
@@ -429,12 +477,16 @@ final class IDEProfilerSession {
 
     private func hides(_ filter: ClassFilter, className: String) -> Bool {
         switch filter {
-        case .jdk: return Self.isJDKClass(className)
+        case .jdk:
+            return Self.isJDKClass(className)
         case .libraries:
             // Without a project to tell from a library, hiding "libraries" would hide everything.
-            guard let classifyClass, !Self.isJDKClass(className) else { return false }
+            guard let classifyClass, !Self.isJDKClass(className) else {
+                return false
+            }
             return classifyClass(className) == .library
-        case .pattern(let pattern): return pattern.matches(className: className)
+        case .pattern(let pattern):
+            return pattern.matches(className: className)
         }
     }
 
@@ -452,7 +504,9 @@ final class IDEProfilerSession {
 
     /// The package of a class name, for "Hide Package".
     static func packageName(of className: String) -> String? {
-        guard let dot = className.lastIndex(of: ".") else { return nil }
+        guard let dot = className.lastIndex(of: ".") else {
+            return nil
+        }
         return String(className[..<dot])
     }
 
@@ -461,10 +515,14 @@ final class IDEProfilerSession {
     /// The kind of sample behind the selected event kind; `nil` for GC, which is a list.
     var sampleKind: JavaSampleKind? {
         switch kind {
-        case .cpu: return .cpu
-        case .allocations: return .allocation
-        case .locks: return .contention
-        case .gc: return nil
+        case .cpu:
+            return .cpu
+        case .allocations:
+            return .allocation
+        case .locks:
+            return .contention
+        case .gc:
+            return nil
         }
     }
 
@@ -472,9 +530,13 @@ final class IDEProfilerSession {
 
     /// Hot methods of the shown tree, cached by what they were computed from.
     var hotMethods: [JavaProfileTree.HotMethod] {
-        guard let tree, let symbols else { return [] }
+        guard let tree, let symbols else {
+            return []
+        }
         let key = HotKey(kind: kind, thread: thread, generation: generation, revision: treeRevision)
-        if let cached = hotCache, cached.key == key { return cached.rows }
+        if let cached = hotCache, cached.key == key {
+            return cached.rows
+        }
         let rows = tree.hotMethods(symbols: symbols)
         hotCache = (key, rows)
         return rows
@@ -491,22 +553,26 @@ final class IDEProfilerSession {
 
     /// Thread names of the selected kind by sample count, most samples first.
     var threadNames: [String] {
-        guard let profile, let sampleKind else { return [] }
+        guard let profile, let sampleKind else {
+            return []
+        }
         return profile.threads(of: sampleKind).map(\.name)
     }
 
     /// `12 340 samples · ~123 s` for the shown tree.
     var totalDescription: String {
-        guard let tree else { return "" }
+        guard let tree else {
+            return ""
+        }
         let total = tree.totalSamples
         switch kind {
         case .cpu:
-            let seconds = Double(total) * samplePeriodMilliseconds / 1000
+            let seconds = Double(total) * samplePeriodMilliseconds / 1_000
             return "\(total.formatted()) samples · ~\(String(format: "%.1f", seconds)) s of CPU"
         case .allocations:
             return ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .memory) + " sampled"
         case .locks:
-            return "\(String(format: "%.1f", Double(total) / 1000)) ms waiting"
+            return "\(String(format: "%.1f", Double(total) / 1_000)) ms waiting"
         case .gc:
             return ""
         }
@@ -520,7 +586,9 @@ final class IDEProfilerSession {
     /// (or when the share of the parent was not asked for).
     func percent(_ count: Int, of base: Int?) -> Double {
         let total = base ?? tree?.totalSamples ?? 0
-        guard total > 0 else { return 0 }
+        guard total > 0 else {
+            return 0
+        }
         return Double(count) * 100 / Double(total)
     }
 
@@ -532,13 +600,19 @@ final class IDEProfilerSession {
     /// The tree behind the method list's Back Traces and Merged Callees for `method`, made once
     /// per method and shown tree.
     func detailTree(_ kind: DetailKind, method: Int32) -> JavaProfileTree? {
-        guard let tree, let symbols else { return nil }
+        guard let tree, let symbols else {
+            return nil
+        }
         let key = DetailKey(kind: kind, method: method, revision: treeRevision, generation: generation)
-        if let cached = detailCache, cached.key == key { return cached.tree }
+        if let cached = detailCache, cached.key == key {
+            return cached.tree
+        }
         let result: JavaProfileTree
         switch kind {
-        case .backTrace: result = tree.backTrace(of: method, symbols: symbols)
-        case .mergedCallees: result = tree.mergedCallees(of: method, symbols: symbols)
+        case .backTrace:
+            result = tree.backTrace(of: method, symbols: symbols)
+        case .mergedCallees:
+            result = tree.mergedCallees(of: method, symbols: symbols)
         }
         detailCache = (key, result)
         return result
@@ -608,12 +682,16 @@ final class IDEProfilerSession {
             resetNavigation()
             return
         }
-        guard let make = makeBaselineSession else { return }
+        guard let make = makeBaselineSession else {
+            return
+        }
         baselineState = .loading
         let loader = make(candidate.recordings, candidate.title)
         baselineSession = loader
         loader.onLoaded = { [weak self, weak loader] in
-            guard let self, let loader, self.baselineSession === loader else { return }
+            guard let self, let loader, self.baselineSession === loader else {
+                return
+            }
             self.baselineSession = nil
             if let profile = loader.profile {
                 self.baselineProfile = profile
@@ -622,9 +700,12 @@ final class IDEProfilerSession {
                 return
             }
             switch loader.phase {
-            case .failed(let message): self.baselineState = .failed(message)
-            case .needsJDK: self.baselineState = .failed("No installed JDK has a `jfr` tool to read the baseline.")
-            default: self.baselineState = .failed("The baseline could not be read.")
+            case .failed(let message):
+                self.baselineState = .failed(message)
+            case .needsJDK:
+                self.baselineState = .failed("No installed JDK has a `jfr` tool to read the baseline.")
+            default:
+                self.baselineState = .failed("The baseline could not be read.")
             }
         }
         loader.load(confirmed: true)
@@ -643,8 +724,12 @@ final class IDEProfilerSession {
     /// The shown tree against the baseline's tree of the same kind and thread (whole recording:
     /// a time range and the "what if"s belong to this profile's axis and calls). `nil` without one.
     var comparison: JavaProfileComparison? {
-        guard let baselineProfile, let profile, let sampleKind, let target = tree else { return nil }
-        guard !(comparisonCompatibility?.isIncompatible ?? false) else { return nil }
+        guard let baselineProfile, let profile, let sampleKind, let target = tree else {
+            return nil
+        }
+        guard !(comparisonCompatibility?.isIncompatible ?? false) else {
+            return nil
+        }
         let key = ComparisonKey(
             display: DisplayKey(
                 kind: kind, thread: thread, collapse: collapsesRecursion, transforms: transforms,
@@ -654,7 +739,9 @@ final class IDEProfilerSession {
                 + baselineProfile.contention.totalSamples,
             baselineTitle: baselineTitle
         )
-        if let cached = comparisonCache, cached.key == key { return cached.comparison }
+        if let cached = comparisonCache, cached.key == key {
+            return cached.comparison
+        }
         let base = hidingClassFilters(
             in: baselineProfile.tree(of: sampleKind, thread: thread, range: nil), symbols: baselineProfile.symbols
         )
@@ -670,7 +757,9 @@ final class IDEProfilerSession {
     /// sentence when it cannot (nothing is drawn as a difference then) or when a number needs a caveat.
     /// `nil` without a baseline.
     var comparisonCompatibility: JavaProfileComparison.Compatibility? {
-        guard let baselineProfile, let profile, let sampleKind else { return nil }
+        guard let baselineProfile, let profile, let sampleKind else {
+            return nil
+        }
         return JavaProfileComparison.compatibility(
             baseline: baselineProfile, target: profile, kind: sampleKind, thread: thread, basis: comparisonBasis
         )
@@ -689,8 +778,12 @@ final class IDEProfilerSession {
 
     /// The recording over time, made on first use and kept; `nil` for a profile with no times.
     var timeline: JavaProfileTimeline? {
-        guard let profile else { return nil }
-        if let cached = timelineCache, cached.generation == generation { return cached.timeline }
+        guard let profile else {
+            return nil
+        }
+        if let cached = timelineCache, cached.generation == generation {
+            return cached.timeline
+        }
         let built = JavaProfileTimeline.build(from: profile)
         timelineCache = (generation, built)
         return built
@@ -710,54 +803,72 @@ final class IDEProfilerSession {
 
     /// The frames of the selected timeline event, leaf first.
     var timelineEventFrames: [Int32] {
-        guard let profile, let event = timelineEvent else { return [] }
+        guard let profile, let event = timelineEvent else {
+            return []
+        }
         let tree = profile.tree(of: event.kind)
-        guard event.node >= 0, event.node < tree.nodeCount else { return [] }
+        guard event.node >= 0, event.node < tree.nodeCount else {
+            return []
+        }
         return tree.path(to: event.node).reversed()
     }
 
     /// `0.42 s` from the recording's start.
     func formattedOffset(_ time: Int32) -> String {
         let origin = profile?.timeSpan?.lowerBound ?? 0
-        return String(format: "%.2f s", Double(time - origin) / 1000)
+        return String(format: "%.2f s", Double(time - origin) / 1_000)
     }
 
     // MARK: - What if
 
     /// Short name for a chip: `Class.method` of the frame at `node` (or of `method`).
     func label(ofNode node: Int) -> String {
-        guard let tree, let symbols, node >= 0, node < tree.nodeCount else { return "frame" }
+        guard let tree, let symbols, node >= 0, node < tree.nodeCount else {
+            return "frame"
+        }
         return IDEFlameGraphNSView.label(frame: tree.frame(of: node), symbols: symbols)
     }
 
     func label(ofMethod method: Int32) -> String {
-        guard let symbols, Int(method) < symbols.methods.count else { return "method" }
+        guard let symbols, Int(method) < symbols.methods.count else {
+            return "method"
+        }
         return symbols.displayName(ofMethod: method)
     }
 
     func methodOf(node: Int) -> Int32? {
-        guard let tree, let symbols, node > 0, node < tree.nodeCount else { return nil }
+        guard let tree, let symbols, node > 0, node < tree.nodeCount else {
+            return nil
+        }
         let frame = tree.frame(of: node)
         return frame >= 0 ? symbols.frame(frame).method : nil
     }
 
     func focusOnSubtree(node: Int) {
-        guard node > 0 else { return }
+        guard node > 0 else {
+            return
+        }
         transforms.append(.focusSubtree(node: node, label: label(ofNode: node)))
     }
 
     func focusOnCall(node: Int) {
-        guard let method = methodOf(node: node) else { return }
+        guard let method = methodOf(node: node) else {
+            return
+        }
         transforms.append(.focusCall(method: method, label: label(ofMethod: method)))
     }
 
     func excludeSubtree(node: Int) {
-        guard node > 0 else { return }
+        guard node > 0 else {
+            return
+        }
         transforms.append(.excludeSubtree(node: node, label: label(ofNode: node)))
     }
 
     func excludeCalls(node: Int) {
-        guard let method = methodOf(node: node) else { return }
+        guard let method = methodOf(node: node) else {
+            return
+        }
         transforms.append(.excludeCalls(method: method, label: label(ofMethod: method)))
     }
 
@@ -768,8 +879,12 @@ final class IDEProfilerSession {
     // MARK: - Colour
 
     func origin(ofMethod method: Int32) -> FrameOrigin {
-        if let known = originCache[method] { return known }
-        guard let symbols, Int(method) < symbols.methods.count else { return .library }
+        if let known = originCache[method] {
+            return known
+        }
+        guard let symbols, Int(method) < symbols.methods.count else {
+            return .library
+        }
         let origin = origin(ofClass: symbols.methods[Int(method)].className)
         originCache[method] = origin
         return origin
@@ -777,8 +892,12 @@ final class IDEProfilerSession {
 
     /// Where a class comes from; the empty name of a marker frame is its own origin.
     func origin(ofClass className: String) -> FrameOrigin {
-        if className.isEmpty { return .marker }
-        if Self.isJDKClass(className) { return .jdk }
+        if className.isEmpty {
+            return .marker
+        }
+        if Self.isJDKClass(className) {
+            return .jdk
+        }
         return classifyClass?(className) ?? .library
     }
 
@@ -793,10 +912,14 @@ final class IDEProfilerSession {
     /// text, in drawing order: left to right, top to bottom within a branch.
     var searchMatches: [Int] {
         let query = searchText.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty, let tree, let symbols else { return [] }
+        guard !query.isEmpty, let tree, let symbols else {
+            return []
+        }
         let root = min(zoomStack.last ?? JavaProfileTree.root, max(tree.nodeCount - 1, 0))
         let key = SearchKey(query: query, revision: treeRevision, root: root)
-        if let cached = searchCache, cached.key == key { return cached.nodes }
+        if let cached = searchCache, cached.key == key {
+            return cached.nodes
+        }
         var methodMatches: [Int32: Bool] = [:]
         var result: [Int] = []
         var stack = [root]
@@ -831,25 +954,35 @@ final class IDEProfilerSession {
     /// The match the cursor is on, if there are any.
     var focusedMatch: Int? {
         let matches = searchMatches
-        guard !matches.isEmpty else { return nil }
+        guard !matches.isEmpty else {
+            return nil
+        }
         return matches[((searchCursor % matches.count) + matches.count) % matches.count]
     }
 
     func nextMatch() {
-        guard !searchMatches.isEmpty else { return }
+        guard !searchMatches.isEmpty else {
+            return
+        }
         searchCursor = (searchCursor + 1) % searchMatches.count
     }
 
     func previousMatch() {
         let count = searchMatches.count
-        guard count > 0 else { return }
+        guard count > 0 else {
+            return
+        }
         searchCursor = (searchCursor - 1 + count) % count
     }
 
     /// The collections the GC table lists: all, or those that started inside the time range.
     var visibleGCPauses: [JavaGCPause] {
-        guard let profile else { return [] }
-        guard let range = timeRange else { return profile.gcPauses }
+        guard let profile else {
+            return []
+        }
+        guard let range = timeRange else {
+            return profile.gcPauses
+        }
         return profile.gcPauses.filter { $0.startMilliseconds.map(range.contains) ?? false }
     }
 
@@ -858,7 +991,9 @@ final class IDEProfilerSession {
     }
 
     func zoom(into node: Int) {
-        guard zoomStack.last != node else { return }
+        guard zoomStack.last != node else {
+            return
+        }
         zoomStack.append(node)
     }
 
@@ -870,22 +1005,32 @@ final class IDEProfilerSession {
 
     /// `className`, line and recorded source path of a frame, for opening its source.
     func frameLocation(_ frame: Int32) -> (className: String, line: Int, sourcePath: String?)? {
-        guard let symbols else { return nil }
+        guard let symbols else {
+            return nil
+        }
         let method = symbols.method(ofFrame: frame)
-        guard !method.className.isEmpty else { return nil }
+        guard !method.className.isEmpty else {
+            return nil
+        }
         return (method.className, Int(symbols.frame(frame).line), symbols.sourcePath(ofFrame: frame))
     }
 
     func openSource(ofMethod method: Int32, line: Int = 0) {
-        guard let symbols else { return }
+        guard let symbols else {
+            return
+        }
         let className = symbols.methods[Int(method)].className
-        guard !className.isEmpty else { return }
+        guard !className.isEmpty else {
+            return
+        }
         openFrame?(className, line, symbols.sourcePath(ofMethod: method))
     }
 
     /// Folded stacks of the shown tree, for other flame-graph tools.
     func foldedStacks() -> String? {
-        guard let tree, let symbols else { return nil }
+        guard let tree, let symbols else {
+            return nil
+        }
         return tree.foldedStacks(symbols: symbols).joined(separator: "\n") + "\n"
     }
 }

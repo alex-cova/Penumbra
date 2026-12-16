@@ -1,6 +1,7 @@
 import AgentKit
 import func EditorIntelligence.runDetached
 import SwiftUI
+// swiftlint:disable file_length
 
 /// The diffs the Changes tab shows, computed off the main actor and kept per path. One per window.
 @MainActor @Observable
@@ -39,12 +40,16 @@ final class IDEAIChangesModel {
         let computed = await runDetached(priority: .userInitiated) {
             var out: [String: Result] = [:]
             for job in jobs {
-                if Task.isCancelled { return out }
+                if Task.isCancelled {
+                    return out
+                }
                 out[job.path] = Self.result(for: job.path, original: job.original, root: root, unsaved: unsaved, maximumBytes: maximumBytes)
             }
             return out
         }
-        guard !Task.isCancelled, self.scope == scope else { return }
+        guard !Task.isCancelled, self.scope == scope else {
+            return
+        }
         results = computed
     }
 
@@ -59,7 +64,9 @@ final class IDEAIChangesModel {
             current = buffer
         } else if FileManager.default.fileExists(atPath: url.path) {
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            guard size <= maximumBytes else { return Result(diff: nil, note: "Too large to show here.") }
+            guard size <= maximumBytes else {
+                return Result(diff: nil, note: "Too large to show here.")
+            }
             guard let text = try? String(contentsOf: url, encoding: .utf8) else {
                 return Result(diff: nil, note: "Not a text file.")
             }
@@ -77,7 +84,7 @@ struct IDEAIChangesRefreshKey: Hashable {
     var isRunning: Bool
     var root: URL?
     var conversationID: UUID?
-    var modelID: ObjectIdentifier? = nil
+    var modelID: ObjectIdentifier?
 
     var observedHashes: [UInt64?]
 
@@ -110,6 +117,7 @@ extension View {
 /// Every file the selected chat's runs changed, with its diff against the file before the chat: expand a
 /// row to read it, open it in the diff viewer, or revert all the runs.
 struct IDEAIChangesTab: View {
+// swiftlint:disable:previous type_body_length
     /// Set when the list is shown in a popover (the docked panel's Changes pill): Escape and opening a
     /// diff or file close it.
     var onDismiss: (() -> Void)?
@@ -294,7 +302,9 @@ struct IDEAIChangesTab: View {
                 Button("Copy Path") { IDEAgentPathCopy.copy(file.path) }
             }
             .help(file.path)
-            .accessibilityLabel("\(file.path), \(file.isDeletion ? "deleted" : file.isCreation ? "created" : "modified")\(file.isReverted ? ", reverted" : "")")
+            .accessibilityLabel(
+                "\(file.path), \(file.isDeletion ? "deleted" : file.isCreation ? "created" : "modified")"
+                    + (file.isReverted ? ", reverted" : ""))
             .accessibilityHint(isExpanded ? "Hide the changes" : "Show the changes")
 
             if isExpanded { expandedBody(file, result: result) }
@@ -364,7 +374,9 @@ struct IDEAIChangesTab: View {
             if let onDismiss { onDismiss() } else { workspace.focusActiveEditor() }
             return .handled
         default:
-            guard let character = IDEListTypeahead.character(from: press) else { return .ignored }
+            guard let character = IDEListTypeahead.character(from: press) else {
+                return .ignored
+            }
             if let path = IDEListTypeahead.match(
                 query: typeahead.typed(character),
                 in: paths,
@@ -384,7 +396,9 @@ struct IDEAIChangesTab: View {
     }
 
     private func openFile(_ file: IDEAIChangedFile) async {
-        guard let root = conversation.effectiveRoot, let url = try? PathJail(root: root).resolve(file.path) else { return }
+        guard let root = conversation.effectiveRoot, let url = try? PathJail(root: root).resolve(file.path) else {
+            return
+        }
         workspace.mode.showEditorBesideChat()
         await workspace.openDocument(from: url)
     }

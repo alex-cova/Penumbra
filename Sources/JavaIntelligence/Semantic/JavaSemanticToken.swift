@@ -43,14 +43,14 @@ public struct JavaSemanticToken: Sendable, Hashable {
         case .interfaceType: return "type.interface"
         case .enumType: return "type.enum"
         case .recordType: return "type.record"
-        case .annotationType: return "attribute"
+        case .annotationType: return "attribute.annotation"
         case .typeParameter: return "type.parameter"
-        case .methodDeclaration: return "function.declaration"
+        case .methodDeclaration: return isStatic ? "function.declaration.static" : "function.declaration"
         case .methodCall: return isStatic ? "function.call.static" : "function.call"
-        case .constructor: return "constructor"
+        case .constructor: return "constructor.declaration"
         case .field:
             if isStatic && isFinal { return "constant.static" }
-            return isStatic ? "property.static" : "property"
+            return isStatic ? "property.static" : "property.instance"
         case .enumConstant: return "constant.enum"
         case .parameter: return "variable.parameter"
         case .localVariable: return "variable.local"

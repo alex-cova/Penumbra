@@ -8,7 +8,7 @@ import Foundation
 /// construction cycle.
 public actor ACPConnection {
     /// A line longer than this is a protocol failure, not a message (10 MiB).
-    public static let maxLineBytes = 10 * 1024 * 1024
+    public static let maxLineBytes = 10 * 1_024 * 1_024
 
     public typealias RequestHandler = @Sendable (_ method: String, _ params: JSONValue?) async -> Result<JSONValue, JSONRPCError>
     /// What to tell the peer about a request given up on; the second argument says why when it was
@@ -47,9 +47,13 @@ public actor ACPConnection {
     public func setCloseHandler(_ handler: CloseHandler?) { closeHandler = handler }
 
     public func start() {
-        guard readerTask == nil else { return }
+        guard readerTask == nil else {
+            return
+        }
         readerTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             await self.readLoop()
         }
     }
@@ -76,7 +80,9 @@ public actor ACPConnection {
         return try await withTaskCancellationHandler {
             try await sendRequest(id, data: data, timeout: timeout, method: method)
         } onCancel: {
-            guard cancellation != nil else { return }
+            guard cancellation != nil else {
+                return
+            }
             Task { await self.cancelPending(id) }
         }
     }
@@ -84,7 +90,9 @@ public actor ACPConnection {
     // Cancellation is opt-in. ACP sessions manage their own turn-level cancellation.
     private func cancelPending(_ id: JSONRPCID) async {
         let cancellation = cancellations[id], sending = sendTasks[id]
-        guard let continuation = takePending(id) else { return }
+        guard let continuation = takePending(id) else {
+            return
+        }
         continuation.resume(throwing: CancellationError())
         await abandon(id, cancellation: cancellation, sending: sending, reason: nil)
     }
@@ -108,7 +116,9 @@ public actor ACPConnection {
             if timedFromStart, let timeout { arm(timeout, id: id, method: method) }
             let sending = Task {
                 self.unsent.remove(id)
-                guard self.pending[id] != nil else { return }
+                guard self.pending[id] != nil else {
+                    return
+                }
                 do {
                     try await transport.send(data)
                 } catch let error as ACPError {
@@ -128,16 +138,22 @@ public actor ACPConnection {
     private func arm(_ timeout: Duration, id: JSONRPCID, method: String) {
         timeoutTasks[id] = Task {
             try? await Task.sleep(for: timeout)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             await self.expire(id: id, method: method)
         }
     }
 
     private func expire(id: JSONRPCID, method: String) async {
         let cancellation = cancellations[id], sending = sendTasks[id]
-        guard let continuation = takePending(id) else { return }
+        guard let continuation = takePending(id) else {
+            return
+        }
         continuation.resume(throwing: ACPError.timeout(method))
-        guard cancellation != nil else { return }
+        guard cancellation != nil else {
+            return
+        }
         await abandon(id, cancellation: cancellation, sending: sending, reason: "The request timed out.")
     }
 
@@ -164,7 +180,9 @@ public actor ACPConnection {
     }
 
     public func close() async {
-        guard !closed else { return }
+        guard !closed else {
+            return
+        }
         closed = true
         readerTask?.cancel()
         for task in timeoutTasks.values { task.cancel() }
@@ -199,7 +217,9 @@ public actor ACPConnection {
             }
         }
         let error = failure ?? closeError
-        guard !closed else { return }
+        guard !closed else {
+            return
+        }
         closed = true
         failAllPending(with: error ?? ACPError.transportClosed)
         if let closeHandler { await closeHandler(error) }
@@ -235,16 +255,16 @@ public actor ACPConnection {
             return
         }
         switch message {
-        case .result(let id, let result):
+        case let .result(id, result):
             responseHooks.removeValue(forKey: id)?(result)
             takePending(id)?.resume(returning: result)
-        case .error(let id, let error):
+        case let .error(id, error):
             if let id, let continuation = takePending(id) {
                 continuation.resume(throwing: ACPError.agentError(error))
             }
-        case .notification(let method, let params):
+        case let .notification(method, params):
             if let notificationHandler { await notificationHandler(method, params) }
-        case .request(let id, let method, let params):
+        case let .request(id, method, params):
             guard let requestHandler = replayHandlers.values.first ?? requestHandler else {
                 await respondError(id: id, error: .methodNotFound(method))
                 return
@@ -253,8 +273,10 @@ public actor ACPConnection {
             // (permission, fs, terminal) and must not block response correlation.
             Task {
                 switch await requestHandler(method, params) {
-                case .success(let result): await self.respond(id: id, result: result)
-                case .failure(let error): await self.respondError(id: id, error: error)
+                case .success(let result):
+                    await self.respond(id: id, result: result)
+                case .failure(let error):
+                    await self.respondError(id: id, error: error)
                 }
             }
         }

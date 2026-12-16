@@ -1206,3 +1206,46 @@ private struct MetalHostRepresentable: NSViewRepresentable {
         container.mount(host)
     }
 }
+
+extension TextViewMetalSmokeTests {
+    func testArmadaTokenDecorationsReachPresentedPixels() throws {
+        try skipUnlessMetalActivatable()
+        let source = String(repeating: "const greeting = \"Hello, a long decorated string\";\n", count: 6)
+        let host = try makeCapturingMetalTextView(text: source)
+        defer {
+            host.close()
+            TextView.allowsMetalDrawableCapture = false
+        }
+        let palette = ThemeCatalog.palette(id: "armada-dark", fallbackDark: true)
+        let data = try JSONEncoder().encode(palette)
+        func frame(_ override: [String: String]) throws -> NSBitmapImageRep {
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            json["highlights"] = ["string": override]
+            let custom = try JSONDecoder().decode(ThemePalette.self, from: JSONSerialization.data(withJSONObject: json))
+            let theme = PaletteTheme(palette: custom, postscriptName: nil)
+            host.textView.setState(TextViewState(text: source, theme: theme, language: .javaScript))
+            host.textView.layoutIfNeeded()
+            pumpMainRunLoop()
+            return try XCTUnwrap(host.textView.captureMetalPresentedLayer())
+        }
+        func saturatedPixels(_ image: NSBitmapImageRep, red: Bool) -> Int {
+            // Sample the middle of the string, away from the caret, gutter and minimap.
+            var count = 0
+            for y in 0..<image.pixelsHigh {
+                for x in stride(from: image.pixelsWide / 3, to: image.pixelsWide / 2, by: 2) {
+                    guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    let difference = color.redComponent - color.greenComponent
+                    if (red ? difference : -difference) > 0.45, color.blueComponent < 0.4 { count += 1 }
+                }
+            }
+            return count
+        }
+        let plain = try frame([:])
+        let background = try frame(["background": "#00FF00"])
+        XCTAssertGreaterThan(saturatedPixels(background, red: false), saturatedPixels(plain, red: false) + 500)
+        for effect in ["underline", "wavy", "dotted", "strikethrough"] {
+            let styled = try frame(["effect": effect, "effectColor": "#FF0000"])
+            XCTAssertGreaterThan(saturatedPixels(styled, red: true), saturatedPixels(plain, red: true) + 20, effect)
+        }
+    }
+}

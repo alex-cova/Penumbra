@@ -123,7 +123,9 @@ struct IDEAIModelSetupSheet: View {
             }
         }
         .task {
-            guard mode == .code else { return }
+            guard mode == .code else {
+                return
+            }
             await settings.refreshACPPath()
             await IDEACPAdapterManager.shared.load()
         }
@@ -184,7 +186,7 @@ struct IDEAIModelSetupSheet: View {
                 Divider()
                 switch item {
                 case .agents:
-                    IDEAIAgentSetup(agent: agent, use: use, openSettings: { isAgentSettingsPresented = true })
+                    IDEAIAgentSetup(agent: agent, use: use) { isAgentSettingsPresented = true }
                 case .apple:
                     IDEAIAppleSetup(settings: settings, mode: mode, use: use)
                 case .onDevice:

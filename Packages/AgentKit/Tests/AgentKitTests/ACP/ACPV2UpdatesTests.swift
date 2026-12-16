@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 /// `ACPV2Updates` turns v2 upserts into the v1 updates the session already understands.
 @Suite struct ACPV2UpdatesTests {
@@ -77,10 +77,19 @@ import Testing
     @Test func contentChunksAccumulateAndAnUpdateReplacesThem() throws {
         var converter = ACPV2Updates()
         _ = try convert(&converter, #"{"sessionUpdate":"tool_call_update","toolCallId":"c"}"#)
-        _ = try convert(&converter, #"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"c","content":{"type":"content","content":{"type":"text","text":"a"}}}"#)
-        let two = try convert(&converter, #"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"c","content":{"type":"content","content":{"type":"text","text":"b"}}}"#)
+        _ = try convert(
+            &converter,
+            #"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"c","#
+                + #""content":{"type":"content","content":{"type":"text","text":"a"}}}"#)
+        let two = try convert(
+            &converter,
+            #"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"c","#
+                + #""content":{"type":"content","content":{"type":"text","text":"b"}}}"#)
         #expect(two.first?["content"]?.arrayValue?.count == 2)
-        let replaced = try convert(&converter, #"{"sessionUpdate":"tool_call_update","toolCallId":"c","content":[{"type":"content","content":{"type":"text","text":"z"}}]}"#)
+        let replaced = try convert(
+            &converter,
+            #"{"sessionUpdate":"tool_call_update","toolCallId":"c","content":["#
+                + #"{"type":"content","content":{"type":"text","text":"z"}}]}"#)
         #expect(replaced.first?["content"]?.arrayValue?.count == 1)
         let cleared = try convert(&converter, #"{"sessionUpdate":"tool_call_update","toolCallId":"c","content":null}"#)
         #expect(cleared.first?["content"]?.arrayValue?.isEmpty == true)
@@ -88,13 +97,19 @@ import Testing
 
     @Test func aChunkForAnUnseenCallCreatesIt() throws {
         var converter = ACPV2Updates()
-        let out = try convert(&converter, #"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"new","content":{"type":"content","content":{"type":"text","text":"x"}}}"#)
+        let out = try convert(
+            &converter,
+            #"{"sessionUpdate":"tool_call_content_chunk","toolCallId":"new","#
+                + #""content":{"type":"content","content":{"type":"text","text":"x"}}}"#)
         #expect(out.first?.string("sessionUpdate") == "tool_call")
     }
 
     @Test func aDiffIsShownAsItsPatch() throws {
         var converter = ACPV2Updates()
-        let json = #"{"sessionUpdate":"tool_call_update","toolCallId":"c","kind":"edit","content":[{"type":"diff","changes":[{"operation":"modify","path":"/p/a.swift"},{"operation":"move","path":"/p/b.swift","oldPath":"/p/c.swift"}],"patch":{"format":"git_patch","text":"diff --git /p/a.swift /p/a.swift\n@@ -1 +1 @@\n-old\n+new\n"}}]}"#
+        let json = #"{"sessionUpdate":"tool_call_update","toolCallId":"c","kind":"edit","content":[{"type":"diff","#
+            + #""changes":[{"operation":"modify","path":"/p/a.swift"},{"operation":"move","path":"/p/b.swift","#
+            + #""oldPath":"/p/c.swift"}],"patch":{"format":"git_patch","text":"diff --git /p/a.swift /p/a.swift\n"#
+            + #"@@ -1 +1 @@\n-old\n+new\n"}}]}"#
         let out = try convert(&converter, json)
         let text = out.first?["content"]?.arrayValue?.first?["content"]?.string("text")
         #expect(text?.contains("modify /p/a.swift") == true)
@@ -103,13 +118,19 @@ import Testing
     }
 
     @Test func aDiffWithoutAPatchStillNamesTheFiles() {
-        let item: JSONValue = .object(["type": "diff", "changes": .array([.object(["operation": "add", "path": "/p/new.bin", "fileType": "binary"])])])
+        let item: JSONValue = .object([
+            "type": "diff",
+            "changes": .array([.object(["operation": "add", "path": "/p/new.bin", "fileType": "binary"])])
+        ])
         #expect(ACPV2Updates.describeDiff(item) == "add /p/new.bin")
     }
 
     @Test func anAgentOwnedTerminalIsShownAsItsOutputAndKeepsUpdating() throws {
         var converter = ACPV2Updates()
-        _ = try convert(&converter, #"{"sessionUpdate":"tool_call_update","toolCallId":"c","kind":"execute","content":[{"type":"terminal","terminalId":"t"}]}"#)
+        _ = try convert(
+            &converter,
+            #"{"sessionUpdate":"tool_call_update","toolCallId":"c","kind":"execute","#
+                + #""content":[{"type":"terminal","terminalId":"t"}]}"#)
         let hello = Data("hello ".utf8).base64EncodedString()
         let world = Data("world\n".utf8).base64EncodedString()
         _ = try convert(&converter, #"{"sessionUpdate":"terminal_output_chunk","terminalId":"t","data":"\#(hello)"}"#)
@@ -144,7 +165,10 @@ import Testing
 
     @Test func plansAndTheirRemovalMapToV1Plans() throws {
         var converter = ACPV2Updates()
-        let plan = try convert(&converter, #"{"sessionUpdate":"plan_update","planId":"p","plan":{"type":"items","entries":[{"content":"a","priority":"high","status":"cancelled"}]}}"#)
+        let plan = try convert(
+            &converter,
+            #"{"sessionUpdate":"plan_update","planId":"p","plan":{"type":"items","entries":["#
+                + #"{"content":"a","priority":"high","status":"cancelled"}]}}"#)
         #expect(plan.first?.string("sessionUpdate") == "plan")
         #expect(plan.first?["entries"]?.arrayValue?.first?.string("status") == "completed")
         let removed = try convert(&converter, #"{"sessionUpdate":"plan_removed","planId":"p"}"#)
@@ -153,9 +177,13 @@ import Testing
 
     @Test func aStateUpdateIsReportedAndNotForwarded() throws {
         var converter = ACPV2Updates()
-        let result = converter.convert(sessionId: "s", update: try update(#"{"sessionUpdate":"state_update","state":"idle","stopReason":"error","error":{"code":-32000,"message":"boom"}}"#))
+        let result = converter.convert(
+            sessionId: "s",
+            update: try update(
+                #"{"sessionUpdate":"state_update","state":"idle","stopReason":"error","#
+                    + #""error":{"code":-32000,"message":"boom"}}"#))
         #expect(result.updates.isEmpty)
-        #expect(result.state == ACPV2Updates.StateSignal(state: "idle", stopReason: "error", error: JSONRPCError(code: -32000, message: "boom")))
+        #expect(result.state == ACPV2Updates.StateSignal(state: "idle", stopReason: "error", error: JSONRPCError(code: -32_000, message: "boom")))
     }
 
     @Test func unknownAndSharedUpdatesPassThrough() throws {
@@ -174,7 +202,11 @@ import Testing
         let modes = converter.modes(from: options)
         #expect(modes?.string("currentModeId") == "default")
         #expect(converter.modeConfigID == "mode")
-        let changed = try convert(&converter, #"{"sessionUpdate":"config_option_update","configOptions":[{"configId":"mode","name":"Mode","category":"mode","type":"select","currentValue":"plan","options":[{"value":"default","name":"Default"},{"value":"plan","name":"Plan"}]}]}"#)
+        let changed = try convert(
+            &converter,
+            #"{"sessionUpdate":"config_option_update","configOptions":[{"configId":"mode","name":"Mode","#
+                + #""category":"mode","type":"select","currentValue":"plan","options":[{"value":"default","#
+                + #""name":"Default"},{"value":"plan","name":"Plan"}]}]}"#)
         #expect(changed.map { $0.string("sessionUpdate") } == ["config_option_update", "current_mode_update"])
         #expect(changed.last?.string("currentModeId") == "plan")
         #expect(changed.first?["configOptions"]?.arrayValue?.first?.string("id") == "mode")

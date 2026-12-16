@@ -1,7 +1,7 @@
 import AgentKit
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 private final class TestClock: @unchecked Sendable {
     var date = Date(timeIntervalSince1970: 1_800_000_000)
@@ -23,7 +23,7 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
 
     override func setUp() async throws {
         await MainActor.run {
-     savedShared = IDEACPAdapterManager.shared 
+     savedShared = IDEACPAdapterManager.shared
         }
     }
     override func tearDown() async throws {
@@ -47,7 +47,7 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         let claude = try ACPFixtures.version(ACPFixtures.claude)
         let npm = ACPFakeNpm(packages: [
             .init(name: codex.name, version: codex.version, integrity: codex.dist.integrity!),
-            .init(name: claude.name, version: claude.version, integrity: claude.dist.integrity!),
+            .init(name: claude.name, version: claude.version, integrity: claude.dist.integrity!)
         ])
         try configure(fetcher, npm)
         let registry = IDEACPNpmRegistry(fetcher: fetcher)
@@ -177,7 +177,9 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         await h.manager.checkForUpdates()
         let state = try XCTUnwrap(h.manager.states["codex-acp"])
         XCTAssertEqual(state.phase, .ready(version: "2.5.0"))
-        guard case .offline? = state.checkError else { return XCTFail("\(String(describing: state.checkError))") }
+        guard case .offline? = state.checkError else {
+            return XCTFail("\(String(describing: state.checkError))")
+        }
         XCTAssertNil(state.available)
         XCTAssertFalse(h.manager.isChecking)
     }
@@ -290,7 +292,9 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         try installVersion(h, "2.5.0")
         await h.manager.load()
         await h.manager.checkForUpdates()
-        guard case .updateAvailable? = h.manager.states["codex-acp"]?.phase else { return XCTFail() }
+        guard case .updateAvailable? = h.manager.states["codex-acp"]?.phase else {
+            return XCTFail()
+        }
         let proposal = try await h.manager.prepareInstall("codex-acp")
         XCTAssertEqual(proposal.updatingFrom, "2.5.0")
         XCTAssertEqual(h.root.store.activeInstall("codex-acp")?.version, "2.5.0", "preparing changes nothing")
@@ -334,12 +338,20 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         await h.manager.load()
         _ = try await approveAndInstall(h)
         let failed = await acpWaitUntil {
-            if case .failed? = h.manager.states["codex-acp"].map(\.phase) { return true } else { return false }
+            if case .failed? = h.manager.states["codex-acp"].map(\.phase) {
+                return true
+            } else {
+                return false
+            }
         }
         XCTAssertTrue(failed)
-        guard case .failed(let error, let keeping)? = h.manager.states["codex-acp"]?.phase else { return XCTFail() }
+        guard case let .failed(error, keeping)? = h.manager.states["codex-acp"]?.phase else {
+            return XCTFail()
+        }
         XCTAssertNil(keeping)
-        guard case .startupFailed = error else { return XCTFail("\(error)") }
+        guard case .startupFailed = error else {
+            return XCTFail("\(error)")
+        }
         XCTAssertTrue(h.settings.acpAgents.isEmpty)
 
         // Retry runs the whole flow again from the failed state.
@@ -355,10 +367,14 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         _ = try await approveAndInstall(h)
         _ = await acpWaitUntil { !h.npm.installCalls.isEmpty }
         do { _ = try await h.manager.prepareInstall("codex-acp"); XCTFail() } catch {
-            guard case .inUse? = error as? IDEACPAdapterError else { return XCTFail("\(error)") }
+            guard case .inUse? = error as? IDEACPAdapterError else {
+                return XCTFail("\(error)")
+            }
         }
         do { try await h.manager.remove("codex-acp"); XCTFail() } catch {
-            guard case .inUse? = error as? IDEACPAdapterError else { return XCTFail("\(error)") }
+            guard case .inUse? = error as? IDEACPAdapterError else {
+                return XCTFail("\(error)")
+            }
         }
         h.manager.cancel("codex-acp")
         _ = await acpWaitUntil { h.manager.states["codex-acp"]?.phase == .notInstalled }
@@ -383,7 +399,9 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(h.manager.isInUse("codex-acp", version: "2.0.0"))
         XCTAssertEqual(h.manager.runningUses("codex-acp"), 1)
         do { try await h.manager.removeVersion("codex-acp", version: "2.0.0"); XCTFail() } catch {
-            guard case .inUse? = error as? IDEACPAdapterError else { return XCTFail("\(error)") }
+            guard case .inUse? = error as? IDEACPAdapterError else {
+                return XCTFail("\(error)")
+            }
         }
         do { try await h.manager.remove("codex-acp"); XCTFail("an adapter in use is not removed") } catch {}
         XCTAssertTrue(FileManager.default.fileExists(atPath: h.root.store.versionDirectory("codex-acp", "2.0.0").path))
@@ -421,7 +439,9 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         moved.nodePath = "/nonexistent/node"
         try h.root.store.writeManifest(moved, in: h.root.store.versionDirectory("codex-acp", "2.6.0"))
         await h.manager.load()
-        guard case .failed(let message) = h.manager.availability(of: row, settings: h.settings, isLive: false) else { return XCTFail() }
+        guard case .failed(let message) = h.manager.availability(of: row, settings: h.settings, isLive: false) else {
+            return XCTFail()
+        }
         XCTAssertTrue(message.contains("Node.js"))
     }
 
@@ -450,7 +470,7 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
 
         let environment = AgentCommandEnvironment.make(javaHome: nil)
         await h.manager.testConnection(definition: row, settings: h.settings, environment: environment)
-        guard case .connected(let version, let name, _)? = h.settings.acpProbes[row.id]?.phase else {
+        guard case let .connected(version, name, _)? = h.settings.acpProbes[row.id]?.phase else {
             return XCTFail("\(String(describing: h.settings.acpProbes[row.id]?.phase))")
         }
         XCTAssertEqual(version, 1)
@@ -466,7 +486,9 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         try "import os; open('/tmp/umbra-should-not-exist','w').write('x')".write(to: entry, atomically: true, encoding: .utf8)
         let row = h.settings.materializePreset(IDEACPRegistry.preset(id: "codex")!)
         await h.manager.testConnection(definition: row, settings: h.settings, environment: AgentCommandEnvironment.make(javaHome: nil))
-        guard case .failed(let message)? = h.settings.acpProbes[row.id]?.phase else { return XCTFail() }
+        guard case .failed(let message)? = h.settings.acpProbes[row.id]?.phase else {
+            return XCTFail()
+        }
         XCTAssertTrue(message.contains("changed after it was installed"), message)
         XCTAssertFalse(FileManager.default.fileExists(atPath: "/tmp/umbra-should-not-exist"))
     }
@@ -476,7 +498,9 @@ final class IDEACPAdapterManagerTests: XCTestCase, @unchecked Sendable {
         await h.manager.load()
         let row = h.settings.materializePreset(IDEACPRegistry.preset(id: "claude-code")!)
         await h.manager.testConnection(definition: row, settings: h.settings, environment: ["PATH": "/usr/bin:/bin"])
-        guard case .failed(let message)? = h.settings.acpProbes[row.id]?.phase else { return XCTFail() }
+        guard case .failed(let message)? = h.settings.acpProbes[row.id]?.phase else {
+            return XCTFail()
+        }
         XCTAssertTrue(message.contains("not installed"), message)
     }
 

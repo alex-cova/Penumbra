@@ -59,17 +59,17 @@ struct IDEAgentPrices: Equatable {
         claude-sonnet-4-6 3.00 0.30 15.00
         claude-haiku-5 0.10 0.01 0.50
         claude-haiku-4-5 1.00 0.10 5.00
-        """,
+        """
     ]
 
-    static let `default` = IDEAgentPrices(text: defaultText)
+    static let `default` = Self(text: defaultText)
 
     /// One entry per line: `prefix input cachedInput output`. `#` starts a comment; a line that
     /// doesn't parse is skipped.
     init(text: String) {
         entries = text.components(separatedBy: .newlines).compactMap { raw in
             let line = raw.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-            let parts = line.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "," }).map(String.init)
+            let parts = line.split { $0 == " " || $0 == "\t" || $0 == "," }.map(String.init)
             guard parts.count == 4, let input = Double(parts[1]), let cached = Double(parts[2]), let output = Double(parts[3]),
                   input >= 0, cached >= 0, output >= 0
             else { return nil }
@@ -87,14 +87,18 @@ struct IDEAgentPrices: Equatable {
 
     /// Dollars for one turn's usage. Cached tokens are part of the input count; reasoning tokens part of the output.
     func cost(of usage: TokenUsage, model: String) -> Double? {
-        guard let entry = entry(for: model) else { return nil }
+        guard let entry = entry(for: model) else {
+            return nil
+        }
         let cached = min(usage.cachedInputTokens, usage.inputTokens)
         let fresh = usage.inputTokens - cached
         return (Double(fresh) * entry.input + Double(cached) * entry.cachedInput + Double(usage.outputTokens) * entry.output) / 1_000_000
     }
 
     static func format(_ dollars: Double) -> String {
-        if dollars < 0.005 { return "<$0.01" }
+        if dollars < 0.005 {
+            return "<$0.01"
+        }
         return "$" + String(format: dollars < 10 ? "%.2f" : "%.1f", dollars)
     }
 }
@@ -121,24 +125,24 @@ struct IDEAgentSavedTranscript: Codable {
     /// Messages written during that run and not yet delivered, so a quit does not lose them.
     var queued: [String]?
     /// The ACP agent this transcript is bound to. Absent on older files, which follow the default.
-    var acpPinnedAgentID: UUID? = nil
+    var acpPinnedAgentID: UUID?
     /// True when the chat was bound to Umbra Native, so a later ACP default does not take it.
-    var acpPinnedNative: Bool? = nil
+    var acpPinnedNative: Bool?
     /// The external agent's session id, when that agent advertised `session/load`. An id is not
     /// proof the session still exists; the next connection checks, and a failure starts a new one.
-    var acpSessionID: String? = nil
+    var acpSessionID: String?
     /// Agent, command, arguments, and workspace the session id was created with. A later launch
     /// that does not match does not reuse the id.
-    var acpLaunchFingerprint: String? = nil
+    var acpLaunchFingerprint: String?
     /// The earlier conversation a native session was handed (`ConversationHandoff`), which
     /// `read_conversation` reads by the handoff's numbers. Absent when no handoff happened.
-    var conversationArchive: [HandoffTurn]? = nil
+    var conversationArchive: [HandoffTurn]?
     /// Tokens per model id (main and helper models), for the usage view. Absent on older files, which
     /// attribute the session's total to the chat's model.
-    var usageByModel: [String: TokenUsage]? = nil
+    var usageByModel: [String: TokenUsage]?
     /// The chat's helper agents and their transcripts.
-    var subagents: [IDEAgentPersistedSubagent]? = nil
-    var recentRuns: [IDEAgentConversation.RecentRun]? = nil
-    var jobs: [IDEAgentPersistedJob]? = nil
-    var delegation: IDEAgentDelegation? = nil
+    var subagents: [IDEAgentPersistedSubagent]?
+    var recentRuns: [IDEAgentConversation.RecentRun]?
+    var jobs: [IDEAgentPersistedJob]?
+    var delegation: IDEAgentDelegation?
 }

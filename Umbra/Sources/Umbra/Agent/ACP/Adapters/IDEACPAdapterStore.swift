@@ -7,7 +7,9 @@ enum IDEACPPaths {
     /// `realpath(3)`: every symbolic link resolved. Nil when the path does not exist.
     static func real(_ url: URL) -> URL? {
         url.path.withCString { pointer in
-            guard let resolved = realpath(pointer, nil) else { return nil }
+            guard let resolved = realpath(pointer, nil) else {
+                return nil
+            }
             defer { free(resolved) }
             return URL(fileURLWithPath: String(cString: resolved))
         }
@@ -78,7 +80,9 @@ struct IDEACPAdapterStore: Sendable {
     /// else, such as the staging folder the install's handshake probe runs from.
     static func versionLockURL(forVersionDirectory directory: URL) -> URL? {
         let versions = directory.deletingLastPathComponent()
-        guard versions.lastPathComponent == "versions" else { return nil }
+        guard versions.lastPathComponent == "versions" else {
+            return nil
+        }
         return versions.deletingLastPathComponent()
             .appendingPathComponent("locks", isDirectory: true)
             .appendingPathComponent("version-\(directory.lastPathComponent)")
@@ -154,7 +158,9 @@ struct IDEACPAdapterStore: Sendable {
     /// nil when there is no `active.json`; throws when there is one that cannot be read.
     func readActive(_ id: String) throws -> IDEACPActiveManifest? {
         let url = activeURL(id)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
         do {
             return try Self.decoder().decode(IDEACPActiveManifest.self, from: Data(contentsOf: url))
         } catch {
@@ -220,7 +226,9 @@ struct IDEACPAdapterStore: Sendable {
     /// The active install, or nil when none is active or its files are not intact. Reads the
     /// manifests only; `verifyEntry` also hashes the entry script.
     func activeInstall(_ id: String) -> IDEACPActiveInstall? {
-        guard let active = try? readActive(id), let manifest = try? readManifest(id, active.version) else { return nil }
+        guard let active = try? readActive(id), let manifest = try? readManifest(id, active.version) else {
+            return nil
+        }
         return install(from: manifest)
     }
 
@@ -285,7 +293,9 @@ struct IDEACPAdapterStore: Sendable {
     }
 
     static func sha256(of url: URL) -> String? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        guard let handle = try? FileHandle(forReadingFrom: url) else {
+            return nil
+        }
         defer { try? handle.close() }
         var hasher = SHA256()
         while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
@@ -454,7 +464,9 @@ struct IDEACPAdapterStore: Sendable {
     @discardableResult
     func recover(_ id: String) -> RecoveryReport {
         var report = RecoveryReport()
-        guard FileManager.default.fileExists(atPath: adapterDirectory(id).path) else { return report }
+        guard FileManager.default.fileExists(atPath: adapterDirectory(id).path) else {
+            return report
+        }
         let staging = stagingDirectory(id)
         // Under the mutation lock: `activate` moves a replaced version aside into staging while
         // holding it.

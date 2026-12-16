@@ -17,8 +17,10 @@ import Testing
     private func shape(_ rows: [IDEAgentTranscriptRow]) -> [String] {
         rows.map { row in
             switch row {
-            case .entry(let entry): "\(entry.kind)"
-            case .work(let group): "work(\(group.entries.count))"
+            case .entry(let entry):
+                "\(entry.kind)"
+            case .work(let group):
+                "work(\(group.entries.count))"
             }
         }
     }
@@ -26,7 +28,7 @@ import Testing
     @Test func consecutiveCallsFoldIntoOneGroupBetweenMessages() {
         let entries = [
             text(.user, "fix it"), call("read_file"), call("grep"), call("read_file"),
-            text(.assistant, "Done."),
+            text(.assistant, "Done.")
         ]
         let rows = IDEAgentTranscriptRows.make(entries, isRunning: false)
         #expect(shape(rows) == ["user", "work(3)", "assistant"])
@@ -91,7 +93,7 @@ import Testing
         let entries = [
             call("edit_file", #"{"path":"A.java"}"#), call("write_file", #"{"path":"B.java"}"#),
             call("apply_patch", patch), call("run_command", #"{"command":"ls"}"#), call("gradle"),
-            text(.notice, "Retrying"), call("read_file"),
+            text(.notice, "Retrying"), call("read_file")
         ]
         let summary = IDEAgentTranscriptRows.summarize(entries)
         #expect(summary == IDEAgentWorkSummary(steps: 6, filesEdited: 3, commands: 2))
@@ -115,29 +117,29 @@ import Testing
 }
 
 @Suite struct IDEAgentScrollPinTests {
-    private func metrics(_ offset: CGFloat, content: CGFloat = 2000, viewport: CGFloat = 500) -> IDEAgentScrollMetrics {
+    private func metrics(_ offset: CGFloat, content: CGFloat = 2_000, viewport: CGFloat = 500) -> IDEAgentScrollMetrics {
         IDEAgentScrollMetrics(offset: offset, contentHeight: content, viewportHeight: viewport)
     }
 
     @Test func reachingTheBottomPins() {
-        #expect(IDEAgentScrollPin.isPinned(wasPinned: false, from: metrics(800), to: metrics(1480), userIsScrolling: true))
+        #expect(IDEAgentScrollPin.isPinned(wasPinned: false, from: metrics(800), to: metrics(1_480), userIsScrolling: true))
     }
 
     @Test func scrollingUpUnpins() {
-        #expect(!IDEAgentScrollPin.isPinned(wasPinned: true, from: metrics(1500), to: metrics(1200), userIsScrolling: true))
+        #expect(!IDEAgentScrollPin.isPinned(wasPinned: true, from: metrics(1_500), to: metrics(1_200), userIsScrolling: true))
     }
 
     @Test func aWheelWithoutAPhaseUnpinsWhenOnlyTheOffsetMoved() {
-        #expect(!IDEAgentScrollPin.isPinned(wasPinned: true, from: metrics(1500), to: metrics(1300), userIsScrolling: false))
+        #expect(!IDEAgentScrollPin.isPinned(wasPinned: true, from: metrics(1_500), to: metrics(1_300), userIsScrolling: false))
     }
 
     @Test func newOutputBelowDoesNotUnpin() {
-        let grown = metrics(1500, content: 2600)
-        #expect(IDEAgentScrollPin.isPinned(wasPinned: true, from: metrics(1500), to: grown, userIsScrolling: false))
+        let grown = metrics(1_500, content: 2_600)
+        #expect(IDEAgentScrollPin.isPinned(wasPinned: true, from: metrics(1_500), to: grown, userIsScrolling: false))
     }
 
     @Test func newOutputDoesNotPinAReaderWhoScrolledUp() {
-        let grown = metrics(400, content: 2600)
+        let grown = metrics(400, content: 2_600)
         #expect(!IDEAgentScrollPin.isPinned(wasPinned: false, from: metrics(400), to: grown, userIsScrolling: false))
     }
 
@@ -164,7 +166,7 @@ import Testing
         func text(_ kind: IDEAgentEntry.Kind, _ text: String) -> IDEAgentEntry { IDEAgentEntry(kind: kind, text: text) }
         let entries = [
             text(.user, "fix it"), call("read_file"), call("grep"), text(.assistant, "Done."),
-            text(.user, "and the tests?"), text(.assistant, "Yes."),
+            text(.user, "and the tests?"), text(.assistant, "Yes.")
         ]
         let rows = IDEAgentTranscriptRows.make(entries, isRunning: false)
         #expect(rows.map(\.startsTurn) == [true, false, false, true, false])
@@ -173,9 +175,17 @@ import Testing
 
 @Suite struct IDEAgentWorkGroupExpansionTests {
     private func expanded(
-        toggle: Bool? = nil, isLive: Bool, wasOpenWhileLive: Bool = false, isPinned: Bool = true
+        forcedOpen: Bool = false, forcedClosed: Bool = false, isLive: Bool,
+        wasOpenWhileLive: Bool = false, isPinned: Bool = true
     ) -> Bool {
-        IDEAgentWorkGroupExpansion.isExpanded(
+        let toggle: IDEAgentWorkGroupExpansion.Toggle = if forcedClosed {
+            .collapsed
+        } else if forcedOpen {
+            .expanded
+        } else {
+            .automatic
+        }
+        return IDEAgentWorkGroupExpansion.isExpanded(
             toggle: toggle, isLive: isLive, wasOpenWhileLive: wasOpenWhileLive, isPinned: isPinned)
     }
 
@@ -192,9 +202,9 @@ import Testing
     }
 
     @Test func theUsersOwnToggleAlwaysWins() {
-        #expect(!expanded(toggle: false, isLive: true))
-        #expect(expanded(toggle: true, isLive: false))
-        #expect(!expanded(toggle: false, isLive: false, wasOpenWhileLive: true, isPinned: false))
+        #expect(!expanded(forcedClosed: true, isLive: true))
+        #expect(expanded(forcedOpen: true, isLive: false))
+        #expect(!expanded(forcedClosed: true, isLive: false, wasOpenWhileLive: true, isPinned: false))
     }
 
     @Test func theOpenGroupsAreRemembered() {

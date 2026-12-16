@@ -43,7 +43,7 @@ struct IDEAgentPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            let _ = IDEBodyDiagnostics.note("IDEAgentPanel")
+            _ = IDEBodyDiagnostics.note("IDEAgentPanel")
             header
             if placement != .aiMode, agent.conversations.count > 1 { IDEAgentTabsBar(agent: agent) }
             // The Plan tab beside the conversation shows the checklist, so the strip would say it twice.
@@ -55,8 +55,7 @@ struct IDEAgentPanel: View {
                     query: $findQuery,
                     position: IDEAgentTranscriptFind.position(of: findCurrent, in: findMatches),
                     hasMatches: !findMatches.isEmpty, focusRequest: findFocusRequest,
-                    step: stepFind, close: closeFind,
-                    focusChanged: { agent.isFindFieldFocused = $0 })
+                    step: stepFind, close: closeFind) { agent.isFindFieldFocused = $0 }
             }
             if placement == .aiMode, agent.entryCount == 0 {
                 aiEmptyGreeting
@@ -86,8 +85,8 @@ struct IDEAgentPanel: View {
             IDEAgentComposerView(
                 agent: agent, settings: settings, isAIMode: isAIMode, composerState: composerState,
                 composerHeight: $composerHeight, acceptRequest: $acceptRequest, lastEscape: $lastEscape,
-                openSettings: { isSettingsPresented = true },
                 isPendingCardVisible: agent.selected.pendingDecision.map { pendingVisibility[$0.id] ?? true } ?? true,
+                openSettings: { isSettingsPresented = true },
                 showEntry: { scrollTarget = $0 })
             .equatable()
         }
@@ -97,7 +96,9 @@ struct IDEAgentPanel: View {
         .task(id: FindKey(query: agent.isFindBarOpen ? findQuery : "", chat: agent.selectedID, count: agent.entryCount)) {
             // Typing settles first; the transcript growing finds again without moving the view.
             try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             findMatches = IDEAgentTranscriptFind.matches(agent.isFindBarOpen ? findQuery : "", in: agent.entries)
             if findCurrent.map({ !findMatches.contains($0) }) ?? true {
                 findCurrent = findMatches.first
@@ -106,7 +107,9 @@ struct IDEAgentPanel: View {
         }
         .task(id: agent.selected.pendingDecision?.id) {
             // A card that has not said whether it is on screen (its row was never built) is out of view.
-            guard let id = agent.selected.pendingDecision?.id else { return }
+            guard let id = agent.selected.pendingDecision?.id else {
+                return
+            }
             try? await Task.sleep(for: .milliseconds(300))
             if !Task.isCancelled, pendingVisibility[id] == nil { pendingVisibility[id] = false }
         }
@@ -137,7 +140,7 @@ struct IDEAgentPanel: View {
     private var header: some View {
         HStack(spacing: 2) {
             headerTitle
-            IDEACPProviderMenu(agent: agent, openSettings: { isSettingsPresented = true })
+            IDEACPProviderMenu(agent: agent) { isSettingsPresented = true }
 
             if agent.usage.inputTokens + agent.usage.outputTokens > 0 {
                 Text("\(IDEAgentFormat.tokens(agent.usage.inputTokens + agent.usage.outputTokens)) tokens"
@@ -202,7 +205,7 @@ struct IDEAgentPanel: View {
                 isDelegating = true
             }
             .sheet(isPresented: $isDelegating) {
-                IDEAgentWorkerSheet(agent: agent, manage: { isSettingsPresented = true })
+                IDEAgentWorkerSheet(agent: agent) { isSettingsPresented = true }
             }
             IDEIconButton(systemImage: "list.bullet.rectangle", help: "Agent Activity", isActive: isActivityPresented) {
                 isActivityPresented.toggle()
@@ -294,7 +297,9 @@ struct IDEAgentPanel: View {
     }
 
     private func stepFind(_ step: Int) {
-        guard let next = IDEAgentTranscriptFind.next(after: findCurrent, by: step, in: findMatches) else { return }
+        guard let next = IDEAgentTranscriptFind.next(after: findCurrent, by: step, in: findMatches) else {
+            return
+        }
         findCurrent = next
         reveal(next)
     }
@@ -311,7 +316,9 @@ struct IDEAgentPanel: View {
     private func reveal(_ entryID: UUID) {
         agent.selected.openSubagentID = nil
         let rows = IDEAgentTranscriptRows.make(agent.entries, isRunning: agent.isRunning)
-        guard let rowID = IDEAgentTranscriptRows.rowID(containing: entryID, in: rows) else { return }
+        guard let rowID = IDEAgentTranscriptRows.rowID(containing: entryID, in: rows) else {
+            return
+        }
         if rowID != entryID, groupToggles[rowID] != true {
             groupToggles[rowID] = true
             // The group's cards exist only after it has opened.

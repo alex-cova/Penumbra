@@ -1,11 +1,11 @@
 import AgentKit
-import XCTest
-import UmbraAgentSupport
 @testable import Umbra
+import UmbraAgentSupport
+import XCTest
 
 @MainActor
 final class IDEAgentJobsTests: XCTestCase, @unchecked Sendable {
-    private var project: URL!
+    private var project = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
     private var hosts: [CommandHost] = []
 
     override func setUpWithError() throws {
@@ -90,7 +90,7 @@ final class IDEAgentJobsTests: XCTestCase, @unchecked Sendable {
 
         let data = try XCTUnwrap(IDEAgentSavedTranscript.encode(
             entries: [], cost: nil, jobs: [running, finished].map(IDEAgentPersistedJob.init)))
-        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("very-secret"))
+        XCTAssertFalse((String(bytes: data, encoding: .utf8) ?? "").contains("very-secret"))
         let jobs = IDEAgentJobs()
         jobs.reset(to: IDEAgentSavedTranscript.jobs(in: data))
 
@@ -138,7 +138,7 @@ final class IDEAgentJobsTests: XCTestCase, @unchecked Sendable {
     func testAUserCommandSurvivesSwitchingChatsAndRunsAgainWithoutTakingTheTurn() async throws {
         let host = CommandHost(root: project)
         hosts.append(host)
-        let controller = IDEAgentController(settings: makeSettings(), clientFactory: { _ in MockLLMClient(turns: []) })
+        let controller = IDEAgentController(settings: makeSettings()) { _ in MockLLMClient(turns: []) }
         controller.attach(host: host)
         let chat = controller.selected
         chat.runShell("sleep 1; echo ran >> runs.txt")
@@ -175,7 +175,7 @@ final class IDEAgentJobsTests: XCTestCase, @unchecked Sendable {
     func testABackgroundCommandLeavesTheChatFreeUntilStopped() async throws {
         let host = CommandHost(root: project)
         hosts.append(host)
-        let controller = IDEAgentController(settings: makeSettings(), clientFactory: { _ in MockLLMClient(turns: []) })
+        let controller = IDEAgentController(settings: makeSettings()) { _ in MockLLMClient(turns: []) }
         controller.attach(host: host)
         let chat = controller.selected
         chat.draft = "!echo serving; sleep 30 &"
@@ -195,7 +195,7 @@ final class IDEAgentJobsTests: XCTestCase, @unchecked Sendable {
     func testEmptyingAChatStopsItsJobs() async throws {
         let host = CommandHost(root: project)
         hosts.append(host)
-        let conversation = IDEAgentConversation(settings: makeSettings(), store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let conversation = IDEAgentConversation(settings: makeSettings(), store: nil) { _ in MockLLMClient(turns: []) }
         conversation.host = host
         conversation.runShell("sleep 3; touch late")
         await waitFor("it runs") { conversation.jobs.hasRunning }
@@ -216,7 +216,7 @@ final class IDEAgentJobsTests: XCTestCase, @unchecked Sendable {
         settings.setACPAllowed(true, agentID: definition.id)
         let host = CommandHost(root: project)
         hosts.append(host)
-        let conversation = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let conversation = IDEAgentConversation(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         conversation.host = host
         conversation.submit(text: "start the servers")
         await waitFor("the turn ends with both running") { !conversation.isRunning && conversation.jobs.running.count == 2 }

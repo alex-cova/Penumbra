@@ -27,7 +27,8 @@ struct IDEPreferencesDetail: View {
                     fontName: preferences.fontName,
                     fontSize: preferences.fontSize,
                     tabWidth: preferences.tabWidth,
-                    useSpacesForTab: preferences.useSpacesForTab
+                    useSpacesForTab: preferences.useSpacesForTab,
+                    ligatures: preferences.fontLigatures
                 )
             }
         }

@@ -24,53 +24,61 @@ struct IDEAgentActivityView: View {
             if run.endedAt == nil, agent.conversations.contains(where: { $0.conversationID == run.conversationID && $0.isRunning }) {
                 return nil
             }
-            return RecentActivity(id: run.id, date: run.endedAt ?? run.startedAt, title: run.scheduleName,
-                                  detail: "Schedule · \(run.outcome ?? "No outcome recorded")", symbol: "calendar",
-                                  open: { openScheduled(run.conversationID) })
+            return RecentActivity(
+                id: run.id, date: run.endedAt ?? run.startedAt, title: run.scheduleName,
+                detail: "Schedule · \(run.outcome ?? "No outcome recorded")", symbol: "calendar"
+            ) { openScheduled(run.conversationID) }
         }
         for conversation in agent.conversations {
             if !scheduledIDs.contains(conversation.conversationID) {
                 items += conversation.recentRuns.filter { $0.conversationID == conversation.conversationID }.map { run in
                     RecentActivity(id: run.id, date: run.finishedAt, title: run.title,
-                                   detail: "\(run.provider) · \(run.outcome)", symbol: "clock",
-                                   open: { open(conversation, run.promptID) })
+                                   detail: "\(run.provider) · \(run.outcome)", symbol: "clock") { open(conversation, run.promptID) }
                 }
             }
             items += conversation.subagents.all.compactMap { child in
-                guard !child.isLive, let date = child.finishedAt else { return nil }
-                return RecentActivity(id: UUID(), date: date, title: child.title,
-                                      detail: "Subagent · \(child.stateText) · \(conversation.title)", symbol: "person.2",
-                                      open: { openSubagent(conversation, child.id) })
+                guard !child.isLive, let date = child.finishedAt else {
+                    return nil
+                }
+                return RecentActivity(
+                    id: UUID(), date: date, title: child.title,
+                    detail: "Subagent · \(child.stateText) · \(conversation.title)",
+                    symbol: "person.2"
+                ) { openSubagent(conversation, child.id) }
             }
             // A command no card shows (run again, or a terminal the agent never reported) is listed by its job.
             items += conversation.commandItems.filter { !$0.isInTranscript && !$0.isRunning }.compactMap { command in
-                guard let date = command.finishedAt else { return nil }
+                guard let date = command.finishedAt else {
+                    return nil
+                }
                 return RecentActivity(id: command.id, date: date, title: command.line,
                                       detail: "Command · \(command.note ?? "Finished") · \(conversation.title)",
-                                      symbol: "terminal", open: { open(conversation, nil) })
+                                      symbol: "terminal") { open(conversation, nil) }
             }
             items += conversation.entries.suffix(60).compactMap { entry -> RecentActivity? in
-                guard let date = entry.toolFinishedAt else { return nil }
+                guard let date = entry.toolFinishedAt else {
+                    return nil
+                }
                 if entry.kind == .notice {
                     return RecentActivity(id: entry.id, date: date, title: entry.text, detail: conversation.title,
-                                          symbol: "person.2", open: { open(conversation, entry.id) })
+                                          symbol: "person.2") { open(conversation, entry.id) }
                 }
-                guard case .toolCall(let name) = entry.kind, let result = entry.output else { return nil }
+                guard case .toolCall(let name) = entry.kind, let result = entry.output else {
+                    return nil
+                }
                 let outcome = result.isError ? "Failed" : "Finished"
                 if let command = IDEAgentCommandLog.commandLine(name: name, arguments: entry.text) {
                     // Left running after its call finished: it is under Active.
                     guard !conversation.jobs.running.contains(where: { $0.callID != nil && $0.callID == entry.callID })
                     else { return nil }
                     return RecentActivity(id: entry.id, date: date, title: command,
-                                          detail: "Command · \(outcome) · \(conversation.title)", symbol: "terminal",
-                                          open: { open(conversation, entry.id) })
+                                          detail: "Command · \(outcome) · \(conversation.title)", symbol: "terminal") { open(conversation, entry.id) }
                 }
                 // A call whose child has a record is listed through the record below.
                 guard name == "task" || name == "explore", entry.subagentIDs.isEmpty,
                       (try? JSONValue(parsing: entry.text))?["background"]?.boolValue != true else { return nil }
                 return RecentActivity(id: entry.id, date: date, title: IDEAgentToolSummary.title(name: name, arguments: entry.text),
-                                      detail: "Subagent · \(outcome) · \(conversation.title)", symbol: "person.2",
-                                      open: { open(conversation, entry.id) })
+                                      detail: "Subagent · \(outcome) · \(conversation.title)", symbol: "person.2") { open(conversation, entry.id) }
             }
         }
         return Array(items.sorted { $0.date > $1.date }.prefix(16))
@@ -127,8 +135,12 @@ struct IDEAgentActivityView: View {
     }
 
     private func stopAction(_ command: IDEAgentCommandItem, in conversation: IDEAgentConversation) -> (() -> Void)? {
-        if let job = command.jobID, command.canStop { return { conversation.jobs.stop(job) } }
-        guard conversation.canStopCommand(entryID: command.id) else { return nil }
+        if let job = command.jobID, command.canStop {
+            return { conversation.jobs.stop(job) }
+        }
+        guard conversation.canStopCommand(entryID: command.id) else {
+            return nil
+        }
         return { conversation.stopCommand(entryID: command.id) }
     }
 

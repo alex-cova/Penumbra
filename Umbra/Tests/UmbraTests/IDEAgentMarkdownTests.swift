@@ -9,7 +9,7 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
 
     func testHeadingsParagraphsAndLineBreaks() {
         XCTAssertEqual(parse("# Title\n\nFirst line\nsecond line\n\nNext"), [
-            .heading(level: 1, text: "Title"), .paragraph("First line\nsecond line"), .paragraph("Next"),
+            .heading(level: 1, text: "Title"), .paragraph("First line\nsecond line"), .paragraph("Next")
         ])
         XCTAssertEqual(parse("###### Six"), [.heading(level: 6, text: "Six")])
         XCTAssertEqual(parse("####### seven"), [.paragraph("####### seven")], "past six hashes it is text")
@@ -21,7 +21,7 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
             .listItem(marker: "•", indent: 0, text: "one"), .listItem(marker: "•", indent: 1, text: "nested"),
             .listItem(marker: "•", indent: 0, text: "star"), .listItem(marker: "•", indent: 0, text: "plus"),
             .listItem(marker: "1.", indent: 0, text: "first"), .listItem(marker: "2.", indent: 0, text: "second"),
-            .listItem(marker: "10.", indent: 0, text: "tenth"),
+            .listItem(marker: "10.", indent: 0, text: "tenth")
         ])
         XCTAssertEqual(parse("-not a list"), [.paragraph("-not a list")])
         XCTAssertEqual(parse("999. still a list"), [.listItem(marker: "999.", indent: 0, text: "still a list")])
@@ -31,7 +31,7 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
     func testFencedCodeKeepsItsTextAndLanguageAndSurvivesMarkdownInside() {
         let blocks = parse("Before\n```swift\nlet x = 1\n# not a heading\n- not a list\n```\nAfter")
         XCTAssertEqual(blocks, [
-            .paragraph("Before"), .code(language: "swift", text: "let x = 1\n# not a heading\n- not a list"), .paragraph("After"),
+            .paragraph("Before"), .code(language: "swift", text: "let x = 1\n# not a heading\n- not a list"), .paragraph("After")
         ])
         XCTAssertEqual(parse("~~~\nplain\n~~~"), [.code(language: nil, text: "plain")])
     }
@@ -44,11 +44,11 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
     func testAnUnfencedDrawingIsMonospacedCodeWithItsIndentation() {
         let drawing = "┌────┬────┐\n│ A  │ B  │\n└────┴────┘\n   ▼\n  ├── c"
         XCTAssertEqual(parse("Layout:\n\n\(drawing)\n\nDone"), [
-            .paragraph("Layout:"), .code(language: nil, text: drawing), .paragraph("Done"),
+            .paragraph("Layout:"), .code(language: nil, text: drawing), .paragraph("Done")
         ])
         XCTAssertEqual(parse("a │ b"), [.paragraph("a │ b")], "one stray stroke in prose stays prose")
         XCTAssertEqual(parse("Text\n┌──┐\n│x │\n└──┘"), [
-            .paragraph("Text"), .code(language: nil, text: "┌──┐\n│x │\n└──┘"),
+            .paragraph("Text"), .code(language: nil, text: "┌──┐\n│x │\n└──┘")
         ])
     }
 
@@ -63,7 +63,7 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(parse("--"), [.paragraph("--")])
         let source = "| Name | Size |\n|------|-----:|\n| A.java | 12 |\n| B | 7 |"
         XCTAssertEqual(parse(source), [.table(IDEAgentMarkdownTable(
-            header: ["Name", "Size"], alignments: [.none, .trailing],
+            header: ["Name", "Size"], alignments: [.unset, .trailing],
             rows: [["A.java", "12"], ["B", "7"]], source: source))])
     }
 
@@ -77,7 +77,7 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
 
     func testTableColumnAlignmentComesFromTheDelimiterRow() throws {
         let parsed = try table("| a | b | c | d |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |")
-        XCTAssertEqual(parsed.alignments, [.leading, .center, .trailing, .none])
+        XCTAssertEqual(parsed.alignments, [.leading, .center, .trailing, .unset])
     }
 
     func testATableNeedsItsDelimiterRow() {
@@ -91,7 +91,7 @@ final class IDEAgentMarkdownTests: XCTestCase, @unchecked Sendable {
         let parsed = try table("Name | Size\n--- | ---:\nA | 1")
         XCTAssertEqual(parsed.header, ["Name", "Size"])
         XCTAssertEqual(parsed.rows, [["A", "1"]])
-        XCTAssertEqual(parsed.alignments, [.none, .trailing])
+        XCTAssertEqual(parsed.alignments, [.unset, .trailing])
     }
 
     func testEscapedPipesAndCodeSpansStayInTheirCell() throws {
@@ -191,7 +191,7 @@ final class IDEAgentPlanFlowTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         settings.mode = .plan
         let client = MockLLMClient(turns: turns)
-        let controller = IDEAgentController(settings: settings, store: store, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings, store: store) { _ in client }
         controller.attach(host: workspace.agentBridge)
         controller.newConversation()
         return (controller, client)
@@ -209,7 +209,7 @@ final class IDEAgentPlanFlowTests: XCTestCase, @unchecked Sendable {
             planCall,
             .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)),
             .toolCalls((id: "e", name: "edit_file", arguments: #"{"path":"A.txt","old_string":"two","new_string":"2"}"#)),
-            .text("done"),
+            .text("done")
         ])
         controller.draft = "change two to 2"
         controller.submit()

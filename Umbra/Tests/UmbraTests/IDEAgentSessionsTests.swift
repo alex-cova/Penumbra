@@ -1,7 +1,7 @@
 import AgentKit
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 @MainActor
 final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
@@ -44,7 +44,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
     ) -> (IDEAgentController, MockLLMClient) {
         let client = client ?? MockLLMClient(turns: turns)
         let controller = IDEAgentController(
-            settings: settings ?? makeSettings(), store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
+            settings: settings ?? makeSettings(), store: SessionStore(directory: storeDirectory)) { _ in client }
         controller.attach(host: workspace.agentBridge)
         return (controller, client)
     }
@@ -65,7 +65,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
 
     func testANetworkFailureCanBeRetriedAfterRelaunchWithoutSendingTheMessageTwice() async throws {
         let (first, _) = makeController([
-            MockTurn([], failure: .unreachable("Could not connect to localhost.")),
+            MockTurn([], failure: .unreachable("Could not connect to localhost."))
         ])
         await run(first, "hello")
         XCTAssertTrue(first.entries.last?.canRetry == true)
@@ -89,7 +89,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
     func testAConversationIsSavedAndComesBackInANewController() async throws {
         try "hello\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
         let (first, _) = makeController([
-            .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)), .text("It says hello."),
+            .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)), .text("It says hello.")
         ])
         await run(first, "what does A.txt say?")
         XCTAssertEqual(first.history.count, 1)
@@ -111,7 +111,9 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         await run(second, "and again?")
         let items = try XCTUnwrap(secondClient.requests.first).items
         XCTAssertEqual(items.count, 5, "the earlier turns went back to the model: user, call, output, answer, new user")
-        guard case .user(let sent) = items[0] else { return XCTFail("first item should be the original message") }
+        guard case .user(let sent) = items[0] else {
+            return XCTFail("first item should be the original message")
+        }
         XCTAssertTrue(sent.hasSuffix("what does A.txt say?"))
         XCTAssertEqual(second.history.count, 1, "the resumed conversation is updated, not duplicated")
     }
@@ -197,7 +199,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
 
     func testNoStoreMeansNothingIsWritten() async throws {
         let client = MockLLMClient(turns: [.text("hi")])
-        let controller = IDEAgentController(settings: makeSettings(), clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: makeSettings()) { _ in client }
         controller.attach(host: workspace.agentBridge)
         await run(controller, "hello")
         XCTAssertTrue(controller.history.isEmpty)
@@ -291,7 +293,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         try "hello\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
         let slowSecondTurn = MockTurn([.textDelta("still working"), .finished(.completed)], delayPerEvent: .seconds(5))
         let (first, _) = makeController([
-            .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)), slowSecondTurn,
+            .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)), slowSecondTurn
         ])
         let id = first.conversationID
         first.draft = "read it"
@@ -357,7 +359,9 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(second.entries.contains { $0.canResume }, "the button is gone once used")
         let sent = try XCTUnwrap(client.requests.first).items
         XCTAssertEqual(sent.count, 4)
-        guard case .user(let note) = sent[3] else { return XCTFail("the run should end with the resume note") }
+        guard case .user(let note) = sent[3] else {
+            return XCTFail("the run should end with the resume note")
+        }
         XCTAssertTrue(note.hasPrefix("[Note from the editor, not from the user]") && note.contains("app was closed"))
         XCTAssertEqual(sent.filter { if case .user = $0 { true } else { false } }.count, 2, "no message was added by the user")
     }
@@ -455,7 +459,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         let (controller, _) = makeController([
             .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)),
             .toolCalls((id: "e", name: "edit_file", arguments: #"{"path":"A.txt","old_string":"two","new_string":"2"}"#)),
-            .text("done"),
+            .text("done")
         ], settings: settings)
         controller.draft = "change it"
         controller.send()
@@ -495,7 +499,9 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         let second = try XCTUnwrap(client.requests.last)
         XCTAssertFalse(second.tools.map(\.name).contains("edit_file"), "plan withholds the edit tools from the next request")
         XCTAssertEqual(second.items.count, 4, "the first exchange carried over, then the second message and the mode note")
-        guard case .user(let note) = second.items[3] else { return XCTFail("expected the mode note, got \(second.items[3])") }
+        guard case .user(let note) = second.items[3] else {
+            return XCTFail("expected the mode note, got \(second.items[3])")
+        }
         XCTAssertTrue(note.hasPrefix("[Note from the editor, not from the user]") && note.contains("Plan"))
     }
 
@@ -516,7 +522,7 @@ final class IDEAgentSessionsTests: XCTestCase, @unchecked Sendable {
         let settings = makeSettings()
         settings.secretFilePatternsText = "*.vault\n"
         let (controller, _) = makeController([
-            .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"prod.vault"}"#)), .text("refused"),
+            .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"prod.vault"}"#)), .text("refused")
         ], settings: settings)
         await run(controller, "read it")
         let tool = try XCTUnwrap(controller.entries.first { $0.callID == "r" })

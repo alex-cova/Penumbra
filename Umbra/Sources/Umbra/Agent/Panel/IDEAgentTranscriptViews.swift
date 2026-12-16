@@ -130,10 +130,11 @@ struct IDEAgentUserRow: View {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
                 IDEAgentFileChips.text(
                     IDEAgentFormat.userMessage(entry.text) { path in
-                        guard let root = workspace.project.rootURL else { return false }
+                        guard let root = workspace.project.rootURL else {
+                            return false
+                        }
                         return IDEAgentFileLinks.resolve(path, under: root) != nil
-                    },
-                    isProjectFile: { IDEAgentFileChips.isProjectFile($0, in: workspace) })
+                    }) { IDEAgentFileChips.isProjectFile($0, in: workspace) }
                     .tint(IDEAppearance.ColorToken.accent)
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(IDEAppearance.ColorToken.foreground)
@@ -178,14 +179,18 @@ struct IDEAgentBubbleLayout: Layout {
     var fraction: CGFloat = 0.85
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let child = subviews.first else { return .zero }
+        guard let child = subviews.first else {
+            return .zero
+        }
         let width = proposal.width ?? child.sizeThatFits(.unspecified).width
         let size = child.sizeThatFits(ProposedViewSize(width: width * fraction, height: nil))
         return CGSize(width: proposal.width ?? size.width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let child = subviews.first else { return }
+        guard let child = subviews.first else {
+            return
+        }
         let size = child.sizeThatFits(ProposedViewSize(width: bounds.width * fraction, height: nil))
         child.place(
             at: CGPoint(x: bounds.maxX - size.width, y: bounds.minY), anchor: .topLeading,

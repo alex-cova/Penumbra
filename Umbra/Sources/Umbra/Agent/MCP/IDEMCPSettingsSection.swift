@@ -142,8 +142,9 @@ struct IDEMCPSettingsSection: View {
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(.red)
         }
-        Text("A project's servers never start on their own: the first chat asks, and a change to a server's command, arguments, environment, URL or " +
-            "headers asks again.")
+        Text("A project's servers never start on their own: the first chat asks, and a change "
+            + "to a server's command, arguments, environment, URL or "
+            + "headers asks again.")
             .font(IDEAppearance.Typography.caption)
             .foregroundStyle(IDEAppearance.ColorToken.muted)
     }
@@ -186,13 +187,16 @@ struct IDEMCPSettingsSection: View {
             }
         }
     }
+}
 
+extension IDEMCPSettingsSection {
     /// What a server lists besides tools, and whether the agent may read its resources on its own.
     @ViewBuilder
     private func listsRow(for id: String) -> some View {
         if let state = manager?.states.first(where: { $0.id == id }), let key = state.grantKey,
            state.resources > 0 || state.prompts > 0 || store.allowsModelResources(key) {
-            Text("\(state.resources) resource\(state.resources == 1 ? "" : "s") (@mcp:) · \(state.prompts) prompt\(state.prompts == 1 ? "" : "s") (/mcp__)")
+            Text("\(state.resources) resource\(state.resources == 1 ? "" : "s") (@mcp:) · "
+                + "\(state.prompts) prompt\(state.prompts == 1 ? "" : "s") (/mcp__)")
                 .font(IDEAppearance.Typography.caption)
                 .foregroundStyle(IDEAppearance.ColorToken.muted)
             Toggle("Let the agent list and read this server's resources", isOn: store.modelResourcesBinding(key: key))

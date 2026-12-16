@@ -19,8 +19,10 @@ struct IDEACPChosenSettings: Equatable {
         /// Names the step so one that did not take effect is not tried twice in a row.
         var key: String {
             switch self {
-            case .setModel: "model"
-            case .setOption(let id, _): "option:\(id)"
+            case .setModel:
+                "model"
+            case .setOption(let id, _):
+                "option:\(id)"
             }
         }
     }
@@ -40,9 +42,13 @@ struct IDEACPChosenSettings: Equatable {
 
     /// An option of the agent's `mode` category is not kept: Umbra sets it from the chat's permission mode.
     mutating func chooseOption(_ option: ACPConfigOption, value: String, agentID: UUID?) {
-        guard option.category != "mode" else { return }
+        guard option.category != "mode" else {
+            return
+        }
         // The model is one choice whether the agent offers it in `models` or as an option.
-        if option.isModelOption { return chooseModel(value, agentID: agentID) }
+        if option.isModelOption {
+            return chooseModel(value, agentID: agentID)
+        }
         adopt(agentID)
         options.removeAll { $0.id == option.id }
         options.append(Option(id: option.id, value: value))
@@ -50,11 +56,11 @@ struct IDEACPChosenSettings: Equatable {
 
     /// Forgets everything when the choices belong to an agent other than `agentID`.
     mutating func dropUnless(agentID: UUID?) {
-        if self.agentID != agentID { self = IDEACPChosenSettings() }
+        if self.agentID != agentID { self = Self() }
     }
 
     private mutating func adopt(_ agentID: UUID?) {
-        if self.agentID != agentID { self = IDEACPChosenSettings(agentID: agentID) }
+        if self.agentID != agentID { self = Self(agentID: agentID) }
     }
 
     private init(agentID: UUID?) { self.agentID = agentID }
@@ -78,7 +84,9 @@ struct IDEACPChosenSettings: Equatable {
             }
         }
         for option in options where option.id != modelOption?.id {
-            if let step = step(for: option, in: advertised), !tried.contains(step.key) { return step }
+            if let step = step(for: option, in: advertised), !tried.contains(step.key) {
+                return step
+            }
         }
         return nil
     }

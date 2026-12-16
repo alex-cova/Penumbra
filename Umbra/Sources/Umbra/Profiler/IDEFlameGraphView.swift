@@ -104,7 +104,9 @@ final class IDEFlameGraphNSView: NSView {
     func reveal(node: Int) {
         for row in rows {
             if let box = row.first(where: { $0.node == node }) {
-                let rect = NSRect(x: box.x, y: Self.originY(depth: box.depth, height: bounds.height), width: max(box.width, 1), height: Self.rowHeight)
+                let rect = NSRect(
+                    x: box.x, y: Self.originY(depth: box.depth, height: bounds.height),
+                    width: max(box.width, 1), height: Self.rowHeight)
                 scrollToVisible(rect.insetBy(dx: 0, dy: -Self.rowHeight * 2))
                 return
             }
@@ -122,13 +124,17 @@ final class IDEFlameGraphNSView: NSView {
     /// The depth whose row holds `y`, nil below the root row.
     private func depth(atY y: CGFloat) -> Int? {
         let distance = bounds.height - Self.bottomPadding - y
-        guard distance >= 0 else { return nil }
+        guard distance >= 0 else {
+            return nil
+        }
         return Int(distance / Self.rowHeight)
     }
 
     /// The root is at the bottom, so a tall graph opens scrolled down to it.
     private func scrollToRoot() {
-        guard let scroll = enclosingScrollView else { return }
+        guard let scroll = enclosingScrollView else {
+            return
+        }
         let visible = scroll.contentView.bounds.height
         let y = max(0, frame.height - visible)
         scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: y))
@@ -185,11 +191,15 @@ final class IDEFlameGraphNSView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor.textBackgroundColor.setFill()
         dirtyRect.fill()
-        guard !rows.isEmpty else { return }
+        guard !rows.isEmpty else {
+            return
+        }
         // Depth grows upwards, so the top of the dirty rect is the deepest row.
         let firstRow = max(0, depth(atY: dirtyRect.maxY) ?? 0)
         let lastRow = min(rows.count - 1, depth(atY: dirtyRect.minY) ?? rows.count - 1)
-        guard firstRow <= lastRow else { return }
+        guard firstRow <= lastRow else {
+            return
+        }
         let font = NSFont.systemFont(ofSize: 10)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(0.85)]
         let dimmed = !highlightedMethods.isEmpty
@@ -237,7 +247,9 @@ final class IDEFlameGraphNSView: NSView {
     static func diffColor(change: Double) -> NSColor {
         let neutral = NSColor(calibratedWhite: 0.58, alpha: 1)
         let magnitude = abs(change)
-        guard magnitude >= 0.03 else { return neutral }
+        guard magnitude >= 0.03 else {
+            return neutral
+        }
         let hot = change > 0
             ? NSColor(calibratedRed: 0.90, green: 0.27, blue: 0.24, alpha: 1)
             : NSColor(calibratedRed: 0.22, green: 0.70, blue: 0.36, alpha: 1)
@@ -245,9 +257,15 @@ final class IDEFlameGraphNSView: NSView {
     }
 
     private func fill(for method: Int32?, frame: Int32) -> NSColor {
-        if frame == JavaProfileTree.otherFrame { return NSColor.systemGray.withAlphaComponent(0.5) }
-        guard let method else { return NSColor.systemGray.withAlphaComponent(0.3) }
-        guard let originProvider else { return Self.color(for: method, symbols: symbols, isOther: false) }
+        if frame == JavaProfileTree.otherFrame {
+            return NSColor.systemGray.withAlphaComponent(0.5)
+        }
+        guard let method else {
+            return NSColor.systemGray.withAlphaComponent(0.3)
+        }
+        guard let originProvider else {
+            return Self.color(for: method, symbols: symbols, isOther: false)
+        }
         return Self.color(for: originProvider(method))
     }
 
@@ -275,15 +293,21 @@ final class IDEFlameGraphNSView: NSView {
         // The graph sits on the bottom edge of the view; the image is just that part.
         let content = max(CGFloat(rows.count) * Self.rowHeight + Self.bottomPadding, 1)
         let area = NSRect(x: 0, y: max(bounds.height - content, 0), width: bounds.width, height: min(content, bounds.height))
-        guard let rep = bitmapImageRepForCachingDisplay(in: area) else { return nil }
+        guard let rep = bitmapImageRepForCachingDisplay(in: area) else {
+            return nil
+        }
         // `draw` only paints the dirty rect, so draw the whole area, not the scrolled window.
         cacheDisplay(in: area, to: rep)
         return rep.representation(using: .png, properties: [:])
     }
 
     static func label(frame: Int32, symbols: JavaProfileSymbols) -> String {
-        if frame == JavaProfileTree.otherFrame { return "(other)" }
-        if frame < 0 { return "all" }
+        if frame == JavaProfileTree.otherFrame {
+            return "(other)"
+        }
+        if frame < 0 {
+            return "all"
+        }
         let method = symbols.method(ofFrame: frame)
         let simple = method.className.split(separator: ".").last.map(String.init) ?? method.className
         return simple.isEmpty ? method.name : "\(simple).\(method.name)"
@@ -291,14 +315,18 @@ final class IDEFlameGraphNSView: NSView {
 
     /// A stable pastel per package, so a library's frames read as one band.
     static func color(for method: Int32?, symbols: JavaProfileSymbols, isOther: Bool) -> NSColor {
-        if isOther { return NSColor.systemGray.withAlphaComponent(0.5) }
-        guard let method else { return NSColor.systemGray.withAlphaComponent(0.3) }
+        if isOther {
+            return NSColor.systemGray.withAlphaComponent(0.5)
+        }
+        guard let method else {
+            return NSColor.systemGray.withAlphaComponent(0.3)
+        }
         let package = symbols.packageName(ofMethod: method)
         if package.hasPrefix("java.") || package.hasPrefix("javax.") || package.hasPrefix("jdk.") || package.hasPrefix("sun.") {
             return NSColor(calibratedRed: 0.62, green: 0.76, blue: 0.95, alpha: 1)
         }
-        var hash: UInt64 = 1469598103934665603
-        for byte in package.utf8 { hash = (hash ^ UInt64(byte)) &* 1099511628211 }
+        var hash: UInt64 = 1_469_598_103_934_665_603
+        for byte in package.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         let hue = CGFloat(hash % 360) / 360
         return NSColor(calibratedHue: hue, saturation: 0.45, brightness: 0.95, alpha: 1)
     }
@@ -306,14 +334,18 @@ final class IDEFlameGraphNSView: NSView {
     // MARK: - Hit testing and input
 
     func node(at point: NSPoint) -> Int? {
-        guard let depth = depth(atY: point.y), depth < rows.count else { return nil }
+        guard let depth = depth(atY: point.y), depth < rows.count else {
+            return nil
+        }
         let row = rows[depth]
         var low = 0
         var high = row.count - 1
         while low <= high {
             let middle = (low + high) / 2
             let box = row[middle]
-            if point.x < box.x { high = middle - 1 } else if point.x > box.x + box.width { low = middle + 1 } else { return box.node }
+            if point.x < box.x { high = middle - 1 } else if point.x > box.x + box.width { low = middle + 1 } else {
+                return box.node
+            }
         }
         return nil
     }
@@ -335,7 +367,9 @@ final class IDEFlameGraphNSView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         let node = node(at: convert(event.locationInWindow, from: nil))
-        guard node != hoveredNode else { return }
+        guard node != hoveredNode else {
+            return
+        }
         hoveredNode = node
         toolTip = node.map(tooltip(for:))
         needsDisplay = true
@@ -361,7 +395,9 @@ final class IDEFlameGraphNSView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard let node = node(at: convert(event.locationInWindow, from: nil)), tree.frame(of: node) >= 0 else { return }
+        guard let node = node(at: convert(event.locationInWindow, from: nil)), tree.frame(of: node) >= 0 else {
+            return
+        }
         onSelectMethod?(method(of: node))
         let menu = NSMenu()
         let open = NSMenuItem(title: "Open Source", action: #selector(openSourceFromMenu(_:)), keyEquivalent: "")
@@ -383,7 +419,7 @@ final class IDEFlameGraphNSView: NSView {
         let className = symbols.method(ofFrame: tree.frame(of: node)).className
         if onHideClass != nil, !className.isEmpty {
             menu.addItem(.separator())
-            let simple = className.split(whereSeparator: { $0 == "." || $0 == "$" }).last.map(String.init) ?? className
+            let simple = className.split { $0 == "." || $0 == "$" }.last.map(String.init) ?? className
             let hide = NSMenuItem(title: "Hide Class \(simple)", action: #selector(hideClassFromMenu(_:)), keyEquivalent: "")
             hide.target = self
             hide.representedObject = className
@@ -410,7 +446,9 @@ final class IDEFlameGraphNSView: NSView {
     }
 
     @objc private func openSourceFromMenu(_ item: NSMenuItem) {
-        guard let node = item.representedObject as? Int, let method = method(of: node) else { return }
+        guard let node = item.representedObject as? Int, let method = method(of: node) else {
+            return
+        }
         let frame = tree.frame(of: node)
         onOpenSource?(symbols.methods[Int(method)].className, Int(symbols.frame(frame).line), symbols.sourcePath(ofFrame: frame))
     }
@@ -445,12 +483,14 @@ final class IDEFlameGraphNSView: NSView {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case 53: onZoomOut?()                      // Esc
+        case 53:
+            onZoomOut?() // Esc
         case 36, 76:                                // Return
             if let method = selectedMethod {
                 onOpenSource?(symbols.methods[Int(method)].className, 0, symbols.sourcePath(ofMethod: method))
             }
-        default: super.keyDown(with: event)
+        default:
+            super.keyDown(with: event)
         }
     }
 
@@ -459,7 +499,9 @@ final class IDEFlameGraphNSView: NSView {
         if frame == JavaProfileTree.otherFrame {
             return "(other)\nSamples that did not fit the node limit."
         }
-        guard frame >= 0 else { return "All samples" }
+        guard frame >= 0 else {
+            return "All samples"
+        }
         let method = symbols.method(ofFrame: frame)
         let total = tree.totalCount(of: node)
         let own = tree.selfCount(of: node)
@@ -509,7 +551,9 @@ struct IDEFlameGraphView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        guard let graph = context.coordinator.graph, var tree = session.tree, var symbols = session.symbols else { return }
+        guard let graph = context.coordinator.graph, var tree = session.tree, var symbols = session.symbols else {
+            return
+        }
         let comparison = session.comparison
         if let comparison {
             tree = comparison.tree
@@ -520,7 +564,9 @@ struct IDEFlameGraphView: NSViewRepresentable {
         }
         graph.extraTooltip = comparison.map { comparison in
             { node in
-                guard node > 0 else { return nil }
+                guard node > 0 else {
+                    return nil
+                }
                 let before = comparison.baselineShare(ofNode: node) * 100
                 let after = comparison.targetShare(ofNode: node) * 100
                 return String(
@@ -533,7 +579,9 @@ struct IDEFlameGraphView: NSViewRepresentable {
         graph.onZoom = { [weak session] in session?.zoom(into: $0) }
         graph.onZoomOut = { [weak session] in session?.zoomOut() }
         graph.onOpenSource = { [weak session] className, line, sourcePath in
-            guard !className.isEmpty else { return }
+            guard !className.isEmpty else {
+                return
+            }
             session?.openFrame?(className, line, sourcePath)
         }
         // The "what if"s name nodes of the profile's own tree, which a merged tree is not.
@@ -543,7 +591,9 @@ struct IDEFlameGraphView: NSViewRepresentable {
         graph.onExcludeSubtree = whatIf ? { [weak session] in session?.excludeSubtree(node: $0) } : nil
         graph.onExcludeCalls = whatIf ? { [weak session] in session?.excludeCalls(node: $0) } : nil
         graph.onHideClass = { [weak session] name in
-            guard let pattern = JavaClassPattern(name) else { return }
+            guard let pattern = JavaClassPattern(name) else {
+                return
+            }
             session?.addClassFilter(.pattern(pattern))
         }
         graph.originProvider = { [weak session] method in
@@ -556,9 +606,15 @@ struct IDEFlameGraphView: NSViewRepresentable {
             if frame >= 0 { matches.insert(symbols.frame(frame).method) }
         }
         let root = session.zoomStack.last ?? JavaProfileTree.root
-        graph.update(tree: tree, symbols: symbols, rootNode: min(root, max(tree.nodeCount - 1, 0)), highlighted: matches, selected: comparison == nil ? session.selectedMethod : nil,
-                     revision: session.treeRevision, focusedNode: comparison == nil ? session.focusedMatch : nil,
-                     thresholdFraction: session.nodeThresholdPercent / 100)
+        graph.update(
+            tree: tree,
+            symbols: symbols,
+            rootNode: min(root, max(tree.nodeCount - 1, 0)),
+            highlighted: matches,
+            selected: comparison == nil ? session.selectedMethod : nil,
+            revision: session.treeRevision,
+            focusedNode: comparison == nil ? session.focusedMatch : nil,
+            thresholdFraction: session.nodeThresholdPercent / 100)
         if abs(graph.frame.width - scroll.contentSize.width) > 0.5 {
             graph.setFrameSize(NSSize(width: scroll.contentSize.width, height: graph.frame.height))
         }

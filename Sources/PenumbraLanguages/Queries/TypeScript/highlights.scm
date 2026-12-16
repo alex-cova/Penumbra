@@ -1,3 +1,4 @@
+; theme-language: typescript
 ; Types
 
 (type_identifier) @type

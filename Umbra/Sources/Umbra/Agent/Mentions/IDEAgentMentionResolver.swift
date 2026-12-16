@@ -45,7 +45,9 @@ struct IDEAgentMentionResolution {
 
     /// Appended to what the model is sent. Empty when nothing was attached.
     var modelBlock: String {
-        guard !attachments.isEmpty else { return "" }
+        guard !attachments.isEmpty else {
+            return ""
+        }
         // The user's browser notes are their own words and carry their own wrapping around the page's details;
         // everything else is project data.
         let data = attachments.filter { $0.kind != .browserNotes }
@@ -139,53 +141,55 @@ enum IDEAgentMentionResolver {
     private static func attachment(for name: String, sources: IDEAgentMentionSources) async -> Result<IDEAgentAttachment, MentionFailure> {
         switch name {
         case "selection":
-            guard let selection = sources.selection(), !selection.text.isEmpty else { return .failure("nothing is selected") }
+            guard let selection = sources.selection(), !selection.text.isEmpty else {
+                return .failure("nothing is selected")
+            }
             let cut = cutToBytes(selection.text, maxSelectionBytes)
             return .success(.init(
                 kind: .selection, label: "selection of \(selection.path):\(selection.startLine)-\(selection.endLine)",
                 text: cut.text, isTruncated: cut.isTruncated))
         case "problems":
             let problems = sources.problems()
-            guard !problems.isEmpty else { return .failure("there are no problems") }
+            guard !problems.isEmpty else {
+                return .failure("there are no problems")
+            }
             var lines = problems.prefix(maxProblems).map { "\($0.path):\($0.line) \($0.severity) [\($0.source)] \($0.message)" }
             if problems.count > maxProblems { lines.append("[\(problems.count - maxProblems) more not shown]") }
             return .success(.init(kind: .problems, label: "problems", text: lines.joined(separator: "\n"), isTruncated: problems.count > maxProblems))
         case "changes":
-            guard let diff = await sources.gitDiff(), !diff.isEmpty else { return .failure("there are no changes, or this is not a git project") }
+            guard let diff = await sources.gitDiff(), !diff.isEmpty else {
+                return .failure("there are no changes, or this is not a git project")
+            }
             return .success(.init(kind: .changes, label: "changes", text: diff))
         case "open":
             let files = sources.openFiles()
-            guard !files.isEmpty else { return .failure("no files are open") }
+            guard !files.isEmpty else {
+                return .failure("no files are open")
+            }
             return .success(.init(kind: .openFiles, label: "open files", text: files.joined(separator: "\n")))
         case "terminal":
-            guard let tail = sources.terminalTail(terminalLines), !tail.isEmpty else { return .failure("the terminal has no output") }
+            guard let tail = sources.terminalTail(terminalLines), !tail.isEmpty else {
+                return .failure("the terminal has no output")
+            }
             let cut = cutToBytes(tail, 16_000, keepEnd: true)
             return .success(.init(kind: .terminal, label: "terminal", text: cut.text, isTruncated: cut.isTruncated))
         case "notes":
-            let notes = sources.browserNotes()
-            guard !notes.isEmpty else { return .failure("the Browser tab has no notes") }
-            let label = "\(notes.count) browser note\(notes.count == 1 ? "" : "s")"
-            return .success(.init(kind: .browserNotes, label: label, text: IDEAgentBrowserNotesBlock.make(notes)))
+            return notesAttachment(sources)
         case "element":
-            guard let note = sources.browserNotes().last else { return .failure("no element has been picked in the Browser tab") }
-            return .success(.init(kind: .browserElement, label: "element \(note.element.shortName)", text: IDEAgentBrowserNotesBlock.elementText(note)))
+            return elementAttachment(sources)
         default:
-            break
+            return await trailingAttachment(name, sources: sources)
         }
-        if name.lowercased().hasPrefix("skill:") {
-            let skillName = String(name.dropFirst("skill:".count))
-            guard let skill = sources.skill(skillName) else { return .failure("no skill named \(skillName)") }
-            let cut = cutToBytes(skill.body, maxSelectionBytes)
-            return .success(.init(kind: .skill, label: "skill \(skill.name)", text: cut.text, isTruncated: cut.isTruncated))
-        }
-        if name.hasPrefix("mcp:") { return await mcpAttachment(String(name.dropFirst("mcp:".count)), sources: sources) }
-        return await fileAttachment(name, sources: sources)
     }
 
     private static func mcpAttachment(_ name: String, sources: IDEAgentMentionSources) async -> Result<IDEAgentAttachment, MentionFailure> {
         let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return .failure("write it as @mcp:server:uri") }
-        guard let read = sources.readMCPResource else { return .failure("MCP resources cannot be attached in this chat") }
+        guard parts.count == 2 else {
+            return .failure("write it as @mcp:server:uri")
+        }
+        guard let read = sources.readMCPResource else {
+            return .failure("MCP resources cannot be attached in this chat")
+        }
         do {
             let contents = try await read(parts[0], parts[1])
             let cut = cutToBytes(contents.text, maxFileBytes)
@@ -202,7 +206,9 @@ enum IDEAgentMentionResolver {
     private static func fileAttachment(_ raw: String, sources: IDEAgentMentionSources) async -> Result<IDEAgentAttachment, MentionFailure> {
         var (path, range) = splitLineRange(raw)
         // Whole-token fallbacks: a name that really contains `:digits` is a file with that name.
-        guard let relative = relativePath(path, root: sources.projectRoot) else { return .failure("it is outside the project") }
+        guard let relative = relativePath(path, root: sources.projectRoot) else {
+            return .failure("it is outside the project")
+        }
         path = relative
 
         if SecretFilePolicy.isLikelySecret(path, extra: sources.secretPatterns) {
@@ -210,7 +216,9 @@ enum IDEAgentMentionResolver {
         }
         let listing = await sources.listDirectory(path)
         if raw.hasSuffix("/") || listing != nil {
-            guard let entries = listing else { return .failure("no such folder") }
+            guard let entries = listing else {
+                return .failure("no such folder")
+            }
             let shown = entries.filter { !SecretFilePolicy.isLikelySecret($0, extra: sources.secretPatterns) }
             var lines = shown.prefix(maxDirectoryEntries).map { $0 }
             if shown.count > maxDirectoryEntries { lines.append("[\(shown.count - maxDirectoryEntries) more not shown]") }
@@ -228,13 +236,17 @@ enum IDEAgentMentionResolver {
         if let range {
             let lines = text.components(separatedBy: "\n")
             let start = max(1, range.lowerBound)
-            guard start <= lines.count else { return .failure("the file has only \(lines.count) lines") }
+            guard start <= lines.count else {
+                return .failure("the file has only \(lines.count) lines")
+            }
             let end = min(range.upperBound, lines.count)
             let slice = lines[(start - 1)..<end].enumerated().map { "\(start + $0.offset)\t\($0.element)" }.joined(separator: "\n")
             let cut = cutToBytes(slice, maxFileBytes)
             return .success(.init(kind: .file, label: "\(path):\(start)-\(end)", text: cut.text, isTruncated: cut.isTruncated))
         }
-        if text.utf8.count > maxFileBytes { return .success(truncatedFile(path, text)) }
+        if text.utf8.count > maxFileBytes {
+            return .success(truncatedFile(path, text))
+        }
         return .success(.init(kind: .file, label: path, text: text, readFile: (path, text)))
     }
 
@@ -247,14 +259,18 @@ enum IDEAgentMentionResolver {
 
     /// `path`, `path:12` or `path:12-40`.
     static func splitLineRange(_ token: String) -> (String, ClosedRange<Int>?) {
-        guard let colon = token.lastIndex(of: ":") else { return (token, nil) }
+        guard let colon = token.lastIndex(of: ":") else {
+            return (token, nil)
+        }
         let tail = token[token.index(after: colon)...]
         let parts = tail.split(separator: "-", omittingEmptySubsequences: false)
         guard !tail.isEmpty, parts.count <= 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
               let first = Int(parts[0]), first >= 1
         else { return (token, nil) }
         let last = parts.count == 2 ? Int(parts[1]) ?? first : first
-        guard last >= first else { return (token, nil) }
+        guard last >= first else {
+            return (token, nil)
+        }
         return (String(token[..<colon]), first...last)
     }
 
@@ -262,20 +278,30 @@ enum IDEAgentMentionResolver {
     static func relativePath(_ path: String, root: URL?) -> String? {
         var candidate = path
         if candidate.hasPrefix("/") {
-            guard let root = root?.standardizedFileURL.path else { return nil }
+            guard let root = root?.standardizedFileURL.path else {
+                return nil
+            }
             let standardized = URL(fileURLWithPath: candidate).standardizedFileURL.path
-            guard standardized == root || standardized.hasPrefix(root + "/") else { return nil }
+            guard standardized == root || standardized.hasPrefix(root + "/") else {
+                return nil
+            }
             candidate = String(standardized.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         }
-        if candidate.hasPrefix("~") { return nil }
+        if candidate.hasPrefix("~") {
+            return nil
+        }
         var parts: [Substring] = []
         for component in candidate.split(separator: "/", omittingEmptySubsequences: true) {
             switch component {
-            case ".": continue
+            case ".":
+                continue
             case "..":
-                guard !parts.isEmpty else { return nil }
+                guard !parts.isEmpty else {
+                    return nil
+                }
                 parts.removeLast()
-            default: parts.append(component)
+            default:
+                parts.append(component)
             }
         }
         let normalized = parts.joined(separator: "/")
@@ -284,7 +310,9 @@ enum IDEAgentMentionResolver {
 
     /// Cuts to at most `limit` UTF-8 bytes on a line boundary, keeping the start (or the end).
     static func cutToBytes(_ text: String, _ limit: Int, keepEnd: Bool = false) -> (text: String, isTruncated: Bool) {
-        guard text.utf8.count > limit else { return (text, false) }
+        guard text.utf8.count > limit else {
+            return (text, false)
+        }
         var lines = text.components(separatedBy: "\n")
         var size = text.utf8.count
         while size > limit, lines.count > 1 {
@@ -300,7 +328,9 @@ enum IDEAgentMentionResolver {
 
     private static func describe(_ error: Error) -> MentionFailure {
         if let workspaceError = error as? AgentWorkspaceError {
-            if case .notFound = workspaceError { return "no such file" }
+            if case .notFound = workspaceError {
+                return "no such file"
+            }
             return MentionFailure(workspaceError.localizedDescription)
         }
         let cocoa = error as NSError
@@ -308,6 +338,43 @@ enum IDEAgentMentionResolver {
             return "no such file"
         }
         return MentionFailure(error.localizedDescription)
+    }
+}
+
+private extension IDEAgentMentionResolver {
+    static func notesAttachment(_ sources: IDEAgentMentionSources) -> Result<IDEAgentAttachment, MentionFailure> {
+        let notes = sources.browserNotes()
+        guard !notes.isEmpty else {
+            return .failure("the Browser tab has no notes")
+        }
+        let label = "\(notes.count) browser note\(notes.count == 1 ? "" : "s")"
+        return .success(.init(kind: .browserNotes, label: label, text: IDEAgentBrowserNotesBlock.make(notes)))
+    }
+
+    static func elementAttachment(_ sources: IDEAgentMentionSources) -> Result<IDEAgentAttachment, MentionFailure> {
+        guard let note = sources.browserNotes().last else {
+            return .failure("no element has been picked in the Browser tab")
+        }
+        return .success(.init(
+            kind: .browserElement, label: "element \(note.element.shortName)",
+            text: IDEAgentBrowserNotesBlock.elementText(note)))
+    }
+
+    static func trailingAttachment(
+        _ name: String, sources: IDEAgentMentionSources
+    ) async -> Result<IDEAgentAttachment, MentionFailure> {
+        if name.lowercased().hasPrefix("skill:") {
+            let skillName = String(name.dropFirst("skill:".count))
+            guard let skill = sources.skill(skillName) else {
+                return .failure("no skill named \(skillName)")
+            }
+            let cut = cutToBytes(skill.body, maxSelectionBytes)
+            return .success(.init(kind: .skill, label: "skill \(skill.name)", text: cut.text, isTruncated: cut.isTruncated))
+        }
+        if name.hasPrefix("mcp:") {
+            return await mcpAttachment(String(name.dropFirst("mcp:".count)), sources: sources)
+        }
+        return await fileAttachment(name, sources: sources)
     }
 }
 

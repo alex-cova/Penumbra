@@ -7,6 +7,8 @@ protocol TreeSitterLanguageModeDelegate: AnyObject {
 }
 
 final class TreeSitterInternalLanguageMode: InternalLanguageMode, @unchecked Sendable {
+    let themeLanguage: String?
+    let canInjectLanguages: Bool
     weak var delegate: TreeSitterLanguageModeDelegate?
     /// Mirrors the readiness check `captures(in:)` itself makes: a tree existing is not enough —
     /// while a parse is in flight or the initial parse has not completed, `captures(in:)` returns
@@ -121,6 +123,8 @@ final class TreeSitterInternalLanguageMode: InternalLanguageMode, @unchecked Sen
         highlightQueue.qualityOfService = .userInitiated
         highlightQueue.maxConcurrentOperationCount = TreeSitterPerformanceConstants.highlightQueueConcurrency
         parser = TreeSitterParser(encoding: .treeSitterUTF16)
+        themeLanguage = language.highlightsQuery?.themeLanguage
+        canInjectLanguages = language.injectionsQuery != nil || manualInjectionProvider != nil
         rootLanguageLayer = TreeSitterLanguageLayer(
             language: language,
             languageProvider: languageProvider,

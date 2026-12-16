@@ -23,8 +23,10 @@ struct IDEACPAgentChooser {
 
         var id: String {
             switch source {
-            case .configured(let definition): "row:\(definition.id.uuidString)"
-            case .preset(let preset): "preset:\(preset.id)"
+            case .configured(let definition):
+                "row:\(definition.id.uuidString)"
+            case .preset(let preset):
+                "preset:\(preset.id)"
             }
         }
     }
@@ -56,9 +58,11 @@ struct IDEACPAgentChooser {
     /// Agents whose own CLI is on this Mac but whose ACP adapter is not installed yet. Settings installs it.
     var installable: [IDEACPPreset] {
         IDEACPRegistry.presets.filter { preset in
-            guard let cli = preset.entry?.providerCLI, needsInstall(preset) else { return false }
-            return settings.acpPathValue.split(separator: ":").contains {
-                FileManager.default.isExecutableFile(atPath: "\($0)/\(cli)")
+            guard let cli = preset.entry?.providerCLI, needsInstall(preset) else {
+                return false
+            }
+            return settings.acpPathValue.split(separator: ":").contains { directory in
+                FileManager.default.isExecutableFile(atPath: "\(directory)/\(cli)")
             }
         }
     }
@@ -68,16 +72,20 @@ struct IDEACPAgentChooser {
     func consentedAgentID(for suggestion: Suggestion) -> UUID? {
         let definition: IDEACPDefinition
         switch suggestion.source {
-        case .configured(let configured): definition = configured
-        case .preset(let preset): definition = settings.materializePreset(preset)
+        case .configured(let configured):
+            definition = configured
+        case .preset(let preset):
+            definition = settings.materializePreset(preset)
         }
         return ensureAllowed(definition) ? definition.id : nil
     }
 
     func use(_ suggestion: Suggestion) {
         switch suggestion.source {
-        case .configured(let definition): choose(.agent(definition.id))
-        case .preset(let preset): add(preset)
+        case .configured(let definition):
+            choose(.agent(definition.id))
+        case .preset(let preset):
+            add(preset)
         }
     }
 
@@ -90,21 +98,26 @@ struct IDEACPAgentChooser {
     }
 
     func availability(of definition: IDEACPDefinition) -> IDEACPAvailability {
-        let live = agent.conversations.contains {
-            $0.isACPConversation && $0.resolvedACPAgentID == definition.id && $0.acpLiveState == .connected
+        let live = agent.conversations.contains { conversation in
+            conversation.isACPConversation && conversation.resolvedACPAgentID == definition.id
+                && conversation.acpLiveState == .connected
         }
         return manager.availability(of: definition, settings: settings, isLive: live)
     }
 
     func choose(_ binding: IDEACPBinding) {
         if let id = binding.agentID {
-            guard let definition = settings.acpAgents.first(where: { $0.id == id }) else { return }
+            guard let definition = settings.acpAgents.first(where: { $0.id == id }) else {
+                return
+            }
             // A catalog agent whose adapter is not installed cannot start: Settings installs it.
             if availability(of: definition) == .adapterMissing {
                 openSettings()
                 return
             }
-            guard ensureAllowed(definition) else { return }
+            guard ensureAllowed(definition) else {
+                return
+            }
         }
         agent.selectProvider(binding)
     }
@@ -117,18 +130,24 @@ struct IDEACPAgentChooser {
             return
         }
         let definition = settings.materializePreset(preset)
-        guard ensureAllowed(definition) else { return }
+        guard ensureAllowed(definition) else {
+            return
+        }
         agent.selectProvider(.agent(definition.id))
     }
 
     /// Running an external agent starts a program on this Mac, so the first use asks.
     private func ensureAllowed(_ definition: IDEACPDefinition) -> Bool {
-        guard !settings.acpAllowedAgentIDs.contains(definition.id) else { return true }
+        guard !settings.acpAllowedAgentIDs.contains(definition.id) else {
+            return true
+        }
         var alert = IDEAlert.confirm(
             "Allow “\(definition.displayName)” to run?",
             detail: consentDetail(definition),
             confirm: "Allow")
-        guard alert.confirms() else { return false }
+        guard alert.confirms() else {
+            return false
+        }
         settings.setACPAllowed(true, agentID: definition.id)
         return true
     }

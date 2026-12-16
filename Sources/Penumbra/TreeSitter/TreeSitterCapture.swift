@@ -1,6 +1,7 @@
 import Foundation
 
 final class TreeSitterCapture {
+    let catalog: TreeSitterQuery.CaptureCatalog?
     let node: TreeSitterNode
     let index: UInt32
     let name: String
@@ -30,7 +31,8 @@ final class TreeSitterCapture {
         name: String,
         mappedPredicates: TreeSitterPredicateMapper.MapResult,
         nameComponentCount: Int,
-        patternIndex: UInt32
+        patternIndex: UInt32,
+        catalog: TreeSitterQuery.CaptureCatalog? = nil
     ) {
         self.init(
             node: node,
@@ -39,7 +41,7 @@ final class TreeSitterCapture {
             byteRange: node.byteRange,
             mappedPredicates: mappedPredicates,
             nameComponentCount: nameComponentCount,
-            patternIndex: patternIndex
+            patternIndex: patternIndex, catalog: catalog
         )
     }
 
@@ -50,8 +52,10 @@ final class TreeSitterCapture {
         byteRange: ByteRange,
         mappedPredicates: TreeSitterPredicateMapper.MapResult,
         nameComponentCount: Int,
-        patternIndex: UInt32
+        patternIndex: UInt32,
+        catalog: TreeSitterQuery.CaptureCatalog? = nil
     ) {
+        self.catalog = catalog
         self.node = node
         self.index = index
         self.name = name

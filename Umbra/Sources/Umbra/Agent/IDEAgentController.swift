@@ -53,7 +53,9 @@ final class IDEAgentController {
 
     var isPanelVisible = false {
         didSet {
-            guard oldValue != isPanelVisible else { return }
+            guard oldValue != isPanelVisible else {
+                return
+            }
             if !isPanelVisible { isTemporarilyDocked = false }
             onPanelVisibilityChanged?()
             layoutChanged()
@@ -132,8 +134,11 @@ final class IDEAgentController {
         selectedID = first.id
         IDEAgentBundledSkills.seed(appSupport: commandsAppSupport)
         commandCatalog = IDEAgentCommandCatalog(
-            root: { [weak self] in self?.host?.agentProjectRoot }, loadsUserFolders: { settings.loadsUserSkills },
-            home: commandsHome, appSupport: commandsAppSupport, disabledSkills: { settings.disabledSkills })
+            home: commandsHome,
+            appSupport: commandsAppSupport,
+            root: { [weak self] in self?.host?.agentProjectRoot },
+            loadsUserFolders: { settings.loadsUserSkills },
+            disabledSkills: { settings.disabledSkills })
         wire(first)
     }
 
@@ -144,7 +149,9 @@ final class IDEAgentController {
         conversation.commandCatalog = commandCatalog
         conversation.mcp = mcp
         conversation.onRunStarted = { [weak self, weak conversation] in
-            guard let self, let conversation, let root = conversation.effectiveRoot?.resolvingSymlinksInPath() else { return }
+            guard let self, let conversation, let root = conversation.effectiveRoot?.resolvingSymlinksInPath() else {
+                return
+            }
             for other in self.conversations where other.id != conversation.id && other.isRunning {
                 guard other.effectiveRoot?.resolvingSymlinksInPath() == root else { continue }
                 other.markSharedCheckout()
@@ -156,12 +163,16 @@ final class IDEAgentController {
             self?.layoutChanged()
         }
         conversation.willSend = { [weak self, weak conversation] in
-            guard let self, let conversation else { return }
+            guard let self, let conversation else {
+                return
+            }
             self.loadPendingIfNeeded(conversation)
             if conversation.id == self.selectedID { self.restoreLatestIfNeeded() }
         }
         conversation.onAttention = { [weak self, weak conversation] attention in
-            guard let self, let conversation else { return }
+            guard let self, let conversation else {
+                return
+            }
             if case .finished(let ending, _) = attention {
                 self.scheduler.runEnded(
                     conversationID: conversation.conversationID, ending: ending,
@@ -171,7 +182,9 @@ final class IDEAgentController {
             self.notify(attention, from: conversation)
         }
         conversation.onRunFinished = { [weak self, weak conversation] in
-            guard let self, let conversation, conversation.id != self.selectedID else { return }
+            guard let self, let conversation, conversation.id != self.selectedID else {
+                return
+            }
             conversation.isUnread = true
         }
     }
@@ -200,7 +213,9 @@ final class IDEAgentController {
 
     /// Puts the page chat beside the editor for now, so the file that was just opened can be read next to it.
     func dockTemporarily() {
-        guard coversEditor else { return }
+        guard coversEditor else {
+            return
+        }
         isTemporarilyDocked = true
     }
 
@@ -245,32 +260,42 @@ final class IDEAgentController {
 
     /// The project's memory file for Settings ▸ Agent ▸ Memory, if there is a store behind it.
     var memoryFile: URL? {
-        guard let store, let root = host?.agentProjectRoot else { return nil }
+        guard let store, let root = host?.agentProjectRoot else {
+            return nil
+        }
         return ProjectMemory.url(in: store.projectDirectory(for: root.path))
     }
 
     /// Deletes the project's memories. The running session keeps what it loaded; the next one
     /// starts with none.
     func deleteMemories() {
-        guard let file = memoryFile else { return }
+        guard let file = memoryFile else {
+            return
+        }
         try? FileManager.default.removeItem(at: file)
     }
-
 
     // MARK: - History
 
     /// Brings back the project's most recent conversation the first time the agent is used in a
     /// window. Reverting its changes is not offered: checkpoints do not survive a relaunch.
     func restoreLatestIfNeeded() {
-        guard !didRestore else { return }
+        guard !didRestore else {
+            return
+        }
         didRestore = true
         refreshHistory()
-        guard selected.isEmpty, !selected.isRunning, let latest = history.first else { return }
+        guard selected.isEmpty, !selected.isRunning, let latest = history.first else {
+            return
+        }
         resume(latest.id)
     }
 
     func refreshHistory() {
-        guard let store, let root = host?.agentProjectRoot else { history = []; return }
+        guard let store, let root = host?.agentProjectRoot else {
+            history = []
+            return
+        }
         history = store.list(projectRoot: root.path)
     }
 
@@ -284,7 +309,9 @@ final class IDEAgentController {
             didRestore = true
             return
         }
-        guard let store, let root = host?.agentProjectRoot, let snapshot = store.load(id, projectRoot: root.path) else { return }
+        guard let store, let root = host?.agentProjectRoot, let snapshot = store.load(id, projectRoot: root.path) else {
+            return
+        }
         let target = selected.isEmpty && !selected.isRunning ? selected : addConversation()
         target.load(snapshot)
         didRestore = true
@@ -292,10 +319,14 @@ final class IDEAgentController {
 
     /// Deletes a saved conversation. A chat showing it is closed, unless it is running.
     func deleteConversation(_ id: UUID) {
-        guard let store, let root = host?.agentProjectRoot else { return }
+        guard let store, let root = host?.agentProjectRoot else {
+            return
+        }
         releaseClosed(holding: id)
         if let open = conversations.first(where: { $0.conversationID == id }) {
-            guard !open.isRunning else { return }
+            guard !open.isRunning else {
+                return
+            }
             close(open.id, undoable: false)
         }
         // The originals kept for its runs go with it.
@@ -311,7 +342,9 @@ final class IDEAgentController {
 
     /// Settings ▸ Agent ▸ Clear History: every saved conversation of this project.
     func clearHistory() {
-        guard let store, let root = host?.agentProjectRoot else { return }
+        guard let store, let root = host?.agentProjectRoot else {
+            return
+        }
         store.deleteAll(projectRoot: root.path)
         IDEAgentCheckpointBlobs(store: store, projectRoot: root.path).removeAll()
         IDEAgentToolOutputs(store: store, projectRoot: root.path, conversationID: UUID()).removeAll()
@@ -380,7 +413,7 @@ final class IDEAgentController {
             return
         case .rebind(let id):
             conversations.first { $0.id == id }?.bindProvider(binding)
-        case .open(let keeping, let existing, let previousIsRunning):
+        case let .open(keeping, existing, previousIsRunning):
             let previous = conversations.first { $0.id == keeping }
             let previousName = providerName(previous?.resolvedACPAgentID)
             let nextName = providerName(binding.agentID)
@@ -428,12 +461,16 @@ final class IDEAgentController {
     }
 
     private func providerName(_ agentID: UUID?) -> String {
-        guard let agentID else { return "Umbra Native" }
+        guard let agentID else {
+            return "Umbra Native"
+        }
         return settings.acpAgents.first { $0.id == agentID }?.displayName ?? "the previous agent"
     }
 
     func select(_ id: UUID) {
-        guard let conversation = conversations.first(where: { $0.id == id }) else { return }
+        guard let conversation = conversations.first(where: { $0.id == id }) else {
+            return
+        }
         selectedID = id
         conversation.isUnread = false
         loadPendingIfNeeded(conversation)
@@ -446,11 +483,13 @@ final class IDEAgentController {
     }
 
     private func notify(_ attention: IDEAgentConversation.Attention, from conversation: IDEAgentConversation) {
-        guard !isInView(conversation) else { return }
+        guard !isInView(conversation) else {
+            return
+        }
         switch attention {
         case .needsYou(let what):
             onNotify?(conversation.id, "“\(conversation.title)” needs you", what, .warning)
-        case .finished(let ending, let summary):
+        case let .finished(ending, summary):
             switch ending {
             case .completed:
                 onNotify?(conversation.id, "“\(conversation.title)” finished", summary.isEmpty ? nil : summary, .success)
@@ -476,7 +515,9 @@ final class IDEAgentController {
 
     /// ⌃Tab and ⌃⇧Tab: the next or previous chat, wrapping around.
     func selectNeighbor(_ step: Int) {
-        guard conversations.count > 1, let index = conversations.firstIndex(where: { $0.id == selectedID }) else { return }
+        guard conversations.count > 1, let index = conversations.firstIndex(where: { $0.id == selectedID }) else {
+            return
+        }
         select(conversations[(index + step + conversations.count) % conversations.count].id)
     }
 
@@ -497,14 +538,18 @@ final class IDEAgentController {
             while !Task.isCancelled, self?.selected.pendingDecision != nil {
                 try? await Task.sleep(for: .milliseconds(500))
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             self?.dismissToast(id)
         }
     }
 
     /// Hides the toast if it is still `id` (a newer one is left alone).
     func dismissToast(_ id: UUID) {
-        guard toast?.id == id else { return }
+        guard toast?.id == id else {
+            return
+        }
         toastTask?.cancel()
         toastTask = nil
         toast = nil
@@ -534,7 +579,9 @@ final class IDEAgentController {
     /// Otherwise a toast offers Undo for `closeUndoWindow`, unless `undoable` is false (a chat whose saved
     /// conversation is being deleted, a scheduled run that did not start), which ends it at once.
     func close(_ id: UUID, undoable: Bool = true) {
-        guard let index = conversations.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = conversations.firstIndex(where: { $0.id == id }) else {
+            return
+        }
         guard conversations.count > 1 else {
             conversations[0].reset()
             return
@@ -549,7 +596,9 @@ final class IDEAgentController {
     }
 
     func closeOthers(keeping id: UUID) {
-        guard conversations.contains(where: { $0.id == id }) else { return }
+        guard conversations.contains(where: { $0.id == id }) else {
+            return
+        }
         closeGroup(conversations.map(\.id).filter { $0 != id })
         select(id)
     }
@@ -559,7 +608,9 @@ final class IDEAgentController {
         let members = conversations.enumerated()
             .filter { wanted.contains($0.element.id) }
             .map { (conversation: $0.element, index: $0.offset) }
-        guard !members.isEmpty, members.count < conversations.count else { return }
+        guard !members.isEmpty, members.count < conversations.count else {
+            return
+        }
         // Only the latest close can be undone: an earlier one is finished now.
         releaseClosed()
         let selectedIndex = conversations.firstIndex { $0.id == selectedID } ?? 0
@@ -571,7 +622,9 @@ final class IDEAgentController {
         let window = closeUndoWindow
         group.releaseTask = Task { [weak self] in
             try? await Task.sleep(for: window)
-            guard !Task.isCancelled, let self, self.closedGroup?.id == groupID else { return }
+            guard !Task.isCancelled, let self, self.closedGroup?.id == groupID else {
+                return
+            }
             self.releaseClosed()
         }
         closedGroup = group
@@ -591,7 +644,9 @@ final class IDEAgentController {
 
     /// Brings back the chats the latest close removed, at the places they had, and selects the first of them.
     func undoClose() {
-        guard let group = closedGroup else { return }
+        guard let group = closedGroup else {
+            return
+        }
         group.releaseTask?.cancel()
         closedGroup = nil
         for member in group.members {
@@ -610,7 +665,9 @@ final class IDEAgentController {
 
     /// Ends the chats waiting in the undo window now: on a newer close, on window close, and when it passes.
     private func releaseClosed() {
-        guard let group = closedGroup else { return }
+        guard let group = closedGroup else {
+            return
+        }
         closedGroup = nil
         group.releaseTask?.cancel()
         if let toastID = group.toastID { dismissToast(toastID) }
@@ -620,9 +677,13 @@ final class IDEAgentController {
     /// A new chat that starts from another's conversation, up to before the message `entryID` (all of it if `nil`).
     @discardableResult
     func fork(_ id: UUID, before entryID: UUID? = nil) async -> IDEAgentConversation? {
-        guard let source = conversations.first(where: { $0.id == id }) else { return nil }
+        guard let source = conversations.first(where: { $0.id == id }) else {
+            return nil
+        }
         loadPendingIfNeeded(source)
-        guard let state = await source.forkState(before: entryID) else { return nil }
+        guard let state = await source.forkState(before: entryID) else {
+            return nil
+        }
         let created = addConversation()
         if source.isACPConversation {
             // A fork stays on its agent; it starts a new session there.
@@ -635,9 +696,13 @@ final class IDEAgentController {
 
     /// This project's prompt history: on disk beside its conversations when there is a store, else in memory.
     func promptHistory() -> IDEAgentPromptHistory? {
-        guard let root = host?.agentProjectRoot else { return nil }
+        guard let root = host?.agentProjectRoot else {
+            return nil
+        }
         let key = root.standardizedFileURL.path
-        if let existing = promptHistories[key] { return existing }
+        if let existing = promptHistories[key] {
+            return existing
+        }
         let file = store.map { $0.projectDirectory(for: root.path).appendingPathComponent("prompts.jsonl") }
         let created = IDEAgentPromptHistory(file: file)
         promptHistories[key] = created
@@ -646,9 +711,13 @@ final class IDEAgentController {
 
     /// This project's stashed drafts, beside its prompt history.
     func promptStash() -> IDEAgentPromptStash? {
-        guard let root = host?.agentProjectRoot else { return nil }
+        guard let root = host?.agentProjectRoot else {
+            return nil
+        }
         let key = root.standardizedFileURL.path
-        if let existing = promptStashes[key] { return existing }
+        if let existing = promptStashes[key] {
+            return existing
+        }
         let file = store.map { $0.projectDirectory(for: root.path).appendingPathComponent("stash.json") }
         let created = IDEAgentPromptStash(file: file)
         promptStashes[key] = created
@@ -667,9 +736,13 @@ final class IDEAgentController {
 
     /// Brings a stashed draft back into the field. What the field held is stashed first, so nothing is lost.
     func restoreStashed(_ id: UUID) {
-        guard let stash = promptStash() else { return }
+        guard let stash = promptStash() else {
+            return
+        }
         let current = (text: selected.draft, images: selected.pendingImages)
-        guard let restored = stash.take(id) else { return }
+        guard let restored = stash.take(id) else {
+            return
+        }
         stash.add(text: current.text, images: current.images)
         selected.draft = restored.text
         selected.pendingImages = restored.images
@@ -691,7 +764,9 @@ final class IDEAgentController {
 
     /// Reads a restored tab from disk the first time it is shown. One that is gone becomes an empty chat.
     private func loadPendingIfNeeded(_ conversation: IDEAgentConversation) {
-        guard let pending = conversation.pendingLoadID else { return }
+        guard let pending = conversation.pendingLoadID else {
+            return
+        }
         guard let store, let root = host?.agentProjectRoot, let snapshot = store.load(pending, projectRoot: root.path) else {
             conversation.dropPending()
             return
@@ -702,11 +777,15 @@ final class IDEAgentController {
     /// Brings back the chats a window had open: each tab shows its saved conversation, and only the
     /// selected one is read now. Conversations that are no longer saved are skipped.
     func restoreTabs(_ ids: [UUID], selected selectedConversation: UUID?) {
-        guard !didRestore, selected.isEmpty else { return }
+        guard !didRestore, selected.isEmpty else {
+            return
+        }
         refreshHistory()
-        let titles = Dictionary(history.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let titles = Dictionary(history.map { ($0.id, $0.title) }) { first, _ in first }
         let saved = ids.filter { titles[$0] != nil }
-        guard !saved.isEmpty else { return }
+        guard !saved.isEmpty else {
+            return
+        }
         didRestore = true
         for (position, id) in saved.enumerated() {
             let conversation = position == 0 ? conversations[0] : addConversation()

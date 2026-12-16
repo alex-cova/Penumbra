@@ -146,13 +146,13 @@ enum MetalCommands {
 
 extension MetalCommands {
     @MainActor
-    static func makeWindowedTextView(text: String) -> (NSWindow, TextView) {
+    static func makeWindowedTextView(text: String, themeID: String? = nil) -> (NSWindow, TextView) {
         let frame = CGRect(x: 0, y: 0, width: 1200, height: 800)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         let textView = TextView(frame: frame)
         window.contentView = textView
         window.makeKeyAndOrderFront(nil)
-        textView.setState(TextViewState(text: text))
+        textView.setState(themeID.map { EnterSessionProfile.themedJavaState(text: text, themeID: $0) } ?? TextViewState(text: text))
         textView.layoutSubviews()
         Measurement.pumpRunLoop(seconds: 0.2)
         return (window, textView)

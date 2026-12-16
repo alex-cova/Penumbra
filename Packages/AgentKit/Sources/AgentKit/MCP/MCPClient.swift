@@ -11,12 +11,18 @@ public enum MCPError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unsupportedVersion(let version): "The server speaks MCP version \(version), which this client does not."
-        case .server(_, let message): message
-        case .timedOut(let what): "The MCP server did not answer \(what) in time."
-        case .closed: "The MCP server has stopped."
-        case .malformed(let detail): "The MCP server sent something unreadable: \(detail)"
-        case .authorizationRequired: "The MCP server needs you to sign in."
+        case .unsupportedVersion(let version):
+            "The server speaks MCP version \(version), which this client does not."
+        case .server(_, let message):
+            message
+        case .timedOut(let what):
+            "The MCP server did not answer \(what) in time."
+        case .closed:
+            "The MCP server has stopped."
+        case .malformed(let detail):
+            "The MCP server sent something unreadable: \(detail)"
+        case .authorizationRequired:
+            "The MCP server needs you to sign in."
         }
     }
 }
@@ -78,14 +84,16 @@ public actor MCPClient {
             method == "ping" ? .success(.object([:])) : .failure(.methodNotFound(method))
         }
         await connection.setNotificationHandler { [weak self] method, _ in
-            guard let kind = MCPListKind.allCases.first(where: { $0.notification == method }), let self else { return }
+            guard let kind = MCPListKind.allCases.first(where: { $0.notification == method }), let self else {
+                return
+            }
             await self.notifyListChanged(kind)
         }
         await connection.start()
         let result = try await call("initialize", [
             "protocolVersion": .string(Self.supportedVersions[0]),
             "capabilities": .object([:]),
-            "clientInfo": ["name": .string(clientName), "version": .string(clientVersion)],
+            "clientInfo": ["name": .string(clientName), "version": .string(clientVersion)]
         ], timeout: timeout, what: "the handshake")
         guard let version = result["protocolVersion"]?.stringValue else { throw MCPError.malformed("no protocol version") }
         guard Self.supportedVersions.contains(version) else {
@@ -101,7 +109,9 @@ public actor MCPClient {
     }
 
     public func listTools(timeout: Duration = .seconds(20)) async throws -> [MCPToolInfo] {
-        guard hasTools else { return [] }
+        guard hasTools else {
+            return []
+        }
         var tools: [MCPToolInfo] = []
         var cursor: String?
         for _ in 0..<Self.maxPages {
@@ -114,7 +124,9 @@ public actor MCPClient {
                     name: name, description: item["description"]?.stringValue ?? "",
                     inputSchema: item["inputSchema"] ?? .object([:]), title: item["title"]?.stringValue ?? item["annotations"]?["title"]?.stringValue,
                     readOnlyHint: item["annotations"]?["readOnlyHint"]?.boolValue))
-                if tools.count >= Self.maxTools { return tools }
+                if tools.count >= Self.maxTools {
+                    return tools
+                }
             }
             guard let next = page["nextCursor"]?.stringValue, !next.isEmpty else { break }
             cursor = next
@@ -130,7 +142,9 @@ public actor MCPClient {
     public func close() async { await connection.close() }
 
     private func notifyListChanged(_ kind: MCPListKind) async {
-        guard let onListChanged else { return }
+        guard let onListChanged else {
+            return
+        }
         await onListChanged(kind)
     }
 
@@ -143,11 +157,13 @@ public actor MCPClient {
             if method == "initialize" {
                 return try await connection.request(method: method, params: params, timeout: timeout)
             }
-            return try await connection.request(method: method, params: params, timeout: timeout, cancellation: { id, reason in
+            return try await connection.request(
+                method: method, params: params, timeout: timeout, replayHandler: nil
+            ) { id, reason in
                 var cancelled: [String: JSONValue] = ["requestId": id.jsonValue]
                 if let reason { cancelled["reason"] = .string(reason) }
                 return .notification(method: "notifications/cancelled", params: .object(cancelled))
-            })
+            }
         } catch {
             if case ACPError.timeout = error { throw MCPError.timedOut(what) }
             throw Self.map(error)
@@ -156,11 +172,16 @@ public actor MCPClient {
 
     private static func map(_ error: Error) -> Error {
         switch error {
-        case ACPError.agentError(let rpc) where rpc.code == MCPHTTPTransport.authorizationRequiredCode: MCPError.authorizationRequired
-        case ACPError.agentError(let rpc): MCPError.server(code: rpc.code, message: rpc.message)
-        case ACPError.transportClosed: MCPError.closed
-        case ACPError.malformedFrame(let detail): MCPError.malformed(detail)
-        default: error
+        case ACPError.agentError(let rpc) where rpc.code == MCPHTTPTransport.authorizationRequiredCode:
+            MCPError.authorizationRequired
+        case ACPError.agentError(let rpc):
+            MCPError.server(code: rpc.code, message: rpc.message)
+        case ACPError.transportClosed:
+            MCPError.closed
+        case ACPError.malformedFrame(let detail):
+            MCPError.malformed(detail)
+        default:
+            error
         }
     }
 

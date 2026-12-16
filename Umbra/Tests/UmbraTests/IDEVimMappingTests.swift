@@ -202,7 +202,7 @@ final class IDEVimMappingTests: XCTestCase {
         engine.feed("'A`A")
         XCTAssertEqual(actions, [
             .openFile(path: "/p/a.swift", row: 1, column: nil, split: nil),
-            .openFile(path: "/p/a.swift", row: 1, column: 0, split: nil),
+            .openFile(path: "/p/a.swift", row: 1, column: 0, split: nil)
         ])
         buffer.documentPath = "/p/a.swift"
         engine.feed("gg'A")
@@ -230,7 +230,7 @@ final class IDEVimMappingTests: XCTestCase {
 
     func testTabCommands() {
         XCTAssertEqual(actions(":bn<CR>:bp<CR>:3b<CR>:b foo<CR>"), [
-            .selectTab(.next), .selectTab(.previous), .selectTab(.number(3)), .selectTab(.named("foo")),
+            .selectTab(.next), .selectTab(.previous), .selectTab(.number(3)), .selectTab(.named("foo"))
         ])
         XCTAssertEqual(actions("gtgT3gt"), [.selectTab(.next), .selectTab(.previous), .selectTab(.number(3))])
     }
@@ -238,7 +238,7 @@ final class IDEVimMappingTests: XCTestCase {
     func testWindowCommands() {
         XCTAssertEqual(actions("<C-w>l<C-w>j<C-w>w<C-w>v<C-w>s<C-w>o<C-w>c"), [
             .focusPane(.right), .focusPane(.down), .focusPane(.next),
-            .split(.right), .split(.below), .onlyPane, .closePane,
+            .split(.right), .split(.below), .onlyPane, .closePane
         ])
     }
 

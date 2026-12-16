@@ -85,8 +85,7 @@ enum IDEACPConnectionTest {
                 // By code alone only for agents that sign in when the user asks; see IDEAgentConversation.
                 if IDEACPAuth.isAuthenticationFailure(error)
                     || (authenticationPolicy == .userInitiated
-                        && IDEACPAuth.isAuthenticationRequired(error, agentAdvertisedMethods: true))
-                {
+                        && IDEACPAuth.isAuthenticationRequired(error, agentAdvertisedMethods: true)) {
                     return .authenticationRequired(response.authMethods.first?.name ?? "Sign in")
                 }
                 return .failed(failureText(error, transport: transport))
@@ -100,7 +99,9 @@ enum IDEACPConnectionTest {
     /// The error plus the last lines the process wrote to stderr, scrubbed and bounded.
     private static func failureText(_ error: Error, transport: IDEACPTransport) -> String {
         let base = IDEACPSecretScrubber.scrub(error.localizedDescription)
-        guard let detail = IDEACPDiagnostics.detail(transport.recentStderr) else { return base }
+        guard let detail = IDEACPDiagnostics.detail(transport.recentStderr) else {
+            return base
+        }
         return "\(base)\n\(detail)"
     }
 }

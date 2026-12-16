@@ -1,3 +1,4 @@
+; theme-language: shell
 [
   (string)
   (raw_string)

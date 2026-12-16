@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 final class IDEACPAdapterCatalogTests: XCTestCase {
     func testEntriesAreWellFormedAndMatchThePresets() {

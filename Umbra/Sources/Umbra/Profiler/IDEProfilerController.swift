@@ -49,8 +49,12 @@ final class IDEProfilerController {
     /// Whether `url` is a recording to open in the profiler: the `FLR\0` magic, or a `.jfr` name on
     /// bytes that are not text (so a notes file called `x.jfr` still opens as text).
     static func isFlightRecording(_ url: URL) -> Bool {
-        guard url.isFileURL else { return false }
-        if JavaFlightRecordingDetector.isRecording(at: url) { return true }
+        guard url.isFileURL else {
+            return false
+        }
+        if JavaFlightRecordingDetector.isRecording(at: url) {
+            return true
+        }
         guard JavaFlightRecordingDetector.hasRecordingExtension(url),
               FileManager.default.fileExists(atPath: url.path) else { return false }
         let head = IDEHexRouting.readHead(url)
@@ -62,7 +66,9 @@ final class IDEProfilerController {
     static func recordings(sharingFolderWith url: URL) -> [URL] {
         let folder = url.deletingLastPathComponent()
         let isRunFolder = folder.path.contains("/Profiles/")
-        guard isRunFolder else { return [url] }
+        guard isRunFolder else {
+            return [url]
+        }
         let siblings = JavaProfileGradleScript.recordings(in: folder)
         return siblings.isEmpty ? [url] : siblings
     }
@@ -71,45 +77,39 @@ final class IDEProfilerController {
 
     func makeSession(recordings: [URL], title: String, runID: String?) -> IDEProfilerSession {
         let session = IDEProfilerSession(recordings: recordings, title: title, runID: runID)
-        session.confirmThresholdBytes = IDEPreferences.shared.javaProfileConfirmMegabytes * 1024 * 1024
+        session.confirmThresholdBytes = IDEPreferences.shared.javaProfileConfirmMegabytes * 1_024 * 1_024
         session.jfrCandidates = { [weak self] in
-            var candidates: [JDKInstallation] = []
-            if let project = await self?.host?.projectJDK() {
-                candidates.append(project)
-            }
-            // A newer JDK's tool reads older recordings, so the rest come newest first.
-            let installed = JDKLocator().discoverAll().sorted { $0.featureVersion > $1.featureVersion }
-            for jdk in installed where !candidates.contains(where: { $0.home == jdk.home }) { candidates.append(jdk) }
-            return candidates
+            await self?.jdkCandidates() ?? []
         }
         session.openFrame = { [weak self] className, line, _ in
             self?.openFrame(className: className, line: line)
         }
         let roots = IDEProfileSourceRoots()
         session.classifyClass = { [weak self, roots] className in
-            guard let self else { return .library }
-            let candidates = roots.value ?? self.host?.debugSourceRoots() ?? []
-            roots.value = candidates
-            let relative = Self.sourcePath(ofClass: className)
-            for root in candidates where FileManager.default.fileExists(atPath: root.appendingPathComponent(relative).path) {
-                return .project
-            }
-            return .library
+            self?.classOrigin(className, roots: roots) ?? .library
         }
         session.onQueryChanged = { [weak self, weak session] in
-            guard let self, let session else { return }
+            guard let self, let session else {
+                return
+            }
             self.queryChanged(session)
         }
         session.makeBaselineSession = { [weak self] recordings, title in
-            guard let self else { return IDEProfilerSession(recordings: recordings, title: title) }
+            guard let self else {
+                return IDEProfilerSession(recordings: recordings, title: title)
+            }
             return self.makeSession(recordings: recordings, title: title, runID: nil)
         }
         session.baselineCandidates = { [weak self, weak session] in
-            guard let self, let session else { return [] }
+            guard let self, let session else {
+                return []
+            }
             return self.baselineCandidates(excluding: session)
         }
         session.chooseBaselineFile = { [weak self, weak session] in
-            guard let self, let session else { return }
+            guard let self, let session else {
+                return
+            }
             self.chooseBaselineRecording(for: session)
         }
         session.chooseJDK = { [weak self] in
@@ -119,7 +119,9 @@ final class IDEProfilerController {
             self?.host?.focusActiveEditor()
         }
         session.openAsHex = { [weak self, weak session] in
-            guard let self, let session, let documentID = self.sessions.documentID(forSessionID: session.id) else { return }
+            guard let self, let session, let documentID = self.sessions.documentID(forSessionID: session.id) else {
+                return
+            }
             self.host?.reopenProfileTabAsHex(documentID: documentID)
         }
         return session
@@ -128,7 +130,9 @@ final class IDEProfilerController {
     /// Takes a closed tab's session out of the registry; the editors stop following it. The caller
     /// detaches the viewer and cancels the session.
     func removeSession(for documentID: UUID) -> IDEProfilerSession? {
-        guard let session = sessions.removeSession(for: documentID) else { return nil }
+        guard let session = sessions.removeSession(for: documentID) else {
+            return nil
+        }
         if hintsSession === session {
             hintsSession = nil
             refreshHints()
@@ -141,14 +145,18 @@ final class IDEProfilerController {
     /// A tab's query changed or its recording arrived: it is the profile the hints follow.
     func queryChanged(_ session: IDEProfilerSession) {
         // A baseline being read for a comparison is in no tab, and must not drive the editor.
-        guard session.phase == .ready, sessions.contains(session) else { return }
+        guard session.phase == .ready, sessions.contains(session) else {
+            return
+        }
         hintsSession = session
         refreshHints()
     }
 
     /// Looking at a recording makes it the one the editors' line hints follow.
     func follow(_ session: IDEProfilerSession) {
-        guard session.phase == .ready, hintsSession !== session else { return }
+        guard session.phase == .ready, hintsSession !== session else {
+            return
+        }
         hintsSession = session
         refreshHints()
     }
@@ -167,7 +175,9 @@ final class IDEProfilerController {
         Task.detached(priority: .userInitiated) { [weak self] in
             let lines = JavaLineProfile.build(from: tree, symbols: symbols)
             await MainActor.run { [weak self] in
-                guard let self, self.hints.finishUpdate(ticket: ticket, profile: lines, title: title) else { return }
+                guard let self, self.hints.finishUpdate(ticket: ticket, profile: lines, title: title) else {
+                    return
+                }
                 self.host?.refreshAnnotationColumns()
             }
         }
@@ -180,7 +190,9 @@ final class IDEProfilerController {
 
     /// Whether the profiler's hints, and not git blame, fill the annotation column of `url`.
     func hintsOwnAnnotations(of url: URL?) -> Bool {
-        guard let url, IDEPreferences.shared.javaProfileLineHints, hints.isActive else { return false }
+        guard let url, IDEPreferences.shared.javaProfileLineHints, hints.isActive else {
+            return false
+        }
         return hints.lines(forFile: url, roots: host?.debugSourceRoots() ?? []) != nil
     }
 
@@ -195,16 +207,22 @@ final class IDEProfilerController {
 
     /// The hot lines of `url`, tinted where no other band is.
     func heatBackgrounds(forFile url: URL?, avoiding existing: [LineBackground]) -> [LineBackground] {
-        guard IDEPreferences.shared.javaProfileLineHints, hints.isActive, let url else { return [] }
+        guard IDEPreferences.shared.javaProfileLineHints, hints.isActive, let url else {
+            return []
+        }
         let heat = hints.heat(forFile: url, roots: host?.debugSourceRoots() ?? [])
-        guard !heat.isEmpty else { return [] }
+        guard !heat.isEmpty else {
+            return []
+        }
         var taken = Set<Int>()
         for band in existing {
             for line in band.line..<(band.line + max(band.lineCount, 1)) { taken.insert(line) }
         }
         let base: CGFloat = (host?.isDarkEditorTheme ?? false) ? 0.10 : 0.13
         return heat.compactMap { entry in
-            guard !taken.contains(entry.line) else { return nil }
+            guard !taken.contains(entry.line) else {
+                return nil
+            }
             let alpha = base + 0.22 * CGFloat(entry.intensity)
             return LineBackground(line: entry.line, lineCount: 1, color: NSColor.systemOrange.withAlphaComponent(alpha).cgColor)
         }
@@ -241,7 +259,9 @@ final class IDEProfilerController {
         panel.message = "Choose the recording to compare this one with."
         if let type = UTType(filenameExtension: "jfr") { panel.allowedContentTypes = [type] }
         panel.allowsOtherFileTypes = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            return
+        }
         session.setBaseline(IDEProfilerSession.BaselineCandidate(
             id: "file-\(url.path)", title: url.lastPathComponent, subtitle: "file",
             recordings: Self.recordings(sharingFolderWith: url), profile: nil
@@ -252,7 +272,9 @@ final class IDEProfilerController {
 
     /// This project's newest profiled runs (Run ▸ Recent Profiles).
     func recentProfiles(limit: Int = 10) -> [JavaRecentProfile] {
-        guard let root = host?.projectRootURL else { return [] }
+        guard let root = host?.projectRootURL else {
+            return []
+        }
         return JavaRecentProfile.list(
             artifacts: IDEJavaRunProvider.artifacts, projectHash: JavaRunArtifacts.projectHash(for: root), limit: limit
         )
@@ -278,7 +300,9 @@ final class IDEProfilerController {
     /// `line`. Project sources are found by the declaring file's name; a class that is only in a
     /// library says so (its decompiled source is Go to Definition's, which needs a place in a file).
     func openFrame(className: String, line: Int) {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         let topLevel = Self.topLevelClassName(of: className)
         let relative = Self.sourcePath(ofClass: className)
         for root in host.debugSourceRoots() {
@@ -300,6 +324,29 @@ final class IDEProfilerController {
             }
             self?.host?.reportRunProblem("\(topLevel) is not in the project's sources, so there is no file to open.")
         }
+    }
+}
+
+extension IDEProfilerController {
+    private func jdkCandidates() async -> [JDKInstallation] {
+        var candidates: [JDKInstallation] = []
+        if let project = await host?.projectJDK() {
+            candidates.append(project)
+        }
+        // A newer JDK's tool reads older recordings, so the rest come newest first.
+        let installed = JDKLocator().discoverAll().sorted { $0.featureVersion > $1.featureVersion }
+        for jdk in installed where !candidates.contains(where: { $0.home == jdk.home }) { candidates.append(jdk) }
+        return candidates
+    }
+
+    private func classOrigin(_ className: String, roots: IDEProfileSourceRoots) -> IDEProfilerSession.FrameOrigin {
+        let candidates = roots.value ?? host?.debugSourceRoots() ?? []
+        roots.value = candidates
+        let relative = Self.sourcePath(ofClass: className)
+        for root in candidates where FileManager.default.fileExists(atPath: root.appendingPathComponent(relative).path) {
+            return .project
+        }
+        return .library
     }
 }
 

@@ -42,7 +42,7 @@ struct IDEAgentRunPresentation: Equatable {
         case lingering(count: Int, isStopping: Bool)
         /// Stopped with changes already made.
         case stopped(changedFiles: Int)
-        case none
+        case absent
     }
 
     /// Which lane, without its details: what a change of lane is detected by.
@@ -53,7 +53,7 @@ struct IDEAgentRunPresentation: Equatable {
         case working
         case lingering
         case stopped
-        case none
+        case absent
     }
 
     var lane: Lane
@@ -63,13 +63,20 @@ struct IDEAgentRunPresentation: Equatable {
 
     var kind: Kind {
         switch lane {
-        case .decision(let entry): .decision(entry.id)
-        case .retry: .retry
-        case .failed(let id, _, _, _): .failed(id)
-        case .working: .working
-        case .lingering: .lingering
-        case .stopped: .stopped
-        case .none: .none
+        case .decision(let entry):
+            .decision(entry.id)
+        case .retry:
+            .retry
+        case .failed(let id, _, _, _):
+            .failed(id)
+        case .working:
+            .working
+        case .lingering:
+            .lingering
+        case .stopped:
+            .stopped
+        case .absent:
+            .absent
         }
     }
 
@@ -78,21 +85,31 @@ struct IDEAgentRunPresentation: Equatable {
     var announcement: String? {
         switch lane {
         case .decision(let entry):
-            if let request = entry.approval { return "The agent asks to \(request.title)" }
-            if entry.question != nil || entry.elicitation != nil { return "The agent is asking a question" }
-            if entry.plan != nil { return "A plan is waiting for your approval" }
+            if let request = entry.approval {
+                return "The agent asks to \(request.title)"
+            }
+            if entry.question != nil || entry.elicitation != nil {
+                return "The agent is asking a question"
+            }
+            if entry.plan != nil {
+                return "A plan is waiting for your approval"
+            }
             return "The agent is waiting for you"
-        case .retry(let state): return state.title
-        case .failed(_, let text, _, _): return "The run failed. \(Self.firstLine(text))"
-        case .lingering(let count, let isStopping):
+        case .retry(let state):
+            return state.title
+        case .failed(_, let text, _, _):
+            return "The run failed. \(Self.firstLine(text))"
+        case let .lingering(count, isStopping):
             return isStopping ? "Stopping subagents" : count == 1 ? "1 subagent is still working" : "\(count) subagents are still working"
-        case .stopped: return "Stopped. Changes already made are kept."
-        case .working, .none: return nil
+        case .stopped:
+            return "Stopped. Changes already made are kept."
+        case .working, .absent:
+            return nil
         }
     }
 
-    static func make(_ inputs: Inputs) -> IDEAgentRunPresentation {
-        IDEAgentRunPresentation(
+    static func make(_ inputs: Inputs) -> Self {
+        Self(
             lane: lane(for: inputs), queueCount: inputs.queueCount, allowsToast: inputs.pendingDecision == nil)
     }
 
@@ -100,21 +117,27 @@ struct IDEAgentRunPresentation: Equatable {
         if let entry = inputs.pendingDecision {
             // The card is the answer when it can be seen; the strip is for when it cannot. The run is waiting for
             // the user then, not working, so no progress line either.
-            return inputs.isPendingCardVisible ? .none : .decision(entry)
+            return inputs.isPendingCardVisible ? .absent : .decision(entry)
         }
-        if let retry = inputs.retry { return .retry(retry) }
+        if let retry = inputs.retry {
+            return .retry(retry)
+        }
         if inputs.isRunning {
-            if let status = inputs.status, !status.isEmpty { return .working(status) }
+            if let status = inputs.status, !status.isEmpty {
+                return .working(status)
+            }
             return .working("Working…")
         }
         if let entry = inputs.finalEntry, entry.kind == .error {
             return .failed(entryID: entry.id, text: entry.text, canRetry: entry.canRetry, canResume: entry.canResume)
         }
-        if inputs.lingeringCount > 0 { return .lingering(count: inputs.lingeringCount, isStopping: inputs.isStoppingSubagents) }
+        if inputs.lingeringCount > 0 {
+            return .lingering(count: inputs.lingeringCount, isStopping: inputs.isStoppingSubagents)
+        }
         if inputs.endedByStop, inputs.changedFilesInLastTurn > 0, inputs.finalEntry?.kind != .user {
             return .stopped(changedFiles: inputs.changedFilesInLastTurn)
         }
-        return .none
+        return .absent
     }
 
     private static func firstLine(_ text: String) -> String {

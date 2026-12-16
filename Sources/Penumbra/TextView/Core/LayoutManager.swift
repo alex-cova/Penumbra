@@ -1628,6 +1628,10 @@ extension LayoutManager {
         // (scrolling), highlighted ranges, focus dimming, and marked text.
         let focusDimmed = (focusModeController?.effectiveUnfocusedAlpha ?? 1) < 0.999
         let hasHighlightedRanges = !highlightService.highlightedRanges.isEmpty
+        let syntaxMode = languageMode as? TreeSitterInternalLanguageMode
+        let drawTokenDecorations = (theme as? PaletteTheme)?.usesDecorations(
+            language: syntaxMode?.themeLanguage, canInject: syntaxMode?.canInjectLanguages ?? false
+        ) == true
         let reuseRows = scrolling && !focusDimmed && !hasHighlightedRanges && markedRange == nil
             && recentlyEditedLineIDs.isEmpty && inlayHints.isEmpty && codeVisionStore.isEmpty
         while let line = nextLine, maxY < layoutBounds.maxY, constrainingLineWidth > 0 {
@@ -1735,6 +1739,9 @@ extension LayoutManager {
                 appearedLineFragmentIDs.insert(lineFragment.id)
                 lineFragmentController.highlightedRangeFragments = highlightService.highlightedRangeFragments(for: lineFragment,
                                                                                                               inLineWithID: line.id)
+                if drawTokenDecorations {
+                    lineFragmentController.applyTokenDecorations()
+                }
                 lineFragmentController.unfocusedAlpha = focusModeController?.effectiveUnfocusedAlpha ?? 1
                 lineFragmentController.focusedRanges = focusedLineRanges.compactMap { range in
                     range.overlaps(lineFragment.range) ? range.capped(to: lineFragment.range) : nil

@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 final class ACPLocked<T>: @unchecked Sendable {
     private let lock = NSLock()
@@ -71,28 +71,28 @@ final class FakeACPAgent: @unchecked Sendable {
                 "protocolVersion": .int(protocolVersion),
                 "agentCapabilities": .object([
                     "loadSession": true,
-                    "promptCapabilities": .object(["image": false, "audio": false, "embeddedContext": false]),
+                    "promptCapabilities": .object(["image": false, "audio": false, "embeddedContext": false])
                 ]),
                 "agentInfo": .object(["name": "FakeAgent", "version": "1.0"]),
-                "authMethods": .array(authMethodsJSON),
+                "authMethods": .array(authMethodsJSON)
             ]))
         case "authenticate":
             authenticated.set(true)
             return .success(.object([:]))
         case "session/new", "session/load":
             if let sessionErrorMessage {
-                return .failure(JSONRPCError(code: -32000, message: sessionErrorMessage))
+                return .failure(JSONRPCError(code: -32_000, message: sessionErrorMessage))
             }
             if requireAuth, !authenticated.get() {
-                return .failure(JSONRPCError(code: -32000, message: "Authentication required"))
+                return .failure(JSONRPCError(code: -32_000, message: "Authentication required"))
             }
             if method == "session/load" { await onLoad?(self) }
             if method == "session/load", omitSessionIdOnLoad {
                 return .success(.object([
                     "modes": .object([
                         "currentModeId": "agent",
-                        "availableModes": .array([.object(["id": "agent", "name": "Agent"])]),
-                    ]),
+                        "availableModes": .array([.object(["id": "agent", "name": "Agent"])])
+                    ])
                 ]))
             }
             var response: [String: JSONValue] = [
@@ -101,12 +101,12 @@ final class FakeACPAgent: @unchecked Sendable {
                     "currentModeId": "agent",
                     "availableModes": .array([
                         .object(["id": "agent", "name": "Agent"]),
-                        .object(["id": "plan", "name": "Plan"]),
-                    ]),
+                        .object(["id": "plan", "name": "Plan"])
+                    ])
                 ]),
                 "configOptions": .array([
-                    .object(["id": "model", "name": "Model", "type": "select", "currentValue": "fake-1"]),
-                ]),
+                    .object(["id": "model", "name": "Model", "type": "select", "currentValue": "fake-1"])
+                ])
             ]
             if let modelsJSON { response["models"] = modelsJSON }
             return .success(.object(response))
@@ -129,14 +129,14 @@ final class FakeACPAgent: @unchecked Sendable {
 
     func emit(sessionId: String = "fake-session-1", update: JSONValue) async {
         try? await connection.notify(method: "session/update", params: .object([
-            "sessionId": .string(sessionId), "update": update,
+            "sessionId": .string(sessionId), "update": update
         ]))
     }
 
     func emitText(_ text: String, thought: Bool = false) async {
         await emit(update: .object([
             "sessionUpdate": thought ? "agent_thought_chunk" : "agent_message_chunk",
-            "content": .object(["type": "text", "text": .string(text)]),
+            "content": .object(["type": "text", "text": .string(text)])
         ]))
     }
 
@@ -145,13 +145,13 @@ final class FakeACPAgent: @unchecked Sendable {
             "sessionId": "fake-session-1",
             "toolCall": .object([
                 "toolCallId": "perm-1", "title": "Run command",
-                "rawInput": .object(["command": "git status"]),
+                "rawInput": .object(["command": "git status"])
             ]),
             "options": .array([
                 .object(["optionId": "allow-once", "name": "Allow once", "kind": "allow_once"]),
                 .object(["optionId": "allow-always", "name": "Always allow", "kind": "allow_always"]),
-                .object(["optionId": "reject-once", "name": "Reject", "kind": "reject_once"]),
-            ]),
+                .object(["optionId": "reject-once", "name": "Reject", "kind": "reject_once"])
+            ])
         ]))
         permissionOutcome.set(result)
         return result
@@ -159,7 +159,7 @@ final class FakeACPAgent: @unchecked Sendable {
 
     func createTerminal(command: String, args: [String] = []) async -> String? {
         let result = try? await connection.request(method: "terminal/create", params: .object([
-            "sessionId": "fake-session-1", "command": .string(command), "args": .array(args.map(JSONValue.string)),
+            "sessionId": "fake-session-1", "command": .string(command), "args": .array(args.map(JSONValue.string))
         ]))
         return result?.string("terminalId")
     }
@@ -170,7 +170,7 @@ final class FakeACPAgent: @unchecked Sendable {
 
     func readFile(path: String) async -> String? {
         let result = try? await connection.request(method: "fs/read_text_file", params: .object([
-            "sessionId": "fake-session-1", "path": .string(path),
+            "sessionId": "fake-session-1", "path": .string(path)
         ]))
         return result?.string("content")
     }
@@ -178,7 +178,7 @@ final class FakeACPAgent: @unchecked Sendable {
     func writeFile(path: String, content: String) async -> Bool {
         do {
             _ = try await connection.request(method: "fs/write_text_file", params: .object([
-                "sessionId": "fake-session-1", "path": .string(path), "content": .string(content),
+                "sessionId": "fake-session-1", "path": .string(path), "content": .string(content)
             ]))
             return true
         } catch let error as ACPError {
@@ -201,7 +201,7 @@ final class FakeACPAgent: @unchecked Sendable {
 
     func toolCall(sessionId: String, id: String, title: String = "Read", status: String = "completed") async {
         await emit(sessionId: sessionId, update: .object([
-            "sessionUpdate": "tool_call", "toolCallId": .string(id), "title": .string(title), "status": .string(status),
+            "sessionUpdate": "tool_call", "toolCallId": .string(id), "title": .string(title), "status": .string(status)
         ]))
     }
 
@@ -222,12 +222,12 @@ final class FakeACPAgent: @unchecked Sendable {
             "sessionId": .string(sessionId),
             "toolCall": .object([
                 "toolCallId": .string(toolCallId), "title": "Run command",
-                "rawInput": .object(["command": "git status"]),
+                "rawInput": .object(["command": "git status"])
             ]),
             "options": .array([
                 .object(["optionId": "allow-once", "name": "Allow once", "kind": "allow_once"]),
-                .object(["optionId": "reject-once", "name": "Reject", "kind": "reject_once"]),
-            ]),
+                .object(["optionId": "reject-once", "name": "Reject", "kind": "reject_once"])
+            ])
         ])
         return result?["outcome"]?.string("optionId") ?? result?["outcome"]?.string("outcome")
     }
@@ -252,12 +252,18 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
 
     @Test func notificationAndErrorParsing() throws {
         let note = try JSONRPCMessage(parsing: Data(#"{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s"}}"#.utf8))
-        guard case .notification(let method, _) = note else { Issue.record("expected notification"); return }
+        guard case .notification(let method, _) = note else {
+            Issue.record("expected notification")
+            return
+        }
         #expect(method == "session/update")
         let error = try JSONRPCMessage(parsing: Data(#"{"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"nope"}}"#.utf8))
-        guard case .error(let id, let rpc) = error else { Issue.record("expected error"); return }
+        guard case let .error(id, rpc) = error else {
+            Issue.record("expected error")
+            return
+        }
         #expect(id == .int(3))
-        #expect(rpc.code == -32601)
+        #expect(rpc.code == -32_601)
     }
 
     @Test func malformedFramesThrow() {
@@ -270,11 +276,20 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         let lines = text.split(separator: "\n").map(String.init)
         #expect(lines.count == 7)
         let updates = lines.map { ACPSessionUpdate(jsonValue: try! JSONValue(parsing: $0)) }
-        guard case .unknown(let type, _) = updates[6] else { Issue.record("expected unknown"); return }
+        guard case .unknown(let type, _) = updates[6] else {
+            Issue.record("expected unknown")
+            return
+        }
         #expect(type == "future_variant_xyz")
-        guard case .agentMessageChunk(.text(let chunk)) = updates[0] else { Issue.record("expected text chunk"); return }
+        guard case .agentMessageChunk(.text(let chunk)) = updates[0] else {
+            Issue.record("expected text chunk")
+            return
+        }
         #expect(chunk == "Hello ")
-        guard case .plan(let entries) = updates[4] else { Issue.record("expected plan"); return }
+        guard case .plan(let entries) = updates[4] else {
+            Issue.record("expected plan")
+            return
+        }
         #expect(entries.first?.todoItem == TodoItem("Do the thing", .inProgress))
     }
 
@@ -320,8 +335,8 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
                 "sessionUpdate": "config_option_update",
                 "configOptions": .array([.object([
                     "id": "effortLevel", "name": "Effort", "category": "thought_level", "type": "select",
-                    "currentValue": "high", "options": .array([.object(["value": "high", "name": "High"])]),
-                ])]),
+                    "currentValue": "high", "options": .array([.object(["value": "high", "name": "High"])])
+                ])])
             ]))
             return "end_turn"
         }
@@ -334,7 +349,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
     }
 
     private func turnUsage(_ events: [AgentEvent]) -> [(model: String, usage: TokenUsage)] {
-        events.compactMap { if case .usageDetailed(let model, let usage) = $0 { (model, usage) } else { nil } }
+        events.compactMap { if case let .usageDetailed(model, usage) = $0 { (model, usage) } else { nil } }
     }
 
     /// Claude Code keeps the cache counters out of `inputTokens` and says so in `totalTokens`; the turn is counted
@@ -343,7 +358,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         let (clientTransport, agentTransport) = acpPair()
         let agent = await FakeACPAgent.make(transport: agentTransport)
         agent.promptUsage.set(.object([
-            "inputTokens": 120, "outputTokens": 30, "totalTokens": 1_150, "cachedReadTokens": 900, "cachedWriteTokens": 100,
+            "inputTokens": 120, "outputTokens": 30, "totalTokens": 1_150, "cachedReadTokens": 900, "cachedWriteTokens": 100
         ]))
         let session = ACPClientSession(transport: clientTransport, cwd: "/tmp/project")
         let spent = turnUsage(await collectACP(await session.send("Hi")))
@@ -355,7 +370,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
     /// Codex's input already holds the cached tokens, which its total shows (input + output).
     @Test func anInputThatAlreadyHoldsTheCacheIsNotCountedTwice() {
         let usage = ACPPromptUsage(jsonValue: .object([
-            "inputTokens": 1_000, "outputTokens": 50, "totalTokens": 1_050, "cachedReadTokens": 800, "thoughtTokens": 20,
+            "inputTokens": 1_000, "outputTokens": 50, "totalTokens": 1_050, "cachedReadTokens": 800, "thoughtTokens": 20
         ]))
         #expect(usage?.tokenUsage == TokenUsage(inputTokens: 1_000, outputTokens: 50, cachedInputTokens: 800, reasoningTokens: 20))
     }
@@ -378,17 +393,17 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
             await agent.emitText("world")
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call", "toolCallId": "call-1", "title": "Read file", "name": "read_file",
-                "kind": "read", "status": "pending", "rawInput": .object(["path": "README.md"]), "content": .array([]),
+                "kind": "read", "status": "pending", "rawInput": .object(["path": "README.md"]), "content": .array([])
             ]))
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call_update", "toolCallId": "call-1", "status": "completed",
-                "content": .array([.object(["type": "content", "content": .object(["type": "text", "text": "contents"])])]),
+                "content": .array([.object(["type": "content", "content": .object(["type": "text", "text": "contents"])])])
             ]))
             await agent.emit(update: .object([
                 "sessionUpdate": "plan",
-                "entries": .array([.object(["content": "Do it", "priority": "high", "status": "in_progress"])]),
+                "entries": .array([.object(["content": "Do it", "priority": "high", "status": "in_progress"])])
             ]))
-            await agent.emit(update: .object(["sessionUpdate": "usage_update", "used": 42, "size": 1000]))
+            await agent.emit(update: .object(["sessionUpdate": "usage_update", "used": 42, "size": 1_000]))
             await agent.emit(update: .object(["sessionUpdate": "future_variant_xyz"]))
             return "end_turn"
         }
@@ -400,7 +415,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         let reasoning = events.compactMap { if case .reasoningDelta(let t) = $0 { t } else { nil } }.joined()
         #expect(reasoning == "thinking")
         #expect(events.contains { if case .toolCallStarted(let id, _) = $0 { id == "call-1" } else { false } })
-        #expect(events.contains { if case .toolCallFinished(let id, _, let output) = $0 { id == "call-1" && output.text == "contents" && !output.isError } else { false } })
+        #expect(events.contains { if case let .toolCallFinished(id, _, output) = $0 { id == "call-1" && output.text == "contents" && !output.isError } else { false } })
         #expect(events.contains(.todosUpdated([TodoItem("Do it", .inProgress)])))
         #expect(events.contains(.usage(TokenUsage(inputTokens: 42, outputTokens: 0))))
         let endings = events.filter { if case .runEnded = $0 { true } else { false } }
@@ -578,7 +593,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
             if let id { await agent.releaseTerminal(id) }
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call", "toolCallId": "terminal-call", "title": "Execute", "status": "completed",
-                "content": .array([.object(["type": "terminal", "terminalId": .string(id ?? "")])]),
+                "content": .array([.object(["type": "terminal", "terminalId": .string(id ?? "")])])
             ]))
             return "end_turn"
         }
@@ -596,7 +611,9 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
             return input.string("command") == "echo 'hi there'" && input.string("cwd") == "/tmp/project"
         })
         #expect(events.contains { event in
-            guard case .toolCallFinished("terminal-call", "run_command", let output) = event else { return false }
+            guard case .toolCallFinished("terminal-call", "run_command", let output) = event else {
+                return false
+            }
             return output.text.contains("hi there") && output.text.contains("Exit code 0")
         })
         let caps = agent.lastInitializeParams.get()?["clientCapabilities"]
@@ -608,22 +625,26 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         let agent = await FakeACPAgent.make(transport: agentTransport)
         let streamed = ACPLocked(false)
         agent.onPrompt = { agent, _ in
-            guard let terminalID = await agent.createTerminal(command: "echo", args: ["output"]) else { return "cancelled" }
+            guard let terminalID = await agent.createTerminal(command: "echo", args: ["output"]) else {
+                return "cancelled"
+            }
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call", "toolCallId": "terminal-call", "title": "Execute", "status": "in_progress",
-                "content": .array([.object(["type": "terminal", "terminalId": .string(terminalID)])]),
+                "content": .array([.object(["type": "terminal", "terminalId": .string(terminalID)])])
             ]))
             for _ in 0..<100 where !streamed.get() { try? await Task.sleep(for: .milliseconds(10)) }
             await agent.releaseTerminal(terminalID)
             await agent.emit(update: .object([
-                "sessionUpdate": "tool_call_update", "toolCallId": "terminal-call", "status": "completed",
+                "sessionUpdate": "tool_call_update", "toolCallId": "terminal-call", "status": "completed"
             ]))
             return "end_turn"
         }
         let session = ACPClientSession(
             transport: clientTransport,
-            hostServices: ACPHostServices(createTerminal: { _ in "term-1" },
-                terminalOutput: { _ in ACPTerminalOutput(output: "output") }, releaseTerminal: { _ in }),
+            hostServices: ACPHostServices(
+                createTerminal: { _ in "term-1" },
+                terminalOutput: { _ in ACPTerminalOutput(output: "output") },
+                releaseTerminal: { _ in }),
             cwd: "/tmp/project")
         var finalOutput: String?
         for await event in await session.send("run") {
@@ -640,7 +661,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         await connection.start()
         let closed = ACPLocked(false)
         await connection.setCloseHandler { _ in closed.set(true) }
-        peerTransport.sendRaw(Data(repeating: UInt8(ascii: "x"), count: ACPConnection.maxLineBytes + 1024))
+        peerTransport.sendRaw(Data(repeating: UInt8(ascii: "x"), count: ACPConnection.maxLineBytes + 1_024))
         // The request must fail, not hang, once the oversized frame is rejected.
         await #expect(throws: ACPError.self) {
             try await connection.request(method: "initialize", params: nil, timeout: .seconds(5))
@@ -697,7 +718,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
             _ = await agent.requestPermission()
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call_update", "toolCallId": "perm-1", "status": "failed",
-                "content": .array([.object(["type": "content", "content": .object(["type": "text", "text": "aborted"])])]),
+                "content": .array([.object(["type": "content", "content": .object(["type": "text", "text": "aborted"])])])
             ]))
             return "cancelled"
         }
@@ -721,7 +742,7 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         agent.onPrompt = { agent, _ in
             _ = await agent.requestPermission()
             await agent.emit(update: .object([
-                "sessionUpdate": "tool_call_update", "toolCallId": "perm-1", "status": "failed", "rawOutput": "{}",
+                "sessionUpdate": "tool_call_update", "toolCallId": "perm-1", "status": "failed", "rawOutput": "{}"
             ]))
             await agent.emitText("NOT-CREATED")
             return "end_turn"

@@ -1,6 +1,6 @@
+@testable import AgentKit
 import Foundation
 import Testing
-@testable import AgentKit
 
 /// Record and replay (`docs/harness/agent-harness-11.md`, item 3): a session recorded against the scripted
 /// agent, played back by `ACPReplayTransport`, must give the client the same events.
@@ -9,13 +9,20 @@ import Testing
     private func comparable(_ events: [AgentEvent]) -> [String] {
         events.compactMap { event in
             switch event {
-            case .runStarted: "runStarted"
-            case .textDelta(let text): "text:\(text)"
-            case .approvalRequested(let request): "approval:\(request.title)"
-            case .toolCallStarted(_, let name): "tool:\(name)"
-            case .toolCallFinished(_, let name, let output): "done:\(name):\(output.isError)"
-            case .runEnded(let ending): "ended:\(ending)"
-            default: nil
+            case .runStarted:
+                "runStarted"
+            case .textDelta(let text):
+                "text:\(text)"
+            case .approvalRequested(let request):
+                "approval:\(request.title)"
+            case .toolCallStarted(_, let name):
+                "tool:\(name)"
+            case let .toolCallFinished(_, name, output):
+                "done:\(name):\(output.isError)"
+            case .runEnded(let ending):
+                "ended:\(ending)"
+            default:
+                nil
             }
         }
     }
@@ -73,7 +80,9 @@ import Testing
         }
         // The recording now has the client asking for something else where it sends session/new.
         let edited = entries.map { entry -> ACPRecording.Entry in
-            guard entry.side == .client, case .object(var object) = entry.frame, object["method"] == "session/new" else { return entry }
+            guard entry.side == .client, case .object(var object) = entry.frame, object["method"] == "session/new" else {
+                return entry
+            }
             object["method"] = "session/other"
             return ACPRecording.Entry(side: .client, frame: .object(object))
         }
@@ -126,16 +135,20 @@ import Testing
 }
 
 extension ACPReplayTests {
-    @Test func historyCannotRepeatEffectsOrConsumeLiveChildToolIDs() async throws {
-        let (client, peer) = acpPair()
-        let agent = await FakeACPAgent.make(transport: peer)
-        let effects = ACPLocked<[String]>([])
-        let services = ACPHostServices(
+    private func recordingServices(_ effects: ACPLocked<[String]>) -> ACPHostServices {
+        ACPHostServices(
             writeTextFile: { _ in effects.mutate { $0.append("write") } },
             createTerminal: { _ in effects.mutate { $0.append("create") }; return "t" },
             terminalOutput: { _ in ACPTerminalOutput(output: "released log", exitCode: 0) },
             releaseTerminal: { _ in effects.mutate { $0.append("release") } },
             askText: { _ in effects.mutate { $0.append("form") }; return "answer" })
+    }
+
+    @Test func historyCannotRepeatEffectsOrConsumeLiveChildToolIDs() async throws {
+        let (client, peer) = acpPair()
+        let agent = await FakeACPAgent.make(transport: peer)
+        let effects = ACPLocked<[String]>([])
+        let services = recordingServices(effects)
         let session = ACPClientSession(transport: client, hostServices: services, cwd: "/tmp/project",
                                        permissionTimeout: .seconds(1), supportsSubagents: true)
         let events = ACPLocked<[AgentEvent]>([])
@@ -161,12 +174,12 @@ extension ACPReplayTests {
             await agent.toolCall(sessionId: root, id: "shared", title: "[ExecutedCommand 123]", status: "pending")
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call_update", "toolCallId": "shared", "kind": "execute",
-                "rawInput": .object(["command": "pwd"]),
+                "rawInput": .object(["command": "pwd"])
             ]))
             if let id = await agent.createTerminal(command: "pwd") { await agent.releaseTerminal(id) }
             await agent.emit(update: .object([
                 "sessionUpdate": "tool_call_update", "toolCallId": "shared", "status": "completed",
-                "content": .array([.object(["type": "terminal", "terminalId": "t"])]),
+                "content": .array([.object(["type": "terminal", "terminalId": "t"])])
             ]))
             return "end_turn"
         }

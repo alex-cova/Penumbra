@@ -37,7 +37,9 @@ extension IDEAgentController {
     /// Only a path from the manifest is ever removed. The chat keeps its transcript and goes back
     /// to the project folder.
     func discardWorktreeConversation() {
-        guard selected.delegation == nil else { return }
+        guard selected.delegation == nil else {
+            return
+        }
         guard let path = selected.rootOverride else {
             selected.appendNotice("This chat is not in a worktree.")
             return

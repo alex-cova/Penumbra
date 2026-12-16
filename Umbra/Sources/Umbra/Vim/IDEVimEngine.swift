@@ -261,12 +261,17 @@ final class IDEVimEngine: IDEVimMotionContext {
 
     /// What the editor does with a key Vim leaves to it, in insert and replace mode.
     private func typeKey(_ key: IDEVimKey) {
-        guard mode == .insert || mode == .replace else { return }
+        guard mode == .insert || mode == .replace else {
+            return
+        }
         if let special = key.special {
             switch special {
-            case .enter: buffer.insertTyped("\n")
-            case .backspace: buffer.deleteBackward()
-            case .tab: buffer.insertTyped(buffer.indentUnit)
+            case .enter:
+                buffer.insertTyped("\n")
+            case .backspace:
+                buffer.deleteBackward()
+            case .tab:
+                buffer.insertTyped(buffer.indentUnit)
             case .delete:
                 let caret = buffer.cursor
                 if caret < buffer.length {
@@ -319,7 +324,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     private func dispatch(_ key: IDEVimKey) -> Bool {
         // A chord no mapping took (`<D-s>` held for a longer mapping that didn't come):
         // the menus and the editor have it.
-        if key.isMappingOnly { return false }
+        if key.isMappingOnly {
+            return false
+        }
         if commandLine != nil {
             handleCommandLineKey(key)
             return true
@@ -377,7 +384,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     /// command. A drag selection in normal mode starts visual mode, as in Zed.
     func syncFromBuffer() {
         let current = buffer.selections
-        guard current != lastSetSelections else { return }
+        guard current != lastSetSelections else {
+            return
+        }
         let primary = current.first ?? NSRange(location: 0, length: 0)
         if mode.isVisual {
             if current.count == 1, primary.length == 0 {
@@ -422,7 +431,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     }
 
     func applyVisualSelection() {
-        guard case .visual(let kind) = mode else { return }
+        guard case .visual(let kind) = mode else {
+            return
+        }
         let low = min(visualAnchor, visualHead)
         let high = max(visualAnchor, visualHead)
         switch kind {
@@ -474,9 +485,12 @@ final class IDEVimEngine: IDEVimMotionContext {
     func markOffset(_ name: Character) -> Int? {
         let position: (row: Int, column: Int)?
         switch name {
-        case "`": position = marks["'"]
+        case "`":
+            position = marks["'"]
         case "<", ">":
-            guard let lastVisual, lastVisualDocument == buffer.documentKey else { return nil }
+            guard let lastVisual, lastVisualDocument == buffer.documentKey else {
+                return nil
+            }
             let low = min(lastVisual.anchor, lastVisual.head)
             let high = max(lastVisual.anchor, lastVisual.head)
             var offset = name == "<" ? low : high
@@ -488,13 +502,17 @@ final class IDEVimEngine: IDEVimMotionContext {
         default:
             if IDEVimFileMarks.isFileMark(name), let mark = fileMarks.mark(name) {
                 // A file mark in another file is reached through `jumpToFileMark`.
-                guard mark.path == buffer.documentPath else { return nil }
+                guard mark.path == buffer.documentPath else {
+                    return nil
+                }
                 position = (mark.row, mark.column)
             } else {
                 position = marks[name]
             }
         }
-        guard let position else { return nil }
+        guard let position else {
+            return nil
+        }
         let row = min(max(0, position.row), buffer.lastRow)
         return buffer.offset(row: row, column: position.column)
     }
@@ -512,7 +530,7 @@ final class IDEVimEngine: IDEVimMotionContext {
     /// `'A` or `` `A `` for a mark in another file: asks the host to open it there. Returns
     /// whether the motion was such a jump.
     func jumpToFileMark(_ motion: IDEVimMotion) -> Bool {
-        guard case .mark(let name, let linewise) = motion, IDEVimFileMarks.isFileMark(name),
+        guard case let .mark(name, linewise) = motion, IDEVimFileMarks.isFileMark(name),
               let mark = fileMarks.mark(name), mark.path != buffer.documentPath else { return false }
         if performHostAction?(.openFile(path: mark.path, row: mark.row, column: linewise ? nil : mark.column, split: nil)) != true {
             setMessage("Can't open \(mark.path)")
@@ -536,15 +554,15 @@ final class IDEVimEngine: IDEVimMotionContext {
         switch command.action {
         case .move(let motion):
             move(motion, count: count)
-        case .operate(let op, let target):
+        case let .operate(op, target):
             operate(op, target, command: command)
-        case .visualOperate(let op, let linewise):
+        case let .visualOperate(op, linewise):
             visualOperate(op, linewise: linewise, command: command)
         case .operatorSearch:
             openCommandLine(searchPrefix(of: command), pending: command)
         case .selectObject(let object):
             selectObject(object, count: count)
-        case .paste(let after, let cursorAfter):
+        case let .paste(after, cursorAfter):
             if mode.isVisual {
                 visualPaste(register: command.register, keepRegister: !after)
             } else {
@@ -597,7 +615,9 @@ final class IDEVimEngine: IDEVimMotionContext {
         case .playMacro(let name):
             playMacro(name, count: count)
         case .setMark(let name):
-            guard name.isLetter || "'`[]<>".contains(name) else { return }
+            guard name.isLetter || "'`[]<>".contains(name) else {
+                return
+            }
             setMark(name == "`" ? "'" : name, at: cursor)
         case .increment(let sign):
             increment(by: sign * max(1, count ?? 1))
@@ -622,7 +642,7 @@ final class IDEVimEngine: IDEVimMotionContext {
         case .deleteSurround(let character):
             deleteSurround(character, count: count)
             recordChange(command)
-        case .changeSurround(let old, let new):
+        case let .changeSurround(old, new):
             changeSurround(old, to: new, count: count)
             recordChange(command)
         case .visualSurround(let character):
@@ -639,14 +659,18 @@ final class IDEVimEngine: IDEVimMotionContext {
     }
 
     private func searchPrefix(of command: IDEVimCommand) -> Character {
-        if case .operatorSearch(_, let forward) = command.action { return forward ? "/" : "?" }
+        if case .operatorSearch(_, let forward) = command.action {
+            return forward ? "/" : "?"
+        }
         return "/"
     }
 
     var currentRow: Int { buffer.row(at: cursor) }
 
     func recordChange(_ command: IDEVimCommand, inserted: String? = nil) {
-        guard !isRepeating, command.isRepeatable else { return }
+        guard !isRepeating, command.isRepeatable else {
+            return
+        }
         lastChange = (command, inserted)
     }
 
@@ -690,8 +714,10 @@ final class IDEVimEngine: IDEVimMotionContext {
 
     private func isSearchMotion(_ motion: IDEVimMotion) -> Bool {
         switch motion {
-        case .searchNext, .searchWord: return true
-        default: return false
+        case .searchNext, .searchWord:
+            return true
+        default:
+            return false
         }
     }
 
@@ -722,14 +748,18 @@ final class IDEVimEngine: IDEVimMotionContext {
     }
 
     func exitVisual(cursorAt offset: Int? = nil) {
-        guard case .visual(let kind) = mode else { return }
+        guard case .visual(let kind) = mode else {
+            return
+        }
         lastVisual = (visualAnchor, visualHead, kind, blockToLineEnd)
         mode = .normal
         setCursor(offset ?? visualHead)
     }
 
     func reselectVisual() {
-        guard let lastVisual else { return }
+        guard let lastVisual else {
+            return
+        }
         let length = buffer.length
         visualAnchor = min(lastVisual.anchor, length)
         visualHead = min(lastVisual.head, length)
@@ -761,7 +791,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     }
 
     func selectObject(_ object: IDEVimTextObject, count: Int?) {
-        guard let found = IDEVimTextObjects.range(of: object, at: visualHead, count: count ?? 1, in: buffer) else { return }
+        guard let found = IDEVimTextObjects.range(of: object, at: visualHead, count: count ?? 1, in: buffer) else {
+            return
+        }
         let range = found.range
         if found.linewise {
             mode = .visual(.line)
@@ -787,7 +819,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     // MARK: - Macros and repeat
 
     func stopRecording() {
-        guard let name = recordingRegister else { return }
+        guard let name = recordingRegister else {
+            return
+        }
         // The `q` that stopped the recording isn't part of it.
         if recordedKeys.last?.character == "q" { recordedKeys.removeLast() }
         registers.setMacro(IDEVimKey.notation(recordedKeys), named: name)
@@ -798,19 +832,28 @@ final class IDEVimEngine: IDEVimMotionContext {
     func playMacro(_ name: Character, count: Int?) {
         if name == ":" {
             let last = registers.lastCommandLine
-            guard !last.isEmpty else { return }
+            guard !last.isEmpty else {
+                return
+            }
             for _ in 0..<max(1, count ?? 1) { runEx(last) }
             return
         }
         let resolved: Character
         if name == "@" {
-            guard let lastPlayedMacro else { message = "No previously used register"; return }
+            guard let lastPlayedMacro else {
+                message = "No previously used register"
+                return
+            }
             resolved = lastPlayedMacro
         } else {
             resolved = name
         }
-        guard replayDepth < Self.maxReplayDepth else { return }
-        guard let register = registers.read(resolved) else { return }
+        guard replayDepth < Self.maxReplayDepth else {
+            return
+        }
+        guard let register = registers.read(resolved) else {
+            return
+        }
         lastPlayedMacro = resolved
         var keys = IDEVimKey.parse(register.text)
         if register.kind == .linewise, keys.last?.special != .enter, register.text.hasSuffix("\n") {
@@ -828,7 +871,9 @@ final class IDEVimEngine: IDEVimMotionContext {
     }
 
     func repeatLastChange(count: Int?) {
-        guard let last = lastChange else { return }
+        guard let last = lastChange else {
+            return
+        }
         var command = last.command
         if let count { command.count = count }
         isRepeating = true
@@ -852,7 +897,7 @@ final class IDEVimEngine: IDEVimMotionContext {
     func scroll(_ scroll: IDEVimScroll, count: Int?) {
         let row = currentRow
         switch scroll {
-        case .cursorRow(let position, let firstNonBlank):
+        case let .cursorRow(position, firstNonBlank):
             let target = count.map { min(max(0, $0 - 1), buffer.lastRow) } ?? row
             buffer.scroll(row: target, to: position)
             if firstNonBlank || count != nil {

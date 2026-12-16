@@ -32,7 +32,7 @@ let package = Package(
     products: [
         .library(name: "UmbraAgentSupport", targets: ["UmbraAgentSupport"]),
         .executable(name: "umbra-agent", targets: ["UmbraAgent"]),
-        .executable(name: "umbra-conversation-mcp", targets: ["UmbraConversationMCP"]),
+        .executable(name: "umbra-conversation-mcp", targets: ["UmbraConversationMCP"])
     ],
     dependencies: [
         .package(name: "Penumbra", path: ".."),
@@ -61,7 +61,7 @@ let package = Package(
                 .product(name: "AgentKitMLX", package: "AgentKitMLX"),
                 .product(name: "LocalModelStore", package: "AgentKitMLX"),
                 .product(name: "AgentKitApple", package: "AgentKitApple"),
-                .product(name: "SubprocessKit", package: "Penumbra"),
+                .product(name: "SubprocessKit", package: "Penumbra")
             ],
             swiftSettings: swift6
         ),
@@ -73,7 +73,7 @@ let package = Package(
                 "UmbraAgentSupport",
                 .product(name: "AgentKit", package: "AgentKit"),
                 .product(name: "AgentKitMLX", package: "AgentKitMLX"),
-                .product(name: "LocalModelStore", package: "AgentKitMLX"),
+                .product(name: "LocalModelStore", package: "AgentKitMLX")
             ],
             swiftSettings: swift6
         ),
@@ -82,7 +82,7 @@ let package = Package(
         .executableTarget(
             name: "UmbraAgent",
             dependencies: [
-                "UmbraAgentSupport",
+                "UmbraAgentSupport"
             ],
             swiftSettings: swift6
         ),
@@ -91,7 +91,7 @@ let package = Package(
         .executableTarget(
             name: "UmbraConversationMCP",
             dependencies: [
-                .product(name: "AgentKit", package: "AgentKit"),
+                .product(name: "AgentKit", package: "AgentKit")
             ],
             swiftSettings: swift6
         ),

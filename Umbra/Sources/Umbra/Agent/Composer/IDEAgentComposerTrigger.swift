@@ -18,17 +18,23 @@ enum IDEAgentComposerTrigger: Equatable {
     /// The range accepting a suggestion replaces.
     var range: NSRange? {
         switch self {
-        case .none: nil
-        case .slash(_, let range), .slashArgument(_, _, let range), .mention(_, let range), .history(_, let range): range
+        case .none:
+            nil
+        case .slash(_, let range), .slashArgument(_, _, let range), .mention(_, let range), .history(_, let range):
+            range
         }
     }
 
-    static func detect(in text: String, caret: Int) -> IDEAgentComposerTrigger {
+    static func detect(in text: String, caret: Int) -> Self {
         let string = text as NSString
-        guard caret >= 0, caret <= string.length else { return .none }
+        guard caret >= 0, caret <= string.length else {
+            return .none
+        }
 
         // A command's arguments: the message starts with `/name`, and the caret is past it on that line.
-        if let argument = detectArgument(in: string, caret: caret) { return argument }
+        if let argument = detectArgument(in: string, caret: caret) {
+            return argument
+        }
 
         // The word the caret is in: back to the previous whitespace.
         var start = caret
@@ -45,8 +51,10 @@ enum IDEAgentComposerTrigger: Equatable {
         return .mention(query: query, range: range)
     }
 
-    private static func detectArgument(in string: NSString, caret: Int) -> IDEAgentComposerTrigger? {
-        guard string.length > 1, string.character(at: 0) == slashUnit else { return nil }
+    private static func detectArgument(in string: NSString, caret: Int) -> Self? {
+        guard string.length > 1, string.character(at: 0) == slashUnit else {
+            return nil
+        }
         var nameEnd = 1
         while nameEnd < string.length, IDEAgentSlashInvocation.isNameCharacter(Character(Unicode.Scalar(string.character(at: nameEnd)) ?? " ")) {
             nameEnd += 1
@@ -57,7 +65,9 @@ enum IDEAgentComposerTrigger: Equatable {
         else { return nil }
         let queryStart = nameEnd + 1
         let query = string.substring(with: NSRange(location: queryStart, length: caret - queryStart))
-        guard !query.contains("\n") else { return nil }
+        guard !query.contains("\n") else {
+            return nil
+        }
         return .slashArgument(
             command: string.substring(with: NSRange(location: 1, length: nameEnd - 1)), query: query,
             range: NSRange(location: queryStart, length: caret - queryStart))
@@ -73,7 +83,9 @@ enum IDEAgentComposerTrigger: Equatable {
     private static let atUnit = UInt16(UInt8(ascii: "@"))
 
     private static func isWhitespace(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(unit) else { return false }
+        guard let scalar = Unicode.Scalar(unit) else {
+            return false
+        }
         return CharacterSet.whitespacesAndNewlines.contains(scalar)
     }
 }
@@ -102,10 +114,10 @@ struct IDEAgentMentionToken: Equatable {
     /// Mentions start at the beginning of the message or after whitespace, so `a@b.com` is not one.
     /// Trailing `. , ; : ! ? ) ]` belong to the sentence, not the path. `@"a b.txt"` names a path with
     /// spaces; an unclosed quote is read as a plain word.
-    static func scan(_ text: String) -> [IDEAgentMentionToken] {
+    static func scan(_ text: String) -> [Self] {
         let string = text as NSString
         let quote = UInt16(UInt8(ascii: "\""))
-        var tokens: [IDEAgentMentionToken] = []
+        var tokens: [Self] = []
         var index = 0
         while index < string.length {
             let unit = string.character(at: index)
@@ -115,7 +127,7 @@ struct IDEAgentMentionToken: Equatable {
             if index + 1 < string.length, string.character(at: index + 1) == quote,
                let close = closingQuote(in: string, from: index + 2, quote: quote), close > index + 2 {
                 let inner = NSRange(location: index + 2, length: close - index - 2)
-                tokens.append(IDEAgentMentionToken(
+                tokens.append(Self(
                     text: string.substring(with: inner), range: NSRange(location: index, length: close + 1 - index)))
                 index = close + 1
                 continue
@@ -126,7 +138,7 @@ struct IDEAgentMentionToken: Equatable {
             while end > index + 1, isTrailingPunctuation(string.character(at: end - 1)) { end -= 1 }
             if end > index + 1 {
                 let range = NSRange(location: index, length: end - index)
-                tokens.append(IDEAgentMentionToken(text: string.substring(with: NSRange(location: index + 1, length: end - index - 1)), range: range))
+                tokens.append(Self(text: string.substring(with: NSRange(location: index + 1, length: end - index - 1)), range: range))
             }
             index = max(end, index + 1)
         }
@@ -138,20 +150,28 @@ struct IDEAgentMentionToken: Equatable {
         var index = start
         while index < string.length {
             let unit = string.character(at: index)
-            if unit == quote { return index }
-            if unit == 10 || unit == 13 { return nil }
+            if unit == quote {
+                return index
+            }
+            if unit == 10 || unit == 13 {
+                return nil
+            }
             index += 1
         }
         return nil
     }
 
     private static func isSpace(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(unit) else { return false }
+        guard let scalar = Unicode.Scalar(unit) else {
+            return false
+        }
         return CharacterSet.whitespacesAndNewlines.contains(scalar)
     }
 
     private static func isTrailingPunctuation(_ unit: UInt16) -> Bool {
-        guard let scalar = Unicode.Scalar(unit) else { return false }
+        guard let scalar = Unicode.Scalar(unit) else {
+            return false
+        }
         return ".,;:!?)]".unicodeScalars.contains(scalar)
     }
 }
@@ -161,7 +181,9 @@ enum IDEAgentMentionPath {
     /// `url` relative to `root` when it is inside it, else the absolute path.
     static func relative(_ url: URL, root: URL?) -> String {
         let path = url.standardizedFileURL.path
-        guard let root = root?.standardizedFileURL.path else { return path }
+        guard let root = root?.standardizedFileURL.path else {
+            return path
+        }
         return path.hasPrefix(root + "/") ? String(path.dropFirst(root.count + 1)) : path
     }
 }

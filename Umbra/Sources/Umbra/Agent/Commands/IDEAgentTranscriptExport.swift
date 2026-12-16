@@ -50,9 +50,13 @@ enum IDEAgentTranscriptExport {
     /// What a non-command call returned: the error when it failed, the result line of an edit, the
     /// first lines of `diagnostics`. Nothing for a successful read or search, whose content is the file's.
     private static func resultLine(name: String, output: ToolOutput?) -> String? {
-        guard let output else { return nil }
+        guard let output else {
+            return nil
+        }
         let lines = output.text.split(separator: "\n", omittingEmptySubsequences: true)
-        guard !lines.isEmpty else { return output.isError ? "  - Failed: (no message)\n" : nil }
+        guard !lines.isEmpty else {
+            return output.isError ? "  - Failed: (no message)\n" : nil
+        }
         func clipped(_ text: String, _ limit: Int) -> String {
             text.count > limit ? String(text.prefix(limit)) + "…" : text
         }
@@ -136,9 +140,9 @@ enum IDEAgentTranscriptExport {
             })
         case .assistant(let text):
             return .assistant(IDEAgentOutputScrubber.scrub(text))
-        case .toolCall(let id, let name, let arguments):
+        case let .toolCall(id, name, arguments):
             return .toolCall(id: id, name: name, arguments: IDEAgentOutputScrubber.scrub(arguments))
-        case .toolOutput(let callID, let output):
+        case let .toolOutput(callID, output):
             return .toolOutput(callID: callID, output: IDEAgentOutputScrubber.scrub(output))
         case .opaque:
             return item

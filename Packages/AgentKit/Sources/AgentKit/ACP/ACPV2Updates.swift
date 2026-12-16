@@ -27,7 +27,7 @@ struct ACPV2Updates {
         var exit: String?
     }
 
-    static let maximumTerminalBytes = 64 * 1024
+    static let maximumTerminalBytes = 64 * 1_024
 
     private var messages: [String: String] = [:]
     private var toolCalls: [String: ToolCall] = [:]
@@ -51,60 +51,88 @@ struct ACPV2Updates {
             result.state = StateSignal(
                 state: update.string("state") ?? "unknown", stopReason: update.string("stopReason"),
                 error: update["error"].flatMap(JSONRPCError.init(jsonValue:)))
+        case "config_option_update":
+            result.updates = configOptionUpdates(update)
+        case "replay_complete", "":
+            break
+        default:
+            result.updates = sessionUpdates(type: type, session: sessionId, update: update)
+        }
+        return result
+    }
+
+    private mutating func configOptionUpdates(_ update: JSONValue) -> [JSONValue] {
+        let options = Self.configOptions(update["configOptions"])
+        var updates: [JSONValue] = [.object(["sessionUpdate": "config_option_update", "configOptions": options])]
+        let before = modeValue
+        if modes(from: options) != nil, let now = modeValue, now != before {
+            updates.append(.object(["sessionUpdate": "current_mode_update", "currentModeId": .string(now)]))
+        }
+        return updates
+    }
+
+    private mutating func sessionUpdates(type: String, session: String, update: JSONValue) -> [JSONValue] {
+        switch type {
         case "user_message", "agent_message", "agent_thought":
-            result.updates = whole(type: type, session: sessionId, update: update)
+            return whole(type: type, session: session, update: update)
         case "user_message_chunk", "agent_message_chunk", "agent_thought_chunk":
-            result.updates = chunk(type: type, session: sessionId, update: update)
+            return chunk(type: type, session: session, update: update)
         case "tool_call_update":
-            result.updates = toolCall(session: sessionId, update: update, appended: nil)
+            return toolCall(session: session, update: update, appended: nil)
         case "tool_call_content_chunk":
-            guard let id = update.string("toolCallId"), let item = update["content"] else { break }
-            result.updates = toolCall(session: sessionId, update: .object(["toolCallId": .string(id)]), appended: item)
+            guard let id = update.string("toolCallId"), let item = update["content"] else {
+                return []
+            }
+            return toolCall(session: session, update: .object(["toolCallId": .string(id)]), appended: item)
         case "terminal_update":
-            result.updates = terminalUpdate(session: sessionId, update: update)
+            return terminalUpdate(session: session, update: update)
         case "terminal_output_chunk":
-            result.updates = terminalChunk(session: sessionId, update: update)
+            return terminalChunk(session: session, update: update)
+        default:
+            return planUpdates(type: type, update: update)
+        }
+    }
+
+    private func planUpdates(type: String, update: JSONValue) -> [JSONValue] {
+        switch type {
         case "plan_update":
             // Unverified: the items array may be called `entries` or `items`.
             let plan = update["plan"]
             let entries = (plan?["entries"] ?? plan?["items"])?.arrayValue ?? []
             if plan?.string("type") != "markdown" {
-                result.updates = [.object(["sessionUpdate": "plan", "entries": .array(entries.map(Self.planEntry))])]
+                return [.object(["sessionUpdate": "plan", "entries": .array(entries.map(Self.planEntry))])]
             }
+            return []
         case "plan_removed":
-            result.updates = [.object(["sessionUpdate": "plan", "entries": .array([])])]
-        case "config_option_update":
-            let options = Self.configOptions(update["configOptions"])
-            result.updates = [.object(["sessionUpdate": "config_option_update", "configOptions": options])]
-            let before = modeValue
-            if modes(from: options) != nil, let now = modeValue, now != before {
-                result.updates.append(.object(["sessionUpdate": "current_mode_update", "currentModeId": .string(now)]))
-            }
-        case "replay_complete", "":
-            break
+            return [.object(["sessionUpdate": "plan", "entries": .array([])])]
         default:
             // subagent_update, session_message*, usage_update, session_info_update, available_commands_update, notices:
             // the same name and shape in v1 (a v1 client ignores what it does not know).
-            result.updates = [update]
+            return [update]
         }
-        return result
     }
 
     // MARK: - Messages
 
     private mutating func whole(type: String, session: String, update: JSONValue) -> [JSONValue] {
-        guard let id = update.string("messageId") else { return [] }
+        guard let id = update.string("messageId") else {
+            return []
+        }
         let name = Self.chunkName(type), key = Self.key(session, type + ":" + id)
         let blocks = update["content"]?.arrayValue ?? []
         let text = blocks.compactMap { $0.string("type") == "text" ? $0.string("text") : nil }.joined()
         let known = messages[key] ?? ""
         messages[key] = text
-        if blocks.isEmpty { return [] }
+        if blocks.isEmpty {
+            return []
+        }
         if known.isEmpty {
             return blocks.map { .object(["sessionUpdate": .string(name), "content": $0]) }
         }
         // v1 only appends: an upsert that extends what was shown sends the new tail, any other rewrite is dropped.
-        guard text.hasPrefix(known), text.count > known.count else { return [] }
+        guard text.hasPrefix(known), text.count > known.count else {
+            return []
+        }
         return [Self.textChunk(name, String(text.dropFirst(known.count)))]
     }
 
@@ -112,20 +140,18 @@ struct ACPV2Updates {
         if let id = update.string("messageId"), let text = update["content"]?.string("text") {
             messages[Self.key(session, Self.wholeName(type) + ":" + id), default: ""] += text
         }
-        guard let content = update["content"] else { return [] }
+        guard let content = update["content"] else {
+            return []
+        }
         return [.object(["sessionUpdate": .string(type), "content": content])]
-    }
-
-    private static func chunkName(_ whole: String) -> String { whole == "agent_thought" ? "agent_thought_chunk" : whole + "_chunk" }
-    private static func wholeName(_ chunk: String) -> String { chunk == "agent_thought_chunk" ? "agent_thought" : String(chunk.dropLast("_chunk".count)) }
-    private static func textChunk(_ name: String, _ text: String) -> JSONValue {
-        .object(["sessionUpdate": .string(name), "content": .object(["type": "text", "text": .string(text)])])
     }
 
     // MARK: - Tool calls
 
     private mutating func toolCall(session: String, update: JSONValue, appended: JSONValue?) -> [JSONValue] {
-        guard let id = update.string("toolCallId") else { return [] }
+        guard let id = update.string("toolCallId") else {
+            return []
+        }
         let key = Self.key(session, id)
         let isNew = toolCalls[key] == nil
         var call = toolCalls[key] ?? ToolCall()
@@ -138,26 +164,16 @@ struct ACPV2Updates {
         toolCalls[key] = call
 
         var out: [String: JSONValue] = [
-            "sessionUpdate": .string(isNew ? "tool_call" : "tool_call_update"), "toolCallId": .string(id),
+            "sessionUpdate": .string(isNew ? "tool_call" : "tool_call_update"), "toolCallId": .string(id)
         ]
         // `null` clears a field in v2; v1 reads an absent field as unchanged, which is the closest it has.
         for field in ["title", "name", "kind", "rawInput", "rawOutput"] {
             if let value = update[field], value != .null { out[field] = value }
         }
-        if let status = update.string("status") { out["status"] = .string(Self.status(status)) }
-        else if isNew { out["status"] = "pending" }
+        if let status = update.string("status") { out["status"] = .string(Self.status(status)) } else if isNew { out["status"] = "pending" }
         if let locations = update["locations"]?.arrayValue { out["locations"] = .array(locations) }
         if contentChanged { out["content"] = .array(render(call.rawContent, owner: key)) }
         return [.object(out)]
-    }
-
-    /// v1 has no `paused` or `cancelled`: a paused call is still running, a cancelled one ended without a result.
-    private static func status(_ raw: String) -> String {
-        switch raw {
-        case "paused": "in_progress"
-        case "cancelled": "failed"
-        default: raw
-        }
     }
 
     /// v2 content items as v1's. A diff is a git patch, not old and new text, so it is shown as the patch; a terminal is
@@ -165,37 +181,25 @@ struct ACPV2Updates {
     private mutating func render(_ items: [JSONValue], owner: String) -> [JSONValue] {
         items.compactMap { item in
             switch item.string("type") {
-            case "diff": Self.text(Self.describeDiff(item))
+            case "diff":
+                Self.text(Self.describeDiff(item))
             case "terminal":
                 item.string("terminalId").map { id in
                     let session = owner.split(separator: "\u{1F}", maxSplits: 1).first.map(String.init) ?? ""
                     terminalCalls[Self.key(session, id), default: []].insert(owner)
                     return Self.text(Self.terminalText(terminals[Self.key(session, id)]))
                 }
-            default: item
+            default:
+                item
             }
         }
     }
 
-    private static func text(_ string: String) -> JSONValue {
-        .object(["type": "content", "content": .object(["type": "text", "text": .string(string)])])
-    }
-
-    static func describeDiff(_ item: JSONValue) -> String {
-        let changes = item["changes"]?.arrayValue ?? []
-        let heading = changes.map { change -> String in
-            let operation = change.string("operation") ?? "modify"
-            let path = change.string("path") ?? "?"
-            if let old = change.string("oldPath") { return "\(operation) \(old) → \(path)" }
-            return "\(operation) \(path)"
-        }.joined(separator: "\n")
-        guard let patch = item["patch"], patch.string("format") == "git_patch", let body = patch.string("text") else { return heading }
-        return heading.isEmpty ? body : heading + "\n" + body
-    }
-
     private static func terminalText(_ terminal: Terminal?) -> String {
-        guard let terminal else { return "" }
-        var text = String(decoding: terminal.output, as: UTF8.self)
+        guard let terminal else {
+            return ""
+        }
+        var text = String(bytes: terminal.output, encoding: .utf8) ?? ""
         if let exit = terminal.exit { text += (text.hasSuffix("\n") || text.isEmpty ? "" : "\n") + "[\(exit)]" }
         return text
     }
@@ -203,16 +207,22 @@ struct ACPV2Updates {
     // MARK: - Terminals
 
     private mutating func terminalUpdate(session: String, update: JSONValue) -> [JSONValue] {
-        guard let id = update.string("terminalId") else { return [] }
+        guard let id = update.string("terminalId") else {
+            return []
+        }
         let key = Self.key(session, id)
         var terminal = terminals[key] ?? Terminal()
         if let data = update["output"]?.string("data"), let bytes = Data(base64Encoded: data) {
             terminal.output = Data(bytes.suffix(Self.maximumTerminalBytes))
         }
         if let status = update["exitStatus"], status != .null {
-            if let code = status["exitCode"]?.intValue { terminal.exit = "exit code \(code)" }
-            else if let signal = status.string("signal") { terminal.exit = "stopped by \(signal)" }
-            else { terminal.exit = "exited" }
+            if let code = status["exitCode"]?.intValue {
+                terminal.exit = "exit code \(code)"
+            } else if let signal = status.string("signal") {
+                terminal.exit = "stopped by \(signal)"
+            } else {
+                terminal.exit = "exited"
+            }
         }
         terminals[key] = terminal
         return refresh(terminalKey: key)
@@ -236,20 +246,13 @@ struct ACPV2Updates {
             let id = owner.split(separator: "\u{1F}", maxSplits: 1).last.map(String.init) ?? ""
             out.append(.object([
                 "sessionUpdate": "tool_call_update", "toolCallId": .string(id),
-                "content": .array(render(call.rawContent, owner: owner)),
+                "content": .array(render(call.rawContent, owner: owner))
             ]))
         }
         return out
     }
 
     // MARK: - Plans
-
-    private static func planEntry(_ item: JSONValue) -> JSONValue {
-        let status = item.string("status") == "cancelled" ? "completed" : item.string("status") ?? "pending"
-        return .object([
-            "content": item["content"] ?? "", "priority": .string(item.string("priority") ?? "medium"), "status": .string(status),
-        ])
-    }
 
     // MARK: - Configuration options and modes
 
@@ -259,11 +262,15 @@ struct ACPV2Updates {
     }
 
     private static func configOption(_ option: JSONValue) -> JSONValue {
-        guard case .object(var object) = option else { return option }
+        guard case .object(var object) = option else {
+            return option
+        }
         if let id = object.removeValue(forKey: "configId") { object["id"] = id }
         if let options = object["options"]?.arrayValue {
             object["options"] = .array(options.map { entry in
-                guard case .object(var inner) = entry, let group = inner.removeValue(forKey: "groupId") else { return entry }
+                guard case .object(var inner) = entry, let group = inner.removeValue(forKey: "groupId") else {
+                    return entry
+                }
                 inner["group"] = group
                 if let nested = inner["options"]?.arrayValue { inner["options"] = .array(nested) }
                 return .object(inner)

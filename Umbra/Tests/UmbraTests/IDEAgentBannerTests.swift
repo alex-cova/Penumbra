@@ -10,7 +10,7 @@ final class IDEAgentBannerTests: XCTestCase {
         let settings = IDEAgentSettings(
             defaults: UserDefaults(suiteName: "umbra.agent.banners.\(UUID().uuidString)")!,
             keyStore: IDEAgentMemoryKeyStore())
-        return IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        return IDEAgentConversation(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
     }
 
     // MARK: Pending decision
@@ -40,7 +40,7 @@ final class IDEAgentBannerTests: XCTestCase {
         chat.handle(.toolCallArguments(id: "r", name: "read_file", arguments: #"{"path":"src/Calc.java"}"#))
         chat.handle(.stateChanged(.runningTools(["read_file"])))
         XCTAssertEqual(chat.status, "Reading Calc.java…")
-        XCTAssertEqual(chat.runPresentation(isPendingCardVisible: true).lane, .none, "not running: no progress line")
+        XCTAssertEqual(chat.runPresentation(isPendingCardVisible: true).lane, .absent, "not running: no progress line")
     }
 
     func testAnApprovalOutOfViewTakesTheStripAndHoldsToasts() {
@@ -48,10 +48,12 @@ final class IDEAgentBannerTests: XCTestCase {
         chat.handle(.toolCallStarted(id: "a", name: "run_command"))
         chat.handle(.approvalRequested(ApprovalRequest(title: "Run", command: "ls", callID: "a", toolName: "run_command")))
         let hidden = chat.runPresentation(isPendingCardVisible: false)
-        guard case .decision(let entry) = hidden.lane else { return XCTFail("expected the decision bar") }
+        guard case .decision(let entry) = hidden.lane else {
+            return XCTFail("expected the decision bar")
+        }
         XCTAssertEqual(entry.callID, "a")
         XCTAssertFalse(hidden.allowsToast)
-        XCTAssertEqual(chat.runPresentation(isPendingCardVisible: true).lane, .none)
+        XCTAssertEqual(chat.runPresentation(isPendingCardVisible: true).lane, .absent)
 
         chat.handle(.toolCallFinished(id: "a", name: "run_command", output: ToolOutput("ok")))
         XCTAssertTrue(chat.runPresentation(isPendingCardVisible: false).allowsToast)
@@ -63,7 +65,7 @@ final class IDEAgentBannerTests: XCTestCase {
         var failure = IDEAgentEntry(kind: .error, text: "Could not reach the provider.")
         failure.canRetry = true
         chat.appendEntryForTesting(failure)
-        guard case .failed(_, let text, let canRetry, _) = chat.runPresentation(isPendingCardVisible: true).lane else {
+        guard case let .failed(_, text, canRetry, _) = chat.runPresentation(isPendingCardVisible: true).lane else {
             return XCTFail("expected the failure")
         }
         XCTAssertEqual(text, "Could not reach the provider.")
@@ -101,7 +103,7 @@ final class IDEAgentBannerTests: XCTestCase {
     }
 
     func testTheCountdownSaysHowLongAndWhichTry() {
-        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let state = IDEAgentRetryState(attempt: 3, nextAttemptAt: start.addingTimeInterval(12), exhaustedLimit: nil)
         XCTAssertEqual(state.countdown(now: start), "Retrying in 12 s (try 3)")
         XCTAssertEqual(state.countdown(now: start.addingTimeInterval(11.5)), "Retrying in 1 s (try 3)")
@@ -129,7 +131,7 @@ final class IDEAgentBannerTests: XCTestCase {
         let transport = RateLimitedOnceTransport()
         let client = OpenAIResponsesClient.meta(
             transport: transport, retry: RetryPolicy(maxRetries: 2, baseDelay: 30, maxDelay: 30, jitter: false))
-        let controller = IDEAgentController(settings: settings, clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings) { _ in client }
         controller.attach(host: workspace.agentBridge)
         controller.newConversation()
 
@@ -172,7 +174,7 @@ private final class RateLimitedOnceTransport: LLMTransport, @unchecked Sendable 
         } else {
             lines = [
                 #"data: {"type":"response.output_text.delta","delta":"Hello"}"#,
-                #"data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}"#,
+                #"data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}"#
             ]
             response = LLMHTTPResponse(status: 200, lines: Self.stream(lines))
         }

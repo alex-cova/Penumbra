@@ -18,14 +18,11 @@ extension IDEAgentController {
     /// What Return does in the message field: run a command if the message is one, else send it.
     func submit() {
         let text = selected.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty else {
+            return
+        }
         commandCatalog.invalidate()
-        if text.hasPrefix("!"), text.dropFirst().contains(where: { !$0.isWhitespace }) {
-            // A command of your own, as a terminal would run it. Not during a run: the agent may be using the same files.
-            guard !selected.isRunning else { return }
-            promptHistory()?.add(text)
-            // Left running: show where it went.
-            if selected.runShell(String(text.dropFirst())) { isCommandsDrawerOpen = true }
+        if submitShellCommand(text) {
             return
         }
         if let invocation = IDEAgentSlashInvocation.parse(text), let descriptor = commandCatalog.descriptor(named: invocation.name) {
@@ -36,7 +33,9 @@ extension IDEAgentController {
         }
         // An MCP server's prompt. Looked up after the commands, which keep their names.
         if let invocation = IDEAgentSlashInvocation.parse(text), invocation.name.lowercased().hasPrefix("mcp__"), offersMCP {
-            guard selected.canRunCommands else { return }
+            guard selected.canRunCommands else {
+                return
+            }
             promptHistory()?.add(text)
             selected.promptRecall.reset()
             selected.runMCPPrompt(name: invocation.name, arguments: invocation.arguments, typed: text)
@@ -45,14 +44,34 @@ extension IDEAgentController {
         // A lone `/word` that is no command or skill is still sent, but it is probably a mistyped
         // command (or one from another tool), so the transcript says it went to the model as text.
         let unknownCommand = IDEAgentSlashInvocation.parse(text).flatMap { $0.arguments.isEmpty ? $0.name : nil }
+        deliver(text, unknownCommand: unknownCommand)
+    }
+
+    /// `!command` runs in the terminal. True when the message was one, including when a run is already going.
+    private func submitShellCommand(_ text: String) -> Bool {
+        // A command of your own, as a terminal would run it. Not during a run: the agent may be using the same files.
+        guard text.hasPrefix("!"), text.dropFirst().contains(where: { !$0.isWhitespace }) else {
+            return false
+        }
+        guard !selected.isRunning else {
+            return true
+        }
+        promptHistory()?.add(text)
+        // Left running: show where it went.
+        if selected.runShell(String(text.dropFirst())) { isCommandsDrawerOpen = true }
+        return true
+    }
+
+    /// Written during a run, it joins the conversation at the model's next turn.
+    private func deliver(_ text: String, unknownCommand: String?) {
+        guard selected.isRunning || selected.canSend else {
+            return
+        }
+        promptHistory()?.add(text)
+        if let unknownCommand { selected.appendNotice(Self.unknownCommandNotice(unknownCommand)) }
         if selected.isRunning {
-            // Written during a run: it joins the conversation at the model's next turn.
-            promptHistory()?.add(text)
-            if let unknownCommand { selected.appendNotice(Self.unknownCommandNotice(unknownCommand)) }
             selected.enqueue(text)
-        } else if selected.canSend {
-            promptHistory()?.add(text)
-            if let unknownCommand { selected.appendNotice(Self.unknownCommandNotice(unknownCommand)) }
+        } else {
             selected.send()
         }
     }
@@ -69,11 +88,16 @@ extension IDEAgentController {
     /// The rows above the message field for `/` and `@`.
     func suggestions(for trigger: IDEAgentComposerTrigger) -> [IDEAgentSuggestion] {
         switch trigger {
-        case .slash(let query, _): commandSuggestions(matching: query)
-        case .slashArgument(let command, let query, _): argumentSuggestions(for: command, matching: query)
-        case .mention(let query, _): mentionSuggestions(matching: query)
-        case .history(let query, _): historySuggestions(matching: query)
-        case .none: []
+        case .slash(let query, _):
+            commandSuggestions(matching: query)
+        case let .slashArgument(command, query, _):
+            argumentSuggestions(for: command, matching: query)
+        case .mention(let query, _):
+            mentionSuggestions(matching: query)
+        case .history(let query, _):
+            historySuggestions(matching: query)
+        case .none:
+            []
         }
     }
 
@@ -81,7 +105,7 @@ extension IDEAgentController {
 
     private func historySuggestions(matching query: String) -> [IDEAgentSuggestion] {
         let prompts = promptHistory()?.prompts ?? []
-        let found = IDEAgentPromptRecall.search(query, in: prompts, match: { FuzzyMatcher.match(query: $0, in: $1)?.score })
+        let found = IDEAgentPromptRecall.search(query, in: prompts) { FuzzyMatcher.match(query: $0, in: $1)?.score }
         return found.map { prompt in
             let firstLine = prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? prompt
             let multiline = prompt.contains("\n")
@@ -105,10 +129,14 @@ extension IDEAgentController {
     }
 
     private func mentionSuggestions(matching query: String) -> [IDEAgentSuggestion] {
-        if query.hasPrefix("mcp:"), offersMCP { return resourceSuggestions(matching: query) }
+        if query.hasPrefix("mcp:"), offersMCP {
+            return resourceSuggestions(matching: query)
+        }
         var rows: [IDEAgentSuggestion] = []
         func special(_ name: String, _ icon: String, _ detail: String) {
-            guard query.isEmpty || FuzzyMatcher.match(query: query, in: name) != nil else { return }
+            guard query.isEmpty || FuzzyMatcher.match(query: query, in: name) != nil else {
+                return
+            }
             rows.append(IDEAgentSuggestion(id: "mention:" + name, icon: icon, title: "@" + name, detail: detail, insertion: "@" + name + " "))
         }
         if host?.agentSelection() != nil { special("selection", "text.cursor", "The selected code, with its file and lines") }
@@ -128,7 +156,9 @@ extension IDEAgentController {
         for skill in commandCatalog.skillCatalog.skills where skill.userInvocable {
             let name = "skill:" + skill.name
             guard query.isEmpty || FuzzyMatcher.match(query: query, in: name) != nil else { continue }
-            rows.append(IDEAgentSuggestion(id: "mention:" + name, icon: "sparkles", title: "@" + name, detail: skill.description, insertion: "@" + name + " "))
+            rows.append(IDEAgentSuggestion(
+                id: "mention:" + name, icon: "sparkles", title: "@" + name,
+                detail: skill.description, insertion: "@" + name + " "))
         }
         // The specials stay short, so files still fit in the list.
         let specials = Array(rows.prefix(8))
@@ -163,7 +193,9 @@ extension IDEAgentController {
             }
         }
         let ranked: [(row: IDEAgentSuggestion, score: Int)] = candidates.compactMap { candidate in
-            if query.isEmpty { return (candidate.row, 0) }
+            if query.isEmpty {
+                return (candidate.row, 0)
+            }
             return FuzzyMatcher.match(query: query, in: candidate.name).map { (candidate.row, $0.score) }
         }
         let ordered = ranked.enumerated().sorted { ($0.element.score, -$0.offset) > ($1.element.score, -$1.offset) }.map(\.element)
@@ -183,7 +215,9 @@ extension IDEAgentController {
             }
         case "mode":
             return PermissionMode.allCases.compactMap { mode in
-                guard trimmed.isEmpty || FuzzyMatcher.match(query: trimmed, in: mode.title) != nil else { return nil }
+                guard trimmed.isEmpty || FuzzyMatcher.match(query: trimmed, in: mode.title) != nil else {
+                    return nil
+                }
                 return IDEAgentSuggestion(
                     id: "mode:" + mode.rawValue, icon: mode.symbol, title: mode.title, detail: mode.detail,
                     insertion: mode.rawValue, payload: .mode(mode))
@@ -218,7 +252,9 @@ extension IDEAgentController {
             selected.draft = ""
             runBuiltIn(command, arguments: arguments)
         case .custom(let template):
-            guard selected.canRunCommands else { return }
+            guard selected.canRunCommands else {
+                return
+            }
             if template.usesShellSubstitution {
                 selected.appendNotice("Lines like !`command` in /\(template.name) are sent as text: Umbra does not run them.")
             }
@@ -229,7 +265,9 @@ extension IDEAgentController {
                 state: IDEAgentSkillConsent.state(of: template, trust: settings.skillTrust),
                 fingerprint: IDEAgentSkillTrust.fingerprint(of: template))
         case .skill(let skill):
-            guard selected.canRunCommands else { return }
+            guard selected.canRunCommands else {
+                return
+            }
             let typed = ("/" + descriptor.name + " " + arguments).trimmingCharacters(in: .whitespaces)
             submitWithToolGrant(
                 typed: typed, modelText: Self.skillMessage(skill, arguments: arguments), kind: "skill", name: skill.name,
@@ -263,9 +301,13 @@ extension IDEAgentController {
             let trust = settings.skillTrust
             Task { @MainActor [weak conversation] in
                 let result = await IDEAgentSkillConsent.allowedTools(
-                    state: state, fingerprint: fingerprint, tools: tools, trust: trust,
-                    confirm: { await host.agentConfirmSkillTools(kind: kind, name: name, source: source, tools: tools) })
-                guard let conversation else { return }
+                    state: state, fingerprint: fingerprint, tools: tools, trust: trust
+                ) {
+                    await host.agentConfirmSkillTools(kind: kind, name: name, source: source, tools: tools)
+                }
+                guard let conversation else {
+                    return
+                }
                 guard conversation.canRunCommands else {
                     conversation.appendNotice("\(typed) was not sent: a run started while you were deciding.")
                     return
@@ -340,7 +382,9 @@ extension IDEAgentController {
         case .schedule:
             scheduleCommand(arguments: arguments)
         case .initialize:
-            guard selected.canRunCommands else { return }
+            guard selected.canRunCommands else {
+                return
+            }
             selected.submit(text: "/init", modelText: Self.initPrompt)
         case .cost:
             selected.appendNotice(Self.costNotice(
@@ -349,7 +393,9 @@ extension IDEAgentController {
         case .usage:
             isShowingUsage = true
         case .local:
-            guard selected.canRunCommands else { return }
+            guard selected.canRunCommands else {
+                return
+            }
             selected.runLocal(prompt: arguments)
         case .rename:
             if arguments.isEmpty {
@@ -376,13 +422,22 @@ extension IDEAgentController {
         usage: TokenUsage, cost: Double?, usageByModel: [String: TokenUsage] = [:], helperName: String? = nil
     ) -> String {
         let total = usage.inputTokens + usage.outputTokens
-        guard total > 0 else { return "Nothing has been sent in this chat yet." }
-        var text = "\(IDEAgentFormat.tokens(usage.inputTokens)) tokens in (\(IDEAgentFormat.tokens(usage.cachedInputTokens)) cached), \(IDEAgentFormat.tokens(usage.outputTokens)) out."
-        if let cost { text += " About \(IDEAgentPrices.format(cost))." } else { text += " No price is known for this model, so there is no cost estimate." }
+        guard total > 0 else {
+            return "Nothing has been sent in this chat yet."
+        }
+        var text = "\(IDEAgentFormat.tokens(usage.inputTokens)) tokens in "
+            + "(\(IDEAgentFormat.tokens(usage.cachedInputTokens)) cached), "
+            + "\(IDEAgentFormat.tokens(usage.outputTokens)) out."
+        if let cost {
+            text += " About \(IDEAgentPrices.format(cost))."
+        } else {
+            text += " No price is known for this model, so there is no cost estimate."
+        }
         if let helperName,
            let helper = usageByModel[helperName],
            helper.inputTokens + helper.outputTokens > 0 {
-            text += " \(IDEAgentFormat.tokens(helper.inputTokens + helper.outputTokens)) of those ran on the helper model (\(helperName)), keeping them off the hosted model."
+            text += " \(IDEAgentFormat.tokens(helper.inputTokens + helper.outputTokens)) of those ran "
+                + "on the helper model (\(helperName)), keeping them off the hosted model."
         }
         return text
     }
@@ -396,7 +451,8 @@ extension IDEAgentController {
             if !descriptor.summary.isEmpty { line += "  —  " + descriptor.summary }
             lines.append(line)
         }
-        lines.append("@ mentions a file. ! runs a command yourself and shows the agent its output with your next message. ⇧Tab changes the mode. ⌥⌘T opens a new chat.")
+        lines.append("@ mentions a file. ! runs a command yourself and shows the agent its output "
+            + "with your next message. ⇧Tab changes the mode. ⌥⌘T opens a new chat.")
         return lines.joined(separator: "\n")
     }
 
@@ -473,14 +529,17 @@ extension IDEAgentController {
         scheduler.add(schedule)
         selected.appendNotice(
             "Scheduled “\(schedule.name)” \(IDEAgentScheduler.describe(interval: interval)) in this project, in \(mode.title). "
-            + "It runs while a window has this project open, each run in a chat of its own; a run missed while it was closed is offered, not run. /schedule lists them.")
+            + "It runs while a window has this project open, each run in a chat of its own; "
+            + "a run missed while it was closed is offered, not run. /schedule lists them.")
     }
 
     static let scheduleUsage =
-        "Schedule runs a prompt in this project on a cadence: /schedule <interval> [--auto] <prompt>, e.g. /schedule 1h check the build. At least 5m; 1h, 1d. --auto lets its runs act without asking."
+        "Schedule runs a prompt in this project on a cadence: /schedule <interval> [--auto] <prompt>, "
+        + "e.g. /schedule 1h check the build. At least 5m; 1h, 1d. --auto lets its runs act without asking."
 
     static let loopUsage =
-        "Loop repeats a prompt on a timer: /loop <interval> [count] <prompt>, e.g. /loop 5m check git status. Intervals like 30s, 5m or 1h; a bare number means minutes."
+        "Loop repeats a prompt on a timer: /loop <interval> [count] <prompt>, "
+        + "e.g. /loop 5m check git status. Intervals like 30s, 5m or 1h; a bare number means minutes."
 
     private func exportJSON(from conversation: IDEAgentConversation) async {
         let snapshot = await conversation.exportSnapshot()
@@ -503,7 +562,9 @@ extension IDEAgentController {
         }
         panel.canCreateDirectories = true
         panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
+            guard response == .OK, let url = panel.url else {
+                return
+            }
             try? text.write(to: url, atomically: true, encoding: .utf8)
         }
     }
@@ -514,11 +575,16 @@ extension PermissionMode {
     init?(spoken text: String) {
         let key = text.lowercased().filter { $0.isLetter }
         switch key {
-        case "manual", "ask": self = .manual
-        case "acceptedits", "accept", "edits", "default": self = .acceptEdits
-        case "auto", "automatic": self = .auto
-        case "plan", "planning": self = .plan
-        default: return nil
+        case "manual", "ask":
+            self = .manual
+        case "acceptedits", "accept", "edits", "default":
+            self = .acceptEdits
+        case "auto", "automatic":
+            self = .auto
+        case "plan", "planning":
+            self = .plan
+        default:
+            return nil
         }
     }
 }

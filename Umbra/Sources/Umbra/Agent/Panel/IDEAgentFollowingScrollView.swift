@@ -17,11 +17,17 @@ enum IDEAgentScrollPin {
     static let tolerance: CGFloat = 40
 
     static func isPinned(wasPinned: Bool, from old: IDEAgentScrollMetrics, to new: IDEAgentScrollMetrics, userIsScrolling: Bool) -> Bool {
-        if new.isAtBottom { return true }
-        if userIsScrolling { return false }
+        if new.isAtBottom {
+            return true
+        }
+        if userIsScrolling {
+            return false
+        }
         // Moved up while nothing else changed: a scroll wheel that reported no scroll phase.
         let sameLayout = abs(new.contentHeight - old.contentHeight) < 0.5 && abs(new.viewportHeight - old.viewportHeight) < 0.5
-        if sameLayout, new.offset < old.offset - 0.5 { return false }
+        if sameLayout, new.offset < old.offset - 0.5 {
+            return false
+        }
         return wasPinned
     }
 }
@@ -80,7 +86,9 @@ struct IDEAgentFollowingScrollView<Content: View>: View {
             .onChange(of: resetKey) { pin(proxy) }
             .onChange(of: pinKey) { pin(proxy) }
             .onChange(of: scrollTarget.wrappedValue) {
-                guard let target = scrollTarget.wrappedValue else { return }
+                guard let target = scrollTarget.wrappedValue else {
+                    return
+                }
                 IDEAppearance.Motion.animate(IDEAppearance.Motion.standard) { proxy.scrollTo(target, anchor: .center) }
                 scrollTarget.wrappedValue = nil
             }

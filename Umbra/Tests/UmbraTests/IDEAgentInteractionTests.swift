@@ -1,7 +1,7 @@
 import AgentKit
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 @MainActor
 final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
@@ -37,7 +37,7 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
         settings.saveAPIKey("sk-test")
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
-        let controller = IDEAgentController(settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings, store: SessionStore(directory: storeDirectory)) { _ in client }
         controller.attach(host: workspace.agentBridge)
         return (controller, client)
     }
@@ -96,7 +96,7 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
     func testTheChecklistFollowsTheModelAndIsSavedAndRestoredEvenIfTheHistoryLostIt() async throws {
         let (first, _) = makeController([
             .toolCalls((id: "t", name: "todo", arguments: #"{"items":["[x] read","[~] fix","[ ] test"]}"#)),
-            .text("on it"),
+            .text("on it")
         ])
         first.draft = "do the thing"
         first.send()
@@ -143,7 +143,7 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
     func testAnUnreadableToolCallShowsANoticeAndTheRunGoesOn() async throws {
         let (controller, client) = makeController([
             MockTurn([.unreadableToolCall(detail: "malformed_syntax", raw: "<tool_call>{"), .finished(.completed)]),
-            .text("Recovered."),
+            .text("Recovered.")
         ])
         controller.draft = "go"
         controller.send()
@@ -169,7 +169,7 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
         settings.provider = .ollama
         settings.model = model
         let controller = IDEAgentController(
-            settings: settings, clientFactory: { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) })
+            settings: settings) { _ in OllamaClient(contextLength: 16_384, supportsThinking: false) }
         controller.attach(host: workspace.agentBridge)
         controller.draft = "I want a greeting file in this project, but I have not decided its name. Use ask_user to ask me which name I want (offer two options), keep a todo checklist of your steps, then create that file with write_file containing the text hello."
         controller.send()
@@ -185,26 +185,43 @@ final class IDEAgentInteractionTests: XCTestCase, @unchecked Sendable {
         }
         if controller.isRunning { controller.stop() }
 
-        let tools = controller.entries.compactMap { entry -> String? in
-            if case .toolCall(let name) = entry.kind { return name }
-            return nil
-        }
-        var log = ""
-        for entry in controller.entries {
-            switch entry.kind {
-            case .user: log += "USER: \(entry.text.suffix(80))\n"
-            case .assistant: log += "ASSISTANT: \(entry.text)\n"
-            case .toolCall(let name): log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(300))\n"
-            case .notice, .error: log += "NOTICE: \(entry.text)\n"
-            case .changes: log += "CHANGES\n"
-            case .subagent: log += "SUBAGENT: \(entry.text)\n"
-            }
-        }
-        try? log.write(toFile: NSTemporaryDirectory() + "agent-interaction-entries.txt", atomically: true, encoding: .utf8)
-        try? "tools: \(tools)\nasked: \(asked)\ntodos: \(controller.todos)\nfiles: \((try? FileManager.default.contentsOfDirectory(atPath: project.path)) ?? [])\n".write(
-            toFile: NSTemporaryDirectory() + "agent-interaction-transcript.txt", atomically: true, encoding: .utf8)
+        let tools = toolNames(in: controller)
+        writeInteractionTranscript(controller, tools: tools, asked: asked)
         XCTAssertEqual(asked.count, 1, "the model should ask exactly once: \(asked)")
         XCTAssertTrue(tools.contains("todo"), "\(tools)")
         XCTAssertTrue(FileManager.default.fileExists(atPath: project.appendingPathComponent("greeting.txt").path), "\(tools)")
+    }
+
+    private func toolNames(in controller: IDEAgentController) -> [String] {
+        controller.entries.compactMap { entry -> String? in
+            if case .toolCall(let name) = entry.kind {
+                return name
+            }
+            return nil
+        }
+    }
+
+    private func writeInteractionTranscript(_ controller: IDEAgentController, tools: [String], asked: [String]) {
+        var log = ""
+        for entry in controller.entries {
+            switch entry.kind {
+            case .user:
+                log += "USER: \(entry.text.suffix(80))\n"
+            case .assistant:
+                log += "ASSISTANT: \(entry.text)\n"
+            case .toolCall(let name):
+                log += "TOOL \(name) \(entry.text)\n   -> \((entry.output?.text ?? "").prefix(300))\n"
+            case .notice, .error:
+                log += "NOTICE: \(entry.text)\n"
+            case .changes:
+                log += "CHANGES\n"
+            case .subagent:
+                log += "SUBAGENT: \(entry.text)\n"
+            }
+        }
+        try? log.write(toFile: NSTemporaryDirectory() + "agent-interaction-entries.txt", atomically: true, encoding: .utf8)
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: project.path)) ?? []
+        try? "tools: \(tools)\nasked: \(asked)\ntodos: \(controller.todos)\nfiles: \(files)\n".write(
+            toFile: NSTemporaryDirectory() + "agent-interaction-transcript.txt", atomically: true, encoding: .utf8)
     }
 }

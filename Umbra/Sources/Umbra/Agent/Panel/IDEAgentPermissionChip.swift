@@ -13,10 +13,14 @@ struct IDEAgentPermissionChip: View {
 
     private var tint: Color {
         switch mode {
-        case .manual: IDEAppearance.ColorToken.muted
-        case .acceptEdits: IDEAppearance.ColorToken.accent
-        case .auto: .orange
-        case .plan: .teal
+        case .manual:
+            IDEAppearance.ColorToken.muted
+        case .acceptEdits:
+            IDEAppearance.ColorToken.accent
+        case .auto:
+            .orange
+        case .plan:
+            .teal
         }
     }
 

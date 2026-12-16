@@ -11,7 +11,7 @@
   "invisibleCharacters" : "#555558",
   "isDark" : true,
   "keyword" : "#82D2CE",
-  "lineNumber" : "#888888",
+  "lineNumber" : "#6E747B",
   "markupHeading" : "#EBC88D",
   "markupLinkLabel" : "#4B8DEC",
   "markupLinkURL" : "#4B8DEC",
@@ -26,5 +26,260 @@
   "string" : "#E394DC",
   "text" : "#E0E1E4",
   "type" : "#87C3FF",
-  "variableBuiltin" : "#82D2CE"
+  "variableBuiltin" : "#82D2CE",
+  "highlights" : {
+    "string.escape" : {
+      "foreground" : "#82D2CE"
+    },
+    "attribute.annotation" : {
+      "foreground" : "#A8CC7C"
+    },
+    "comment.documentation.tag" : {
+      "foreground" : "#82D2CE"
+    },
+    "tag" : {
+      "foreground" : "#A1C377"
+    }
+  },
+  "languages" : {
+    "kotlin" : {
+      "highlights" : {
+        "function.declaration" : {
+          "fontTraits" : [
+            "bold"
+          ]
+        },
+        "constant.enum" : {
+          "foreground" : "#AF9CFF",
+          "fontTraits" : [
+            "italic"
+          ]
+        },
+        "parameter.named" : {
+          "foreground" : "#ADD1DE"
+        },
+        "type.parameter" : {
+          "foreground" : "#ADD1DE"
+        },
+        "attribute" : {
+          "foreground" : "#A8CC7C"
+        },
+        "float" : {
+          "foreground" : "#EBC88D"
+        },
+        "variable.local.mutable" : {
+          "effect" : "underline",
+          "effectColor" : "#555558"
+        },
+        "property.instance.mutable" : {
+          "effect" : "underline",
+          "effectColor" : "#555558"
+        },
+        "variable.package.mutable" : {
+          "effect" : "underline",
+          "effectColor" : "#555558"
+        },
+        "variable.package" : {
+          "foreground" : "#AF9CFF",
+          "fontTraits" : [
+            "italic"
+          ]
+        }
+      }
+    },
+    "html" : {
+      "highlights" : {
+        "keyword.tag" : {
+          "foreground" : "#87C3FF"
+        }
+      }
+    },
+    "java" : {
+      "highlights" : {
+        "attribute" : {
+          "foreground" : "#A8CC7C"
+        },
+        "type.parameter" : {
+          "foreground" : "#ADD1DE"
+        },
+        "constant.enum" : {
+          "foreground" : "#D6D6DD"
+        },
+        "attribute.argument" : {
+          "foreground" : "#A1C377"
+        },
+        "type.constructor.declaration" : {
+          "fontTraits" : [
+            "bold"
+          ]
+        }
+      }
+    },
+    "javascript" : {
+      "highlights" : {
+        "variable.parameter" : {
+          "foreground" : "#A1C377"
+        },
+        "variable.builtin.this" : {
+          "foreground" : "#CC7C8A"
+        },
+        "string.special.regex" : {
+          "foreground" : "#82D2CE"
+        },
+        "function.declaration" : {
+          "fontTraits" : [
+            "bold"
+          ]
+        }
+      }
+    },
+    "typescript" : {
+      "highlights" : {
+        "variable.parameter" : {
+          "foreground" : "#D6D7DA"
+        },
+        "type.parameter" : {
+          "foreground" : "#A6C8D4"
+        }
+      }
+    },
+    "python" : {
+      "highlights" : {
+        "variable.parameter.self" : {
+          "foreground" : "#CC7C8A"
+        }
+      }
+    },
+    "markdown" : {
+      "highlights" : {
+        "markup.quote" : {
+          "foreground" : "#999A9B",
+          "background" : "#2A2B2D"
+        },
+        "markup.strikethrough" : {
+          "foreground" : "#909194",
+          "effect" : "strikethrough"
+        }
+      }
+    },
+    "go" : {
+      "highlights" : {
+        "constant.builtin" : {
+          "foreground" : "#82D2CE"
+        },
+        "escape" : {
+          "foreground" : "#82D2CE"
+        }
+      }
+    },
+    "sql" : {
+      "highlights" : {
+        "number" : {
+          "foreground" : "#AF9CFF"
+        }
+      }
+    },
+    "json" : {
+      "highlights" : {
+        "boolean" : {
+          "foreground" : "#82D2CE"
+        },
+        "constant.builtin" : {
+          "foreground" : "#82D2CE"
+        }
+      }
+    },
+    "css" : {
+      "highlights" : {
+        "keyword.tag" : {
+          "foreground" : "#AF9CFF"
+        },
+        "keyword.important" : {
+          "foreground" : "#A8CC7C"
+        },
+        "property.name" : {
+          "foreground" : "#82D2CE"
+        },
+        "function" : {
+          "foreground" : "#AF9CFF"
+        },
+        "string.special" : {
+          "foreground" : "#EBC88D"
+        },
+        "type" : {
+          "foreground" : "#EBC88D"
+        }
+      }
+    },
+    "yaml" : {
+      "highlights" : {
+        "type.anchor" : {
+          "foreground" : "#A8CC7C"
+        },
+        "type.alias" : {
+          "foreground" : "#E09B70"
+        },
+        "string" : {
+          "foreground" : "#AF9CFF"
+        }
+      }
+    },
+    "lua" : {
+      "highlights" : {
+        "number" : {
+          "foreground" : "#AF9CFF"
+        },
+        "operator" : {
+          "foreground" : "#82D2CE"
+        },
+        "variable.builtin" : {
+          "foreground" : "#CC7C8A"
+        }
+      }
+    },
+    "r" : {
+      "highlights" : {
+        "number" : {
+          "foreground" : "#AF9CFF"
+        },
+        "operator" : {
+          "foreground" : "#82D2CE"
+        }
+      }
+    },
+    "toml" : {
+      "highlights" : {
+        "constant.builtin" : {
+          "foreground" : "#82D2CE"
+        },
+        "string.special" : {
+          "foreground" : "#AF9CFF"
+        }
+      }
+    },
+    "zig" : {
+      "highlights" : {
+        "function.builtin" : {
+          "foreground" : "#A8CC7C"
+        }
+      }
+    },
+    "rust" : {
+      "highlights" : {
+        "type.builtin" : {
+          "foreground" : "#82BBF4"
+        },
+        "variable.builtin" : {
+          "foreground" : "#CC7C8A"
+        },
+        "function.macro" : {
+          "foreground" : "#A8CC7C"
+        },
+        "escape" : {
+          "foreground" : "#82D2CE"
+        }
+      }
+    }
+  },
+  "gutterBackground" : "#181818"
 }

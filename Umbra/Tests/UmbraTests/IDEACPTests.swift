@@ -1,7 +1,7 @@
 import AgentKit
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 @MainActor
 private final class ACPHost: IDEAgentHost {
@@ -52,7 +52,8 @@ for line in sys.stdin:
     msg = json.loads(line)
     method = msg.get("method")
     if method == "initialize":
-        send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":False},"authMethods":[{"id":"chatgpt","name":"Sign in"}],"agentInfo":{"name":"codex-acp","title":"Codex"}}})
+        \#(#"send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":False},"# +
+            #""authMethods":[{"id":"chatgpt","name":"Sign in"}],"agentInfo":{"name":"codex-acp","title":"Codex"}}})"#)
     elif method in ("session/new", "session/load", "authenticate"):
         send({"jsonrpc":"2.0","id":msg["id"],"error":{"code":-32000,"message":"login required token=sk-abcdefghijklmnop"}})
     elif "id" in msg:
@@ -104,7 +105,8 @@ def notify_update(update):
 def text_chunk(text):
     notify_update({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}})
 def session_result():
-    return {"sessionId":"script-1","modes":{"currentModeId":"agent","availableModes":[{"id":"agent","name":"Agent"},{"id":"plan","name":"Plan"}]},"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"script-1"}]}
+    \#(#"return {"sessionId":"script-1","modes":{"currentModeId":"agent","availableModes":[{"id":"agent","name":"Agent"},{"id":"plan","# +
+        #""name":"Plan"}]},"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":"script-1"}]}"#)
 counter = [100]
 def request(method, params):
     counter[0] += 1
@@ -127,7 +129,8 @@ for line in sys.stdin:
     if method == "initialize":
         if flag == "slow": time.sleep(1.5)
         auth = [{"id":"chatgpt","name":"Sign in"}] if flag == "authload" else []
-        send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession": flag not in ("noload", "resume"), "sessionCapabilities": {"resume": {}} if flag == "resume" else {}},"authMethods":auth}})
+        \#(#"send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession": flag not in ("noload", "# +
+            #""resume"), "sessionCapabilities": {"resume": {}} if flag == "resume" else {}},"authMethods":auth}})"#)
     elif method == "authenticate":
         if flag == "authload":
             send({"jsonrpc":"2.0","id":msg["id"],"error":{"code":-32000,"message":"login required token=sk-abcdefghijklmnop"}})
@@ -158,14 +161,19 @@ for line in sys.stdin:
         send({"jsonrpc":"2.0","id":msg["id"],"result":{}})
     elif method == "session/set_config_option":
         value = msg["params"].get("value")
-        send({"jsonrpc":"2.0","id":msg["id"],"result":{"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":value,"options":[{"value":"script-1","name":"Script"},{"value":"other","name":"Other"}]}]}})
+        \#(#"send({"jsonrpc":"2.0","id":msg["id"],"result":{"configOptions":[{"id":"model","name":"Model","type":"select","currentValue":value,"# +
+            #""options":[{"value":"script-1","name":"Script"},{"value":"other","name":"Other"}]}]}})"#)
     elif method == "session/prompt":
         prompt = "".join(b.get("text","") for b in msg["params"].get("prompt",[]) if b.get("type")=="text")
         log("prompt handoff=%s first=%s" % ("yes" if "<earlier-conversation>" in prompt else "no", "yes" if "[user]\nhello" in prompt else "no"))
         if "showcommand" in prompt:
-            notify_update({"sessionUpdate":"tool_call","toolCallId":"grok-command","title":"run_terminal_command","rawInput":{"command":"pwd","description":"Print directory"}})
-            notify_update({"sessionUpdate":"tool_call_update","toolCallId":"grok-command","kind":"execute","status":"completed","title":"Execute `pwd`","rawOutput":{"exit_code":0,"current_dir":cwd},"content":[{"type":"content","content":{"type":"text","text":"/tmp/project"}}]})
-            notify_update({"sessionUpdate":"tool_call","toolCallId":"late-command","title":"[ExecutedCommand 00000000-0000-0000-0000-000000000001]","kind":"execute","status":"pending"})
+            \#(#"notify_update({"sessionUpdate":"tool_call","toolCallId":"grok-command","title":"run_terminal_command","# +
+                #""rawInput":{"command":"pwd","description":"Print directory"}})"#)
+            \#(#"notify_update({"sessionUpdate":"tool_call_update","toolCallId":"grok-command","kind":"execute","status":"completed","# +
+                #""title":"Execute `pwd`","rawOutput":{"exit_code":0,"current_dir":cwd},"content":[{"type":"content","content":{"type":"text","# +
+                #""text":"/tmp/project"}}]})"#)
+            \#(#"notify_update({"sessionUpdate":"tool_call","toolCallId":"late-command","title":"[ExecutedCommand "# +
+                #"00000000-0000-0000-0000-000000000001]","kind":"execute","status":"pending"})"#)
             notify_update({"sessionUpdate":"tool_call_update","toolCallId":"late-command","rawInput":{"command":["printf","hello world"]}})
             notify_update({"sessionUpdate":"tool_call_update","toolCallId":"late-command","status":"completed","rawOutput":"hello world"})
         if "watch-live-files" in prompt:
@@ -227,7 +235,8 @@ for line in sys.stdin:
                 server = servers[0]
                 child = subprocess.Popen([server["command"]] + server["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
                 for frame in [
-                    {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fake","version":"1"}}},
+                    \#(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"# +
+                        #""clientInfo":{"name":"fake","version":"1"}}},"#)
                     {"jsonrpc":"2.0","method":"notifications/initialized"},
                     {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"read_conversation","arguments":{"query":"hello"}}}]:
                     child.stdin.write(json.dumps(frame) + "\n")
@@ -242,7 +251,8 @@ for line in sys.stdin:
                 child.wait(timeout=10)
                 text_chunk(" recalled:" + answer)
         if "elicit" in prompt:
-            resp = request("elicitation/create", {"sessionId": "script-1", "message": "What color?", "mode": "form", "requestedSchema": {"type": "object", "title": "What color?", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}})
+            \#(#"resp = request("elicitation/create", {"sessionId": "script-1", "message": "What color?", "mode": "form", "requestedSchema": "# +
+                #"{"type": "object", "title": "What color?", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}})"#)
             result = resp.get("result", {})
             content = result.get("content", {})
             text_chunk(" elicited:" + result.get("action", "none") + ":" + str(content.get("answer", "")))
@@ -250,7 +260,9 @@ for line in sys.stdin:
             read = request("fs/read_text_file", {"sessionId":"script-1","path": cwd + "/a.txt"})
             content = read.get("result",{}).get("content","missing")
             text_chunk(" read:" + content)
-            perm = request("session/request_permission", {"sessionId":"script-1","toolCall":{"toolCallId":"perm-1","title":"Run command","rawInput":{"command":"git status"}},"options":[{"optionId":"allow-once","name":"Allow once","kind":"allow_once"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"}]})
+            \#(#"perm = request("session/request_permission", {"sessionId":"script-1","toolCall":{"toolCallId":"perm-1","title":"Run "# +
+                #"command","rawInput":{"command":"git status"}},"options":[{"optionId":"allow-once","name":"Allow "# +
+                #"once","kind":"allow_once"},{"optionId":"reject-once","name":"Reject","kind":"reject_once"}]})"#)
             outcome = perm.get("result",{}).get("outcome",{})
             option = outcome.get("optionId")
             if outcome.get("outcome") == "cancelled" or not option:
@@ -280,13 +292,15 @@ for line in sys.stdin:
     method = msg.get("method")
     if method: log(method)
     if method == "initialize":
-        payload = json.dumps({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":False},"authMethods":[]}}) + "\n"
+        \#(#"payload = json.dumps({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":False},"# +
+            #""authMethods":[]}}) + "\n""#)
         send_raw(payload[:12]); send_raw(payload[12:])
     elif method == "session/new":
         send({"jsonrpc":"2.0","id":msg["id"],"result":{"sessionId":"script-1"}})
     elif method == "session/prompt":
         def note(text):
-            return json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"script-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}}}) + "\n"
+            \#(#"return json.dumps({"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"script-1","# +
+                #""update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}}}) + "\n""#)
         blob = note("Hello ") + note("world") + json.dumps({"jsonrpc":"2.0","id":msg["id"],"result":{"stopReason":"end_turn"}}) + "\n"
         send_raw(blob[:8]); send_raw(blob[8:])
 """#
@@ -352,9 +366,12 @@ final class IDEACPTests: XCTestCase {
     ) -> SessionSnapshot {
         let items: [ConversationItem] = entries.compactMap { entry in
             switch entry.kind {
-            case .user: .user(entry.text)
-            case .assistant: .assistant(entry.text)
-            default: nil
+            case .user:
+                .user(entry.text)
+            case .assistant:
+                .assistant(entry.text)
+            default:
+                nil
             }
         }
         return SessionSnapshot(
@@ -438,8 +455,8 @@ final class IDEACPTests: XCTestCase {
         await acpEventually("elicitation card appears") {
             conversation.entries.contains { $0.elicitation != nil }
         }
-        let callID = conversation.entries.first(where: { $0.elicitation != nil })?.elicitation?.toolCallId
-            ?? conversation.entries.first(where: { $0.elicitation != nil })?.callID
+        let callID = conversation.entries.first { $0.elicitation != nil }?.elicitation?.toolCallId
+            ?? conversation.entries.first { $0.elicitation != nil }?.callID
         conversation.answerElicitation(callID: callID ?? "", text: "blue")
         await acpEventually("run finishes") { !conversation.isRunning }
         let assistant = conversation.entries.filter { $0.kind == .assistant }.map(\.text).joined()
@@ -455,8 +472,8 @@ final class IDEACPTests: XCTestCase {
         await acpEventually("elicitation card appears") {
             conversation.entries.contains { $0.elicitation != nil }
         }
-        let callID = conversation.entries.first(where: { $0.elicitation != nil })?.elicitation?.toolCallId
-            ?? conversation.entries.first(where: { $0.elicitation != nil })?.callID
+        let callID = conversation.entries.first { $0.elicitation != nil }?.elicitation?.toolCallId
+            ?? conversation.entries.first { $0.elicitation != nil }?.callID
         conversation.answerElicitation(callID: callID ?? "", text: nil)
         await acpEventually("run finishes") { !conversation.isRunning }
         let assistant = conversation.entries.filter { $0.kind == .assistant }.map(\.text).joined()
@@ -686,10 +703,10 @@ final class IDEACPTests: XCTestCase {
         settings.setACPAllowed(true, agentID: settings.acpAgents[0].id)
         let calls = NativeCallFlag()
         let store = SessionStore(directory: root.appendingPathComponent("history"))
-        let conversation = IDEAgentConversation(settings: settings, store: store, clientFactory: { _ in
+        let conversation = IDEAgentConversation(settings: settings, store: store) { _ in
             calls.called = true
             return MockLLMClient(turns: [])
-        })
+        }
         let host = ACPHost(root: root)
         conversation.host = host
         conversation.submit(text: "hello")
@@ -718,7 +735,7 @@ final class IDEACPTests: XCTestCase {
             definition: definition,
             workingDirectory: FileManager.default.temporaryDirectory,
             environment: AgentCommandEnvironment.make(javaHome: nil))
-        guard case .connected(let version, _, let load) = phase else {
+        guard case let .connected(version, _, load) = phase else {
             return XCTFail("expected a handshake, got \(phase)")
         }
         XCTAssertEqual(version, 1)
@@ -754,7 +771,7 @@ final class IDEACPTests: XCTestCase {
         settings.setACPAllowed(true, agentID: agentID)
         settings.acpActiveAgentID = agentID
         let mock = MockLLMClient(turns: [.text("Native here"), .text("Again")])
-        let controller = IDEAgentController(settings: settings, store: nil, clientFactory: { _ in mock })
+        let controller = IDEAgentController(settings: settings, store: nil) { _ in mock }
         let host = ACPHost(root: root)
         controller.attach(host: host)
         let original = controller.selected
@@ -810,7 +827,7 @@ final class IDEACPTests: XCTestCase {
         settings.addACPAgent(name: "Script Agent", commandLine: "/usr/bin/python3 \(script.path) \(log.path) \(pid.path)")
         let agentID = settings.acpAgents[0].id
         settings.setACPAllowed(true, agentID: agentID)
-        let controller = IDEAgentController(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let controller = IDEAgentController(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         let host = ACPHost(root: root)
         controller.attach(host: host)
         let original = controller.selected
@@ -948,7 +965,7 @@ final class IDEACPTests: XCTestCase {
             root: root, agentID: settings.acpAgents[0].id, sessionID: "   ",
             entries: [
                 IDEAgentEntry(kind: .user, text: "hello"),
-                IDEAgentEntry(kind: .assistant, text: "kept"),
+                IDEAgentEntry(kind: .assistant, text: "kept")
             ])
         conversation.load(snapshot)
         conversation.submit(text: "second")
@@ -973,7 +990,7 @@ final class IDEACPTests: XCTestCase {
             root: root, agentID: settings.acpAgents[0].id, sessionID: "script-1",
             entries: [
                 IDEAgentEntry(kind: .user, text: "hello"),
-                IDEAgentEntry(kind: .assistant, text: "Hello from ACP"),
+                IDEAgentEntry(kind: .assistant, text: "Hello from ACP")
             ])
         XCTAssertNil(IDEAgentSavedTranscript.decode(legacy.host).acpLaunchFingerprint)
         let (next, nextHost) = reload(legacy, settings: settings, root: root)
@@ -1154,7 +1171,7 @@ final class IDEACPTests: XCTestCase {
         conversation.teardown()
         await acpEventually("first process is gone", timeout: 5) { kill(firstPid, 0) != 0 }
 
-        let next = IDEAgentConversation(settings: settings, store: store, clientFactory: { _ in MockLLMClient(turns: []) })
+        let next = IDEAgentConversation(settings: settings, store: store) { _ in MockLLMClient(turns: []) }
         let nextHost = ACPHost(root: root)
         next.host = nextHost
         next.load(snapshot)
@@ -1248,7 +1265,7 @@ final class IDEACPTests: XCTestCase {
         let agentID = settings.acpAgents[0].id
         settings.setACPAllowed(true, agentID: agentID)
         settings.acpActiveAgentID = agentID
-        let controller = IDEAgentController(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let controller = IDEAgentController(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         let host = ACPHost(root: root)
         controller.attach(host: host)
         let original = controller.selected
@@ -1403,7 +1420,7 @@ final class IDEACPTests: XCTestCase {
             root: root, agentID: settings.acpAgents[0].id, sessionID: "old-1",
             entries: [
                 IDEAgentEntry(kind: .user, text: "earlier"),
-                IDEAgentEntry(kind: .assistant, text: "kept"),
+                IDEAgentEntry(kind: .assistant, text: "kept")
             ])
         conversation.load(snapshot)
         conversation.submit(text: "again")
@@ -1485,10 +1502,10 @@ final class IDEACPTests: XCTestCase {
         settings.addACPAgent(name: "Missing", commandLine: missing)
         settings.setACPAllowed(true, agentID: settings.acpAgents[0].id)
         let calls = NativeCallFlag()
-        let conversation = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in
+        let conversation = IDEAgentConversation(settings: settings, store: nil) { _ in
             calls.called = true
             return MockLLMClient(turns: [])
-        })
+        }
         let host = ACPHost(root: root)
         conversation.host = host
         conversation.submit(text: "hello")
@@ -1511,10 +1528,10 @@ final class IDEACPTests: XCTestCase {
         let id = settings.acpAgents[0].id
         settings.setACPAllowed(true, agentID: id)
         let calls = NativeCallFlag()
-        let conversation = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in
+        let conversation = IDEAgentConversation(settings: settings, store: nil) { _ in
             calls.called = true
             return MockLLMClient(turns: [])
-        })
+        }
         let host = ACPHost(root: root)
         conversation.host = host
         conversation.acpPin = .agent(id)
@@ -1534,7 +1551,7 @@ final class IDEACPTests: XCTestCase {
         settings.addACPAgent(name: "Script Agent", commandLine: "/usr/bin/python3 /tmp/unused")
         let id = settings.acpAgents[0].id
         settings.setACPAllowed(true, agentID: id)
-        let conversation = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let conversation = IDEAgentConversation(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         let host = ACPHost(root: root)
         conversation.host = host
         conversation.load(transcriptSnapshot(
@@ -1579,9 +1596,9 @@ final class IDEACPTests: XCTestCase {
 
     func testSharedCheckoutKeepsUnattributedEditsOutOfRevert() async {
         let base = IDEACPWorkspaceSnapshot(texts: ["reported.txt": "initial", "old.txt": "moved"],
-                                            paths: ["reported.txt", "old.txt"], hitCap: false)
+                                           paths: ["reported.txt", "old.txt"], hitCap: false)
         let after = IDEACPWorkspaceSnapshot(texts: ["reported.txt": "agent", "new.txt": "moved"],
-                                             paths: ["reported.txt", "new.txt"], hitCap: false)
+                                            paths: ["reported.txt", "new.txt"], hitCap: false)
         let report = ACPClientSession.ReportedFileEdit(path: "reported.txt", original: "initial", written: "agent")
         let checkpoints = CheckpointLog()
         let run = await checkpoints.beginRun(label: "shared")
@@ -1643,7 +1660,9 @@ final class IDEACPTests: XCTestCase {
         XCTAssertEqual(commands.first?.workingDirectory, root.path)
         XCTAssertNotNil(commands.first?.duration)
         let titles = conversation.entries.compactMap { entry -> String? in
-            guard case .toolCall(let name) = entry.kind else { return nil }
+            guard case .toolCall(let name) = entry.kind else {
+                return nil
+            }
             return IDEAgentToolSummary.title(name: name, arguments: entry.text)
         }
         XCTAssertEqual(titles, ["run_command  pwd", "run_command  printf 'hello world'"])
@@ -1699,7 +1718,7 @@ final class IDEACPTests: XCTestCase {
     private func reload(
         _ snapshot: SessionSnapshot, settings: IDEAgentSettings, root: URL
     ) -> (IDEAgentConversation, ACPHost) {
-        let next = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let next = IDEAgentConversation(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         let host = ACPHost(root: root)
         next.host = host
         next.load(snapshot)

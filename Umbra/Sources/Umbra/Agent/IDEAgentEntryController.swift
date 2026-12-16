@@ -1,6 +1,6 @@
 import AppKit
-import Foundation
 import EditorIntelligence
+import Foundation
 import Penumbra
 
 /// What the agent entry points ask of their window: the project, the active editor and tab, the
@@ -35,7 +35,9 @@ final class IDEAgentEntryController {
 
     /// Project-relative when the file is inside the project, as the model names files.
     func relativePath(_ url: URL) -> String {
-        guard let root = host?.projectRootURL?.standardizedFileURL.path else { return url.path }
+        guard let root = host?.projectRootURL?.standardizedFileURL.path else {
+            return url.path
+        }
         let path = url.standardizedFileURL.path
         return path.hasPrefix(root + "/") ? String(path.dropFirst(root.count + 1)) : path
     }
@@ -46,7 +48,9 @@ final class IDEAgentEntryController {
 
     /// "Ask Agent About Selection": quotes the selected code in the composer for the user to add a question to.
     func askAboutSelection(in textView: TextView, url: URL?, range: NSRange) {
-        guard host?.hasOpenProject == true, let url, range.length > 0, let selected = textView.text(in: range), !selected.isEmpty else { return }
+        guard host?.hasOpenProject == true, let url, range.length > 0, let selected = textView.text(in: range), !selected.isEmpty else {
+            return
+        }
         let start = (textView.textLocation(at: range.location)?.lineNumber ?? 0) + 1
         // A selection that ends right after a newline doesn't include the next line.
         let trimmed = selected.hasSuffix("\n") ? String(selected.dropLast()) : selected
@@ -56,26 +60,34 @@ final class IDEAgentEntryController {
     }
 
     func askAboutActiveSelection() {
-        guard let textView = host?.activeEditor?.textView, let url = host?.activeSelectedDocument?.url else { return }
+        guard let textView = host?.activeEditor?.textView, let url = host?.activeSelectedDocument?.url else {
+            return
+        }
         askAboutSelection(in: textView, url: url, range: textView.selectedRange)
     }
 
     /// Whether the active tab is a Markdown text file that "Run with Agent" can send.
     var canRunMarkdown: Bool {
-        guard host?.hasOpenProject == true, let document = host?.activeSelectedDocument else { return false }
+        guard host?.hasOpenProject == true, let document = host?.activeSelectedDocument else {
+            return false
+        }
         return document.languageIdentifier == "markdown" && document.contentKind == .text
     }
 
     /// "Run with Agent": sends the selection, or the whole Markdown file, to the Agent chat. The live
     /// buffer is used, so unsaved edits count and nothing is saved.
     func runActiveMarkdown() {
-        guard let prompt = activeMarkdownRunPrompt() else { return }
+        guard let prompt = activeMarkdownRunPrompt() else {
+            return
+        }
         host?.agent.compose(prompt, send: true)
     }
 
     /// What "Run with Agent" would send for the active tab, or `nil` when it cannot run or is empty.
     func activeMarkdownRunPrompt() -> String? {
-        guard canRunMarkdown, let textView = host?.activeEditor?.textView else { return nil }
+        guard canRunMarkdown, let textView = host?.activeEditor?.textView else {
+            return nil
+        }
         let range = textView.selectedRange
         let selection = range.length > 0 ? textView.text(in: range) : nil
         return IDEAgentPrompts.markdownRun(text: textView.text, selection: selection)
@@ -83,7 +95,9 @@ final class IDEAgentEntryController {
 
     /// "Fix with Agent" on a Problems row: starts a run at once, because the user asked for exactly that.
     func fixProblem(_ row: ProblemRow) {
-        guard host?.hasOpenProject == true, let host else { return }
+        guard host?.hasOpenProject == true, let host else {
+            return
+        }
         let start = row.diagnostic.range.start
         host.agent.compose(
             IDEAgentPrompts.fixProblem(
@@ -94,11 +108,15 @@ final class IDEAgentEntryController {
     }
 
     func contextMenuItems(context: EditorContextMenuContext, textView: TextView, url: URL?) -> [NSMenuItem] {
-        guard host?.hasOpenProject == true, let url else { return [] }
+        guard host?.hasOpenProject == true, let url else {
+            return []
+        }
         var items: [NSMenuItem] = []
         if let range = context.selectedRange, range.length > 0 {
             items.append(IDEClosureMenuItem(title: "Ask Agent About Selection") { [weak self, weak textView] in
-                guard let self, let textView else { return }
+                guard let self, let textView else {
+                    return
+                }
                 self.askAboutSelection(in: textView, url: url, range: range)
             })
         }
@@ -113,7 +131,9 @@ final class IDEAgentEntryController {
     // MARK: - Panel, chats and commands
 
     func togglePanel() {
-        guard host?.hasOpenProject == true, let host else { return }
+        guard host?.hasOpenProject == true, let host else {
+            return
+        }
         if host.agent.isPanelVisible {
             hidePage()
         } else {
@@ -123,13 +143,17 @@ final class IDEAgentEntryController {
 
     /// A new chat tab (an empty one is reused), with the caret in its message field.
     func newChat() {
-        guard host?.hasOpenProject == true, let host else { return }
+        guard host?.hasOpenProject == true, let host else {
+            return
+        }
         host.agent.newConversation()
         host.agent.showPanel()
     }
 
     func selectChat(_ step: Int) {
-        guard host?.hasOpenProject == true, let host else { return }
+        guard host?.hasOpenProject == true, let host else {
+            return
+        }
         host.agent.selectNeighbor(step)
         host.agent.showPanel()
     }
@@ -137,7 +161,9 @@ final class IDEAgentEntryController {
     /// A built-in command from the palette. Chat commands open the panel first. `/rename` without a
     /// name stays a notice; the palette asks for the name instead.
     func runCommand(_ command: IDEAgentBuiltInCommand) {
-        guard host?.hasOpenProject == true, let host else { return }
+        guard host?.hasOpenProject == true, let host else {
+            return
+        }
         switch command {
         case .history:
             host.showLocalHistory()
@@ -159,7 +185,9 @@ final class IDEAgentEntryController {
 
     /// Closes the chat page and puts the caret back in the editor.
     func hidePage() {
-        guard let host, host.agent.isPanelVisible else { return }
+        guard let host, host.agent.isPanelVisible else {
+            return
+        }
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) { host.agent.isPanelVisible = false }
         host.focusActiveEditor()
     }
@@ -169,7 +197,9 @@ final class IDEAgentEntryController {
     /// docked or expanded it is the Changes popover under the panel's header. Either way the chat is selected first,
     /// so the diffs come from its own worktree, and each file's diff opens beside the chat without leaving it.
     func reviewChanges(conversationID: UUID) {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         host.agent.select(conversationID)
         if host.mode.current == .ai {
             host.mode.aiInspectorTab = .changes
@@ -183,7 +213,9 @@ final class IDEAgentEntryController {
     /// Puts the conversation back at full width in AI mode and the caret in its message field. The editor stays
     /// mounted, so its tabs, unsaved edits and carets are there when a file is opened again.
     func collapseChatEditor() {
-        guard let host, host.mode.showsChatEditor else { return }
+        guard let host, host.mode.showsChatEditor else {
+            return
+        }
         host.mode.showsChatEditor = false
         host.agent.composerFocusRequest += 1
     }
@@ -191,7 +223,9 @@ final class IDEAgentEntryController {
     /// Called when the editor's tabs change: closing the last one while the editor shows beside the chat
     /// gives the chat the whole width again.
     func syncChatEditor(hasDocuments: Bool) {
-        guard let host, host.mode.showsChatEditor else { return }
+        guard let host, host.mode.showsChatEditor else {
+            return
+        }
         if hasDocuments {
             host.mode.chatEditorSawDocument = true
         } else if host.mode.chatEditorSawDocument {
@@ -202,7 +236,9 @@ final class IDEAgentEntryController {
     /// Opens a file the model cited. An already-open file is focused without reloading, so unsaved
     /// edits stay, and the caret is placed from that buffer rather than the copy on disk.
     func openCitedFile(_ reference: IDEAgentFileLinks.Reference) async {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         let root = host.projectRootURL
         // A file outside the project opens too: the link was clicked, so the user wants it.
         guard let url = IDEAgentFileLinks.resolveAnywhere(reference.path, under: root) else {
@@ -213,12 +249,16 @@ final class IDEAgentEntryController {
         host.agent.dockTemporarily()
         host.activeEditor?.textView.recordNavigationCheckpoint()
         let range = await citedSelection(reference, in: url)
-        if host.focusOpenDocument(url, selecting: range) { return }
+        if host.focusOpenDocument(url, selecting: range) {
+            return
+        }
         await host.openDocument(from: url, selecting: range)
     }
 
     func citedSelection(_ reference: IDEAgentFileLinks.Reference, in url: URL) async -> NSRange? {
-        guard let line = reference.line else { return nil }
+        guard let line = reference.line else {
+            return nil
+        }
         let column = max(reference.column ?? 1, 1)
         if let live = host?.openBufferText(for: url) {
             return IDEWorkspace.utf16Range(ofLine: line, column: column, in: live)

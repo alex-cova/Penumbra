@@ -1,9 +1,10 @@
+// swiftlint:disable file_length
 import AgentKit
-import UmbraAgentSupport
 import AppKit
 import SwiftUI
-import XCTest
 @testable import Umbra
+import UmbraAgentSupport
+import XCTest
 
 /// Answers Ollama's model list from memory.
 private final class SheetTransport: LLMTransport, @unchecked Sendable {
@@ -18,7 +19,8 @@ private final class SheetTransport: LLMTransport, @unchecked Sendable {
     func fetch(_ request: URLRequest) async throws -> (status: Int, data: Data) {
         switch request.url?.path {
         case "/api/tags":
-            return (200, Data(#"{"models":[{"name":"qwen3:8b","size":5200000000,"details":{"parameter_size":"8.2B","quantization_level":"Q4_K_M"}},{"name":"llama3.2:1b","size":1300000000,"details":{"parameter_size":"1.2B","quantization_level":"Q8_0"}}]}"#.utf8))
+            return (200, Data((#"{"models":[{"name":"qwen3:8b","size":5200000000,"details":{"parameter_size":"8.2B","quantization_level":"Q4_K_M"}},"#
+                + #"{"name":"llama3.2:1b","size":1300000000,"details":{"parameter_size":"1.2B","quantization_level":"Q8_0"}}]}"#).utf8))
         case "/api/show":
             let body = (try? JSONValue(parsing: String(decoding: request.httpBody ?? Data(), as: UTF8.self))) ?? .null
             let tools = body["model"]?.stringValue == "qwen3:8b"
@@ -56,7 +58,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         }
     }
 
-    private func render(_ name: String, width: CGFloat = 1100, height: CGFloat = 720) async throws {
+    private func render(_ name: String, width: CGFloat = 1_100, height: CGFloat = 720) async throws {
         var sidebarWidth = 240.0
         var inspectorWidth = IDEAIInspector.defaultWidth
         let view = IDEAIModeView(
@@ -76,7 +78,10 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try? await Task.sleep(for: .milliseconds(400))
         host.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(host.fittingSize.width, 0)
-        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            return
+        }
         host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
@@ -133,7 +138,9 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
         let compact = "| Tool | Stars | Speed |\n|---|--:|:-:|\n| Alpha | 1,200 | fast |\n| Beta | 85 | slow |"
         chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Compare the two tools, then the rounding modes."))
-        chat.handle(.assistantMessage("Two tools:\n\n\(compact)\n\nAnd the rounding modes:\n\n\(IDEAgentChatFixture.wideTable)\n\nThe rest of the answer stays inside the viewport."))
+        chat.handle(.assistantMessage(
+            "Two tools:\n\n\(compact)\n\nAnd the rounding modes:\n\n"
+                + "\(IDEAgentChatFixture.wideTable)\n\nThe rest of the answer stays inside the viewport."))
 
         for block in IDEAgentMarkdown.parse(chat.entries.last?.text ?? "") {
             if case .table(let table) = block {
@@ -148,7 +155,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
                 }
                 workspace.mode.showAIMode()
                 workspace.mode.showsAIInspector = false
-                try await render("tables-ai-\(scheme)", width: 1000)
+                try await render("tables-ai-\(scheme)", width: 1_000)
                 workspace.mode.current = .editor
             }
         }
@@ -207,7 +214,8 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
         chat.handle(.toolCallStarted(id: "a", name: "run_command"))
         chat.handle(.toolCallArguments(id: "a", name: "run_command", arguments: #"{"command":"./gradlew test --tests CalcTest"}"#))
-        chat.handle(.approvalRequested(ApprovalRequest(            title: "Run a command", command: "./gradlew test --tests CalcTest", callID: "a", toolName: "run_command")))
+        chat.handle(.approvalRequested(ApprovalRequest(
+            title: "Run a command", command: "./gradlew test --tests CalcTest", callID: "a", toolName: "run_command")))
         // Rows below the card push it out of view (notices, since each assistant message replaces the last).
         for _ in 1...40 { chat.handle(.unreadableToolCall(detail: "")) }
         try await renderDocked("docked-banner-approval")
@@ -229,7 +237,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         let client = MockLLMClient(turns: [
             .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)),
             .toolCalls((id: "e", name: "edit_file", arguments: #"{"path":"A.txt","old_string":"two","new_string":"2\n2.5"}"#)),
-            .text("Changed the second line."), .text("checked"),
+            .text("Changed the second line."), .text("checked")
         ])
         workspace.agent.choiceClientFactory = { _, _ in client }
         let choice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
@@ -327,7 +335,10 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try? await Task.sleep(for: .milliseconds(400))
         host.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(host.fittingSize.width, 0)
-        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            return
+        }
         host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
@@ -393,10 +404,12 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
                activity: .running, cancel: true)
         chat.handle(.subagent(id: "A", event: .assistantMessage("The lexer splits the exponent off.")))
         chat.handle(.subagent(id: "A", event: .toolCallStarted(id: "t1", name: "run_command")))
-        chat.handle(.subagent(id: "A", event: .toolCallArguments(id: "t1", name: "run_command", arguments: #"{"command":"swift test --filter Lexer"}"#)))
+        chat.handle(.subagent(id: "A", event: .toolCallArguments(
+            id: "t1", name: "run_command", arguments: #"{"command":"swift test --filter Lexer"}"#)))
         chat.handle(.subagent(id: "A", event: .toolCallFinished(id: "t1", name: "run_command", output: ToolOutput("2 tests failed", isError: true))))
         status("B", parent: "A", title: "Check the lexer", activity: .running)
-        chat.handle(.subagent(id: "B", event: .approvalRequested(ApprovalRequest(            title: "Run command", command: "git log -3 -- Lexer.swift", callID: "p1", toolName: "run_command"))))
+        chat.handle(.subagent(id: "B", event: .approvalRequested(ApprovalRequest(
+            title: "Run command", command: "git log -3 -- Lexer.swift", callID: "p1", toolName: "run_command"))))
         status("C", title: "Summarize the docs", activity: .idle(stopReason: "end_turn", error: nil))
 
         try await renderDocked("docked-subagents")
@@ -434,10 +447,12 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
 
         let settings = workspace.agent.settings
         settings.acceptDisclosure(for: .anthropic)
-        let client = MockLLMClient(turns: [.text("Sure. Here is a **short** answer:\n\n```swift\nlet x: Int? = 1\n```\n\n- an optional holds a value or nothing\n- unwrap it with `if let`")])
+        let client = MockLLMClient(turns: [.text(
+            "Sure. Here is a **short** answer:\n\n```swift\nlet x: Int? = 1\n```\n\n"
+                + "- an optional holds a value or nothing\n- unwrap it with `if let`")])
         workspace.aiChat = IDEAIChatController(
             settings: settings, aiSettings: IDEAISettings(defaults: UserDefaults(suiteName: "snap.\(UUID())")!),
-            store: nil, clientFactory: { _, _ in client })
+            store: nil) { _, _ in client }
         workspace.aiChat.choose(IDEAIModelChoice(provider: .anthropic, model: "claude-opus-5-5", reasoningEffort: "medium"))
         workspace.aiChat.selected.draft = "Explain optionals in Swift"
         workspace.aiChat.selected.send()
@@ -548,7 +563,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         card.fileChanges = [
             IDEAgentFileChange(path: "src/main/java/InvoiceTotals.java", original: "a\n"),
             IDEAgentFileChange(path: "src/test/java/InvoiceTotalsTest.java", original: "b\n"),
-            IDEAgentFileChange(path: "src/main/java/Line.java", original: "c\n"),
+            IDEAgentFileChange(path: "src/main/java/Line.java", original: "c\n")
         ]
         chat.appendEntryForTesting(card)
         try await renderDocked("finished-summary-380", width: 380, height: 420)
@@ -569,7 +584,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
             .toolCalls((id: "t", name: "todo", arguments: #"{"items":["[x] Read A.txt","[~] Change the second line","[ ] Run the tests"]}"#)),
             .toolCalls((id: "r", name: "read_file", arguments: #"{"path":"A.txt"}"#)),
             .toolCalls((id: "e", name: "edit_file", arguments: #"{"path":"A.txt","old_string":"two","new_string":"2"}"#)),
-            .text("Changed the second line."), .text("checked"),
+            .text("Changed the second line."), .text("checked")
         ])
         workspace.agent.choiceClientFactory = { _, _ in client }
         let choice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
@@ -604,7 +619,8 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         workspace.mode.aiInspectorTab = .browser
         let model = try XCTUnwrap(workspace.aiMode.ensureBrowser())
         await model.load(
-            html: "<!doctype html><title>Dashboard</title><body style='font:14px sans-serif'><h1>Dashboard</h1><button id='save'>Save</button></body>",
+            html: "<!doctype html><title>Dashboard</title><body style='font:14px sans-serif'>"
+                + "<h1>Dashboard</h1><button id='save'>Save</button></body>",
             baseURL: URL(string: "http://localhost:3000/dashboard")!)
         func element(_ selector: String, _ text: String) -> IDEAIElementInfo {
             IDEAIElementInfo(
@@ -612,8 +628,12 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
                 html: "<button>", rect: .init(x: 0, y: 0, w: 10, h: 10), styles: [:], ancestors: [], redactions: 0, component: nil)
         }
         let url = try XCTUnwrap(model.page.url)
-        model.annotations.add(note: "Make this the primary action and right-align it", pageURL: url, pageTitle: "Dashboard", element: element("#save", "Save"))
-        let second = model.annotations.add(note: "Too close to the heading", pageURL: url, pageTitle: "Dashboard", element: element("h1", "Dashboard"))
+        model.annotations.add(
+            note: "Make this the primary action and right-align it", pageURL: url,
+            pageTitle: "Dashboard", element: element("#save", "Save"))
+        let second = model.annotations.add(
+            note: "Too close to the heading", pageURL: url, pageTitle: "Dashboard",
+            element: element("h1", "Dashboard"))
         model.annotations.add(note: "", pageURL: url, pageTitle: "Dashboard", element: element("#gone", "Delete account"))
         model.annotations.markSent([try XCTUnwrap(second?.id)])
         model.isPicking = true
@@ -651,7 +671,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
 
     func testWorkerSheet() async throws {
         workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
-        let view = IDEAgentWorkerSheet(agent: workspace.agent, manage: {})
+        let view = IDEAgentWorkerSheet(agent: workspace.agent) {}
             .background(IDEAppearance.ColorToken.window)
             .preferredColorScheme(IDEAppearance.preferredColorScheme)
         let host = NSHostingView(rootView: view)
@@ -662,7 +682,10 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try? await Task.sleep(for: .milliseconds(300))
         host.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(host.fittingSize.width, 0)
-        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            return
+        }
         host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("worker-sheet.png"))
@@ -672,7 +695,7 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         let settings = workspace.agent.settings
         let savedPath = settings.acpPathValue
         defer { settings.acpPathValue = savedPath }
-        let view = IDEAIModelSetupSheet(agent: workspace.agent, mode: .code, onUse: { _ in })
+        let view = IDEAIModelSetupSheet(agent: workspace.agent, mode: .code) { _ in }
             .environment(workspace)
             .preferredColorScheme(IDEAppearance.preferredColorScheme)
         let host = NSHostingView(rootView: view)
@@ -683,10 +706,14 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try? await Task.sleep(for: .seconds(2))
         host.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(host.fittingSize.width, 0)
-        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            return
+        }
         host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("setup-sheet-code.png"))
+        try rep.representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: directory).appendingPathComponent("setup-sheet-code.png"))
     }
 
     func testTheModelsSheet() async throws {
@@ -705,7 +732,10 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try? await Task.sleep(for: .milliseconds(300))
         host.layoutSubtreeIfNeeded()
         XCTAssertEqual(settings.ollamaModels.map(\.name), ["llama3.2:1b", "qwen3:8b"])
-        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"], let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            return
+        }
         host.cacheDisplay(in: host.bounds, to: rep)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("models-sheet.png"))
     }

@@ -94,10 +94,14 @@ struct IDEAgentMarkdownTableView: View {
     /// The table's alignment for a column; a column of numbers with none given reads trailing.
     static func alignment(_ alignment: IDEAgentMarkdownTable.Alignment, isNumeric: Bool) -> (text: TextAlignment, frame: Alignment) {
         switch alignment {
-        case .leading: (.leading, .leading)
-        case .center: (.center, .center)
-        case .trailing: (.trailing, .trailing)
-        case .none: isNumeric ? (.trailing, .trailing) : (.leading, .leading)
+        case .leading:
+            (.leading, .leading)
+        case .center:
+            (.center, .center)
+        case .trailing:
+            (.trailing, .trailing)
+        case .unset:
+            isNumeric ? (.trailing, .trailing) : (.leading, .leading)
         }
     }
 }
@@ -120,7 +124,9 @@ struct IDEAgentTableLayout: Layout {
     func updateCache(_ cache: inout Metrics?, subviews: Subviews) { cache = nil }
 
     private func metrics(_ subviews: Subviews, _ cache: inout Metrics?) -> Metrics {
-        if let cache { return cache }
+        if let cache {
+            return cache
+        }
         var natural = [CGFloat](repeating: 0, count: columns)
         for (index, view) in subviews.enumerated() {
             natural[index % columns] = max(natural[index % columns], view.sizeThatFits(.unspecified).width)
@@ -139,13 +145,17 @@ struct IDEAgentTableLayout: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Metrics?) -> CGSize {
-        guard columns > 0, !subviews.isEmpty else { return .zero }
+        guard columns > 0, !subviews.isEmpty else {
+            return .zero
+        }
         let metrics = metrics(subviews, &cache)
         return CGSize(width: metrics.widths.reduce(0, +), height: metrics.heights.reduce(0, +))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Metrics?) {
-        guard columns > 0, !subviews.isEmpty else { return }
+        guard columns > 0, !subviews.isEmpty else {
+            return
+        }
         let metrics = metrics(subviews, &cache)
         var y = bounds.minY
         for row in 0..<metrics.heights.count {

@@ -60,7 +60,9 @@ final class IDEAIModeController {
     /// Shows the Browser tab in AI mode so the user can watch the agent drive it. It never leaves the editor for
     /// AI mode on the agent's say-so: from the editor this is `false` and the agent does not act.
     func revealBrowser() -> Bool {
-        guard let mode = host?.mode, mode.isAIMode else { return false }
+        guard let mode = host?.mode, mode.isAIMode else {
+            return false
+        }
         if mode.aiTab != .code { mode.aiTab = .code }
         mode.showsAIInspector = true
         mode.aiInspectorTab = .browser
@@ -68,13 +70,17 @@ final class IDEAIModeController {
     }
 
     func markBrowserNotesSent(_ ids: [UUID]) {
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else {
+            return
+        }
         browser?.annotations.markSent(ids)
     }
 
     /// Shows the Browser tab and turns on select mode, if a page is open there.
     func startBrowserSelecting() {
-        guard let mode = host?.mode else { return }
+        guard let mode = host?.mode else {
+            return
+        }
         mode.showAIMode(tab: .code)
         mode.showsAIInspector = true
         mode.aiInspectorTab = .browser
@@ -84,8 +90,12 @@ final class IDEAIModeController {
     /// The Browser tab's page, made on first use. Nil once the window is closing.
     @discardableResult
     func ensureBrowser() -> IDEAIBrowserModel? {
-        guard host?.isTornDown == false else { return nil }
-        if let browser { return browser }
+        guard host?.isTornDown == false else {
+            return nil
+        }
+        if let browser {
+            return browser
+        }
         let model = IDEAIBrowserModel(pageInfo: browserPageInfo)
         browser = model
         return model
@@ -102,7 +112,9 @@ final class IDEAIModeController {
     /// A project from AI mode's list: it opens where the router puts it (an empty window, a window that
     /// already has it, or a new window) and that window shows AI mode.
     func openProject(_ url: URL, resumeChat: UUID? = nil) {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         let request = IDEAIOpenRequest(resumeChat: resumeChat)
         if host.projectRootURL?.standardizedFileURL == url.standardizedFileURL {
             applyOpen(request)
@@ -113,7 +125,9 @@ final class IDEAIModeController {
 
     /// Open Folder… from AI mode.
     func chooseProject() {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         IDEWindowRegistry.shared.chooseFolder(from: .window(host.windowID), aiOpen: IDEAIOpenRequest())
     }
 
@@ -122,13 +136,17 @@ final class IDEAIModeController {
     /// What `tab` still needs before a message can be sent, or `nil` when its model is usable. An
     /// external agent does its own setup, so it never asks.
     func modelSetupHint(for tab: IDEAITab) -> String? {
-        guard let host else { return nil }
+        guard let host else {
+            return nil
+        }
         switch tab {
         case .chat:
             return host.aiChat.selected.setupHint
         case .code:
             let agent = host.agent
-            guard !agent.selected.isACPConversation else { return nil }
+            guard !agent.selected.isACPConversation else {
+                return nil
+            }
             let choice = agent.selected.effectiveChoice
             return agent.settings.setupHint(for: choice) ?? agent.settings.codeHint(for: choice)
         }
@@ -136,7 +154,9 @@ final class IDEAIModeController {
 
     /// Makes `choice` the model of the chat or session `tab` shows, and the one new ones start with.
     func selectModel(_ choice: IDEAIModelChoice, for tab: IDEAITab) {
-        guard let host else { return }
+        guard let host else {
+            return
+        }
         switch tab {
         case .chat:
             host.aiChat.choose(choice)
@@ -156,7 +176,9 @@ final class IDEAIModeController {
     /// Then the installed models are read: Chat falls back to an Ollama or on-device model once the list
     /// is known, and the sheet must not flash up for a setup that already works.
     func offerModelSetupIfNeeded() async {
-        guard !hasOfferedModelSetup, let host else { return }
+        guard !hasOfferedModelSetup, let host else {
+            return
+        }
         if host.mode.aiTab == .code {
             await host.agent.settings.refreshACPPath()
             await IDEACPAdapterManager.shared.load()

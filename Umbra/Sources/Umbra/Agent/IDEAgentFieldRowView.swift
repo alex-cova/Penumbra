@@ -36,9 +36,14 @@ struct IDEAgentFieldRowView: View {
                 suggestions: { agent.suggestions(for: $0) },
                 onSend: send,
                 onStop: {
-                    if agent.isRunning { agent.stop(); return }
+                    if agent.isRunning {
+                        agent.stop()
+                        return
+                    }
                     // Esc twice in an empty field: go back to an earlier message.
-                    guard agent.draft.isEmpty, !agent.selected.rewindTargets.isEmpty else { return }
+                    guard agent.draft.isEmpty, !agent.selected.rewindTargets.isEmpty else {
+                        return
+                    }
                     if let last = lastEscape, Date.now.timeIntervalSince(last) < 0.6 {
                         lastEscape = nil
                         agent.rewindRequest = IDEAgentRewindRequest()
@@ -99,14 +104,18 @@ struct IDEAgentFieldRowView: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.begin { response in
-            guard response == .OK else { return }
+            guard response == .OK else {
+                return
+            }
             let insertion = agent.selected.droppedFilesInsertion(panel.urls)
             if !insertion.isEmpty { agent.draft += insertion }
         }
     }
 
     private var placeholder: String {
-        if agent.isRunning { return "Queue a follow-up for its next step" }
+        if agent.isRunning {
+            return "Queue a follow-up for its next step"
+        }
         return isAIMode ? "Describe a task or ask a question" : "Ask about this project…"
     }
 

@@ -17,12 +17,12 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
 
     /// The code of the failure for a 401 that no token answered, which `MCPClient` turns into
     /// `MCPError.authorizationRequired`.
-    static let authorizationRequiredCode = -32401
+    static let authorizationRequiredCode = -32_401
 
     /// A response header is kept lowercased by `URLSession`; `mcp-session-id` is read that way.
     static let sessionIDHeader = "mcp-session-id"
     /// A body larger than this is a protocol failure, not a message (10 MiB, like `ACPConnection`).
-    static let maxBodyBytes = 10 * 1024 * 1024
+    static let maxBodyBytes = 10 * 1_024 * 1_024
     static let maxRedirects = 5
 
     private let endpoint: URL
@@ -153,7 +153,9 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
     private var configuredAuthorization: Bool { headers.keys.contains { $0.lowercased() == "authorization" } }
 
     private func authorize(_ request: inout URLRequest) async {
-        guard !configuredAuthorization, let token = await authorizer?.token() else { return }
+        guard !configuredAuthorization, let token = await authorizer?.token() else {
+            return
+        }
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     }
 
@@ -170,26 +172,26 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
             throw ACPError.agentError(JSONRPCError(code: error.errorCode, message: "Could not reach the MCP server: \(error.localizedDescription)"))
         }
         guard let http = response as? HTTPURLResponse else {
-            throw ACPError.agentError(JSONRPCError(code: -32000, message: "The MCP server's response was not HTTP."))
+            throw ACPError.agentError(JSONRPCError(code: -32_000, message: "The MCP server's response was not HTTP."))
         }
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields {
             if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
         }
         if data.count > Self.maxBodyBytes {
-            throw ACPError.agentError(JSONRPCError(code: -32000, message: "The MCP server sent more than \(Self.maxBodyBytes) bytes."))
+            throw ACPError.agentError(JSONRPCError(code: -32_000, message: "The MCP server sent more than \(Self.maxBodyBytes) bytes."))
         }
         switch http.statusCode {
         case 300..<400:
             guard retriesLeft > 0 else {
-                throw ACPError.agentError(JSONRPCError(code: -32000, message: "The MCP server redirected too many times."))
+                throw ACPError.agentError(JSONRPCError(code: -32_000, message: "The MCP server redirected too many times."))
             }
             guard let location = headers["location"], let target = URL(string: location, relativeTo: request.url)?.absoluteURL else {
                 throw ACPError.agentError(JSONRPCError(code: http.statusCode, message: "The MCP server redirected without a location."))
             }
             guard Self.isSameHost(target, request.url) && Self.isUpgrade(request.url, target) else {
                 throw ACPError.agentError(JSONRPCError(
-                    code: -32000,
+                    code: -32_000,
                     message: "The MCP server redirected to \(target.host ?? "?"), which is outside its configured address, so the request was not followed."))
             }
             var next = request
@@ -225,10 +227,14 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
     /// Splits one response body into JSON-RPC message frames: a single message, a batch array, or
     /// the `data:` payloads of a server-sent-events body.
     static func messages(from body: Data, contentType: String?) -> [Data] {
-        let trimmed = body.drop(while: { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") || $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") })
-        guard !trimmed.isEmpty else { return [] }
+        let trimmed = body.drop { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") || $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") }
+        guard !trimmed.isEmpty else {
+            return []
+        }
         if trimmed.first == UInt8(ascii: "[") {
-            guard let array = try? JSONDecoder().decode([JSONValue].self, from: body) else { return [] }
+            guard let array = try? JSONDecoder().decode([JSONValue].self, from: body) else {
+                return []
+            }
             return array.compactMap { (try? $0.serialized()).map { Data($0.utf8) } }
         }
         if trimmed.first == UInt8(ascii: "{") {

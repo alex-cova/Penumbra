@@ -81,7 +81,9 @@ private struct IDEAgentQueuedMessageRow: View {
         // The row goes when the run takes the message; `onDisappear` sees that, an open popover included.
         // (It also goes when the panel switches chats; a message still queued keeps its text then.)
         .onDisappear {
-            guard isEditing else { return }
+            guard isEditing else {
+                return
+            }
             if conversation.queue.contains(where: { $0.id == message.id }) { isEditing = false } else { delivered() }
         }
     }
@@ -120,7 +122,9 @@ private struct IDEAgentQueuedMessageRow: View {
     private func delivered() {
         let edited = text.trimmingCharacters(in: .whitespacesAndNewlines)
         isEditing = false
-        guard !edited.isEmpty, edited != message.text else { return }
+        guard !edited.isEmpty, edited != message.text else {
+            return
+        }
         if conversation.keepEditOfDeliveredMessage(edited) {
             toast(IDEAgentToast(title: "Already sent", detail: "Your edit was put in the message field."))
         } else {

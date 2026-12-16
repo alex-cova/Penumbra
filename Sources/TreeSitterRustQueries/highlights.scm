@@ -1,3 +1,4 @@
+; theme-language: rust
 ; Identifiers
 
 (type_identifier) @type

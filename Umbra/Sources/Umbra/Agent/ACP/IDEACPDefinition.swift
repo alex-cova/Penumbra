@@ -88,8 +88,7 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
         if let mode = try container.decodeIfPresent(LaunchMode.self, forKey: .launchMode) {
             launchMode = mode
         } else if let presetID, let preset = IDEACPRegistry.preset(id: presetID),
-                  decodedCommand == "npx" || preset.launchers.contains(where: { $0.command == decodedCommand })
-        {
+                  decodedCommand == "npx" || preset.launchers.contains(where: { $0.command == decodedCommand }) {
             launchMode = .auto
         } else {
             launchMode = .custom
@@ -113,7 +112,9 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
     /// Splits a typed command line into executable + arguments, honouring single/double quotes.
     static func parseCommandLine(_ text: String) -> (command: String, args: [String])? {
         let parts = split(text)
-        guard let first = parts.first, !first.isEmpty else { return nil }
+        guard let first = parts.first, !first.isEmpty else {
+            return nil
+        }
         return (first, Array(parts.dropFirst()))
     }
 
@@ -166,7 +167,9 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
         }
         for directory in pathValue.split(separator: ":") where !directory.isEmpty {
             let candidate = "\(directory)/\(command)"
-            if isExecutable(candidate) { return candidate }
+            if isExecutable(candidate) {
+                return candidate
+            }
         }
         return nil
     }

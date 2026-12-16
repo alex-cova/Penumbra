@@ -7,6 +7,7 @@ import Foundation
 /// it stay outside the link. Inline code and links the model already wrote are left alone.
 /// `exists` is what makes a path a link, so a file the model invented stays ordinary text.
 enum IDEAgentFileLinks {
+// swiftlint:disable:previous type_body_length
     static let scheme = "umbra-file"
 
     struct Reference: Hashable, Sendable {
@@ -74,8 +75,12 @@ enum IDEAgentFileLinks {
 
     /// Explicit Markdown destinations bypass the prose citation scanner.
     static func markdownReference(from url: URL) -> Reference? {
-        if url.scheme == scheme { return reference(from: url) }
-        if url.isFileURL { return Reference(path: url.path, line: nil, column: nil) }
+        if url.scheme == scheme {
+            return reference(from: url)
+        }
+        if url.isFileURL {
+            return Reference(path: url.path, line: nil, column: nil)
+        }
         guard url.scheme == nil, url.host == nil,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               !components.path.isEmpty else { return nil }
@@ -84,14 +89,16 @@ enum IDEAgentFileLinks {
             return Reference(path: parsed.path, line: parsed.line, column: parsed.column)
         }
         let fragment = components.fragment ?? ""
-        let line = fragment.hasPrefix("L") ? Int(fragment.dropFirst().prefix(while: { $0.isNumber })) : nil
+        let line = fragment.hasPrefix("L") ? Int(fragment.dropFirst().prefix { $0.isNumber }) : nil
         return Reference(path: path, line: line, column: nil)
     }
 
     /// The project files a message links to, in the order they first appear, each once: citations in the prose
     /// and explicit `[label](path)` destinations. Only files that exist in the project are listed.
     static func references(in text: String, under root: URL?) -> [Reference] {
-        guard let root else { return [] }
+        guard let root else {
+            return []
+        }
         let linked = linkify(text) { resolve($0, under: root) != nil }
         var seen: [Reference] = []
         for run in IDEAgentFormat.markdown(linked).runs {
@@ -111,8 +118,12 @@ enum IDEAgentFileLinks {
     }
 
     static func reference(from url: URL) -> Reference? {
-        guard url.scheme == scheme else { return nil }
-        if let host = url.host, host != "open" { return nil }
+        guard url.scheme == scheme else {
+            return nil
+        }
+        if let host = url.host, host != "open" {
+            return nil
+        }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let path = components.queryItems?.first(where: { $0.name == "path" })?.value,
               !path.isEmpty
@@ -127,13 +138,15 @@ enum IDEAgentFileLinks {
     static func resolve(_ citation: String, under root: URL) -> URL? {
         let root = root.standardizedFileURL
         let relative = strippingDotSlash(citation)
-        if let file = file(relative, under: root) { return file }
+        if let file = IDEAgentCitedFile.url(relative, under: root) {
+            return file
+        }
         let folder = root.lastPathComponent
         let prefix = folder + "/"
         guard !folder.isEmpty, relative.count > prefix.count,
               relative.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame
         else { return nil }
-        return file(String(relative.dropFirst(prefix.count)), under: root)
+        return IDEAgentCitedFile.url(String(relative.dropFirst(prefix.count)), under: root)
     }
 
     /// What a click opens when `resolve` refuses: a file that exists on disk but is not inside the project
@@ -141,7 +154,9 @@ enum IDEAgentFileLinks {
     /// choice, so containment only decides what *reads as a link*, never what may be opened. Directories
     /// and missing files are still `nil`. Relative paths are taken from `root`.
     static func resolveAnywhere(_ citation: String, under root: URL?) -> URL? {
-        if let root, let inside = resolve(citation, under: root) { return inside }
+        if let root, let inside = resolve(citation, under: root) {
+            return inside
+        }
         var path = strippingDotSlash(citation)
         if path.hasPrefix("file://"), let url = URL(string: path), url.isFileURL { path = url.path }
         path = path.removingPercentEncoding ?? path
@@ -171,8 +186,12 @@ enum IDEAgentFileLinks {
     }
 
     private static func citation(in text: String, at start: String.Index) -> Match? {
-        if start > text.startIndex, isPathCharacter(text[text.index(before: start)]) { return nil }
-        guard canStartPath(text[start]) else { return nil }
+        if start > text.startIndex, isPathCharacter(text[text.index(before: start)]) {
+            return nil
+        }
+        guard canStartPath(text[start]) else {
+            return nil
+        }
         var end = start
         while end < text.endIndex, isPathCharacter(text[end]) {
             end = text.index(after: end)
@@ -184,7 +203,9 @@ enum IDEAgentFileLinks {
                 return Match(end: candidate, reference: Reference(path: parsed.path, line: parsed.line, column: parsed.column), label: token)
             }
             let previous = text.index(before: candidate)
-            guard text[previous] == "." || text[previous] == ":" else { return nil }
+            guard text[previous] == "." || text[previous] == ":" else {
+                return nil
+            }
             candidate = previous
         }
         return nil
@@ -193,14 +214,18 @@ enum IDEAgentFileLinks {
     /// `nil` when `token` is not a citation. A trailing `.` or `:` is the caller's to peel off
     /// (a sentence period, or javac's colon before the message) and try again.
     private static func parse(_ token: String) -> (path: String, line: Int?, column: Int?)? {
-        guard let slash = token.lastIndex(of: "/") else { return nil }
+        guard let slash = token.lastIndex(of: "/") else {
+            return nil
+        }
         let fileStart = token.index(after: slash)
         let file = token[fileStart...]
         let path: String
         let line: Int?
         let column: Int?
         if let colon = file.firstIndex(of: ":") {
-            guard let suffix = parseSuffix(file[file.index(after: colon)...]) else { return nil }
+            guard let suffix = parseSuffix(file[file.index(after: colon)...]) else {
+                return nil
+            }
             let colonInToken = token.index(fileStart, offsetBy: file.distance(from: file.startIndex, to: colon))
             path = String(token[..<colonInToken])
             line = suffix.line
@@ -212,25 +237,39 @@ enum IDEAgentFileLinks {
         }
         let relative = strippingDotSlash(path)
         let parts = relative.split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count >= 2 else { return nil }
+        guard parts.count >= 2 else {
+            return nil
+        }
         for part in parts where part.isEmpty || part == "." || part == ".." { return nil }
         let name = parts[parts.count - 1]
-        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else {
+            return nil
+        }
         let ext = name[name.index(after: dot)...]
-        guard !ext.isEmpty, ext.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+        guard !ext.isEmpty, ext.allSatisfy({ $0.isLetter || $0.isNumber }) else {
+            return nil
+        }
         return (relative, line, column)
     }
 
     private static func parseSuffix(_ suffix: Substring) -> (line: Int, column: Int?)? {
         let digits = suffix.prefix(while: \.isNumber)
-        guard !digits.isEmpty, let line = Int(digits), line >= 1 else { return nil }
+        guard !digits.isEmpty, let line = Int(digits), line >= 1 else {
+            return nil
+        }
         let rest = suffix[digits.endIndex...]
-        if rest.isEmpty { return (line, nil) }
+        if rest.isEmpty {
+            return (line, nil)
+        }
         let separator = rest[rest.startIndex]
-        guard separator == "-" || separator == ":" else { return nil }
+        guard separator == "-" || separator == ":" else {
+            return nil
+        }
         let more = rest[rest.index(after: rest.startIndex)...]
         let secondDigits = more.prefix(while: \.isNumber)
-        guard !secondDigits.isEmpty, secondDigits.endIndex == more.endIndex, let second = Int(secondDigits), second >= 1 else { return nil }
+        guard !secondDigits.isEmpty, secondDigits.endIndex == more.endIndex, let second = Int(secondDigits), second >= 1 else {
+            return nil
+        }
         return separator == ":" ? (line, second) : (line, nil)
     }
 
@@ -241,10 +280,14 @@ enum IDEAgentFileLinks {
     }
 
     private static func isPathCharacter(_ character: Character) -> Bool {
-        if character.isLetter || character.isNumber { return true }
+        if character.isLetter || character.isNumber {
+            return true
+        }
         switch character {
-        case "/", ".", ":", "_", "-", "+", "@": return true
-        default: return false
+        case "/", ".", ":", "_", "-", "+", "@":
+            return true
+        default:
+            return false
         }
     }
 
@@ -281,63 +324,65 @@ enum IDEAgentFileLinks {
                 run += 1
                 runEnd = text.index(after: runEnd)
             }
-            if run >= ticks { return text.index(scan, offsetBy: ticks) }
+            if run >= ticks {
+                return text.index(scan, offsetBy: ticks)
+            }
             scan = runEnd
         }
         return nil
     }
 
     private static func endOfMarkdownLink(in text: String, from start: String.Index) -> String.Index? {
-        guard text[start] == "[" else { return nil }
+        guard text[start] == "[" else {
+            return nil
+        }
         var index = text.index(after: start)
         while index < text.endIndex {
             if text[index] == "\\" {
-                guard let next = text.index(index, offsetBy: 2, limitedBy: text.endIndex) else { return nil }
+                guard let next = text.index(index, offsetBy: 2, limitedBy: text.endIndex) else {
+                    return nil
+                }
                 index = next
                 continue
             }
             if text[index] == "]" {
                 let parenthesis = text.index(after: index)
-                guard parenthesis < text.endIndex, text[parenthesis] == "(" else { return nil }
+                guard parenthesis < text.endIndex, text[parenthesis] == "(" else {
+                    return nil
+                }
                 var depth = 1
                 var cursor = text.index(after: parenthesis)
                 while cursor < text.endIndex {
                     if text[cursor] == "\\" {
-                        guard let next = text.index(cursor, offsetBy: 2, limitedBy: text.endIndex) else { return nil }
+                        guard let next = text.index(cursor, offsetBy: 2, limitedBy: text.endIndex) else {
+                            return nil
+                        }
                         cursor = next
                         continue
                     }
                     if text[cursor] == "(" { depth += 1 }
                     if text[cursor] == ")" {
                         depth -= 1
-                        if depth == 0 { return text.index(after: cursor) }
+                        if depth == 0 {
+                            return text.index(after: cursor)
+                        }
                     }
                     cursor = text.index(after: cursor)
                 }
                 return nil
             }
-            if text[index] == "\n" { return nil }
+            if text[index] == "\n" {
+                return nil
+            }
             index = text.index(after: index)
         }
         return nil
     }
 
     private static func queryInt(_ components: URLComponents, name: String) -> Int? {
-        guard let raw = components.queryItems?.first(where: { $0.name == name })?.value, let value = Int(raw), value >= 1 else { return nil }
+        guard let raw = components.queryItems?.first(where: { $0.name == name })?.value, let value = Int(raw), value >= 1 else {
+            return nil
+        }
         return value
-    }
-
-    private static func file(_ relative: String, under root: URL) -> URL? {
-        guard !relative.isEmpty, !relative.hasPrefix("/"), !relative.hasPrefix("~"), !relative.contains("\0") else { return nil }
-        let parts = relative.split(separator: "/", omittingEmptySubsequences: false)
-        guard !parts.isEmpty else { return nil }
-        for part in parts where part.isEmpty || part == "." || part == ".." { return nil }
-        let url = root.appendingPathComponent(relative).standardizedFileURL
-        let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        guard url.path.hasPrefix(rootPath),
-              url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/") else { return nil }
-        var isDirectory = ObjCBool(false)
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
-        return url
     }
 }

@@ -42,16 +42,16 @@ struct IDEProfilerChip<Content: View>: View {
     HStack {
         IDEProfilerChip(
             systemImage: "clock", fill: IDEAppearance.ColorToken.accent.opacity(IDEAppearance.Opacity.tintWash),
-            removeLabel: "Show the whole recording", onRemove: {}
-        ) {
-            Text("0:12 - 0:48").font(IDEAppearance.Typography.caption)
-        }
+            removeLabel: "Show the whole recording", onRemove: {},
+            content: {
+                Text("0:12 - 0:48").font(IDEAppearance.Typography.caption)
+            })
         IDEProfilerChip(
             fill: IDEAppearance.ColorToken.muted.opacity(IDEAppearance.Opacity.tintWash),
-            removeLabel: "Remove this filter", onRemove: {}
-        ) {
-            Text("Focus on Thread.run").font(IDEAppearance.Typography.caption)
-        }
+            removeLabel: "Remove this filter", onRemove: {},
+            content: {
+                Text("Focus on Thread.run").font(IDEAppearance.Typography.caption)
+            })
     }
     .padding()
 }

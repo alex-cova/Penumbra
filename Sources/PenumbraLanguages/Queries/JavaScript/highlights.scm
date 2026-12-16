@@ -1,3 +1,4 @@
+; theme-language: javascript
 ; Special identifiers
 ;--------------------
 
@@ -24,9 +25,9 @@
 ;--------------------------------
 
 (function
-  name: (identifier) @function)
+  name: (identifier) @function.declaration)
 (function_declaration
-  name: (identifier) @function)
+  name: (identifier) @function.declaration)
 (method_definition
   name: (property_identifier) @function.method)
 
@@ -51,7 +52,7 @@
 ;--------------------------
 
 (call_expression
-  function: (identifier) @function)
+  function: (identifier) @function.call)
 
 (call_expression
   function: (member_expression
@@ -70,7 +71,7 @@
 ; Literals
 ;---------
 
-(this) @variable.builtin
+(this) @variable.builtin.this
 (super) @variable.builtin
 
 [
@@ -87,7 +88,7 @@
   (template_string)
 ] @string
 
-(regex) @string.special
+(regex) @string.special.regex
 (number) @number
 
 ; Tokens

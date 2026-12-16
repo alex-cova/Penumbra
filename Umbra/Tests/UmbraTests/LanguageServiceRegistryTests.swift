@@ -407,6 +407,7 @@ final class LanguageServiceRegistryTests: XCTestCase {
     func testUmbraGivesJavaEveryHostDrivenFeatureAndMarkdownNone() {
         let languages = IDEIntelligenceServices().languages
         XCTAssertNotNil(languages.semanticTokens(for: "java"))
+        XCTAssertNotNil(languages.semanticTokens(for: "kotlin"))
         XCTAssertNotNil(languages.lineMarkers(for: "java"))
         XCTAssertNotNil(languages.structure(for: "java"))
         XCTAssertNotNil(languages.typeHierarchy(for: "java"))

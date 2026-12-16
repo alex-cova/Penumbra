@@ -2,16 +2,18 @@ import Foundation
 @preconcurrency import AppKit
 
 final class TreeSitterSyntaxHighlightToken {
+    let decoration: TokenDecoration?
     let range: NSRange
     let textColor: NSColor?
     let shadow: NSShadow?
     let font: NSFont?
     let fontTraits: FontTraits
     var isEmpty: Bool {
-        range.length == 0 || (textColor == nil && font == nil && shadow == nil && fontTraits.isEmpty)
+        range.length == 0 || (textColor == nil && font == nil && shadow == nil && fontTraits.isEmpty && decoration == nil)
     }
 
-    init(range: NSRange, textColor: NSColor?, shadow: NSShadow?, font: NSFont?, fontTraits: FontTraits) {
+    init(range: NSRange, textColor: NSColor?, shadow: NSShadow?, font: NSFont?, fontTraits: FontTraits, decoration: TokenDecoration? = nil) {
+        self.decoration = decoration
         self.range = range
         self.textColor = textColor
         self.shadow = shadow
@@ -32,7 +34,7 @@ extension TreeSitterSyntaxHighlightToken {
     }
 
     func hasSameStyle(as other: TreeSitterSyntaxHighlightToken) -> Bool {
-        fontTraits == other.fontTraits
+        decoration == other.decoration && fontTraits == other.fontTraits
             && textColor === other.textColor
             && font === other.font
             && shadow === other.shadow
@@ -46,7 +48,7 @@ extension TreeSitterSyntaxHighlightToken {
             textColor: textColor,
             shadow: shadow,
             font: font,
-            fontTraits: fontTraits
+            fontTraits: fontTraits, decoration: decoration
         )
     }
 

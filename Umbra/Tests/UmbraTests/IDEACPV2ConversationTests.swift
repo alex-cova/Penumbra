@@ -1,7 +1,7 @@
 import AgentKit
 import Foundation
-import XCTest
 @testable import Umbra
+import XCTest
 
 @MainActor
 private final class V2Host: IDEAgentHost {
@@ -47,12 +47,15 @@ for line in sys.stdin:
     if method: log(method)
     if method == "initialize":
         asked = params.get("protocolVersion")
-        log("init:%s;info:%s;clientInfo:%s;fs:%s" % (asked, "info" in params, "clientInfo" in params, "fs" in (params.get("capabilities") or params.get("clientCapabilities") or {})))
+        \#(#"log("init:%s;info:%s;clientInfo:%s;fs:%s" % (asked, "info" in params, "clientInfo" in params, "fs" in (params.get("capabilities") or "# +
+            #"params.get("clientCapabilities") or {})))"#)
         if asked == 2 and mode() != "v1only":
             speaks_v2 = True
-            send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":2,"info":{"name":"v2agent","version":"1"},"authMethods":[],"capabilities":{"session":{"prompt":{},"mcp":{"stdio":{}}}}}})
+            \#(#"send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":2,"info":{"name":"v2agent","version":"1"},"authMethods":[],"# +
+                #""capabilities":{"session":{"prompt":{},"mcp":{"stdio":{}}}}}})"#)
         else:
-            send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentInfo":{"name":"v1agent","version":"1"},"agentCapabilities":{"loadSession":False},"authMethods":[]}})
+            \#(#"send({"jsonrpc":"2.0","id":msg["id"],"result":{"protocolVersion":1,"agentInfo":{"name":"v1agent","version":"1"},"# +
+                #""agentCapabilities":{"loadSession":False},"authMethods":[]}})"#)
     elif method == "session/new":
         send({"jsonrpc":"2.0","id":msg["id"],"result":{"sessionId":"s1"}})
     elif method == "session/prompt":
@@ -75,12 +78,18 @@ final class IDEACPV2ConversationTests: XCTestCase {
     /// The conversation holds its host weakly.
     private var hosts: [V2Host] = []
 
-    private func makeProject() throws -> (root: URL, script: URL, log: URL) {
+    private struct Project {
+        var root: URL
+        var script: URL
+        var log: URL
+    }
+
+    private func makeProject() throws -> Project {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("umbra-acp-v2-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let script = root.appendingPathComponent("v2_agent.py")
         try v2Script.write(to: script, atomically: true, encoding: .utf8)
-        return (root, script, root.appendingPathComponent("agent.log"))
+        return Project(root: root, script: script, log: root.appendingPathComponent("agent.log"))
     }
 
     private func makeConversation(root: URL, script: URL, log: URL, useV2: Bool) -> (IDEAgentConversation, IDEAgentSettings) {
@@ -90,7 +99,7 @@ final class IDEACPV2ConversationTests: XCTestCase {
         let id = settings.acpAgents[0].id
         settings.setACPAllowed(true, agentID: id)
         settings.setACPUsesV2(useV2, agentID: id)
-        let conversation = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in MockLLMClient(turns: []) })
+        let conversation = IDEAgentConversation(settings: settings, store: nil) { _ in MockLLMClient(turns: []) }
         let host = V2Host(root: root)
         hosts.append(host)
         conversation.host = host
@@ -114,7 +123,10 @@ final class IDEACPV2ConversationTests: XCTestCase {
     private func logText(_ log: URL) -> String { (try? String(contentsOf: log, encoding: .utf8)) ?? "" }
 
     func testAnAgentRowIsV1UnlessTheUserTurnsV2On() async throws {
-        let (root, script, log) = try makeProject()
+        let project = try makeProject()
+        let root = project.root
+        let script = project.script
+        let log = project.log
         let (conversation, settings) = makeConversation(root: root, script: script, log: log, useV2: false)
         XCTAssertFalse(settings.acpAgents[0].useACPv2)
         await send(conversation)
@@ -125,7 +137,10 @@ final class IDEACPV2ConversationTests: XCTestCase {
     }
 
     func testAV2RowAsksForV2RunsATurnAndSaysWhatIsDifferent() async throws {
-        let (root, script, log) = try makeProject()
+        let project = try makeProject()
+        let root = project.root
+        let script = project.script
+        let log = project.log
         let (conversation, _) = makeConversation(root: root, script: script, log: log, useV2: true)
         await send(conversation)
         XCTAssertEqual(assistantText(conversation), "Hello from v2")
@@ -141,7 +156,10 @@ final class IDEACPV2ConversationTests: XCTestCase {
     }
 
     func testAnAgentThatOnlySpeaksV1IsServedAsV1AndTheChatSaysSo() async throws {
-        let (root, script, log) = try makeProject()
+        let project = try makeProject()
+        let root = project.root
+        let script = project.script
+        let log = project.log
         try "v1only".write(toFile: log.path + ".mode", atomically: true, encoding: .utf8)
         let (conversation, _) = makeConversation(root: root, script: script, log: log, useV2: true)
         await send(conversation)
@@ -151,7 +169,10 @@ final class IDEACPV2ConversationTests: XCTestCase {
     }
 
     func testTurningTheSwitchOnStartsANewProcessOnTheNextMessage() async throws {
-        let (root, script, log) = try makeProject()
+        let project = try makeProject()
+        let root = project.root
+        let script = project.script
+        let log = project.log
         let (conversation, settings) = makeConversation(root: root, script: script, log: log, useV2: false)
         await send(conversation)
         settings.setACPUsesV2(true, agentID: settings.acpAgents[0].id)
@@ -163,14 +184,17 @@ final class IDEACPV2ConversationTests: XCTestCase {
     }
 
     func testTheConnectionTestReportsTheVersionTheAgentSpoke() async throws {
-        let (root, script, log) = try makeProject()
+        let project = try makeProject()
+        let root = project.root
+        let script = project.script
+        let log = project.log
         var definition = IDEACPDefinition(name: "V2 Agent", command: "/usr/bin/python3", args: [script.path, log.path])
         let environment = AgentCommandEnvironment.make(javaHome: nil)
         let v1 = await IDEACPConnectionTest.run(definition: definition, workingDirectory: root, environment: environment)
         if case .connected(let version, _, _) = v1 { XCTAssertEqual(version, 1) } else { XCTFail("\(v1)") }
         definition.useACPv2 = true
         let v2 = await IDEACPConnectionTest.run(definition: definition, workingDirectory: root, environment: environment)
-        if case .connected(let version, let name, _) = v2 {
+        if case let .connected(version, name, _) = v2 {
             XCTAssertEqual(version, 2)
             XCTAssertEqual(name, "v2agent")
         } else { XCTFail("\(v2)") }
@@ -179,7 +203,7 @@ final class IDEACPV2ConversationTests: XCTestCase {
     func testTheSwitchIsSavedWithTheRowAndAbsentWhenOff() throws {
         var definition = IDEACPDefinition(name: "A", command: "agent")
         let off = try JSONEncoder().encode(definition)
-        XCTAssertFalse(String(decoding: off, as: UTF8.self).contains("useACPv2"))
+        XCTAssertFalse((String(bytes: off, encoding: .utf8) ?? "").contains("useACPv2"))
         XCTAssertFalse(try JSONDecoder().decode(IDEACPDefinition.self, from: off).useACPv2)
         definition.useACPv2 = true
         let on = try JSONEncoder().encode(definition)

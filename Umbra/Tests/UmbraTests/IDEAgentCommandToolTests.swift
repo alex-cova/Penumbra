@@ -1,8 +1,8 @@
 import AgentKit
 import Foundation
 import JavaIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 // MARK: - Fixtures captured from real Gradle 9.6.1 runs (paths replaced with /proj)
 
@@ -175,12 +175,12 @@ final class IDEAgentBufferTriageTests: XCTestCase, @unchecked Sendable {
                 "/proj/src/A.java": agentText,
                 "/proj/src/B.java": "the user's own edits",
                 "/proj/src/C.java": "agent wrote this, then the user typed more",
-                "/elsewhere/D.java": "outside the project",
+                "/elsewhere/D.java": "outside the project"
             ],
             root: root,
             written: [
                 "src/A.java": CheckpointLog.hash(of: agentText),
-                "src/C.java": CheckpointLog.hash(of: "agent wrote this"),
+                "src/C.java": CheckpointLog.hash(of: "agent wrote this")
             ])
         XCTAssertEqual(result.agentOwned, ["src/A.java"])
         XCTAssertEqual(result.userOwned, ["src/B.java", "src/C.java"])
@@ -276,14 +276,18 @@ final class CommandHost: IDEAgentHost {
     }
     func agentRunGradle(tasks: [String], options: [String], timeout: TimeInterval) async -> IDEGradleRunOutcome {
         gradleRequests.append((tasks, options))
-        guard let gradleExecutable, let root = agentProjectRoot else { return gradleOutcome }
+        guard let gradleExecutable, let root = agentProjectRoot else {
+            return gradleOutcome
+        }
         let command = ([gradleExecutable] + tasks + options + ["--console=plain", "--offline", "--no-configuration-cache"])
             .map { "'\($0)'" }.joined(separator: " ")
         var environment = AgentCommandEnvironment.make(javaHome: javaHome)
         environment["PATH"] = (URL(fileURLWithPath: gradleExecutable).deletingLastPathComponent().path) + ":" + (environment["PATH"] ?? "")
         let result = try? await AgentCommandRunner.run(
-            AgentCommandSpec(command: command, workingDirectory: root, environment: environment, timeout: timeout), onOutput: { _ in })
-        guard let result else { return .failed("could not start gradle") }
+            AgentCommandSpec(command: command, workingDirectory: root, environment: environment, timeout: timeout)) { _ in }
+        guard let result else {
+            return .failed("could not start gradle")
+        }
         return .finished(GradleCommandResult(exitCode: result.exitCode ?? 1, stdout: result.output, stderr: ""))
     }
     func agentCancelGradle() {}
@@ -366,7 +370,7 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
         await log.didChange(run: run, path: "A.java", written: agentText)
         host.unsaved = [
             project.appendingPathComponent("A.java").path: agentText,
-            project.appendingPathComponent("Mine.java").path: "my own unsaved work",
+            project.appendingPathComponent("Mine.java").path: "my own unsaved work"
         ]
         let scope = CheckpointScope(log: log, run: run)
         let tool = IDERunCommandTool(support: support())
@@ -385,7 +389,7 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
         let tool = IDERunCommandTool(support: support())
         let chunks = LockedStrings()
         let ctx = ToolContext(
-            workspace: DiskAgentWorkspace(root: project), ledger: ReadLedger(), callID: "c", progress: { chunks.append($0) })
+            workspace: DiskAgentWorkspace(root: project), ledger: ReadLedger(), callID: "c") { chunks.append($0) }
         let output = try await tool.run(try ToolArguments(json: #"{"command":"echo hello; echo oops 1>&2; exit 3","reason":"r"}"#), context: ctx)
         XCTAssertTrue(output.hasPrefix("$ echo hello; echo oops 1>&2; exit 3\n"))
         XCTAssertTrue(output.contains("hello") && output.contains("oops"))
@@ -491,7 +495,7 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
         for notPlain in [
             "gradle build | tail", "gradle build && ls", "cd x && gradle build", "gradle \"$X\"", "gradle $TASK",
             "gradle build > out.txt", "gradle build; echo", "gradlewrapper build", "gradle", "./gradlew", "gradle --info build",
-            "echo gradle build", "sudo gradle build",
+            "echo gradle build", "sudo gradle build"
         ] {
             XCTAssertNil(IDEGradleCommandLine.parse(notPlain), notPlain)
         }
@@ -631,18 +635,18 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
 
     func testTheLoginShellPathIsParsedReadOnceAndAFailureMeansNoEntries() async {
         let raw = "last login noise\n__UMBRA_PATH__/a/bin:relative:/a/bin:/gone:/b/bin"
-        XCTAssertEqual(IDELoginShellPath.parse(raw, directoryExists: { $0 != "/gone" }), ["/a/bin", "/b/bin"])
+        XCTAssertEqual(IDELoginShellPath.parse(raw) { $0 != "/gone" }, ["/a/bin", "/b/bin"])
         XCTAssertEqual(IDELoginShellPath.parse(nil), [])
 
         let counter = LockedStrings()
-        let found = IDELoginShellPath(reader: { counter.append("x"); return "__UMBRA_PATH__/usr/bin" })
+        let found = IDELoginShellPath { counter.append("x"); return "__UMBRA_PATH__/usr/bin" }
         let first = await found.entries()
         let second = await found.entries()
         XCTAssertEqual(first, ["/usr/bin"])
         XCTAssertEqual(second, first)
         XCTAssertEqual(counter.joined, "x", "asked once")
 
-        let failing = IDELoginShellPath(reader: { counter.append("y"); return nil })
+        let failing = IDELoginShellPath { counter.append("y"); return nil }
         let none = await failing.entries()
         _ = await failing.entries()
         XCTAssertEqual(none, [])
@@ -662,7 +666,7 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
         await log.didChange(run: run, path: "src/A.java", written: "new")
         host.problems = [
             IDEAgentProblem(path: "src/A.java", line: 1, severity: "error", source: "javac", message: "STALE: from the text before the edit"),
-            IDEAgentProblem(path: "src/B.java", line: 4, severity: "warning", source: "java-inspection", message: "unused"),
+            IDEAgentProblem(path: "src/B.java", line: 4, severity: "warning", source: "java-inspection", message: "unused")
         ]
         host.fresh = IDEAgentFreshProblems(problems: [
             IDEAgentProblem(path: "src/A.java", line: 7, severity: "error", source: "javac", message: "cannot find symbol")
@@ -802,10 +806,10 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
         try XCTSkipUnless(IDEAgentSandbox.isAvailable, "needs sandbox-exec outside the App Sandbox")
         let asked = LockedStrings()
         let tool = try sandboxTool()
-        let output = try await tool.run(try denialCommand(), context: sandboxContext(ask: { question in
+        let output = try await tool.run(try denialCommand(), context: sandboxContext { question in
             asked.append(question.question)
             return IDERunCommandTool.retryOutsideOption
-        }))
+        })
         XCTAssertEqual(asked.joined, "Run outside the sandbox?")
         XCTAssertTrue(output.lowercased().contains("operation not permitted"), "the output says the sandbox blocked it")
         XCTAssertTrue(output.contains("Retried outside the sandbox"))
@@ -815,9 +819,9 @@ final class IDEAgentCommandToolTests: XCTestCase, @unchecked Sendable {
     func testSandboxDenialKeptWhenDeclined() async throws {
         try XCTSkipUnless(IDEAgentSandbox.isAvailable, "needs sandbox-exec outside the App Sandbox")
         let tool = try sandboxTool()
-        let output = try await tool.run(try denialCommand(), context: sandboxContext(ask: { _ in
+        let output = try await tool.run(try denialCommand(), context: sandboxContext { _ in
             IDERunCommandTool.keepSandboxedOption
-        }))
+        })
         XCTAssertTrue(output.contains("Kept the sandboxed result"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: project.appendingPathComponent(".git/sb-retry").path))
     }

@@ -23,13 +23,13 @@ struct IDEAgentTranscriptPane: View {
     @State private var transcriptWidth: CGFloat = 0
 
     var body: some View {
-        let _ = IDEBodyDiagnostics.note("IDEAgentTranscriptPane")
+        _ = IDEBodyDiagnostics.note("IDEAgentTranscriptPane")
         if agent.entries.isEmpty {
             IDEAgentEmptyState(agent: agent, openSettings: openSettings)
         } else {
             IDEAgentFollowingScrollView(
                 resetKey: agent.selectedID,
-                pinKey: agent.entries.last(where: { $0.kind == .user })?.id,
+                pinKey: agent.entries.last { $0.kind == .user }?.id,
                 attention: agent.selected.isAwaitingUser ? "Waiting for you" : nil,
                 scrollTarget: $scrollTarget,
                 position: scrollPosition
@@ -88,8 +88,13 @@ struct IDEAgentTranscriptPane: View {
         return Binding(
             get: {
                 if group.isLive { memory.note(group.id) }
+                let toggle: IDEAgentWorkGroupExpansion.Toggle = if let stored = toggles.wrappedValue[group.id] {
+                    stored ? .expanded : .collapsed
+                } else {
+                    .automatic
+                }
                 return IDEAgentWorkGroupExpansion.isExpanded(
-                    toggle: toggles.wrappedValue[group.id], isLive: group.isLive,
+                    toggle: toggle, isLive: group.isLive,
                     wasOpenWhileLive: memory.contains(group.id), isPinned: position.isPinned)
             },
             set: { toggles.wrappedValue[group.id] = $0 })

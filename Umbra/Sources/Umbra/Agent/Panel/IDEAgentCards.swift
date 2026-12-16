@@ -4,6 +4,7 @@ import AgentKitMLX
 import AppKit
 import LocalModelStore
 import SwiftUI
+// swiftlint:disable file_length
 
 /// "N files changed" for a run: each file opens in the diff viewer, and the whole run reverts.
 struct IDEAgentChangesCard: View {
@@ -325,8 +326,9 @@ struct IDEAgentToolCard: View {
                 IDEAgentApprovalView(
                     request: request,
                     decide: { workspace.agent.selected.decide(callID: request.callID, child: entry.subagentID, $0) },
-                    approveWith: {
-                        workspace.agent.selected.approve(callID: request.callID, child: entry.subagentID, shortcut: $0)
+                    approveWith: { shortcut in
+                        workspace.agent.selected.approve(
+                            callID: request.callID, child: entry.subagentID, shortcut: shortcut)
                     },
                     onCopyFailed: { workspace.agent.showToast(.copyFailed($0)) })
             }

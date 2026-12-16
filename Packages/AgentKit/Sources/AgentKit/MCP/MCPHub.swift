@@ -1,3 +1,4 @@
+// swiftlint:disable file_length
 import Foundation
 
 public struct MCPServerStatus: Sendable, Equatable {
@@ -63,7 +64,7 @@ public struct MCPDeferral: Sendable, Equatable {
         self.perServer = perServer
     }
 
-    public static let never = MCPDeferral()
+    public static let never = Self()
 
     func mode(for server: String) -> Mode { perServer[server] ?? mode }
 }
@@ -93,6 +94,7 @@ public struct MCPToolSummary: Sendable, Equatable, Identifiable {
 /// request prefix, and a list that moved between turns would break the provider's cache. A server that
 /// stops mid-session is started again by the next call that needs it, a few times at most.
 public actor MCPHub {
+// swiftlint:disable:previous type_body_length
     public typealias TransportFactory = @Sendable (MCPServerConfig) throws -> any ACPTransport
 
     private struct ToolSpec: Equatable {
@@ -171,15 +173,17 @@ public actor MCPHub {
             .map { MCPTool(name: $0.name, server: $0.server, info: $0.info, hub: self) }
         let deferred = specs.filter { $0.isDeferred && !$0.isHidden }
         if !deferred.isEmpty {
-            let catalog = MCPGatewayCatalog(entries: deferred.map {
-                MCPGatewayEntry(serverName: $0.serverName, tool: MCPTool(name: $0.name, server: $0.server, info: $0.info, hub: self))
+            let catalog = MCPGatewayCatalog(entries: deferred.map { spec in
+                MCPGatewayEntry(
+                    serverName: spec.serverName,
+                    tool: MCPTool(name: spec.name, server: spec.server, info: spec.info, hub: self))
             })
             result += [MCPToolSearchTool(catalog: catalog), MCPToolCallTool(catalog: catalog)]
         }
         if !resourceServers.isEmpty {
             result += [
                 MCPListResourcesTool(servers: resourceServers, hub: self),
-                MCPReadResourceTool(servers: resourceServers.map(\.identifier), hub: self),
+                MCPReadResourceTool(servers: resourceServers.map(\.identifier), hub: self)
             ]
         }
         return result
@@ -187,11 +191,15 @@ public actor MCPHub {
 
     /// Every tool the servers offer, hidden ones included, for Settings.
     public var summaries: [MCPToolSummary] {
-        specs.map {
+        specs.map { spec in
             MCPToolSummary(
-                server: $0.serverName, name: $0.name, remoteName: $0.original.name, description: $0.original.description,
-                definition: MCPTool(name: $0.name, server: $0.server, info: $0.info, hub: self).definition,
-                isHidden: $0.isHidden, isDeferred: $0.isDeferred)
+                server: spec.serverName,
+                name: spec.name,
+                remoteName: spec.original.name,
+                description: spec.original.description,
+                definition: MCPTool(name: spec.name, server: spec.server, info: spec.info, hub: self).definition,
+                isHidden: spec.isHidden,
+                isDeferred: spec.isDeferred)
         }
     }
 
@@ -199,8 +207,9 @@ public actor MCPHub {
     /// host puts it in its session fingerprint, so a changed server starts a new session instead of
     /// changing a live request.
     public var fingerprint: String {
-        let parts = specs.map {
-            "\($0.name)\u{0}\($0.info.description)\u{0}\((try? $0.info.inputSchema.serialized()) ?? "")\u{0}\($0.isHidden)\u{0}\($0.isDeferred)"
+        let parts = specs.map { spec in
+            "\(spec.name)\u{0}\(spec.info.description)\u{0}\((try? spec.info.inputSchema.serialized()) ?? "")"
+                + "\u{0}\(spec.isHidden)\u{0}\(spec.isDeferred)"
         }
         let readable = resourceServers.map { "resources\u{0}\($0.identifier)" }
         return String(ReadLedger.hash((parts + readable).joined(separator: "\u{1}")), radix: 16)
@@ -218,63 +227,36 @@ public actor MCPHub {
         var note: String?
     }
 
+    private struct ConnectedServer: Sendable {
+        var identifier: String
+        var client: MCPClient?
+        var outcome: Outcome
+    }
+
+    private struct ListedCatalog: Sendable {
+        var resources: [MCPResourceInfo]
+        var prompts: [MCPPromptInfo]
+        var note: String?
+    }
+
     /// Starts every server at once and waits for all of them (each at most `connectTimeout`). One that
     /// fails is reported and the others carry on.
     @discardableResult
     public func start() async -> [MCPServerStatus] {
-        guard !closed, statuses.isEmpty else { return statuses }
+        guard !closed, statuses.isEmpty else {
+            return statuses
+        }
         let timeout = connectTimeout
         let factory = makeTransport
         var results: [String: (client: MCPClient?, outcome: Outcome)] = [:]
-        await withTaskGroup(of: (String, MCPClient?, Outcome).self) { group in
+        await withTaskGroup(of: ConnectedServer.self) { group in
             for identifier in order {
                 guard let config = entries[identifier]?.config else { continue }
                 group.addTask {
-                    let client: MCPClient
-                    do {
-                        client = MCPClient(transport: try factory(config))
-                    } catch {
-                        return (identifier, nil, Outcome(failure: error.localizedDescription))
-                    }
-                    let outcome = await Deadline.run(timeout) { () -> Outcome in
-                        do {
-                            try await client.start(timeout: .seconds(timeout))
-                            return Outcome(tools: try await client.listTools(timeout: .seconds(timeout)))
-                        } catch {
-                            var outcome = Outcome(failure: error.localizedDescription)
-                            outcome.needsAuthorization = (error as? MCPError) == .authorizationRequired
-                            return outcome
-                        }
-                    }
-                    guard let outcome, outcome.failure == nil else {
-                        await client.close()
-                        return (identifier, nil, outcome ?? Outcome(failure: "It did not start within \(Int(timeout)) seconds."))
-                    }
-                    var full = outcome
-                    full.offersResources = await client.offersResources
-                    // A list that fails leaves the server and its tools usable.
-                    let resources = await Deadline.run(timeout) { () -> Result<[MCPResourceInfo], Error> in
-                        do { return .success(try await client.listResources(timeout: .seconds(timeout))) } catch { return .failure(error) }
-                    }
-                    let prompts = await Deadline.run(timeout) { () -> Result<[MCPPromptInfo], Error> in
-                        do { return .success(try await client.listPrompts(timeout: .seconds(timeout))) } catch { return .failure(error) }
-                    }
-                    var notes: [String] = []
-                    switch resources {
-                    case .success(let list): full.resources = list
-                    case .failure(let error): notes.append("Its resources could not be listed: \(error.localizedDescription)")
-                    case nil: notes.append("Its resources could not be listed in time.")
-                    }
-                    switch prompts {
-                    case .success(let list): full.prompts = list
-                    case .failure(let error): notes.append("Its prompts could not be listed: \(error.localizedDescription)")
-                    case nil: notes.append("Its prompts could not be listed in time.")
-                    }
-                    if !notes.isEmpty { full.note = notes.joined(separator: " ") }
-                    return (identifier, client, full)
+                    await self.connectServer(identifier, config: config, timeout: timeout, factory: factory)
                 }
             }
-            for await (identifier, client, outcome) in group { results[identifier] = (client, outcome) }
+            for await connected in group { results[connected.identifier] = (connected.client, connected.outcome) }
         }
         var newSpecs: [ToolSpec] = []
         var usedNames = Set<String>()
@@ -302,13 +284,84 @@ public actor MCPHub {
         return statuses
     }
 
+    /// One server's handshake, off the actor so the servers in `start` still come up together.
+    nonisolated private func connectServer(
+        _ identifier: String, config: MCPServerConfig, timeout: TimeInterval, factory: TransportFactory
+    ) async -> ConnectedServer {
+        let client: MCPClient
+        do {
+            client = MCPClient(transport: try factory(config))
+        } catch {
+            return ConnectedServer(identifier: identifier, client: nil, outcome: Outcome(failure: error.localizedDescription))
+        }
+        let outcome = await Deadline.run(timeout) { () -> Outcome in
+            do {
+                try await client.start(timeout: .seconds(timeout))
+                return Outcome(tools: try await client.listTools(timeout: .seconds(timeout)))
+            } catch {
+                var outcome = Outcome(failure: error.localizedDescription)
+                outcome.needsAuthorization = (error as? MCPError) == .authorizationRequired
+                return outcome
+            }
+        }
+        guard let outcome, outcome.failure == nil else {
+            await client.close()
+            let failure = outcome ?? Outcome(failure: "It did not start within \(Int(timeout)) seconds.")
+            return ConnectedServer(identifier: identifier, client: nil, outcome: failure)
+        }
+        var full = outcome
+        full.offersResources = await client.offersResources
+        let lists = await loadLists(client, timeout: timeout)
+        full.resources = lists.resources
+        full.prompts = lists.prompts
+        full.note = lists.note
+        return ConnectedServer(identifier: identifier, client: client, outcome: full)
+    }
+
+    /// A list that fails leaves the server and its tools usable.
+    nonisolated private func loadLists(_ client: MCPClient, timeout: TimeInterval) async -> ListedCatalog {
+        let resources = await Deadline.run(timeout) { () -> Result<[MCPResourceInfo], Error> in
+            do { return .success(try await client.listResources(timeout: .seconds(timeout))) } catch { return .failure(error) }
+        }
+        let prompts = await Deadline.run(timeout) { () -> Result<[MCPPromptInfo], Error> in
+            do { return .success(try await client.listPrompts(timeout: .seconds(timeout))) } catch { return .failure(error) }
+        }
+        var notes: [String] = []
+        let resourceList: [MCPResourceInfo]
+        switch resources {
+        case .success(let list):
+            resourceList = list
+        case .failure(let error):
+            resourceList = []
+            notes.append("Its resources could not be listed: \(error.localizedDescription)")
+        case nil:
+            resourceList = []
+            notes.append("Its resources could not be listed in time.")
+        }
+        let promptList: [MCPPromptInfo]
+        switch prompts {
+        case .success(let list):
+            promptList = list
+        case .failure(let error):
+            promptList = []
+            notes.append("Its prompts could not be listed: \(error.localizedDescription)")
+        case nil:
+            promptList = []
+            notes.append("Its prompts could not be listed in time.")
+        }
+        return ListedCatalog(
+            resources: resourceList, prompts: promptList, note: notes.isEmpty ? nil : notes.joined(separator: " "))
+    }
+
     /// Reads again the lists a server announced as changed. The host calls this at turn boundaries,
     /// never mid-turn, so the request prefix stays stable while the model is writing. Returns true when
     /// a list changed.
     @discardableResult
     public func refreshStaleLists() async -> Bool {
         let stale = order.filter { entries[$0]?.stale.isEmpty == false && entries[$0]?.client != nil }
-        guard !stale.isEmpty else { return false }
+        guard !stale.isEmpty else {
+            return false
+        }
         var changed = false
         for identifier in stale {
             let kinds = entries[identifier]?.stale ?? []
@@ -343,7 +396,7 @@ public actor MCPHub {
         var usedNames = Set(specs.filter { $0.server != identifier }.map(\.name))
         let (fresh, count) = buildSpecs(for: identifier, config: config, infos: infos, usedNames: &usedNames)
         if let first = specs.firstIndex(where: { $0.server == identifier }) {
-            let last = specs.lastIndex(where: { $0.server == identifier })!
+            let last = specs.lastIndex { $0.server == identifier }!
             specs.replaceSubrange(first...last, with: fresh)
         } else {
             specs += fresh
@@ -361,15 +414,21 @@ public actor MCPHub {
     /// What the connected servers list, in server order.
     public var resources: [MCPServerResource] {
         order.flatMap { identifier -> [MCPServerResource] in
-            guard let entry = entries[identifier] else { return [] }
+            guard let entry = entries[identifier] else {
+                return []
+            }
             return entry.resources.map { MCPServerResource(server: identifier, serverName: entry.config.name, resource: $0) }
         }
     }
 
     public var prompts: [MCPServerPrompt] {
         order.flatMap { identifier -> [MCPServerPrompt] in
-            guard let entry = entries[identifier] else { return [] }
-            return entry.prompts.map { MCPServerPrompt(server: identifier, serverName: entry.config.name, prompt: $0) }
+            guard let entry = entries[identifier] else {
+                return []
+            }
+            return entry.prompts.map { prompt in
+                MCPServerPrompt(server: identifier, serverName: entry.config.name, prompt: prompt)
+            }
         }
     }
 
@@ -379,8 +438,8 @@ public actor MCPHub {
     }
 
     public func getPrompt(server: String, name: String, arguments: [String: String]) async throws -> MCPPromptMessages {
-        try await withClient(server) { [callTimeout] in
-            try await $0.getPrompt(name: name, arguments: arguments, timeout: .seconds(callTimeout))
+        try await withClient(server) { [callTimeout] client in
+            try await client.getPrompt(name: name, arguments: arguments, timeout: .seconds(callTimeout))
         }
     }
 
@@ -390,12 +449,14 @@ public actor MCPHub {
         for identifier: String, config: MCPServerConfig, infos: [MCPToolInfo], usedNames: inout Set<String>
     ) -> (specs: [ToolSpec], connectedCount: Int) {
         let hiddenNames = hidden[config.name] ?? []
-        let sorted = infos.sorted(by: { $0.name < $1.name })
+        let sorted = infos.sorted { $0.name < $1.name }
         let listed = sorted.filter { !hiddenNames.contains($0.name) }.map { ToolDefinitionTrimmer.trim($0, trimming) }
         let deferServer: Bool
         switch deferral.mode(for: config.name) {
-        case .never: deferServer = false
-        case .always: deferServer = !listed.isEmpty
+        case .never:
+            deferServer = false
+        case .always:
+            deferServer = !listed.isEmpty
         case .automatic:
             let cost = ToolCost.tokens(of: listed.map { MCPTool(name: "x", server: identifier, info: $0, hub: self).definition }, provider: deferral.provider)
             deferServer = cost > deferral.budgetTokens || listed.count > deferral.toolCount
@@ -423,14 +484,14 @@ public actor MCPHub {
     }
 
     private func adopt(_ client: MCPClient, identifier: String) async {
-        await client.setListChangedHandler({ [weak self, identifier] kind in await self?.markStale(identifier, kind) })
+        await client.setListChangedHandler { [weak self, identifier] kind in await self?.markStale(identifier, kind) }
     }
 
     // MARK: - Calling
 
     func call(server: String, tool: String, arguments: JSONValue) async throws -> MCPToolResult {
-        try await withClient(server) { [callTimeout] in
-            try await $0.callTool(name: tool, arguments: arguments, timeout: .seconds(callTimeout))
+        try await withClient(server) { [callTimeout] client in
+            try await client.callTool(name: tool, arguments: arguments, timeout: .seconds(callTimeout))
         }
     }
 
@@ -449,12 +510,16 @@ public actor MCPHub {
     }
 
     private func liveClient(for server: String) async throws -> MCPClient {
-        if let client = entries[server]?.client, await !client.isClosed { return client }
-        if let pending = reconnecting[server] { return try await pending.value }
+        if let client = entries[server]?.client, await !client.isClosed {
+            return client
+        }
+        if let pending = reconnecting[server] {
+            return try await pending.value
+        }
         guard let config = entries[server]?.config else { throw MCPError.closed }
         let count = restarts[server, default: 0]
         guard count < Self.maxRestarts else {
-            throw MCPError.server(code: -32000, message: "The server “\(config.name)” keeps stopping, so it is not started again in this window. Check it in Settings.")
+            throw MCPError.server(code: -32_000, message: "The server “\(config.name)” keeps stopping, so it is not started again in this window. Check it in Settings.")
         }
         restarts[server] = count + 1
         let factory = makeTransport

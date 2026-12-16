@@ -4,6 +4,17 @@ import Foundation
 
 final class LineFragmentController {
     var lineFragment: LineFragment
+    private var decorationRevision: UInt64?
+    private var tokenDecorations: [HighlightedRangeFragment] = []
+
+    func applyTokenDecorations() {
+        if decorationRevision != lineFragment.revision {
+            tokenDecorations = TokenDecoration.fragments(for: lineFragment)
+            decorationRevision = lineFragment.revision
+        }
+        TokenDecoration.insert(tokenDecorations, into: &highlightedRangeFragments)
+    }
+
     var markedRange: NSRange?
     var markedTextBackgroundColor: NSColor = .systemFill
     var markedTextBackgroundCornerRadius: CGFloat = 0

@@ -41,7 +41,10 @@ import Testing
     @Test func mavenThatSkippedTheTestsIsSaidSo() {
         let output = ToolOutput("`mvn test` succeeded in 2.0 s.\nMaven skipped the tests (-DskipTests is set, in the Maven panel or the project).")
         let result = IDEAgentRunVerification.make(entries: [call("maven", #"{"goals":["test"]}"#, output: output)])
-        guard case .skipped = result else { Issue.record("expected skipped, got \(result)"); return }
+        guard case .skipped = result else {
+            Issue.record("expected skipped, got \(result)")
+            return
+        }
         #expect(result.summary.hasPrefix("Tests skipped"))
     }
 

@@ -1,7 +1,7 @@
-import SwiftUI
 import AgentKit
 import Foundation
 import GitIntelligence
+import SwiftUI
 import XCTest
 
 @testable import Umbra
@@ -45,8 +45,8 @@ final class IDEAgentWorktreeStoreTests: XCTestCase {
         try process.run()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0, String(decoding: data, as: UTF8.self))
-        return String(decoding: data, as: UTF8.self)
+        XCTAssertEqual(process.terminationStatus, 0, String(bytes: data, encoding: .utf8) ?? "")
+        return String(bytes: data, encoding: .utf8) ?? ""
     }
 
     private func repository() async -> GitRepository? {
@@ -154,8 +154,8 @@ extension IDEAgentWorktreeStoreTests {
                 .text("Report from " + choice.model)
             ])
         }
-        agent.workers.start(names.map {
-            .init(prompt: "Edit file", choice: .init(provider: agent.settings.provider, model: $0), writes: true)
+        agent.workers.start(names.map { name in
+            .init(prompt: "Edit file", choice: .init(provider: agent.settings.provider, model: name), writes: true)
         }, limit: 2, agent: agent)
         try await waitForBatch(agent)
         let chats = agent.conversations.dropFirst()
@@ -192,8 +192,8 @@ extension IDEAgentWorktreeStoreTests {
             clients.append(client)
             return client
         }
-        agent.workers.start((1...3).map {
-            .init(prompt: "Inspect \($0)", choice: agent.settings.currentChoice)
+        agent.workers.start((1...3).map { index in
+            .init(prompt: "Inspect \(index)", choice: agent.settings.currentChoice)
         }, limit: 2, agent: agent)
         for _ in 0..<100 where agent.workers.running < 2 { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(agent.workers.running, 2)
@@ -259,11 +259,11 @@ extension IDEAgentWorktreeStoreTests {
         try git("-C", review.checkout.path, "commit", "-qam", "worker")
         try "pending\n".write(to: file, atomically: true, encoding: .utf8)
         let committed = try await preview(review, .committed)
-        XCTAssertTrue(String(decoding: committed.patch, as: UTF8.self).contains("+committed"))
+        XCTAssertTrue((String(bytes: committed.patch, encoding: .utf8) ?? "").contains("+committed"))
         let pending = try await preview(review, .pending)
-        XCTAssertTrue(String(decoding: pending.patch, as: UTF8.self).contains("-committed"))
+        XCTAssertTrue((String(bytes: pending.patch, encoding: .utf8) ?? "").contains("-committed"))
         let combined = try await preview(review)
-        XCTAssertTrue(String(decoding: combined.patch, as: UTF8.self).contains("-one"))
+        XCTAssertTrue((String(bytes: combined.patch, encoding: .utf8) ?? "").contains("-one"))
         try await review.perform(combined) { [] }
         XCTAssertEqual(try String(contentsOf: repo.appendingPathComponent("a.txt"), encoding: .utf8), "pending\n")
         XCTAssertEqual(try git("diff", "--cached"), "")
@@ -346,7 +346,6 @@ extension IDEAgentWorktreeStoreTests {
         XCTAssertEqual(try String(contentsOf: second.checkout.appendingPathComponent("a.txt"), encoding: .utf8), "second")
     }
 }
-
 extension IDEAgentWorktreeStoreTests {
     @MainActor
     func testWorkerReviewKeepsIgnoredFilesAndArchivesOnlyAfterSuccessfulCleanup() async throws {
@@ -371,7 +370,6 @@ extension IDEAgentWorktreeStoreTests {
         XCTAssertFalse(chat.canSend)
         XCTAssertNil(chat.rootOverride)
     }
-
     @MainActor
     func testWorkerReviewSheet() async throws {
         let review = try await makeReview()

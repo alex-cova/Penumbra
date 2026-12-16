@@ -14,7 +14,7 @@ import Foundation
 /// far jumps that bring in glyphs the atlas has not seen.
 enum MetalWaitsProfile {
     @MainActor
-    static func run(pathOrSynthetic: String, lines: Int, frames: Int, deferredPresent: Bool, discreteAtlas: Bool) {
+    static func run(pathOrSynthetic: String, lines: Int, frames: Int, deferredPresent: Bool, discreteAtlas: Bool, themeID: String? = nil) {
         UserDefaults.standard.set(deferredPresent, forKey: MetalDeferredPresent.defaultsKey)
         MetalWaitStats.simulatesDiscreteGPUAtlas = discreteAtlas
         let text = pathOrSynthetic == "synthetic" || pathOrSynthetic == "-"
@@ -22,7 +22,7 @@ enum MetalWaitsProfile {
             : ((try? String(contentsOfFile: pathOrSynthetic, encoding: .utf8)) ?? EnterSessionProfile.syntheticJava(lines: lines))
         MetalWaitStats.reset()
         let openStarted = DispatchTime.now().uptimeNanoseconds
-        let (window, textView) = MetalCommands.makeWindowedTextView(text: text)
+        let (window, textView) = MetalCommands.makeWindowedTextView(text: text, themeID: themeID)
         defer { window.close() }
         guard textView.isMetalRenderingActive else {
             warn("Metal is not active; nothing to measure.")

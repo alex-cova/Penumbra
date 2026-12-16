@@ -1,6 +1,6 @@
-import AppKit
 import AgentKit
 import AgentKitMLX
+import AppKit
 import EditorIntelligence
 import Foundation
 import GitIntelligence
@@ -31,12 +31,12 @@ final class ObservationFireCounter {
     private(set) var fires: [String: Int] = [:]
 
     func watch(_ name: String, _ read: @escaping @MainActor () -> Void) {
-        withObservationTracking(read, onChange: { [weak self] in
+        withObservationTracking(read) { [weak self] in
             Task { @MainActor in
                 self?.fires[name, default: 0] += 1
                 self?.watch(name, read)
             }
-        })
+        }
     }
 
     func installForWorkspace(_ workspace: IDEWorkspace) {
@@ -93,7 +93,9 @@ enum IDEAuditProbe {
     nonisolated static var scriptPath: String? { ProcessInfo.processInfo.environment["UMBRA_AUDIT_PROBE_SCRIPT"] }
 
     static func installIfRequested() {
-        guard let scriptPath else { return }
+        guard let scriptPath else {
+            return
+        }
         if let problem = isolationProblem() {
             FileHandle.standardError.write(Data("UmbraAuditProbe refused to start: \(problem)\n".utf8))
             exit(64)
@@ -119,7 +121,9 @@ enum IDEAuditProbe {
         }
         let rootPath = canonical(root)
         func inside(_ path: String?) -> Bool {
-            guard let path else { return false }
+            guard let path else {
+                return false
+            }
             let standardized = canonical(path)
             return standardized == rootPath || standardized.hasPrefix(rootPath + "/")
         }
@@ -193,7 +197,7 @@ enum IDEAuditProbe {
             "stalls": stalls.summary(),
             "observed": observed.fires,
             "steps": results,
-            "ready": true,
+            "ready": true
         ]
         if let json = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
             try? json.write(to: URL(fileURLWithPath: script.report), options: .atomic)
@@ -212,7 +216,9 @@ enum IDEAuditProbe {
     }
 
     private static func javaSourcePath(_ stub: JavaClassStub?) -> String {
-        guard let stub, case .source(let url, _) = stub.origin else { return "" }
+        guard let stub, case .source(let url, _) = stub.origin else {
+            return ""
+        }
         return url.path
     }
 
@@ -220,22 +226,32 @@ enum IDEAuditProbe {
     /// relative to the project. `expand` opens a folder and waits for `name`. `newFile` calls the
     /// same file-operations object as New File and reports the error instead of presenting the modal.
     private static func explorer(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
-        guard let relative = step.path else { return ["ok": false, "error": "explorer needs path"] }
+        guard let relative = step.path else {
+            return ["ok": false, "error": "explorer needs path"]
+        }
         let model = workspace.project
-        guard let root = model.rootURL else { return ["ok": false, "error": "no project"] }
+        guard let root = model.rootURL else {
+            return ["ok": false, "error": "no project"]
+        }
         // Walk by the names the tree shows. `node(at:)` compares full paths, and a symlink's id can
         // spell `/var` while the project root spells `/private/var` (or the reverse), so the path
         // lookup misses a row the Explorer is displaying.
         func find() -> IDEFileNode? {
-            guard var node = model.rootNode else { return nil }
+            guard var node = model.rootNode else {
+                return nil
+            }
             for part in relative.split(separator: "/") {
-                guard let child = node.children?.first(where: { $0.name == String(part) }) else { return nil }
+                guard let child = node.children?.first(where: { $0.name == String(part) }) else {
+                    return nil
+                }
                 node = child
             }
             return node
         }
         if let action = step.action, ["newFile", "rename", "duplicate", "trash", "move"].contains(action) {
-            guard let operations = workspace.fileOperations else { return ["ok": false, "error": "no file operations"] }
+            guard let operations = workspace.fileOperations else {
+                return ["ok": false, "error": "no file operations"]
+            }
             let url = find()?.url ?? root.appendingPathComponent(relative)
             do {
                 let created: String
@@ -250,7 +266,9 @@ enum IDEAuditProbe {
                     try operations.trash(url)
                     created = url.lastPathComponent
                 case "move":
-                    guard let destination = step.text else { return ["ok": false, "error": "move needs text"] }
+                    guard let destination = step.text else {
+                        return ["ok": false, "error": "move needs text"]
+                    }
                     let target = destination.split(separator: "/").reduce(root) { $0.appendingPathComponent(String($1)) }
                     created = try operations.move(url, to: target).lastPathComponent
                 default:
@@ -270,7 +288,9 @@ enum IDEAuditProbe {
                 folder = find()
                 if folder == nil { try? await Task.sleep(for: .milliseconds(20)) }
             }
-            guard let folder else { return ["ok": false, "error": "folder not in the tree"] }
+            guard let folder else {
+                return ["ok": false, "error": "folder not in the tree"]
+            }
             workspace.setExcluded(true, folder: folder.url)
             let hiddenFile = step.name
             let keptFile = step.text
@@ -557,7 +577,7 @@ enum IDEAuditProbe {
                         "file": file.url.lastPathComponent,
                         "line": (location.usage?.line ?? 0) + 1,
                         "kind": location.usage?.kindLabel ?? "",
-                        "text": location.usage?.lineText ?? "",
+                        "text": location.usage?.lineText ?? ""
                     ]
                 }
             }
@@ -649,13 +669,20 @@ enum IDEAuditProbe {
         case "palette":
             let terminalWasVisible = workspace.bottomPanel.isVisible
             switch step.action {
-            case "findAction": workspace.palette.showCommandPalette()
-            case "goToFile": workspace.palette.showQuickOpen()
-            case "searchEverywhere": workspace.palette.current?.presentSearchEverywhere()
-            case "recentFiles": workspace.palette.current?.presentRecentFiles()
-            case "goToClass": workspace.palette.current?.presentClasses()
-            case "goToSymbol": workspace.palette.showGoToSymbol()
-            default: throw ProbeError("palette needs a supported action")
+            case "findAction":
+                workspace.palette.showCommandPalette()
+            case "goToFile":
+                workspace.palette.showQuickOpen()
+            case "searchEverywhere":
+                workspace.palette.current?.presentSearchEverywhere()
+            case "recentFiles":
+                workspace.palette.current?.presentRecentFiles()
+            case "goToClass":
+                workspace.palette.current?.presentClasses()
+            case "goToSymbol":
+                workspace.palette.showGoToSymbol()
+            default:
+                throw ProbeError("palette needs a supported action")
             }
             guard let palette = workspace.palette.current, let window = workspace.window, let query = step.text else {
                 throw ProbeError("palette needs a window and query")
@@ -669,11 +696,15 @@ enum IDEAuditProbe {
             let entered = palette.paletteModel.query
             editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
             await waitUntil(seconds: step.seconds ?? 10) {
-                guard !palette.isPresented else { return false }
+                guard !palette.isPresented else {
+                    return false
+                }
                 if let path = step.path {
                     guard workspace.workbench.activePane.selectedDocument?.url?.resolvingSymlinksInPath().path
                         == URL(fileURLWithPath: path).resolvingSymlinksInPath().path else { return false }
-                    if let line = step.count { return location(in: workspace)["line"] as? Int == line }
+                    if let line = step.count {
+                        return location(in: workspace)["line"] as? Int == line
+                    }
                     return true
                 }
                 return workspace.bottomPanel.isVisible != terminalWasVisible
@@ -713,7 +744,7 @@ enum IDEAuditProbe {
                     "exists": disk != nil || buffer != nil,
                     "open": buffer != nil,
                     "text": buffer ?? disk ?? "",
-                    "disk": disk ?? "",
+                    "disk": disk ?? ""
                 ] as [String: Any]
             }
             return ["ok": true, "files": files]
@@ -736,7 +767,9 @@ enum IDEAuditProbe {
             // Every document in the workbench, loaded in a pane or not: path, dirty flag, whether a pane holds it,
             // and the text a refactoring would read (`sourceText`) beside what the disk has.
             let docs: [[String: Any]] = workspace.workbench.allDocuments().compactMap { document in
-                guard document.contentKind == .text else { return nil }
+                guard document.contentKind == .text else {
+                    return nil
+                }
                 let path = document.url?.standardizedFileURL.path
                 let text = workspace.sourceText(for: document)
                 let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
@@ -925,14 +958,22 @@ enum IDEAuditProbe {
             let statuses = workspace.languageServerHost.statuses.map { status in
                 let phase: String
                 switch status.phase {
-                case .stopped: phase = "stopped"
-                case .untrusted: phase = "untrusted"
-                case .missing: phase = "missing"
-                case .unprepared: phase = "unprepared"
-                case .starting: phase = "starting"
-                case .ready: phase = "ready"
-                case .restarting: phase = "restarting"
-                case .failed: phase = "failed"
+                case .stopped:
+                    phase = "stopped"
+                case .untrusted:
+                    phase = "untrusted"
+                case .missing:
+                    phase = "missing"
+                case .unprepared:
+                    phase = "unprepared"
+                case .starting:
+                    phase = "starting"
+                case .ready:
+                    phase = "ready"
+                case .restarting:
+                    phase = "restarting"
+                case .failed:
+                    phase = "failed"
                 }
                 return "\(status.id):\(phase)"
             }
@@ -974,7 +1015,9 @@ enum IDEAuditProbe {
                 (step.path == nil || $0.url.lastPathComponent == step.path)
                     && (step.name == nil || $0.diagnostic.message.hasPrefix(step.name ?? ""))
             }
-            guard let row = wanted.dropFirst(step.count ?? 0).first else { return ["ok": false, "error": "no such problem row", "rows": all.count] }
+            guard let row = wanted.dropFirst(step.count ?? 0).first else {
+                return ["ok": false, "error": "no such problem row", "rows": all.count]
+            }
             // A row whose file does not exist makes the app show a modal error alert, which blocks everything:
             // report it as the finding it is rather than clicking.
             guard FileManager.default.fileExists(atPath: row.url.path) else {
@@ -1013,7 +1056,7 @@ enum IDEAuditProbe {
             var state = runState(in: workspace)
             state["buildMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
             state["stillBusy"] = workspace.gradle.isBusy
-            state["gradleConsoleFull"] = String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(3000))
+            state["gradleConsoleFull"] = String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(3_000))
             state["ok"] = true
             return state
 
@@ -1026,19 +1069,35 @@ enum IDEAuditProbe {
                 let dap = workspace.debugger.dap
                 let java = workspace.debugger.java
                 if wantStop {
-                    if dap.isStopped || java.isStopped { return true }
-                    if case .failed = dap.state { return true }
-                    if case .failed = java.state { return true }
-                    if case .terminated = dap.state { return true }
-                    if case .terminated = java.state { return true }
+                    if dap.isStopped || java.isStopped {
+                        return true
+                    }
+                    if case .failed = dap.state {
+                        return true
+                    }
+                    if case .failed = java.state {
+                        return true
+                    }
+                    if case .terminated = dap.state {
+                        return true
+                    }
+                    if case .terminated = java.state {
+                        return true
+                    }
                     return false
                 }
                 if dap.presentsDebugger {
-                    if case .terminated = dap.state { return true }
-                    if case .failed = dap.state { return true }
+                    if case .terminated = dap.state {
+                        return true
+                    }
+                    if case .failed = dap.state {
+                        return true
+                    }
                     return !dap.isActive
                 }
-                if case .terminated = java.state { return true }
+                if case .terminated = java.state {
+                    return true
+                }
                 return !java.isActive
             }
             while Date() < deadline, !reached() { try? await Task.sleep(for: .milliseconds(10)) }
@@ -1059,11 +1118,16 @@ enum IDEAuditProbe {
                 let session = workspace.debugger.dap
                 let line = session.frames.first?.line
                 switch step.action {
-                case "stepOver": session.stepOver()
-                case "stepInto": session.stepInto()
-                case "stepOut": session.stepOut()
-                case "resume": session.resume()
-                default: return ["ok": false, "error": "unknown step action"]
+                case "stepOver":
+                    session.stepOver()
+                case "stepInto":
+                    session.stepInto()
+                case "stepOut":
+                    session.stepOut()
+                case "resume":
+                    session.resume()
+                default:
+                    return ["ok": false, "error": "unknown step action"]
                 }
                 while Date() < deadline, session.isStopped, session.frames.first?.line == line { try? await Task.sleep(for: .milliseconds(5)) }
                 while Date() < deadline, !session.isStopped, session.isActive { try? await Task.sleep(for: .milliseconds(5)) }
@@ -1071,11 +1135,16 @@ enum IDEAuditProbe {
                 let session = workspace.debugger.java
                 let line = session.stackFrames.first?.line
                 switch step.action {
-                case "stepOver": session.stepOver()
-                case "stepInto": session.stepInto()
-                case "stepOut": session.stepOut()
-                case "resume": session.resume()
-                default: return ["ok": false, "error": "unknown step action"]
+                case "stepOver":
+                    session.stepOver()
+                case "stepInto":
+                    session.stepInto()
+                case "stepOut":
+                    session.stepOut()
+                case "resume":
+                    session.resume()
+                default:
+                    return ["ok": false, "error": "unknown step action"]
                 }
                 // Leave the stop, then wait for the next one.
                 while Date() < deadline, session.isStopped, session.stackFrames.first?.line == line { try? await Task.sleep(for: .milliseconds(5)) }
@@ -1093,8 +1162,11 @@ enum IDEAuditProbe {
             let result = await workspace.debugger.java.evaluate(step.text ?? "", record: false)
             var state: [String: Any] = ["ok": true, "expression": step.text ?? ""]
             switch result {
-            case .value(let value): state["value"] = value.value; state["type"] = value.type
-            case .failure(let message): state["failure"] = message
+            case .value(let value):
+                state["value"] = value.value
+                state["type"] = value.type
+            case .failure(let message):
+                state["failure"] = message
             }
             state["evaluateMs"] = Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6
             return state
@@ -1119,7 +1191,9 @@ enum IDEAuditProbe {
 
         case "dismissSheet":
             // Answers the alert sheet with its second button (Cancel / Don't Trust), as a person would.
-            guard let window = workspace.window, let sheet = window.attachedSheet else { return ["ok": false, "error": "no sheet"] }
+            guard let window = workspace.window, let sheet = window.attachedSheet else {
+                return ["ok": false, "error": "no sheet"]
+            }
             var buttons: [NSButton] = []
             func collect(_ view: NSView) {
                 if let button = view as? NSButton { buttons.append(button) }
@@ -1159,7 +1233,7 @@ enum IDEAuditProbe {
             return ["ok": true, "syncState": String(describing: workspace.gradle.syncState),
                     "syncMs": Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6,
                     "canProveAbsence": await index.canProveAbsence, "hasPlatformClasses": await index.hasPlatformClasses,
-                    "console": String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(6000))]
+                    "console": String(workspace.gradle.console.lines.map(\.text).joined(separator: "\n").suffix(6_000))]
 
         case "stallMark":
             return ["ok": true, "stalls": stalls.summary()]
@@ -1180,7 +1254,7 @@ enum IDEAuditProbe {
         if models.isEmpty {
             return [
                 "ok": false, "ghost": "", "status": "Not loaded", "models": models,
-                "root": root, "entries": entries, "path": "TextView.inlineCompletion",
+                "root": root, "entries": entries, "path": "TextView.inlineCompletion"
             ]
         }
         workspace.preferences.inlineCompletionEnabled = true
@@ -1218,7 +1292,7 @@ enum IDEAuditProbe {
             "models": models,
             "root": root,
             "entries": entries,
-            "path": "TextView.inlineCompletion",
+            "path": "TextView.inlineCompletion"
         ]
     }
 
@@ -1246,15 +1320,19 @@ enum IDEAuditProbe {
         while Date() < deadline {
             if chat.entries.contains(where: \.isWaitingForUser) { break }
             if !chat.isRunning, chat.entries.contains(where: { entry in
-                if case .assistant = entry.kind { return !entry.isStreaming }
-                if case .error = entry.kind { return true }
+                if case .assistant = entry.kind {
+                    return !entry.isStreaming
+                }
+                if case .error = entry.kind {
+                    return true
+                }
                 return false
             }) { break }
             try? await Task.sleep(for: .milliseconds(100))
         }
         var approvalCommand = ""
         var approvalOutcome = ""
-        if (step.action == "approve" || step.action == "stop"),
+        if step.action == "approve" || step.action == "stop",
            let request = chat.entries.first(where: { $0.approval != nil })?.approval {
             approvalCommand = request.command
             let expected = request.command.trimmingCharacters(in: .whitespacesAndNewlines) == "printf probe-approved"
@@ -1276,13 +1354,20 @@ enum IDEAuditProbe {
         let rows: [[String: Any]] = chat.entries.map { entry in
             let kind: String
             switch entry.kind {
-            case .user: kind = "user"
-            case .assistant: kind = "assistant"
-            case .toolCall(let name): kind = "tool:\(name)"
-            case .notice: kind = "notice"
-            case .error: kind = "error"
-            case .changes: kind = "changes"
-            case .subagent: kind = "subagent"
+            case .user:
+                kind = "user"
+            case .assistant:
+                kind = "assistant"
+            case .toolCall(let name):
+                kind = "tool:\(name)"
+            case .notice:
+                kind = "notice"
+            case .error:
+                kind = "error"
+            case .changes:
+                kind = "changes"
+            case .subagent:
+                kind = "subagent"
             }
             let output = entry.output?.text ?? entry.liveOutput
             return ["kind": kind, "text": String(entry.text.prefix(500)),
@@ -1290,27 +1375,33 @@ enum IDEAuditProbe {
                     "outcome": entry.approvalOutcome ?? ""]
         }
         let reply = chat.entries.last { entry in
-            if case .assistant = entry.kind { return !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            if case .assistant = entry.kind {
+                return !entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
             return false
         }?.text ?? ""
         let snapshot = await chat.exportSnapshot()
         let delivered = snapshot.items.reversed().compactMap { item -> String? in
             switch item {
-            case .user(let text): return text
+            case .user(let text):
+                return text
             case .userParts(let parts):
                 let text = parts.compactMap { part -> String? in
-                    if case .text(let text) = part { return text }
+                    if case .text(let text) = part {
+                        return text
+                    }
                     return nil
                 }.joined(separator: "\n")
                 return text.isEmpty ? nil : text
-            default: return nil
+            default:
+                return nil
             }
         }.first ?? ""
         return [
             "ok": !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.isRunning,
             "reply": String(reply.prefix(500)),
             "context": context,
-            "delivered": String(delivered.prefix(1200)),
+            "delivered": String(delivered.prefix(1_200)),
             "couldSend": couldSend,
             "running": chat.isRunning,
             "approvalCommand": approvalCommand,
@@ -1319,7 +1410,7 @@ enum IDEAuditProbe {
             "panel": workspace.agent.isPanelVisible,
             "models": models,
             "rows": rows,
-            "path": "IDEAgentConversation.send",
+            "path": "IDEAgentConversation.send"
         ]
     }
 
@@ -1327,7 +1418,9 @@ enum IDEAuditProbe {
     /// first draw and reports the controller's own timeline (`CompletionLatencyTrace`).
     private static func completion(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let host = workspace.host(for: workspace.workbench.activePaneID)
-        guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "marker not found"] }
+        guard let offset = offset(of: step, in: host.textView) else {
+            return ["ok": false, "error": "marker not found"]
+        }
         host.textView.selectedRange = NSRange(location: offset, length: 0)
         host.intelligenceController?.dismissCompletion()
         CompletionLatencyTrace.reset()
@@ -1361,7 +1454,7 @@ enum IDEAuditProbe {
         let events = CompletionLatencyTrace.events()
         let origin = events.map(\.nanoseconds).min() ?? triggered
         let timeline = events.map { ["event": $0.name, "ms": Double($0.nanoseconds &- origin) / 1e6, "detail": $0.detail] as [String: Any] }
-        let presented = events.first(where: { $0.name == "presented" })
+        let presented = events.first { $0.name == "presented" }
         let items = host.intelligenceController?.visibleCompletionItems.map(\.label) ?? []
         var entry: [String: Any] = [
             "ok": drawn != nil,
@@ -1369,7 +1462,7 @@ enum IDEAuditProbe {
             "path": "TextView.insertText / perform(triggerCompletion), then CompletionLatencyTrace panelDraw",
             "timeline": timeline,
             "items": items,
-            "itemCount": items.count,
+            "itemCount": items.count
         ]
         if let drawn { entry["triggerToPanelDrawMs"] = Double(drawn.nanoseconds &- triggered) / 1e6 }
         if let presented { entry["triggerToPresentedMs"] = Double(presented.nanoseconds &- triggered) / 1e6 }
@@ -1401,7 +1494,9 @@ enum IDEAuditProbe {
             return ["ok": false, "error": "keybinding needs action (a key such as cmd+shift+y)"]
         }
         if let text = step.text {
-            guard let url = IDEKeybindingFile.url else { return ["ok": false, "error": "no application support directory"] }
+            guard let url = IDEKeybindingFile.url else {
+                return ["ok": false, "error": "no application support directory"]
+            }
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try text.write(to: url, atomically: true, encoding: .utf8)
@@ -1441,15 +1536,19 @@ enum IDEAuditProbe {
             "menuKey": menuKey,
             "issues": IDEKeybindingFile.lastIssues.map(\.message),
             "file": IDEKeybindingFile.url?.path ?? "",
-            "path": "IDEKeybindingFile.reloadOpenEditors (Settings Reload)",
+            "path": "IDEKeybindingFile.reloadOpenEditors (Settings Reload)"
         ]
     }
 
     // MARK: - Gutter
 
     private static func findView(named name: String, in root: NSView) -> NSView? {
-        if String(describing: type(of: root)) == name { return root }
-        for child in root.subviews { if let found = findView(named: name, in: child) { return found } }
+        if String(describing: type(of: root)) == name {
+            return root
+        }
+        for child in root.subviews { if let found = findView(named: name, in: child) {
+            return found
+        } }
         return nil
     }
 
@@ -1546,7 +1645,7 @@ enum IDEAuditProbe {
             "failed": failed,
             "running": busy(),
             "command": command,
-            "console": String(([gradleConsole, xcodeConsole, swiftConsole].first { !$0.isEmpty } ?? "").suffix(1200)),
+            "console": String(([gradleConsole, xcodeConsole, swiftConsole].first { !$0.isEmpty } ?? "").suffix(1_200))
         ]
     }
 
@@ -1572,12 +1671,16 @@ enum IDEAuditProbe {
 
     /// Trusts the open Xcode project once its model is loaded. `action` is `trust`.
     private static func xcodeStep(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
-        guard step.action == "trust" else { return ["ok": false, "error": "xcode action must be trust"] }
+        guard step.action == "trust" else {
+            return ["ok": false, "error": "xcode action must be trust"]
+        }
         let deadline = Date().addingTimeInterval(step.seconds ?? 8)
         while workspace.xcode.model == nil, Date() < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard let root = workspace.xcode.rootURL else { return ["ok": false, "error": "no Xcode project"] }
+        guard let root = workspace.xcode.rootURL else {
+            return ["ok": false, "error": "no Xcode project"]
+        }
         IDESharedServices.shared.xcodeTrust.setTrusted(true, for: root)
         let targets = workspace.xcode.model?.targets.map(\.name) ?? []
         return ["ok": workspace.xcode.model != nil && targets.contains { $0.hasSuffix("Tests") }, "targets": targets, "root": root.path]
@@ -1610,12 +1713,14 @@ enum IDEAuditProbe {
                 "upstream": named?.upstream ?? git.branchInfos.first { $0.isCurrent }?.upstream ?? "",
                 "history": git.historyFilePath ?? "",
                 "root": git.repositoryRootPath ?? "",
-                "detail": String((git.commitDetailText ?? "").prefix(400)),
+                "detail": String((git.commitDetailText ?? "").prefix(400))
             ]
         }
         func wait(_ condition: () -> Bool) async -> Bool {
             while Date() < deadline {
-                if condition() { return true }
+                if condition() {
+                    return true
+                }
                 try? await Task.sleep(for: .milliseconds(40))
             }
             return condition()
@@ -1628,12 +1733,16 @@ enum IDEAuditProbe {
             let wanted = step.name
             let subjects = step.expect ?? []
             let ok = await wait {
-                guard git.isRepository, wanted == nil || git.currentBranch == wanted else { return false }
+                guard git.isRepository, wanted == nil || git.currentBranch == wanted else {
+                    return false
+                }
                 return subjects.isEmpty || git.commits.contains { subjects.contains($0.subject) }
             }
             return snapshot(ok)
         case "refresh":
-            guard let name = step.name else { return ["ok": false, "error": "refresh needs name"] }
+            guard let name = step.name else {
+                return ["ok": false, "error": "refresh needs name"]
+            }
             git.refresh()
             let ok = await wait { change(name)?.unstaged != nil }
             return snapshot(ok)
@@ -1716,7 +1825,9 @@ enum IDEAuditProbe {
             let ok = await wait { git.historyFilePath == path && git.commits.map(\.subject) == wanted }
             return snapshot(ok)
         case "select":
-            guard let hash = git.commits.first?.hash else { return snapshot(false).merging(["error": "no commit"]) { _, new in new } }
+            guard let hash = git.commits.first?.hash else {
+                return snapshot(false).merging(["error": "no commit"]) { _, new in new }
+            }
             git.selectCommit(hash)
             let needle = step.text ?? ""
             let ok = await wait { git.commitDetailText?.contains(needle) == true }
@@ -1733,9 +1844,12 @@ enum IDEAuditProbe {
         func mark(_ change: GutterChange) -> String {
             let kind: String
             switch change.kind {
-            case .added: kind = "added"
-            case .modified: kind = "modified"
-            case .deleted: kind = "deleted"
+            case .added:
+                kind = "added"
+            case .modified:
+                kind = "modified"
+            case .deleted:
+                kind = "deleted"
             }
             return "\(change.line):\(kind):\(change.lineCount)"
         }
@@ -1743,11 +1857,16 @@ enum IDEAuditProbe {
             let session = viewer.session
             let state: String
             switch session?.state {
-            case .ready: state = "ready"
-            case .loading: state = "loading"
-            case .binary: state = "binary"
-            case .failed(let message): state = "failed \(message)"
-            case nil: state = "none"
+            case .ready:
+                state = "ready"
+            case .loading:
+                state = "loading"
+            case .binary:
+                state = "binary"
+            case .failed(let message):
+                state = "failed \(message)"
+            case nil:
+                state = "none"
             }
             return [
                 "layout": session?.settings.layout.rawValue ?? "",
@@ -1758,7 +1877,7 @@ enum IDEAuditProbe {
                 "dividerHidden": viewer.subviews.contains { $0 is IDEDiffDividerView && $0.isHidden },
                 "left": String(viewer.leftTextView.text.prefix(400)),
                 "right": String(viewer.rightTextView.text.prefix(400)),
-                "unified": String(viewer.unifiedTextView.text.prefix(400)),
+                "unified": String(viewer.unifiedTextView.text.prefix(400))
             ]
         }
         switch step.action {
@@ -1778,7 +1897,7 @@ enum IDEAuditProbe {
                 "stripe": view.showsGutterChangeStripe,
                 "marks": described,
                 "document": view.documentURL?.path ?? "",
-                "root": workspace.gitStatus.repositoryRootPath ?? "",
+                "root": workspace.gitStatus.repositoryRootPath ?? ""
             ]
         case "open":
             let saved = await workspace.saveActiveDocument()
@@ -1802,7 +1921,9 @@ enum IDEAuditProbe {
                 if viewer?.session?.state == .ready, viewer?.leftTextView.text.isEmpty == false { break }
                 try? await Task.sleep(for: .milliseconds(40))
             }
-            guard let viewer else { return ["ok": false, "saved": saved, "error": "no diff viewer"] }
+            guard let viewer else {
+                return ["ok": false, "saved": saved, "error": "no diff viewer"]
+            }
             viewer.layoutSubtreeIfNeeded()
             var result = presented(viewer)
             result["ok"] = viewer.session?.state == .ready && viewer.leftTextView.isHidden == false
@@ -1814,9 +1935,12 @@ enum IDEAuditProbe {
                 return ["ok": false, "error": "no diff viewer"]
             }
             switch step.name {
-            case "unified": session.settings.layout = .unified
-            case "sideBySide": session.settings.layout = .sideBySide
-            default: return ["ok": false, "error": "layout must be unified or sideBySide"]
+            case "unified":
+                session.settings.layout = .unified
+            case "sideBySide":
+                session.settings.layout = .sideBySide
+            default:
+                return ["ok": false, "error": "layout must be unified or sideBySide"]
             }
             viewer.layoutSubtreeIfNeeded()
             let unified = step.name == "unified"
@@ -1856,7 +1980,7 @@ enum IDEAuditProbe {
             "selected": selected,
             "insertionLine": insertion,
             "line": String(lineText.prefix(80)),
-            "value": value,
+            "value": value
         ]
     }
 
@@ -1885,7 +2009,7 @@ enum IDEAuditProbe {
             "sourceLine": failed.line ?? 0,
             "sourceFile": sourceName,
             "case": failed.id,
-            "message": failed.message ?? "",
+            "message": failed.message ?? ""
         ]
     }
 
@@ -1896,7 +2020,9 @@ enum IDEAuditProbe {
         var node: GradleTestSession.Node?
         while Date() < deadline {
             node = workspace.testResults.gradle.failedTests().first { test in
-                guard let wantedName else { return true }
+                guard let wantedName else {
+                    return true
+                }
                 let name = test.event.methodName ?? test.event.name ?? ""
                 return name.contains(wantedName)
             }
@@ -1936,7 +2062,7 @@ enum IDEAuditProbe {
             "frameFile": frame.fileName,
             "className": frame.className,
             "build": node.event.build,
-            "trace": String(trace.prefix(400)),
+            "trace": String(trace.prefix(400))
         ]
     }
 
@@ -1946,7 +2072,9 @@ enum IDEAuditProbe {
     private static func gutterClick(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let host = workspace.host(for: workspace.workbench.activePaneID)
         let textView = host.textView
-        guard let window = textView.window else { return ["ok": false, "error": "the editor is not in a window"] }
+        guard let window = textView.window else {
+            return ["ok": false, "error": "the editor is not in a window"]
+        }
         guard let offset = offset(of: step, in: textView), let place = textView.textLocation(at: offset) else {
             return ["ok": false, "error": "marker not found"]
         }
@@ -1965,7 +2093,9 @@ enum IDEAuditProbe {
             NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
         }
-        guard let down = mouse(.leftMouseDown), let up = mouse(.leftMouseUp) else { return ["ok": false, "error": "no event"] }
+        guard let down = mouse(.leftMouseDown), let up = mouse(.leftMouseUp) else {
+            return ["ok": false, "error": "no event"]
+        }
 
         if isFoldRibbon {
             guard hit === markerView else {
@@ -2003,7 +2133,7 @@ enum IDEAuditProbe {
             "caretRectInViewport": "\(rect)",
             "decorationsOnTextView": textView.gutterDecorations.map { "\($0.line):\($0.placement)" },
             "hitView": hit.map { String(describing: type(of: $0)) } ?? "nil",
-            "windowWasKey": keyBefore, "appWasActive": activeBefore,
+            "windowWasKey": keyBefore, "appWasActive": activeBefore
         ]
         entry["path"] = "\(delivery) with a left mouse-down on the line-marker column; the pop-up is taken by the probe"
         if isLineNumber {
@@ -2058,13 +2188,22 @@ enum IDEAuditProbe {
         let session = workspace.debugger.java
         var state: [String: Any] = ["debugActive": session.isActive, "debugStopped": session.isStopped]
         switch session.state {
-        case .idle: state["debugState"] = "idle"
-        case .launching: state["debugState"] = "launching"
-        case .running: state["debugState"] = "running"
-        case .stopped(let file, let line, let reason): state["debugState"] = "stopped"; state["stopFile"] = file.lastPathComponent
-            state["stopLine"] = line; state["stopReason"] = reason
-        case .terminated: state["debugState"] = "terminated"
-        case .failed(let message): state["debugState"] = "failed"; state["debugFailure"] = message
+        case .idle:
+            state["debugState"] = "idle"
+        case .launching:
+            state["debugState"] = "launching"
+        case .running:
+            state["debugState"] = "running"
+        case let .stopped(file, line, reason):
+            state["debugState"] = "stopped"
+            state["stopFile"] = file.lastPathComponent
+            state["stopLine"] = line
+            state["stopReason"] = reason
+        case .terminated:
+            state["debugState"] = "terminated"
+        case .failed(let message):
+            state["debugState"] = "failed"
+            state["debugFailure"] = message
         }
         state["frames"] = session.stackFrames.map { "\($0.className).\($0.name):\($0.line)" }
         state["variables"] = session.variables.map { "\($0.name ?? "?") (\($0.type)) = \($0.value)" }
@@ -2092,16 +2231,22 @@ enum IDEAuditProbe {
         let session = workspace.debugger.dap
         var state: [String: Any] = ["debugActive": session.isActive, "debugStopped": session.isStopped, "adapter": "dap"]
         switch session.state {
-        case .idle: state["debugState"] = "idle"
-        case .launching: state["debugState"] = "launching"
-        case .running: state["debugState"] = "running"
-        case .stopped(let file, let line, let reason):
+        case .idle:
+            state["debugState"] = "idle"
+        case .launching:
+            state["debugState"] = "launching"
+        case .running:
+            state["debugState"] = "running"
+        case let .stopped(file, line, reason):
             state["debugState"] = "stopped"
             state["stopFile"] = file?.lastPathComponent
             state["stopLine"] = line
             state["stopReason"] = reason
-        case .terminated: state["debugState"] = "terminated"
-        case .failed(let message): state["debugState"] = "failed"; state["debugFailure"] = message
+        case .terminated:
+            state["debugState"] = "terminated"
+        case .failed(let message):
+            state["debugState"] = "failed"
+            state["debugFailure"] = message
         }
         state["frames"] = session.frames.map { "\($0.name):\($0.line)" }
         state["variables"] = session.variables.map { "\($0.name) (\($0.type)) = \($0.value)" }
@@ -2131,7 +2276,7 @@ enum IDEAuditProbe {
             state["sessionActive"] = session.isActive
             state["sessionTitle"] = session.title
             state["sessionCommand"] = session.commandLine ?? ""
-            state["sessionLog"] = String(session.log.plainText.prefix(1200))
+            state["sessionLog"] = String(session.log.plainText.prefix(1_200))
         }
         // Why a launch did not start: the run problem goes to the Gradle console as a note and the draft opens.
         if let draft = workspace.run.runConfigurationDraft {
@@ -2160,14 +2305,18 @@ enum IDEAuditProbe {
     /// appears, or, with no `name`, no `javac` diagnostic is left. The clock starts when `insertText` returns.
     private static func editAndWait(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let host = workspace.host(for: workspace.workbench.activePaneID)
-        guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "text not found"] }
+        guard let offset = offset(of: step, in: host.textView) else {
+            return ["ok": false, "error": "text not found"]
+        }
         host.textView.selectedRange = NSRange(location: offset, length: step.count ?? 0)
         host.textView.insertText(step.text ?? "")
         let began = DispatchTime.now().uptimeNanoseconds
         let deadline = Date().addingTimeInterval(step.seconds ?? 20)
         func javac() -> [TextViewDiagnostic] { host.textView.diagnostics.filter { $0.source == "javac" } }
         func done() -> Bool {
-            if let name = step.name { return javac().contains { $0.message.hasPrefix(name) } }
+            if let name = step.name {
+                return javac().contains { $0.message.hasPrefix(name) }
+            }
             return javac().isEmpty
         }
         var firstAny: Double?
@@ -2186,7 +2335,9 @@ enum IDEAuditProbe {
     /// lists its rows, and, when `name` is given, picks that row and runs the panel's own selection callback.
     private static func quickFix(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let host = workspace.host(for: workspace.workbench.activePaneID)
-        guard let controller = host.intelligenceController else { return ["ok": false, "error": "no intelligence controller"] }
+        guard let controller = host.intelligenceController else {
+            return ["ok": false, "error": "no intelligence controller"]
+        }
         let view = controller.codeActionView
         let deadline = Date().addingTimeInterval(step.seconds ?? 15)
         let began = DispatchTime.now().uptimeNanoseconds
@@ -2210,7 +2361,9 @@ enum IDEAuditProbe {
             if step.name == nil || firstOfferedMs != nil || Date() >= deadline { break }
             try? await Task.sleep(for: .milliseconds(400))
         }
-        guard let wanted = step.name else { return ["ok": true, "titles": titles] }
+        guard let wanted = step.name else {
+            return ["ok": true, "titles": titles]
+        }
         guard let row = titles.firstIndex(of: wanted) else {
             view.isHidden = true
             return ["ok": false, "error": "action not offered", "titles": titles,
@@ -2218,7 +2371,9 @@ enum IDEAuditProbe {
         }
         let textBefore = host.textView.text
         view.selectRow(row)
-        guard let action = view.selectedAction else { return ["ok": false, "error": "row has no action", "titles": titles] }
+        guard let action = view.selectedAction else {
+            return ["ok": false, "error": "row has no action", "titles": titles]
+        }
         view.onSelectAction?(action)
         try? await Task.sleep(for: .milliseconds(300))
         view.isHidden = true
@@ -2230,13 +2385,17 @@ enum IDEAuditProbe {
     /// The disposable window's trust store is marked trusted first, so the trust sheet does not run.
     private static func swiftBuild(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let system = workspace.swiftPM
-        guard let root = system.rootURL else { return ["ok": false, "error": "no Swift package"] }
+        guard let root = system.rootURL else {
+            return ["ok": false, "error": "no Swift package"]
+        }
         IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
         let manifestDeadline = Date().addingTimeInterval(15)
         while system.manifest == nil, Date() < manifestDeadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard system.manifest != nil else { return ["ok": false, "error": "Swift package was not recognized"] }
+        guard system.manifest != nil else {
+            return ["ok": false, "error": "Swift package was not recognized"]
+        }
         let saved = await workspace.writeActiveDocument()
         final class OutcomeBox: @unchecked Sendable {
             var outcomes: [IDESwiftPMOutcome] = []
@@ -2258,7 +2417,7 @@ enum IDEAuditProbe {
         let outcome = box.outcomes.first
         return ["ok": box.done && outcome?.succeeded == true, "saved": saved,
                 "status": Int(outcome?.status ?? -1), "ran": !box.outcomes.isEmpty,
-                "output": String((outcome?.output ?? "").suffix(testing ? 2500 : 800))]
+                "output": String((outcome?.output ?? "").suffix(testing ? 2_500 : 800))]
     }
 
     /// The SwiftPM model the sidebar lists: targets and tasks after import, the reload banner after
@@ -2273,11 +2432,13 @@ enum IDEAuditProbe {
                 "tasks": system.tasks.map(\.name),
                 "modules": modules,
                 "changed": system.hasConfigurationChanges,
-                "active": system.isActive,
+                "active": system.isActive
             ]
         }
         if step.action == "trust" {
-            guard let root = system.rootURL else { return ["ok": false, "error": "no project root"] }
+            guard let root = system.rootURL else {
+                return ["ok": false, "error": "no project root"]
+            }
             IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
             var trusted = snapshot()
             trusted["ok"] = true
@@ -2325,13 +2486,17 @@ enum IDEAuditProbe {
     /// the command is still running.
     private static func swiftStream(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let system = workspace.swiftPM
-        guard let root = system.rootURL else { return ["ok": false, "error": "no Swift package"] }
+        guard let root = system.rootURL else {
+            return ["ok": false, "error": "no Swift package"]
+        }
         IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
         let manifestDeadline = Date().addingTimeInterval(15)
         while system.manifest == nil, Date() < manifestDeadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard system.manifest != nil else { return ["ok": false, "error": "Swift package was not recognized"] }
+        guard system.manifest != nil else {
+            return ["ok": false, "error": "Swift package was not recognized"]
+        }
         final class OutcomeBox: @unchecked Sendable {
             var outcomes: [IDESwiftPMOutcome] = []
             var done = false
@@ -2374,7 +2539,9 @@ enum IDEAuditProbe {
     private static func cancelChain(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         switch step.action {
         case "index":
-            guard let path = step.path else { return ["ok": false, "error": "index needs a path"] }
+            guard let path = step.path else {
+                return ["ok": false, "error": "index needs a path"]
+            }
             let root = URL(fileURLWithPath: path).standardizedFileURL
             let name = step.name ?? "ProbeCancelledType"
             IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
@@ -2391,7 +2558,7 @@ enum IDEAuditProbe {
                 "ok": absent && present,
                 "dropped": dropped,
                 "published": published,
-                "path": "IDESwiftSupport.cancelIndexing",
+                "path": "IDESwiftSupport.cancelIndexing"
             ]
         case "search":
             let late = step.text ?? "late-marker"
@@ -2413,11 +2580,13 @@ enum IDEAuditProbe {
                 "cancelled": cancelled,
                 "files": files,
                 "status": workspace.findInFiles.status,
-                "path": "IDEWorkspace.runFindInFiles",
+                "path": "IDEWorkspace.runFindInFiles"
             ]
         case "completion":
             let host = workspace.host(for: workspace.workbench.activePaneID)
-            guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "marker not found"] }
+            guard let offset = offset(of: step, in: host.textView) else {
+                return ["ok": false, "error": "marker not found"]
+            }
             host.textView.selectedRange = NSRange(location: offset, length: 0)
             host.intelligenceController?.dismissCompletion()
             CompletionLatencyTrace.reset()
@@ -2429,10 +2598,10 @@ enum IDEAuditProbe {
             let items = host.intelligenceController?.visibleCompletionItems.map(\.label) ?? []
             let drew = CompletionLatencyTrace.events().contains { $0.name == "panelDraw" }
             return [
-                "ok": !drew && !items.contains(where: { $0.hasPrefix("probeMarker") }),
+                "ok": !drew && !items.contains { $0.hasPrefix("probeMarker") },
                 "drew": drew,
                 "items": items,
-                "path": "EditorIntelligenceController.dismissCompletion",
+                "path": "EditorIntelligenceController.dismissCompletion"
             ]
         default:
             return ["ok": false, "error": "cancelChain action must be index, search, or completion"]
@@ -2446,7 +2615,9 @@ enum IDEAuditProbe {
         let system = workspace.swiftPM
         switch step.action {
         case "import":
-            guard let path = step.path else { return ["ok": false, "error": "import needs a path"] }
+            guard let path = step.path else {
+                return ["ok": false, "error": "import needs a path"]
+            }
             let root = URL(fileURLWithPath: path).standardizedFileURL
             IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
             workspace.openProjectFolder(root)
@@ -2459,7 +2630,7 @@ enum IDEAuditProbe {
                 "caughtSyncing": caught,
                 "sync": swiftSyncLabel(system.syncState),
                 "active": system.isActive,
-                "offMainThread": IDESwiftPMProjectSystem.readsOffTheMainThread,
+                "offMainThread": IDESwiftPMProjectSystem.readsOffTheMainThread
             ]
         case "reload":
             system.reload()
@@ -2471,16 +2642,20 @@ enum IDEAuditProbe {
                 "ok": modules > 0 && (wanted.isEmpty || names == wanted),
                 "sync": swiftSyncLabel(system.syncState),
                 "modules": modules,
-                "targets": names,
+                "targets": names
             ]
         case "stop":
-            guard let root = system.rootURL else { return ["ok": false, "error": "no Swift package"] }
+            guard let root = system.rootURL else {
+                return ["ok": false, "error": "no Swift package"]
+            }
             IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: root)
             let manifestDeadline = Date().addingTimeInterval(15)
             while system.manifest == nil, Date() < manifestDeadline {
                 try? await Task.sleep(for: .milliseconds(40))
             }
-            guard system.manifest != nil else { return ["ok": false, "error": "Swift package was not recognized"] }
+            guard system.manifest != nil else {
+                return ["ok": false, "error": "Swift package was not recognized"]
+            }
             let deadline = Date().addingTimeInterval(step.seconds ?? 150)
             var sawStarted = false
             var launched = false
@@ -2504,12 +2679,16 @@ enum IDEAuditProbe {
             }
             let lines = swiftConsoleLines(system)
             let cancelled = system.console.lines.contains { line in
-                if case .note(let text) = line { return text == "Cancelled" }
+                if case .note(let text) = line {
+                    return text == "Cancelled"
+                }
                 return false
             }
             let finished = lines.contains { $0["text"] == "finished" }
             let notes: [String] = system.console.lines.compactMap { line in
-                if case .note(let text) = line { return text }
+                if case .note(let text) = line {
+                    return text
+                }
                 return nil
             }
             return [
@@ -2519,7 +2698,7 @@ enum IDEAuditProbe {
                 "finished": finished,
                 "running": system.isRunningTasks,
                 "lines": lines.map { $0["text"] ?? "" },
-                "notes": notes,
+                "notes": notes
             ]
         default:
             return ["ok": false, "error": "swiftCancel action must be import, reload, or stop"]
@@ -2528,12 +2707,18 @@ enum IDEAuditProbe {
 
     private static func swiftSyncLabel(_ state: IDEProjectSyncState) -> String {
         switch state {
-        case .notDetected: return "notDetected"
-        case .awaitingTrust: return "awaitingTrust"
-        case .untrusted: return "untrusted"
-        case .syncing: return "syncing"
-        case .synced(let modules, let dependencies): return "synced:\(modules):\(dependencies)"
-        case .failed(let summary): return "failed:\(summary)"
+        case .notDetected:
+            return "notDetected"
+        case .awaitingTrust:
+            return "awaitingTrust"
+        case .untrusted:
+            return "untrusted"
+        case .syncing:
+            return "syncing"
+        case let .synced(modules, dependencies):
+            return "synced:\(modules):\(dependencies)"
+        case .failed(let summary):
+            return "failed:\(summary)"
         }
     }
 
@@ -2557,16 +2742,22 @@ enum IDEAuditProbe {
             if let session, !session.isLoading { break }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard let session else { return ["ok": false, "error": "no diagram tab"] }
+        guard let session else {
+            return ["ok": false, "error": "no diagram tab"]
+        }
         let document = session.document
         let titles = Dictionary(uniqueKeysWithValues: document.nodes.map { ($0.id, $0.title) })
         let edges = document.edges.map { "\(titles[$0.sourceID] ?? "") → \(titles[$0.destinationID] ?? "")" }
         let state: String
         switch session.state {
-        case .loading: state = "loading"
-        case .ready: state = "ready"
-        case .empty(let message): state = "empty:\(message)"
-        case .failed(let message): state = "failed:\(message)"
+        case .loading:
+            state = "loading"
+        case .ready:
+            state = "ready"
+        case .empty(let message):
+            state = "empty:\(message)"
+        case .failed(let message):
+            state = "failed:\(message)"
         }
         let selected = workspace.workbench.activePane.selectedDocument
         let nodes = document.nodes.map(\.title)
@@ -2578,7 +2769,7 @@ enum IDEAuditProbe {
             "nodes": nodes,
             "edges": edges,
             "selected": selected?.displayName ?? "",
-            "notice": session.notice ?? "",
+            "notice": session.notice ?? ""
         ]
     }
 
@@ -2601,7 +2792,7 @@ enum IDEAuditProbe {
             "ok": toolchains.contains { $0.hasSuffix(":\(wanted)") } && releases.contains(wanted),
             "sync": swiftSyncLabel(workspace.maven.syncState),
             "toolchains": toolchains,
-            "releases": releases,
+            "releases": releases
         ]
     }
 
@@ -2634,10 +2825,14 @@ enum IDEAuditProbe {
         let nodes = document?.nodes.map { "\($0.kind.rawValue)|\($0.title)|\($0.subtitle)" } ?? []
         let state: String
         switch session?.state {
-        case .ready: state = "ready"
-        case .empty(let message): state = "empty:\(message)"
-        case .failed(let message): state = "failed:\(message)"
-        case .loading, nil: state = session == nil ? "none" : "loading"
+        case .ready:
+            state = "ready"
+        case .empty(let message):
+            state = "empty:\(message)"
+        case .failed(let message):
+            state = "failed:\(message)"
+        case .loading, nil:
+            state = session == nil ? "none" : "loading"
         }
         let shown = workspace.workbench.activePane.selectedDocument?.contentKind == .diagram
             && session?.request.id.hasPrefix("maven:libraries:") == true
@@ -2663,7 +2858,7 @@ enum IDEAuditProbe {
             "cancelSawA": cancel.sawAWhileRunning,
             "cancelNote": cancel.cancelled,
             "cancelSawB": cancel.sawB,
-            "cancelLog": String(cancel.text.suffix(500)),
+            "cancelLog": String(cancel.text.suffix(500))
         ]
     }
 
@@ -2729,7 +2924,9 @@ enum IDEAuditProbe {
             if let session, !session.isLoading { break }
             try? await Task.sleep(for: .milliseconds(50))
         }
-        guard let session else { return ["ok": false, "error": "no diagram tab"] }
+        guard let session else {
+            return ["ok": false, "error": "no diagram tab"]
+        }
         let document = session.document
         let titles = Dictionary(uniqueKeysWithValues: document.nodes.map { ($0.id, $0.title) })
         let nodes = document.nodes.map { "\($0.kind.rawValue)|\($0.title)|\($0.subtitle)" }
@@ -2738,10 +2935,14 @@ enum IDEAuditProbe {
         }
         let state: String
         switch session.state {
-        case .loading: state = "loading"
-        case .ready: state = "ready"
-        case .empty(let message): state = "empty:\(message)"
-        case .failed(let message): state = "failed:\(message)"
+        case .loading:
+            state = "loading"
+        case .ready:
+            state = "ready"
+        case .empty(let message):
+            state = "empty:\(message)"
+        case .failed(let message):
+            state = "failed:\(message)"
         }
         let selected = workspace.workbench.activePane.selectedDocument
         let shown = selected?.contentKind == .diagram && session.request.id.hasPrefix("gradle:libraries:")
@@ -2754,14 +2955,16 @@ enum IDEAuditProbe {
             "shown": shown,
             "nodes": nodes,
             "edges": edges,
-            "notice": session.notice ?? "",
+            "notice": session.notice ?? ""
         ]
     }
 
     private static func diagramSession(in workspace: IDEWorkspace) -> IDEDiagramSession? {
         for pane in workspace.workbench.panes {
             for document in pane.documents where document.contentKind == .diagram {
-                if let session = workspace.diagrams.store.session(for: document.id) { return session }
+                if let session = workspace.diagrams.store.session(for: document.id) {
+                    return session
+                }
             }
         }
         return nil
@@ -2774,7 +2977,9 @@ enum IDEAuditProbe {
         }
         switch step.action {
         case "configure":
-            guard let name = step.name else { return ["ok": false, "error": "configure needs a name"] }
+            guard let name = step.name else {
+                return ["ok": false, "error": "configure needs a name"]
+            }
             provider.setLaunchSettings(
                 IDESwiftLaunchSettings(arguments: step.text ?? "", workingDirectory: step.path), for: name
             )
@@ -2782,7 +2987,9 @@ enum IDEAuditProbe {
             return ["ok": stored.arguments == (step.text ?? "") && stored.workingDirectory == step.path,
                     "arguments": stored.arguments, "directory": stored.workingDirectory ?? ""]
         case "run":
-            guard let name = step.name else { return ["ok": false, "error": "run needs a name"] }
+            guard let name = step.name else {
+                return ["ok": false, "error": "run needs a name"]
+            }
             let idleDeadline = Date().addingTimeInterval(30)
             while workspace.swiftPM.isRunningTasks, Date() < idleDeadline {
                 try? await Task.sleep(for: .milliseconds(40))
@@ -2810,9 +3017,15 @@ enum IDEAuditProbe {
 
     /// Opens the integrated terminal, asks the shell for its tty and size, resizes the pane, and asks again.
     private static func terminal(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
-        if step.action == "sessions" { return await terminalSessions(step, in: workspace) }
-        if step.action == "colors" { return await terminalColors(step, in: workspace) }
-        if step.action == "unicode" { return await terminalUnicode(step, in: workspace) }
+        if step.action == "sessions" {
+            return await terminalSessions(step, in: workspace)
+        }
+        if step.action == "colors" {
+            return await terminalColors(step, in: workspace)
+        }
+        if step.action == "unicode" {
+            return await terminalUnicode(step, in: workspace)
+        }
         guard step.action == "pty" else {
             return ["ok": false, "error": "terminal action must be pty, sessions, colors, or unicode"]
         }
@@ -2834,7 +3047,9 @@ enum IDEAuditProbe {
             host.sendToShell(command + "\r")
             let deadline = Date().addingTimeInterval(step.seconds ?? 8)
             while Date() < deadline {
-                if ready() { return true }
+                if ready() {
+                    return true
+                }
                 try? await Task.sleep(for: .milliseconds(40))
             }
             return false
@@ -2862,7 +3077,9 @@ enum IDEAuditProbe {
         let sawSecond = await send("printf 'UMBRA_SIZE_B:%s\\n' \"$(/bin/stty size)\"") { size(after: "UMBRA_SIZE_B:", in: screen()) != nil }
         let secondSize = size(after: "UMBRA_SIZE_B:", in: screen())
         let device = screen().split(separator: "\n").compactMap { line -> String? in
-            guard let range = line.range(of: "UMBRA_TTY:") else { return nil }
+            guard let range = line.range(of: "UMBRA_TTY:") else {
+                return nil
+            }
             return String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)
         }.last ?? ""
         let gridChanged = after.rows != before.rows || after.cols != before.cols
@@ -2878,7 +3095,7 @@ enum IDEAuditProbe {
             "rowsBefore": before.rows, "colsBefore": before.cols,
             "rowsAfter": after.rows, "colsAfter": after.cols,
             "height": workspace.bottomPanel.height,
-            "text": String(screen().suffix(600)),
+            "text": String(screen().suffix(600))
         ]
     }
 
@@ -2902,7 +3119,7 @@ enum IDEAuditProbe {
         let cancel = await watchGradleTask(task, in: workspace, seconds: limit, cancel: true)
         let synced = swiftSyncLabel(gradle.syncState).hasPrefix("synced:")
         let linked = edges.contains(":app → :lib")
-        let discovered = tasks.contains(":app:probeSlow") && tasks.contains(where: { $0.hasPrefix(":lib:") })
+        let discovered = tasks.contains(":app:probeSlow") && tasks.contains { $0.hasPrefix(":lib:") }
         let streamed = stream.sawAFirst && stream.sawAWhileRunning && stream.exitedZero
         let stopped = cancel.sawAWhileRunning && cancel.cancelled && !cancel.sawB
         return [
@@ -2921,7 +3138,7 @@ enum IDEAuditProbe {
             "cancelSawA": cancel.sawAWhileRunning,
             "cancelNote": cancel.cancelled,
             "cancelSawB": cancel.sawB,
-            "cancelLog": String(cancel.text.suffix(500)),
+            "cancelLog": String(cancel.text.suffix(500))
         ]
     }
 
@@ -2969,7 +3186,9 @@ enum IDEAuditProbe {
 
     /// Saves the Gradle run, Application, and JUnit configurations and launches each one.
     private static func runGradleConfigurations(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
-        guard let file = step.path else { return ["ok": false, "error": "gradle needs the main source path"] }
+        guard let file = step.path else {
+            return ["ok": false, "error": "gradle needs the main source path"]
+        }
         workspace.run.editRunConfiguration()
         guard let editor = workspace.run.runConfigurationsEditor else {
             return ["ok": false, "error": "the run configuration editor did not open"]
@@ -3020,7 +3239,7 @@ enum IDEAuditProbe {
         workspace.run.dismissRunConfigurationSheet()
         let saved = workspace.run.runConfigurations.first { $0.id == configID }
         let target: String
-        if case .gradleRun(let path, let task) = saved?.target {
+        if case let .gradleRun(path, task) = saved?.target {
             target = "\(path) \(task ?? "run")"
         } else {
             target = ""
@@ -3028,7 +3247,9 @@ enum IDEAuditProbe {
         let folder = workspace.project.rootURL?.appendingPathComponent(".umbra/runConfigurations", isDirectory: true)
         let stored = folder.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }?
             .compactMap { name -> String? in
-                guard let folder else { return nil }
+                guard let folder else {
+                    return nil
+                }
                 return try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
             }.joined(separator: "\n") ?? ""
         let taskPath = projectPath == ":" ? taskName : "\(projectPath):\(taskName)"
@@ -3040,7 +3261,7 @@ enum IDEAuditProbe {
             "target": target,
             "task": taskPath,
             "stored": stored.contains(projectPath) && stored.contains(taskName),
-            "log": String(run.detail.suffix(700)),
+            "log": String(run.detail.suffix(700))
         ]
     }
 
@@ -3060,7 +3281,9 @@ enum IDEAuditProbe {
     private static func junitCases(in workspace: IDEWorkspace) -> [String] {
         let fromStore = workspace.testResults.cases.map { "\($0.className).\($0.name):\($0.status.rawValue)" }
         let fromRows = workspace.testResults.gradle.rows.compactMap { row -> String? in
-            guard let outcome = row.outcome else { return nil }
+            guard let outcome = row.outcome else {
+                return nil
+            }
             return "\(row.title):\(outcome.rawValue)"
         }
         let fromReports = workspace.testResults.gradle.reports.rows.map {
@@ -3093,13 +3316,17 @@ enum IDEAuditProbe {
         workspace.run.dismissRunConfigurationSheet()
         let marker = step.name ?? "BUILD SUCCESS"
         let run = await launchNamed("Probe Maven", in: workspace, seconds: step.seconds ?? 180) { text, _ in
-            guard text.contains(marker), !workspace.maven.isRunningGoals else { return false }
-            if marker == "BUILD FAILURE" { return text.contains("Maven exited") && !text.contains("Maven exited 0") }
+            guard text.contains(marker), !workspace.maven.isRunningGoals else {
+                return false
+            }
+            if marker == "BUILD FAILURE" {
+                return text.contains("Maven exited") && !text.contains("Maven exited 0")
+            }
             return marker == "BUILD SUCCESS" || text.contains("Maven exited 0")
         }
         let saved = workspace.run.runConfigurations.first { $0.id == configID }
         let target: String
-        if case .mavenGoals(let savedModule, let savedGoals) = saved?.target {
+        if case let .mavenGoals(savedModule, savedGoals) = saved?.target {
             target = "\(savedModule ?? "reactor") \(savedGoals.joined(separator: " "))"
         } else {
             target = ""
@@ -3108,7 +3335,9 @@ enum IDEAuditProbe {
             .appendingPathComponent(".umbra/runConfigurations", isDirectory: true)
         let stored = folder.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }?
             .compactMap { name -> String? in
-                guard let folder else { return nil }
+                guard let folder else {
+                    return nil
+                }
                 return try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
             }.joined(separator: "\n") ?? ""
         return ["ok": run.found && target.contains(goalList.joined(separator: " ")),
@@ -3137,7 +3366,9 @@ enum IDEAuditProbe {
             let consoles = Self.consoleText(workspace.gradle.console) + "\n" + Self.consoleText(workspace.maven.console)
             let session = workspace.runs.sessions.last?.log.plainText ?? ""
             detail = consoles + "\n" + session
-            if ready(consoles, session) { return (true, detail) }
+            if ready(consoles, session) {
+                return (true, detail)
+            }
             try? await Task.sleep(for: .milliseconds(50))
         }
         return (false, detail)
@@ -3145,14 +3376,16 @@ enum IDEAuditProbe {
 
     /// Maven asks whether to trust the project when the goal starts, after the folder has already opened.
     private static func answerTrustSheet(in workspace: IDEWorkspace) {
-        guard let sheet = workspace.window?.attachedSheet, let content = sheet.contentView else { return }
+        guard let sheet = workspace.window?.attachedSheet, let content = sheet.contentView else {
+            return
+        }
         var buttons: [NSButton] = []
         func collect(_ view: NSView) {
             if let button = view as? NSButton { buttons.append(button) }
             view.subviews.forEach(collect)
         }
         collect(content)
-        buttons.first(where: { $0.title == "Trust Project" })?.performClick(nil)
+        buttons.first { $0.title == "Trust Project" }?.performClick(nil)
     }
 
     /// Notes plus the task's own stdout and stderr, which the Gradle console keeps in its session log.
@@ -3173,8 +3406,12 @@ enum IDEAuditProbe {
         guard step.action == "save" || step.action == "gradle" || step.action == "maven", step.action == "save" ? step.path != nil : true else {
             return ["ok": false, "error": "runConfig action must be save, gradle, or maven"]
         }
-        if step.action == "gradle" { return await runGradleConfigurations(step, in: workspace) }
-        if step.action == "maven" { return await runMavenConfiguration(step, in: workspace) }
+        if step.action == "gradle" {
+            return await runGradleConfigurations(step, in: workspace)
+        }
+        if step.action == "maven" {
+            return await runMavenConfiguration(step, in: workspace)
+        }
         let file = step.path!
         let arguments = step.text ?? ""
         workspace.run.editRunConfiguration()
@@ -3222,7 +3459,7 @@ enum IDEAuditProbe {
             "ok": ran && stored.contains("Probe File") && stored.contains(arguments) && kinds.count == 5,
             "kinds": kinds, "files": files, "status": status,
             "command": workspace.runs.sessions.last?.commandLine ?? "",
-            "log": String(log.suffix(500)),
+            "log": String(log.suffix(500))
         ]
     }
 
@@ -3288,7 +3525,7 @@ enum IDEAuditProbe {
         return [
             "ok": aligned && (copied == sample || copied == "あé😀Z") && pasted,
             "layout": layout, "copied": copied, "pasted": pasted,
-            "text": String(screen.suffix(500)),
+            "text": String(screen.suffix(500))
         ]
     }
 
@@ -3323,7 +3560,7 @@ enum IDEAuditProbe {
         return [
             "ok": red == "R:204,102,102" && cube == "C:255,0,0" && truth == "T:10,20,30",
             "red": red, "cube": cube, "truecolor": truth,
-            "text": String((host.recentText(lines: 12) ?? "").suffix(400)),
+            "text": String((host.recentText(lines: 12) ?? "").suffix(400))
         ]
     }
 
@@ -3334,7 +3571,9 @@ enum IDEAuditProbe {
             let deadline = Date().addingTimeInterval(step.seconds ?? 8)
             while Date() < deadline {
                 workspace.window?.contentView?.layoutSubtreeIfNeeded()
-                if running().count >= count { return true }
+                if running().count >= count {
+                    return true
+                }
                 try? await Task.sleep(for: .milliseconds(40))
             }
             return false
@@ -3343,7 +3582,9 @@ enum IDEAuditProbe {
             host.sendToShell("UMBRA_TAB=\(name); printf 'UMBRA_MARK:%s\\n' \"$UMBRA_TAB\"\r")
             let deadline = Date().addingTimeInterval(step.seconds ?? 8)
             while Date() < deadline {
-                if (host.recentText(lines: 40) ?? "").contains("UMBRA_MARK:\(name)") { return true }
+                if (host.recentText(lines: 40) ?? "").contains("UMBRA_MARK:\(name)") {
+                    return true
+                }
                 try? await Task.sleep(for: .milliseconds(40))
             }
             return false
@@ -3352,7 +3593,9 @@ enum IDEAuditProbe {
             host.sendToShell("printf '\(marker):%s\\n' \"$UMBRA_TAB\"\r")
             let deadline = Date().addingTimeInterval(step.seconds ?? 8)
             while Date() < deadline {
-                if (host.recentText(lines: 40) ?? "").contains("\(marker):\(name)") { return true }
+                if (host.recentText(lines: 40) ?? "").contains("\(marker):\(name)") {
+                    return true
+                }
                 try? await Task.sleep(for: .milliseconds(40))
             }
             return false
@@ -3415,7 +3658,7 @@ enum IDEAuditProbe {
             "firstPid": Int(firstPid), "secondPid": Int(secondPid),
             "tabs": tabs, "secondGone": secondGone, "secondState": secondState,
             "firstText": String((survivor?.recentText(lines: 30) ?? "").suffix(500)),
-            "secondText": String((second.recentText(lines: 30) ?? "").suffix(500)),
+            "secondText": String((second.recentText(lines: 30) ?? "").suffix(500))
         ]
     }
 
@@ -3427,12 +3670,18 @@ enum IDEAuditProbe {
         let rc = mib.withUnsafeMutableBufferPointer { buffer in
             sysctl(buffer.baseAddress, u_int(buffer.count), &info, &size, nil, 0)
         }
-        if rc != 0 || size < MemoryLayout<kinfo_proc>.stride { return "gone" }
+        if rc != 0 || size < MemoryLayout<kinfo_proc>.stride {
+            return "gone"
+        }
         switch Int32(info.kp_proc.p_stat) {
-        case SZOMB: return "zombie"
-        case SRUN: return "run"
-        case SSTOP: return "stop"
-        default: return "sleep"
+        case SZOMB:
+            return "zombie"
+        case SRUN:
+            return "run"
+        case SSTOP:
+            return "stop"
+        default:
+            return "sleep"
         }
     }
 
@@ -3454,7 +3703,9 @@ enum IDEAuditProbe {
     private static func swiftToolchain(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         switch step.action {
         case "select":
-            guard let path = step.path else { return ["ok": false, "error": "select needs a path"] }
+            guard let path = step.path else {
+                return ["ok": false, "error": "select needs a path"]
+            }
             UserDefaults.standard.set(path, forKey: IDESwiftToolchain.pathKey)
             if let package = step.text {
                 IDESharedServices.shared.swiftPMTrust.setTrusted(true, for: URL(fileURLWithPath: package).standardizedFileURL)
@@ -3462,7 +3713,9 @@ enum IDEAuditProbe {
             let resolved = IDESwiftPMProjectSystem.resolveSwift(environment: workspace.swiftPM.launchEnvironment) ?? ""
             return ["ok": resolved == path, "resolved": resolved]
         case "wait":
-            guard let path = step.path, let needle = step.text else { return ["ok": false, "error": "wait needs a path and text"] }
+            guard let path = step.path, let needle = step.text else {
+                return ["ok": false, "error": "wait needs a path and text"]
+            }
             let deadline = Date().addingTimeInterval(step.seconds ?? 20)
             var contents = ""
             while Date() < deadline {
@@ -3483,7 +3736,9 @@ enum IDEAuditProbe {
         guard let controller = host.intelligenceController, let action = step.action, let newName = step.name else {
             return ["ok": false, "error": "refactor needs action and name"]
         }
-        guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "marker not found"] }
+        guard let offset = offset(of: step, in: host.textView) else {
+            return ["ok": false, "error": "marker not found"]
+        }
         let length = min(max(0, step.count ?? 0), host.textView.documentLength - offset)
         host.textView.selectedRange = NSRange(location: offset, length: length)
         let originalName = controller.onRequestRefactoringName
@@ -3523,7 +3778,7 @@ enum IDEAuditProbe {
             "previewSheetBypassed": previewShown,
             "failure": failure ?? "",
             "changed": host.textView.text != before,
-            "path": "TextView.perform(\(action)); the probe answers the refactoring name prompt",
+            "path": "TextView.perform(\(action)); the probe answers the refactoring name prompt"
         ]
     }
 
@@ -3532,8 +3787,12 @@ enum IDEAuditProbe {
     /// and the edit goes through `IDERefactoringController.apply`, which records the undo transaction.
     private static func rename(_ step: Step, in workspace: IDEWorkspace) async -> [String: Any] {
         let host = workspace.host(for: workspace.workbench.activePaneID)
-        guard let controller = host.intelligenceController, let newName = step.name else { return ["ok": false, "error": "no controller or name"] }
-        guard let offset = offset(of: step, in: host.textView) else { return ["ok": false, "error": "marker not found"] }
+        guard let controller = host.intelligenceController, let newName = step.name else {
+            return ["ok": false, "error": "no controller or name"]
+        }
+        guard let offset = offset(of: step, in: host.textView) else {
+            return ["ok": false, "error": "marker not found"]
+        }
         host.textView.selectedRange = NSRange(location: offset, length: 0)
         let originalRequest = controller.onRequestRename
         let originalPresent = controller.onPresentWorkspaceEditPlan
@@ -3545,7 +3804,7 @@ enum IDEAuditProbe {
             failure = message
             originalFailed?(message)
         }
-        controller.onRequestRename = { target, completion in
+        controller.onRequestRename = { _, completion in
             promptAnswered = true
             completion(newName)
         }
@@ -3575,7 +3834,7 @@ enum IDEAuditProbe {
             "renameFailure": failure ?? "",
             "promptAnswered": promptAnswered,
             "previewSheetBypassed": previewShown,
-            "path": "TextView.perform(.rename) → controller → IDERefactoringController.apply (prompt answered by the probe)",
+            "path": "TextView.perform(.rename) → controller → IDERefactoringController.apply (prompt answered by the probe)"
         ]
     }
 
@@ -3586,11 +3845,15 @@ enum IDEAuditProbe {
         let base: Int
         if let marker = step.after {
             let range = text.range(of: marker)
-            guard range.location != NSNotFound else { return nil }
+            guard range.location != NSNotFound else {
+                return nil
+            }
             base = range.location + range.length
         } else if let marker = step.before {
             let range = text.range(of: marker)
-            guard range.location != NSNotFound else { return nil }
+            guard range.location != NSNotFound else {
+                return nil
+            }
             base = range.location
         } else {
             base = textView.selectedRange.location
@@ -3612,13 +3875,15 @@ enum IDEAuditProbe {
             "caret": caret,
             "line": (place?.lineNumber ?? -1) + 1,
             "column": place?.column ?? -1,
-            "lineText": String(window.prefix { !$0.isNewline }),
+            "lineText": String(window.prefix { !$0.isNewline })
         ]
     }
 
     private static func firstWorkspace() async -> IDEWorkspace {
         while true {
-            if let workspace = IDEWindowRegistry.shared.workspaces.first { return workspace }
+            if let workspace = IDEWindowRegistry.shared.workspaces.first {
+                return workspace
+            }
             try? await Task.sleep(for: .milliseconds(50))
         }
     }
@@ -3683,7 +3948,9 @@ final class MainThreadStallMonitor: @unchecked Sendable {
                 thread_get_state(mainThread, ARM_THREAD_STATE64, $0, &count)
             }
         }
-        guard result == KERN_SUCCESS else { return [] }
+        guard result == KERN_SUCCESS else {
+            return []
+        }
         var frames = [UInt(state.__pc)]
         var fp = state.__fp
         while frames.count < 96 && fp >= stackBottom && fp <= stackTop - 16 && fp.isMultiple(of: 16) {
@@ -3732,7 +3999,7 @@ final class MainThreadStallMonitor: @unchecked Sendable {
 
     /// Caller holds the lock.
     private func labelAtLocked(_ time: UInt64) -> String {
-        labelLog.last(where: { $0.at <= time })?.label ?? ""
+        labelLog.last { $0.at <= time }?.label ?? ""
     }
 
     /// A second opinion that does not depend on another thread being scheduled: a run-loop observer on the main
@@ -3746,7 +4013,9 @@ final class MainThreadStallMonitor: @unchecked Sendable {
     @MainActor func installRunLoopObserver() {
         let activities: CFRunLoopActivity = [.afterWaiting, .beforeWaiting]
         observer = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, true, Int.max) { [weak self] _, activity in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             let now = DispatchTime.now().uptimeNanoseconds
             if activity == .afterWaiting {
                 self.passStart = now
@@ -3821,7 +4090,7 @@ final class MainThreadStallMonitor: @unchecked Sendable {
                 "busyWorstMs": busyWorst,
                 "busyOver50": busyEvents.count,
                 "busyOver200": busyEvents.filter { $0.ms >= 200 }.count,
-                "busyEvents": busyEvents.suffix(50).map { ["label": $0.label, "ms": $0.ms, "atMs": $0.atMs] as [String: Any] },
+                "busyEvents": busyEvents.suffix(50).map { ["label": $0.label, "ms": $0.ms, "atMs": $0.atMs] as [String: Any] }
             ]
         }
     }

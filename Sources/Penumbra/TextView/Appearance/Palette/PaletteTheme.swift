@@ -12,6 +12,112 @@ import AppKit
 /// Nonisolated so ``TextViewState`` can be built off the main thread without hopping back for
 /// theme property reads during parse.
 public final class PaletteTheme: Theme, @unchecked Sendable {
+    struct CaptureStyle {
+        let foreground: NSColor?
+        let font: NSFont?
+        let traits: FontTraits
+        let decoration: TokenDecoration?
+    }
+
+    final class CaptureTable {
+        let catalog: TreeSitterQuery.CaptureCatalog
+        let styles: [CaptureStyle]
+
+        init(catalog: TreeSitterQuery.CaptureCatalog, theme: PaletteTheme) {
+            self.catalog = catalog
+            styles = catalog.names.map { name in
+                let color = theme.textColor(for: name, language: catalog.language)
+                return CaptureStyle(
+                    foreground: color, font: theme.font(for: name),
+                    traits: theme.fontTraits(for: name, language: catalog.language),
+                    decoration: theme.decoration(for: name, language: catalog.language, foreground: color)
+                )
+            }
+        }
+    }
+
+    private let tableLock = NSLock()
+    private var tables: [ObjectIdentifier: CaptureTable] = [:]
+
+    // One lookup per contiguous query run. Readers retain immutable tables across eviction.
+    func captureTable(for catalog: TreeSitterQuery.CaptureCatalog) -> CaptureTable {
+        tableLock.withLock {
+            let id = ObjectIdentifier(catalog)
+            if let cached = tables[id] { return cached }
+            let table = CaptureTable(catalog: catalog, theme: self)
+            // Leave room for all bundled grammars, but bound retention for custom query reloads.
+            if tables.count >= 64 { tables.removeAll(keepingCapacity: true) }
+            tables[id] = table
+            return table
+        }
+    }
+
+    private final class Styles {
+        let colors: [String: NSColor]
+        let backgrounds: [String: NSColor]
+        let effects: [String: ThemeHighlightStyle.Effect]
+        let effectColors: [String: NSColor]
+        let traits: [String: FontTraits]
+
+        init(_ entries: [String: ThemeHighlightStyle]) {
+            backgrounds = entries.compactMapValues { $0.background.flatMap(ThemePalette.color(fromHex:)).map { NSColor(rgb: $0) } }
+            effects = entries.compactMapValues(\.effect)
+            effectColors = entries.compactMapValues { $0.effectColor.flatMap(ThemePalette.color(fromHex:)).map { NSColor(rgb: $0) } }
+            colors = entries.compactMapValues { style in
+                style.foreground.flatMap(ThemePalette.color(fromHex:)).map { NSColor(rgb: $0) }
+            }
+            traits = entries.compactMapValues { style in
+                style.fontTraits?.reduce(into: FontTraits()) { result, trait in
+                    result.insert(trait == .bold ? .bold : .italic)
+                }
+            }
+        }
+    }
+
+    private let decoratedLanguages: Set<String>
+    private let globalDecorations: Bool
+
+    // A Markdown-only effect must not force Core Text run enumeration on Java scroll.
+    func usesDecorations(language: String?, canInject: Bool = false) -> Bool {
+        if globalDecorations { return true }
+        guard !decoratedLanguages.isEmpty else { return false }
+        if canInject { return true }
+        guard let language else { return false }
+        return decoratedLanguages.contains(language)
+    }
+
+    func decoration(for name: String, language: String?, foreground: NSColor?) -> TokenDecoration? {
+        guard usesDecorations(language: language) else { return nil }
+        let background = override(\.backgrounds, name, language)
+        let effect = override(\.effects, name, language)
+        guard background != nil || effect != nil else { return nil }
+        return TokenDecoration(background: background, effect: effect,
+                               color: override(\.effectColors, name, language) ?? foreground ?? textColor)
+    }
+
+    private let global: Styles
+    private let scoped: [String: Styles]
+
+    private func inherited<T>(_ name: String, lookup: (String) -> T?) -> T? {
+        var candidate = name
+        while true {
+            if let value = lookup(candidate) { return value }
+            guard let dot = candidate.lastIndex(of: ".") else { return nil }
+            candidate.removeSubrange(dot...)
+        }
+    }
+
+    private func override<T>(_ key: KeyPath<Styles, [String: T]>, _ name: String, _ language: String?) -> T? {
+        func lookup(_ values: [String: T]) -> T? {
+            guard !values.isEmpty else { return nil }
+            return inherited(name) { values[$0] }
+        }
+        if let language, let styles = scoped[language], let value = lookup(styles[keyPath: key]) {
+            return value
+        }
+        return lookup(global[keyPath: key])
+    }
+
     private let mono: NSFont
     private let palette: ThemePalette
     /// Capture name → heading font. Built once in `init` and never mutated, so `font(for:)` (called
@@ -21,6 +127,12 @@ public final class PaletteTheme: Theme, @unchecked Sendable {
     private let headingFonts: [String: NSFont]
 
     public init(size: CGFloat = 13, palette: ThemePalette, font: NSFont, markupStyle: MarkdownMarkupStyle = .default) {
+        global = Styles(palette.highlights)
+        scoped = palette.languages.mapValues { Styles($0.highlights) }
+        globalDecorations = !global.backgrounds.isEmpty || !global.effects.isEmpty
+        decoratedLanguages = Set(scoped.compactMap { language, styles in
+            styles.backgrounds.isEmpty && styles.effects.isEmpty ? nil : language
+        })
         mono = font
         self.palette = palette
         var headingFonts: [String: NSFont] = [:]
@@ -84,16 +196,12 @@ public final class PaletteTheme: Theme, @unchecked Sendable {
     public var findBarAppearance: NSAppearance? { NSAppearance(named: palette.isDark ? .darkAqua : .aqua) }
 
     public func textColor(for highlightName: String) -> NSColor? {
-        // Mirror Penumbra's HighlightName peeling: "string.special.key" → "string".
-        var components = highlightName.split(separator: ".")
-        while !components.isEmpty {
-            let candidate = components.joined(separator: ".")
-            if let color = highlightColor(for: candidate) {
-                return color
-            }
-            components.removeLast()
-        }
-        return nil
+        textColor(for: highlightName, language: nil)
+    }
+
+    public func textColor(for highlightName: String, language: String?) -> NSColor? {
+        if let color = override(\.colors, highlightName, language) { return color }
+        return inherited(highlightName, lookup: highlightColor(for:))
     }
 
     /// Heading font for `markup.heading.1`…`.6` when heading scaling is on; `nil` otherwise. The bare
@@ -103,18 +211,18 @@ public final class PaletteTheme: Theme, @unchecked Sendable {
     }
 
     public func fontTraits(for highlightName: String) -> FontTraits {
-        var components = highlightName.split(separator: ".")
-        while !components.isEmpty {
-            switch components.joined(separator: ".") {
-            case "keyword", "include", "markup.heading", "markup.bold", "markup.table":
-                return .bold
-            case "markup.italic":
-                return .italic
-            default:
-                components.removeLast()
+        fontTraits(for: highlightName, language: nil)
+    }
+
+    public func fontTraits(for highlightName: String, language: String?) -> FontTraits {
+        if let traits = override(\.traits, highlightName, language) { return traits }
+        return inherited(highlightName) { candidate -> FontTraits? in
+            switch candidate {
+            case "keyword", "include", "markup.heading", "markup.bold", "markup.table": return .bold
+            case "markup.italic": return .italic
+            default: return nil
             }
-        }
-        return []
+        } ?? []
     }
 
     private func highlightColor(for name: String) -> NSColor? {

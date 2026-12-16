@@ -1,3 +1,4 @@
+; theme-language: terraform
 ; Penumbra's own highlights for Terraform (tree-sitter-hcl ships none).
 ; The earlier pattern wins, so specific patterns come first.
 

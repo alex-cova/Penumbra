@@ -1,8 +1,8 @@
 import AgentKit
 import AppKit
 import SwiftUI
-import XCTest
 @testable import Umbra
+import XCTest
 
 final class IDEAgentScheduleTimingTests: XCTestCase, @unchecked Sendable {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
@@ -82,7 +82,7 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         settings.acceptDisclosure()
         let client = MockLLMClient(turns: turns)
         let controller = IDEAgentController(
-            settings: settings, store: SessionStore(directory: storeDirectory), clientFactory: { _ in client })
+            settings: settings, store: SessionStore(directory: storeDirectory)) { _ in client }
         controller.attach(host: workspace.agentBridge)
         controller.scheduler.stop()
         controller.newConversation()
@@ -278,7 +278,7 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         var paused = IDEAgentSchedule(name: "tidy imports", prompt: "tidy imports", interval: 900, mode: .manual, createdAt: now)
         paused.isPaused = true
         controller.scheduler.add(paused)
-        let sheet = IDEAgentSchedulesSheet(agent: controller, dismiss: {})
+        let sheet = IDEAgentSchedulesSheet(agent: controller) {}
             .background(IDEAppearance.ColorToken.window)
             .preferredColorScheme(IDEAppearance.preferredColorScheme)
         let host = NSHostingView(rootView: sheet)
@@ -363,7 +363,7 @@ final class IDEAgentCommandLogTests: XCTestCase, @unchecked Sendable {
             call("read_file", #"{"path":"A.txt"}"#, output: ToolOutput("text")),
             call("gradle", #"{"tasks":["build"]}"#, output: ToolOutput("FAILED", isError: true)),
             call("maven", #"{"goals":["clean","test"],"options":["-q"]}"#, live: "Running…"),
-            IDEAgentEntry(kind: .assistant, text: "ok"),
+            IDEAgentEntry(kind: .assistant, text: "ok")
         ]
         let items = IDEAgentCommandLog.items(entries)
         XCTAssertEqual(items.map(\.line), ["ls -la", "gradle build", "mvn clean test -q"])

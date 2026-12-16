@@ -126,7 +126,20 @@ private extension MetalDecorationBuilder {
             case .standard:
                 geometry.underlaySolids.append(standardHighlight(highlight, context: context))
             case .underline:
-                geometry.underlaySolids.append(underline(highlight, context: context))
+                var line = underline(highlight, context: context)
+                if highlight.tokenEffect == .strikethrough {
+                    line.origin.y = Float(context.originY + context.height / 2)
+                }
+                if highlight.tokenEffect == .dotted {
+                    let end = line.origin.x + line.size.x
+                    line.size.x = line.size.y
+                    while line.origin.x < end {
+                        geometry.underlaySolids.append(line)
+                        line.origin.x += 3
+                    }
+                } else {
+                    geometry.underlaySolids.append(line)
+                }
             case .squiggle:
                 geometry.underlayTriangles.append(contentsOf: squiggle(highlight, context: context))
             case .outline(_, let fill):

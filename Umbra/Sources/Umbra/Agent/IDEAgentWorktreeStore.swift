@@ -18,8 +18,10 @@ struct IDEAgentWorktreeStore: Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .notManifested(let path): "Not removing \(path): it is not a worktree Umbra created."
-            case .git(let message): message
+            case .notManifested(let path):
+                "Not removing \(path): it is not a worktree Umbra created."
+            case .git(let message):
+                message
             }
         }
     }
@@ -27,9 +29,9 @@ struct IDEAgentWorktreeStore: Sendable {
     let directory: URL
     private var manifestURL: URL { directory.appendingPathComponent("manifest.json") }
 
-    static func `default`() -> IDEAgentWorktreeStore {
+    static func `default`() -> Self {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return IDEAgentWorktreeStore(directory: base.appendingPathComponent("com.umbra.editor/Worktrees", isDirectory: true))
+        return Self(directory: base.appendingPathComponent("com.umbra.editor/Worktrees", isDirectory: true))
     }
 
     /// What Umbra created and has not discarded, dropping entries whose folder is already gone.
@@ -50,7 +52,7 @@ struct IDEAgentWorktreeStore: Sendable {
 
     /// A branch name from the chat title: lowercased words joined with dashes, suffixed when taken.
     static func branchName(for title: String, taken: Set<String>) -> String {
-        let words = title.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        let words = title.lowercased().split { !$0.isLetter && !$0.isNumber }
         var base = words.prefix(6).joined(separator: "-").prefix(40).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         if base.isEmpty { base = "worktree" }
         var name = String(base)
@@ -105,7 +107,9 @@ struct IDEAgentWorktreeStore: Sendable {
             URL(fileURLWithPath: $0.path).standardizedFileURL.path
                 != URL(fileURLWithPath: path).standardizedFileURL.path
         })
-        guard let branch else { return "Removed the worktree." }
+        guard let branch else {
+            return "Removed the worktree."
+        }
         do {
             _ = try await repository.deleteBranch(branch)
             return "Removed the worktree and deleted \(branch)."

@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import Observation
 import SwiftUI
+// swiftlint:disable file_length
 
 /// A server the user added in Settings: either a local program (a command line whose secret
 /// environment values are in the Keychain) or a hosted streamable HTTP endpoint (a URL whose secret
@@ -35,7 +36,9 @@ struct IDEMCPServerEntry: Equatable, Identifiable, Sendable {
     var isRemote: Bool { url != nil }
 
     var displayName: String {
-        if !name.isEmpty { return name }
+        if !name.isEmpty {
+            return name
+        }
         return url ?? command
     }
     var commandLine: String { ([command] + args).joined(separator: " ") }
@@ -96,9 +99,12 @@ enum IDEMCPLoading: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .automatic: "Automatic"
-        case .listed: "Always listed"
-        case .search: "Search on demand"
+        case .automatic:
+            "Automatic"
+        case .listed:
+            "Always listed"
+        case .search:
+            "Search on demand"
         }
     }
 }
@@ -182,7 +188,7 @@ final class IDEMCPStore {
     /// `write_file`, `edit_file`, `list_dir`, `grep` and `glob` here.
     static let duplicatesOfBuiltIns: Set<String> = [
         "read_file", "read_text_file", "read_multiple_files", "write_file", "create_file", "edit_file", "list_directory",
-        "list_directory_with_sizes", "directory_tree", "search_files", "list_dir", "grep", "glob",
+        "list_directory_with_sizes", "directory_tree", "search_files", "list_dir", "grep", "glob"
     ]
 
     var hiddenMap: [String: Set<String>] { hiddenTools.mapValues(Set.init) }
@@ -207,9 +213,12 @@ final class IDEMCPStore {
         var perServer: [String: MCPDeferral.Mode] = [:]
         for (server, raw) in loadingChoices {
             switch IDEMCPLoading(rawValue: raw) {
-            case .listed: perServer[server] = .never
-            case .search: perServer[server] = .always
-            default: break
+            case .listed:
+                perServer[server] = .never
+            case .search:
+                perServer[server] = .always
+            default:
+                break
             }
         }
         return MCPDeferral(mode: Self.defaultDeferral, provider: provider, perServer: perServer)
@@ -258,7 +267,9 @@ final class IDEMCPStore {
 
     func authorizer(for target: IDEMCPSignInTarget) -> MCPOAuthAuthorizer {
         let cacheKey = target.key + "\n" + MCPOAuth.canonicalResource(target.url)
-        if let found = authorizers[cacheKey] { return found }
+        if let found = authorizers[cacheKey] {
+            return found
+        }
         let made = MCPOAuthAuthorizer(store: oauthStore, key: target.key, endpoint: target.url)
         authorizers[cacheKey] = made
         return made
@@ -276,7 +287,9 @@ final class IDEMCPStore {
     /// step: adding one does not start it.
     @discardableResult
     func add(name: String, commandLine: String, environment: String) -> IDEMCPServerEntry? {
-        guard let parsed = IDEACPDefinition.parseCommandLine(commandLine) else { return nil }
+        guard let parsed = IDEACPDefinition.parseCommandLine(commandLine) else {
+            return nil
+        }
         var entry = IDEMCPServerEntry(name: name.trimmingCharacters(in: .whitespaces), command: parsed.command, args: parsed.args)
         for (key, value) in Self.parseEnvironment(environment) {
             if (try? keyStore.save(value, account: Self.account(entry.id, key))) != nil { entry.envKeys.append(key) }
@@ -352,11 +365,15 @@ final class IDEMCPStore {
     static func parseHeaders(_ text: String) -> [(key: String, value: String)] {
         text.split(whereSeparator: \.isNewline).compactMap { line in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), let equals = trimmed.firstIndex(of: "=") else { return nil }
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), let equals = trimmed.firstIndex(of: "=") else {
+                return nil
+            }
             let key = String(trimmed[..<equals]).trimmingCharacters(in: .whitespaces)
             let valid = (key.first?.isLetter ?? false)
                 && key.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
-            guard valid else { return nil }
+            guard valid else {
+                return nil
+            }
             return (key, String(trimmed[trimmed.index(after: equals)...]))
         }
     }
@@ -365,11 +382,15 @@ final class IDEMCPStore {
     static func parseEnvironment(_ text: String) -> [(key: String, value: String)] {
         text.split(whereSeparator: \.isNewline).compactMap { line in
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), let equals = trimmed.firstIndex(of: "=") else { return nil }
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#"), let equals = trimmed.firstIndex(of: "=") else {
+                return nil
+            }
             let key = String(trimmed[..<equals]).trimmingCharacters(in: .whitespaces)
             let valid = !key.isEmpty && !(key.first?.isNumber ?? true)
                 && key.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }
-            guard valid else { return nil }
+            guard valid else {
+                return nil
+            }
             return (key, String(trimmed[trimmed.index(after: equals)...]))
         }
     }
@@ -417,7 +438,7 @@ enum IDEMCPProjectConfig {
         /// A file that exists but cannot be used, for the settings pane.
         var problems: [String] = []
 
-        static func == (lhs: Loaded, rhs: Loaded) -> Bool {
+        static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.servers == rhs.servers && lhs.problems == rhs.problems
                 && lhs.skipped.map(\.name) == rhs.skipped.map(\.name)
         }

@@ -1,3 +1,4 @@
+; theme-language: dart
 ; From tree-sitter-dart 0038280 (queries/highlights.scm), with the patterns in reverse order:
 ; Penumbra lets the earlier pattern win, upstream the later one. See THIRD_PARTY_NOTICES.md.
 

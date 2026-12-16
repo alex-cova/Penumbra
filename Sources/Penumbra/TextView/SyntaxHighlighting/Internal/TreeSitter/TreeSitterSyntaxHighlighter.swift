@@ -24,6 +24,7 @@ enum TreeSitterSyntaxHighlighterError: LocalizedError {
 
 final class TreeSitterSyntaxHighlighter: LineSyntaxHighlighter, @unchecked Sendable {
     var theme: Theme = DefaultTheme.placeholder
+    var usesCaptureTables = false
     var kern: CGFloat = 0
     var canHighlight: Bool {
         languageMode.canHighlight
@@ -96,6 +97,7 @@ final class TreeSitterSyntaxHighlighter: LineSyntaxHighlighter, @unchecked Senda
         }
         attributedString.beginEditing()
         attributedString.addAttributes([.foregroundColor: theme.textColor, .font: theme.font], range: range)
+        attributedString.removeAttribute(TokenDecoration.key, range: range)
         attributedString.removeAttribute(.shadow, range: range)
         attributedString.removeAttribute(.isBold, range: range)
         attributedString.removeAttribute(.isItalic, range: range)
@@ -176,9 +178,8 @@ extension TreeSitterSyntaxHighlighter {
 }
 
 private extension TreeSitterSyntaxHighlighter {
-    /// Paints the host's highlights over this line, after the tree-sitter pass. Only the colour is
-    /// set (never the font), so line metrics don't change. A name the theme has no colour for
-    /// leaves the tree-sitter colour alone.
+    /// Overlay semantic colors and decorations without changing font metrics.
+    /// Missing channels leave the syntax style in place.
     @discardableResult
     func applySemanticHighlights(to input: LineSyntaxHighlighterInput) -> Bool {
         guard let store = semanticHighlights, !store.isEmpty else { return false }
@@ -188,13 +189,30 @@ private extension TreeSitterSyntaxHighlighter {
         guard !matches.isEmpty else { return false }
         var changed = false
         input.attributedString.beginEditing()
+        let palette = theme as? PaletteTheme
+        let language = languageMode.themeLanguage
         for highlight in matches {
-            guard let color = theme.textColor(for: highlight.highlightName),
-                  let overlap = highlight.range.intersection(lineRange), overlap.length > 0 else { continue }
+            guard let overlap = highlight.range.intersection(lineRange), overlap.length > 0 else { continue }
             let local = NSRange(location: overlap.location - lineStart, length: overlap.length)
-            if !Self.attribute(attributedString: input.attributedString, key: .foregroundColor, equals: color, in: local) {
+            let name = highlight.highlightName
+            let color = palette.map { $0.textColor(for: name, language: language) } ?? theme.textColor(for: name)
+            if let color, !Self.attribute(attributedString: input.attributedString, key: .foregroundColor, equals: color, in: local) {
                 input.attributedString.addAttribute(.foregroundColor, value: color, range: local)
                 changed = true
+            }
+            if let decoration = palette?.decoration(for: name, language: language, foreground: color) {
+                input.attributedString.enumerateAttribute(TokenDecoration.key, in: local) { value, range, _ in
+                    let syntax = value as? TokenDecoration
+                    let merged = TokenDecoration(
+                        background: decoration.background ?? syntax?.background,
+                        effect: decoration.effect ?? syntax?.effect,
+                        color: decoration.effect == nil ? syntax?.color ?? decoration.color : decoration.color
+                    )
+                    if syntax != merged {
+                        input.attributedString.addAttribute(TokenDecoration.key, value: merged, range: range)
+                        changed = true
+                    }
+                }
             }
         }
         input.attributedString.endEditing()
@@ -211,6 +229,10 @@ private extension TreeSitterSyntaxHighlighter {
             // outside the string would raise NSRangeException.
             guard token.range.location >= 0, token.range.upperBound <= attributedString.length else {
                 continue
+            }
+            if let decoration = token.decoration {
+                attributedString.addAttribute(TokenDecoration.key, value: decoration, range: token.range)
+                changed = true
             }
             if token.fontTraits.isEmpty && token.font == nil {
                 if let foregroundColor = token.textColor,
@@ -320,6 +342,9 @@ private extension TreeSitterSyntaxHighlighter {
     private func tokens(for captures: [TreeSitterCapture], localTo localRange: ByteRange) -> [TreeSitterSyntaxHighlightToken] {
         var tokens: [TreeSitterSyntaxHighlightToken] = []
         tokens.reserveCapacity(captures.count)
+        let currentTheme = theme
+        let palette = usesCaptureTables ? currentTheme as? PaletteTheme : nil
+        var table: PaletteTheme.CaptureTable?
         for capture in captures where capture.byteRange.overlaps(localRange) {
             // We highlight each line separately but a capture may extend beyond a line,
             // e.g. an unterminated string, so we need to cap the start and end location
@@ -329,7 +354,23 @@ private extension TreeSitterSyntaxHighlighter {
             let length = cappedEndByte - cappedStartByte
             let cappedRange = ByteRange(location: cappedStartByte - localRange.lowerBound, length: length)
             if !cappedRange.isEmpty {
-                let token = token(from: capture, in: cappedRange)
+                let token: TreeSitterSyntaxHighlightToken
+                if let palette, let catalog = capture.catalog {
+                    let active: PaletteTheme.CaptureTable
+                    if let table, table.catalog === catalog {
+                        active = table
+                    } else {
+                        active = palette.captureTable(for: catalog)
+                        table = active
+                    }
+                    let style = active.styles[Int(capture.index)]
+                    token = TreeSitterSyntaxHighlightToken(
+                        range: NSRange(cappedRange), textColor: style.foreground, shadow: nil,
+                        font: style.font, fontTraits: style.traits, decoration: style.decoration
+                    )
+                } else {
+                    token = Self.namedToken(for: capture, range: NSRange(cappedRange), theme: currentTheme)
+                }
                 if !token.isEmpty {
                     tokens.append(token)
                 }
@@ -337,16 +378,18 @@ private extension TreeSitterSyntaxHighlighter {
         }
         return tokens
     }
-}
 
-private extension TreeSitterSyntaxHighlighter {
-    private func token(from capture: TreeSitterCapture, in byteRange: ByteRange) -> TreeSitterSyntaxHighlightToken {
-        let range = NSRange(byteRange)
-        let textColor = theme.textColor(for: capture.name)
-        let shadow = theme.shadow(for: capture.name)
-        let font = theme.font(for: capture.name)
-        let fontTraits = theme.fontTraits(for: capture.name)
-        return TreeSitterSyntaxHighlightToken(range: range, textColor: textColor, shadow: shadow, font: font, fontTraits: fontTraits)
+    private static func namedToken(for capture: TreeSitterCapture, range: NSRange, theme: Theme) -> TreeSitterSyntaxHighlightToken {
+        let palette = theme as? PaletteTheme
+        let language = capture.catalog?.language
+        let textColor = palette.map { $0.textColor(for: capture.name, language: language) }
+            ?? theme.textColor(for: capture.name)
+        let traits = palette?.fontTraits(for: capture.name, language: language) ?? theme.fontTraits(for: capture.name)
+        return TreeSitterSyntaxHighlightToken(
+            range: range, textColor: textColor, shadow: theme.shadow(for: capture.name),
+            font: theme.font(for: capture.name), fontTraits: traits,
+            decoration: palette?.decoration(for: capture.name, language: language, foreground: textColor)
+        )
     }
 }
 

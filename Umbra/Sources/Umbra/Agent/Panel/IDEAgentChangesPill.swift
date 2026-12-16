@@ -43,7 +43,7 @@ struct IDEAgentChangesPill: View {
             .help("Show what this chat changed: a diff per file, the diff viewer, Revert All")
             .accessibilityLabel(Self.accessibilityLabel(files: live, added: totals.added, removed: totals.removed))
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
-                IDEAIChangesTab(onDismiss: { isPresented = false })
+                IDEAIChangesTab { isPresented = false }
                     .environment(workspace)
                     .frame(width: 460, height: 440)
             }

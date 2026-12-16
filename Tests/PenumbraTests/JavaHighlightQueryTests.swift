@@ -36,9 +36,9 @@ final class JavaHighlightQueryTests: XCTestCase {
     """#
 
     func testAnnotationNamesAreAttributes() {
-        XCTAssertEqual(winningCapture(for: "Deprecated"), "attribute")
-        XCTAssertEqual(winningCapture(for: "Override"), "attribute")
-        XCTAssertEqual(winningCapture(for: "Nullable"), "attribute")
+        XCTAssertEqual(winningCapture(for: "Deprecated"), "attribute.annotation")
+        XCTAssertEqual(winningCapture(for: "Override"), "attribute.annotation")
+        XCTAssertEqual(winningCapture(for: "Nullable"), "attribute.annotation")
     }
 
     func testCapitalizedReceiversAreTypes() {
@@ -63,8 +63,8 @@ final class JavaHighlightQueryTests: XCTestCase {
     }
 
     func testEnumConstantFieldAndParameter() {
-        XCTAssertEqual(winningCapture(for: "RED"), "constant")
-        XCTAssertEqual(winningCapture(for: "Green"), "constant")
+        XCTAssertEqual(winningCapture(for: "RED"), "constant.enum")
+        XCTAssertEqual(winningCapture(for: "Green"), "constant.enum")
         XCTAssertEqual(winningCapture(for: "Green", occurrence: 1), "property")
         XCTAssertEqual(winningCapture(for: "count"), "property")
         XCTAssertEqual(winningCapture(for: "amount"), "variable.parameter")

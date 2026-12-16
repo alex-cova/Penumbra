@@ -16,7 +16,7 @@ extension ThemePalette: Codable {
         case comment, constant, type, function, keyword, number, property, string, variableBuiltin
         case punctuation, diffPlus, diffMinus, diffDelta
         case markupHeading, markupQuote, markupRaw, markupLinkURL, markupLinkLabel
-        case selectionColor
+        case selectionColor, highlights, languages
     }
 
     /// The values of the optional keys, worked out from the required ones.
@@ -112,7 +112,9 @@ extension ThemePalette: Codable {
             markupRaw: try optional(.markupRaw),
             markupLinkURL: try optional(.markupLinkURL),
             markupLinkLabel: try optional(.markupLinkLabel),
-            selectionColor: try optional(.selectionColor)
+            selectionColor: try optional(.selectionColor),
+            highlights: try values.decodeIfPresent([String: ThemeHighlightStyle].self, forKey: .highlights) ?? [:],
+            languages: try values.decodeIfPresent([String: LanguageStyles].self, forKey: .languages) ?? [:]
         )
     }
 
@@ -160,6 +162,8 @@ extension ThemePalette: Codable {
         try write(markupLinkURL, .markupLinkURL)
         try write(markupLinkLabel, .markupLinkLabel)
         try write(selectionColor, .selectionColor)
+        if !highlights.isEmpty { try values.encode(highlights, forKey: .highlights) }
+        if !languages.isEmpty { try values.encode(languages, forKey: .languages) }
     }
 
     static func color(fromHex string: String) -> UInt32? {

@@ -38,7 +38,7 @@ final class IDEAgentRichBlocksTests: XCTestCase {
 
     func testAFlowchartIsDrawn() async {
         let diagram = await IDEAgentRichBlocks.diagram("graph TD\n  A[Start] --> B[End]\n")
-        guard case .image(let image, let size) = diagram else {
+        guard case let .image(image, size) = diagram else {
             return XCTFail("expected a drawn diagram, got \(diagram)")
         }
         XCTAssertGreaterThan(image.width, 0)
@@ -141,7 +141,10 @@ final class IDEAgentRichBlocksTests: XCTestCase {
     func testChangingTheEditorThemeChangesTheKeyThatHighlightsAgain() async {
         await withAppearance(dark: false, editorTheme: ThemeCatalog.defaultLightID) {
             let before = IDEAgentRichBlocks.appearanceKey
-            IDEEditorTheme.shared.rebuild(themeID: ThemeCatalog.defaultDarkID, fontSize: Double(IDEEditorTheme.shared.current.font.pointSize), fontName: IDEEditorFonts.defaultFamilyName)
+            IDEEditorTheme.shared.rebuild(
+                themeID: ThemeCatalog.defaultDarkID,
+                fontSize: Double(IDEEditorTheme.shared.current.font.pointSize),
+                fontName: IDEEditorFonts.defaultFamilyName)
             XCTAssertNotEqual(IDEAgentRichBlocks.appearanceKey, before)
         }
     }

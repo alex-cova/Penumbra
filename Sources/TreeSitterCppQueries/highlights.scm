@@ -1,3 +1,4 @@
+; theme-language: cpp
 ; Functions
 
 (call_expression

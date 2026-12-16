@@ -10,9 +10,10 @@ struct IDEAgentWorkerSheet: View {
     private var workers: IDEAgentWorkers { agent.workers }
 
     private var ready: Bool {
-        agent.projectRoot != nil && !tasks.isEmpty && tasks.allSatisfy {
-            !$0.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-                !$0.choice.model.isEmpty && agent.settings.hasAcceptedDisclosure(for: $0.choice.provider)
+        agent.projectRoot != nil && !tasks.isEmpty && tasks.allSatisfy { task in
+            !task.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !task.choice.model.isEmpty
+                && agent.settings.hasAcceptedDisclosure(for: task.choice.provider)
         }
     }
 
@@ -27,7 +28,10 @@ struct IDEAgentWorkerSheet: View {
                         Label(workers.failures[index], systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange).textSelection(.enabled)
                     }
-                    ForEach(agent.conversations.filter { $0.delegation?.batchID == workers.batchID || ($0.id == agent.selectedID && $0.delegation?.branch != nil) }) { chat in
+                    ForEach(agent.conversations.filter { chat in
+                        chat.delegation?.batchID == workers.batchID
+                            || (chat.id == agent.selectedID && chat.delegation?.branch != nil)
+                    }) { chat in
                         HStack {
                             Button(chat.title) {
                                 agent.select(chat.id)
@@ -56,8 +60,12 @@ struct IDEAgentWorkerSheet: View {
                             TextField("Describe the task", text: $task.prompt, axis: .vertical)
                                 .lineLimit(2...6).textFieldStyle(.roundedBorder)
                             HStack {
-                                IDEAIModelPicker(settings: agent.settings, choice: task.choice, mode: .worker,
-                                    onSelect: { task.choice = $0 }, onManage: {
+                                IDEAIModelPicker(
+                                    settings: agent.settings,
+                                    choice: task.choice,
+                                    mode: .worker,
+                                    onSelect: { task.choice = $0 },
+                                    onManage: {
                                         dismiss()
                                         manage()
                                     })
@@ -83,7 +91,9 @@ struct IDEAgentWorkerSheet: View {
                 }
                 .padding(4)
             }
-            Text("Each task opens its own native chat with file tools only. Writers edit a separate branch from the project’s committed HEAD. Uncommitted changes stay in the original checkout.")
+            Text("Each task opens its own native chat with file tools only. "
+                + "Writers edit a separate branch from the project’s committed HEAD. "
+                + "Uncommitted changes stay in the original checkout.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 if !workers.busy {

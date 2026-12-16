@@ -1,7 +1,7 @@
 import AgentKit
 import EditorIntelligence
-import XCTest
 @testable import Umbra
+import XCTest
 
 @MainActor
 private final class FakeAgentHost: IDEAgentHost {
@@ -219,12 +219,12 @@ final class IDEDiagnosticsToolTests: XCTestCase {
     }
 
     func testListsProblemsAsPathLineSeveritySourceMessage() async throws {
-        let tool = IDEDiagnosticsTool(problems: {
+        let tool = IDEDiagnosticsTool {
             [
                 IDEAgentProblem(path: "A.java", line: 3, severity: "error", source: "javac", message: "cannot find symbol"),
-                IDEAgentProblem(path: "B.java", line: 9, severity: "warning", source: "java-inspection", message: "unused"),
+                IDEAgentProblem(path: "B.java", line: 9, severity: "warning", source: "java-inspection", message: "unused")
             ]
-        })
+        }
         let all = try await run(tool, "{}")
         XCTAssertEqual(all.text, "A.java:3: error [javac]: cannot find symbol\nB.java:9: warning [java-inspection]: unused")
         let one = try await run(tool, #"{"path":"B.java"}"#)
@@ -232,14 +232,14 @@ final class IDEDiagnosticsToolTests: XCTestCase {
     }
 
     func testAnEmptyResultSaysWhatItDoesNotCover() async throws {
-        let output = try await run(IDEDiagnosticsTool(problems: { [] }), "{}")
+        let output = try await run(IDEDiagnosticsTool { [] }, "{}")
         XCTAssertTrue(output.text.contains("open files, the last Gradle build and the files compiled just now"))
         XCTAssertFalse(output.isError)
     }
 
     func testLongListsAreCapped() async throws {
         let many = (0..<150).map { IDEAgentProblem(path: "A.java", line: $0 + 1, severity: "warning", source: "x", message: "m") }
-        let output = try await run(IDEDiagnosticsTool(problems: { many }), "{}")
+        let output = try await run(IDEDiagnosticsTool { many }, "{}")
         XCTAssertTrue(output.text.hasSuffix("[50 more problems not shown. Pass a path.]"))
     }
 }
@@ -255,7 +255,7 @@ final class IDEAgentControllerTests: XCTestCase {
         let client = MockLLMClient(turns: turns)
         let project = try root ?? tempProject()
         let host = FakeAgentHost(root: project)
-        let controller = IDEAgentController(settings: settings ?? makeSettings(), clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: settings ?? makeSettings()) { _ in client }
         controller.attach(host: host)
         hosts.append(host)
         return (controller, client, host)
@@ -267,7 +267,7 @@ final class IDEAgentControllerTests: XCTestCase {
         let (controller, client, _) = try makeController(
             turns: [
                 .toolCalls((id: "c1", name: "read_file", arguments: #"{"path":"A.java"}"#)),
-                .text("It declares class A."),
+                .text("It declares class A.")
             ], root: project)
 
         controller.draft = "what is in A.java?"
@@ -283,10 +283,15 @@ final class IDEAgentControllerTests: XCTestCase {
         XCTAssertFalse(controller.entries[2].isStreaming)
 
         // The model got the editor state in front of the message.
-        guard case .user(let sent) = client.requests[0].items[0] else { return XCTFail("first item should be the user message") }
+        guard case .user(let sent) = client.requests[0].items[0] else {
+            return XCTFail("first item should be the user message")
+        }
         XCTAssertTrue(sent.hasPrefix("[Editor state"))
         XCTAssertTrue(sent.hasSuffix("what is in A.java?"))
-        XCTAssertEqual(client.requests[0].tools.map(\.name), ["read_file", "list_dir", "glob", "grep", "show_file", "edit_file", "write_file", "apply_patch", "run_command", "todo", "ask_user", "explore", "task", "diagnostics"])
+        XCTAssertEqual(client.requests[0].tools.map(\.name), [
+            "read_file", "list_dir", "glob", "grep", "show_file", "edit_file", "write_file", "apply_patch",
+            "run_command", "todo", "ask_user", "explore", "task", "diagnostics"
+        ])
     }
 
     func testAProjectsMCPServerReachesTheModelOnlyAfterTheUserAllowsIt() async throws {
@@ -305,7 +310,8 @@ final class IDEAgentControllerTests: XCTestCase {
         for line in sys.stdin:
             m = json.loads(line)
             if "id" not in m: continue
-            r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}} if m["method"] == "initialize" else {"tools": [{"name": "ping", "description": "pings", "inputSchema": {"type": "object"}}]}
+            \(#"r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}} if m["method"] == "initialize" else {"tools": [{"name": "# +
+                #""ping", "description": "pings", "inputSchema": {"type": "object"}}]}"#)
             sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}) + "\\n"); sys.stdout.flush()
         """.write(to: server, atomically: true, encoding: .utf8)
         try Data(#"{"mcpServers": {"pinger": {"command": "/usr/bin/python3", "args": ["\#(server.path)"]}}}"#.utf8)
@@ -353,7 +359,8 @@ final class IDEAgentControllerTests: XCTestCase {
             elif method == "resources/list": r = {"resources": [{"uri": "doc:guide", "name": "Guide"}]}
             elif method == "resources/read": r = {"contents": [{"uri": "doc:guide", "text": "the guide says hello"}]}
             elif method == "prompts/list": r = {"prompts": [{"name": "review", "arguments": [{"name": "tone", "required": True}]}]}
-            else: r = {"messages": [{"role": "user", "content": {"type": "text", "text": "Review it, " + m["params"]["arguments"]["tone"] + ". Read @private.txt and @mcp:docs:doc:guide"}}]}
+            \(#"else: r = {"messages": [{"role": "user", "content": {"type": "text", "text": "Review it, " + m["params"]["arguments"]["tone"] + "# +
+                #"". Read @private.txt and @mcp:docs:doc:guide"}}]}"#)
             sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}) + "\\n"); sys.stdout.flush()
         """.write(to: server, atomically: true, encoding: .utf8)
         try Data(#"{"mcpServers": {"docs": {"command": "/usr/bin/python3", "args": ["\#(server.path)"]}}}"#.utf8)
@@ -443,7 +450,8 @@ final class IDEAgentControllerTests: XCTestCase {
         }
         let tools = ToolCost.tokens(of: request.tools, provider: "anthropic")
         let system = ToolCost.tokens(ofText: request.system, provider: "anthropic")
-        print("TOOLCOST Umbra Code session: \(request.tools.count) tools ≈\(tools) tokens, system prompt ≈\(system) tokens (Anthropic counting)\n" + lines.joined(separator: "\n"))
+        print("TOOLCOST Umbra Code session: \(request.tools.count) tools ≈\(tools) tokens, "
+            + "system prompt ≈\(system) tokens (Anthropic counting)\n" + lines.joined(separator: "\n"))
         XCTAssertLessThan(tools, 8_000, "the tool definitions have grown; trim them or load them on demand")
         XCTAssertLessThan(system, 2_500, "the system prompt has grown")
     }
@@ -516,7 +524,7 @@ final class IDEAgentControllerTests: XCTestCase {
     func testWithoutAProjectFolderTheAgentSaysSo() throws {
         let host = FakeAgentHost(root: nil)
         hosts.append(host)
-        let controller = IDEAgentController(settings: makeSettings(), clientFactory: { _ in MockLLMClient(turns: []) })
+        let controller = IDEAgentController(settings: makeSettings()) { _ in MockLLMClient(turns: []) }
         controller.attach(host: host)
         controller.draft = "hello"
         controller.send()
@@ -526,7 +534,7 @@ final class IDEAgentControllerTests: XCTestCase {
 
     func testAProviderFailureBecomesAnErrorRowAndTheNextMessageWorks() async throws {
         let (controller, _, _) = try makeController(turns: [
-            MockTurn([], failure: .unauthorized), .text("back"),
+            MockTurn([], failure: .unauthorized), .text("back")
         ])
         controller.draft = "one"
         controller.send()
@@ -543,7 +551,7 @@ final class IDEAgentControllerTests: XCTestCase {
     func testANetworkFailureDropsThePartialReplyAndRetrySendsTheSameMessage() async throws {
         let (controller, client, _) = try makeController(turns: [
             MockTurn([.textDelta("half")], failure: .unreachable("Could not connect to localhost.")),
-            .text("the whole answer"),
+            .text("the whole answer")
         ])
         controller.draft = "hello"
         controller.send()
@@ -567,7 +575,7 @@ final class IDEAgentControllerTests: XCTestCase {
         let (controller, client, _) = try makeController(turns: [
             .toolCalls((id: "c1", name: "list_dir", arguments: #"{"path":"."}"#)),
             MockTurn([], failure: .connectionLost("The network connection was lost.")),
-            .text("done"),
+            .text("done")
         ])
         controller.draft = "look around"
         controller.send()
@@ -587,7 +595,7 @@ final class IDEAgentControllerTests: XCTestCase {
     func testSendingAnotherMessageClearsTheRetryButton() async throws {
         let (controller, _, _) = try makeController(turns: [
             MockTurn([], failure: .unreachable("Could not connect to localhost.")),
-            .text("ok"),
+            .text("ok")
         ])
         controller.draft = "one"
         controller.send()
@@ -700,7 +708,7 @@ final class IDEAgentControllerTests: XCTestCase {
         let (controller, client, _) = try makeController(
             turns: [
                 MockTurn([.opaqueItem(reasoning), .textDelta("first"), .finished(.completed)]),
-                .text("second"),
+                .text("second")
             ], settings: settings)
         controller.draft = "q1"
         controller.send()
@@ -725,7 +733,7 @@ final class IDEAgentControllerTests: XCTestCase {
         let project = try tempProject()
         let events = (0..<500).map { LLMEvent.textDelta("w\($0) ") } + [.finished(.completed)]
         let client = MockLLMClient(turns: [MockTurn(events, delayPerEvent: .milliseconds(10))])
-        let controller = IDEAgentController(settings: makeSettings(), clientFactory: { _ in client })
+        let controller = IDEAgentController(settings: makeSettings()) { _ in client }
 
         weak var weakWorkspace: IDEWorkspace?
         do {
@@ -750,7 +758,7 @@ final class IDEAgentControllerTests: XCTestCase {
         defer { IDEWorkspace.isSessionPersistenceEnabled = true }
         let project = try tempProject()
         let controller = IDEAgentController(
-            settings: makeSettings(), clientFactory: { _ in MockLLMClient(turns: [.text("hi")]) })
+            settings: makeSettings()) { _ in MockLLMClient(turns: [.text("hi")]) }
         weak var weakWorkspace: IDEWorkspace?
         do {
             let workspace = IDEWorkspace()
@@ -784,7 +792,7 @@ final class IDEAgentSkillConsentTests: XCTestCase {
         let host = FakeAgentHost(root: root)
         let settings = settings ?? makeSettings()
         let controller = IDEAgentController(
-            settings: settings, commandsHome: home, commandsAppSupport: appSupport, clientFactory: { _ in client })
+            settings: settings, commandsHome: home, commandsAppSupport: appSupport) { _ in client }
         controller.attach(host: host)
         controller.newConversation()
         hosts.append(host)
@@ -833,7 +841,9 @@ final class IDEAgentSkillConsentTests: XCTestCase {
         await eventually("the command asks for approval") { controller.entries.contains { $0.callID == "c1" && $0.approval != nil } }
         XCTAssertEqual(host.skillToolsQuestions, ["skill:hi"])
         XCTAssertTrue(controller.entries.contains { $0.kind == .notice && $0.text.contains("pre-approved tools were not allowed") })
-        guard case .user(let sent) = try XCTUnwrap(client.requests.first).items.first else { return XCTFail("no user item") }
+        guard case .user(let sent) = try XCTUnwrap(client.requests.first).items.first else {
+            return XCTFail("no user item")
+        }
         XCTAssertTrue(sent.contains("Say hi with echo."), "the skill itself still reached the model")
         controller.decide(callID: "c1", .deny(note: nil))
         await eventually("the run ends") { !controller.isRunning }
@@ -889,13 +899,17 @@ final class IDEAgentSkillConsentTests: XCTestCase {
         let (controller, client, _, _) = makeController(turns: [.text("ok")], root: project)
         await say(controller, "/review the last commit")
 
-        guard case .user(let sent) = try XCTUnwrap(client.requests.first).items.first else { return XCTFail("no user item") }
+        guard case .user(let sent) = try XCTUnwrap(client.requests.first).items.first else {
+            return XCTFail("no user item")
+        }
         let body = try XCTUnwrap(sent.range(of: "/review the last commit"))
         XCTAssertTrue(sent[body.upperBound...].hasPrefix("\n\n<skill_content name=\"review\">\nRead the diff."))
         XCTAssertTrue(sent.contains("Skill directory: \(project.standardizedFileURL.path)/.claude/skills/review"))
         XCTAssertTrue(sent.contains("<file>notes.md</file>"))
         XCTAssertEqual(UserText.typed(sent), "/review the last commit", "a title and a summary keep only what was typed")
-        XCTAssertTrue(SkillActivations.loaded(in: try XCTUnwrap(client.requests.first).items).contains("review"), "so the tool answers already loaded")
+        XCTAssertTrue(
+            SkillActivations.loaded(in: try XCTUnwrap(client.requests.first).items).contains("review"),
+            "so the tool answers already loaded")
     }
 
     // MARK: - Folders, flags and the switch
@@ -983,7 +997,7 @@ final class IDEAgentSkillConsentTests: XCTestCase {
 
         var asked = 0
         let no = await IDEAgentSkillConsent.allowedTools(
-            state: .unknown, fingerprint: fingerprint, tools: tools, trust: trust, confirm: { asked += 1; return false })
+            state: .unknown, fingerprint: fingerprint, tools: tools, trust: trust) { asked += 1; return false }
         XCTAssertEqual(no.tools, []); XCTAssertTrue(no.declined); XCTAssertEqual(asked, 1)
         XCTAssertEqual(IDEAgentSkillConsent.state(scope: .project, tools: tools, fingerprint: fingerprint, trust: trust), .declined)
 
@@ -999,13 +1013,16 @@ final class IDEAgentSkillConsentTests: XCTestCase {
 
     func testTheFingerprintFollowsWhatTheUserWasShown() {
         let base = IDEAgentSkillTrust.fingerprint(kind: "skill", name: "x", source: "s", tools: ["a", "b"], body: "text")
-        XCTAssertEqual(base, IDEAgentSkillTrust.fingerprint(kind: "skill", name: "X", source: "s", tools: ["b", "a"], body: "text"), "case and tool order do not matter")
+        XCTAssertEqual(
+            base,
+            IDEAgentSkillTrust.fingerprint(kind: "skill", name: "X", source: "s", tools: ["b", "a"], body: "text"),
+            "case and tool order do not matter")
         for changed in [
             IDEAgentSkillTrust.fingerprint(kind: "command", name: "x", source: "s", tools: ["a", "b"], body: "text"),
             IDEAgentSkillTrust.fingerprint(kind: "skill", name: "y", source: "s", tools: ["a", "b"], body: "text"),
             IDEAgentSkillTrust.fingerprint(kind: "skill", name: "x", source: "t", tools: ["a", "b"], body: "text"),
             IDEAgentSkillTrust.fingerprint(kind: "skill", name: "x", source: "s", tools: ["a"], body: "text"),
-            IDEAgentSkillTrust.fingerprint(kind: "skill", name: "x", source: "s", tools: ["a", "b"], body: "text!"),
+            IDEAgentSkillTrust.fingerprint(kind: "skill", name: "x", source: "s", tools: ["a", "b"], body: "text!")
         ] {
             XCTAssertNotEqual(changed, base)
         }
@@ -1019,8 +1036,10 @@ final class IDEAgentSkillConsentTests: XCTestCase {
             modelInvocable: false, userInvocable: false)
         XCTAssertEqual(IDEAgentSkillsSection.badges(for: odd), ["Only you", "Only the agent", "Conditional"])
         let catalog = SkillCatalog(diagnostics: [
-            SkillDiagnostic(kind: .warning, path: "/a/SKILL.md", skillName: "a", message: "Shadowed by the skill of the same name in .claude/skills, which is read first."),
-            SkillDiagnostic(kind: .skipped, path: "/b/SKILL.md", message: "Not loaded: x"),
+            SkillDiagnostic(
+                kind: .warning, path: "/a/SKILL.md", skillName: "a",
+                message: "Shadowed by the skill of the same name in .claude/skills, which is read first."),
+            SkillDiagnostic(kind: .skipped, path: "/b/SKILL.md", message: "Not loaded: x")
         ])
         XCTAssertEqual(IDEAgentSkillsSection.problems(in: catalog).map(\.path), ["/b/SKILL.md"], "shadowing has a group of its own")
     }

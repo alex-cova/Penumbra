@@ -29,6 +29,7 @@ final class JavaSemanticWalker {
     private var scopes: [[String: Binding]] = []
     private var pending: [Pending] = []
     private var declaredTypes: [String: JavaSemanticTokenKind] = [:]
+    private var enumEntries: [String: Set<String>] = [:]
     private var staticMethodNames: Set<String> = []
     private var staticImportedMembers: Set<String> = []
     private var visited = 0
@@ -120,6 +121,14 @@ final class JavaSemanticWalker {
         var stack = [root]
         while let node = stack.popLast() {
             if let kind = Self.typeDeclarations[node.type], let name = node.child(byFieldName: "name") {
+                // A simple qualifier cannot distinguish nested types sharing the same name.
+                if kind == .enumType, declaredTypes[name.text] == nil, let body = node.child(byFieldName: "body") {
+                    enumEntries[name.text] = Set(body.namedChildren.compactMap {
+                        $0.type == "enum_constant" ? $0.child(byFieldName: "name")?.text : nil
+                    })
+                } else {
+                    enumEntries[name.text] = nil
+                }
                 declaredTypes[name.text] = kind
             }
             if node.type == "method_declaration", let name = node.child(byFieldName: "name"),
@@ -174,6 +183,10 @@ final class JavaSemanticWalker {
             return walkCreation(node)
         case "field_access":
             return walkFieldAccess(node)
+        case "element_value_pair":
+            // The annotation key is not a reference to a local with the same spelling.
+            guard let value = node.child(byFieldName: "value") else { return true }
+            return walk(value)
         case "marker_annotation", "annotation":
             return walkAnnotation(node)
         case "type_identifier":
@@ -419,6 +432,10 @@ final class JavaSemanticWalker {
             }
         }
         if let field {
+            if isStaticAccess, let object, enumEntries[object.text]?.contains(field.text) == true {
+                emit(field, .enumConstant)
+                return true
+            }
             let isConstantName = field.text.allSatisfy { $0.isUppercase || $0.isNumber || $0 == "_" } && field.text.contains { $0.isUppercase }
             emit(field, .field, isStatic: isStaticAccess, isFinal: isConstantName)
         }

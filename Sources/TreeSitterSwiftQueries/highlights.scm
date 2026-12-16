@@ -1,3 +1,4 @@
+; theme-language: swift
 [
   "."
   ";"

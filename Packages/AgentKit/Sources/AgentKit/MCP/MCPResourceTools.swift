@@ -35,7 +35,9 @@ public struct MCPListResourcesTool: AgentTool {
             names = [wanted]
         }
         let entries = await hub.resources.filter { names.contains($0.server) }
-        guard !entries.isEmpty else { return "No resources are listed." }
+        guard !entries.isEmpty else {
+            return "No resources are listed."
+        }
         let text = entries.map { entry in
             var line = "\(entry.server)  \(entry.resource.uri)  \(entry.resource.name)"
             if let mimeType = entry.resource.mimeType { line += " (\(mimeType))" }
@@ -62,7 +64,7 @@ public struct MCPReadResourceTool: AgentTool {
             description: "Read one resource of a connected service, by the URI list_mcp_resources gave.",
             parameters: [
                 ToolParameter("server", .string, "The service the resource belongs to."),
-                ToolParameter("uri", .string, "The resource's URI, as listed."),
+                ToolParameter("uri", .string, "The resource's URI, as listed.")
             ])
     }
 

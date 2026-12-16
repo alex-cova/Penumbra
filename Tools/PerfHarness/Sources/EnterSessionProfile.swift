@@ -17,13 +17,21 @@ import PenumbraLanguages
 /// Backspace so every position is measured on the same text.
 @MainActor
 enum EnterSessionProfile {
-    static func run(pathOrSynthetic: String, lines: Int, samples: Int, holdSeconds: Double = 0, enterOnly: Bool = false, diagnostics: Int = 0) {
+    static func themedJavaState(text: String, themeID: String) -> TextViewState {
+        guard let palette = ThemeCatalog.all.first(where: { $0.id == themeID }) else {
+            fatalError("Unknown benchmark theme \(themeID)")
+        }
+        let theme = PaletteTheme(palette: palette, postscriptName: nil)
+        return TextViewState(text: text, theme: theme, language: TreeSitterLanguage.bundled(forIdentifier: "java") ?? .java)
+    }
+
+    static func run(pathOrSynthetic: String, lines: Int, samples: Int, holdSeconds: Double = 0, enterOnly: Bool = false, diagnostics: Int = 0, themeID: String? = nil) {
         let text = pathOrSynthetic == "synthetic" || pathOrSynthetic == "-"
             ? syntheticJava(lines: lines)
             : ((try? String(contentsOfFile: pathOrSynthetic, encoding: .utf8)) ?? syntheticJava(lines: lines))
         let file = pathOrSynthetic == "synthetic" || pathOrSynthetic == "-" ? "synthetic-\(lines)" : pathOrSynthetic
         let sizeBytes = UInt64(text.utf8.count)
-        let (window, textView) = makeTextView(text: text)
+        let (window, textView) = makeTextView(text: text, themeID: themeID)
         defer { window.close() }
         if diagnostics > 0 {
             // Evenly spread zero-length warnings: stresses the per-edit marker shift and
@@ -305,7 +313,7 @@ enum EnterSessionProfile {
         }
     }
 
-    private static func makeTextView(text: String) -> (NSWindow, TextView) {
+    private static func makeTextView(text: String, themeID: String?) -> (NSWindow, TextView) {
         let frame = CGRect(x: 0, y: 0, width: 1200, height: 900)
         let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         let textView = TextView(frame: frame)
@@ -321,7 +329,9 @@ enum EnterSessionProfile {
         textView.languageIdentifier = "java"
         window.contentView = textView
         window.makeKeyAndOrderFront(nil)
-        textView.setState(TextViewState(text: text, language: TreeSitterLanguage.bundled(forIdentifier: "java") ?? .java))
+        let state = themeID.map { themedJavaState(text: text, themeID: $0) }
+            ?? TextViewState(text: text, language: TreeSitterLanguage.bundled(forIdentifier: "java") ?? .java)
+        textView.setState(state)
         textView.layoutIfNeeded()
         Measurement.pumpRunLoop(seconds: 1.5)
         if ProcessInfo.processInfo.environment["PENUMBRA_CODE_VISION"] != nil {

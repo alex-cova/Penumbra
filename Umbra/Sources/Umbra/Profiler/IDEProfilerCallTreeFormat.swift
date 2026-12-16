@@ -10,8 +10,12 @@ enum IDEProfilerCallTreeFormat {
 
     /// `55.5%`, `< 1 %` below one percent (the way IntelliJ writes it), `0%` for nothing.
     static func percentText(_ percent: Double) -> String {
-        if percent <= 0 { return "0%" }
-        if percent < 1 { return "< 1 %" }
+        if percent <= 0 {
+            return "0%"
+        }
+        if percent < 1 {
+            return "< 1 %"
+        }
         return String(format: "%.1f%%", percent)
     }
 
@@ -19,7 +23,9 @@ enum IDEProfilerCallTreeFormat {
 
     /// `+4,414 library calls`, `+1 library call`; nil for none.
     static func libraryCallsText(_ count: Int) -> String? {
-        guard count > 0 else { return nil }
+        guard count > 0 else {
+            return nil
+        }
         return "+\(count.formatted()) library \(count == 1 ? "call" : "calls")"
     }
 
