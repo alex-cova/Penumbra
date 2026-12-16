@@ -15,7 +15,7 @@ struct IDEAgentEntry: Identifiable, Equatable {
         case subagent
     }
 
-    let id = UUID()
+    var id = UUID()
     var kind: Kind
     /// The message text, or a tool call's arguments as JSON.
     var text: String
@@ -73,6 +73,8 @@ struct IDEAgentEntry: Identifiable, Equatable {
     var canRetry = false
     /// For the notice of an interrupted run: the saved steps are in the history, and Resume carries on from them.
     var canResume = false
+    /// For the notice of an MCP server that needs signing in. Not saved with the chat.
+    var mcpSignIn: IDEMCPSignInTarget?
 
     /// The helper agents this row shows (`IDEAgentSubagents`): a `.subagent` row's one, a call's children.
     var subagentIDs: [String] = []

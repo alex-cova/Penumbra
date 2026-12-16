@@ -616,7 +616,6 @@ private struct IDEProfilerCallTree: View {
 }
 
 private struct IDEProfilerFlatTree: View {
-    @Environment(IDEWorkspace.self) private var workspace
     let session: IDEProfilerSession
     let tree: JavaProfileTree
     let symbols: JavaProfileSymbols
@@ -626,6 +625,7 @@ private struct IDEProfilerFlatTree: View {
     @State private var expanded: Set<Int> = []
     @State private var selectedNode: Int?
     @State private var typeahead = IDETypeaheadBuffer()
+    @State private var libraryCalls: [Int] = []
     @FocusState private var isListFocused: Bool
 
     var body: some View {
@@ -638,6 +638,7 @@ private struct IDEProfilerFlatTree: View {
                             session: session, tree: tree, symbols: symbols, row: row,
                             isSelected: isSelected(row),
                             allowsTransforms: allowsTransforms, comparison: comparison,
+                            libraryCalls: row.node < libraryCalls.count ? libraryCalls[row.node] : 0,
                             onSelect: { select(row) },
                             onActivate: { activate(row) }
                         )
@@ -657,6 +658,19 @@ private struct IDEProfilerFlatTree: View {
             }
             .onAppear { seedHottest() }
             .onChange(of: resetID) { _, _ in seedHottest(resetting: true) }
+            .task(id: resetID) { computeLibraryCalls() }
+        }
+    }
+
+    /// The "+N library calls" of closed rows, for the tree shown (a merged tree has no origins to ask).
+    private func computeLibraryCalls() {
+        guard comparison == nil else {
+            libraryCalls = []
+            return
+        }
+        libraryCalls = IDEProfilerCallTreeFormat.libraryCallCounts(tree: tree) { frame in
+            let origin = session.origin(ofMethod: symbols.frame(frame).method)
+            return origin == .library || origin == .jdk
         }
     }
 
@@ -725,7 +739,7 @@ private struct IDEProfilerFlatTree: View {
             return handleReturn(current: current)
         case .escape:
             typeahead.reset()
-            workspace.focusActiveEditor()
+            session.focusEditor?()
             return .handled
         default:
             guard let character = IDEListTypeahead.character(from: press) else {
@@ -791,6 +805,8 @@ private struct IDEProfilerTreeNodeView: View {
     var allowsTransforms = true
     /// Set for a differential tree: the numbers are shares before and now, and their change.
     var comparison: JavaProfileComparison?
+    /// Library and JDK call nodes below this row; shown while the row is closed.
+    var libraryCalls = 0
     let onSelect: () -> Void
     let onActivate: () -> Void
 
@@ -808,33 +824,41 @@ private struct IDEProfilerTreeNodeView: View {
             }
             return tree.totalCount(of: parent)
         }()
+        let share = session.percent(total, of: denominator)
+        let line = frame >= 0 ? symbols.frame(frame).line : 0
         return HStack(spacing: IDEAppearance.Spacing.xs) {
+            if comparison == nil {
+                // The share leads the row, as in IntelliJ, so the eye can run down one column.
+                Text(IDEProfilerCallTreeFormat.percentText(share))
+                    .font(IDEAppearance.Typography.monoSmall)
+                    .foregroundStyle(IDEProfilerCallTreeFormat.isHot(share) ? IDEAppearance.ColorToken.error : IDEAppearance.ColorToken.foreground)
+                    .frame(width: Self.numberWidth, alignment: .trailing)
+            }
             if row.canDisclose {
                 IDEDisclosureChevron(isExpanded: row.isExpanded, size: 10, width: 12)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             } else {
                 Spacer().frame(width: 12)
             }
-            Text(IDEFlameGraphNSView.label(frame: frame, symbols: symbols))
+            signatureText(of: frame)
                 .font(IDEAppearance.Typography.body)
-                .fontWeight(isSelected ? .semibold : .regular)
                 .lineLimit(1)
-            if frame >= 0, symbols.frame(frame).line > 0 {
-                Text(":\(symbols.frame(frame).line)")
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            if !row.isExpanded, comparison == nil, let hint = IDEProfilerCallTreeFormat.libraryCallsText(libraryCalls) {
+                Text(hint)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.accent)
+                    .lineLimit(1)
             }
             Spacer(minLength: 0)
             if let comparison {
                 comparisonNumbers(of: row.node, in: comparison)
-            } else {
-                Text(String(format: "%.1f%%", session.percent(total, of: denominator)))
-                    .font(IDEAppearance.Typography.monoSmall)
-                Text(String(format: "self %.1f%%", session.percent(own, of: denominator)))
+            } else if own > 0 {
+                Text("self " + IDEProfilerCallTreeFormat.percentText(session.percent(own, of: denominator)))
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
         }
+        .help(line > 0 ? "line \(line)" : "")
         .padding(.leading, CGFloat(row.depth) * 14 + CGFloat(IDEAppearance.Spacing.sm))
         .padding(.trailing, IDEAppearance.Spacing.sm)
         .padding(.vertical, IDEAppearance.Spacing.tight)
@@ -865,6 +889,15 @@ private struct IDEProfilerTreeNodeView: View {
 }
 
 extension IDEProfilerTreeNodeView {
+    /// `package.Class.`**`method`**`(Params)`: the class and parameters dimmed, the name bold.
+    fileprivate func signatureText(of frame: Int32) -> Text {
+        let signature = IDEProfilerCallTreeFormat.signature(frame: frame, symbols: symbols)
+        let muted = IDEAppearance.ColorToken.muted
+        return Text(signature.prefix).foregroundStyle(muted)
+            + Text(signature.name).fontWeight(.semibold).foregroundStyle(IDEAppearance.ColorToken.foreground)
+            + Text(signature.parameters).foregroundStyle(muted)
+    }
+
     /// Before and now as a share of each recording's total (or of the parent's, when the tables
     /// are in percent of parent), and the difference in percentage points.
     @ViewBuilder

@@ -82,6 +82,105 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
     }
 
+    /// Runs `body` with the light or dark UI scheme and puts the saved one back, so a snapshot pass can
+    /// draw both without leaving the process in the wrong theme.
+    private func withScheme(dark: Bool, _ body: () async throws -> Void) async rethrows {
+        let store = IDEThemeStore.shared
+        let saved = store.scheme
+        store.setScheme(dark ? IDEUmbraUIColorScheme.shared : IDEUmbraLightUIColorScheme.shared)
+        defer { store.setScheme(saved) }
+        try await body()
+    }
+
+    /// Both placements, both appearances, at the widths the plan names: the dock's minimum, 379 and 380 around
+    /// the transcript's minimap breakpoint, and AI mode with the inspector closed and open. One deterministic
+    /// conversation (`IDEAgentChatFixture`) is built up checkpoint by checkpoint. With `AI_MODE_PNG_DIR` set this
+    /// writes the "before" pictures for `docs/AGENT_CHAT_UX_PLAN.md`; without it, it only checks that each
+    /// layout has a size.
+    func testConversationBaseline() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+
+        let dockWidths: [CGFloat] = [IDEAppearance.Spacing.sidebarMinWidth, 379, 380]
+        for checkpoint in IDEAgentChatFixture.Checkpoint.allCases {
+            IDEAgentChatFixture.apply(checkpoint, to: chat)
+            for dark in [false, true] {
+                let scheme = dark ? "dark" : "light"
+                try await withScheme(dark: dark) {
+                    for width in dockWidths {
+                        try await renderDocked("baseline-\(checkpoint.rawValue)-docked-\(Int(width))-\(scheme)", width: width, height: 820)
+                    }
+                    workspace.mode.showAIMode()
+                    workspace.mode.showsAIInspector = false
+                    try await render("baseline-\(checkpoint.rawValue)-ai-closed-\(scheme)")
+                    workspace.mode.showsAIInspector = true
+                    try await render("baseline-\(checkpoint.rawValue)-ai-inspector-\(scheme)")
+                    workspace.mode.showsAIInspector = false
+                    workspace.mode.current = .editor
+                }
+            }
+        }
+    }
+
+    /// Markdown tables as grids: a compact comparison and the fixture's eight-column table, docked at 320 and
+    /// 380 and in AI mode, light and dark. Copying a table gives back the Markdown it was written as.
+    func testMarkdownTables() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        let compact = "| Tool | Stars | Speed |\n|---|--:|:-:|\n| Alpha | 1,200 | fast |\n| Beta | 85 | slow |"
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Compare the two tools, then the rounding modes."))
+        chat.handle(.assistantMessage("Two tools:\n\n\(compact)\n\nAnd the rounding modes:\n\n\(IDEAgentChatFixture.wideTable)\n\nThe rest of the answer stays inside the viewport."))
+
+        for block in IDEAgentMarkdown.parse(chat.entries.last?.text ?? "") {
+            if case .table(let table) = block {
+                XCTAssertTrue([compact, IDEAgentChatFixture.wideTable].contains(table.source), "copying a table reproduces its Markdown")
+            }
+        }
+        for dark in [false, true] {
+            let scheme = dark ? "dark" : "light"
+            try await withScheme(dark: dark) {
+                for width: CGFloat in [320, 380] {
+                    try await renderDocked("tables-docked-\(Int(width))-\(scheme)", width: width, height: 820)
+                }
+                workspace.mode.showAIMode()
+                workspace.mode.showsAIInspector = false
+                try await render("tables-ai-\(scheme)", width: 1000)
+                workspace.mode.current = .editor
+            }
+        }
+    }
+
+    /// File links in prose: a document icon and a tinted label instead of an underline, for a Markdown destination
+    /// and a citation, beside an ordinary web link; and the Files menu under the message.
+    func testFileLinksInProse() async throws {
+        let project = base.appendingPathComponent("MyProject")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent("docs"), withIntermediateDirectories: true)
+        try "# Plan\n".write(to: project.appendingPathComponent("docs/PLAN.md"), atomically: true, encoding: .utf8)
+        try FileManager.default.createDirectory(at: project.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        try "struct Foo {}\n".write(to: project.appendingPathComponent("Sources/Foo.swift"), atomically: true, encoding: .utf8)
+        workspace.openProjectFolder(project)
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Where is the plan?"))
+        chat.handle(.assistantMessage("""
+            See [Plan](docs/PLAN.md#L1) for the details, the type is in Sources/Foo.swift:1, and the \
+            [docs](https://example.com/docs) are online. A missing [file](docs/NOPE.md) stays a link.
+            """))
+        XCTAssertEqual(
+            IDEAgentFileLinks.references(in: chat.entries.last?.text ?? "", under: project).map(\.path),
+            ["docs/PLAN.md", "Sources/Foo.swift"], "the Files menu lists the project files that exist, once each")
+        for dark in [false, true] {
+            try await withScheme(dark: dark) {
+                try await renderDocked("links-docked-\(dark ? "dark" : "light")", width: 380, height: 320)
+            }
+        }
+    }
+
     /// The docked panel's message box: empty, then with a long draft that grows it to its cap.
     func testTheDockedComposer() async throws {
         workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
@@ -214,14 +313,14 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try await renderDocked("docked-commands-job-stopped")
     }
 
-    private func renderDocked(_ name: String) async throws {
+    private func renderDocked(_ name: String, width: CGFloat = 420, height: CGFloat = 820) async throws {
         let view = IDEAgentPanel(agent: workspace.agent)
             .environment(workspace)
-            .frame(width: 420, height: 820)
+            .frame(width: width, height: height)
             .background(IDEAppearance.ColorToken.panel)
             .preferredColorScheme(IDEAppearance.preferredColorScheme)
         let host = NSHostingView(rootView: view)
-        host.frame = NSRect(x: 0, y: 0, width: 420, height: 820)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
         let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         host.layoutSubtreeIfNeeded()
@@ -232,6 +331,49 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         host.cacheDisplay(in: host.bounds, to: rep)
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
         try rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+    }
+
+    /// The strip above the message box in the states the plan names: a failed run with its Retry, a request waiting
+    /// to be retried with two messages queued (one collapsed line), and an approval on screen (the card, no bar).
+    func testRunLanes() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Run the invoice tests and fix what fails."))
+        var failure = IDEAgentEntry(kind: .error, text: "The provider could not be reached: the network connection was lost.")
+        failure.canRetry = true
+        chat.appendEntryForTesting(failure)
+        try await renderDocked("lane-failed-380", width: 380, height: 420)
+
+        chat.setRunningForTesting(true)
+        chat.handle(.retryScheduled(attempt: 2, delay: 30))
+        chat.enqueue("Also check the rounding in Line.java")
+        chat.enqueue("And update the changelog")
+        try await renderDocked("lane-retry-queue-380", width: 380, height: 420)
+    }
+
+    /// The message box when there is little room: the narrowest dock, a long model name, an attachment and a
+    /// several-line draft. The permission chip and Send stay inside the card at every width.
+    func testComposerInANarrowDock() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        workspace.agent.settings.model = "claude-sonnet-5-5-extended-thinking-preview"
+        IDEAgentChatFixture.apply(.streaming, to: chat)
+        let png = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor.systemTeal.setFill()
+            rect.fill()
+            return true
+        }
+        if let data = png.tiffRepresentation.flatMap({ NSBitmapImageRep(data: $0) })?.representation(using: .png, properties: [:]) {
+            chat.attachImages([IDEAttachedImage(mediaType: "image/png", data: data, pixelSize: CGSize(width: 8, height: 8))])
+        }
+        workspace.agent.draft = "Explain why the second test fails\nand what changed in the parser\nsince the last release."
+        for width in [IDEAgentLayoutMetrics.dockMinWidth, 340, 420] {
+            try await renderDocked("composer-narrow-\(Int(width))", width: CGFloat(width), height: 640)
+        }
     }
 
     /// Helper agents in the docked chat (a card waiting on a nested one), one helper's own page in the
@@ -343,6 +485,76 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
         let diff = try XCTUnwrap(workspace.diffs.sessions.session(for: document.id))
         XCTAssertEqual(diff.request.workingTreePath, worktreeFile.path)
+    }
+
+    /// Review changes from a "files changed" card goes to that chat's changes in the placement the window is in:
+    /// the inspector's Changes tab in AI mode, the panel's Changes popover when docked. Either way the chat is
+    /// selected first, so a file's diff comes from its own worktree.
+    func testReviewChangesGoesToThatChatsChangesWhereverTheWindowIs() throws {
+        let project = base.appendingPathComponent("MyProject")
+        let checkout = base.appendingPathComponent("Worktree2")
+        try FileManager.default.createDirectory(at: checkout, withIntermediateDirectories: true)
+        try "main\n".write(to: project.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        try "worktree\n".write(to: checkout.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        workspace.openProjectFolder(project)
+        let first = workspace.agent.selected
+        first.rootOverride = checkout
+        first.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Edit A"))
+        workspace.agent.newConversation()
+        let second = workspace.agent.selected
+        XCTAssertNotEqual(first.id, second.id)
+
+        // Docked: the chat is selected, the panel is shown and the popover is asked for.
+        let before = workspace.agent.changesRequest
+        workspace.agentEntry.reviewChanges(conversationID: first.id)
+        XCTAssertEqual(workspace.agent.selected.id, first.id)
+        XCTAssertTrue(workspace.agent.isPanelVisible)
+        XCTAssertEqual(workspace.agent.changesRequest, before + 1)
+
+        // AI mode: the inspector's Changes tab.
+        workspace.agent.select(second.id)
+        workspace.mode.showAIMode(tab: .code)
+        workspace.mode.showsAIInspector = false
+        workspace.mode.aiInspectorTab = .plan
+        workspace.agentEntry.reviewChanges(conversationID: first.id)
+        XCTAssertEqual(workspace.agent.selected.id, first.id)
+        XCTAssertTrue(workspace.mode.showsAIInspector)
+        XCTAssertEqual(workspace.mode.aiInspectorTab, .changes)
+        XCTAssertEqual(workspace.agent.changesRequest, before + 1, "the popover belongs to the docked panel")
+
+        // The file opens beside the chat, from the selected chat's worktree.
+        first.showDiff(for: IDEAgentFileChange(path: "A.txt", original: "before\n"))
+        XCTAssertTrue(workspace.mode.showsChatEditor)
+        let document = try XCTUnwrap(workspace.workbench.activePane.selectedDocument)
+        let diff = try XCTUnwrap(workspace.diffs.sessions.session(for: document.id))
+        XCTAssertEqual(diff.request.workingTreePath, checkout.appendingPathComponent("A.txt").path)
+    }
+
+    /// The summary on a finished run's card: what changed, whether it was checked, Review first and Revert last.
+    func testTheFinishedRunSummary() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.agent.settings.acceptDisclosure(for: .anthropic)
+        let chat = workspace.agent.selected
+        chat.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5", reasoningEffort: "high")
+        chat.appendEntryForTesting(IDEAgentEntry(kind: .user, text: "Fix the rounding in InvoiceTotals and run its tests."))
+        chat.handle(.toolCallStarted(id: "t", name: "run_tests"))
+        chat.handle(.toolCallArguments(id: "t", name: "run_tests", arguments: #"{"tests":["InvoiceTotalsTest"]}"#))
+        chat.handle(.toolCallFinished(
+            id: "t", name: "run_tests",
+            output: ToolOutput.error("`gradle test --tests InvoiceTotalsTest` failed (exit code 1) in 3.0 s.\nTests: 9 run, 1 failed, 0 skipped.")))
+        chat.handle(.assistantMessage("One test still fails: `mixedCurrencies` expects 10.01."))
+        var card = IDEAgentEntry(kind: .changes, text: "")
+        card.run = UUID()
+        card.fileChanges = [
+            IDEAgentFileChange(path: "src/main/java/InvoiceTotals.java", original: "a\n"),
+            IDEAgentFileChange(path: "src/test/java/InvoiceTotalsTest.java", original: "b\n"),
+            IDEAgentFileChange(path: "src/main/java/Line.java", original: "c\n"),
+        ]
+        chat.appendEntryForTesting(card)
+        try await renderDocked("finished-summary-380", width: 380, height: 420)
+        let verification = chat.verification(forChangesCard: card.id)
+        XCTAssertTrue(verification.isFailure)
+        XCTAssertEqual(verification.detail, "Tests: 9 run, 1 failed, 0 skipped.")
     }
 
     /// Code with its Changes, Plan and Browser panel open, after a run that edited a file and kept a checklist.

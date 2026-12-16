@@ -124,6 +124,13 @@ final class IDEMCPStore {
     private(set) var hiddenTools: [String: [String]] { didSet { persist(hiddenTools, Keys.hidden) } }
     /// What each server offered when it last started, for the Settings list.
     private(set) var knownTools: [String: [IDEMCPKnownTool]] { didSet { persist(knownTools, Keys.known) } }
+    /// Servers whose resources the model may list and read, as `grantKey`s: off unless the user turns
+    /// it on for exactly that server from exactly that origin.
+    private(set) var resourceGrants: Set<String> { didSet { defaults.set(resourceGrants.sorted(), forKey: Keys.resources) } }
+    /// Counts sign-ins and sign-outs by credential key, so a hub that used the old state restarts.
+    private(set) var signInGenerations: [String: Int] = [:]
+    /// One per credential for every window, so two of them do not refresh the same token at once.
+    @ObservationIgnored private var authorizers: [String: MCPOAuthAuthorizer] = [:]
     /// Per server, how its tools are loaded (by name; absent means Automatic).
     private(set) var loadingChoices: [String: String] { didSet { defaults.set(loadingChoices, forKey: Keys.loading) } }
 
@@ -135,6 +142,7 @@ final class IDEMCPStore {
         static let hidden = "umbra.agent.mcpHidden"
         static let known = "umbra.agent.mcpKnownTools"
         static let loading = "umbra.agent.mcpLoading"
+        static let resources = "umbra.agent.mcpResourceAccess"
     }
 
     init(defaults: UserDefaults, keyStore: any IDEAgentKeyStore) {
@@ -147,6 +155,7 @@ final class IDEMCPStore {
         hiddenTools = defaults.data(forKey: Keys.hidden).flatMap { try? JSONDecoder().decode([String: [String]].self, from: $0) } ?? [:]
         knownTools = defaults.data(forKey: Keys.known).flatMap { try? JSONDecoder().decode([String: [IDEMCPKnownTool]].self, from: $0) } ?? [:]
         loadingChoices = defaults.dictionary(forKey: Keys.loading) as? [String: String] ?? [:]
+        resourceGrants = Set(defaults.stringArray(forKey: Keys.resources) ?? [])
     }
 
     private func persist<T: Encodable>(_ value: T, _ key: String) {
@@ -211,6 +220,56 @@ final class IDEMCPStore {
 
     func remember(_ tools: [IDEMCPKnownTool], server: String) { knownTools[server] = tools }
 
+    // MARK: - Resources for the model
+
+    /// Where a server came from: added in Settings, or listed by one project's files. What the user
+    /// grants one origin never reaches another, even for the same name, command or URL.
+    nonisolated static let userScope = "user"
+
+    nonisolated static func projectScope(_ root: URL) -> String {
+        "project:" + root.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+
+    nonisolated static func grantKey(of config: MCPServerConfig, scope: String) -> String {
+        SHA256.hash(data: Data((scope + "\n" + config.canonicalText).utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func allowsModelResources(_ key: String) -> Bool { resourceGrants.contains(key) }
+
+    func setModelResources(_ allowed: Bool, key: String) {
+        if allowed { resourceGrants.insert(key) } else { resourceGrants.remove(key) }
+    }
+
+    func modelResourcesBinding(key: String) -> Binding<Bool> {
+        Binding(get: { self.allowsModelResources(key) }, set: { self.setModelResources($0, key: key) })
+    }
+
+    // MARK: - Sign-ins
+
+    var oauthStore: IDEMCPOAuthKeychainStore { IDEMCPOAuthKeychainStore(keyStore: keyStore) }
+
+    /// Asked of the Keychain's attributes, so it never prompts.
+    func isSignedIn(_ key: String) -> Bool {
+        _ = signInGenerations[key]
+        return (try? keyStore.contains(account: IDEMCPOAuthKeychainStore.account(key))) == true
+    }
+
+    func noteSignInChanged(_ key: String) { signInGenerations[key, default: 0] += 1 }
+
+    func authorizer(for target: IDEMCPSignInTarget) -> MCPOAuthAuthorizer {
+        let cacheKey = target.key + "\n" + MCPOAuth.canonicalResource(target.url)
+        if let found = authorizers[cacheKey] { return found }
+        let made = MCPOAuthAuthorizer(store: oauthStore, key: target.key, endpoint: target.url)
+        authorizers[cacheKey] = made
+        return made
+    }
+
+    /// Forgets the credential and asks the server to revoke it.
+    func signOut(_ target: IDEMCPSignInTarget) async {
+        await authorizer(for: target).signOut()
+        noteSignInChanged(target.key)
+    }
+
     // MARK: - Added servers
 
     /// Adds a server from a typed command line and `KEY=VALUE` lines. Turning "Use" on is a separate
@@ -245,6 +304,14 @@ final class IDEMCPStore {
 
     func remove(id: UUID) {
         if let entry = servers.first(where: { $0.id == id }) {
+            // Adding the same server again starts from no grant, and signed out unless another
+            // entry with the same address still uses the sign-in.
+            let config = config(for: entry)
+            resourceGrants.remove(Self.grantKey(of: config, scope: Self.userScope))
+            if let target = Self.signInTarget(of: config, scope: Self.userScope), isSignedIn(target.key),
+               !servers.contains(where: { $0.id != id && Self.signInTarget(of: self.config(for: $0), scope: Self.userScope)?.key == target.key }) {
+                Task { await signOut(target) }
+            }
             for key in entry.envKeys + entry.headerKeys { try? keyStore.delete(account: Self.account(id, key)) }
         }
         servers.removeAll { $0.id == id }

@@ -147,6 +147,20 @@ The opt-in inventory resolved all 12 presets on one Mac. Seven completed `initia
 - In the other direction, `ACPAgentEndpoint` with a session store supports list, load, resume, close and delete. Load replays saved text and tool records. Resume skips replay. History stores tool output as text, so replay cannot reconstruct the original error flag. The endpoint has no remote fork or model switch. It supports permission configuration, modes and parent cancellation.
 - **Outbound child sessions** remain unavailable. An in-memory endpoint test with an opted-in client and a native Explore tool received the parent tool result but no child stream. The shipped `UmbraACP` factory does not install Explore or Task. Native progress uses a tool call ID, which can change on continuation. Before exposing children, supply stable parent and child identities, announce each child before any child traffic, route its permissions, questions and remote reads by owner, and test cancellation and history with and without the [subagents capability](https://agentclientprotocol.com/protocol/v1/subagents).
 
+## ACP v2 probe, 2026-12-15
+
+[ACP v2](https://agentclientprotocol.com/announcements/acp-v2-preview) is in Preview (not frozen) and Umbra still speaks v1 only. `ACPV2LiveProbeTests` (`UMBRA_LIVE_ACP_V2=1`) starts each installed agent the way a chat would and sends one `initialize` asking for `protocolVersion: 2` in v2's shape (`info` and `capabilities`), then closes it. No session, sign-in or prompt is sent, so it costs nothing and leaves nothing in the provider's history. Seven of the 12 presets were installed.
+
+| Provider | Answer | Notes |
+|---|---|---|
+| Claude Code (`claude-agent-acp` 0.109.1) | **v2** | `info` and `capabilities`; sessions: prompt, mcp, options, fork, delete, title, status |
+| Codex (`codex-acp` 2.15.0) | **v2** | Same shape; `quota`, `providers`; two `authMethods` with `type: agent` |
+| Kiro | **claims 2, speaks v1** | Echoes `protocolVersion: 2` but answers with `agentCapabilities` and `loadSession`; the number alone cannot be trusted |
+| Muse (1.4.28), Antigravity (1.5.15), GitHub Copilot (1.0.117), Grok Build | v1 | Answer `protocolVersion: 1` to a request for 2 |
+| Gemini CLI, OpenCode, Cursor, Kimi Code, Qwen Code | not installed | Not probed |
+
+Captured answers of the two real v2 adapters are in `Packages/AgentKit/Tests/AgentKitTests/Fixtures/ACP/`. Evaluation and decisions: `docs/ACP_V2_EVALUATION.md`.
+
 To refresh the inventory, run the following from the repository root. It may create empty sessions in provider history. The test logs capability names and outcomes without logging remote session IDs or titles. Inspect the `Inventory` lines even if the diagnostic test passes.
 
 ```sh

@@ -21,7 +21,11 @@ struct IDEAgentEntryView: View {
         case .changes:
             IDEAgentChangesCard(entry: entry)
         case .notice:
-            IDEAgentNoticeText(text: entry.text)
+            if let target = entry.mcpSignIn {
+                IDEAgentMCPSignInNotice(entry: entry, target: target)
+            } else {
+                IDEAgentNoticeText(text: entry.text)
+            }
         case .subagent:
             IDEAgentSubagentStrips(ids: entry.subagentIDs)
         case .error:
@@ -36,27 +40,38 @@ struct IDEAgentErrorRow: View {
     @Environment(IDEWorkspace.self) private var workspace
 
     private var agent: IDEAgentController { workspace.agent }
+    private var isNewest: Bool { !agent.isRunning && agent.entries.last?.id == entry.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-            Label(entry.text, systemImage: "exclamationmark.triangle.fill")
-                .font(IDEAppearance.Typography.caption)
+            // A word as well as a colour, so a failure reads without relying on red.
+            Label(entry.canResume ? "Interrupted" : "Failed", systemImage: "exclamationmark.triangle.fill")
+                .font(IDEAppearance.Typography.caption.weight(.semibold))
                 .foregroundStyle(IDEAppearance.ColorToken.error)
+            Text(entry.text)
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if entry.canRetry {
+            // The newest error has its buttons at the message box (`IDEAgentFailedBanner`); an older one keeps them.
+            if entry.canRetry, !isNewest {
                 Button("Retry") { agent.retry() }
                     .controlSize(.small)
                     .disabled(agent.isRunning || agent.selected.isCompacting)
                     .help("Send this message again")
             }
-            if entry.canResume {
+            if entry.canResume, !isNewest {
                 Button("Resume") { agent.resume() }
                     .controlSize(.small)
                     .disabled(agent.isRunning || agent.selected.isCompacting)
                     .help("Carry on from the last saved step")
             }
         }
+        .padding(IDEAppearance.Spacing.sm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(IDEAppearance.ColorToken.error.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -65,6 +80,7 @@ struct IDEAgentUserRow: View {
     let entry: IDEAgentEntry
     @Environment(IDEWorkspace.self) private var workspace
     @State private var isHovering = false
+    @FocusState private var isControlFocused: Bool
 
     private var agent: IDEAgentController { workspace.agent }
     private var canGoBack: Bool { agent.selected.canRewind(to: entry) }
@@ -73,7 +89,9 @@ struct IDEAgentUserRow: View {
         content
             .onHover { isHovering = $0 }
             .overlay(alignment: .topTrailing) {
-                if isHovering, canGoBack {
+                if canGoBack {
+                    // In the tree whether or not the pointer is here, so the keyboard reaches them; they show
+                    // while the pointer is over the message or one of them has focus.
                     HStack(spacing: 2) {
                         control("arrow.uturn.backward", "Rewind to before this message…") {
                             agent.rewindRequest = IDEAgentRewindRequest(entryID: entry.id)
@@ -84,7 +102,10 @@ struct IDEAgentUserRow: View {
                             Task { await agent.fork(chat, before: entryID) }
                         }
                     }
+                    .focused($isControlFocused)
                     .padding(IDEAppearance.Spacing.xs)
+                    .opacity(isHovering || isControlFocused ? 1 : 0)
+                    .allowsHitTesting(isHovering || isControlFocused)
                 }
             }
     }
@@ -105,12 +126,19 @@ struct IDEAgentUserRow: View {
     }
 
     private var content: some View {
-        Group {
+        IDEAgentBubbleLayout {
             VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
-                Text(IDEAgentFormat.userMessage(entry.text))
+                IDEAgentFileChips.text(
+                    IDEAgentFormat.userMessage(entry.text) { path in
+                        guard let root = workspace.project.rootURL else { return false }
+                        return IDEAgentFileLinks.resolve(path, under: root) != nil
+                    },
+                    isProjectFile: { IDEAgentFileChips.isProjectFile($0, in: workspace) })
+                    .tint(IDEAppearance.ColorToken.accent)
                     .font(IDEAppearance.Typography.body)
                     .foregroundStyle(IDEAppearance.ColorToken.foreground)
                     .textSelection(.enabled)
+                    .environment(\.openURL, IDEAgentFileChips.openAction(workspace))
                 if !entry.attachments.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(entry.attachments, id: \.self) { attachment in
@@ -135,10 +163,33 @@ struct IDEAgentUserRow: View {
                 }
             }
             .padding(IDEAppearance.Spacing.sm)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .background(IDEAppearance.ColorToken.card)
             .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
+            // The request sits at the trailing edge on its own surface; answers stay plain and leading.
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Your message")
         }
+    }
+}
+
+/// Puts its one child at the trailing edge, as wide as its content up to `fraction` of the width it is offered:
+/// the user's message as a bubble that never spans the whole column.
+struct IDEAgentBubbleLayout: Layout {
+    var fraction: CGFloat = 0.85
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let width = proposal.width ?? child.sizeThatFits(.unspecified).width
+        let size = child.sizeThatFits(ProposedViewSize(width: width * fraction, height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let size = child.sizeThatFits(ProposedViewSize(width: bounds.width * fraction, height: nil))
+        child.place(
+            at: CGPoint(x: bounds.maxX - size.width, y: bounds.minY), anchor: .topLeading,
+            proposal: ProposedViewSize(width: size.width, height: size.height))
     }
 }
 
@@ -250,23 +301,61 @@ struct IDEAgentDisclosureCard: View {
     }
 }
 
-/// One assistant message: plain text while it streams, Markdown blocks once it is complete. Shared by
-/// the agent's transcript and the Chat tab's.
+/// One assistant message, drawn as Markdown blocks while it streams and once complete. Shared by
+/// the agent's transcript and the Chat tab's. A message that links project files has a Files menu under it,
+/// shown while the pointer is over the message or the menu has the keyboard: the way to reach those links
+/// without a pointer.
 struct IDEAgentAssistantText: View {
     let entry: IDEAgentEntry
+    @Environment(IDEWorkspace.self) private var workspace
+    @State private var isHovering = false
+    @State private var files: [IDEAgentFileLinks.Reference] = []
+    @FocusState private var isMenuFocused: Bool
+
+    private struct FilesKey: Hashable {
+        var text: String
+        var isStreaming: Bool
+        var root: URL?
+    }
 
     var body: some View {
-        Group {
-            if entry.isStreaming {
-                Text(entry.text)
-                    .font(IDEAppearance.Typography.body)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
-                    .textSelection(.enabled)
-            } else {
-                IDEAgentMarkdownView(text: entry.text)
+        VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xxs) {
+            // The same view while the message arrives and after, so its blocks keep their identity when it completes.
+            IDEAgentMarkdownView(text: entry.text, isStreaming: entry.isStreaming)
+            if !files.isEmpty {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    filesMenu
+                        .opacity(isHovering || isMenuFocused ? 1 : 0)
+                }
+                .frame(height: 18)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onHover { isHovering = $0 }
+        .task(id: FilesKey(text: entry.text, isStreaming: entry.isStreaming, root: workspace.project.rootURL)) {
+            files = entry.isStreaming ? [] : IDEAgentFileLinks.references(in: entry.text, under: workspace.project.rootURL)
+        }
+    }
+
+    private var filesMenu: some View {
+        Menu {
+            ForEach(files, id: \.self) { reference in
+                Button(IDEAgentFileLinks.label(for: reference)) {
+                    Task { await workspace.agentEntry.openCitedFile(reference) }
+                }
+            }
+        } label: {
+            Label(files.count == 1 ? "1 file" : "\(files.count) files", systemImage: "doc.on.doc")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .focused($isMenuFocused)
+        .help("Open a file this message mentions")
+        .accessibilityLabel("Files mentioned in this message")
     }
 }
 

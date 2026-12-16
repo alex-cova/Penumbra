@@ -2,7 +2,7 @@ import AppKit
 import JavaIntelligence
 import SwiftUI
 
-/// An icicle flame graph (root at the top) drawn by hand: only boxes wider than a pixel and inside
+/// A flame graph (the root at the bottom, callees growing upwards, as IntelliJ draws it) drawn by hand: only boxes wider than a pixel and inside
 /// the visible rect are drawn, and hit-testing reads a flat layout array.
 ///
 /// The layout is rebuilt when the tree, the zoom root or the width changes; scrolling and hovering
@@ -54,6 +54,8 @@ final class IDEFlameGraphNSView: NSView {
 
     private var rows: [[Box]] = []
     private var pendingReveal: Int?
+    /// Set when the tree, the zoom root or the revision changed: the next layout scrolls to the root.
+    private var pendingScrollToRoot = false
     private var layoutWidth: CGFloat = 0
     private var hoveredNode: Int?
     private var trackingArea: NSTrackingArea?
@@ -77,7 +79,7 @@ final class IDEFlameGraphNSView: NSView {
         let focusChanged = self.focusedNode != focusedNode
         self.focusedNode = focusedNode
         self.thresholdFraction = thresholdFraction
-        if relayout { rows = []; layoutWidth = 0 }
+        if relayout { rows = []; layoutWidth = 0; pendingScrollToRoot = true }
         if focusChanged, let focusedNode { pendingReveal = focusedNode }
         invalidateIntrinsicContentSize()
         needsLayout = true
@@ -87,6 +89,11 @@ final class IDEFlameGraphNSView: NSView {
     override func layout() {
         super.layout()
         if abs(bounds.width - layoutWidth) > 0.5 || rows.isEmpty { rebuildLayout() }
+        resizeToContent()
+        if pendingScrollToRoot {
+            pendingScrollToRoot = false
+            scrollToRoot()
+        }
         if let node = pendingReveal {
             pendingReveal = nil
             reveal(node: node)
@@ -97,15 +104,39 @@ final class IDEFlameGraphNSView: NSView {
     func reveal(node: Int) {
         for row in rows {
             if let box = row.first(where: { $0.node == node }) {
-                let rect = NSRect(x: box.x, y: CGFloat(box.depth) * Self.rowHeight, width: max(box.width, 1), height: Self.rowHeight)
+                let rect = NSRect(x: box.x, y: Self.originY(depth: box.depth, height: bounds.height), width: max(box.width, 1), height: Self.rowHeight)
                 scrollToVisible(rect.insetBy(dx: 0, dy: -Self.rowHeight * 2))
                 return
             }
         }
     }
 
+    /// Room under the root row.
+    private static let bottomPadding: CGFloat = 4
+
+    /// The top of the row at `depth` in a view `height` tall: the root row sits on the bottom edge.
+    static func originY(depth: Int, height: CGFloat) -> CGFloat {
+        height - bottomPadding - CGFloat(depth + 1) * rowHeight
+    }
+
+    /// The depth whose row holds `y`, nil below the root row.
+    private func depth(atY y: CGFloat) -> Int? {
+        let distance = bounds.height - Self.bottomPadding - y
+        guard distance >= 0 else { return nil }
+        return Int(distance / Self.rowHeight)
+    }
+
+    /// The root is at the bottom, so a tall graph opens scrolled down to it.
+    private func scrollToRoot() {
+        guard let scroll = enclosingScrollView else { return }
+        let visible = scroll.contentView.bounds.height
+        let y = max(0, frame.height - visible)
+        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: y))
+        scroll.reflectScrolledClipView(scroll.contentView)
+    }
+
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(max(rows.count, 1)) * Self.rowHeight + 8)
+        NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(max(rows.count, 1)) * Self.rowHeight + Self.bottomPadding)
     }
 
     private func rebuildLayout() {
@@ -139,10 +170,13 @@ final class IDEFlameGraphNSView: NSView {
     /// A scroll view's document view is sized by its owner: tall enough for the deepest stack, and
     /// at least the visible height so a shallow graph does not float in the middle.
     private func resizeToContent() {
-        let content = CGFloat(max(rows.count, 1)) * Self.rowHeight + 8
+        let content = CGFloat(max(rows.count, 1)) * Self.rowHeight + Self.bottomPadding
         let visible = enclosingScrollView?.contentSize.height ?? 0
         let height = max(content, visible)
-        if abs(frame.height - height) > 0.5 { setFrameSize(NSSize(width: frame.width, height: height)) }
+        if abs(frame.height - height) > 0.5 {
+            setFrameSize(NSSize(width: frame.width, height: height))
+            needsDisplay = true
+        }
         invalidateIntrinsicContentSize()
     }
 
@@ -152,8 +186,9 @@ final class IDEFlameGraphNSView: NSView {
         NSColor.textBackgroundColor.setFill()
         dirtyRect.fill()
         guard !rows.isEmpty else { return }
-        let firstRow = max(0, Int(dirtyRect.minY / Self.rowHeight))
-        let lastRow = min(rows.count - 1, Int(dirtyRect.maxY / Self.rowHeight))
+        // Depth grows upwards, so the top of the dirty rect is the deepest row.
+        let firstRow = max(0, depth(atY: dirtyRect.maxY) ?? 0)
+        let lastRow = min(rows.count - 1, depth(atY: dirtyRect.minY) ?? rows.count - 1)
         guard firstRow <= lastRow else { return }
         let font = NSFont.systemFont(ofSize: 10)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(0.85)]
@@ -161,7 +196,7 @@ final class IDEFlameGraphNSView: NSView {
         let rootTotal = max(tree.totalCount(of: rootNode), 1)
         let thresholdCount = thresholdFraction > 0 ? Int(Double(rootTotal) * thresholdFraction) : 0
         for depth in firstRow...lastRow {
-            let y = CGFloat(depth) * Self.rowHeight
+            let y = Self.originY(depth: depth, height: bounds.height)
             for box in rows[depth] where box.x + box.width >= dirtyRect.minX && box.x <= dirtyRect.maxX {
                 let frame = tree.frame(of: box.node)
                 let method: Int32? = frame >= 0 ? symbols.frame(frame).method : nil
@@ -237,7 +272,9 @@ final class IDEFlameGraphNSView: NSView {
 
     /// The whole graph as a PNG, rows beyond the visible ones included.
     func pngData() -> Data? {
-        let area = NSRect(x: 0, y: 0, width: bounds.width, height: max(CGFloat(rows.count) * Self.rowHeight + 8, 1))
+        // The graph sits on the bottom edge of the view; the image is just that part.
+        let content = max(CGFloat(rows.count) * Self.rowHeight + Self.bottomPadding, 1)
+        let area = NSRect(x: 0, y: max(bounds.height - content, 0), width: bounds.width, height: min(content, bounds.height))
         guard let rep = bitmapImageRepForCachingDisplay(in: area) else { return nil }
         // `draw` only paints the dirty rect, so draw the whole area, not the scrolled window.
         cacheDisplay(in: area, to: rep)
@@ -269,8 +306,7 @@ final class IDEFlameGraphNSView: NSView {
     // MARK: - Hit testing and input
 
     func node(at point: NSPoint) -> Int? {
-        let depth = Int(point.y / Self.rowHeight)
-        guard depth >= 0, depth < rows.count else { return nil }
+        guard let depth = depth(atY: point.y), depth < rows.count else { return nil }
         let row = rows[depth]
         var low = 0
         var high = row.count - 1

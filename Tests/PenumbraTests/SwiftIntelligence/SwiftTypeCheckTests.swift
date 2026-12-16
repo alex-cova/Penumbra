@@ -70,6 +70,31 @@ final class SwiftTypeCheckTests: XCTestCase {
         XCTAssertEqual(found, ["2:no-member", "4:no-member", "5:no-member", "6:no-member", "7:no-member"])
     }
 
+    /// `main.swift`: a top-level `let` is a declaration, not a local binding.
+    func testAGlobalOfTheFileIsTypedLikeALocal() async throws {
+        let found = try await findings("""
+        let box = Box()
+        box.area
+        box.heigth
+        box.resize(width: 1)
+        """)
+        XCTAssertEqual(found, ["3:no-member", "4:argument-labels"])
+    }
+
+    func testAStringArgumentDoesNotHideTheTypeAndItsBracketsAreNotCounted() async throws {
+        let model = "struct Tag { var name = \"\"; init(name: String) {} }\n"
+        let found = try await findings("""
+        let tag = Tag(name: "a) \\" (")
+        tag.nmae
+        let empty = Tag(name: "")
+        empty.nmae
+        _ = Tag(nmae: "x")
+        let joined = Tag(name: "\\(1)")
+        joined.nmae
+        """, model: model)
+        XCTAssertEqual(found, ["2:no-member", "4:no-member", "5:argument-labels"])
+    }
+
     func testLabelsNoOverloadTakesAreAnError() async throws {
         let found = try await findings("""
         func use(box: Box) {

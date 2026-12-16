@@ -5,10 +5,10 @@ import AppKit
 import LocalModelStore
 import SwiftUI
 
-/// The agent panel's composer: status, queued messages, image chips, the browser-notes chip,
-/// suggestions and the field row. Extracted from `IDEAgentPanel` so the panel body stays a
+/// The agent panel's composer: status, queued messages, suggestions and the field row (whose card holds the
+/// image chips and the browser-notes chip). Extracted from `IDEAgentPanel` so the panel body stays a
 /// composition of subviews.
-struct IDEAgentComposerView: View {
+struct IDEAgentComposerView: View, Equatable {
     let agent: IDEAgentController
     let settings: IDEAgentSettings
     let isAIMode: Bool
@@ -24,38 +24,31 @@ struct IDEAgentComposerView: View {
 
     @Environment(IDEWorkspace.self) private var workspace
 
+    /// The panel's body runs for every streamed flush, because it reads the transcript, and builds this view again
+    /// each time with new closures. Only what is passed by value decides whether the message box has anything new;
+    /// the bindings and everything it reads from `agent` and `composerState` notify it themselves. Without this
+    /// the box was redrawn for every flush (`IDEAgentStreamingCostTests`).
+    nonisolated static func == (lhs: IDEAgentComposerView, rhs: IDEAgentComposerView) -> Bool {
+        lhs.agent === rhs.agent && lhs.settings === rhs.settings && lhs.composerState === rhs.composerState
+            && lhs.isAIMode == rhs.isAIMode && lhs.isPendingCardVisible == rhs.isPendingCardVisible
+    }
+
     private var choice: IDEAIModelChoice { agent.selected.effectiveChoice }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-            IDEAgentToastLane(agent: agent)
+            let _ = IDEBodyDiagnostics.note("IDEAgentComposerView")
+            let presentation = agent.selected.runPresentation(isPendingCardVisible: isPendingCardVisible)
+            IDEAgentToastLane(agent: agent, isHeld: !presentation.allowsToast)
             if !agent.selected.hasConsent {
                 IDEAgentDisclosureCard(settings: settings, provider: choice.provider)
             }
-            IDEAgentBannerLane(
-                conversation: agent.selected, isPendingCardVisible: isPendingCardVisible,
+            IDEAgentRunStatusLane(
+                presentation: presentation,
                 decide: { agent.decide(callID: $0, $1) }, stop: { agent.stop() }, retryNow: { agent.retryNow() },
-                showEntry: showEntry)
-            // The retry banner says what the status line would, with a countdown.
-            if let status = agent.status, agent.selected.retryState == nil {
-                HStack(spacing: IDEAppearance.Spacing.xs) {
-                    IDEATypingDots()
-                    Text(status)
-                        .font(IDEAppearance.Typography.caption)
-                        .foregroundStyle(IDEAppearance.ColorToken.muted)
-                }
-            }
+                retryFailed: { agent.retry() }, resume: { agent.resume() }, showEntry: showEntry)
             if !agent.selected.queue.isEmpty {
                 IDEAgentQueuedMessages(conversation: agent.selected, toast: { agent.showToast($0) })
-            }
-            if !agent.selected.pendingImages.isEmpty {
-                IDEAgentImageChips(images: agent.selected.pendingImages) { agent.selected.removePendingImage($0) }
-            }
-            if isAIMode, let browser = workspace.aiMode.browser, !browser.annotations.userOpenItems.isEmpty {
-                IDEAgentBrowserNotesChip(
-                    notes: browser.annotations.userOpenItems, isAttached: agent.selected.attachesBrowserNotes,
-                    toggle: { agent.selected.attachesBrowserNotes.toggle() },
-                    show: { workspace.mode.toggleAIInspector(tab: .browser) })
             }
             if composerState.isShowingSuggestions {
                 IDEAgentSuggestionList(state: composerState) { index in
@@ -97,7 +90,8 @@ struct IDEAgentComposerView: View {
                     .accessibilityIdentifier("agent.composer.lengthWarning")
             }
         }
-        .padding(IDEAppearance.Spacing.sm)
+        .padding(.horizontal, IDEAgentLayoutMetrics.gutter)
+        .padding(.vertical, IDEAppearance.Spacing.sm)
     }
 
     private var fieldRow: some View {

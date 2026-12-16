@@ -20,6 +20,7 @@ final class IDEProfilerControllerTests: XCTestCase {
         func indexedSourceFile(ofClass qualifiedName: String) async -> URL? { indexed[qualifiedName] }
         func openProfile(recordings: [URL], title: String, runID: String?, project: URL?) {}
         func showJavaSettings() { settingsShown += 1 }
+        func focusActiveEditor() {}
         func reopenProfileTabAsHex(documentID: UUID) { hexReopened.append(documentID) }
         func refreshAnnotationColumns() { annotationRefreshes += 1 }
     }

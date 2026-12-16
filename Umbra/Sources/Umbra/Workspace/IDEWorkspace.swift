@@ -1133,6 +1133,7 @@ public final class IDEWorkspace {
 
     func refreshPresentation() {
         tabs.publishRows()
+        agentEntry.syncChatEditor(hasDocuments: hasOpenDocuments)
         updateUnsavedMarkers()
         let openPaths = Set(workbench.panes.flatMap(\.documents).compactMap { $0.url?.standardizedFileURL.path })
         if openPaths != openDocumentPaths { openDocumentPaths = openPaths }

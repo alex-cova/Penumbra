@@ -16,7 +16,29 @@ import Observation
 final class IDEAgentConversation: Identifiable {
     static let flushInterval: Duration = .milliseconds(50)
 
-    private(set) var entries: [IDEAgentEntry] = []
+    private(set) var entries: [IDEAgentEntry] = [] {
+        didSet { noteEntriesShape() }
+    }
+    /// What the panel's own body needs to know about the transcript. `entries` changes on every streamed flush
+    /// (the newest message grows), and a view that reads it is evaluated again each time; these change only when
+    /// an entry is added, removed or replaced, and `noteEntriesShape` writes each only when it differs, because
+    /// an `@Observable` write notifies even for the same value. Views that draw the text read `entries`.
+    private(set) var entryCount = 0
+    private(set) var lastEntryID: UUID?
+    /// Whether any entry is a command tool's call (`IDEAgentTranscriptRows.isCommandTool`), for the header's button.
+    private(set) var hasCommandEntries = false
+
+    private func noteEntriesShape() {
+        let count = entries.count
+        let lastID = entries.last?.id
+        guard count != entryCount || lastID != lastEntryID else { return }
+        entryCount = count
+        lastEntryID = lastID
+        let hasCommands = entries.contains { entry in
+            if case .toolCall(let name) = entry.kind { IDEAgentTranscriptRows.isCommandTool(name) } else { false }
+        }
+        if hasCommands != hasCommandEntries { hasCommandEntries = hasCommands }
+    }
     private(set) var liveChanges: [IDEAgentFileChange] = []
     private(set) var changeScanLimited = false
     private(set) var sharedCheckoutDuringRun = false
@@ -33,8 +55,8 @@ final class IDEAgentConversation: Identifiable {
     private(set) var isStoppingSubagents = false
     private(set) var stoppableTerminalCalls: Set<String> = []
     private(set) var runStartedAt: Date?
-    struct RecentRun: Identifiable {
-        let id = UUID()
+    struct RecentRun: Identifiable, Codable, Sendable {
+        let id: UUID
         let conversationID: UUID
         let promptID: UUID?
         let title: String
@@ -42,12 +64,25 @@ final class IDEAgentConversation: Identifiable {
         let outcome: String
         let finishedAt: Date
     }
+    @ObservationIgnored private(set) var receiptID = UUID()
+
+    // An in-flight checkpoint is read only after interruption. A clean finish replaces
+    // this provisional receipt under the same ID, including on repeated step saves.
+    private func receipts(outcome: String, at date: Date) -> [RecentRun] {
+        let prompt = entries.last { $0.kind == .user }
+        let run = RecentRun(id: receiptID, conversationID: conversationID, promptID: prompt?.id,
+                            title: Self.firstLine(of: prompt?.text ?? title, limit: 200),
+                            provider: activityProvider, outcome: outcome, finishedAt: date)
+        return [run] + recentRuns.prefix(7)
+    }
+
     private(set) var recentRuns: [RecentRun] = []
     private(set) var isRunning = false {
         // A wait to retry belongs to a run; however the run ended, it is over.
         didSet {
             if isRunning {
                 if !oldValue {
+                    receiptID = UUID()
                     runStartedAt = Date()
                     activityOutcome = "Finished"
                     changeScanLimited = false
@@ -64,11 +99,7 @@ final class IDEAgentConversation: Identifiable {
             if oldValue {
                 let now = Date()
                 lastActivity = now
-                let prompt = entries.last { $0.kind == .user }
-                recentRuns.insert(RecentRun(conversationID: conversationID, promptID: prompt?.id,
-                                             title: prompt?.text ?? title, provider: activityProvider,
-                                             outcome: activityOutcome, finishedAt: now), at: 0)
-                if recentRuns.count > 8 { recentRuns.removeLast() }
+                recentRuns = receipts(outcome: activityOutcome, at: now)
             }
         }
     }
@@ -214,6 +245,8 @@ final class IDEAgentConversation: Identifiable {
     @ObservationIgnored var commandCatalog: IDEAgentCommandCatalog?
     /// The window's MCP servers; their tools join the tool list.
     @ObservationIgnored var mcp: IDEMCPManager?
+    /// Waiting for a server to answer `/mcp__…`, so a second Return does not ask again.
+    @ObservationIgnored var isPreparingMCPPrompt = false
     /// Called when a run ends, with whether it ended.
     @ObservationIgnored var onRunFinished: (() -> Void)?
     /// Called when the chat has something the user may want to know about while looking elsewhere.
@@ -241,6 +274,8 @@ final class IDEAgentConversation: Identifiable {
     /// for one chat are not alive together.
     @ObservationIgnored private var acpShutdown: Task<Void, Never>?
     @ObservationIgnored private var acpFingerprint: String?
+    /// The v2 or v1-fallback notice was shown for this chat (not saved: a reopened chat says it again once).
+    @ObservationIgnored private var acpExplainedProtocolVersion = false
     /// Header reads and config writes run one at a time. A refresh that started earlier
     /// must not overwrite a config change the user made after it.
     @ObservationIgnored private var acpHeaderTask: Task<Void, Never>?
@@ -256,6 +291,9 @@ final class IDEAgentConversation: Identifiable {
     /// A new external session replaced one that had a transcript: the next prompt carries the earlier
     /// messages (`ConversationHandoff`, `docs/harness/agent-harness-10.md`).
     @ObservationIgnored private var acpOwesHandoff = false
+    /// What the user picked in the ACP model picker. It outlives the agent's session (`/clear`, a settings
+    /// change or a lost process starts a new one on the agent's defaults) and goes back onto each new one.
+    @ObservationIgnored private var acpChosen = IDEACPChosenSettings()
     /// This chat's external session was given the `read_conversation` MCP server (`IDEACPConversationServer`).
     @ObservationIgnored private var acpServesArchive = false
     /// The conversation of the chat this one continues on another agent (`IDEAgentController.selectProvider`),
@@ -387,6 +425,8 @@ final class IDEAgentConversation: Identifiable {
 
     /// Adds a row as a run would, for views tested without a model (a user message cannot come from `handle`).
     func appendEntryForTesting(_ entry: IDEAgentEntry) { entries.append(entry) }
+    /// Lets a snapshot show a chat mid-run without a provider.
+    func setRunningForTesting(_ running: Bool) { isRunning = running }
     /// For tests: how many history items the last finished step of the run in progress left.
     var finishedStepItemCountForTesting: Int? { stepItems?.count }
 
@@ -403,7 +443,7 @@ final class IDEAgentConversation: Identifiable {
         self.appPermissionsFile = appPermissionsFile
         self.clientFactory = clientFactory
         self.mode = settings.mode
-        jobs.onChange = { [weak self] in self?.resave() }
+        jobs.onChange = { [weak self] in self?.saveJobChange() }
         jobs.currentPrompt = { [weak self] in self?.entries.last { $0.kind == .user }?.text ?? "" }
     }
 
@@ -497,7 +537,7 @@ final class IDEAgentConversation: Identifiable {
     /// Sends a message. The transcript shows `text`; the model gets `modelText` when it differs (a
     /// command's expansion, a skill's instructions), which the row offers as `detail`. `allowedTools` are
     /// permission rules for this run only. The draft is cleared once the message is on its way.
-    func submit(text: String, modelText: String? = nil, allowedTools: [String] = []) {
+    func submit(text: String, modelText: String? = nil, allowedTools: [String] = [], mentionsInTextOnly: Bool = false) {
         guard !isRunning, !isCompacting, hasConsent, (!text.isEmpty || !pendingImages.isEmpty), let host else { return }
         guard let root = effectiveRoot else {
             append(.init(kind: .error, text: "Open a project folder first; the agent works inside one."))
@@ -529,10 +569,12 @@ final class IDEAgentConversation: Identifiable {
         // The model sees the editor's state with the message; the transcript shows only the message.
         let context = delegation == nil ? host.agentEditorContext() : ""
         let body = fullText
+        // A server's prompt may contain `@names` of its own; only what the user typed attaches anything.
+        let mentionText = mentionsInTextOnly ? text : body
         let entryID = entry.id
         if isACPConversation {
             openACPRun(root: root, host: host) { acp in
-                let resolution = await IDEAgentMentionResolver.resolve(body, sources: self.mentionSources(root: root))
+                let resolution = await IDEAgentMentionResolver.resolve(mentionText, sources: self.mentionSources(root: root, typed: text))
                 self.noteBrowserNotesSent(resolution)
                 if let index = self.entries.firstIndex(where: { $0.id == entryID }) {
                     self.entries[index].attachments = resolution.attachments.map(\.summary)
@@ -545,7 +587,8 @@ final class IDEAgentConversation: Identifiable {
             return
         }
         openRun(root: root, host: host) { session in
-            var framed = await self.frame(context: context, body: body, entryID: entryID, root: root, session: session)
+            var framed = await self.frame(
+                context: context, body: body, mentionText: mentionText, typed: text, entryID: entryID, root: root, session: session)
             if let handoff = await self.nativeHandoff(before: entryID, session: session, requestBytes: framed.utf8.count) {
                 framed = handoff + "\n\n" + framed
             }
@@ -726,7 +769,9 @@ final class IDEAgentConversation: Identifiable {
             throw ACPError.agentError(JSONRPCError(code: -32000, message: "No ACP agent is selected and allowed in Settings ▸ Agent."))
         }
         await subagentStop?.value
+        // Asking for v2 is part of what a session is, so toggling it starts a new process; a v1 row's fingerprint is unchanged.
         let fingerprint = "\(definition.id.uuidString)|\(definition.command)|\(definition.args.joined(separator: " "))|\(root.path)"
+            + (definition.useACPv2 ? "|v2" : "")
         if let acpSession, acpFingerprint == fingerprint, await acpSession.isConnected {
             return acpSession
         }
@@ -787,7 +832,8 @@ final class IDEAgentConversation: Identifiable {
             checkpoints: await ensureCheckpointLog(),
             authenticationPolicy: provider?.authenticationPolicy ?? .automatic,
             extensions: (provider?.extensions ?? []).map { $0.make() },
-            supportsSubagents: true)
+            supportsSubagents: true,
+            preferredProtocolVersion: definition.useACPv2 ? 2 : acpProtocolVersion)
         // What the previous process was doing is over.
         settleExternalSubagents()
         acpTransport = transport
@@ -855,6 +901,7 @@ final class IDEAgentConversation: Identifiable {
             }
             // An agent that runs tools itself (Muse) gets Umbra's permission mode as its own approval mode.
             await applyAgentMode(for: mode, session: created)
+            await applyChosenSettings(to: created)
             showStartupStep(.ready)
             lastACPSessionID = IDEACPSessionResume.normalizedSessionID(await created.sessionId)
             acpLaunchFingerprint = fingerprint
@@ -867,6 +914,12 @@ final class IDEAgentConversation: Identifiable {
             }
             refreshACPHeaderState()
             if let notice { appendNotice(notice) }
+            if definition.useACPv2, !acpExplainedProtocolVersion {
+                acpExplainedProtocolVersion = true
+                appendNotice(created.negotiatedProtocolVersion == 2
+                    ? IDEACPV2Notes.negotiated(agent: definition.displayName)
+                    : IDEACPV2Notes.fellBack(agent: definition.displayName))
+            }
             // A newer adapter version is used by new processes only; a running chat is never moved.
             // Say so when this chat's agent starts again on a different version.
             if let version = launch.version {
@@ -1091,12 +1144,16 @@ final class IDEAgentConversation: Identifiable {
     func setACPConfig(id: String, value: String) {
         guard let acpSession else { return }
         let session = acpSession
+        let option = acpConfigOptions.first { $0.id == id }
+        let agentID = resolvedACPAgentID
         enqueueACPHeader { [weak self] epoch in
             guard let self else { return }
             do {
                 guard let sessionID = await session.sessionId else { return }
                 let options = try await session.setConfigOption(
                     sessionId: sessionID, configId: id, value: value)
+                // Chosen even when the chat was emptied meanwhile: the next session starts with it.
+                if let option { self.acpChosen.chooseOption(option, value: value, agentID: agentID) }
                 guard epoch == self.acpHeaderEpoch else { return }
                 self.acpConfigOptions = options
             } catch {
@@ -1129,15 +1186,43 @@ final class IDEAgentConversation: Identifiable {
     func setACPModel(_ modelID: String) {
         guard let acpSession, acpAvailableModels.contains(where: { $0.modelId == modelID }) else { return }
         let session = acpSession
+        let agentID = resolvedACPAgentID
         enqueueACPHeader { [weak self] epoch in
             guard let self else { return }
             do {
                 try await session.setModel(modelID)
+                self.acpChosen.chooseModel(modelID, agentID: agentID)
                 guard epoch == self.acpHeaderEpoch else { return }
                 self.acpCurrentModelID = modelID
             } catch {
                 guard epoch == self.acpHeaderEpoch else { return }
                 self.appendError(IDEACPSecretScrubber.scrub(error.localizedDescription))
+            }
+        }
+    }
+
+    /// Puts what the user picked in the model picker (model, effort, speed, other options) onto a session that
+    /// just started, so `/clear` and a restarted agent keep it. Each request can change what the agent
+    /// advertises, so it asks again after every one; a value the agent no longer offers is skipped, and a
+    /// request that fails is said once and not tried again.
+    private func applyChosenSettings(to session: ACPClientSession) async {
+        acpChosen.dropUnless(agentID: resolvedACPAgentID)
+        guard !acpChosen.isEmpty else { return }
+        var tried: Set<String> = []
+        while let step = acpChosen.nextStep(
+            models: await session.modelState, options: await session.configOptions, excluding: tried) {
+            tried.insert(step.key)
+            do {
+                switch step {
+                case .setModel(let modelID):
+                    try await session.setModel(modelID)
+                case .setOption(let id, let value):
+                    guard let sessionID = await session.sessionId else { return }
+                    try await session.setConfigOption(sessionId: sessionID, configId: id, value: value)
+                }
+            } catch {
+                appendNotice("Could not set your earlier model choice again: \(IDEACPSecretScrubber.scrub(error.localizedDescription))")
+                return
             }
         }
     }
@@ -1308,6 +1393,7 @@ final class IDEAgentConversation: Identifiable {
         append(.init(kind: .error, text: error))
         activityOutcome = "Failed to start"
         isRunning = false
+        saveHostActivity()
         status = nil
     }
 
@@ -1317,6 +1403,7 @@ final class IDEAgentConversation: Identifiable {
         append(.init(kind: .notice, text: "Stopped."))
         activityOutcome = "Stopped"
         isRunning = false
+        saveHostActivity()
         status = nil
         lastEnding = .stopped
         drainQueue()
@@ -1324,9 +1411,11 @@ final class IDEAgentConversation: Identifiable {
 
     /// What the model is sent: the editor's state, the message, and what its `@` mentions attach. Files
     /// attached whole are recorded as read, so an edit to one needs no `read_file` first.
-    private func frame(context: String, body: String, entryID: UUID, root: URL, session: AgentSession) async -> String {
+    private func frame(
+        context: String, body: String, mentionText: String, typed: String, entryID: UUID, root: URL, session: AgentSession
+    ) async -> String {
         if delegation != nil { return body }
-        let resolution = await IDEAgentMentionResolver.resolve(body, sources: mentionSources(root: root))
+        let resolution = await IDEAgentMentionResolver.resolve(mentionText, sources: mentionSources(root: root, typed: typed))
         noteBrowserNotesSent(resolution)
         if let index = entries.firstIndex(where: { $0.id == entryID }) {
             entries[index].attachments = resolution.attachments.map(\.summary)
@@ -1363,8 +1452,18 @@ final class IDEAgentConversation: Identifiable {
         attachesBrowserNotes = true
     }
 
-    private func mentionSources(root: URL) -> IDEAgentMentionSources {
+    private func mentionSources(root: URL, typed: String) -> IDEAgentMentionSources {
         var sources = IDEAgentMentionSources(projectRoot: root)
+        if delegation == nil, !isACPConversation, let mcp {
+            // Naming a resource is the consent to read it, so a command file cannot name one for you.
+            let named = Set(IDEAgentMentionToken.scan(typed).map(\.text))
+            sources.readMCPResource = { [weak mcp] server, uri in
+                guard named.contains("mcp:\(server):\(uri)"), let mcp else {
+                    throw MCPError.server(code: -32000, message: "an MCP resource is attached only when you name it in your message")
+                }
+                return try await mcp.readResource(server: server, uri: uri)
+            }
+        }
         let secrets = SecretFilePolicy.patterns(from: settings.secretFilePatterns)
         sources.secretPatterns = secrets
         if let workspace = agentWorkspace {
@@ -1456,6 +1555,7 @@ final class IDEAgentConversation: Identifiable {
             self.isRunning = false
             self.status = nil
             self.shellTask = nil
+            self.saveHostActivity()
         }
         return false
     }
@@ -1605,7 +1705,7 @@ final class IDEAgentConversation: Identifiable {
         flush()
         var texts: [String] = []
         for (offset, message) in batch.enumerated() {
-            let resolution = await IDEAgentMentionResolver.resolve(message.text, sources: mentionSources(root: root))
+            let resolution = await IDEAgentMentionResolver.resolve(message.text, sources: mentionSources(root: root, typed: message.text))
             noteBrowserNotesSent(resolution)
             var entry = IDEAgentEntry(kind: .user, text: message.text)
             entry.itemIndex = itemCount + offset
@@ -1838,6 +1938,7 @@ final class IDEAgentConversation: Identifiable {
         subagents = IDEAgentSubagents()
         openSubagentID = nil
         jobs.reset()
+        recentRuns = []
         usage = TokenUsage()
         usageByModel = [:]
         cost = 0
@@ -1851,6 +1952,7 @@ final class IDEAgentConversation: Identifiable {
         queue = []
         checkpointLog = nil
         restoredRuns = []
+        lastSavedCheckpoints = []
         conversationID = UUID()
         createdAt = Date()
         pendingLoadID = nil
@@ -1944,8 +2046,11 @@ final class IDEAgentConversation: Identifiable {
         // A chat saved mid-run (an interrupted run) can hold calls that never finished.
         IDEAgentEntry.settlingUnfinishedCalls(&entries)
         restoreSubagents(snapshot.host, blobs: blobs)
-        jobs.reset(to: IDEAgentSavedTranscript.jobs(in: snapshot.host))
+        let activity = IDEAgentSavedTranscript.activity(in: snapshot.host)
+        jobs.reset(to: activity.jobs)
+        recentRuns = Array(activity.runs.filter { $0.conversationID == snapshot.id }.prefix(8))
         restoredRuns = saved.checkpoints
+        lastSavedCheckpoints = saved.checkpoints
         checkpointLog = nil
         cost = saved.cost
         todos = saved.todos
@@ -2058,10 +2163,10 @@ final class IDEAgentConversation: Identifiable {
         items: [ConversationItem], checkpoints: [RunSnapshot], entries savedEntries: ArraySlice<IDEAgentEntry>? = nil,
         interrupted: Bool = false, children: [ChildSnapshot]? = nil
     ) {
-        guard let store, let root = host?.agentProjectRoot, !items.isEmpty else { return }
+        guard let store, let root = host?.agentProjectRoot, !items.isEmpty || !jobs.all.isEmpty || !recentRuns.isEmpty else { return }
         lastSavedCheckpoints = checkpoints
         let snapshot = SessionSnapshot(
-            id: conversationID, projectRoot: root.path, title: customTitle ?? SessionStore.title(from: items),
+            id: conversationID, projectRoot: root.path, title: customTitle ?? (items.isEmpty ? title : SessionStore.title(from: items)),
             createdAt: createdAt, updatedAt: Date(), items: items, totalUsage: usage,
             host: IDEAgentSavedTranscript.encode(
                 entries: savedEntries.map(Array.init) ?? entries, cost: cost, todos: todos, customTitle: customTitle,
@@ -2072,7 +2177,9 @@ final class IDEAgentConversation: Identifiable {
                 acpPinnedNative: acpPin != nil && acpPin?.agentID == nil,
                 acpSessionID: lastACPSessionID, acpLaunchFingerprint: acpLaunchFingerprint,
                 conversationArchive: conversationArchive, usageByModel: usageByModel,
-                subagents: subagents.all, jobs: jobs.saved, delegation: delegation),
+                subagents: subagents.all, jobs: jobs.saved,
+                recentRuns: isRunning ? receipts(outcome: "Interrupted", at: Date()) : recentRuns,
+                delegation: delegation),
             children: children ?? restoredChildren)
         // A write failure only costs the history; it is not worth interrupting the user for.
         try? store.save(snapshot)
@@ -2174,6 +2281,41 @@ final class IDEAgentConversation: Identifiable {
 
     // MARK: - Session
 
+    /// The window's servers for this chat, started now if they are not running.
+    func prepareMCP(_ mcp: IDEMCPManager, root: URL, host: any IDEAgentHost) async -> IDEMCPManager.Prepared {
+        await mcp.prepare(
+            root: root, provider: effectiveChoice.provider.rawValue,
+            confirm: { [weak host] servers in await host?.agentConfirmMCPServers(servers) ?? [] },
+            willStart: { [weak self] in self?.status = "Starting MCP servers…" })
+    }
+
+    /// What a start of the servers has to say in the transcript.
+    func appendMCPNotices(_ prepared: IDEMCPManager.Prepared) {
+        for notice in prepared.notices { appendNotice(notice) }
+        for target in prepared.signIns {
+            var entry = IDEAgentEntry(kind: .notice, text: "MCP server “\(target.name)” needs you to sign in.")
+            entry.mcpSignIn = target
+            append(entry)
+        }
+    }
+
+    /// The notice's button. The server's tools are offered from the next message.
+    func signInToMCP(_ target: IDEMCPSignInTarget, entryID: IDEAgentEntry.ID) async {
+        guard let mcp else { return }
+        let signedIn = await mcp.signIn(target)
+        if signedIn {
+            if let index = entries.firstIndex(where: { $0.id == entryID }) { entries[index].mcpSignIn = nil }
+            appendNotice("Signed in to “\(target.name)”. Its tools are offered from your next message.")
+        } else if let problem = mcp.signInErrors[target.key] {
+            appendNotice("Could not sign in to “\(target.name)”: \(problem)")
+        }
+    }
+
+    /// Drops the "Starting…" line of a start that no run followed.
+    func clearStatusUnlessRunning() {
+        if !isRunning { status = nil }
+    }
+
     private func currentSession(root: URL, host: any IDEAgentHost) async throws -> AgentSession {
         // Skills are in the tool list, so a changed one starts a new session (which keeps the conversation).
         let skills = commandCatalog.map(\.skillCatalog).flatMap { $0.modelSkills.isEmpty ? nil : $0 }
@@ -2195,14 +2337,14 @@ final class IDEAgentConversation: Identifiable {
         var mcpTools: [any AgentTool] = []
         var mcpFingerprint = ""
         if delegation == nil, let mcp {
-            let prepared = await mcp.prepare(
-                root: root, provider: effectiveChoice.provider.rawValue, confirm: { [weak host] servers in await host?.agentConfirmMCPServers(servers) ?? [] },
-                willStart: { [weak self] in self?.status = "Starting MCP servers…" })
+            let prepared = await prepareMCP(mcp, root: root, host: host)
             if let hub = prepared.hub {
                 mcpTools = await hub.tools
                 mcpFingerprint = await hub.fingerprint
             }
-            for notice in prepared.notices { append(.init(kind: .notice, text: notice)) }
+            appendMCPNotices(prepared)
+            // A restarted hub with the same tools must not leave the session holding the old one's.
+            if let hub = prepared.hub, !mcpTools.isEmpty { mcpFingerprint += "|\(ObjectIdentifier(hub).hashValue)" }
         }
         // Memory loads once, at session start: a write never changes the live request, and shows
         // from the next session on (whose fingerprint then differs).
@@ -2787,6 +2929,14 @@ final class IDEAgentConversation: Identifiable {
         Task { await session.resolvePlan(callID: routed, decision: .revise(feedback)) }
     }
 
+    /// Whether the run behind a "files changed" card was checked: its own entries, from the prompt that started it
+    /// up to the card (`IDEAgentRunVerification`).
+    func verification(forChangesCard id: UUID) -> IDEAgentRunVerification {
+        guard let card = entries.firstIndex(where: { $0.id == id }) else { return .notRun }
+        let start = entries[..<card].lastIndex { $0.kind == .user } ?? 0
+        return IDEAgentRunVerification.make(entries: Array(entries[start..<card]))
+    }
+
     func showDiff(for change: IDEAgentFileChange) {
         guard let root = effectiveRoot else { return }
         host?.agentShowDiff(relativePath: change.path, original: change.original, root: root)
@@ -3117,6 +3267,23 @@ final class IDEAgentConversation: Identifiable {
         retryState?.nextAttemptAt = Date()
     }
 
+    /// What the strip above the message box shows (`IDEAgentRunPresentation`). While a run is going the transcript
+    /// is not read: it changes on every streamed flush, and the message box must not redraw for each one.
+    func runPresentation(isPendingCardVisible: Bool) -> IDEAgentRunPresentation {
+        var inputs = IDEAgentRunPresentation.Inputs(
+            pendingDecision: pendingDecision, isPendingCardVisible: isPendingCardVisible, retry: retryState,
+            isRunning: isRunning, status: status, lingeringCount: lingeringSubagents.count,
+            isStoppingSubagents: isStoppingSubagents, queueCount: queue.count)
+        if !isRunning {
+            inputs.finalEntry = entries.last
+            inputs.endedByStop = activityOutcome == "Stopped"
+            if let last = entries.lastIndex(where: { $0.kind == .user }) {
+                inputs.changedFilesInLastTurn = entries[last...].last(where: { $0.kind == .changes })?.fileChanges.count ?? 0
+            }
+        }
+        return IDEAgentRunPresentation.make(inputs)
+    }
+
     /// The entry the user has to act on (an approval, a question, a plan), the first one when several wait.
     var pendingDecision: IDEAgentEntry? {
         guard isAwaitingUser else { return nil }
@@ -3189,7 +3356,13 @@ final class IDEAgentConversation: Identifiable {
                 turnStart = entries.count
                 reasoningSummary = ""
                 status = "Thinking…"
-            case .runningTools(let names): status = "Running \(names.joined(separator: ", "))…"
+            case .runningTools(let names):
+                // What the calls do, from their arguments, instead of their tool names.
+                let calls = entries[min(turnStart, entries.count)...].compactMap { entry -> IDEAgentActivityText.Call? in
+                    guard case .toolCall(let name) = entry.kind, entry.output == nil else { return nil }
+                    return IDEAgentActivityText.Call(name: name, arguments: entry.text)
+                }
+                status = IDEAgentActivityText.current(calls: calls) ?? "Running \(names.joined(separator: ", "))…"
             case .awaitingApproval: status = "Waiting for your approval…"
             case .awaitingAnswer: status = "Waiting for your answer…"
             case .awaitingPlanApproval: status = "Waiting for you to approve the plan…"
@@ -3362,7 +3535,8 @@ final class IDEAgentConversation: Identifiable {
             // price land with the `.usageDetailed` that follows this event.
             if turnUsage.inputTokens > 0 { contextTokens = turnUsage.inputTokens }
         case .usageDetailed(let model, let turnUsage):
-            bookUsage(turnUsage, model: model)
+            // An external agent that names no model is listed under its own name, with no price.
+            bookUsage(turnUsage, model: model.isEmpty && isACPConversation ? (acpAgentName ?? "External agent") : model)
         case .runEnded(let ending):
             lastEnding = ending
             switch ending {
@@ -3504,7 +3678,27 @@ final class IDEAgentConversation: Identifiable {
         }
     }
 
-    /// Saves the chat after something outside a run changed what it keeps.
+    /// Shell commands and startup errors belong to the UI. Keep the last complete model turn intact.
+    private func saveHostActivity() {
+        guard let store, let root = host?.agentProjectRoot else { return }
+        let snapshot = store.load(conversationID, projectRoot: root.path)
+        persist(items: snapshot?.items ?? restoredItems ?? [], checkpoints: lastSavedCheckpoints,
+                children: snapshot?.children)
+    }
+
+    private func saveJobChange() {
+        guard isRunning, shellTask == nil else { saveHostActivity(); return }
+        guard let store, let root = host?.agentProjectRoot else { return }
+        // Jobs may start between safe model checkpoints. Update only the job list
+        // so unfinished tool calls never enter the resumable model history.
+        guard var snapshot = store.load(conversationID, projectRoot: root.path), let data = snapshot.host,
+              var saved = try? JSONDecoder().decode(IDEAgentSavedTranscript.self, from: data) else { return }
+        saved.jobs = jobs.saved
+        guard let updated = try? JSONEncoder().encode(saved) else { return }
+        snapshot.host = updated
+        try? store.save(snapshot)
+    }
+
     private func resave() {
         guard !isRunning else { return }
         if acpSession != nil {
@@ -3516,8 +3710,8 @@ final class IDEAgentConversation: Identifiable {
                 guard let self, !self.isRunning, self.session === session else { return }
                 self.persist(items: items, checkpoints: checkpoints)
             }
-        } else if let restoredItems {
-            persist(items: restoredItems, checkpoints: restoredRuns)
+        } else {
+            persist(items: restoredItems ?? [], checkpoints: restoredRuns)
         }
     }
 

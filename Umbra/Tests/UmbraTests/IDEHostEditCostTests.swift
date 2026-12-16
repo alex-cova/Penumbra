@@ -238,6 +238,11 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
             stacks.add(incremental: incremental, symbols: Thread.callStackSymbols)
         }
         defer { SyntaxParseStatistics.setObserver(nil) }
+        let copyStacks = CopyStacks()
+        PieceTreeCopyStatistics.setObserver {
+            if Thread.isMainThread { copyStacks.add(Thread.callStackSymbols) }
+        }
+        defer { PieceTreeCopyStatistics.setObserver(nil) }
         await drive()
         let driveElapsed = ContinuousClock.now - driveStart
         try await settle(name) { !requiresOutline || self.hasCurrentOutline }
@@ -258,6 +263,10 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         print("HOSTCOST \(name) \(cost)")
         if cost.parses.incremental > 3 || ProcessInfo.processInfo.environment["HOSTCOST_STACKS"] != nil {
             print("HOSTSTACKS \(name)\n" + stacks.dump())
+        }
+        // A bound on main-thread copies failing on CI alone is only readable with the callers.
+        if cost.mainBufferCopies > 0 {
+            print("HOSTCOPIES \(name)\n" + copyStacks.dump())
         }
         return cost
     }
@@ -360,5 +369,18 @@ final class IDEHostEditCostTests: XCTestCase, @unchecked Sendable {
         }
         source += "}\n"
         return source
+    }
+}
+
+private final class CopyStacks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stacks: [[String]] = []
+
+    func add(_ symbols: [String]) {
+        lock.withLock { stacks.append(Array(symbols.dropFirst(2).prefix(25))) }
+    }
+
+    func dump() -> String {
+        lock.withLock { stacks.map { $0.joined(separator: "\n") }.joined(separator: "\n---\n") }
     }
 }

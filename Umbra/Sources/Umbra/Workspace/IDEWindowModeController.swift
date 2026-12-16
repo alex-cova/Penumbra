@@ -26,8 +26,32 @@ protocol IDEWindowModeHost: AnyObject {
 final class IDEWindowModeController {
     /// Editor, or AI mode or Terminal mode over the whole window.
     var current: IDEWindowMode = .editor {
-        didSet { if oldValue != current { noteChanged() } }
+        didSet {
+            if oldValue != current {
+                showsChatEditor = false
+                noteChanged()
+            }
+        }
     }
+    /// Reveal the existing editor beside the conversation without changing window mode.
+    var showsChatEditor = false {
+        didSet {
+            if oldValue && !showsChatEditor {
+                chatEditorSawDocument = false
+                if isAIMode { host?.releaseKeyFocus() }
+            }
+        }
+    }
+    /// A document has been open while the editor showed beside the chat, so an empty editor now means the last
+    /// tab was closed (and the editor goes away), not that the file is still on its way.
+    var chatEditorSawDocument = false
+
+    /// A file, diff or text is shown beside AI mode's conversation instead of leaving the mode. Outside AI
+    /// mode there is nothing to do: the editor is already there.
+    func showEditorBesideChat() {
+        if isAIMode { showsChatEditor = true }
+    }
+
     /// Which half of AI mode shows.
     var aiTab: IDEAITab = .code {
         didSet { if oldValue != aiTab { noteChanged() } }
@@ -43,6 +67,10 @@ final class IDEWindowModeController {
     }
     /// The panel's width; `IDERootView` owns the drag and mirrors it here, like `agentPanelWidth`.
     var aiInspectorWidth = IDEAIInspector.defaultWidth
+    /// The conversation's width while a file is open beside it (`showsChatEditor`); `IDERootView` owns the
+    /// drag and mirrors it here, like `aiInspectorWidth`.
+    var aiChatSplitWidth = IDEWindowModeController.defaultChatSplitWidth
+    static let defaultChatSplitWidth = 460.0
     /// Set while a saved window comes back, which is not a change worth saving.
     @ObservationIgnored var isRestoring = false
     @ObservationIgnored private weak var host: (any IDEWindowModeHost)?
@@ -89,6 +117,7 @@ final class IDEWindowModeController {
     /// Shows or hides the Changes / Plan / Browser panel beside Code's conversation. From the editor it
     /// opens AI mode on Code first, since the panel is Code's.
     func toggleAIInspector(tab: IDEAIInspectorTab? = nil) {
+        showsChatEditor = false
         if !isAIMode || aiTab != .code { showAIMode(tab: .code) }
         IDEAppearance.Motion.animate(IDEAppearance.Motion.pane) {
             if let tab {

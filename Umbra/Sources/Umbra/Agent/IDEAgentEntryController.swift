@@ -164,12 +164,53 @@ final class IDEAgentEntryController {
         host.focusActiveEditor()
     }
 
+    /// Where a "files changed" card's Review changes (and the Activity list's) goes: that chat's changes, in the
+    /// placement the window is in. In AI mode it is the inspector's Changes tab, beside the conversation;
+    /// docked or expanded it is the Changes popover under the panel's header. Either way the chat is selected first,
+    /// so the diffs come from its own worktree, and each file's diff opens beside the chat without leaving it.
+    func reviewChanges(conversationID: UUID) {
+        guard let host else { return }
+        host.agent.select(conversationID)
+        if host.mode.current == .ai {
+            host.mode.aiInspectorTab = .changes
+            host.mode.showsAIInspector = true
+        } else {
+            host.agent.showPanel()
+            host.agent.changesRequest += 1
+        }
+    }
+
+    /// Puts the conversation back at full width in AI mode and the caret in its message field. The editor stays
+    /// mounted, so its tabs, unsaved edits and carets are there when a file is opened again.
+    func collapseChatEditor() {
+        guard let host, host.mode.showsChatEditor else { return }
+        host.mode.showsChatEditor = false
+        host.agent.composerFocusRequest += 1
+    }
+
+    /// Called when the editor's tabs change: closing the last one while the editor shows beside the chat
+    /// gives the chat the whole width again.
+    func syncChatEditor(hasDocuments: Bool) {
+        guard let host, host.mode.showsChatEditor else { return }
+        if hasDocuments {
+            host.mode.chatEditorSawDocument = true
+        } else if host.mode.chatEditorSawDocument {
+            collapseChatEditor()
+        }
+    }
+
     /// Opens a file the model cited. An already-open file is focused without reloading, so unsaved
     /// edits stay, and the caret is placed from that buffer rather than the copy on disk.
     func openCitedFile(_ reference: IDEAgentFileLinks.Reference) async {
-        guard let host, let root = host.projectRootURL, let url = IDEAgentFileLinks.resolve(reference.path, under: root) else { return }
-        // A file is shown in the editor; in AI mode that means leaving it (the editor stays as it was).
-        host.mode.leaveAIModeForEditor()
+        guard let host else { return }
+        let root = host.projectRootURL
+        // A file outside the project opens too: the link was clicked, so the user wants it.
+        guard let url = IDEAgentFileLinks.resolveAnywhere(reference.path, under: root) else {
+            host.agent.showToast(IDEAgentToast(title: "\(reference.path) is not a file in this project", kind: .error))
+            return
+        }
+        host.mode.showEditorBesideChat()
+        host.agent.dockTemporarily()
         host.activeEditor?.textView.recordNavigationCheckpoint()
         let range = await citedSelection(reference, in: url)
         if host.focusOpenDocument(url, selecting: range) { return }

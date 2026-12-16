@@ -385,7 +385,7 @@ struct IDEAIChangesTab: View {
 
     private func openFile(_ file: IDEAIChangedFile) async {
         guard let root = conversation.effectiveRoot, let url = try? PathJail(root: root).resolve(file.path) else { return }
-        workspace.mode.leaveAIModeForEditor()
+        workspace.mode.showEditorBesideChat()
         await workspace.openDocument(from: url)
     }
 }

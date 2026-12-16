@@ -11,12 +11,19 @@ public actor ACPConnection {
     public static let maxLineBytes = 10 * 1024 * 1024
 
     public typealias RequestHandler = @Sendable (_ method: String, _ params: JSONValue?) async -> Result<JSONValue, JSONRPCError>
+    /// What to tell the peer about a request given up on; the second argument says why when it was
+    /// not the caller's own cancellation.
+    public typealias Cancellation = @Sendable (JSONRPCID, String?) -> JSONRPCMessage
     public typealias NotificationHandler = @Sendable (_ method: String, _ params: JSONValue?) async -> Void
     public typealias CloseHandler = @Sendable (_ error: ACPError?) async -> Void
 
     private let transport: any ACPTransport
     private var nextID = 1
     private var pending: [JSONRPCID: CheckedContinuation<JSONValue, Error>] = [:]
+    private var unsent: Set<JSONRPCID> = []
+    /// The writes still going, by request. Over HTTP a write lasts until the whole reply has arrived.
+    private var sendTasks: [JSONRPCID: Task<Void, Never>] = [:]
+    private var cancellations: [JSONRPCID: Cancellation] = [:]
     private var timeoutTasks: [JSONRPCID: Task<Void, Never>] = [:]
     private var responseHooks: [JSONRPCID: @Sendable (JSONValue) -> Void] = [:]
     private var readerTask: Task<Void, Never>?
@@ -54,6 +61,7 @@ public actor ACPConnection {
     public func request(
         method: String, params: JSONValue? = nil, timeout: Duration? = nil,
         replayHandler: RequestHandler? = nil,
+        cancellation: Cancellation? = nil,
         onResult: (@Sendable (JSONValue) -> Void)? = nil
     ) async throws -> JSONValue {
         guard !closed else { throw ACPError.transportClosed }
@@ -61,12 +69,46 @@ public actor ACPConnection {
         nextID += 1
         let message = JSONRPCMessage.request(id: id, method: method, params: params)
         let data = try message.serialized()
-        let transport = self.transport
+        if cancellation != nil { try Task.checkCancellation() }
         if let onResult { responseHooks[id] = onResult }
         if let replayHandler { replayHandlers[id] = replayHandler }
+        if let cancellation { cancellations[id] = cancellation }
+        return try await withTaskCancellationHandler {
+            try await sendRequest(id, data: data, timeout: timeout, method: method)
+        } onCancel: {
+            guard cancellation != nil else { return }
+            Task { await self.cancelPending(id) }
+        }
+    }
+
+    // Cancellation is opt-in. ACP sessions manage their own turn-level cancellation.
+    private func cancelPending(_ id: JSONRPCID) async {
+        let cancellation = cancellations[id], sending = sendTasks[id]
+        guard let continuation = takePending(id) else { return }
+        continuation.resume(throwing: CancellationError())
+        await abandon(id, cancellation: cancellation, sending: sending, reason: nil)
+    }
+
+    /// Tells the peer, then stops waiting on the write: over HTTP it is also the wait for the reply.
+    private func abandon(_ id: JSONRPCID, cancellation: Cancellation?, sending: Task<Void, Never>?, reason: String?) async {
+        if let cancellation, !unsent.contains(id) {
+            try? await transport.send(try cancellation(id, reason).serialized())
+        }
+        sending?.cancel()
+    }
+
+    private func sendRequest(_ id: JSONRPCID, data: Data, timeout: Duration?, method: String) async throws -> JSONValue {
+        let transport = self.transport
+        // A cancellable request is timed from the start, so a write that lasts as long as the reply
+        // (HTTP) cannot outlive it. The others are timed once the request has been written.
+        let timedFromStart = cancellations[id] != nil
         return try await withCheckedThrowingContinuation { continuation in
             pending[id] = continuation
-            Task {
+            unsent.insert(id)
+            if timedFromStart, let timeout { arm(timeout, id: id, method: method) }
+            let sending = Task {
+                self.unsent.remove(id)
+                guard self.pending[id] != nil else { return }
                 do {
                     try await transport.send(data)
                 } catch let error as ACPError {
@@ -76,25 +118,35 @@ public actor ACPConnection {
                     self.takePending(id)?.resume(throwing: ACPError.transportClosed)
                     return
                 }
-                if let timeout, self.pending[id] != nil {
-                    let task = Task {
-                        try? await Task.sleep(for: timeout)
-                        self.expire(id: id, method: method)
-                    }
-                    self.timeoutTasks[id] = task
-                }
+                self.sendTasks[id] = nil
+                if !timedFromStart, let timeout, self.pending[id] != nil { self.arm(timeout, id: id, method: method) }
             }
+            sendTasks[id] = sending
         }
     }
 
-    private func expire(id: JSONRPCID, method: String) {
-        takePending(id)?.resume(throwing: ACPError.timeout(method))
+    private func arm(_ timeout: Duration, id: JSONRPCID, method: String) {
+        timeoutTasks[id] = Task {
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            await self.expire(id: id, method: method)
+        }
+    }
+
+    private func expire(id: JSONRPCID, method: String) async {
+        let cancellation = cancellations[id], sending = sendTasks[id]
+        guard let continuation = takePending(id) else { return }
+        continuation.resume(throwing: ACPError.timeout(method))
+        guard cancellation != nil else { return }
+        await abandon(id, cancellation: cancellation, sending: sending, reason: "The request timed out.")
     }
 
     private func takePending(_ id: JSONRPCID) -> CheckedContinuation<JSONValue, Error>? {
         timeoutTasks.removeValue(forKey: id)?.cancel()
         responseHooks[id] = nil
         replayHandlers[id] = nil
+        cancellations[id] = nil
+        sendTasks[id] = nil
         return pending.removeValue(forKey: id)
     }
 
@@ -160,6 +212,9 @@ public actor ACPConnection {
         responseHooks = [:]
         for task in timeoutTasks.values { task.cancel() }
         timeoutTasks = [:]
+        for task in sendTasks.values { task.cancel() }
+        sendTasks = [:]
+        cancellations = [:]
         for (_, continuation) in waiters { continuation.resume(throwing: error) }
     }
 

@@ -54,6 +54,7 @@ final class IDEAgentController {
     var isPanelVisible = false {
         didSet {
             guard oldValue != isPanelVisible else { return }
+            if !isPanelVisible { isTemporarilyDocked = false }
             onPanelVisibilityChanged?()
             layoutChanged()
         }
@@ -71,6 +72,8 @@ final class IDEAgentController {
     @ObservationIgnored var onPanelVisibilityChanged: (() -> Void)?
     /// Bumped when something fills the composer from outside, so the panel moves focus to it.
     var composerFocusRequest = 0
+    /// Bumped to open the docked panel's Changes popover (`IDEAgentEntryController.reviewChanges`).
+    var changesRequest = 0
     /// This project's saved conversations, newest first, for the history menu.
     private(set) var history: [SessionSummary] = []
 
@@ -178,13 +181,33 @@ final class IDEAgentController {
         conversations.first { $0.id == selectedID } ?? conversations[0]
     }
 
+    /// The chat was expanded over the editor (`settings.opensAsPage`), and a file link was followed: it sits
+    /// beside the editor until it is expanded again or closed. The saved choice is untouched, so a new window
+    /// and the next launch still open the page. Not saved.
+    var isTemporarilyDocked = false
+
+    /// Whether the chat is drawn as the side panel rather than over the editor.
+    var isDocked: Bool { !settings.opensAsPage || isTemporarilyDocked }
+
     /// True while the chat covers the editor area. Docked beside the editor it never does, and then
     /// opening a file or another tab leaves it alone.
-    var coversEditor: Bool { isPanelVisible && settings.opensAsPage }
+    var coversEditor: Bool { isPanelVisible && !isDocked }
 
     /// Closes the chat if it is open as a page (what choosing an editor tab or file does).
     func dismissPage() {
-        if settings.opensAsPage { isPanelVisible = false }
+        if coversEditor { isPanelVisible = false }
+    }
+
+    /// Puts the page chat beside the editor for now, so the file that was just opened can be read next to it.
+    func dockTemporarily() {
+        guard coversEditor else { return }
+        isTemporarilyDocked = true
+    }
+
+    /// Expands the chat over the editor and remembers the choice.
+    func expandOverEditor() {
+        isTemporarilyDocked = false
+        settings.opensAsPage = true
     }
 
     /// Opens the chat and puts the caret in the composer.
@@ -196,6 +219,7 @@ final class IDEAgentController {
     func attach(host: any IDEAgentHost) {
         self.host = host
         for conversation in conversations { conversation.host = host }
+        mcp.presentationAnchor = { [weak host] in host?.agentPresentationAnchor() }
         scheduler.controller = self
         scheduler.start()
     }
@@ -469,6 +493,10 @@ final class IDEAgentController {
         let id = toast.id
         toastTask = Task { [weak self] in
             try? await Task.sleep(for: toast.timeout)
+            // Not while the user has a decision to make: the toast is hidden then, and would expire unseen.
+            while !Task.isCancelled, self?.selected.pendingDecision != nil {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             guard !Task.isCancelled else { return }
             self?.dismissToast(id)
         }
@@ -698,6 +726,8 @@ final class IDEAgentController {
     // MARK: - Selected conversation
 
     var entries: [IDEAgentEntry] { selected.entries }
+    /// How many entries the transcript has; unlike `entries` it does not change while the newest one grows.
+    var entryCount: Int { selected.entryCount }
     var isRunning: Bool { selected.isRunning }
     var status: String? { selected.status }
     var usage: TokenUsage { selected.usage }

@@ -10,8 +10,24 @@ enum IDEAgentMarkdownBlock: Equatable {
     case quote(String)
     case code(language: String?, text: String)
     case rule
-    /// Cells of each row; the header separator row is dropped.
-    case table(rows: [[String]])
+    case table(IDEAgentMarkdownTable)
+}
+
+/// A GitHub-style table: a header, a delimiter row that says how each column aligns, and body rows.
+/// Cells keep their inline Markdown; `source` is the lines as written, so Copy reproduces them.
+struct IDEAgentMarkdownTable: Equatable {
+    enum Alignment: Equatable {
+        /// No colon in the delimiter row: text reads leading, a column of numbers reads trailing.
+        case none, leading, center, trailing
+    }
+
+    var header: [String]
+    var alignments: [Alignment]
+    /// Every row has exactly `header.count` cells: short rows are padded, long ones cut.
+    var rows: [[String]]
+    var source: String
+
+    var columnCount: Int { header.count }
 }
 
 enum IDEAgentMarkdown {
@@ -50,6 +66,15 @@ enum IDEAgentMarkdown {
                 continue
             }
 
+            // A drawn diagram or tree the model did not fence: monospaced, so its columns line up.
+            if !trimmed.hasPrefix(">"), let end = drawingEnd(in: lines, at: index) {
+                flushParagraph()
+                flushQuote()
+                blocks.append(.code(language: nil, text: lines[index..<end].joined(separator: "\n")))
+                index = end
+                continue
+            }
+
             if trimmed.hasPrefix(">") {
                 flushParagraph()
                 var content = trimmed.dropFirst()
@@ -71,16 +96,10 @@ enum IDEAgentMarkdown {
             } else if let item = listItem(line) {
                 flushParagraph()
                 blocks.append(item)
-            } else if trimmed.hasPrefix("|"), trimmed.hasSuffix("|"), trimmed.count > 1 {
+            } else if let parsed = table(in: lines, at: index) {
                 flushParagraph()
-                var rows: [[String]] = []
-                while index < lines.count {
-                    let row = lines[index].trimmingCharacters(in: .whitespaces)
-                    guard row.hasPrefix("|"), row.hasSuffix("|"), row.count > 1 else { break }
-                    if !isTableSeparator(row) { rows.append(cells(row)) }
-                    index += 1
-                }
-                blocks.append(.table(rows: rows))
+                blocks.append(.table(parsed.table))
+                index = parsed.next
                 continue
             } else {
                 paragraph.append(line.trimmingCharacters(in: .newlines))
@@ -90,6 +109,42 @@ enum IDEAgentMarkdown {
         flushParagraph()
         flushQuote()
         return blocks
+    }
+
+    // MARK: - Drawings
+
+    /// Box-drawing characters (`┌─┐│└┘├┬┼`…): the strokes of a diagram or a directory tree.
+    private static func isBoxDrawing(_ character: Character) -> Bool {
+        character.unicodeScalars.contains { (0x2500...0x257F).contains($0.value) }
+    }
+
+    private static func boxCount(_ line: String) -> Int { line.reduce(0) { $0 + (isBoxDrawing($1) ? 1 : 0) } }
+
+    /// A line of only arrowheads and pipes, which joins two boxes in a diagram (`▼`, `v`, `↓`).
+    private static func isConnector(_ line: String) -> Bool {
+        let marks = line.filter { $0 != " " && $0 != "\t" }
+        return !marks.isEmpty && marks.count <= 8 && marks.allSatisfy { "▼▲▶◀►◄↓↑←→|vV^".contains($0) }
+    }
+
+    /// The line after a drawing that starts at `start`, or nil when no drawing starts there. A drawing is
+    /// consecutive lines with box-drawing characters (and connector lines between them): two lines or more,
+    /// or one line with several strokes, so a stray `│` in prose stays prose. Indentation is kept.
+    private static func drawingEnd(in lines: [String], at start: Int) -> Int? {
+        guard boxCount(lines[start]) > 0 else { return nil }
+        var end = start + 1
+        var strokes = boxCount(lines[start])
+        while end < lines.count {
+            let count = boxCount(lines[end])
+            if count > 0 {
+                strokes += count
+                end += 1
+            } else if isConnector(lines[end]), end + 1 < lines.count, boxCount(lines[end + 1]) > 0 {
+                end += 1
+            } else {
+                break
+            }
+        }
+        return end - start >= 2 || strokes >= 3 ? end : nil
     }
 
     private static func fenceMarker(_ trimmed: String) -> String? {
@@ -125,26 +180,80 @@ enum IDEAgentMarkdown {
         return nil
     }
 
-    private static func isTableSeparator(_ row: String) -> Bool {
-        let body = row.dropFirst().dropLast()
-        return !body.isEmpty && body.allSatisfy { "-:| ".contains($0) } && body.contains("-")
+    // MARK: - Tables
+
+    /// A table that starts at `start`: a header line with a pipe, then a delimiter row with as many cells,
+    /// then body rows until a blank line, a line with no pipe, or the start of another block. Without the
+    /// delimiter row the lines are prose, as on GitHub.
+    private static func table(in lines: [String], at start: Int) -> (table: IDEAgentMarkdownTable, next: Int)? {
+        guard start + 1 < lines.count else { return nil }
+        let headerLine = lines[start].trimmingCharacters(in: .whitespaces)
+        guard headerLine.contains("|") else { return nil }
+        let header = cells(headerLine)
+        guard let alignments = delimiterAlignments(lines[start + 1], columns: header.count) else { return nil }
+        var rows: [[String]] = []
+        var index = start + 2
+        while index < lines.count {
+            let row = lines[index].trimmingCharacters(in: .whitespaces)
+            guard row.contains("|"), fenceMarker(row) == nil, !row.hasPrefix(">") else { break }
+            var values = cells(row)
+            if values.count > header.count { values = Array(values.prefix(header.count)) }
+            while values.count < header.count { values.append("") }
+            rows.append(values)
+            index += 1
+        }
+        let source = lines[start..<index].joined(separator: "\n")
+        return (IDEAgentMarkdownTable(header: header, alignments: alignments, rows: rows, source: source), index)
     }
 
-    private static func cells(_ row: String) -> [String] {
-        row.dropFirst().dropLast().split(separator: "|", omittingEmptySubsequences: false)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+    /// The alignment of each column when `line` is a delimiter row (`|:--|:-:|--:|`) of `columns` cells.
+    private static func delimiterAlignments(_ line: String, columns: Int) -> [IDEAgentMarkdownTable.Alignment]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|") else { return nil }
+        let parts = cells(trimmed)
+        guard parts.count == columns else { return nil }
+        var result: [IDEAgentMarkdownTable.Alignment] = []
+        for part in parts {
+            let leading = part.hasPrefix(":")
+            let trailing = part.hasSuffix(":") && part.count > 1
+            let dashes = part.dropFirst(leading ? 1 : 0).dropLast(trailing ? 1 : 0)
+            guard !dashes.isEmpty, dashes.allSatisfy({ $0 == "-" }) else { return nil }
+            result.append(leading && trailing ? .center : leading ? .leading : trailing ? .trailing : .none)
+        }
+        return result
     }
 
-    /// A table as aligned monospaced lines, which is how it is drawn.
-    static func alignedTable(_ rows: [[String]]) -> String {
-        let columns = rows.map(\.count).max() ?? 0
-        var widths = [Int](repeating: 0, count: columns)
-        for row in rows { for (index, cell) in row.enumerated() { widths[index] = max(widths[index], cell.count) } }
-        return rows.map { row in
-            (0..<columns).map { index in
-                let cell = index < row.count ? row[index] : ""
-                return cell + String(repeating: " ", count: widths[index] - cell.count)
-            }.joined(separator: "  ").replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
-        }.joined(separator: "\n")
+    /// The cells of one row. The outer pipes are optional; a `|` splits unless it is escaped (`\|`, which
+    /// reads as a plain pipe) or inside a code span, which models often leave unescaped.
+    static func cells(_ row: String) -> [String] {
+        var text = Substring(row.trimmingCharacters(in: .whitespaces))
+        if text.hasPrefix("|") { text = text.dropFirst() }
+        if text.hasSuffix("|"), !text.hasSuffix("\\|") { text = text.dropLast() }
+        var cells: [String] = []
+        var current = ""
+        var inCode = false
+        var characters = text.makeIterator()
+        while let character = characters.next() {
+            if character == "\\" {
+                // Peek: only an escaped pipe is consumed here; any other backslash stays for the inline parser.
+                var rest = characters
+                if rest.next() == "|" {
+                    characters = rest
+                    current.append("|")
+                } else {
+                    current.append(character)
+                }
+            } else if character == "`" {
+                inCode.toggle()
+                current.append(character)
+            } else if character == "|", !inCode {
+                cells.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(character)
+            }
+        }
+        cells.append(current.trimmingCharacters(in: .whitespaces))
+        return cells
     }
 }

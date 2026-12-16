@@ -381,6 +381,11 @@ public struct JavaProfile: Sendable {
     public private(set) var threadNames: [String] = []
     /// Samples whose stack was cut off (`...`), which the UI reports.
     public var truncatedSamples = 0
+    /// CPU samples async-profiler recorded without a Java stack (`no_Java_frame`, `unknown_Java`,
+    /// `not_walkable_not_Java`, `GC_active`…): a lone frame with no class, standing for a thread
+    /// that was in native code or could not be walked. They are not counted in any tree, as
+    /// IntelliJ leaves them out, so the shares are of the samples that have Java code to show.
+    public var samplesWithoutJavaStack = 0
     /// Events whose thread did not get an index because ``maximumThreads`` names were known.
     public var threadsOverLimit = 0
 
@@ -498,6 +503,10 @@ public struct JavaProfile: Sendable {
         let thread = threadReference(for: event)
         switch event.type {
         case JavaFlightRecorder.EventType.executionSample:
+            if isWalkFailureMarker(rootFirst) {
+                samplesWithoutJavaStack += 1
+                break
+            }
             if event.isTruncated { truncatedSamples += 1 }
             if let node = cpu.add(stack: rootFirst) {
                 cpuSamplesTable.append(time: time ?? 0, thread: thread, node: node, weight: 1)
@@ -554,6 +563,20 @@ public struct JavaProfile: Sendable {
             break
         }
         queries.removeAll()
+    }
+
+    /// Names async-profiler gives a sample whose stack it could not walk (its `AsyncGetCallTrace`
+    /// error codes and the frames it adds for threads outside Java code).
+    static let walkFailureMarkers: Set<String> = [
+        "no_Java_frame", "unknown_Java", "not_walkable_Java", "not_walkable_not_Java", "unknown_not_Java",
+        "GC_active", "unknown_state", "thread_exit", "deopt", "no_class_load", "safepoint", "not_walkable"
+    ]
+
+    /// Whether `stack` is one frame with no class and a name from ``walkFailureMarkers``.
+    private func isWalkFailureMarker(_ stack: [Int32]) -> Bool {
+        guard stack.count == 1 else { return false }
+        let method = symbols.method(ofFrame: stack[0])
+        return method.className.isEmpty && Self.walkFailureMarkers.contains(method.name)
     }
 
     /// The synthetic leaf frame that says what a wait was for.

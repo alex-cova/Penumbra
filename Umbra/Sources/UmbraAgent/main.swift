@@ -20,7 +20,8 @@ struct UmbraAgent {
             exit(Int32(UmbraAgentExitCode.error.rawValue))
         }
 
-        let defaults = UserDefaults(suiteName: "com.umbra.editor") ?? .standard
+        let defaults = Bundle.main.bundleIdentifier == "com.umbra.editor"
+            ? UserDefaults.standard : (UserDefaults(suiteName: "com.umbra.editor") ?? .standard)
         let environment = ProcessInfo.processInfo.environment
         let providerName = parsed.provider
             ?? environment["UMBRA_AGENT_PROVIDER"]

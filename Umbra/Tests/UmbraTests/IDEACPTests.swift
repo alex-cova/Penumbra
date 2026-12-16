@@ -685,7 +685,8 @@ final class IDEACPTests: XCTestCase {
         settings.addACPAgent(name: "Missing", commandLine: missing)
         settings.setACPAllowed(true, agentID: settings.acpAgents[0].id)
         let calls = NativeCallFlag()
-        let conversation = IDEAgentConversation(settings: settings, store: nil, clientFactory: { _ in
+        let store = SessionStore(directory: root.appendingPathComponent("history"))
+        let conversation = IDEAgentConversation(settings: settings, store: store, clientFactory: { _ in
             calls.called = true
             return MockLLMClient(turns: [])
         })
@@ -699,6 +700,9 @@ final class IDEACPTests: XCTestCase {
         XCTAssertTrue(error.contains("Could not find"), error)
         XCTAssertFalse(error.contains("authentication"), error)
         XCTAssertFalse(calls.called)
+        let snapshot = try XCTUnwrap(store.load(conversation.conversationID, projectRoot: root.path))
+        XCTAssertEqual(IDEAgentSavedTranscript.activity(in: snapshot.host).runs.first?.outcome, "Failed to start")
+        XCTAssertTrue(snapshot.items.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: missing))
         if case .failed = conversation.acpLiveState {} else {
             XCTFail("expected a failed connection, got \(conversation.acpLiveState)")

@@ -68,6 +68,7 @@ struct IDEAgentFollowingScrollView<Content: View>: View {
                 if let position, position.metrics != new { position.metrics = new }
                 let pinned = IDEAgentScrollPin.isPinned(wasPinned: isPinned, from: old, to: new, userIsScrolling: isUserScrolling)
                 if pinned != isPinned { isPinned = pinned }
+                if let position, position.isPinned != pinned { position.isPinned = pinned }
                 if pinned {
                     if hasNewActivity { hasNewActivity = false }
                     if !new.isAtBottom, new.contentHeight > old.contentHeight { scrollToBottom(proxy) }
@@ -96,6 +97,7 @@ struct IDEAgentFollowingScrollView<Content: View>: View {
 
     private func pin(_ proxy: ScrollViewProxy) {
         isPinned = true
+        position?.isPinned = true
         hasNewActivity = false
         scrollToBottom(proxy)
     }

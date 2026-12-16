@@ -1,6 +1,6 @@
 # Umbra agent capabilities handoff
 
-**Next up is P2.** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is in the working tree. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
+**P2 is complete (P2.4 is the last item).** Commit `b3c01c8a` contains P1.4 and P1.5. P1.6 is committed as `adf42a6f`. See the [provider inventory](ACP_AGENTS.md#provider-and-reconnect-checks-2026-12-14) for live results and remaining gaps.
 
 ## P0 baseline to preserve
 
@@ -82,12 +82,55 @@ Open **Review** in the writer's Changes tab or Delegate Tasks sheet when the wor
 
 ## P2 follow-up
 
-- Persist run and schedule receipts across restarts. Reattach only to verified managed jobs. Test crash recovery and missed schedules.
-- Verify packaged headless executables, signing and clean-install invocation. Source-built `UmbraACP` passed a smoke check. The inspected 1.7.5 installation lacked the headless binaries.
-- Extend MCP OAuth, resources and prompts with explicit access controls and cancellation tests.
-- Evaluate ACP v2 behind an opt-in switch with v1 compatibility fixtures.
+### [x] P2.1 Recover run and schedule history
+
+- Chat snapshots keep the eight most recent runs, with stable links to user messages. A pending receipt records “Interrupted” at the last checkpoint. A normal ending replaces it under the same ID. Activity reflects chats that have been loaded.
+- Shell-only chats can save jobs without inventing model history. Job transitions during a model turn update the jobs in the last safe snapshot. A restored job with no ending is “Unknown”. Only the owning process has a verified cancellation handle. There is no service for cross-process reattachment. Never infer ownership from a PID or command.
+- Scheduled chats and the project log share a run ID. An unfinished record is reconciled with its matching chat receipt on the next tick, or marked interrupted if none exists. An active owner in another window of this process keeps the run live. Missed schedules are offered once as drafts. The log and schedule files remain separate best-effort writes.
+- Tests simulate interruption, a lost schedule ending, a second open window, a failed ACP startup, a shell-only chat, and a missed schedule across controller recreation. These use temporary stores.
+
+### [x] P2.2 Package and probe headless executables
+
+- `Scripts/build-app.sh` builds, installs and signs `UmbraACP`, `umbra-agent` and `umbra-conversation-mcp` under `Contents/MacOS`. The earlier inspected 1.7.5 installation lacked the first two. The local installation is unchanged.
+- Signed builds run `python3 Scripts/verify-umbra-headless.py /path/to/Umbra.app`. It checks signatures, CLI usage, and ACP and MCP initialization with an empty temporary home and a placeholder key. No model request is sent.
+- Local verification used an ad hoc signed debug build and a separate extraction of its zip. Release CI must still check Developer ID signing, notarization and a fresh Mac install.
+
+### [x] P2.3 Extend MCP
+
+- Implemented [MCP cancellation](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation) for in-flight client calls, excluding initialize. A late reply is ignored. Remote cancellation is best effort. An in-memory server test checks the exact request ID and reuse after cancellation.
+- HTTP calls are abandoned as well as cancelled, timed-out calls send the reason, and Stop before or after approval is covered at session level, directly and through `tool_call`.
+- Resources and prompts are bounded, untrusted and behind explicit access: the user names them (`@mcp:server:uri`, `/mcp__server__prompt`), and the model reads resources only for a server switched on in Settings, tied to that origin and configuration. Resource templates and subscriptions are not supported, the lists appear after the servers start, and neither is offered in ACP chats.
+- OAuth is built (authorization code with PKCE, protected-resource and server metadata, dynamic registration, refresh, revocation). Sign-in is a click, goes through `ASWebAuthenticationSession`, and is kept in the Keychain per origin and address. Limits: only servers that allow dynamic registration and a private-scheme redirect (no loopback redirect, no client id typed by hand), and the headless tools cannot sign in. It has been tested against local fake servers only; a sign-in to a real provider has not been run.
+
+### [x] P2.4 Evaluate ACP v2
+
+- Evaluate behind an opt-in switch with v1 compatibility fixtures. Leave v1 as the default.
+
+Done on 2026-12-15; record and recommendation: [ACP_V2_EVALUATION.md](ACP_V2_EVALUATION.md). v1 compatibility tests and a recorded v1 turn pin the default. A free probe (`UMBRA_LIVE_ACP_V2=1`) found Claude Code and Codex answering v2, Muse, Antigravity, Copilot and Grok answering v1, and Kiro echoing 2 in the v1 shape. A per-agent "Use ACP v2 (preview)" switch (off by default) makes `ACPClientSession(preferredProtocolVersion: 2)` wrap its transport in `ACPV2Translator`, which speaks v2 and falls back to plain v1. **Limits:** no live v2 session or prompt has been run (only `initialize` against real agents); a v2 chat loses Umbra's unsaved-buffer reads, Revert Run for the agent's edits and its commands drawer; `tool_call/cancel`, `terminal/cancel`, the `background` list and prompt retries are not built.
 
 ## Verification
+
+P2.4 on 2026-12-15 passed the whole AgentKit suite (1,042 tests) and 408 focused Umbra tests. The app was built with `Scripts/build-app.sh` (debug, unsigned) and its helpers passed `verify-umbra-headless.py`. The v2 probe ran against the seven installed agents (`initialize` only; no session, sign-in or prompt). Real v2 chats were not run.
+
+```sh
+swift test --package-path Packages/AgentKit
+swift test --package-path Umbra --filter 'IDEMCP|IDEAgentMCP|IDEAgentMention|IDEAgentCommands|IDEAgentControllerTests|IDEACP|IDEAgentComposer|IDEAgentCommandRun|IDEAgentSubagent|IDEAgentJobs|UmbraACPAgentParity'
+UMBRA_LIVE_ACP_V2=1 swift test --package-path Umbra --filter ACPV2LiveProbeTests   # free, starts the installed agents
+```
+
+P2.3 on 2026-12-14 passed the whole AgentKit suite (986 tests) and 382 focused Umbra tests. The app was built with `Scripts/build-app.sh` and its helpers passed `verify-umbra-headless.py`. MCP servers and sign-in were exercised against local fake servers: no hosted server, real browser sign-in or manual app pass was run.
+
+```sh
+swift test --package-path Packages/AgentKit
+swift test --package-path Umbra --filter 'IDEMCP|IDEAgentMCP|IDEAgentMention|IDEAgentCommands|IDEAgentControllerTests|IDEACP|IDEAgentComposer|IDEAgentCommandRun'
+```
+
+P2 on 2026-12-14 covered 147 AgentKit and 337 Umbra tests. Two Umbra filesystem cases failed inside the sandbox and passed separately with normal macOS access (`testUnsafePackageTreesAreDiscardedWithoutRunningAnything` and `testDirectorySizeAndFreeBytes`). The extracted app passed strict signature verification and the headless checks. After fixing a preferences warning specific to bundled helpers, the rebuilt helpers passed again in the extracted app after ad hoc signing. No paid model prompt, GUI pass or production release was performed.
+
+```sh
+swift test --package-path Packages/AgentKit --filter 'MCP|ACP'
+swift test --package-path Umbra --filter 'IDEAgentSched|IDEAgentSessions|IDEAgentJobs|IDEAgentHistory|IDEAgentControllerTests|IDEAgentSubagent|IDEAIInspector|IDEACP'
+```
 
 P1.6 on 2026-12-14 passed 88 AgentKit and 248 Umbra tests. The Umbra adapter tests needed normal filesystem access. The recorded chat replay passed ten consecutive runs. See the inventory for the separate opt-in diagnostic. It sends no prompts and may create empty provider sessions.
 

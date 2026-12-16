@@ -10,7 +10,7 @@ struct IDEAICodeView: View {
 
     var body: some View {
         IDEAgentPanel(agent: agent, placement: .aiMode)
-            .frame(maxWidth: Self.columnWidth)
+            .frame(maxWidth: IDEAgentLayoutMetrics.readingColumn)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, IDEAppearance.Spacing.lg)
             .ideAnimation(IDEAppearance.Motion.panel, value: agent.entries.isEmpty)
@@ -28,9 +28,6 @@ struct IDEAICodeView: View {
             }
             .onDisappear { agent.isShownInAIMode = false }
     }
-
-    /// Long lines stay readable, as on the expanded chat page.
-    static let columnWidth: CGFloat = 800
 }
 
 /// The project's current git branch, as a chip next to `IDEAIProjectChip`: it opens the same popup as the

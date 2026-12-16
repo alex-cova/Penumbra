@@ -50,6 +50,8 @@ struct IDEMCPSettingsSection: View {
                                 .foregroundStyle(IDEAppearance.ColorToken.muted)
                         }
                         stateText(for: "user:\(entry.id)")
+                        listsRow(for: "user:\(entry.id)")
+                        signInRow(for: "user:\(entry.id)")
                         IDEMCPToolListView(store: store, server: entry.displayName, rows: toolRows(for: entry.displayName))
                     }
                     Spacer()
@@ -169,6 +171,8 @@ struct IDEMCPSettingsSection: View {
                     EmptyView()
                 }
                 stateText(for: "project:\(server.name)")
+                listsRow(for: "project:\(server.name)")
+                signInRow(for: "project:\(server.name)")
                 IDEMCPToolListView(store: store, server: server.name, rows: toolRows(for: server.name))
             }
             Spacer()
@@ -179,6 +183,52 @@ struct IDEMCPSettingsSection: View {
                     .help(server.isRemote
                         ? "This is a hosted server the project's own files name. Allow it only if you trust this project."
                         : "These are programs from the project's own files. Allow them only if you trust this project.")
+            }
+        }
+    }
+
+    /// What a server lists besides tools, and whether the agent may read its resources on its own.
+    @ViewBuilder
+    private func listsRow(for id: String) -> some View {
+        if let state = manager?.states.first(where: { $0.id == id }), let key = state.grantKey,
+           state.resources > 0 || state.prompts > 0 || store.allowsModelResources(key) {
+            Text("\(state.resources) resource\(state.resources == 1 ? "" : "s") (@mcp:) · \(state.prompts) prompt\(state.prompts == 1 ? "" : "s") (/mcp__)")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+            Toggle("Let the agent list and read this server's resources", isOn: store.modelResourcesBinding(key: key))
+                .font(IDEAppearance.Typography.caption)
+                .disabled(state.resources == 0 && !store.allowsModelResources(key))
+                .help("Off: a resource is read only when you attach it with @mcp:. On: the agent may also list and read them without asking. " +
+                    "Applies from your next message.")
+        }
+    }
+
+    /// Sign in to, or out of, a remote server.
+    @ViewBuilder
+    private func signInRow(for id: String) -> some View {
+        if let manager, let state = manager.states.first(where: { $0.id == id }), let target = state.signIn {
+            let isBusy = manager.signingIn.contains(target.key)
+            HStack(spacing: IDEAppearance.Spacing.xs) {
+                if store.isSignedIn(target.key) {
+                    Label("Signed in", systemImage: "person.badge.key")
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                    Button("Sign Out") { Task { await manager.signOut(target) } }
+                        .help("Forget the sign-in on this Mac and ask the server to revoke it")
+                    if state.kind == .needsSignIn {
+                        Button("Sign In Again…") { Task { await manager.signIn(target) } }.disabled(isBusy)
+                    }
+                } else {
+                    Button("Sign In…") { Task { await manager.signIn(target) } }
+                        .disabled(isBusy)
+                        .help("Sign in to \(target.url.host() ?? target.name) in a browser window")
+                }
+            }
+            .controlSize(.small)
+            if let problem = manager.signInErrors[target.key] {
+                Text(problem)
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(.red)
             }
         }
     }
@@ -213,6 +263,10 @@ struct IDEMCPSettingsSection: View {
                 Text(note)
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
+            case .needsSignIn:
+                Label("Sign in to use this server", systemImage: "person.badge.key")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(.orange)
             case .off:
                 EmptyView()
             }

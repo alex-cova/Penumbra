@@ -8,10 +8,36 @@ struct IDEAgentQueuedMessages: View {
     let conversation: IDEAgentConversation
     let toast: (IDEAgentToast) -> Void
 
+    /// From two messages on, the list is one line until opened, so a long queue does not push the transcript up.
+    @State private var isOpen = false
+
+    private var isCollapsed: Bool { conversation.queue.count >= Self.collapseFrom && !isOpen }
+    static let collapseFrom = 2
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(conversation.queue) { message in
-                IDEAgentQueuedMessageRow(conversation: conversation, message: message, toast: toast)
+            if conversation.queue.count >= Self.collapseFrom {
+                Button {
+                    isOpen.toggle()
+                } label: {
+                    HStack(spacing: IDEAppearance.Spacing.xs) {
+                        Image(systemName: "clock")
+                        Text("\(conversation.queue.count) queued")
+                        Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                        Spacer(minLength: 0)
+                    }
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(conversation.queue.count) queued messages")
+                .accessibilityHint(isOpen ? "Hide the list" : "Show the list")
+            }
+            if !isCollapsed {
+                ForEach(conversation.queue) { message in
+                    IDEAgentQueuedMessageRow(conversation: conversation, message: message, toast: toast)
+                }
             }
             Text("Sent at the agent's next step")
                 .font(IDEAppearance.Typography.caption)

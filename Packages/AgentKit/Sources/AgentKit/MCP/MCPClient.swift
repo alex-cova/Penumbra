@@ -6,6 +6,8 @@ public enum MCPError: Error, Equatable, LocalizedError {
     case timedOut(String)
     case closed
     case malformed(String)
+    /// An HTTP server answered 401 and there is no token it accepts.
+    case authorizationRequired
 
     public var errorDescription: String? {
         switch self {
@@ -14,6 +16,7 @@ public enum MCPError: Error, Equatable, LocalizedError {
         case .timedOut(let what): "The MCP server did not answer \(what) in time."
         case .closed: "The MCP server has stopped."
         case .malformed(let detail): "The MCP server sent something unreadable: \(detail)"
+        case .authorizationRequired: "The MCP server needs you to sign in."
         }
     }
 }
@@ -35,8 +38,8 @@ public struct MCPToolResult: Sendable, Equatable {
 }
 
 /// One MCP session with one server, over any `ACPTransport` (newline-delimited JSON-RPC, which is what
-/// MCP's stdio transport is). Tools only: resources, prompts, sampling, roots and elicitation are not
-/// offered, so a server that asks for them gets "method not found".
+/// MCP's stdio transport is). Tools, resources and prompts (the latter two in `MCPResources.swift`).
+/// Sampling, roots and elicitation are not offered, so a server that asks for them gets "method not found".
 public actor MCPClient {
     public static let supportedVersions = ["2025-06-18", "2025-03-26", "2024-11-05"]
     static let maxTools = 200
@@ -46,17 +49,18 @@ public actor MCPClient {
     private let clientName: String
     private let clientVersion: String
     private var hasTools = true
+    public private(set) var offersResources = false
+    public private(set) var offersPrompts = false
     public private(set) var serverName: String?
     public private(set) var serverInstructions: String?
 
-    /// Called when the server announces `notifications/tools/list_changed`. The hub sets this to
-    /// refresh that server's tools at the next turn boundary, which keeps the request prefix stable
-    /// mid-turn.
-    private var onToolsChanged: (@Sendable () async -> Void)?
+    /// Called when the server announces that one of its lists changed. The hub sets this to read the
+    /// list again at the next turn boundary, which keeps the request prefix stable mid-turn.
+    private var onListChanged: (@Sendable (MCPListKind) async -> Void)?
 
     /// The hub calls this after connecting, so a restarted client is adopted too.
-    public func setToolsChangedHandler(_ handler: (@Sendable () async -> Void)?) {
-        onToolsChanged = handler
+    public func setListChangedHandler(_ handler: (@Sendable (MCPListKind) async -> Void)?) {
+        onListChanged = handler
     }
 
     public init(transport: any ACPTransport, clientName: String = "Umbra", clientVersion: String = "1.0") {
@@ -74,8 +78,8 @@ public actor MCPClient {
             method == "ping" ? .success(.object([:])) : .failure(.methodNotFound(method))
         }
         await connection.setNotificationHandler { [weak self] method, _ in
-            guard method == "notifications/tools/list_changed", let self else { return }
-            await self.notifyToolsChanged()
+            guard let kind = MCPListKind.allCases.first(where: { $0.notification == method }), let self else { return }
+            await self.notifyListChanged(kind)
         }
         await connection.start()
         let result = try await call("initialize", [
@@ -91,6 +95,8 @@ public actor MCPClient {
         serverName = result["serverInfo"]?["name"]?.stringValue
         serverInstructions = result["instructions"]?.stringValue
         hasTools = result["capabilities"]?["tools"] != nil
+        offersResources = result["capabilities"]?["resources"] != nil
+        offersPrompts = result["capabilities"]?["prompts"] != nil
         do { try await connection.notify(method: "notifications/initialized") } catch { throw Self.map(error) }
     }
 
@@ -123,16 +129,25 @@ public actor MCPClient {
 
     public func close() async { await connection.close() }
 
-    private func notifyToolsChanged() async {
-        guard let onToolsChanged else { return }
-        await onToolsChanged()
+    private func notifyListChanged(_ kind: MCPListKind) async {
+        guard let onListChanged else { return }
+        await onListChanged(kind)
     }
 
     // MARK: - Wire
 
-    private func call(_ method: String, _ params: JSONValue?, timeout: Duration, what: String) async throws -> JSONValue {
+    func call(_ method: String, _ params: JSONValue?, timeout: Duration, what: String) async throws -> JSONValue {
         do {
-            return try await connection.request(method: method, params: params, timeout: timeout)
+            // MCP forbids cancelling initialize. Tool calls can outlive Stop on the server,
+            // so ask it to stop the exact request and drop any late response locally.
+            if method == "initialize" {
+                return try await connection.request(method: method, params: params, timeout: timeout)
+            }
+            return try await connection.request(method: method, params: params, timeout: timeout, cancellation: { id, reason in
+                var cancelled: [String: JSONValue] = ["requestId": id.jsonValue]
+                if let reason { cancelled["reason"] = .string(reason) }
+                return .notification(method: "notifications/cancelled", params: .object(cancelled))
+            })
         } catch {
             if case ACPError.timeout = error { throw MCPError.timedOut(what) }
             throw Self.map(error)
@@ -141,6 +156,7 @@ public actor MCPClient {
 
     private static func map(_ error: Error) -> Error {
         switch error {
+        case ACPError.agentError(let rpc) where rpc.code == MCPHTTPTransport.authorizationRequiredCode: MCPError.authorizationRequired
         case ACPError.agentError(let rpc): MCPError.server(code: rpc.code, message: rpc.message)
         case ACPError.transportClosed: MCPError.closed
         case ACPError.malformedFrame(let detail): MCPError.malformed(detail)

@@ -428,7 +428,10 @@ public enum UmbraAgentHeadlessRun {
                 return MCPHTTPTransport(url: endpoint, headers: headers)
             }
         }
-        await hub.start()
+        for status in await hub.start() where status.state == .needsAuthorization {
+            FileHandle.standardError.write(Data(
+                "MCP server “\(status.name)” needs a sign-in, which headless runs do not do yet, so its tools are not offered.\n".utf8))
+        }
         return hub
     }
 

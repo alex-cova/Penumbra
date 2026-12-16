@@ -67,9 +67,26 @@ struct IDEAgentFieldRowView: View {
             if let stash = agent.promptStash(), !stash.entries.isEmpty {
                 IDEAgentStashButton(agent: agent, stash: stash)
             }
-            IDEAgentPanelChipRow(agent: agent, settings: settings, isAIMode: isAIMode, openSettings: openSettings)
+            // The first density whose bar fits the room the card leaves beside the + and send buttons.
+            ViewThatFits(in: .horizontal) {
+                ForEach(IDEAgentPanelChipRow.Density.allCases, id: \.self) { density in
+                    IDEAgentPanelChipRow(
+                        agent: agent, settings: settings, isAIMode: isAIMode, openSettings: openSettings,
+                        density: density)
+                }
+            }
         } trailing: {
             EmptyView()
+        } attachments: {
+            if !agent.selected.pendingImages.isEmpty {
+                IDEAgentImageChips(images: agent.selected.pendingImages) { agent.selected.removePendingImage($0) }
+            }
+            if isAIMode, let browser = workspace.aiMode.browser, !browser.annotations.userOpenItems.isEmpty {
+                IDEAgentBrowserNotesChip(
+                    notes: browser.annotations.userOpenItems, isAttached: agent.selected.attachesBrowserNotes,
+                    toggle: { agent.selected.attachesBrowserNotes.toggle() },
+                    show: { workspace.mode.toggleAIInspector(tab: .browser) })
+            }
         }
     }
 
@@ -89,7 +106,7 @@ struct IDEAgentFieldRowView: View {
     }
 
     private var placeholder: String {
-        if agent.isRunning { return "Write what to do next; it is sent at the next step…" }
+        if agent.isRunning { return "Queue a follow-up for its next step" }
         return isAIMode ? "Describe a task or ask a question" : "Ask about this project…"
     }
 

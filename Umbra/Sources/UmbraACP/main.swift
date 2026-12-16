@@ -26,7 +26,8 @@ struct ACPOptions {
 
     /// Umbra's settings live under the app's defaults domain and `com.umbra.editor.agent` keys.
     static func load() -> ACPOptions {
-        let defaults = UserDefaults(suiteName: "com.umbra.editor") ?? .standard
+        let defaults = Bundle.main.bundleIdentifier == "com.umbra.editor"
+            ? UserDefaults.standard : (UserDefaults(suiteName: "com.umbra.editor") ?? .standard)
         let env = ProcessInfo.processInfo.environment
         let arguments = Array(CommandLine.arguments.dropFirst())
         func flag(_ name: String) -> String? {

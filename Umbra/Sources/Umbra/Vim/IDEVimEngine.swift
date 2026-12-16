@@ -156,7 +156,10 @@ final class IDEVimEngine: IDEVimMotionContext {
         if var session = insertSession {
             if session.runs.isEmpty { session.runs = [NSRange(location: session.start, length: 0)] }
             session.runs = Self.runs(session.runs, after: change)
-            session.start = change.moved(session.start)
+            // A block insert types at its first caret, so text put there stays after the start.
+            if !(session.multiCaret && change.range.location == session.start && change.range.length == 0) {
+                session.start = change.moved(session.start)
+            }
             insertSession = session
         }
     }

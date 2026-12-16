@@ -1,31 +1,83 @@
 import AgentKit
 import SwiftUI
 
-/// The strip above the composer that shows one thing at a time: an approval whose card is out of view,
-/// then a request waiting to be retried, then subagents still working after their reply ended. Nothing
-/// shows when none applies.
-struct IDEAgentBannerLane: View {
-    let conversation: IDEAgentConversation
-    /// Whether the pending card is on screen; the bar only stands in for a card the user cannot see.
-    let isPendingCardVisible: Bool
+/// The strip above the composer: the one thing `IDEAgentRunPresentation` picked (an approval whose card is out of
+/// view, a request waiting to be retried, a failed run, what the run is doing, helpers still working after the
+/// reply, a stopped run with changes). Nothing shows when none applies. VoiceOver is told once when the lane
+/// changes to one that is news; progress is never announced.
+struct IDEAgentRunStatusLane: View {
+    let presentation: IDEAgentRunPresentation
     let decide: (String, ApprovalDecision) -> Void
     let stop: () -> Void
     let retryNow: () -> Void
+    let retryFailed: () -> Void
+    let resume: () -> Void
     let showEntry: (UUID) -> Void
 
     var body: some View {
         Group {
-            if let entry = conversation.pendingDecision, !isPendingCardVisible {
+            switch presentation.lane {
+            case .decision(let entry):
                 IDEAgentDecisionBar(entry: entry, decide: decide, show: { showEntry(entry.id) })
                     .id(entry.id)
-            } else if let retry = conversation.retryState {
+            case .retry(let retry):
                 IDEAgentRetryBanner(state: retry, stop: stop, retryNow: retryNow)
-            } else if !conversation.lingeringSubagents.isEmpty {
-                IDEAgentLingeringBanner(
-                    count: conversation.lingeringSubagents.count, isStopping: conversation.isStoppingSubagents, stop: stop)
+            case .failed(_, let text, let canRetry, let canResume):
+                IDEAgentFailedBanner(text: text, canRetry: canRetry, canResume: canResume, retry: retryFailed, resume: resume)
+            case .working(let text):
+                HStack(spacing: IDEAppearance.Spacing.xs) {
+                    IDEATypingDots()
+                    Text(text)
+                        .font(IDEAppearance.Typography.caption)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .accessibilityElement(children: .combine)
+            case .lingering(let count, let isStopping):
+                IDEAgentLingeringBanner(count: count, isStopping: isStopping, stop: stop)
+            case .stopped(let files):
+                Label(
+                    "Stopped. \(files) \(files == 1 ? "file" : "files") changed and kept.",
+                    systemImage: "stop.circle")
+                    .font(IDEAppearance.Typography.caption)
+                    .foregroundStyle(IDEAppearance.ColorToken.muted)
+            case .none:
+                EmptyView()
             }
         }
         .ideTransition(.opacity.combined(with: .move(edge: .bottom)))
+        .onChange(of: presentation.kind) {
+            if let text = presentation.announcement { AccessibilityNotification.Announcement(text).post() }
+        }
+    }
+}
+
+/// The run ended with an error. The transcript's error row has the full text; this is where it can be acted on
+/// without scrolling, and the only place the buttons are.
+struct IDEAgentFailedBanner: View {
+    let text: String
+    let canRetry: Bool
+    let canResume: Bool
+    let retry: () -> Void
+    let resume: () -> Void
+
+    var body: some View {
+        IDEAgentBanner(
+            systemImage: "exclamationmark.triangle.fill", tint: IDEAppearance.ColorToken.error,
+            title: canResume ? "Interrupted" : "Failed", detail: text
+        ) {
+            if canRetry {
+                Button("Retry", action: retry)
+                    .buttonStyle(.borderedProminent)
+                    .help("Send this message again. What you are typing stays as it is.")
+            }
+            if canResume {
+                Button("Resume", action: resume)
+                    .buttonStyle(.borderedProminent)
+                    .help("Carry on from the last saved step")
+            }
+        }
     }
 }
 
@@ -136,7 +188,6 @@ struct IDEAgentBanner<Actions: View>: View {
                 .strokeBorder(tint.opacity(0.55)))
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
         .accessibilityElement(children: .contain)
-        .onAppear { AccessibilityNotification.Announcement(title).post() }
     }
 
     private var label: some View {

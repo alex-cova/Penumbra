@@ -18,6 +18,7 @@ protocol IDEProfilerHost: IDEProjectRoot, IDEProblemReporting, IDEEditorNavigati
     /// Opens recordings in a profile tab (or the run's live tab).
     func openProfile(recordings: [URL], title: String, runID: String?, project: URL?)
     func showJavaSettings()
+    func focusActiveEditor()
     /// The profile tab of `documentID` shows the file's bytes instead.
     func reopenProfileTabAsHex(documentID: UUID)
     /// Repaints the annotation column (profile hints or Git blame) and the hot-line tint of every editor.
@@ -113,6 +114,9 @@ final class IDEProfilerController {
         }
         session.chooseJDK = { [weak self] in
             self?.host?.showJavaSettings()
+        }
+        session.focusEditor = { [weak self] in
+            self?.host?.focusActiveEditor()
         }
         session.openAsHex = { [weak self, weak session] in
             guard let self, let session, let documentID = self.sessions.documentID(forSessionID: session.id) else { return }

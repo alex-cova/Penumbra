@@ -9,6 +9,8 @@ import SwiftUI
 struct IDEAgentModelChip: View {
     let settings: IDEAgentSettings
     let openSettings: () -> Void
+    /// The widest the name gets before it is cut in the middle.
+    var maxWidth: CGFloat = 180
 
     private var title: String {
         let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -24,7 +26,7 @@ struct IDEAgentModelChip: View {
                 .truncationMode(.middle)
         }
         .buttonStyle(.borderless)
-        .frame(maxWidth: 180, alignment: .trailing)
+        .frame(maxWidth: maxWidth, alignment: .trailing)
         .help(settings.provider.title)
         .accessibilityLabel("Model: \(title)")
     }

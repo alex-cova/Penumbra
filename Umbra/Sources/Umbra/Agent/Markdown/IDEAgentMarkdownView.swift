@@ -5,28 +5,27 @@ import SwiftUI
 /// A code block can be copied, put at the editor's caret, or opened in a new tab.
 struct IDEAgentMarkdownView: View {
     let text: String
+    /// The message is still arriving: lines that may be part of a table wait until they can be told apart
+    /// from prose, and the code block still being written stays plain (`IDEAgentStreamingMarkdown`).
+    var isStreaming = false
     @Environment(IDEWorkspace.self) private var workspace
 
     var body: some View {
-        let blocks = IDEAgentMarkdown.parse(text)
+        let blocks = isStreaming ? IDEAgentStreamingMarkdown.parse(text) : IDEAgentMarkdown.parse(text)
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs + 2) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                view(for: block)
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                view(for: block, isLive: isStreaming && index == blocks.count - 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
-        .environment(\.openURL, OpenURLAction { url in
-            guard let reference = IDEAgentFileLinks.reference(from: url) else { return .systemAction }
-            Task { await workspace.agentEntry.openCitedFile(reference) }
-            return .handled
-        })
+        .environment(\.openURL, IDEAgentFileChips.openAction(workspace))
     }
 
     /// Prose with file citations turned into links. `tint` is what paints a link; the surrounding
     /// words keep `foregroundStyle`.
     private func prose(_ text: String) -> some View {
-        Text(linkedMarkdown(text)).tint(IDEAppearance.ColorToken.accent)
+        chipText(linkedMarkdown(text)).tint(IDEAppearance.ColorToken.accent)
     }
 
     private func linkedMarkdown(_ text: String) -> AttributedString {
@@ -35,17 +34,24 @@ struct IDEAgentMarkdownView: View {
             guard let root else { return false }
             return IDEAgentFileLinks.resolve(path, under: root) != nil
         }
-        var styled = IDEAgentFormat.markdown(linked)
-        let citations = styled.runs.compactMap { run -> Range<AttributedString.Index>? in
-            run.link?.scheme == IDEAgentFileLinks.scheme ? run.range : nil
-        }
-        for range in citations {
-            styled[range].underlineStyle = .single
-        }
-        return styled
+        return IDEAgentFormat.markdown(linked)
     }
 
-    @ViewBuilder private func view(for block: IDEAgentMarkdownBlock) -> some View {
+    /// Whether a link leads to a file that exists in the project: a citation was already checked when it was
+    /// linked, a Markdown destination is checked here. One that does not stays an ordinary link, and following
+    /// it says so (`openCitedFile`).
+    private func isProjectFile(_ url: URL) -> Bool {
+        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else { return false }
+        if url.scheme == IDEAgentFileLinks.scheme { return true }
+        guard let root = workspace.project.rootURL else { return false }
+        return IDEAgentFileLinks.resolve(reference.path, under: root) != nil
+    }
+
+    private func chipText(_ styled: AttributedString) -> Text {
+        IDEAgentFileChips.text(styled, isProjectFile: isProjectFile)
+    }
+
+    @ViewBuilder private func view(for block: IDEAgentMarkdownBlock, isLive: Bool) -> some View {
         switch block {
         case .heading(let level, let text):
             prose(text)
@@ -78,18 +84,11 @@ struct IDEAgentMarkdownView: View {
                     Rectangle().fill(IDEAppearance.ColorToken.border).frame(width: 2)
                 }
         case .code(let language, let code):
-            IDEAgentCodeBlock(language: language, code: code)
+            IDEAgentCodeBlock(language: language, code: code, isLive: isLive)
         case .rule:
             Divider().overlay(IDEAppearance.ColorToken.border)
-        case .table(let rows):
-            ScrollView(.horizontal, showsIndicators: false) {
-                Text(IDEAgentMarkdown.alignedTable(rows))
-                    .font(IDEAppearance.Typography.monoSmall)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
-                    .padding(IDEAppearance.Spacing.xs)
-            }
-            .background(IDEAppearance.ColorToken.editor)
-            .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
+        case .table(let table):
+            IDEAgentMarkdownTableView(table: table, render: linkedMarkdown)
         }
     }
 }
@@ -98,6 +97,8 @@ struct IDEAgentMarkdownView: View {
 private struct IDEAgentCodeBlock: View {
     let language: String?
     let code: String
+    /// The block is still being written (the last of a streaming message): it is not highlighted or drawn yet.
+    var isLive = false
     @Environment(IDEWorkspace.self) private var workspace
     @State private var didCopy = false
     @State private var highlighted: AttributedString?
@@ -107,6 +108,7 @@ private struct IDEAgentCodeBlock: View {
         let code: String
         let language: String?
         let appearance: String
+        let isLive: Bool
     }
 
     var body: some View {
@@ -136,7 +138,8 @@ private struct IDEAgentCodeBlock: View {
         }
         .background(IDEAppearance.ColorToken.editor)
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.control, style: .continuous))
-        .task(id: RenderKey(code: code, language: language, appearance: IDEAgentRichBlocks.appearanceKey)) {
+        .task(id: RenderKey(code: code, language: language, appearance: IDEAgentRichBlocks.appearanceKey, isLive: isLive)) {
+            if isLive { return }
             if IDEAgentRichBlocks.isMermaid(language) {
                 diagram = await IDEAgentRichBlocks.diagram(code)
             } else {
@@ -194,5 +197,59 @@ private struct IDEAgentCodeBlock: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(help)
+    }
+}
+
+/// How a link to a project file is drawn and followed, in a reply and in the user's own message.
+@MainActor enum IDEAgentFileChips {
+    /// A link to a project file reads as a small button: a document icon and the label on a tinted
+    /// background, no underline. Web links stay ordinary links. The icon is a piece of the line, so it sits on
+    /// the baseline with the words around it (a `Text` cannot round the background or take hover or focus,
+    /// so the message's Files menu is the keyboard route to these links).
+    static func text(_ styled: AttributedString, isProjectFile: (URL) -> Bool) -> Text {
+        var pieces: [Text] = []
+        var plain = AttributedString()
+        func flush() {
+            if !plain.characters.isEmpty { pieces.append(Text(plain)) }
+            plain = AttributedString()
+        }
+        for run in styled.runs {
+            var piece = AttributedString(styled[run.range])
+            if let url = run.link, isProjectFile(url) {
+                flush()
+                piece.backgroundColor = IDEAppearance.ColorToken.accent.opacity(0.12)
+                piece.underlineStyle = nil
+                pieces.append(Text(Image(systemName: "doc.text")).foregroundStyle(IDEAppearance.ColorToken.accent))
+                pieces.append(Text(" "))
+                pieces.append(Text(piece))
+            } else {
+                plain.append(piece)
+            }
+        }
+        flush()
+        return pieces.reduce(Text("")) { joined, next in
+            let key: LocalizedStringKey = "\(joined)\(next)"
+            return Text(key)
+        }
+    }
+
+    /// Following a link: a project file opens in the editor beside the chat, a web link goes to the system,
+    /// and a relative path that is not a project file is dropped rather than handed to macOS (error -50).
+    static func openAction(_ workspace: IDEWorkspace) -> OpenURLAction {
+        OpenURLAction { url in
+            guard let reference = IDEAgentFileLinks.markdownReference(from: url) else {
+                return url.scheme == nil || url.isFileURL || url.scheme == IDEAgentFileLinks.scheme ? .discarded : .systemAction
+            }
+            Task { await workspace.agentEntry.openCitedFile(reference) }
+            return .handled
+        }
+    }
+
+    /// Whether `url` leads to a file that exists in the project.
+    static func isProjectFile(_ url: URL, in workspace: IDEWorkspace) -> Bool {
+        guard let reference = IDEAgentFileLinks.markdownReference(from: url) else { return false }
+        if url.scheme == IDEAgentFileLinks.scheme { return true }
+        guard let root = workspace.project.rootURL else { return false }
+        return IDEAgentFileLinks.resolve(reference.path, under: root) != nil
     }
 }

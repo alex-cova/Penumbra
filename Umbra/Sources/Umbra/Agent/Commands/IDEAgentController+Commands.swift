@@ -34,6 +34,14 @@ extension IDEAgentController {
             run(descriptor, arguments: invocation.arguments)
             return
         }
+        // An MCP server's prompt. Looked up after the commands, which keep their names.
+        if let invocation = IDEAgentSlashInvocation.parse(text), invocation.name.lowercased().hasPrefix("mcp__"), offersMCP {
+            guard selected.canRunCommands else { return }
+            promptHistory()?.add(text)
+            selected.promptRecall.reset()
+            selected.runMCPPrompt(name: invocation.name, arguments: invocation.arguments, typed: text)
+            return
+        }
         // A lone `/word` that is no command or skill is still sent, but it is probably a mistyped
         // command (or one from another tool), so the transcript says it went to the model as text.
         let unknownCommand = IDEAgentSlashInvocation.parse(text).flatMap { $0.arguments.isEmpty ? $0.name : nil }
@@ -48,6 +56,9 @@ extension IDEAgentController {
             selected.send()
         }
     }
+
+    /// External agents run their own servers, and a delegated worker has none.
+    private var offersMCP: Bool { !selected.isACPConversation && selected.delegation == nil }
 
     static func unknownCommandNotice(_ name: String) -> String {
         "There is no command or skill named /\(name) here, so it was sent to the agent as a message. /help lists the commands."
@@ -81,7 +92,20 @@ extension IDEAgentController {
 
     // MARK: - Mentions
 
+    private func resourceSuggestions(matching query: String) -> [IDEAgentSuggestion] {
+        let matching = mcp.resources.filter { entry in
+            query == "mcp:" || FuzzyMatcher.match(query: query, in: "mcp:\(entry.server):\(entry.resource.uri) \(entry.resource.name)") != nil
+        }
+        return matching.prefix(30).map { entry in
+            IDEAgentSuggestion(
+                id: "resource:\(entry.server):\(entry.resource.uri)", icon: "doc.text", title: entry.resource.name,
+                detail: "\(entry.serverName)  ·  \(entry.resource.uri)",
+                insertion: IDEAgentMentionToken.format(server: entry.server, uri: entry.resource.uri) + " ")
+        }
+    }
+
     private func mentionSuggestions(matching query: String) -> [IDEAgentSuggestion] {
+        if query.hasPrefix("mcp:"), offersMCP { return resourceSuggestions(matching: query) }
         var rows: [IDEAgentSuggestion] = []
         func special(_ name: String, _ icon: String, _ detail: String) {
             guard query.isEmpty || FuzzyMatcher.match(query: query, in: name) != nil else { return }
@@ -95,6 +119,11 @@ extension IDEAgentController {
         if host?.agentBrowserTab?.browserNotes().isEmpty == false {
             special("notes", "pin", "Your notes on the Browser tab's page, with the elements they name")
             special("element", "cursorarrow.rays", "The element you picked last in the Browser tab")
+        }
+        if offersMCP, !mcp.resources.isEmpty, query.isEmpty || FuzzyMatcher.match(query: query, in: "mcp:") != nil {
+            // No space after it: the list goes on to the resources.
+            rows.append(IDEAgentSuggestion(
+                id: "mention:mcp", icon: "server.rack", title: "@mcp:", detail: "A resource of an MCP server", insertion: "@mcp:"))
         }
         for skill in commandCatalog.skillCatalog.skills where skill.userInvocable {
             let name = "skill:" + skill.name
@@ -114,19 +143,31 @@ extension IDEAgentController {
     }
 
     private func commandSuggestions(matching query: String) -> [IDEAgentSuggestion] {
-        let ranked: [(descriptor: IDEAgentCommandDescriptor, score: Int)] = commandCatalog.descriptors.compactMap { descriptor in
-            if query.isEmpty { return (descriptor, 0) }
-            return FuzzyMatcher.match(query: query, in: descriptor.name).map { (descriptor, $0.score) }
-        }
-        let ordered = ranked.enumerated().sorted { ($0.element.score, -$0.offset) > ($1.element.score, -$1.offset) }.map(\.element)
-        return ordered.prefix(40).map { descriptor, _ in
+        var candidates: [(name: String, row: IDEAgentSuggestion)] = commandCatalog.descriptors.map { descriptor in
             var detail = descriptor.summary
             if let hint = descriptor.argumentHint { detail = hint + (detail.isEmpty ? "" : "  ·  " + detail) }
             if let source = descriptor.source { detail += "  ·  " + source }
-            return IDEAgentSuggestion(
+            return (descriptor.name, IDEAgentSuggestion(
                 id: "command:" + descriptor.name, icon: descriptor.symbol, title: "/" + descriptor.name, detail: detail,
-                insertion: "/" + descriptor.name + " ", payload: descriptor.takesNoArguments ? .run(descriptor.name) : nil)
+                insertion: "/" + descriptor.name + " ", payload: descriptor.takesNoArguments ? .run(descriptor.name) : nil))
         }
+        if offersMCP {
+            var taken = Set(candidates.map { $0.name.lowercased() })
+            for entry in mcp.prompts where taken.insert(entry.commandName.lowercased()).inserted {
+                let name = entry.commandName
+                let parts = [IDEAgentMCPPrompts.hint(entry.prompt), entry.prompt.description, entry.serverName]
+                candidates.append((name, IDEAgentSuggestion(
+                    id: "command:" + name, icon: "server.rack", title: "/" + name,
+                    detail: parts.filter { !$0.isEmpty }.joined(separator: "  ·  "),
+                    insertion: "/" + name + " ", payload: entry.prompt.arguments.isEmpty ? .run(name) : nil)))
+            }
+        }
+        let ranked: [(row: IDEAgentSuggestion, score: Int)] = candidates.compactMap { candidate in
+            if query.isEmpty { return (candidate.row, 0) }
+            return FuzzyMatcher.match(query: query, in: candidate.name).map { (candidate.row, $0.score) }
+        }
+        let ordered = ranked.enumerated().sorted { ($0.element.score, -$0.offset) > ($1.element.score, -$1.offset) }.map(\.element)
+        return ordered.prefix(40).map(\.row)
     }
 
     private func argumentSuggestions(for command: String, matching query: String) -> [IDEAgentSuggestion] {
@@ -161,7 +202,11 @@ extension IDEAgentController {
             changeMode(to: mode)
         case .run(let name):
             commandCatalog.invalidate()
-            if let descriptor = commandCatalog.descriptor(named: name) { run(descriptor, arguments: "") }
+            if let descriptor = commandCatalog.descriptor(named: name) {
+                run(descriptor, arguments: "")
+            } else if offersMCP, mcp.prompt(commandName: name) != nil {
+                selected.runMCPPrompt(name: name, arguments: "", typed: "/" + name)
+            }
         }
     }
 

@@ -4,6 +4,10 @@ Work down the list. A step without a log or a number is not done.
 
 ## 1. Tests
 
+`Scripts/push-version.sh` runs only the happy path (`UmbraHappyPathTests`), and the release workflow
+runs no tests. Run the full suites when a release carries more than a small, already-tested change
+(or pass `--full-tests` to the script).
+
 Display on, idle machine, one suite at a time (`IDEHostEditCostTests` counts parses and fails on a
 saturated machine):
 
@@ -37,8 +41,8 @@ From a clean tree:
 ./Scripts/push-version.sh
 ```
 
-It checks that `VERSION`, `Umbra/Resources/Info.plist` and `website/appcast.xml` agree, runs both
-suites, bumps `VERSION` and the plist, tags and pushes. The tag starts
+It checks that `VERSION`, `Umbra/Resources/Info.plist` and `website/appcast.xml` agree, runs the
+happy path (both suites with `--full-tests`), bumps `VERSION` and the plist, tags and pushes. The tag starts
 `.github/workflows/release-app.yml`, which builds, signs, notarizes, publishes the GitHub release and
 updates the appcast.
 

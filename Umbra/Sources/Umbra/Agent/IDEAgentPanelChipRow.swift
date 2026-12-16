@@ -23,25 +23,79 @@ struct IDEAgentPanelChipRow: View {
         Task { await chat.compact(focus: nil) }
     }
 
+    /// How much the bar shows, from everything to what cannot be left out.
+    enum Density: CaseIterable {
+        /// Permission, the agent's options, the context ring and the model, as in Codex's message box.
+        case full
+        /// The options and the context ring fold into one `…` menu; the model's name is cut shorter.
+        case compact
+        /// As compact, with the permission shown as its icon only.
+        case minimal
+    }
+
+    var density: Density = .full
+
+    private var contextTint: Color {
+        switch agent.selected.contextFraction ?? 0 {
+        case ..<0.75: IDEAppearance.ColorToken.muted
+        case ..<0.9: .orange
+        default: IDEAppearance.ColorToken.error
+        }
+    }
+
+    /// The agent's options and the context ring behind one menu, when there is no room for them in the bar.
+    private var overflow: some View {
+        Menu {
+            if let fraction = agent.selected.contextFraction {
+                Text("Context: \(Int((fraction * 100).rounded()))% · \(IDEAgentFormat.tokens(agent.selected.contextTokens ?? 0)) of \(IDEAgentFormat.tokens(settings.contextWindow(for: choice) ?? 0)) tokens")
+                Button("Summarize the Earlier Conversation", action: compactConversation)
+                    .disabled(agent.selected.isRunning || agent.selected.isCompacting)
+            }
+            if agent.selected.isACPConversation, !agent.selected.acpDisplayedConfigOptions.isEmpty {
+                Divider()
+                IDEACPConfigItems(conversation: agent.selected)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(contextTint)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More options and the context window")
+        .accessibilityLabel("More options")
+    }
+
+    private var hasOverflow: Bool {
+        agent.selected.contextFraction != nil
+            || (agent.selected.isACPConversation && !agent.selected.acpDisplayedConfigOptions.isEmpty)
+    }
+
     /// Left: how the agent may act (permission, the agent's own mode, its other options). Right, beside send:
-    /// the context ring and what answers (the model picker), as in Codex's message box.
+    /// the context ring and what answers (the model picker). The permission chip and the model picker stay in
+    /// every density; only their size and the rest give way (`ViewThatFits` in `IDEAgentFieldRowView`).
     var body: some View {
         HStack {
-            IDEAgentPermissionChip(mode: agent.mode) { agent.selected.setMode($0) }
+            IDEAgentPermissionChip(mode: agent.mode, showsTitle: density != .minimal) { agent.selected.setMode($0) }
             if agent.selected.isACPConversation {
                 IDEACPModeChip(conversation: agent.selected)
-                if !agent.selected.acpDisplayedConfigOptions.isEmpty {
+                if density == .full, !agent.selected.acpDisplayedConfigOptions.isEmpty {
                     IDEACPConfigChip(conversation: agent.selected)
                 }
             }
             Spacer(minLength: IDEAppearance.Spacing.sm)
-            if let fraction = agent.selected.contextFraction {
-                IDEAgentContextMeter(
-                    fraction: fraction, tokens: agent.selected.contextTokens ?? 0,
-                    window: settings.contextWindow(for: choice) ?? 0,
-                    isBusy: agent.selected.isRunning || agent.selected.isCompacting,
-                    compact: compactConversation
-                )
+            if density == .full {
+                if let fraction = agent.selected.contextFraction {
+                    IDEAgentContextMeter(
+                        fraction: fraction, tokens: agent.selected.contextTokens ?? 0,
+                        window: settings.contextWindow(for: choice) ?? 0,
+                        isBusy: agent.selected.isRunning || agent.selected.isCompacting,
+                        compact: compactConversation
+                    )
+                }
+            } else if hasOverflow {
+                overflow
             }
             if agent.selected.isACPConversation {
                 if agent.selected.acpShowsModelPicker {
@@ -51,9 +105,12 @@ struct IDEAgentPanelChipRow: View {
                 IDEAIModelPicker(
                     settings: settings, choice: choice, mode: .code,
                     onSelect: { workspace.aiMode.selectModel($0, for: .code) },
-                    onManage: { workspace.aiMode.isModelsPresented = true })
+                    onManage: { workspace.aiMode.isModelsPresented = true },
+                    maxLabelWidth: density == .full ? 220 : density == .compact ? 130 : 90)
             } else {
-                IDEAgentModelChip(settings: settings, openSettings: openSettings)
+                IDEAgentModelChip(
+                    settings: settings, openSettings: openSettings,
+                    maxWidth: density == .full ? 180 : density == .compact ? 110 : 80)
             }
         }
     }

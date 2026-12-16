@@ -9,7 +9,7 @@ import Foundation
 enum IDEAgentFileLinks {
     static let scheme = "umbra-file"
 
-    struct Reference: Equatable, Sendable {
+    struct Reference: Hashable, Sendable {
         /// Project-relative, without a leading `./` and without the line suffix.
         var path: String
         /// 1-based. For a `:start-end` range this is the first line.
@@ -72,6 +72,44 @@ enum IDEAgentFileLinks {
         return components.url
     }
 
+    /// Explicit Markdown destinations bypass the prose citation scanner.
+    static func markdownReference(from url: URL) -> Reference? {
+        if url.scheme == scheme { return reference(from: url) }
+        if url.isFileURL { return Reference(path: url.path, line: nil, column: nil) }
+        guard url.scheme == nil, url.host == nil,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              !components.path.isEmpty else { return nil }
+        let path = strippingDotSlash(components.path)
+        if let parsed = parse(path), parsed.line != nil {
+            return Reference(path: parsed.path, line: parsed.line, column: parsed.column)
+        }
+        let fragment = components.fragment ?? ""
+        let line = fragment.hasPrefix("L") ? Int(fragment.dropFirst().prefix(while: { $0.isNumber })) : nil
+        return Reference(path: path, line: line, column: nil)
+    }
+
+    /// The project files a message links to, in the order they first appear, each once: citations in the prose
+    /// and explicit `[label](path)` destinations. Only files that exist in the project are listed.
+    static func references(in text: String, under root: URL?) -> [Reference] {
+        guard let root else { return [] }
+        let linked = linkify(text) { resolve($0, under: root) != nil }
+        var seen: [Reference] = []
+        for run in IDEAgentFormat.markdown(linked).runs {
+            guard let url = run.link, let reference = markdownReference(from: url),
+                  !seen.contains(reference), resolve(reference.path, under: root) != nil else { continue }
+            seen.append(reference)
+        }
+        return seen
+    }
+
+    /// `path:line` as written, for a menu row.
+    static func label(for reference: Reference) -> String {
+        var text = reference.path
+        if let line = reference.line { text += ":\(line)" }
+        if let column = reference.column { text += ":\(column)" }
+        return text
+    }
+
     static func reference(from url: URL) -> Reference? {
         guard url.scheme == scheme else { return nil }
         if let host = url.host, host != "open" { return nil }
@@ -96,6 +134,32 @@ enum IDEAgentFileLinks {
               relative.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame
         else { return nil }
         return file(String(relative.dropFirst(prefix.count)), under: root)
+    }
+
+    /// What a click opens when `resolve` refuses: a file that exists on disk but is not inside the project
+    /// (an absolute path, `~/…`, a `..` path, a symlink that leaves the folder). A click is the user's own
+    /// choice, so containment only decides what *reads as a link*, never what may be opened. Directories
+    /// and missing files are still `nil`. Relative paths are taken from `root`.
+    static func resolveAnywhere(_ citation: String, under root: URL?) -> URL? {
+        if let root, let inside = resolve(citation, under: root) { return inside }
+        var path = strippingDotSlash(citation)
+        if path.hasPrefix("file://"), let url = URL(string: path), url.isFileURL { path = url.path }
+        path = path.removingPercentEncoding ?? path
+        if path.hasPrefix("~") { path = (path as NSString).expandingTildeInPath }
+        let url: URL
+        if path.hasPrefix("/") {
+            url = URL(fileURLWithPath: path)
+        } else if let root {
+            url = root.appendingPathComponent(path)
+        } else {
+            return nil
+        }
+        let standardized = url.standardizedFileURL
+        var isDirectory = ObjCBool(false)
+        guard !standardized.path.contains("\0"),
+              FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else { return nil }
+        return standardized
     }
 
     // MARK: - Scanning
@@ -270,7 +334,8 @@ enum IDEAgentFileLinks {
         for part in parts where part.isEmpty || part == "." || part == ".." { return nil }
         let url = root.appendingPathComponent(relative).standardizedFileURL
         let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        guard url.path.hasPrefix(rootPath) else { return nil }
+        guard url.path.hasPrefix(rootPath),
+              url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path + "/") else { return nil }
         var isDirectory = ObjCBool(false)
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
         return url

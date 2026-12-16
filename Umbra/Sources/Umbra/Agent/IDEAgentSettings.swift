@@ -387,6 +387,12 @@ final class IDEAgentSettings {
         acpAgents[index].isEnabled = enabled
     }
 
+    /// The "Use ACP v2 (preview)" switch of one agent. The next process the agent starts asks for protocol 2.
+    func setACPUsesV2(_ enabled: Bool, agentID: UUID) {
+        guard let index = acpAgents.firstIndex(where: { $0.id == agentID }) else { return }
+        acpAgents[index].useACPv2 = enabled
+    }
+
     /// Replaces the name and command line. The id, consent, preset and secrets stay. Typing a
     /// different command on a catalog row makes it the user's own (`.custom`); changing only the
     /// name keeps Umbra's choice of launch.

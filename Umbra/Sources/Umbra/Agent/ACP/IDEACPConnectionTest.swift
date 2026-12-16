@@ -19,7 +19,8 @@ enum IDEACPConnectionTest {
         // A test never starts a login flow for an agent that signs in only when the user asks.
         let policy = IDEACPAdapterCatalog.entry(presetID: definition.presetID)?.authenticationPolicy ?? .automatic
         return await run(
-            transport: transport, workingDirectory: workingDirectory, timeout: timeout, authenticationPolicy: policy)
+            transport: transport, workingDirectory: workingDirectory, timeout: timeout, authenticationPolicy: policy,
+            useACPv2: definition.useACPv2)
     }
 
     /// The same check for a launch the resolver picked (a managed adapter, a system adapter, a
@@ -38,16 +39,17 @@ enum IDEACPConnectionTest {
         // A test never starts a login flow for an agent that signs in only when the user asks.
         let policy = IDEACPAdapterCatalog.entry(presetID: definition.presetID)?.authenticationPolicy ?? .automatic
         return await run(
-            transport: transport, workingDirectory: workingDirectory, timeout: timeout, authenticationPolicy: policy)
+            transport: transport, workingDirectory: workingDirectory, timeout: timeout, authenticationPolicy: policy,
+            useACPv2: definition.useACPv2)
     }
 
     private static func run(
         transport: IDEACPTransport, workingDirectory: URL, timeout: Duration,
-        authenticationPolicy: ACPAuthenticationPolicy
+        authenticationPolicy: ACPAuthenticationPolicy, useACPv2: Bool
     ) async -> IDEACPProbe.Phase {
         let phase = await handshake(
             transport: transport, workingDirectory: workingDirectory, timeout: timeout,
-            authenticationPolicy: authenticationPolicy)
+            authenticationPolicy: authenticationPolicy, useACPv2: useACPv2)
         // Wait for the child to be reaped, so the version it used can be replaced right after.
         await transport.waitForExit()
         return phase
@@ -55,25 +57,28 @@ enum IDEACPConnectionTest {
 
     private static func handshake(
         transport: IDEACPTransport, workingDirectory: URL, timeout: Duration,
-        authenticationPolicy: ACPAuthenticationPolicy
+        authenticationPolicy: ACPAuthenticationPolicy, useACPv2: Bool
     ) async -> IDEACPProbe.Phase {
         let session = ACPClientSession(
             transport: transport, cwd: workingDirectory.path, requestTimeout: timeout,
-            authenticationPolicy: authenticationPolicy)
+            authenticationPolicy: authenticationPolicy,
+            preferredProtocolVersion: useACPv2 ? 2 : acpProtocolVersion)
         do {
             let response = try await session.connect()
+            // What the agent really spoke: a row that asks for 2 may have been served 1.
+            let protocolVersion = session.negotiatedProtocolVersion ?? response.protocolVersion
             let name = response.agentInfo?.title ?? response.agentInfo?.name
             if response.authMethods.isEmpty {
                 await session.close()
                 return .connected(
-                    protocolVersion: response.protocolVersion, agentName: name,
+                    protocolVersion: protocolVersion, agentName: name,
                     loadSession: response.agentCapabilities.loadSession)
             }
             do {
                 _ = try await session.newSession()
                 await session.close()
                 return .connected(
-                    protocolVersion: response.protocolVersion, agentName: name,
+                    protocolVersion: protocolVersion, agentName: name,
                     loadSession: response.agentCapabilities.loadSession)
             } catch {
                 await session.close()

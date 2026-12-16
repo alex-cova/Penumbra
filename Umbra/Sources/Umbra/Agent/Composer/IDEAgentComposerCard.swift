@@ -9,7 +9,7 @@ enum IDEAgentComposerMetrics {
 /// `IDEAgentComposerField.maxTextHeight`, so the card stops at about 340 pt) and a bar inside the card below it,
 /// `leading` controls on the left, `trailing` ones on the right, then the round send/stop button. A click on the
 /// card's empty space puts the caret in the field.
-struct IDEAgentComposerCard<Field: View, Leading: View, Trailing: View>: View {
+struct IDEAgentComposerCard<Field: View, Leading: View, Trailing: View, Attachments: View>: View {
     let isRunning: Bool
     let canSend: Bool
     let send: () -> Void
@@ -18,9 +18,31 @@ struct IDEAgentComposerCard<Field: View, Leading: View, Trailing: View>: View {
     @ViewBuilder let field: () -> Field
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
+    /// What the next message carries (images, browser notes), inside the card above the text so it reads as part
+    /// of the message and goes with it.
+    @ViewBuilder let attachments: () -> Attachments
+
+    init(
+        isRunning: Bool, canSend: Bool, send: @escaping () -> Void, stop: @escaping () -> Void,
+        focus: @escaping () -> Void,
+        @ViewBuilder field: @escaping () -> Field, @ViewBuilder leading: @escaping () -> Leading,
+        @ViewBuilder trailing: @escaping () -> Trailing, @ViewBuilder attachments: @escaping () -> Attachments
+    ) {
+        self.isRunning = isRunning
+        self.canSend = canSend
+        self.send = send
+        self.stop = stop
+        self.focus = focus
+        self.field = field
+        self.leading = leading
+        self.trailing = trailing
+        self.attachments = attachments
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
+            attachments()
+                .padding(.horizontal, IDEAppearance.Spacing.xs)
             field()
                 .padding(.horizontal, IDEAppearance.Spacing.xs)
             HStack(spacing: IDEAppearance.Spacing.sm) {
@@ -31,6 +53,8 @@ struct IDEAgentComposerCard<Field: View, Leading: View, Trailing: View>: View {
                 Spacer(minLength: 0)
                 trailing()
                 IDEAgentSendButton(isRunning: isRunning, canSend: canSend, send: send, stop: stop)
+                    .fixedSize()
+                    .layoutPriority(2)
             }
         }
         .padding(.top, IDEAppearance.Spacing.md)
@@ -45,6 +69,19 @@ struct IDEAgentComposerCard<Field: View, Leading: View, Trailing: View>: View {
             RoundedRectangle(cornerRadius: IDEAgentComposerMetrics.cornerRadius, style: .continuous)
                 .stroke(IDEAppearance.ColorToken.border, lineWidth: 1)
                 .allowsHitTesting(false))
+    }
+}
+
+extension IDEAgentComposerCard where Attachments == EmptyView {
+    init(
+        isRunning: Bool, canSend: Bool, send: @escaping () -> Void, stop: @escaping () -> Void,
+        focus: @escaping () -> Void,
+        @ViewBuilder field: @escaping () -> Field, @ViewBuilder leading: @escaping () -> Leading,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.init(
+            isRunning: isRunning, canSend: canSend, send: send, stop: stop, focus: focus,
+            field: field, leading: leading, trailing: trailing, attachments: { EmptyView() })
     }
 }
 

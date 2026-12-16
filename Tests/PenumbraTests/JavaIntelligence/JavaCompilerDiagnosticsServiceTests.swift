@@ -347,8 +347,9 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
     }
 
     func testResetDropsInFlightResults() async throws {
+        // Long enough that `reset` always lands while the compile is running, however slow the machine.
         let launcher = FakeJavacLauncher { _, _, _ in
-            try await Task.sleep(for: .milliseconds(150))
+            try await Task.sleep(for: .seconds(2))
             return .init(exitCode: 0, stdout: "", stderr: "")
         }
         let service = JavaCompilerDiagnosticsService(launcher: launcher)
@@ -359,7 +360,7 @@ final class JavaCompilerDiagnosticsServiceTests: XCTestCase {
         await service.compileNow(makeDocument(text: "class Foo {}"))
         try await waitUntil { await launcher.launchCount == 1 }
         await service.reset()
-        try await Task.sleep(nanoseconds: 400_000_000)
+        try await Task.sleep(nanoseconds: 2_500_000_000)
 
         XCTAssertTrue(box.results.isEmpty)
         let enabled = await service.isEnabled

@@ -99,7 +99,7 @@ final class IDEAgentBridge: IDEAgentHost {
             return
         }
         // What the agent hands over is shown in the editor, so AI mode steps aside.
-        workspace.mode.leaveAIModeForEditor()
+        workspace.mode.showEditorBesideChat()
         workspace.openUntitled(displayName: title, text: text)
     }
 
@@ -111,7 +111,7 @@ final class IDEAgentBridge: IDEAgentHost {
         guard let workspace else {
             return false
         }
-        workspace.mode.leaveAIModeForEditor()
+        workspace.mode.showEditorBesideChat()
         guard let document = workspace.workbench.activePane.selectedDocument, document.contentKind == .text else { return false }
         let textView = workspace.host(for: workspace.workbench.activePaneID).textView
         textView.replace(textView.selectedRange, withText: text)
@@ -214,7 +214,7 @@ final class IDEAgentBridge: IDEAgentHost {
 
     func agentShowDiff(relativePath: String, original: String?, root: URL) {
         guard let workspace, let url = try? PathJail(root: root).resolve(relativePath) else { return }
-        workspace.mode.leaveAIModeForEditor()
+        workspace.mode.showEditorBesideChat()
         let name = url.lastPathComponent
         workspace.diffs.openDiff(IDEDiffRequest(
             left: IDEDiffSide(source: .text(original ?? ""), title: original == nil ? "Before (new file)" : "Before the agent"),
@@ -416,6 +416,8 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? SystemGitRunner() }
+
+    func agentPresentationAnchor() -> NSWindow? { workspace?.window }
 
     func agentConfirmMCPServers(_ servers: [MCPServerConfig]) async -> Set<String> {
         guard let workspace, !servers.isEmpty else { return [] }

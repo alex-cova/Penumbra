@@ -133,6 +133,10 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(controller.scheduler.runs.count, 1)
         XCTAssertEqual(controller.scheduler.runs.first?.conversationID, run.conversationID)
         XCTAssertNil(controller.scheduler.runs.first?.endedAt, "running")
+        let (observer, _) = makeController()
+        observer.scheduler.tick()
+        XCTAssertNil(observer.scheduler.runs.first?.endedAt)
+        observer.teardown()
 
         await waitFor("the run ends and is logged") { controller.scheduler.runs.first?.endedAt != nil }
         let logged = try XCTUnwrap(controller.scheduler.runs.first)
@@ -145,6 +149,17 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         let loaded = IDEAgentScheduleRunLog.load(store: store, projectRoot: project.standardizedFileURL.path)
         XCTAssertEqual(loaded.map(\.id), [logged.id])
         XCTAssertEqual(loaded.first?.outcome, "Completed")
+
+        // Simulate a crash between saving the chat and writing the ending to the log.
+        var unfinished = logged
+        unfinished.endedAt = nil
+        unfinished.outcome = nil
+        IDEAgentScheduleRunLog.save([unfinished], store: store, projectRoot: project.standardizedFileURL.path)
+        let (reopened, replayClient) = makeController()
+        reopened.scheduler.tick()
+        XCTAssertEqual(reopened.scheduler.runs.first?.outcome, "Completed")
+        XCTAssertTrue(replayClient.requests.isEmpty)
+        reopened.teardown()
 
         // A run the user started by hand in another chat is not a scheduled run.
         controller.draft = "hello"
@@ -180,6 +195,26 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         controller.teardown()
     }
 
+    func testAnOrphanedScheduleIsSettledOnceWithoutSendingAgain() throws {
+        let store = SessionStore(directory: storeDirectory)
+        let root = project.standardizedFileURL.path
+        let run = IDEAgentScheduleRun(scheduleID: UUID(), scheduleName: "nightly",
+                                      conversationID: UUID(), startedAt: Date().addingTimeInterval(-600))
+        IDEAgentScheduleRunLog.save([run], store: store, projectRoot: root)
+        let (controller, client) = makeController()
+        defer { controller.teardown() }
+        controller.scheduler.tick()
+        let recovered = try XCTUnwrap(IDEAgentScheduleRunLog.load(store: store, projectRoot: root).first)
+        XCTAssertEqual(recovered.outcome, "Interrupted")
+        XCTAssertTrue(recovered.isError)
+        XCTAssertNotNil(recovered.endedAt)
+        let (next, _) = makeController()
+        next.scheduler.tick(now: Date().addingTimeInterval(60))
+        XCTAssertEqual(next.scheduler.runs, [recovered])
+        XCTAssertTrue(client.requests.isEmpty)
+        next.teardown()
+    }
+
     func testARunMissedWhileTheProjectWasClosedIsOfferedNotRun() throws {
         let store = SessionStore(directory: storeDirectory)
         let twoHoursAgo = Date().addingTimeInterval(-7_200)
@@ -198,6 +233,12 @@ final class IDEAgentSchedulerTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(offered.entries.contains { $0.kind == .notice && $0.text.contains("was due") })
         XCTAssertTrue(client.requests.isEmpty, "nothing was sent")
         XCTAssertEqual(notified, ["Scheduled prompt “nightly” was missed"])
+
+        let (next, nextClient) = makeController()
+        next.scheduler.tick()
+        XCTAssertEqual(next.conversations.count, 1)
+        XCTAssertTrue(nextClient.requests.isEmpty)
+        next.teardown()
 
         // It is offered once: the next tick counts from now.
         controller.scheduler.tick()

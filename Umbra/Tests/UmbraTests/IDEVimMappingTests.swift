@@ -145,7 +145,7 @@ final class IDEVimMappingTests: XCTestCase {
         set ignorecase smartcase relativenumber
         syntax on
         nnoremap <leader>w :w<CR>
-        inoremap <expr> x y
+        nnoremap <Plug>thing :w<CR>
         """)
         XCTAssertEqual(problems.count, 1, "\(problems)")
         XCTAssertNotNil(configuration.lookup(IDEVimKey.parse(",w"), in: .normal).exact)

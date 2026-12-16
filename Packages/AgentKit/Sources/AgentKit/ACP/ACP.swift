@@ -557,6 +557,43 @@ public struct ACPUsageUpdate: Sendable, Equatable {
     public var tokenUsage: TokenUsage { TokenUsage(inputTokens: used, outputTokens: 0) }
 }
 
+/// The `usage` of a `session/prompt` response: what that one turn spent (the agent's own count, as opposed to
+/// `usage_update`, which says how full the context window is). Agents differ in whether `inputTokens` already
+/// holds the cache counters: Anthropic's API keeps them apart (Claude Code), Codex's input includes them.
+public struct ACPPromptUsage: Sendable, Equatable {
+    public var inputTokens: Int
+    public var outputTokens: Int
+    public var totalTokens: Int?
+    public var thoughtTokens: Int
+    public var cachedReadTokens: Int
+    public var cachedWriteTokens: Int
+
+    /// Nil when the response carried no usage, or one with nothing in it.
+    public init?(jsonValue: JSONValue?) {
+        guard let jsonValue, case .object = jsonValue else { return nil }
+        inputTokens = max(0, jsonValue.int("inputTokens") ?? 0)
+        outputTokens = max(0, jsonValue.int("outputTokens") ?? 0)
+        totalTokens = jsonValue.int("totalTokens")
+        thoughtTokens = max(0, jsonValue.int("thoughtTokens") ?? 0)
+        cachedReadTokens = max(0, jsonValue.int("cachedReadTokens") ?? 0)
+        cachedWriteTokens = max(0, jsonValue.int("cachedWriteTokens") ?? 0)
+        guard inputTokens + outputTokens + cachedReadTokens + cachedWriteTokens > 0 else { return nil }
+    }
+
+    /// In the shape the rest of Umbra counts in: cached tokens are part of the input. A total that is more than
+    /// input plus output says the cache counters were kept apart, so they are added to the input; without a
+    /// total the input is taken as it is.
+    public var tokenUsage: TokenUsage {
+        let cached = cachedReadTokens + cachedWriteTokens
+        let keptApart = cached > 0 && (totalTokens ?? 0) > inputTokens + outputTokens
+        return TokenUsage(
+            inputTokens: keptApart ? inputTokens + cached : inputTokens,
+            outputTokens: outputTokens,
+            cachedInputTokens: cachedReadTokens,
+            reasoningTokens: thoughtTokens)
+    }
+}
+
 /// A `subagent_update`. Every field but the child's id is a patch: nil is "unchanged", `.null`
 /// clears, a value replaces.
 public struct ACPSubagentUpdate: Sendable, Equatable {

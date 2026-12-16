@@ -12,10 +12,12 @@ import Foundation
 /// Failures throw `ACPError.agentError`, which `MCPClient` carries as `MCPError.server`, so the
 /// reason reaches the host instead of a bare "the server has stopped".
 public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
-    /// Where an OAuth token comes from, when the host has one (Umbra: the Keychain, after the
-    /// `ASWebAuthenticationSession` flow). Fills `Authorization` only when the configured headers do
-    /// not already set it, and a 401 is retried once with a fresh token.
+    /// A token from a closure. A host with a sign-in passes an `MCPAuthorizer` instead.
     public typealias TokenProvider = @Sendable () async -> String?
+
+    /// The code of the failure for a 401 that no token answered, which `MCPClient` turns into
+    /// `MCPError.authorizationRequired`.
+    static let authorizationRequiredCode = -32401
 
     /// A response header is kept lowercased by `URLSession`; `mcp-session-id` is read that way.
     static let sessionIDHeader = "mcp-session-id"
@@ -25,7 +27,8 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
 
     private let endpoint: URL
     private let headers: [String: String]
-    private let tokenProvider: TokenProvider?
+    /// Fills `Authorization` only when the configured headers do not set it; a 401 is retried once.
+    private let authorizer: (any MCPAuthorizer)?
     private let session: URLSession
     private let ownsSession: Bool
 
@@ -39,10 +42,14 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
 
     public let incoming: AsyncStream<Data>
 
-    public init(url: URL, headers: [String: String] = [:], tokenProvider: TokenProvider? = nil, session: URLSession? = nil) {
+    public convenience init(url: URL, headers: [String: String] = [:], tokenProvider: TokenProvider? = nil, session: URLSession? = nil) {
+        self.init(url: url, headers: headers, authorizer: tokenProvider.map(MCPClosureAuthorizer.init), session: session)
+    }
+
+    public init(url: URL, headers: [String: String] = [:], authorizer: (any MCPAuthorizer)?, session: URLSession? = nil) {
         self.endpoint = url
         self.headers = headers
-        self.tokenProvider = tokenProvider
+        self.authorizer = authorizer
         if let session {
             self.session = session
             self.ownsSession = false
@@ -72,9 +79,7 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
         if let version, request.value(forHTTPHeaderField: "MCP-Protocol-Version") == nil {
             request.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version")
         }
-        if request.value(forHTTPHeaderField: "Authorization") == nil, let token = await tokenProvider?() {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
+        await authorize(&request)
         let (status, responseHeaders, body) = try await post(request, retriesLeft: Self.maxRedirects, tokenRetriesLeft: 1)
         if let id = responseHeaders[Self.sessionIDHeader], !id.isEmpty { lock.withLock { sessionID = id } }
         if status == 404, knownSession != nil {
@@ -135,6 +140,8 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
             request.httpMethod = "DELETE"
             request.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
             if let version { request.setValue(version, forHTTPHeaderField: "MCP-Protocol-Version") }
+            for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
+            await authorize(&request)
             _ = try? await session.data(for: request)
         }
         continuation?.finish()
@@ -143,6 +150,13 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
 
     // MARK: - POST with redirect and auth handling
 
+    private var configuredAuthorization: Bool { headers.keys.contains { $0.lowercased() == "authorization" } }
+
+    private func authorize(_ request: inout URLRequest) async {
+        guard !configuredAuthorization, let token = await authorizer?.token() else { return }
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    }
+
     private func post(_ request: URLRequest, retriesLeft: Int, tokenRetriesLeft: Int) async throws -> (
         status: Int, headers: [String: String], body: Data
     ) {
@@ -150,6 +164,8 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
         } catch let error as URLError {
             throw ACPError.agentError(JSONRPCError(code: error.errorCode, message: "Could not reach the MCP server: \(error.localizedDescription)"))
         }
@@ -179,10 +195,16 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
             var next = request
             next.url = target
             return try await post(next, retriesLeft: retriesLeft - 1, tokenRetriesLeft: tokenRetriesLeft)
-        case 401 where tokenRetriesLeft > 0 && tokenProvider != nil:
-            var next = request
-            if let token = await tokenProvider?() { next.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-            return try await post(next, retriesLeft: retriesLeft, tokenRetriesLeft: 0)
+        case 401 where !configuredAuthorization:
+            if tokenRetriesLeft > 0, let authorizer {
+                let sent = request.value(forHTTPHeaderField: "Authorization").map { String($0.dropFirst("Bearer ".count)) }
+                if let token = await authorizer.rejected(token: sent) {
+                    var next = request
+                    next.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                    return try await post(next, retriesLeft: retriesLeft, tokenRetriesLeft: 0)
+                }
+            }
+            throw ACPError.agentError(JSONRPCError(code: Self.authorizationRequiredCode, message: "The MCP server needs you to sign in."))
         default:
             return (http.statusCode, headers, data)
         }
@@ -242,9 +264,16 @@ public final class MCPHTTPTransport: ACPTransport, @unchecked Sendable {
     }
 }
 
+private struct MCPClosureAuthorizer: MCPAuthorizer {
+    let provider: MCPHTTPTransport.TokenProvider
+
+    func token() async -> String? { await provider() }
+    func rejected(token: String?) async -> String? { await provider() }
+}
+
 /// Answers every redirect with "do not follow", so the 3xx response comes back and the transport
 /// itself decides whether the target is safe.
-private final class MCPNoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+final class MCPNoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void

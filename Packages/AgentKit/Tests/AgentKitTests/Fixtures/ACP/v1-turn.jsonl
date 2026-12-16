@@ -1,0 +1,13 @@
+// recorded from FakeACPAgent (v1 default client), see ACPV1CompatibilityTests
+{"frame":{"id":1,"jsonrpc":"2.0","method":"initialize","params":{"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"Umbra","version":"1.0"},"protocolVersion":1}},"from":"client"}
+{"frame":{"id":1,"jsonrpc":"2.0","result":{"agentCapabilities":{"loadSession":true,"promptCapabilities":{"audio":false,"embeddedContext":false,"image":false}},"agentInfo":{"name":"FakeAgent","version":"1.0"},"authMethods":[],"protocolVersion":1}},"from":"agent"}
+{"frame":{"id":2,"jsonrpc":"2.0","method":"session/new","params":{"cwd":"/tmp/project","mcpServers":[]}},"from":"client"}
+{"frame":{"id":2,"jsonrpc":"2.0","result":{"configOptions":[{"currentValue":"fake-1","id":"model","name":"Model","type":"select"}],"modes":{"availableModes":[{"id":"agent","name":"Agent"},{"id":"plan","name":"Plan"}],"currentModeId":"agent"},"sessionId":"fake-session-1"}},"from":"agent"}
+{"frame":{"id":3,"jsonrpc":"2.0","method":"session/prompt","params":{"prompt":[{"text":"run it","type":"text"}],"sessionId":"fake-session-1"}},"from":"client"}
+{"frame":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-session-1","update":{"content":{"text":"Reading. ","type":"text"},"sessionUpdate":"agent_message_chunk"}}},"from":"agent"}
+{"frame":{"id":1,"jsonrpc":"2.0","method":"session/request_permission","params":{"options":[{"kind":"allow_once","name":"Allow once","optionId":"allow-once"},{"kind":"allow_always","name":"Always allow","optionId":"allow-always"},{"kind":"reject_once","name":"Reject","optionId":"reject-once"}],"sessionId":"fake-session-1","toolCall":{"rawInput":{"command":"git status"},"title":"Run command","toolCallId":"perm-1"}}},"from":"agent"}
+{"frame":{"id":1,"jsonrpc":"2.0","result":{"outcome":{"optionId":"allow-once","outcome":"selected"}}},"from":"client"}
+{"frame":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fake-session-1","update":{"content":{"text":"chose allow-once","type":"text"},"sessionUpdate":"agent_message_chunk"}}},"from":"agent"}
+{"frame":{"id":3,"jsonrpc":"2.0","result":{"stopReason":"end_turn"}},"from":"agent"}
+{"frame":{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"fake-session-1"}},"from":"client"}
+{"closed":true,"from":"agent"}

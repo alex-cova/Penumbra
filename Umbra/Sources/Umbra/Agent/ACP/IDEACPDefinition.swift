@@ -21,6 +21,9 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
     /// `.auto` lets Umbra pick the launch for a catalog agent (managed adapter, verified system
     /// adapter, native CLI). `.custom` runs `command` and `args` exactly as typed.
     var launchMode: LaunchMode
+    /// Ask this agent for ACP v2 (Preview) instead of v1. Off by default and per agent: v1 stays the default
+    /// (`docs/ACP_V2_EVALUATION.md`). An agent that only speaks v1 answers 1 and is served as before.
+    var useACPv2: Bool
 
     enum LaunchMode: String, Codable, Sendable {
         case auto
@@ -29,7 +32,8 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
 
     init(
         id: UUID = UUID(), name: String, command: String, args: [String] = [], env: [String: String] = [:],
-        presetID: String? = nil, isEnabled: Bool = true, launchMode: LaunchMode = .custom
+        presetID: String? = nil, isEnabled: Bool = true, launchMode: LaunchMode = .custom,
+        useACPv2: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -39,6 +43,7 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
         self.presetID = presetID
         self.isEnabled = isEnabled
         self.launchMode = launchMode
+        self.useACPv2 = useACPv2
     }
 
     var displayName: String { name.isEmpty ? command : name }
@@ -64,7 +69,7 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, command, args, env, presetID, isEnabled, launchMode
+        case id, name, command, args, env, presetID, isEnabled, launchMode, useACPv2
     }
 
     init(from decoder: Decoder) throws {
@@ -77,6 +82,7 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
         env = try container.decodeIfPresent([String: String].self, forKey: .env) ?? [:]
         presetID = try container.decodeIfPresent(String.self, forKey: .presetID)
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        useACPv2 = try container.decodeIfPresent(Bool.self, forKey: .useACPv2) ?? false
         // Rows saved before launch modes: a catalog row that ran a package runner or the adapter's
         // own command follows the catalog. Anything else is the user's command line.
         if let mode = try container.decodeIfPresent(LaunchMode.self, forKey: .launchMode) {
@@ -100,6 +106,8 @@ struct IDEACPDefinition: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(presetID, forKey: .presetID)
         try container.encode(isEnabled, forKey: .isEnabled)
         try container.encode(launchMode, forKey: .launchMode)
+        // Only written when on, so a file that never used v2 stays what older builds wrote.
+        if useACPv2 { try container.encode(true, forKey: .useACPv2) }
     }
 
     /// Splits a typed command line into executable + arguments, honouring single/double quotes.
