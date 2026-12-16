@@ -573,6 +573,44 @@ final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendab
         XCTAssertTrue(hidden, "a model with no effort levels shows no effort control")
     }
 
+    /// `/clear` ends the agent's session; the effort the user picked is set again on the one that follows.
+    func testClearingTheChatKeepsTheEffortThatWasPicked() async throws {
+        let (chat, _) = chat("kiro", mock: "kiro3")
+        let replied = await send(chat, "hi") { self.assistant(chat).contains("Hello from kiro3") }
+        XCTAssertTrue(replied, dump(chat))
+        let shown = await acpWaitUntil(5) { chat.acpEffortOption != nil }
+        XCTAssertTrue(shown, dump(chat))
+        chat.setACPConfig(id: "effortLevel", value: "high")
+        let raised = await acpWaitUntil(5) { chat.acpEffortOption?.currentValueDescription == "high" }
+        XCTAssertTrue(raised, dump(chat))
+
+        chat.reset()
+        XCTAssertTrue(chat.entries.isEmpty)
+
+        let again = await send(chat, "hello again") { self.assistant(chat).contains("Hello from kiro3") }
+        XCTAssertTrue(again, dump(chat))
+        let kept = await acpWaitUntil(5) { chat.acpEffortOption?.currentValueDescription == "high" }
+        XCTAssertTrue(kept, "the new session started on the agent's default effort: \(dump(chat))")
+        XCTAssertEqual(logLines().filter { $0 == "session/set_config_option effortLevel=high" }.count, 2, dump(chat))
+    }
+
+    func testClearingTheChatKeepsTheModelThatWasPicked() async throws {
+        let (chat, _) = chat("kiro", mock: "kiro3")
+        let replied = await send(chat, "hi") { self.assistant(chat).contains("Hello from kiro3") }
+        XCTAssertTrue(replied, dump(chat))
+        let shown = await acpWaitUntil(5) { chat.acpModelOption != nil }
+        XCTAssertTrue(shown, dump(chat))
+        chat.setACPConfig(id: "model", value: "claude-haiku-5.5")
+        let switched = await acpWaitUntil(5) { chat.acpModelOption?.currentValueDescription == "claude-haiku-5.5" }
+        XCTAssertTrue(switched, dump(chat))
+
+        chat.reset()
+        let again = await send(chat, "hello again") { self.assistant(chat).contains("Hello from kiro3") }
+        XCTAssertTrue(again, dump(chat))
+        let kept = await acpWaitUntil(5) { chat.acpModelOption?.currentValueDescription == "claude-haiku-5.5" }
+        XCTAssertTrue(kept, "the new session started on the agent's default model: \(dump(chat))")
+    }
+
     /// Writes a PNG to `AI_MODE_PNG_DIR` to look at; does nothing without it.
     private func renderForLooking<V: View>(_ view: V, name: String, size: NSSize) throws {
         guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"] else { return }

@@ -291,6 +291,9 @@ final class IDEAgentConversation: Identifiable {
     /// A new external session replaced one that had a transcript: the next prompt carries the earlier
     /// messages (`ConversationHandoff`, `docs/harness/agent-harness-10.md`).
     @ObservationIgnored private var acpOwesHandoff = false
+    /// What the user picked in the ACP model picker. It outlives the agent's session (`/clear`, a settings
+    /// change or a lost process starts a new one on the agent's defaults) and goes back onto each new one.
+    @ObservationIgnored private var acpChosen = IDEACPChosenSettings()
     /// This chat's external session was given the `read_conversation` MCP server (`IDEACPConversationServer`).
     @ObservationIgnored private var acpServesArchive = false
     /// The conversation of the chat this one continues on another agent (`IDEAgentController.selectProvider`),
@@ -898,6 +901,7 @@ final class IDEAgentConversation: Identifiable {
             }
             // An agent that runs tools itself (Muse) gets Umbra's permission mode as its own approval mode.
             await applyAgentMode(for: mode, session: created)
+            await applyChosenSettings(to: created)
             showStartupStep(.ready)
             lastACPSessionID = IDEACPSessionResume.normalizedSessionID(await created.sessionId)
             acpLaunchFingerprint = fingerprint
@@ -1140,12 +1144,16 @@ final class IDEAgentConversation: Identifiable {
     func setACPConfig(id: String, value: String) {
         guard let acpSession else { return }
         let session = acpSession
+        let option = acpConfigOptions.first { $0.id == id }
+        let agentID = resolvedACPAgentID
         enqueueACPHeader { [weak self] epoch in
             guard let self else { return }
             do {
                 guard let sessionID = await session.sessionId else { return }
                 let options = try await session.setConfigOption(
                     sessionId: sessionID, configId: id, value: value)
+                // Chosen even when the chat was emptied meanwhile: the next session starts with it.
+                if let option { self.acpChosen.chooseOption(option, value: value, agentID: agentID) }
                 guard epoch == self.acpHeaderEpoch else { return }
                 self.acpConfigOptions = options
             } catch {
@@ -1178,15 +1186,43 @@ final class IDEAgentConversation: Identifiable {
     func setACPModel(_ modelID: String) {
         guard let acpSession, acpAvailableModels.contains(where: { $0.modelId == modelID }) else { return }
         let session = acpSession
+        let agentID = resolvedACPAgentID
         enqueueACPHeader { [weak self] epoch in
             guard let self else { return }
             do {
                 try await session.setModel(modelID)
+                self.acpChosen.chooseModel(modelID, agentID: agentID)
                 guard epoch == self.acpHeaderEpoch else { return }
                 self.acpCurrentModelID = modelID
             } catch {
                 guard epoch == self.acpHeaderEpoch else { return }
                 self.appendError(IDEACPSecretScrubber.scrub(error.localizedDescription))
+            }
+        }
+    }
+
+    /// Puts what the user picked in the model picker (model, effort, speed, other options) onto a session that
+    /// just started, so `/clear` and a restarted agent keep it. Each request can change what the agent
+    /// advertises, so it asks again after every one; a value the agent no longer offers is skipped, and a
+    /// request that fails is said once and not tried again.
+    private func applyChosenSettings(to session: ACPClientSession) async {
+        acpChosen.dropUnless(agentID: resolvedACPAgentID)
+        guard !acpChosen.isEmpty else { return }
+        var tried: Set<String> = []
+        while let step = acpChosen.nextStep(
+            models: await session.modelState, options: await session.configOptions, excluding: tried) {
+            tried.insert(step.key)
+            do {
+                switch step {
+                case .setModel(let modelID):
+                    try await session.setModel(modelID)
+                case .setOption(let id, let value):
+                    guard let sessionID = await session.sessionId else { return }
+                    try await session.setConfigOption(sessionId: sessionID, configId: id, value: value)
+                }
+            } catch {
+                appendNotice("Could not set your earlier model choice again: \(IDEACPSecretScrubber.scrub(error.localizedDescription))")
+                return
             }
         }
     }
