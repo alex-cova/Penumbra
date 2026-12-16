@@ -226,6 +226,23 @@ final class JavaProfileTreeTests: XCTestCase {
         XCTAssertEqual(tree.foldedStacks(symbols: symbols), ["app.Main.main 1", "app.Main.main;app.A.a 3"])
     }
 
+    func testAsyncProfilerWalkFailureSamplesAreLeftOutOfTheTree() {
+        var profile = JavaProfile(symbols: symbols)
+        let main = frame("app.Main", "main")
+        // `jfr print` writes these as `.no_Java_frame() line: 0`: no class, one frame.
+        let noJava = frame("", "no_Java_frame"), unknown = frame("", "unknown_Java")
+        for frames in [[noJava], [unknown], [main], [main]] {
+            profile.ingest(JFRTextEvent(type: "jdk.ExecutionSample", thread: "t", frames: frames))
+        }
+        XCTAssertEqual(profile.samplesWithoutJavaStack, 2)
+        XCTAssertEqual(profile.cpuSamples, 2, "shares are of the samples that have a Java stack")
+        // A real frame with that name in a class is still a sample, and so is a marker above Java code.
+        let named = frame("app.Util", "unknown_Java")
+        profile.ingest(JFRTextEvent(type: "jdk.ExecutionSample", thread: "t", frames: [named]))
+        profile.ingest(JFRTextEvent(type: "jdk.ExecutionSample", thread: "t", frames: [noJava, main]))
+        XCTAssertEqual(profile.cpuSamples, 4)
+    }
+
     func testProfileIngestKindsAndPerThreadTrees() {
         var profile = JavaProfile(symbols: symbols)
         let a = frame("app.A", "a"), main = frame("app.Main", "main")
@@ -305,7 +322,7 @@ final class JavaFlightRecorderTests: XCTestCase {
             events: ["jdk.ExecutionSample", "jdk.ObjectAllocationSample"]
         )
         XCTAssertEqual(call.arguments, [
-            "print", "--events", "jdk.ExecutionSample,jdk.ObjectAllocationSample", "--stack-depth", "128", "/r/rec.jfr"
+            "print", "--events", "jdk.ExecutionSample,jdk.ObjectAllocationSample", "--stack-depth", "2048", "/r/rec.jfr"
         ])
     }
 

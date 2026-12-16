@@ -301,10 +301,14 @@ final class IDEFlameGraphLayoutTests: XCTestCase, @unchecked Sendable {
         // root + main + hot: `tiny` is 0.004 px wide.
         XCTAssertEqual(graph.boxCountForTesting, 3)
         XCTAssertEqual(graph.rowCountForTesting, 3)
-        let hit = graph.node(at: NSPoint(x: 100, y: IDEFlameGraphNSView.rowHeight * 2 + 4))
+        // The root is the bottom row and callees stack above it.
+        func y(ofDepth depth: Int) -> CGFloat { IDEFlameGraphNSView.originY(depth: depth, height: graph.bounds.height) + 4 }
+        XCTAssertEqual(graph.node(at: NSPoint(x: 100, y: y(ofDepth: 0))), JavaProfileTree.root)
+        let hit = graph.node(at: NSPoint(x: 100, y: y(ofDepth: 2)))
         XCTAssertNotNil(hit)
         XCTAssertEqual(hit.map { graph.tree.selfCount(of: $0) }, 100_000)
-        XCTAssertNil(graph.node(at: NSPoint(x: 100, y: 4 * IDEFlameGraphNSView.rowHeight)))
+        XCTAssertNil(graph.node(at: NSPoint(x: 100, y: y(ofDepth: 4))))
+        XCTAssertNil(graph.node(at: NSPoint(x: 100, y: graph.bounds.height - 1)), "below the root row")
     }
 
     func testTheDocumentIsTallEnoughForTheDeepestStack() {
@@ -324,6 +328,8 @@ final class IDEFlameGraphLayoutTests: XCTestCase, @unchecked Sendable {
         graph.layout()
         XCTAssertEqual(graph.rowCountForTesting, 121)
         XCTAssertGreaterThanOrEqual(graph.frame.height, 121 * IDEFlameGraphNSView.rowHeight)
+        // The root is at the bottom, and a tall graph opens scrolled down to it.
+        XCTAssertEqual(scroll.contentView.bounds.maxY, graph.frame.height, accuracy: 1)
     }
 }
 

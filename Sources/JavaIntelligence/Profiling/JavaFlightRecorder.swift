@@ -93,13 +93,17 @@ public enum JavaFlightRecorder {
 
     /// `jfr print --events … --stack-depth <depth> <file>`. JFR truncates a printed stack at 5
     /// frames unless told otherwise, so the depth is always passed.
+    ///
+    /// `maxHeapGiB` caps the heap of the JVM `jfr` runs in (`-J-Xmx`). Without it the JVM sizes its
+    /// heap from the machine (a quarter of the RAM) and, with garbage to spare, keeps growing into
+    /// it: an 89 MB recording took 11 GB on a 64 GB Mac although it needs under 4 GB.
     public static func printInvocation(
-        jfr: URL, recording: URL, events: [String], stackDepth: Int = 128
+        jfr: URL, recording: URL, events: [String], stackDepth: Int = JavaFlightRecorder.maximumStackDepth,
+        maxHeapGiB: Int? = nil
     ) -> JavaToolInvocation {
-        JavaToolInvocation(
-            executable: jfr,
-            arguments: ["print", "--events", events.joined(separator: ","), "--stack-depth", String(stackDepth), recording.path]
-        )
+        var arguments = ["print", "--events", events.joined(separator: ","), "--stack-depth", String(stackDepth), recording.path]
+        if let maxHeapGiB { arguments.insert("-J-Xmx\(maxHeapGiB)g", at: 0) }
+        return JavaToolInvocation(executable: jfr, arguments: arguments)
     }
 
     /// `jfr summary <file>`: a header read that lists the event counts.

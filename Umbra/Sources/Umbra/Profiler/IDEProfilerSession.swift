@@ -194,6 +194,9 @@ final class IDEProfilerSession {
     @ObservationIgnored var confirmThresholdBytes = 500 * 1024 * 1024
     @ObservationIgnored var openFrame: ((_ className: String, _ line: Int, _ sourcePath: String?) -> Void)?
     @ObservationIgnored var chooseJDK: (() -> Void)?
+    /// Hands focus back to the editor (Escape in a list). The tab's hosting view has no workspace
+    /// in its environment, so this is the way back.
+    @ObservationIgnored var focusEditor: (() -> Void)?
     @ObservationIgnored var openAsHex: (() -> Void)?
     /// Reads the profile some other way than `jfr print` (an Instruments recording of a Swift program is exported
     /// and parsed by the Swift run provider). When set, `load` runs it instead of looking for a JDK.

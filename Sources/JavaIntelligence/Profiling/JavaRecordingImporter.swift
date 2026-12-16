@@ -36,29 +36,68 @@ public enum JavaRecordingImporter {
 
     /// Reads the stacks of `recordings` (a Gradle run can write one per JVM) into one profile.
     ///
+    /// `stackDepth` is how much of each stack `jfr print` writes, leaf first. It defaults to the most
+    /// a recording can hold: a cut stack loses its *root* end, so a Gradle test worker's 200-frame
+    /// stacks (`Thread.run` at the bottom) would each become a different tree, and the tree's node
+    /// limit would fold a quarter of the samples into `(other)`.
+    ///
     /// `progress` gets the number of lines read so far, at most every 20 000 lines, from a
     /// background queue. Cancelling the calling task stops the child process.
     public static func importProfile(
         jfr: URL,
         recordings: [URL],
         events: [String] = JavaFlightRecorder.EventType.profiled,
-        stackDepth: Int = 128,
+        stackDepth: Int = JavaFlightRecorder.maximumStackDepth,
         progress: (@Sendable (Int) -> Void)? = nil
     ) async throws -> JavaProfile {
         let state = ImportState(wanted: Set(events))
         for recording in recordings {
+            try await printRecording(jfr: jfr, recording: recording, events: events, stackDepth: stackDepth, state: state, progress: progress)
+        }
+        return state.profile
+    }
+
+    /// The heap caps `jfr print` is tried with, in GiB, smallest first; `nil` is the JVM's own
+    /// default. `jfr print` keeps a recording's constant pools and every stack in memory, so what it
+    /// needs follows the recording (an 89 MB one needs 2.4 GB on JDK 21 and over 3 GB on 25), and
+    /// a JVM left to size itself grows into a quarter of the machine. Start small and step up only
+    /// when the JVM says it ran out: that happens before the first event, in a few seconds.
+    static let heapLadderGiB: [Int?] = [2, 4, 8, nil]
+
+    /// The rungs of ``heapLadderGiB`` a machine with `physicalGiB` of memory can afford (the
+    /// uncapped one is always last).
+    static func heapRungs(physicalGiB: Int) -> [Int?] {
+        heapLadderGiB.filter { rung in rung.map { $0 * 2 <= physicalGiB } ?? true }
+    }
+
+    private static func printRecording(
+        jfr: URL, recording: URL, events: [String], stackDepth: Int, state: ImportState,
+        progress: (@Sendable (Int) -> Void)?
+    ) async throws {
+        let physicalGiB = Int(ProcessInfo.processInfo.physicalMemory / (1 << 30))
+        for cap in heapRungs(physicalGiB: physicalGiB) {
             try Task.checkCancellation()
-            let call = JavaFlightRecorder.printInvocation(jfr: jfr, recording: recording, events: events, stackDepth: stackDepth)
+            let checkpoint = state.checkpoint()
+            let call = JavaFlightRecorder.printInvocation(
+                jfr: jfr, recording: recording, events: events, stackDepth: stackDepth, maxHeapGiB: cap
+            )
             var request = SubprocessRequest(executable: call.executable.path, arguments: call.arguments)
             request.stdoutCapture = .discard
             request.stderrCapture = .bounded(head: 2_000, tail: 2_000)
             let result = try await run(request) { data in
                 state.feed(data, progress: progress)
             }
-            state.finishRecording()
-            guard result.exit.succeeded else { throw JavaRecordingImportError.toolFailed(message: firstError(result)) }
+            if result.exit.succeeded {
+                state.finishRecording()
+                return
+            }
+            // Out of heap with a cap set: forget what this attempt read and try the next rung.
+            if cap != nil, (result.stderr.text + result.stdout.text).contains("OutOfMemoryError") {
+                state.restore(checkpoint)
+                continue
+            }
+            throw JavaRecordingImportError.toolFailed(message: firstError(result))
         }
-        return state.profile
     }
 
     private static func run(_ request: SubprocessRequest, onChunk: (@Sendable (Data) -> Void)? = nil) async throws -> SubprocessResult {
@@ -99,6 +138,22 @@ public enum JavaRecordingImporter {
         }
 
         var profile: JavaProfile { lock.withLock { profile_ } }
+
+        /// What has been read so far, to go back to when an attempt at a recording is abandoned.
+        struct Checkpoint {
+            fileprivate var parser: JFRTextParser
+            fileprivate var profile: JavaProfile
+        }
+
+        func checkpoint() -> Checkpoint { lock.withLock { Checkpoint(parser: parser, profile: profile_) } }
+
+        func restore(_ checkpoint: Checkpoint) {
+            lock.withLock {
+                parser = checkpoint.parser
+                profile_ = checkpoint.profile
+                lastReported = 0
+            }
+        }
 
         func feed(_ data: Data, progress: (@Sendable (Int) -> Void)?) {
             let lines: Int? = lock.withLock {
