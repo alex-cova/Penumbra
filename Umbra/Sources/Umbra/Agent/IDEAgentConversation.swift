@@ -3535,7 +3535,8 @@ final class IDEAgentConversation: Identifiable {
             // price land with the `.usageDetailed` that follows this event.
             if turnUsage.inputTokens > 0 { contextTokens = turnUsage.inputTokens }
         case .usageDetailed(let model, let turnUsage):
-            bookUsage(turnUsage, model: model)
+            // An external agent that names no model is listed under its own name, with no price.
+            bookUsage(turnUsage, model: model.isEmpty && isACPConversation ? (acpAgentName ?? "External agent") : model)
         case .runEnded(let ending):
             lastEnding = ending
             switch ending {

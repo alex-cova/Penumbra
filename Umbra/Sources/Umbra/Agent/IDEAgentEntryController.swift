@@ -202,8 +202,10 @@ final class IDEAgentEntryController {
     /// Opens a file the model cited. An already-open file is focused without reloading, so unsaved
     /// edits stay, and the caret is placed from that buffer rather than the copy on disk.
     func openCitedFile(_ reference: IDEAgentFileLinks.Reference) async {
-        guard let host, let root = host.projectRootURL else { return }
-        guard let url = IDEAgentFileLinks.resolve(reference.path, under: root) else {
+        guard let host else { return }
+        let root = host.projectRootURL
+        // A file outside the project opens too: the link was clicked, so the user wants it.
+        guard let url = IDEAgentFileLinks.resolveAnywhere(reference.path, under: root) else {
             host.agent.showToast(IDEAgentToast(title: "\(reference.path) is not a file in this project", kind: .error))
             return
         }

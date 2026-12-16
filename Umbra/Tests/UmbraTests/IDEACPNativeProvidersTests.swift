@@ -198,7 +198,10 @@ for line in sys.stdin:
         if "unknown" in prompt:
             answer = request("_kiro.dev/commands/execute", {"sessionId": "s-1"})
             text(" unknown:" + str(answer.get("error", {}).get("code", "answered")))
-        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"stopReason": "end_turn"}})
+        result = {"stopReason": "end_turn"}
+        # Like Claude Code: the turn's own count, with the cache kept out of inputTokens (the total says so).
+        if provider == "kiro3": result["usage"] = {"inputTokens": 100, "outputTokens": 20, "totalTokens": 1020, "cachedReadTokens": 800, "cachedWriteTokens": 100}
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": result})
 """#
 
 @MainActor
@@ -571,6 +574,19 @@ final class IDEACPNativeProviderConversationTests: XCTestCase, @unchecked Sendab
         chat.setACPConfig(id: "model", value: "auto")
         let hidden = await acpWaitUntil(5) { chat.acpEffortOption == nil }
         XCTAssertTrue(hidden, "a model with no effort levels shows no effort control")
+    }
+
+    /// An ACP agent's own count of a turn is booked like a native turn's, so `/cost` and `/usage` see the chat.
+    func testAnExternalAgentsTurnIsCountedInTheChatsUsage() async throws {
+        let (chat, settings) = chat("kiro", mock: "kiro3")
+        let replied = await send(chat, "hi") { self.assistant(chat).contains("Hello from kiro3") }
+        XCTAssertTrue(replied, dump(chat))
+        let spent = TokenUsage(inputTokens: 1_000, outputTokens: 20, cachedInputTokens: 800)
+        XCTAssertEqual(chat.usage, spent, dump(chat))
+        XCTAssertEqual(Array(chat.usageByModel.keys), ["claude-opus-5.5"], "listed under the model the agent reported")
+        let estimate = IDEAgentPrices(text: settings.priceTableText).cost(of: spent, model: "claude-opus-5.5")
+        XCTAssertNotNil(estimate, "the default price table knows this model")
+        XCTAssertEqual(chat.cost, estimate, "the estimate comes from the price table, like a native chat's")
     }
 
     /// `/clear` ends the agent's session; the effort the user picked is set again on the one that follows.

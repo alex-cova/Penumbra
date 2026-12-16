@@ -33,6 +33,8 @@ final class FakeACPAgent: @unchecked Sendable {
     let permissionOutcome = ACPLocked<JSONValue?>(nil)
     let fsError = ACPLocked<String?>(nil)
     let promptText = ACPLocked<String?>(nil)
+    /// Sent as the `usage` of every `session/prompt` response when set.
+    let promptUsage = ACPLocked<JSONValue?>(nil)
     /// The params of every `session/cancel`, in order.
     let cancelParams = ACPLocked<[JSONValue]>([])
     /// Runs inside `session/load` and `session/resume`, before the response (replayed history).
@@ -115,7 +117,9 @@ final class FakeACPAgent: @unchecked Sendable {
             let text = params?["prompt"]?.arrayValue?.first.flatMap { ACPContentBlock(jsonValue: $0).textValue } ?? ""
             promptText.set(text)
             let reason = await onPrompt(self, text)
-            return .success(.object(["stopReason": .string(reason)]))
+            var result: [String: JSONValue] = ["stopReason": .string(reason)]
+            if let usage = promptUsage.get() { result["usage"] = usage }
+            return .success(.object(result))
         case "session/set_mode":
             return .success(.object([:]))
         default:
@@ -327,6 +331,42 @@ func acpPair() -> (ACPInMemoryTransport, ACPInMemoryTransport) { ACPInMemoryTran
         _ = await collectACP(await session.send("Hi"))
         #expect(seen.get().last?.first?.category == "thought_level")
         #expect(await session.configOptions.first?.currentValueDescription == "high")
+    }
+
+    private func turnUsage(_ events: [AgentEvent]) -> [(model: String, usage: TokenUsage)] {
+        events.compactMap { if case .usageDetailed(let model, let usage) = $0 { (model, usage) } else { nil } }
+    }
+
+    /// Claude Code keeps the cache counters out of `inputTokens` and says so in `totalTokens`; the turn is counted
+    /// the way every other provider's is, with the cache inside the input, on the model the session reports.
+    @Test func aPromptResponsesUsageIsReportedAsTheTurnsTokens() async throws {
+        let (clientTransport, agentTransport) = acpPair()
+        let agent = await FakeACPAgent.make(transport: agentTransport)
+        agent.promptUsage.set(.object([
+            "inputTokens": 120, "outputTokens": 30, "totalTokens": 1_150, "cachedReadTokens": 900, "cachedWriteTokens": 100,
+        ]))
+        let session = ACPClientSession(transport: clientTransport, cwd: "/tmp/project")
+        let spent = turnUsage(await collectACP(await session.send("Hi")))
+        #expect(spent.count == 1)
+        #expect(spent.first?.model == "fake-1")
+        #expect(spent.first?.usage == TokenUsage(inputTokens: 1_120, outputTokens: 30, cachedInputTokens: 900))
+    }
+
+    /// Codex's input already holds the cached tokens, which its total shows (input + output).
+    @Test func anInputThatAlreadyHoldsTheCacheIsNotCountedTwice() {
+        let usage = ACPPromptUsage(jsonValue: .object([
+            "inputTokens": 1_000, "outputTokens": 50, "totalTokens": 1_050, "cachedReadTokens": 800, "thoughtTokens": 20,
+        ]))
+        #expect(usage?.tokenUsage == TokenUsage(inputTokens: 1_000, outputTokens: 50, cachedInputTokens: 800, reasoningTokens: 20))
+    }
+
+    @Test func aTurnWithNoUsageReportsNone() async throws {
+        let (clientTransport, agentTransport) = acpPair()
+        _ = await FakeACPAgent.make(transport: agentTransport)
+        let session = ACPClientSession(transport: clientTransport, cwd: "/tmp/project")
+        #expect(turnUsage(await collectACP(await session.send("Hi"))).isEmpty)
+        #expect(ACPPromptUsage(jsonValue: .object([:])) == nil)
+        #expect(ACPPromptUsage(jsonValue: nil) == nil)
     }
 
     @Test func clientSessionEndToEnd() async throws {

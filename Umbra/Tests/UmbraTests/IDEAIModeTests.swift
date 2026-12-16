@@ -293,6 +293,32 @@ final class IDEAIModeTests: XCTestCase, @unchecked Sendable {
         XCTAssertFalse(workspace.mode.showsChatEditor, "nothing opened, so no editor appears")
     }
 
+    /// A link to a file that exists but is outside the project (absolute, `~`, `..`) still opens when clicked.
+    func testALinkedFileOutsideTheProjectStillOpens() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("outside-\(UUID().uuidString)", isDirectory: true)
+            .resolvingSymlinksInPath()
+        let project = base.appendingPathComponent("project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let outside = base.appendingPathComponent("PLAN.md")
+        try "plan".write(to: outside, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        XCTAssertNil(IDEAgentFileLinks.resolve(outside.path, under: project), "not a project file, so not a chip")
+        XCTAssertEqual(IDEAgentFileLinks.resolveAnywhere(outside.path, under: project)?.path, outside.path)
+        XCTAssertEqual(IDEAgentFileLinks.resolveAnywhere("../PLAN.md", under: project)?.path, outside.path)
+        XCTAssertEqual(IDEAgentFileLinks.resolveAnywhere(outside.absoluteString, under: project)?.path, outside.path)
+        XCTAssertNil(IDEAgentFileLinks.resolveAnywhere(base.path, under: project), "a folder is not a file")
+        XCTAssertNil(IDEAgentFileLinks.resolveAnywhere("/nope/NOPE.md", under: project))
+
+        let workspace = makeWorkspace()
+        defer { workspace.teardown() }
+        workspace.openProjectFolder(project)
+        workspace.mode.showAIMode()
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: outside.path, line: nil, column: nil))
+        XCTAssertNil(workspace.agent.toast, "it opened, no error")
+        XCTAssertEqual(workspace.activeSelectedDocument?.url?.standardizedFileURL.path, outside.path)
+    }
+
     // MARK: - Model setup
 
     /// An on-device choice with no model is never usable, whether or not this machine can run MLX.

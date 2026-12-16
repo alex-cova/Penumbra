@@ -75,6 +75,7 @@ enum IDEAgentFileLinks {
     /// Explicit Markdown destinations bypass the prose citation scanner.
     static func markdownReference(from url: URL) -> Reference? {
         if url.scheme == scheme { return reference(from: url) }
+        if url.isFileURL { return Reference(path: url.path, line: nil, column: nil) }
         guard url.scheme == nil, url.host == nil,
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               !components.path.isEmpty else { return nil }
@@ -133,6 +134,32 @@ enum IDEAgentFileLinks {
               relative.prefix(prefix.count).caseInsensitiveCompare(prefix) == .orderedSame
         else { return nil }
         return file(String(relative.dropFirst(prefix.count)), under: root)
+    }
+
+    /// What a click opens when `resolve` refuses: a file that exists on disk but is not inside the project
+    /// (an absolute path, `~/…`, a `..` path, a symlink that leaves the folder). A click is the user's own
+    /// choice, so containment only decides what *reads as a link*, never what may be opened. Directories
+    /// and missing files are still `nil`. Relative paths are taken from `root`.
+    static func resolveAnywhere(_ citation: String, under root: URL?) -> URL? {
+        if let root, let inside = resolve(citation, under: root) { return inside }
+        var path = strippingDotSlash(citation)
+        if path.hasPrefix("file://"), let url = URL(string: path), url.isFileURL { path = url.path }
+        path = path.removingPercentEncoding ?? path
+        if path.hasPrefix("~") { path = (path as NSString).expandingTildeInPath }
+        let url: URL
+        if path.hasPrefix("/") {
+            url = URL(fileURLWithPath: path)
+        } else if let root {
+            url = root.appendingPathComponent(path)
+        } else {
+            return nil
+        }
+        let standardized = url.standardizedFileURL
+        var isDirectory = ObjCBool(false)
+        guard !standardized.path.contains("\0"),
+              FileManager.default.fileExists(atPath: standardized.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else { return nil }
+        return standardized
     }
 
     // MARK: - Scanning

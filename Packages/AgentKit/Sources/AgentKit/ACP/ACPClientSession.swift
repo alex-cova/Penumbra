@@ -538,6 +538,11 @@ public actor ACPClientSession {
                 "prompt": .array(blocks.map(\.jsonValue)),
             ])
             let raw = try await connection.request(method: "session/prompt", params: params)
+            // What the turn spent, so a chat with an external agent counts like any other (a turn the user
+            // stopped still spent it). The agent says which model it ran on only through the session's state.
+            if let spent = ACPPromptUsage(jsonValue: raw["usage"]) {
+                continuation.yield(.usageDetailed(model: currentModelName, usage: spent.tokenUsage))
+            }
             let reason = ACPStopReason(raw: raw.string("stopReason"))
             if reason == .cancelled, !stopRequested, !timedOutCalls.isEmpty {
                 // Some agents end the whole turn when a permission comes back `cancelled`. Nobody
@@ -561,6 +566,14 @@ public actor ACPClientSession {
         } catch {
             finishRun(.failed(error.localizedDescription), continuation: continuation)
         }
+    }
+
+    /// The model the session runs on now: from `models`, else a config option of the `model` category. Empty
+    /// when the agent advertised neither.
+    private var currentModelName: String {
+        if let current = modelState?.currentModelId, !current.isEmpty { return current }
+        let option = configOptions.first { $0.category == "model" || ($0.category == nil && $0.id.lowercased() == "model") }
+        return option?.currentValueDescription ?? ""
     }
 
     private func finishRun(_ ending: RunEnding, continuation: AsyncStream<AgentEvent>.Continuation) {
