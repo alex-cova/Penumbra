@@ -57,7 +57,7 @@ struct IDEEmptyEditorView: View {
             content(showsHeader: true, showsRecent: false)
             content(showsHeader: false, showsRecent: false)
         }
-        .frame(width: IDEAppearance.Spacing.emptyEditorWidth)
+        .frame(maxWidth: IDEAppearance.Spacing.emptyEditorWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(IDEAppearance.ColorToken.editor)
         .clipped()

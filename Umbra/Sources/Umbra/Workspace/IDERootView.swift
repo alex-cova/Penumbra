@@ -27,6 +27,10 @@ public struct IDERootView: View {
     @State private var projectSidebarWidth: Double
     @State private var didRecordPanelSizes = false
     @State private var didBootstrap = false
+    /// The row holding the panels and the editor, which the side panels are fitted to.
+    @State private var panelRow = IDEPanelRowMeasure()
+    /// Bumped when a resize changes what the side panels fit at.
+    @State private var panelFitRevision = 0
     /// The window's top safe-area inset: the system titlebar, plus the native tab bar while it
     /// shows. `toolbarRowHeight` and `topChromeHeight` derive from it.
     @State private var topInset = IDEAppearance.Spacing.titlebarMinHeight
@@ -47,6 +51,26 @@ public struct IDERootView: View {
         _agentPanelWidth = State(initialValue: session.agentPanelWidth ?? IDEAppearance.Spacing.agentPanelWidth)
         _aiInspectorWidth = State(initialValue: session.aiInspectorWidth ?? IDEAIInspector.defaultWidth)
         _aiChatSplitWidth = State(initialValue: session.aiChatSplitWidth ?? IDEWindowModeController.defaultChatSplitWidth)
+    }
+
+    private var sidePanelFit: IDESidePanelFit {
+        var panels: [IDESidePanelFit.Entry] = []
+        if splitChat {
+            panels.append(.init(panel: .chatSplit, width: aiChatSplitWidth))
+        }
+        if workspace.sidebar.showsSidebar, !isTerminalMode, !splitChat {
+            panels.append(.init(panel: .sidebar, width: sidebarWidth))
+        }
+        if workspace.swiftUIPreview.isVisible, !splitChat, !isTerminalMode, workspace.swiftUIPreview.session != nil {
+            panels.append(.init(panel: .swiftUIPreview, width: swiftUIPreviewWidth))
+        }
+        if isAgentDocked {
+            panels.append(.init(panel: .agent, width: agentPanelWidth, minWidth: IDEAgentLayoutMetrics.dockMinWidth))
+        }
+        if workspace.sidebar.showsProjectSidebar, !splitChat, !isTerminalMode, workspace.projectSystems.active != nil {
+            panels.append(.init(panel: .project, width: projectSidebarWidth))
+        }
+        return IDESidePanelFit(rowWidth: panelRow.width, panels: panels)
     }
 
     private var splitChat: Bool { isAIMode && workspace.mode.showsChatEditor }
@@ -109,7 +133,12 @@ public struct IDERootView: View {
 
     // The body is split in three so each expression stays within the type checker's limits.
     private var windowContent: some View {
-        VStack(spacing: 0) {
+        _ = panelFitRevision
+        let fit = sidePanelFit
+        panelRow.drawn = fit.widths
+        let fittedSidebarWidth = fit.width(of: .sidebar, stored: sidebarWidth)
+        let fittedChatWidth = fit.width(of: .chatSplit, stored: aiChatSplitWidth)
+        return VStack(spacing: 0) {
             // Full screen: the native tab bar is the topmost strip and the toolbar row sits under it.
             if chrome.hasTabBarAboveToolbar {
                 Color.clear.frame(height: chrome.tabBarHeight)
@@ -126,8 +155,11 @@ public struct IDERootView: View {
 
             HStack(spacing: 0) {
                 if splitChat {
-                    Color.clear.frame(width: aiChatSplitWidth)
-                    IDESidebarResizeHandle(width: $aiChatSplitWidth, edge: .leading)
+                    Color.clear.frame(width: fittedChatWidth)
+                    IDESidebarResizeHandle(
+                        width: fit.binding(.chatSplit, $aiChatSplitWidth), edge: .leading,
+                        maxWidth: { sidePanelFit.maxWidth(of: .chatSplit) }
+                    )
                 }
                 Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
 
@@ -138,16 +170,19 @@ public struct IDERootView: View {
                     // one cost ~40 ms per toggle), and the Explorer keeps its filter and scroll.
                     let shown = workspace.sidebar.showsSidebar && !isTerminalMode && !splitChat
                     IDELeftSidebar()
-                        .frame(width: sidebarWidth)
+                        .frame(width: fittedSidebarWidth)
                         .idePanel()
-                        .frame(width: shown ? sidebarWidth : 0, alignment: .leading)
+                        .frame(width: shown ? fittedSidebarWidth : 0, alignment: .leading)
                         .clipped()
                         .opacity(shown ? workspace.chromeOpacity : 0)
                         .allowsHitTesting(shown && workspace.chromeOpacity > 0.05)
                         .accessibilityHidden(!shown)
 
                     if shown {
-                        IDESidebarResizeHandle(width: $sidebarWidth, edge: .leading)
+                        IDESidebarResizeHandle(
+                            width: fit.binding(.sidebar, $sidebarWidth), edge: .leading,
+                            maxWidth: { sidePanelFit.maxWidth(of: .sidebar) }
+                        )
                     }
                 }
 
@@ -202,6 +237,7 @@ public struct IDERootView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .onDrop(of: [.fileURL], isTargeted: nil, perform: handleDrop)
                     }
+                    .frame(minWidth: 0, maxWidth: .infinity)
                     .idePanel()
                     .allowsHitTesting(!workspace.bottomPanel.isExpanded)
                     .accessibilityHidden(workspace.bottomPanel.isExpanded)
@@ -244,10 +280,13 @@ public struct IDERootView: View {
                 }
 
                 if workspace.swiftUIPreview.isVisible, !splitChat, !isTerminalMode, let preview = workspace.swiftUIPreview.session {
-                    IDESidebarResizeHandle(width: $swiftUIPreviewWidth, edge: .trailing)
+                    IDESidebarResizeHandle(
+                        width: fit.binding(.swiftUIPreview, $swiftUIPreviewWidth), edge: .trailing,
+                        maxWidth: { sidePanelFit.maxWidth(of: .swiftUIPreview) }
+                    )
 
                     IDESwiftUIPreviewPanel(session: preview, onClose: workspace.swiftUIPreview.hide)
-                        .frame(width: swiftUIPreviewWidth)
+                        .frame(width: fit.width(of: .swiftUIPreview, stored: swiftUIPreviewWidth))
                         .idePanel()
                         .ideTransition(.opacity)
                         .opacity(workspace.chromeOpacity)
@@ -256,14 +295,14 @@ public struct IDERootView: View {
 
                 if isAgentDocked {
                     IDEAgentPanel(agent: workspace.agent)
-                        .frame(width: max(agentPanelWidth, IDEAgentLayoutMetrics.dockMinWidth))
+                        .frame(width: fit.width(of: .agent, stored: agentPanelWidth))
                         .idePanel()
                         .padding(.leading, IDEAppearance.Spacing.panelGap)
                         .overlay(alignment: .leading) {
                             // Include the card edge in the hit area without covering the editor.
                             IDESidebarResizeHandle(
-                                width: $agentPanelWidth, edge: .trailing, showsGrip: true,
-                                minWidth: IDEAgentLayoutMetrics.dockMinWidth
+                                width: fit.binding(.agent, $agentPanelWidth), edge: .trailing, showsGrip: true,
+                                minWidth: IDEAgentLayoutMetrics.dockMinWidth, maxWidth: { sidePanelFit.maxWidth(of: .agent) }
                             )
                         }
                         .ideTransition(.opacity)
@@ -272,10 +311,13 @@ public struct IDERootView: View {
                 }
 
                 if workspace.sidebar.showsProjectSidebar, !splitChat, !isTerminalMode, let projectSystem = workspace.projectSystems.active {
-                    IDESidebarResizeHandle(width: $projectSidebarWidth, edge: .trailing)
+                    IDESidebarResizeHandle(
+                        width: fit.binding(.project, $projectSidebarWidth), edge: .trailing,
+                        maxWidth: { sidePanelFit.maxWidth(of: .project) }
+                    )
 
                     projectSystem.makeSidebar()
-                        .frame(width: projectSidebarWidth)
+                        .frame(width: fit.width(of: .project, stored: projectSidebarWidth))
                         .idePanel()
                         .ideTransition(.opacity)
                         .opacity(workspace.chromeOpacity)
@@ -283,6 +325,14 @@ public struct IDERootView: View {
                 }
 
                 Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
+            }
+            // Takes the window's width whatever the children ask for, so it can be measured.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width in
+                panelRow.width = width
+                if sidePanelFit.widths != panelRow.drawn {
+                    panelFitRevision += 1
+                }
             }
             // Every sidebar slides with the same spring, whichever control toggled it. The animation
             // lives here rather than only in the toggles, so the stripe, palette, shortcuts, reveals
@@ -302,7 +352,7 @@ public struct IDERootView: View {
             .overlay(alignment: .leading) {
                 if isAIMode {
                     IDEAIModeView(sidebarWidth: $sidebarWidth, inspectorWidth: $aiInspectorWidth)
-                        .frame(width: splitChat ? aiChatSplitWidth : nil)
+                        .frame(width: splitChat ? fittedChatWidth : nil)
                         .opacity(workspace.chromeOpacity)
                 }
             }
@@ -577,6 +627,8 @@ struct IDESidebarResizeHandle: View {
     var showsGrip = false
     /// The narrowest the drag can make it.
     var minWidth = IDEAppearance.Spacing.sidebarMinWidth
+    /// The widest the drag can make it: what the window has room for.
+    var maxWidth: () -> Double = { IDEAppearance.Spacing.sidebarMaxWidth }
     /// The width when the drag began; see `IDETerminalResizeHandle.startHeight`.
     @State private var startWidth: Double?
 
@@ -586,10 +638,7 @@ struct IDESidebarResizeHandle: View {
             let start = startWidth ?? width
             startWidth = start
             let delta = edge == .leading ? movement : -movement
-            width = min(
-                max(start + delta, minWidth),
-                IDEAppearance.Spacing.sidebarMaxWidth
-            )
+            width = min(max(start + delta, minWidth), maxWidth())
         } onEnd: {
             startWidth = nil
         }

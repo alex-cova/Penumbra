@@ -101,6 +101,68 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
         XCTAssertEqual(workspace.agentPanelWidth, initialWidth + distance, accuracy: 1)
     }
 
+    func testSidePanelCannotBeDraggedPastTheWindow() async throws {
+        let opensAsPage = workspace.agent.settings.opensAsPage
+        defer { workspace.agent.settings.opensAsPage = opensAsPage }
+        workspace.agent.settings.opensAsPage = false
+        workspace.showsFirstRunGuide = false
+        workspace.openProjectFolder(directory)
+        window.contentView?.layoutSubtreeIfNeeded()
+        await settle()
+        workspace.agentEntry.togglePanel()
+        workspace.sidebar.isSidebarVisible = true
+        window.contentView?.layoutSubtreeIfNeeded()
+        await settle()
+
+        XCTAssertTrue(workspace.sidebar.showsSidebar)
+        let content = try XCTUnwrap(window.contentView)
+        content.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        let gap = IDEAppearance.Spacing.panelGap
+        let seam = content.convert(
+            NSPoint(x: content.bounds.maxX - workspace.agentPanelWidth - gap + 2, y: content.bounds.midY),
+            to: nil
+        )
+        let distance = 2_000.0
+        for (type, offset) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseDragged, -distance), (.leftMouseUp, -distance)] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: seam.x + offset, y: seam.y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+            window.sendEvent(event)
+        }
+        await settle()
+
+        // Outer gaps, the sidebar's handle and the agent's gap, plus the editor's minimum.
+        let limit = content.bounds.width - 4 * gap
+            - workspace.sidebar.sidebarWidth - IDEAppearance.Spacing.editorMinLength
+        XCTAssertEqual(workspace.agentPanelWidth, limit, accuracy: 1)
+
+        // A smaller window draws the panel narrower without forgetting its width, so its edge
+        // is 200 pt further right and a drag starts from there.
+        window.setContentSize(NSSize(width: content.bounds.width - 200, height: content.bounds.height))
+        content.layoutSubtreeIfNeeded()
+        await settle()
+        window.displayIfNeeded()
+        XCTAssertEqual(workspace.agentPanelWidth, limit, accuracy: 1)
+        let drawn = limit - 200
+        let narrowSeam = content.convert(
+            NSPoint(x: content.bounds.maxX - drawn - gap + 2, y: content.bounds.midY),
+            to: nil
+        )
+        for (type, offset) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseDragged, 100.0), (.leftMouseUp, 100.0)] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: narrowSeam.x + offset, y: narrowSeam.y), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+            window.sendEvent(event)
+        }
+        await settle()
+        XCTAssertEqual(workspace.agentPanelWidth, drawn - 100, accuracy: 1)
+    }
+
     private func write(_ name: String, lines: Int = 3_000) throws -> URL {
         let url = directory.appendingPathComponent(name)
         let text = (0..<lines).map { "    int value\($0) = \($0); // line \($0)" }.joined(separator: "\n")
@@ -246,6 +308,7 @@ final class IDERootViewInvalidationTests: XCTestCase, @unchecked Sendable {
             ticks, sorted[ticks / 2], sorted[ticks * 9 / 10], sorted.last ?? 0
         ))
         XCTAssertEqual(deltas["IDEStatusPositionLabel"] ?? 0, 0, "a resize does not move the caret")
+        XCTAssertEqual(deltas["IDERootView"] ?? 0, 0, "a resize that leaves the side panels fitting does not re-render the shell")
         var toggle: [Double] = []
         for _ in 0..<6 {
             let start = DispatchTime.now().uptimeNanoseconds
