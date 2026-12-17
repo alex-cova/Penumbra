@@ -158,7 +158,8 @@ struct UmbraACP {
                     compactionThreshold: provider == .ollama ? 0.60 : setup.compactionThreshold,
                     mode: .acceptEdits,
                     permissions: IDEAgentPermissionFiles.load(
-                        projectRoot: root, appFile: IDEAgentPermissionFiles.appFile())) { IDEAgentOutputScrubber.shape($0) },
+                        projectRoot: root, appFile: IDEAgentPermissionFiles.appFile()),
+                    shapeToolOutput: { IDEAgentOutputScrubber.shape($0) }),
                 history: request.history,
                 totalUsage: request.totalUsage,
                 sessionID: request.sessionID ?? UUID())

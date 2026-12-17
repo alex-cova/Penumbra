@@ -37,7 +37,7 @@ struct IDEAgentComposerView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
-            _ = IDEBodyDiagnostics.note("IDEAgentComposerView")
+            let _ = IDEBodyDiagnostics.note("IDEAgentComposerView")
             let presentation = agent.selected.runPresentation(isPendingCardVisible: isPendingCardVisible)
             IDEAgentToastLane(agent: agent, isHeld: !presentation.allowsToast)
             if !agent.selected.hasConsent {

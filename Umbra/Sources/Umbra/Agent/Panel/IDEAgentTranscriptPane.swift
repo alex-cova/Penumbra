@@ -23,7 +23,7 @@ struct IDEAgentTranscriptPane: View {
     @State private var transcriptWidth: CGFloat = 0
 
     var body: some View {
-        _ = IDEBodyDiagnostics.note("IDEAgentTranscriptPane")
+        let _ = IDEBodyDiagnostics.note("IDEAgentTranscriptPane")
         if agent.entries.isEmpty {
             IDEAgentEmptyState(agent: agent, openSettings: openSettings)
         } else {

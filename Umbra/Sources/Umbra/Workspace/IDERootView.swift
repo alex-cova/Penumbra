@@ -65,6 +65,50 @@ public struct IDERootView: View {
         _ = workspace.editorHosts.layoutEpoch
         _ = workspace.mode.current
         _ = workspace.showsWelcome
+        return windowSheets
+            .environment(\.colorScheme, IDEAppearance.preferredColorScheme)
+            .preferredColorScheme(IDEAppearance.preferredColorScheme)
+            .onReceive(NotificationCenter.default.publisher(for: IDEAppearance.didChangeNotification)) { _ in
+                workspace.refreshUIColorScheme()
+            }
+            .task {
+                guard !didBootstrap else {
+                    return
+                }
+                didBootstrap = true
+                workspace.bootstrap()
+                // A restored window arrives with its own panel widths, not the first window's that
+                // `init` read; the size-saving task below would otherwise store those over them.
+                sidebarWidth = workspace.sidebar.sidebarWidth
+                projectSidebarWidth = workspace.sidebar.projectSidebarWidth
+                agentPanelWidth = workspace.agentPanelWidth
+                aiInspectorWidth = workspace.mode.aiInspectorWidth
+                aiChatSplitWidth = workspace.mode.aiChatSplitWidth
+                workspace.focusActiveEditor()
+            }
+            .onChange(of: sidebarWidth) { _, newWidth in
+                workspace.sidebar.sidebarWidth = newWidth
+            }
+            .onChange(of: projectSidebarWidth) { _, newWidth in
+                workspace.sidebar.projectSidebarWidth = newWidth
+            }
+            .onChange(of: agentPanelWidth) { _, newWidth in
+                workspace.agentPanelWidth = newWidth
+            }
+            .onChange(of: aiInspectorWidth) { _, newWidth in
+                workspace.mode.aiInspectorWidth = newWidth
+            }
+            .onChange(of: aiChatSplitWidth) { _, newWidth in
+                workspace.mode.aiChatSplitWidth = newWidth
+            }
+            // Building and writing the session is far too heavy to do on every tick of a resize drag,
+            // so it waits for the sizes to settle. `task(id:)` cancels the pending save on each change.
+            .task(id: panelSizes) { await savePanelSizesWhenSettled() }
+            .focusable(false)
+    }
+
+    // The body is split in three so each expression stays within the type checker's limits.
+    private var windowContent: some View {
         VStack(spacing: 0) {
             // Full screen: the native tab bar is the topmost strip and the toolbar row sits under it.
             if chrome.hasTabBarAboveToolbar {
@@ -319,6 +363,10 @@ public struct IDERootView: View {
                 IDEFirstRunGuideOverlay()
             }
         }
+    }
+
+    private var windowSheets: some View {
+        windowContent
         .sheet(isPresented: Binding(
             get: { workspace.run.runConfigurationsEditor != nil },
             set: { if !$0 { workspace.run.dismissRunConfigurationSheet() } }
@@ -396,60 +444,29 @@ public struct IDERootView: View {
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }
         .modifier(IDEDatabaseWindowSheets(workspace: workspace))
-        .environment(\.colorScheme, IDEAppearance.preferredColorScheme)
-        .preferredColorScheme(IDEAppearance.preferredColorScheme)
-        .onReceive(NotificationCenter.default.publisher(for: IDEAppearance.didChangeNotification)) { _ in
-            workspace.refreshUIColorScheme()
+    }
+
+    private var panelSizes: PanelSizes {
+        PanelSizes(
+            sidebar: sidebarWidth, gradle: projectSidebarWidth, terminal: workspace.bottomPanel.height,
+            agent: agentPanelWidth, aiInspector: aiInspectorWidth, aiChatSplit: aiChatSplitWidth)
+    }
+
+    private func savePanelSizesWhenSettled() async {
+        // The first run is the launch state, not a change: record it and save nothing.
+        guard didRecordPanelSizes else {
+            didRecordPanelSizes = true
+            return
         }
-        .task {
-            guard !didBootstrap else {
-                return
-            }
-            didBootstrap = true
-            workspace.bootstrap()
-            // A restored window arrives with its own panel widths, not the first window's that
-            // `init` read; the size-saving task below would otherwise store those over them.
-            sidebarWidth = workspace.sidebar.sidebarWidth
-            projectSidebarWidth = workspace.sidebar.projectSidebarWidth
-            agentPanelWidth = workspace.agentPanelWidth
-            aiInspectorWidth = workspace.mode.aiInspectorWidth
-            aiChatSplitWidth = workspace.mode.aiChatSplitWidth
-            workspace.focusActiveEditor()
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else {
+            return
         }
-        .onChange(of: sidebarWidth) { _, newWidth in
-            workspace.sidebar.sidebarWidth = newWidth
-        }
-        .onChange(of: projectSidebarWidth) { _, newWidth in
-            workspace.sidebar.projectSidebarWidth = newWidth
-        }
-        .onChange(of: agentPanelWidth) { _, newWidth in
-            workspace.agentPanelWidth = newWidth
-        }
-        .onChange(of: aiInspectorWidth) { _, newWidth in
-            workspace.mode.aiInspectorWidth = newWidth
-        }
-        .onChange(of: aiChatSplitWidth) { _, newWidth in
-            workspace.mode.aiChatSplitWidth = newWidth
-        }
-        // Building and writing the session is far too heavy to do on every tick of a resize drag,
-        // so it waits for the sizes to settle. `task(id:)` cancels the pending save on each change.
-        .task(id: PanelSizes(sidebar: sidebarWidth, gradle: projectSidebarWidth, terminal: workspace.bottomPanel.height, agent: agentPanelWidth, aiInspector: aiInspectorWidth, aiChatSplit: aiChatSplitWidth)) {
-            // The first run is the launch state, not a change: record it and save nothing.
-            guard didRecordPanelSizes else {
-                didRecordPanelSizes = true
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else {
-                return
-            }
-            workspace.persistence.save(
-                sidebarWidth: sidebarWidth,
-                projectSidebarWidth: projectSidebarWidth,
-                terminalHeight: workspace.bottomPanel.height
-            )
-        }
-        .focusable(false)
+        workspace.persistence.save(
+            sidebarWidth: sidebarWidth,
+            projectSidebarWidth: projectSidebarWidth,
+            terminalHeight: workspace.bottomPanel.height
+        )
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {

@@ -134,10 +134,10 @@ final class IDEAgentController {
         selectedID = first.id
         IDEAgentBundledSkills.seed(appSupport: commandsAppSupport)
         commandCatalog = IDEAgentCommandCatalog(
-            home: commandsHome,
-            appSupport: commandsAppSupport,
             root: { [weak self] in self?.host?.agentProjectRoot },
             loadsUserFolders: { settings.loadsUserSkills },
+            home: commandsHome,
+            appSupport: commandsAppSupport,
             disabledSkills: { settings.disabledSkills })
         wire(first)
     }

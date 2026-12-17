@@ -43,7 +43,7 @@ struct IDEAgentPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            _ = IDEBodyDiagnostics.note("IDEAgentPanel")
+            let _ = IDEBodyDiagnostics.note("IDEAgentPanel")
             header
             if placement != .aiMode, agent.conversations.count > 1 { IDEAgentTabsBar(agent: agent) }
             // The Plan tab beside the conversation shows the checklist, so the strip would say it twice.
@@ -85,8 +85,8 @@ struct IDEAgentPanel: View {
             IDEAgentComposerView(
                 agent: agent, settings: settings, isAIMode: isAIMode, composerState: composerState,
                 composerHeight: $composerHeight, acceptRequest: $acceptRequest, lastEscape: $lastEscape,
-                isPendingCardVisible: agent.selected.pendingDecision.map { pendingVisibility[$0.id] ?? true } ?? true,
                 openSettings: { isSettingsPresented = true },
+                isPendingCardVisible: agent.selected.pendingDecision.map { pendingVisibility[$0.id] ?? true } ?? true,
                 showEntry: { scrollTarget = $0 })
             .equatable()
         }

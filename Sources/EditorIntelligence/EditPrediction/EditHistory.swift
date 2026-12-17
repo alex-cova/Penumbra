@@ -42,7 +42,8 @@ public struct EditHistoryRecorder: Sendable {
     public let maxEventLength: Int
     private var path: String?
     private var shadowStart = 0
-    private var shadow: NSString = ""
+    /// Only ever holds an immutable string (edits build a new one), so sharing it is safe.
+    nonisolated(unsafe) private var shadow: NSString = ""
     /// Whether the latest event may still absorb changes; a new shadow region closes it.
     private var latestIsOpen = false
 
@@ -115,8 +116,7 @@ public struct EditHistoryRecorder: Sendable {
         }
         let local = NSRange(location: location - shadowStart, length: length)
         let removed = shadow.substring(with: local)
-        let updated = NSMutableString(string: shadow)
-        updated.replaceCharacters(in: local, with: replacement)
+        let updated = shadow.replacingCharacters(in: local, with: replacement) as NSString
 
         if latestIsOpen, var latest = events.last, latest.path == path,
            location >= latest.location, location + length <= latest.location + latest.newText.utf16.count {

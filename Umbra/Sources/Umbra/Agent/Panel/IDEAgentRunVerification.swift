@@ -111,7 +111,7 @@ enum IDEAgentRunVerification: Equatable {
         return .passed(command: command, testsRun: summaryLine.flatMap(runCount))
     }
 
-    private static func shellFailed(_ line: Substring) -> Bool {
+    private static func shellFailed(_ line: String) -> Bool {
         (line.hasPrefix("[exit code ") && line != "[exit code 0]")
             || line.hasPrefix("[timed out ")
             || line.hasPrefix("[cancelled ")

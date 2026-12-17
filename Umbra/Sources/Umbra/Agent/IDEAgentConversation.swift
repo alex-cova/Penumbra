@@ -1791,7 +1791,8 @@ final class IDEAgentConversation: Identifiable {
                 contextWindow: child.contextWindow,
                 mode: .plan,
                 permissions: self.currentRules(root: root),
-                secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns)) { IDEAgentOutputScrubber.shape($0) }
+                secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
+                shapeToolOutput: { IDEAgentOutputScrubber.shape($0) })
             let helperSession = AgentSession(
                 client: child.client,
                 tools: ReadOnlyTools.all(secretPatterns: settings.secretFilePatterns),
