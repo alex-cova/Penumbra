@@ -119,6 +119,9 @@ final class TimedUndoManager: UndoManager {
         isHoldingStep = true
     }
 
+    /// Whether a step from ``beginHeldUndoStep()`` is open.
+    var isHoldingUndoStep: Bool { isHoldingStep }
+
     /// Closes the step ``beginHeldUndoStep()`` opened, if one is open.
     func endHeldUndoStep() {
         guard isHoldingStep else { return }

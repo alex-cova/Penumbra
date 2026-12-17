@@ -371,6 +371,11 @@ struct IDEPreferencesEditorPane: View {
                 detail: "After you type, predicts your next edit nearby, even several lines away. " +
                     "⇥ jumps to it, ⇥ again accepts, Esc dismisses. Sends the code around the caret and your recent edits to the model below."
             )
+            IDESettingsToggle(
+                "Predict When the Caret Moves", isOn: $preferences.editPredictionOnCaretMove,
+                detail: "Also predicts after you click or arrow to another spot within two minutes of editing the file, not only after typing."
+            )
+            .disabled(!preferences.editPredictionEnabled)
             IDESettingsRow("Editor AI Model") {
                 IDETextField(
                     text: editorAIModelText,

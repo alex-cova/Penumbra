@@ -53,8 +53,22 @@ public enum LineDiff {
 
     public static let maxCells = 160_000
 
+    /// `text` split at each `\n`. Works on UTF-16 units: Swift's `split(separator: "\n")` would not
+    /// split a `\r\n` (one `Character`). Callers that want Windows breaks handled pass text through
+    /// ``LineBreaks/normalized(_:)`` first; otherwise each line keeps its trailing `\r`.
     public static func lines(_ text: String) -> [String] {
-        text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var result: [String] = []
+        var line: [UInt16] = []
+        for unit in text.utf16 {
+            if unit == 0x0A {
+                result.append(String(decoding: line, as: UTF16.self))
+                line.removeAll(keepingCapacity: true)
+            } else {
+                line.append(unit)
+            }
+        }
+        result.append(String(decoding: line, as: UTF16.self))
+        return result
     }
 
     /// The line operations that turn `old` into `new`, in order.
@@ -157,6 +171,9 @@ public enum LineDiff {
     /// The smallest replacements that turn `old` into `new`, in `old`'s UTF-16 coordinates plus
     /// `baseOffset`, ordered by location. Each changed run of lines becomes one edit, trimmed to the
     /// characters that differ, so a completion of the current line comes out as a pure insertion.
+    ///
+    /// Both texts should use `\n` breaks (see ``LineBreaks``); a `\r` is kept as part of its line,
+    /// so offsets stay right, but an edit may then touch it.
     public static func edits(from old: String, to new: String, baseOffset: Int = 0) -> [PredictedEdit] {
         guard old != new else {
             return []
@@ -244,10 +261,11 @@ public enum LineDiff {
         return (String(oldChars), String(newChars), prefixUTF16)
     }
 
-    /// A unified diff of `old` → `new` with every line shown (callers pass small regions).
+    /// A unified diff of `old` → `new` with every line shown (callers pass small regions), with
+    /// `\n` line breaks whatever the input used.
     public static func unifiedDiff(old: String, new: String, path: String) -> String {
         var text = "--- a/\(path)\n+++ b/\(path)\n@@ @@\n"
-        for operation in operations(old: old, new: new) {
+        for operation in operations(old: LineBreaks.normalized(old), new: LineBreaks.normalized(new)) {
             switch operation {
             case let .equal(line):
                 text += " \(line)\n"

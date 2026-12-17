@@ -164,18 +164,10 @@ public struct EditHistoryRecorder: Sendable {
     }
 
     private func lineStart(in text: NSString, before location: Int) -> Int {
-        var index = location
-        while index > 0, text.character(at: index - 1) != 0x0A {
-            index -= 1
-        }
-        return index
+        LineBreaks.lineStart(in: text, at: location)
     }
 
     private func lineEnd(in text: NSString, from location: Int) -> Int {
-        var index = location
-        while index < text.length, text.character(at: index) != 0x0A {
-            index += 1
-        }
-        return index
+        LineBreaks.lineEnd(in: text, at: location)
     }
 }

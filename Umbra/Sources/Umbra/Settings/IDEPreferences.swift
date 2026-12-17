@@ -48,6 +48,7 @@ public final class IDEPreferences {
         static let inlineCompletionOtherLanguages = "com.umbra.editor.inlineCompletionOtherLanguages"
         static let inlineCompletionAcceptKey = "com.umbra.editor.inlineCompletionAcceptKey"
         static let editPredictionEnabled = "com.umbra.editor.editPredictionEnabled"
+        static let editPredictionOnCaretMove = "com.umbra.editor.editPredictionOnCaretMove"
         static let editorAIModel = "com.umbra.editor.editorAIModel"
         static let explorerAutoReveal = "com.umbra.editor.explorerAutoReveal"
         static let explorerRevealReselectedFiles = "com.umbra.editor.explorerRevealReselectedFiles"
@@ -357,6 +358,11 @@ public final class IDEPreferences {
     /// Off by default, since it sends the code around the caret to that model. Machine-local.
     var editPredictionEnabled: Bool {
         didSet { UserDefaults.standard.set(editPredictionEnabled, forKey: Keys.editPredictionEnabled) }
+    }
+    /// Edit prediction also runs when the caret moves to another spot soon after an edit, not
+    /// only after typing. On by default (it does nothing unless edit prediction is on). Machine-local.
+    var editPredictionOnCaretMove: Bool {
+        didSet { UserDefaults.standard.set(editPredictionOnCaretMove, forKey: Keys.editPredictionOnCaretMove) }
     }
     /// The model for edit prediction and inline assist, as `provider:model`; `nil` uses the AI
     /// chat's default model. Machine-local.
@@ -1428,6 +1434,7 @@ public final class IDEPreferences {
         inlineCompletionModelID = defaults.string(forKey: Keys.inlineCompletionModel)
         inlineCompletionMultiLine = defaults.object(forKey: Keys.inlineCompletionMultiLine) as? Bool ?? false
         editPredictionEnabled = defaults.object(forKey: Keys.editPredictionEnabled) as? Bool ?? false
+        editPredictionOnCaretMove = defaults.object(forKey: Keys.editPredictionOnCaretMove) as? Bool ?? true
         editorAIModel = defaults.string(forKey: Keys.editorAIModel).flatMap { $0.isEmpty ? nil : $0 }
         inlineCompletionSyncWithPopup = defaults.object(forKey: Keys.inlineCompletionSync) as? Bool ?? false
         inlineCompletionOtherLanguages = defaults.object(forKey: Keys.inlineCompletionOtherLanguages) as? Bool ?? false
@@ -1801,7 +1808,9 @@ public final class IDEPreferences {
         inline.otherLanguagesEnabled = inlineCompletionOtherLanguages
         inline.acceptKey = inlineCompletionAcceptKey
         controller.inlineCompletionSettings = inline
-        controller.editPredictionSettings = EditPredictionSettings(isEnabled: editPredictionEnabled)
+        controller.editPredictionSettings = EditPredictionSettings(
+            isEnabled: editPredictionEnabled, predictsOnCaretMove: editPredictionOnCaretMove
+        )
         controller.onInlineCompletionSettingsChanged = { [weak self] settings in
             self?.inlineCompletionAcceptKey = settings.acceptKey
         }

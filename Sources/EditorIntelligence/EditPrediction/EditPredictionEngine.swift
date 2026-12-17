@@ -130,16 +130,30 @@ public actor EditPredictionEngine {
 
     /// Turns a model answer into a prediction, applying the filters: no change, a malformed answer,
     /// too many changed lines, or simply undoing the user's latest edit all give `nil`.
+    ///
+    /// The model works with `\n` breaks. The diff is taken in that form and mapped back onto the
+    /// document's text, and inserted breaks are written the way the file writes them, so a Windows
+    /// file gets `\r\n` and a prediction never touches a line only for its line break.
     public static func prediction(
         from response: String, excerpt: EditPredictionExcerpt, cursor: Int, events: [EditHistoryEvent], limits: Limits = Limits()
     ) -> EditPrediction? {
-        guard let rewritten = EditPredictionPrompt.parse(response), rewritten != excerpt.editableText else {
+        let original = LineBreaks.normalized(excerpt.editableText)
+        guard let rewritten = EditPredictionPrompt.parse(response), rewritten != original else {
             return nil
         }
-        guard LineDiff.changedLineCount(old: excerpt.editableText, new: rewritten) <= limits.maxChangedLines else {
+        guard LineDiff.changedLineCount(old: original, new: rewritten) <= limits.maxChangedLines else {
             return nil
         }
-        let edits = LineDiff.edits(from: excerpt.editableText, to: rewritten, baseOffset: excerpt.editableStart)
+        let lineBreak = LineBreaks.detect(inAnyOf: [excerpt.editableText, excerpt.contextBefore, excerpt.contextAfter])
+        let offsets = LineBreaks.offsetMap(from: excerpt.editableText)
+        let edits = LineDiff.edits(from: original, to: rewritten).map { edit -> PredictedEdit in
+            let start = offsets?[edit.location] ?? edit.location
+            let end = offsets?[edit.location + edit.length] ?? edit.location + edit.length
+            return PredictedEdit(
+                location: excerpt.editableStart + start, length: end - start,
+                replacement: LineBreaks.converted(edit.replacement, to: lineBreak)
+            )
+        }
         guard !edits.isEmpty else {
             return nil
         }
@@ -156,6 +170,7 @@ public actor EditPredictionEngine {
             return false
         }
         let change = event.minimalChange
-        return prediction.replacedText(of: edit) == change.new && edit.replacement == change.old
+        return LineBreaks.normalized(prediction.replacedText(of: edit)) == LineBreaks.normalized(change.new)
+            && LineBreaks.normalized(edit.replacement) == LineBreaks.normalized(change.old)
     }
 }

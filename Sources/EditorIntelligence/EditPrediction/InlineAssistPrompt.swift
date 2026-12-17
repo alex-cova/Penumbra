@@ -29,14 +29,14 @@ public struct InlineAssistRequest: Hashable, Sendable {
     ) -> (before: String, after: String) {
         let beforeStart = max(0, selection.location - maxBefore)
         var before = reader(beforeStart, selection.location - beforeStart)
-        if beforeStart > 0, let lineBreak = before.firstIndex(of: "\n") {
-            before = String(before[before.index(after: lineBreak)...])
+        if beforeStart > 0, let end = LineBreaks.endOfFirstBreak(in: before as NSString) {
+            before = (before as NSString).substring(from: end)
         }
         let afterStart = min(documentLength, selection.location + selection.length)
         let afterEnd = min(documentLength, afterStart + maxAfter)
         var after = reader(afterStart, afterEnd - afterStart)
-        if afterEnd < documentLength, let lineBreak = after.lastIndex(of: "\n") {
-            after = String(after[..<lineBreak])
+        if afterEnd < documentLength, let start = LineBreaks.startOfLastBreak(in: after as NSString) {
+            after = (after as NSString).substring(to: start)
         }
         return (before, after)
     }
@@ -55,22 +55,25 @@ public enum InlineAssistPrompt {
 
     public static func userPrompt(_ request: InlineAssistRequest) -> String {
         let language = request.languageID.map { " (\($0))" } ?? ""
+        let place = request.selection.isEmpty ? "cursor" : "selection"
         var prompt = "File: \(request.filePath)\(language)\n\n"
-        prompt += "Code before the \(request.selection.isEmpty ? "cursor" : "selection"):\n```\n\(request.contextBefore)\n```\n\n"
+        prompt += "Code before the \(place):\n```\n\(LineBreaks.normalized(request.contextBefore))\n```\n\n"
         if request.selection.isEmpty {
             prompt += "(nothing is selected: write code to insert at the cursor)\n\n"
         } else {
-            prompt += "Selected code:\n```\n\(request.selection)\n```\n\n"
+            prompt += "Selected code:\n```\n\(LineBreaks.normalized(request.selection))\n```\n\n"
         }
-        prompt += "Code after the \(request.selection.isEmpty ? "cursor" : "selection"):\n```\n\(request.contextAfter)\n```\n\n"
+        prompt += "Code after the \(place):\n```\n\(LineBreaks.normalized(request.contextAfter))\n```\n\n"
         prompt += "Instruction: \(request.instruction)\n"
         return prompt
     }
 
     /// The replacement text from a model's answer: fences dropped, and the selection's own leading
-    /// indentation and trailing line break kept, since the model often normalises both.
-    public static func replacement(from response: String, selection: String) -> String {
-        var lines = LineDiff.lines(response)
+    /// indentation and trailing line break kept, since the model often normalises both. Line breaks
+    /// are written as `lineBreak` (the document's own: `\r\n` in a Windows file).
+    public static func replacement(from response: String, selection: String, lineBreak: String = "\n") -> String {
+        let selection = LineBreaks.normalized(selection)
+        var lines = LineDiff.lines(LineBreaks.normalized(response))
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
             lines.removeFirst()
         }
@@ -94,6 +97,19 @@ public enum InlineAssistPrompt {
         if selection.hasSuffix("\n"), !text.isEmpty, !text.hasSuffix("\n") {
             text += "\n"
         }
-        return text
+        return LineBreaks.converted(text, to: lineBreak)
+    }
+
+    /// What to show in the document while the answer is still streaming: the cleaned replacement
+    /// made of the lines that are complete so far, or `nil` before the first one is. A closing
+    /// fence that has not arrived yet does no harm, since only whole lines are used.
+    public static func partialReplacement(from partialResponse: String, selection: String, lineBreak: String = "\n") -> String? {
+        let response = LineBreaks.normalized(partialResponse)
+        guard let lastBreak = LineBreaks.startOfLastBreak(in: response as NSString) else {
+            return nil
+        }
+        let complete = (response as NSString).substring(to: lastBreak)
+        let text = replacement(from: complete, selection: selection, lineBreak: lineBreak)
+        return text.isEmpty ? nil : text
     }
 }

@@ -4,9 +4,11 @@ import EditorIntelligence
 /// Inline assist: rewrite the selection (or write code at the caret) from a one-line instruction.
 ///
 /// ⌃↩ opens a prompt bar above the selection. Return sends the instruction to the host's AI
-/// model; the answer replaces the selection in one undo step and is outlined. Then Return keeps it,
+/// model. The answer streams into the editor in place of the selection as each whole line arrives,
+/// and the finished rewrite is one undo step, outlined in green. Then Return keeps it,
 /// Escape puts the original back, and editing the instruction and pressing Return tries again
-/// from the original. Editing the document while the bar is up keeps the result and closes the bar.
+/// from the original. Escape while it streams puts the original back. Editing the document while
+/// the bar is up keeps what is there and closes the bar. The answer uses the file's own line breaks.
 @MainActor
 final class InlineAssistController {
     struct Host {
@@ -33,6 +35,20 @@ final class InlineAssistController {
     private(set) var phase: Phase = .idle
     private var task: Task<Void, Never>?
     private var isApplying = false
+
+    /// The part of the answer already written into the document while generating.
+    private struct Stream {
+        /// Where the streamed text is now.
+        var range: NSRange
+        /// The document revision right after the last streamed edit.
+        var revision: UInt64
+        var text: String
+        /// Whether this controller opened the held undo step. When another owner already held one
+        /// (a Vim insert), the edits join that step and it is left for its owner to close.
+        var ownsUndoStep: Bool
+    }
+
+    private var stream: Stream?
 
     init(host: Host) {
         self.host = host
@@ -116,12 +132,18 @@ final class InlineAssistController {
             filePath: host.filePath() ?? "untitled", languageID: host.languageID(), instruction: instruction,
             selection: original, contextBefore: context.before, contextAfter: context.after
         )
+        // The file's own line break, so a CRLF file gets CRLF lines back.
+        let lineBreak = LineBreaks.detect(in: original) ?? LineBreaks.detect(in: context.before)
+            ?? LineBreaks.detect(in: context.after) ?? textView.lineEndings.symbol
         phase = .generating(range: range, original: original)
         bar.configure(placeholder: nil, status: "Generating…")
-        let buffer = textView.stringViewObjectIdentifier
-        let revision = textView.contentGeneration
+        let target = StreamTarget(
+            range: range, original: original, lineBreak: lineBreak,
+            buffer: textView.stringViewObjectIdentifier, revision: textView.contentGeneration
+        )
         let maxTokens = maxOutputTokens
         task?.cancel()
+        endStream(in: textView)
         task = Task { [weak self, weak textView] in
             var answer = ""
             var lines = 1
@@ -130,12 +152,16 @@ final class InlineAssistController {
                 for try await delta in model.stream(
                     system: InlineAssistPrompt.system, prompt: InlineAssistPrompt.userPrompt(request), maxOutputTokens: maxTokens
                 ) {
-                    if Task.isCancelled {
+                    guard !Task.isCancelled, let self, let textView, case .generating = self.phase else {
                         return
                     }
                     answer += delta
-                    lines += delta.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
-                    self?.bar.configure(placeholder: nil, status: "Generating… \(lines) line\(lines == 1 ? "" : "s")")
+                    let breaks = delta.utf16.reduce(0) { $1 == 0x0A ? $0 + 1 : $0 }
+                    lines += breaks
+                    self.bar.configure(placeholder: nil, status: "Generating… \(lines) line\(lines == 1 ? "" : "s")")
+                    if breaks > 0 {
+                        self.streamPartial(answer, target: target, in: textView)
+                    }
                 }
             } catch {
                 failure = error.localizedDescription
@@ -143,35 +169,71 @@ final class InlineAssistController {
             guard !Task.isCancelled, let self, let textView, case .generating = self.phase else {
                 return
             }
-            guard textView.stringViewObjectIdentifier == buffer, textView.contentGeneration == revision else {
+            let expectedRevision = self.stream?.revision ?? target.revision
+            guard textView.stringViewObjectIdentifier == target.buffer, textView.contentGeneration == expectedRevision else {
                 self.finish(keep: true)
                 return
             }
             if let failure {
-                self.phase = .prompting(range: range, original: original)
-                self.bar.configure(placeholder: nil, status: failure)
+                self.backOut(target, in: textView, status: failure)
                 return
             }
-            self.applyAnswer(answer, instruction: instruction, range: range, original: original, in: textView)
+            self.applyAnswer(answer, instruction: instruction, target: target, in: textView)
         }
     }
 
-    private func applyAnswer(_ answer: String, instruction: String, range: NSRange, original: String, in textView: TextView) {
-        let replacement = InlineAssistPrompt.replacement(from: answer, selection: original)
+    /// What a request rewrites, captured when it starts.
+    private struct StreamTarget {
+        let range: NSRange
+        let original: String
+        let lineBreak: String
+        let buffer: ObjectIdentifier
+        let revision: UInt64
+    }
+
+    /// Writes the whole lines of the answer so far into the document, in place of the original.
+    /// The first one opens a held undo step, so the finished rewrite undoes as one step.
+    private func streamPartial(_ answer: String, target: StreamTarget, in textView: TextView) {
+        guard let partial = InlineAssistPrompt.partialReplacement(
+            from: answer, selection: target.original, lineBreak: target.lineBreak
+        ), partial != stream?.text else {
+            return
+        }
+        let expectedRevision = stream?.revision ?? target.revision
+        guard textView.stringViewObjectIdentifier == target.buffer, textView.contentGeneration == expectedRevision,
+              !textView.isComposingText else {
+            return
+        }
+        if stream == nil {
+            let ownsUndoStep = !textView.isHoldingUndoStep
+            if ownsUndoStep {
+                textView.beginUndoStep()
+            }
+            stream = Stream(range: target.range, revision: target.revision, text: target.original, ownsUndoStep: ownsUndoStep)
+        }
+        guard var current = stream, let newRange = replaceMinimally(current.range, with: partial, in: textView) else {
+            return
+        }
+        current.range = newRange
+        current.revision = textView.contentGeneration
+        current.text = partial
+        stream = current
+        outline(newRange, in: textView, color: .controlAccentColor)
+    }
+
+    private func applyAnswer(_ answer: String, instruction: String, target: StreamTarget, in textView: TextView) {
+        let range = target.range
+        let original = target.original
+        let replacement = InlineAssistPrompt.replacement(from: answer, selection: original, lineBreak: target.lineBreak)
         guard !replacement.isEmpty || !original.isEmpty else {
-            phase = .prompting(range: range, original: original)
-            bar.configure(placeholder: nil, status: "The model returned nothing. Try another instruction.")
+            backOut(target, in: textView, status: "The model returned nothing. Try another instruction.")
             return
         }
-        isApplying = true
-        let applied = TextEditApplicator.apply(replacements: [(range, replacement)], in: textView, actionName: "Inline Assist")
-        isApplying = false
-        guard applied else {
-            phase = .prompting(range: range, original: original)
-            bar.configure(placeholder: nil, status: "Couldn't change the text right now. Try again.")
+        guard let newRange = replaceMinimally(stream?.range ?? range, with: replacement, in: textView) else {
+            backOut(target, in: textView, status: "Couldn't change the text right now. Try again.")
             return
         }
-        let newRange = NSRange(location: range.location, length: (replacement as NSString).length)
+        endStream(in: textView)
         phase = .reviewing(range: newRange, original: original, originalRange: range, instruction: instruction)
         outline(newRange, in: textView, color: .systemGreen)
         bar.configure(placeholder: nil, status: "↩ Keep · Esc Undo · Edit the instruction and ↩ to retry")
@@ -189,8 +251,16 @@ final class InlineAssistController {
         switch phase {
         case .idle:
             return
-        case .prompting, .generating:
+        case .prompting:
             task?.cancel()
+            reset()
+        case let .generating(range, original):
+            task?.cancel()
+            if let streamed = stream {
+                if replaceMinimally(streamed.range, with: original, in: textView) != nil {
+                    textView.selectedRange = range
+                }
+            }
             reset()
         case let .reviewing(range, original, originalRange, _):
             if restore(original: original, over: range, in: textView) {
@@ -233,7 +303,61 @@ final class InlineAssistController {
         return TextEditApplicator.apply(replacements: [(range, original)], in: textView, actionName: "Undo Inline Assist")
     }
 
+    /// Puts the original back over whatever was streamed in, closes the undo step, and goes back
+    /// to the prompt with `status`.
+    private func backOut(_ target: StreamTarget, in textView: TextView, status: String) {
+        if let streamed = stream {
+            _ = replaceMinimally(streamed.range, with: target.original, in: textView)
+        }
+        endStream(in: textView)
+        phase = .prompting(range: target.range, original: target.original)
+        outline(target.range, in: textView, color: .controlAccentColor)
+        bar.configure(placeholder: nil, status: status)
+    }
+
+    /// Closes the undo step the stream held (if it opened it) and forgets the stream.
+    private func endStream(in textView: TextView?) {
+        if let streamed = stream, streamed.ownsUndoStep {
+            textView?.endUndoStep()
+        }
+        stream = nil
+    }
+
+    /// Replaces the text in `range` with `text`, editing only from the first UTF-16 unit that
+    /// differs, so lines that already streamed in are left alone. Returns where `text` now is, or
+    /// `nil` when the edit was refused (while composing, say).
+    private func replaceMinimally(_ range: NSRange, with text: String, in textView: TextView) -> NSRange? {
+        guard let current = textView.text(in: range) else {
+            return nil
+        }
+        let old = current as NSString
+        let new = text as NSString
+        let newRange = NSRange(location: range.location, length: new.length)
+        let limit = min(old.length, new.length)
+        var prefix = 0
+        while prefix < limit, old.character(at: prefix) == new.character(at: prefix) {
+            prefix += 1
+        }
+        // Never split a surrogate pair.
+        if prefix > 0, UTF16.isLeadSurrogate(old.character(at: prefix - 1)) {
+            prefix -= 1
+        }
+        if prefix == old.length, prefix == new.length {
+            return newRange
+        }
+        let edit = NSRange(location: range.location + prefix, length: old.length - prefix)
+        isApplying = true
+        defer { isApplying = false }
+        guard TextEditApplicator.apply(
+            replacements: [(edit, new.substring(from: prefix))], in: textView, actionName: "Inline Assist"
+        ) else {
+            return nil
+        }
+        return newRange
+    }
+
     private func reset() {
+        endStream(in: host.textView())
         phase = .idle
         task = nil
         host.textView()?.emphasisManager.removeEmphases(for: EmphasisGroup.inlineAssist)

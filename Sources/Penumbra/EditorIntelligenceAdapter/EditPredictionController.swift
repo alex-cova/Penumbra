@@ -5,9 +5,16 @@ import EditorIntelligence
 public struct EditPredictionSettings: Sendable, Equatable {
     /// Off by default: predictions send code to whichever AI model the host configured.
     public var isEnabled = false
+    /// Also predict when the caret moves without typing (clicking or arrowing to another line),
+    /// as long as the user edited this file in the last ``caretMoveWindow`` seconds.
+    public var predictsOnCaretMove = true
+    /// How long after the last edit a caret move still asks for a prediction. Reading code long
+    /// after editing it sends nothing.
+    public var caretMoveWindow: TimeInterval = 120
 
-    public init(isEnabled: Bool = false) {
+    public init(isEnabled: Bool = false, predictsOnCaretMove: Bool = true) {
         self.isEnabled = isEnabled
+        self.predictsOnCaretMove = predictsOnCaretMove
     }
 }
 
@@ -46,6 +53,8 @@ final class EditPredictionController {
     var settings = EditPredictionSettings() {
         didSet {
             if !settings.isEnabled {
+                lastRequestKey = nil
+                lastEditTime = nil
                 dismiss()
                 recorder.dropShadow()
                 recorder.clearEvents()
@@ -66,6 +75,22 @@ final class EditPredictionController {
     private var isApplying = false
     /// Lines of context kept in the history shadow on each side of the caret.
     private let shadowRows = 40
+    /// When the user last changed a buffer (not counting accepted predictions), and which one.
+    private var lastEditTime: Date?
+    private var lastEditBuffer: ObjectIdentifier?
+    /// When any content change last arrived; a caret move right after one came from the edit.
+    private var lastContentChangeTime: Date?
+    /// Extra wait before a caret-move request, on top of the engine's debounce, so moving through
+    /// the file with the arrow keys sends nothing until the caret rests.
+    private let caretMoveDelay: Duration = .milliseconds(450)
+    /// The last request's buffer, revision and caret, so resting on the same spot asks only once.
+    private var lastRequestKey: RequestKey?
+
+    private struct RequestKey: Equatable {
+        var buffer: ObjectIdentifier
+        var revision: UInt64
+        var caret: Int
+    }
 
     init(host: Host) {
         self.host = host
@@ -87,8 +112,13 @@ final class EditPredictionController {
         guard settings.isEnabled, let textView = host.textView() else {
             return
         }
-        if !isApplying, current != nil {
-            dismiss()
+        lastContentChangeTime = Date()
+        if !isApplying {
+            lastEditTime = Date()
+            lastEditBuffer = textView.stringViewObjectIdentifier
+            if current != nil {
+                dismiss()
+            }
         }
         if recordedBuffer != textView.stringViewObjectIdentifier {
             recordedBuffer = textView.stringViewObjectIdentifier
@@ -99,7 +129,8 @@ final class EditPredictionController {
         }
     }
 
-    /// Re-centres the history shadow when the caret left it, so the next change can be recorded.
+    /// Re-centres the history shadow when the caret left it, so the next change can be recorded,
+    /// and asks for a prediction where the caret came to rest (see ``scheduleAfterCaretMove()``).
     func noteCaretMoved() {
         guard settings.isEnabled, let textView = host.textView() else {
             return
@@ -111,6 +142,23 @@ final class EditPredictionController {
             recordedBuffer = textView.stringViewObjectIdentifier
             captureShadow(around: caret, in: textView)
         }
+        scheduleAfterCaretMove()
+    }
+
+    /// A caret move without typing: predict the next edit where the caret rests, the way Zed does
+    /// after you click on the next spot to change. Only soon after the user edited this buffer (a
+    /// prediction needs recent edits to go on, and reading old code should send nothing), not while
+    /// a prediction is showing, and not for the caret move that typing itself makes.
+    func scheduleAfterCaretMove() {
+        guard settings.isEnabled, settings.predictsOnCaretMove, current == nil, !isApplying,
+              let lastEditTime, Date().timeIntervalSince(lastEditTime) <= settings.caretMoveWindow,
+              lastEditBuffer == host.textView()?.stringViewObjectIdentifier, !recorder.events.isEmpty else {
+            return
+        }
+        if let lastContentChangeTime, Date().timeIntervalSince(lastContentChangeTime) < 0.05 {
+            return
+        }
+        schedule(extraDelay: caretMoveDelay)
     }
 
     private func captureShadow(around location: Int, in textView: TextView) {
@@ -140,6 +188,10 @@ final class EditPredictionController {
 
     /// Idle-after-typing entry point. Checks the live view before anything is built.
     func scheduleAfterTyping() {
+        schedule(extraDelay: nil)
+    }
+
+    private func schedule(extraDelay: Duration?) {
         guard settings.isEnabled, let engine, let textView = host.textView(), textView.isEditable,
               !textView.isComposingText, !textView.hasActiveSnippetSession, !host.popupVisible() else {
             return
@@ -148,14 +200,26 @@ final class EditPredictionController {
         guard selection.length == 0, let document = host.document(), let path = filePath() else {
             return
         }
-        generation += 1
-        let mine = generation
         let cursor = selection.location
         let buffer = textView.stringViewObjectIdentifier
         let revision = textView.contentGeneration
+        let key = RequestKey(buffer: buffer, revision: revision, caret: cursor)
+        if extraDelay != nil, key == lastRequestKey {
+            // Already asked about this spot in this text; resting there again changes nothing.
+            return
+        }
+        lastRequestKey = key
+        generation += 1
+        let mine = generation
         let events = recorder.events
         task?.cancel()
         task = Task { [weak self, weak textView] in
+            if let extraDelay {
+                try? await Task.sleep(for: extraDelay)
+                guard !Task.isCancelled else {
+                    return
+                }
+            }
             let prediction = await engine.predict(document: document, cursor: cursor, filePath: path, events: events)
             guard !Task.isCancelled, let self, mine == self.generation, let prediction, let textView,
                   self.host.textView() === textView, textView.stringViewObjectIdentifier == buffer,
@@ -184,7 +248,9 @@ final class EditPredictionController {
               textView.text(in: prediction.excerpt.editableRange) == prediction.excerpt.editableText else {
             return
         }
-        if let text = prediction.insertionAtCursor {
+        // Ghost text splits lines on `\n` only, so an insertion with Windows or classic Mac line
+        // breaks is shown in the preview panel instead.
+        if let text = prediction.insertionAtCursor, !text.utf16.contains(0x0D) {
             host.showGhostText(text, prediction.cursor)
             return
         }
@@ -306,7 +372,7 @@ final class EditPredictionController {
             return nil
         }
         let new = (old as NSString).replacingCharacters(in: local, with: edit.replacement)
-        var lines = LineDiff.lines(new)
+        var lines = LineDiff.lines(LineBreaks.normalized(new))
         if lines.count > maxLines {
             lines = Array(lines.prefix(maxLines)) + ["…"]
         }

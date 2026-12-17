@@ -42,60 +42,48 @@ public struct EditPredictionExcerpt: Hashable, Sendable {
         linesBefore: Int = 3, linesAfter: Int = 8
     ) -> Self? {
         let text = window as NSString
-        let caret = cursor - windowStart
+        var caret = cursor - windowStart
         guard caret >= 0, caret <= text.length else {
             return nil
         }
-        var editableStart = lineStart(in: text, at: caret)
+        // A caret between the two halves of a \r\n belongs to the line before it.
+        if caret > 0, caret < text.length, text.character(at: caret - 1) == 0x0D, text.character(at: caret) == 0x0A {
+            caret -= 1
+        }
+        let windowIsCutBefore = windowStart > 0
+        let windowIsCutAfter = windowStart + text.length < documentLength
+        var editableStart = LineBreaks.lineStart(in: text, at: caret)
         for _ in 0 ..< linesBefore where editableStart > 0 {
-            let previous = lineStart(in: text, at: editableStart - 1)
+            let previousLineEnd = editableStart - LineBreaks.breakLength(in: text, endingAt: editableStart)
+            let previous = LineBreaks.lineStart(in: text, at: previousLineEnd)
             // Stop at the window's first line when the window was cut mid-line.
-            if previous == 0, windowStart > 0 {
+            if previous == 0, windowIsCutBefore {
                 break
             }
             editableStart = previous
         }
-        var editableEnd = lineEnd(in: text, at: caret)
+        var editableEnd = LineBreaks.lineEnd(in: text, at: caret)
         for _ in 0 ..< linesAfter where editableEnd < text.length {
-            let next = lineEnd(in: text, at: editableEnd + 1)
-            if next == text.length, windowStart + text.length < documentLength {
+            let nextLineStart = editableEnd + LineBreaks.breakLength(in: text, at: editableEnd)
+            let next = LineBreaks.lineEnd(in: text, at: nextLineStart)
+            if next == text.length, windowIsCutAfter {
                 break
             }
             editableEnd = next
         }
-        var before = text.substring(to: editableStart)
-        if windowStart > 0, let firstBreak = before.firstIndex(of: "\n") {
-            before = String(before[before.index(after: firstBreak)...])
-        } else if windowStart > 0 {
-            before = ""
+        var before = text.substring(to: editableStart) as NSString
+        if windowIsCutBefore {
+            before = LineBreaks.endOfFirstBreak(in: before).map { before.substring(from: $0) as NSString } ?? ""
         }
-        var after = text.substring(from: editableEnd)
-        if windowStart + text.length < documentLength, let lastBreak = after.lastIndex(of: "\n") {
-            after = String(after[..<lastBreak])
-        } else if windowStart + text.length < documentLength {
-            after = ""
+        var after = text.substring(from: editableEnd) as NSString
+        if windowIsCutAfter {
+            after = LineBreaks.startOfLastBreak(in: after).map { after.substring(to: $0) as NSString } ?? ""
         }
         return Self(
-            filePath: filePath, languageID: languageID, contextBefore: before,
+            filePath: filePath, languageID: languageID, contextBefore: before as String,
             editableText: text.substring(with: NSRange(location: editableStart, length: editableEnd - editableStart)),
-            contextAfter: after, editableStart: windowStart + editableStart, cursorOffset: caret - editableStart
+            contextAfter: after as String, editableStart: windowStart + editableStart, cursorOffset: caret - editableStart
         )
-    }
-
-    private static func lineStart(in text: NSString, at location: Int) -> Int {
-        var index = min(location, text.length)
-        while index > 0, text.character(at: index - 1) != 0x0A {
-            index -= 1
-        }
-        return index
-    }
-
-    private static func lineEnd(in text: NSString, at location: Int) -> Int {
-        var index = min(location, text.length)
-        while index < text.length, text.character(at: index) != 0x0A {
-            index += 1
-        }
-        return index
     }
 }
 
@@ -129,21 +117,24 @@ public enum EditPredictionPrompt {
                 prompt += "User edited \"\(event.path)\":\n```diff\n\(event.unifiedDiff)```\n\n"
             }
         }
+        // The model sees `\n` breaks whatever the file uses; the engine maps its answer back.
         let editable = excerpt.editableText as NSString
         let cursor = min(max(0, excerpt.cursorOffset), editable.length)
-        let marked = editable.substring(to: cursor) + cursorMarker + editable.substring(from: cursor)
+        let marked = LineBreaks.normalized(editable.substring(to: cursor)) + cursorMarker
+            + LineBreaks.normalized(editable.substring(from: cursor))
         let language = excerpt.languageID.map { " (\($0))" } ?? ""
         prompt += "\n## Current file: \(excerpt.filePath)\(language)\n\n```\n"
-        prompt += excerpt.contextBefore
+        prompt += LineBreaks.normalized(excerpt.contextBefore)
         prompt += "\(regionStart)\n\(marked)\n\(regionEnd)"
-        prompt += excerpt.contextAfter
+        prompt += LineBreaks.normalized(excerpt.contextAfter)
         prompt += "\n```\n"
         return prompt
     }
 
-    /// The rewritten editable region from a model's answer, or `nil` when the answer is not a
-    /// complete region (no end marker: cut off, or the model talked instead).
-    public static func parse(_ response: String) -> String? {
+    /// The rewritten editable region from a model's answer, with `\n` breaks, or `nil` when the
+    /// answer is not a complete region (no end marker: cut off, or the model talked instead).
+    public static func parse(_ answer: String) -> String? {
+        let response = LineBreaks.normalized(answer)
         guard let endRange = response.range(of: regionEnd, options: .backwards) else {
             return nil
         }

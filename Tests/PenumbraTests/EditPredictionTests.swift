@@ -203,6 +203,67 @@ final class EditPredictionTests: XCTestCase {
         XCTAssertNil(prediction)
     }
 
+    // MARK: - Line breaks
+
+    func testLineBreaksAreFoundAndNormalized() {
+        XCTAssertEqual(LineBreaks.detect(in: "a\r\nb"), "\r\n")
+        XCTAssertEqual(LineBreaks.detect(in: "a\rb"), "\r")
+        XCTAssertEqual(LineBreaks.detect(in: "a\nb\r\n"), "\n", "The first break decides")
+        XCTAssertNil(LineBreaks.detect(in: "ab"))
+        XCTAssertEqual(LineBreaks.detect(inAnyOf: ["one line", "y\r\nz"]), "\r\n")
+        XCTAssertEqual(LineBreaks.detect(inAnyOf: ["one line"]), "\n")
+        XCTAssertEqual(LineBreaks.normalized("a\r\nb\rc\nd"), "a\nb\nc\nd")
+        XCTAssertEqual(LineBreaks.converted("a\nb\n", to: "\r\n"), "a\r\nb\r\n")
+        XCTAssertEqual(LineBreaks.converted("a\nb", to: "\n"), "a\nb")
+    }
+
+    func testTheOffsetMapPointsBackIntoTheOriginalText() {
+        XCTAssertNil(LineBreaks.offsetMap(from: "a\nb"), "Without \\r the offsets are the same")
+        XCTAssertEqual(LineBreaks.offsetMap(from: "a\r\nb"), [0, 1, 3, 4])
+        XCTAssertEqual(LineBreaks.offsetMap(from: "a\rb"), [0, 1, 2, 3])
+    }
+
+    func testLinesKeepACarriageReturnInsideTheLine() {
+        XCTAssertEqual(LineDiff.lines("a\r\nb"), ["a\r", "b"])
+        XCTAssertEqual(LineDiff.lines("a\nb\n"), ["a", "b", ""])
+    }
+
+    func testTheExcerptOfAWindowsFileKeepsItsBreaks() throws {
+        let window = "a\r\nb\r\nc\r\nd\r\ne"
+        // A caret between \r and \n is on the line before the break.
+        for cursor in [7, 8] {
+            let excerpt = try XCTUnwrap(EditPredictionExcerpt.make(
+                window: window, windowStart: 0, documentLength: 13, cursor: cursor, filePath: "f", languageID: nil,
+                linesBefore: 1, linesAfter: 1
+            ))
+            XCTAssertEqual(excerpt.contextBefore, "a\r\n")
+            XCTAssertEqual(excerpt.editableText, "b\r\nc\r\nd")
+            XCTAssertEqual(excerpt.contextAfter, "\r\ne")
+            XCTAssertEqual(excerpt.editableStart, 3)
+            XCTAssertEqual(excerpt.cursorOffset, 4)
+        }
+    }
+
+    func testAPredictionInAWindowsFileLandsOnTheOriginalOffsetsWithItsBreaks() {
+        let excerpt = EditPredictionExcerpt(
+            filePath: "f", languageID: nil, contextBefore: "", editableText: "let a = 1\r\nlet b = 2", contextAfter: "",
+            editableStart: 100, cursorOffset: 9
+        )
+        let start = EditPredictionPrompt.regionStart
+        let end = EditPredictionPrompt.regionEnd
+        func predict(_ region: String) -> EditPrediction? {
+            EditPredictionEngine.prediction(from: "\(start)\n\(region)\n\(end)", excerpt: excerpt, cursor: 109, events: [])
+        }
+        XCTAssertNil(predict("let a = 1\nlet b = 2"), "The model's \\n answer is the same text")
+        XCTAssertEqual(predict("let a = 1\nlet b = 1")?.edits, [PredictedEdit(location: 119, length: 1, replacement: "1")])
+        XCTAssertEqual(
+            predict("let a = 1\nlet c = 3\nlet b = 2")?.edits,
+            [PredictedEdit(location: 111, length: 0, replacement: "let c = 3\r\n")]
+        )
+        // Deleting the last line takes the whole \r\n before it.
+        XCTAssertEqual(predict("let a = 1")?.edits, [PredictedEdit(location: 109, length: 11, replacement: "")])
+    }
+
     // MARK: - Inline assist
 
     func testTheInlineAssistAnswerIsCleanedToFitTheSelection() {
@@ -211,6 +272,25 @@ final class EditPredictionTests: XCTestCase {
         XCTAssertEqual(InlineAssistPrompt.replacement(from: "\n    return x\n", selection: "return y"), "return x")
         // A selection of whole lines keeps its final line break.
         XCTAssertEqual(InlineAssistPrompt.replacement(from: "  foo()", selection: "  bar()\n"), "  foo()\n")
+    }
+
+    func testTheInlineAssistAnswerUsesTheFilesLineBreaks() {
+        XCTAssertEqual(InlineAssistPrompt.replacement(from: "a\nb", selection: "x\r\ny", lineBreak: "\r\n"), "a\r\nb")
+        XCTAssertEqual(InlineAssistPrompt.replacement(from: "a\r\nb", selection: "x"), "a\nb")
+        XCTAssertEqual(
+            InlineAssistPrompt.replacement(from: "  foo()", selection: "  bar()\r\n", lineBreak: "\r\n"), "  foo()\r\n",
+            "A selection of whole lines keeps its final break, in the file's style"
+        )
+    }
+
+    func testAStreamingAnswerShowsOnlyItsWholeLines() {
+        XCTAssertNil(InlineAssistPrompt.partialReplacement(from: "let a", selection: "x"), "No whole line yet")
+        XCTAssertNil(InlineAssistPrompt.partialReplacement(from: "```swift\nlet a", selection: "x"), "Only the fence so far")
+        XCTAssertEqual(InlineAssistPrompt.partialReplacement(from: "```swift\nlet a = 1\nlet b", selection: "x"), "let a = 1")
+        XCTAssertEqual(
+            InlineAssistPrompt.partialReplacement(from: "  foo()\n  bar()\n  ba", selection: "  a\r\n  b\r\n", lineBreak: "\r\n"),
+            "  foo()\r\n  bar()\r\n"
+        )
     }
 
     func testInlineAssistContextIsCutToWholeLines() {

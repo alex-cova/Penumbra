@@ -2561,6 +2561,12 @@ public struct DocumentTextExport: Sendable {
         textInputView.timedUndoManager.endHeldUndoStep()
     }
 
+    /// Whether a step from ``beginUndoStep()`` is open, so a second owner can tell it would only
+    /// join that step (``beginUndoStep()`` does nothing then) and must not close it.
+    public var isHoldingUndoStep: Bool {
+        textInputView.timedUndoManager.isHoldingUndoStep
+    }
+
     /// Returns the character location at the specified row and column.
     /// - Parameter textLocation: The row and column in the text.
     /// - Returns: The location if the input row and column could be found in the text, otherwise nil.
