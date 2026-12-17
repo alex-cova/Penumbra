@@ -874,10 +874,16 @@ final class IDEWindowConfiguratorView: NSView {
         // badge changing the titlebar's content is enough), after the notifications above have
         // fired, which left the zoom button higher than its neighbours. `didUpdate` runs once per
         // window update; `centerTrafficLights` only writes a frame that is actually off.
+        // The full-screen flag is checked here too: a window can leave full screen without a
+        // resize or did-exit notification of its own, and a stale `true` makes `IDEWindowChrome`
+        // read the titlebar as a tab bar and drop the toolbar row a line.
         observers.append(NotificationCenter.default.addObserver(
             forName: NSWindow.didUpdateNotification, object: window, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.centerTrafficLights() }
+            MainActor.assumeIsolated {
+                self?.updateFullScreen()
+                self?.centerTrafficLights()
+            }
         })
         updateFullScreen()
         // ...and it moves the buttons itself after those notifications, so follow their frames too.
