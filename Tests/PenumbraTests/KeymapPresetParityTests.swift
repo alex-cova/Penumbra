@@ -33,7 +33,7 @@ final class KeymapPresetParityTests: XCTestCase {
     func testIntelliJIsUntouchedByTheNewDefaults() {
         // IntelliJ starts from the historical set, not from `default_`, so what `default_` gained
         // (⌘P, ⌘G, F4, ⌘K chords…) does not leak into it.
-        XCTAssertEqual(Keymap.intelliJ.bindings.count, 83)
+        XCTAssertEqual(Keymap.intelliJ.bindings.count, 84)
         XCTAssertNil(Keymap.intelliJ.action(for: stroke(KeyChord("p", [.command, .shift]))))
         XCTAssertEqual(Keymap.intelliJ.action(for: stroke(KeyChord("g", .command))), .findNext)
         XCTAssertNil(Keymap.intelliJ.action(for: stroke(KeyChord(code: 0x76))), "F4 is not Next Problem in IntelliJ (F2 is)")

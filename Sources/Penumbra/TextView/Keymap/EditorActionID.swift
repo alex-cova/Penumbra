@@ -95,6 +95,9 @@ public extension EditorActionID {
     static let acceptInlineProposalLine = EditorActionID("acceptInlineProposalLine")
     /// Dismisses the inline suggestion.
     static let dismissInlineProposal = EditorActionID("dismissInlineProposal")
+    /// Opens the inline assist prompt: rewrite the selection (or write code at the caret) from an
+    /// instruction, with the host's AI model. ⌃↩ (⌃\ in the IntelliJ preset, where ⌃↩ sends an HTTP request).
+    static let inlineAssist = EditorActionID("inlineAssist")
     /// Applies the inlay hint at the caret as text (a hint that offers an edit, such as an inferred type). Unbound by default.
     static let applyInlayHint = EditorActionID("applyInlayHint")
     /// Follows the link in the inlay hint at the caret (a type name leading to its declaration). Unbound by default.
@@ -284,6 +287,7 @@ public extension EditorActionID {
         .acceptInlineProposal: "Insert Inline Proposal",
         .acceptInlineProposalWord: "Insert Inline Proposal Word",
         .acceptInlineProposalLine: "Insert Inline Proposal Line",
+        .inlineAssist: "Inline Assist (Rewrite with AI)",
         .dismissInlineProposal: "Dismiss Inline Proposal",
         .applyInlayHint: "Apply Inlay Hint at Caret",
         .followInlayHintLink: "Follow Inlay Hint Link",

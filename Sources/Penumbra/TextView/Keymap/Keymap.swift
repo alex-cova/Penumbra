@@ -85,6 +85,8 @@ public extension Keymap {
         map.bind(KeyStroke(KeyChord(code: 0x24, [.command, .shift])), to: .insertLineAbove)
         map.bind(KeyStroke(KeyChord("b", .command)), to: .toggleMarkdownPreview)
         map.bind(KeyStroke(KeyChord(code: 0x24, .option)), to: .showContextActions)
+        // Inline assist: rewrite the selection with AI (Zed's key).
+        map.bind(KeyStroke(KeyChord(code: 0x24, .control)), to: .inlineAssist)
         map.bind(KeyStroke(KeyChord(code: 0x7A /* F1 */)), to: .quickDocumentation)
         map.bind(KeyStroke(KeyChord(code: 0x7A /* F1 */, .command)), to: .showErrorDescription)
         // File Structure lists the current file's declarations; Go to Symbol searches every open one.
@@ -242,6 +244,10 @@ public extension Keymap {
         map.bind(KeyStroke(KeyChord("-", [.command, .option])), to: .collapseRegionRecursively)
         map.bind(KeyStroke(KeyChord("=", [.command, .option])), to: .expandRegionRecursively)
 
+        // ⌃↩ is Send HTTP Request in this column's menu, so inline assist moves to ⌃\.
+        map.unbind(KeyStroke(KeyChord(code: 0x24, .control)))
+        map.bind(KeyStroke(KeyChord("\\", .control)), to: .inlineAssist)
+
         return map
     }()
 
@@ -341,6 +347,8 @@ public extension Keymap {
         // Folding: ⌥⌘[ / ⌥⌘] at the caret, ⌘K chords for the rest.
         bindFoldingChords(&map, vsCodeChords: true)
         bindSourceChangeKeys(&map)
+        // Inline assist: rewrite the selection with AI (Zed's key).
+        map.bind(KeyStroke(KeyChord(code: 0x24, .control)), to: .inlineAssist)
         return map
     }()
 }

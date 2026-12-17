@@ -32,6 +32,12 @@ public struct EditorIntelligenceServices {
     public var workspace: Workspace?
     /// Full-line inline completion (a local model), when the host provides one.
     public var inlineCompletionEngine: InlineCompletionEngine?
+    /// Edit prediction (the next edit near the caret, from an AI model), when the host provides one.
+    /// Off until ``EditorIntelligenceController/editPredictionSettings`` enables it.
+    public var editPredictionEngine: EditPredictionEngine?
+    /// The model behind inline assist (⌃↩: rewrite the selection from an instruction). Without
+    /// one, the inline assist action does nothing.
+    public var inlineAssistModel: (any AITextStreamingModel)?
     /// Backs ``EditorIntelligenceController/searchProject(_:in:matchWholeWord:useRegularExpression:)``.
     /// Defaults to a private instance when unset; inject a shared one to dedupe concurrent scans
     /// of the same root across multiple controllers.
@@ -54,7 +60,9 @@ public struct EditorIntelligenceServices {
         workspace: Workspace? = nil,
         projectSearchEngine: ProjectSearchEngine? = nil,
         symbolReferenceProvider: (any SymbolReferenceProviding)? = nil,
-        inlineCompletionEngine: InlineCompletionEngine? = nil
+        inlineCompletionEngine: InlineCompletionEngine? = nil,
+        editPredictionEngine: EditPredictionEngine? = nil,
+        inlineAssistModel: (any AITextStreamingModel)? = nil
     ) {
         self.formattingProvider = formattingProvider
         self.signatureHelpProvider = signatureHelpProvider
@@ -71,6 +79,8 @@ public struct EditorIntelligenceServices {
         self.projectSearchEngine = projectSearchEngine
         self.symbolReferenceProvider = symbolReferenceProvider
         self.inlineCompletionEngine = inlineCompletionEngine
+        self.editPredictionEngine = editPredictionEngine
+        self.inlineAssistModel = inlineAssistModel
     }
 }
 
@@ -118,6 +128,8 @@ public final class EditorIntelligenceController {
             navigationChoicesView.chromeTheme = popupTheme
             codeActionView.chromeTheme = popupTheme
             inlineChipView.chromeTheme = popupTheme
+            editPredictionPreviewView.chromeTheme = popupTheme
+            inlineAssistController?.bar.chromeTheme = popupTheme
         }
     }
 
@@ -203,6 +215,11 @@ public final class EditorIntelligenceController {
     /// Full-line inline completion, owned here and driven from typing/key events.
     /// Assigned at the end of `init`, once `self` can be captured by its host closures.
     private(set) var inlineController: InlineCompletionController! // swiftlint:disable:this implicitly_unwrapped_optional
+    private(set) var editPredictionController: EditPredictionController! // swiftlint:disable:this implicitly_unwrapped_optional
+    private(set) var inlineAssistController: InlineAssistController! // swiftlint:disable:this implicitly_unwrapped_optional
+    private let editPredictionPreviewView = EditPredictionPreviewView()
+    /// Where the inline assist bar is anchored (the start of the selection it rewrites).
+    private var inlineAssistAnchor = 0
     /// The popup item that mirrors the current inline suggestion (sync mode), if any.
     private var syncedInlineItemID: UUID?
     private let parameterHintsView: ParameterHintsView
@@ -347,6 +364,25 @@ public final class EditorIntelligenceController {
             popupVisible: { [weak self] in self?.isCompletionVisible ?? false }
         ))
         inlineController.engine = services.inlineCompletionEngine
+        editPredictionController = EditPredictionController(host: EditPredictionController.Host(
+            textView: { [weak self] in self?.textView },
+            document: { [weak self] in self?.makeLiveDocument() },
+            popupVisible: { [weak self] in self?.isCompletionVisible ?? false },
+            inlineSuggestionVisible: { [weak self] in self?.inlineController.isVisible ?? false },
+            showGhostText: { [weak self] text, anchor in
+                self?.inlineController.show(InlineSuggestion(text: text), at: anchor)
+            }
+        ))
+        editPredictionController.engine = services.editPredictionEngine
+        inlineAssistController = InlineAssistController(host: InlineAssistController.Host(
+            textView: { [weak self] in self?.textView },
+            filePath: { [weak self] in
+                self?.adapter.currentDocument.map { $0.url?.path ?? $0.displayName }
+            },
+            languageID: { [weak self] in self?.adapter.currentDocument?.languageIdentifier },
+            present: { [weak self] bar, location in self?.presentInlineAssistBar(bar, near: location) }
+        ))
+        inlineAssistController.model = services.inlineAssistModel
         wireInlineCallbacks()
         // Built after `self.adapter` resolves to the passed adapter or the default
         // `PenumbraEditorAdapter`, so adapter-less hosts (and tests) get the same fallback
@@ -426,6 +462,9 @@ public final class EditorIntelligenceController {
         inlineController.onPresentationChanged = { [weak self] in
             self?.updateInlineLinesView()
         }
+        editPredictionController.onPresentationChanged = { [weak self] in
+            self?.updateEditPredictionPreview()
+        }
         inlayHints.makeDocument = { [weak self] in
             guard let self, let parts = self.liveDocumentParts() else {
                 return nil
@@ -459,6 +498,10 @@ public final class EditorIntelligenceController {
         }
         textView.addTypingObserver { [weak self] event in
             self?.handleTypingEvent(event)
+        }
+        textView.addContentChangeObserver { [weak self] change in
+            self?.editPredictionController.noteContentChange(change)
+            self?.inlineAssistController.noteContentChange()
         }
         textView.addMouseMovedObserver { [weak self] event in
             self?.handleMouseMoved(event)
@@ -578,6 +621,28 @@ public final class EditorIntelligenceController {
     public var onOpenInlineCompletionSettings: (() -> Void)?
     /// Whether a ghost suggestion is on screen (tests).
     public var hasInlineSuggestion: Bool { inlineController.isVisible }
+    /// Edit prediction settings. The host flips these from its preferences.
+    public var editPredictionSettings: EditPredictionSettings {
+        get { editPredictionController.settings }
+        set { editPredictionController.settings = newValue }
+    }
+    /// Replaces the edit prediction engine (the host's model choice changed). `nil` turns predictions off.
+    public var editPredictionEngine: EditPredictionEngine? {
+        get { editPredictionController.engine }
+        set {
+            editPredictionController.cancel()
+            editPredictionController.engine = newValue
+        }
+    }
+    /// Replaces the inline assist model. `nil` turns the ⌃↩ action off.
+    public var inlineAssistModel: (any AITextStreamingModel)? {
+        get { inlineAssistController.model }
+        set { inlineAssistController.model = newValue }
+    }
+    /// Whether a predicted edit away from the caret is on screen (tests).
+    public var hasEditPrediction: Bool { editPredictionController.isVisible }
+    /// Whether the inline assist bar is open (tests).
+    public var isInlineAssistActive: Bool { inlineAssistController.isActive }
     /// The first ghost line on screen (tests).
     public var inlineSuggestionFirstLine: String? { inlineController.visibleFirstLine }
 
@@ -1080,10 +1145,12 @@ public final class EditorIntelligenceController {
             return navigate(kind: .references)
         case .acceptInlineProposal:
             guard inlineController.isVisible else {
-                return false
+                return editPredictionController.isVisible && editPredictionController.accept()
             }
             inlineController.acceptWhole()
             return true
+        case .inlineAssist:
+            return inlineAssistController.start()
         case .acceptInlineProposalWord:
             guard inlineController.isVisible else {
                 return false
@@ -2141,7 +2208,7 @@ public final class EditorIntelligenceController {
 
         let overlayViews = [completionPanelView, hoverWindowView, completionDocumentationView, inlineChipView,
                             inlineLinesView, inlineFirstLineView, parameterHintsView, codeActionView, navigationChoicesView,
-                            workspaceSearchPanelView]
+                            workspaceSearchPanelView, editPredictionPreviewView, inlineAssistController.bar]
         for view in overlayViews {
             view.translatesAutoresizingMaskIntoConstraints = true
             view.isHidden = true
@@ -2186,9 +2253,59 @@ public final class EditorIntelligenceController {
             updateOverlayVisibility()
         }
         updateInlineLinesView()
+        updateEditPredictionPreview()
+        if !inlineAssistController.bar.isHidden {
+            positionInlineAssistBar(in: textView)
+        }
         if !parameterHintsView.isHidden {
             positionPanel(parameterHintsView, near: caret, in: textView, size: parameterHintsView.frame.size, preferAbove: true)
         }
+    }
+
+    // MARK: - Edit prediction and inline assist
+
+    /// Places the preview of a predicted edit under the lines it changes, or hides it.
+    private func updateEditPredictionPreview() {
+        guard let textView, let preview = editPredictionController.previewLines() else {
+            if !editPredictionPreviewView.isHidden {
+                editPredictionPreviewView.isHidden = true
+                updateOverlayVisibility()
+            }
+            return
+        }
+        let atEdit = editPredictionController.isCaretAtPrimaryEdit() || editPredictionController.current?.jumped == true
+        let arrow = editPredictionController.primaryEditIsBelowCaret() ? "↓" : "↑"
+        var hint = atEdit ? "⇥ Accept · Esc Dismiss" : "⇥ Jump to edit \(arrow) · Esc"
+        if preview.otherEdits > 0 {
+            hint += " · \(preview.otherEdits) more edit\(preview.otherEdits == 1 ? "" : "s") in this region"
+        }
+        let size = editPredictionPreviewView.configure(
+            lines: preview.lines, font: textView.theme.font, textColor: .systemGreen, hintText: hint
+        )
+        positionPanel(editPredictionPreviewView, near: preview.anchor, in: textView, size: size)
+        editPredictionPreviewView.isHidden = false
+        overlayContainer.isHidden = false
+    }
+
+    private func presentInlineAssistBar(_ bar: InlineAssistBarView?, near location: Int) {
+        guard let bar, let textView else {
+            if !inlineAssistController.bar.isHidden {
+                inlineAssistController.bar.isHidden = true
+                updateOverlayVisibility()
+            }
+            return
+        }
+        inlineAssistAnchor = location
+        bar.isHidden = false
+        positionInlineAssistBar(in: textView)
+        overlayContainer.isHidden = false
+    }
+
+    private func positionInlineAssistBar(in textView: TextView) {
+        positionPanel(
+            inlineAssistController.bar, near: min(inlineAssistAnchor, textView.documentLength), in: textView,
+            size: InlineAssistBarView.preferredSize, preferAbove: true
+        )
     }
 
     private func startObservingEvents() {
@@ -2220,6 +2337,10 @@ public final class EditorIntelligenceController {
             CompletionLatencyTrace.record(completionGeneration, "documentSwitched")
             dismissCompletion()
         }
+        if case .documentChanged = event {
+            editPredictionController.cancel()
+            inlineAssistController.finish(keep: true)
+        }
         switch event {
         case .documentChanged, .documentEdited:
             refreshDiagnostics()
@@ -2229,6 +2350,7 @@ public final class EditorIntelligenceController {
             scheduleIntentionBulb()
         case .cursorMoved, .selectionChanged:
             inlineController.noteCaretMoved()
+            editPredictionController.noteCaretMoved()
             dismissCompletionIfCaretLeftIdentifier()
             scheduleHoverRequest()
             refreshBreadcrumbs()
@@ -3821,6 +3943,9 @@ public final class EditorIntelligenceController {
             if inlineController.handleKeyDown(event) {
                 return true
             }
+            if editPredictionController.handleKeyDown(event) {
+                return true
+            }
             if handlePostfixExpansionKey(event) {
                 return true
             }
@@ -3894,6 +4019,14 @@ public final class EditorIntelligenceController {
             }
             if inlineController.isVisible {
                 inlineController.dismiss(recordSuppression: true)
+                return true
+            }
+            if editPredictionController.isVisible {
+                editPredictionController.cancel()
+                return true
+            }
+            if inlineAssistController.isActive {
+                inlineAssistController.cancel()
                 return true
             }
             if !codeActionView.isHidden {
@@ -4026,6 +4159,7 @@ public final class EditorIntelligenceController {
         case .deletedBackward:
             if inlineController.isVisible { inlineController.dismiss(recordSuppression: false) }
             inlineController.scheduleAfterTyping()
+            editPredictionController.scheduleAfterTyping()
             guard let textView, let anchor = completionAnchor else {
                 return
             }
@@ -4083,6 +4217,7 @@ public final class EditorIntelligenceController {
         defer {
             if !inlineController.isVisible {
                 inlineController.scheduleAfterTyping()
+                editPredictionController.scheduleAfterTyping()
             }
         }
         if shouldTriggerSignatureHelp(for: text) {
@@ -4188,6 +4323,8 @@ public final class EditorIntelligenceController {
             || !codeActionView.isHidden
             || !navigationChoicesView.isHidden
             || !workspaceSearchPanelView.isHidden
+            || !editPredictionPreviewView.isHidden
+            || !inlineAssistController.bar.isHidden
         overlayContainer.isHidden = !hasVisibleChild
     }
     private func adapterMatchesActiveTextView() -> Bool {

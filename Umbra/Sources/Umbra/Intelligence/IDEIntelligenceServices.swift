@@ -224,6 +224,9 @@ final class IDEIntelligenceServices {
             )
         )
         services.codeVisionProvider = jdkConfigurationHints
+        // Both are off until used: predictions wait for Settings ▸ Editor, inline assist for ⌃↩.
+        services.editPredictionEngine = EditPredictionEngine(model: IDEEditorAIModel(purpose: .editPrediction))
+        services.inlineAssistModel = IDEEditorAIModel(purpose: .inlineAssist)
         let controller = EditorIntelligenceController(
             textView: textView,
             adapter: adapter,

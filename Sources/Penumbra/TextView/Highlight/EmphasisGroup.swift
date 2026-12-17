@@ -10,4 +10,8 @@ public enum EmphasisGroup {
     public static let navigation = "penumbra.navigation"
     /// The code an in-place refactoring (rename, extract) is about to change.
     public static let refactoring = "penumbra.refactoring"
+    /// The text a predicted next edit would replace (see `EditPredictionController`).
+    public static let editPrediction = "penumbra.editPrediction"
+    /// The selection inline assist is rewriting, then the code it wrote.
+    public static let inlineAssist = "penumbra.inlineAssist"
 }

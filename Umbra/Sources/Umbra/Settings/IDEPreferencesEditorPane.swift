@@ -365,6 +365,24 @@ struct IDEPreferencesEditorPane: View {
             if preferences.inlineCompletionEnabled {
                 inlineModelRows
             }
+
+            IDESettingsToggle(
+                "Edit Prediction (AI)", isOn: $preferences.editPredictionEnabled,
+                detail: "After you type, predicts your next edit nearby, even several lines away. " +
+                    "⇥ jumps to it, ⇥ again accepts, Esc dismisses. Sends the code around the caret and your recent edits to the model below."
+            )
+            IDESettingsRow("Editor AI Model") {
+                IDETextField(
+                    text: editorAIModelText,
+                    placeholder: "provider:model (empty uses the AI chat model)",
+                    font: .system(.body, design: .monospaced)
+                )
+            }
+            Text("Edit prediction and Inline Assist (⌃↩, or ⌃\\ in the IntelliJ keymap, rewrites the selection) use this model. " +
+                "A remote model needs the AI chat's data disclosure accepted first.")
+                .font(IDEAppearance.Typography.caption)
+                .foregroundStyle(IDEAppearance.ColorToken.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
 
         IDESettingsSection(
@@ -408,6 +426,16 @@ struct IDEPreferencesEditorPane: View {
         IDEKeybindingProblemsSection(preset: preferences.keymapPreset.keymap)
 
         IDEPreferencesFocusPane(preferences: preferences)
+    }
+
+    private var editorAIModelText: Binding<String> {
+        Binding(
+            get: { preferences.editorAIModel ?? "" },
+            set: { value in
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                preferences.editorAIModel = trimmed.isEmpty ? nil : trimmed
+            }
+        )
     }
 
     @ViewBuilder private var inlineModelRows: some View {
