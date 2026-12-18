@@ -23,7 +23,7 @@ const featureGroups = [
     id: "editing",
     title: "Editing",
     items: [
-      "Metal rendering, with a Core Graphics fallback",
+      "Metal text rendering",
       "Large files through a memory-mapped buffer",
       "Minimap, folding, focus mode and typewriter scrolling",
       "Multi-cursor and column selection",
@@ -32,7 +32,7 @@ const featureGroups = [
       "Find and replace with regex captures and batch replace",
       "Smart indent, character pairs, surround-with and line moves",
       "Invisibles, page guide and line numbers",
-      "Squiggles, and back and forward navigation history",
+      "Bookmarks and back and forward navigation",
     ],
   },
   {
@@ -40,28 +40,40 @@ const featureGroups = [
     title: "Project",
     items: [
       "Explorer, split panes, tabs and a window per project",
+      "Swift and Java project templates",
       "Session restore",
       "Command palette, go to file, line and symbol",
       "Find in files",
+      "Edit excerpts from search results, usages or problems across multiple files in one tab",
       "Problems panel",
       "Local history of every save",
     ],
   },
   {
     id: "git",
-    title: "Git",
-    items: ["Stage and commit", "Diff tabs and change markers", "Commit history with a branch graph", "Unsynced commits and push"],
+    title: "Git and GitHub",
+    items: [
+      "Clone repositories, switch branches, stash changes and resolve merge conflicts",
+      "Stage, commit and push changes",
+      "Diff tabs, change markers and line-by-line blame",
+      "Commit history with a branch graph and history for individual declarations",
+      "Browse GitHub repositories and open remote files",
+    ],
   },
   {
     id: "java",
-    title: "Java and Gradle",
+    title: "Java, Gradle and Spring",
     items: [
       "Gradle sync and tasks, with Maven, SwiftPM and npm projects recognised",
       "Completion, inspections and refactoring for Java",
+      "Structural search and replace for Java with a diff preview",
+      "Spring beans, endpoints and configuration",
+      "On-demand vulnerability checks for Gradle and Maven dependencies through OSV",
       "Run configurations and a test gutter",
       "JDI debugger",
       "Coverage with JaCoCo",
       "Profiling with Java Flight Recorder and a flame graph",
+      "Explore objects and class histograms in Java heap dumps (.hprof)",
       "Class and dependency diagrams",
     ],
   },
@@ -97,6 +109,7 @@ const featureGroups = [
       "Docker containers, logs, resource usage and Compose",
       "Database connections, SQL completion, query history and editable results",
       "Run and debug windows, with JDI for Java and DAP for Swift and JavaScript",
+      "Image editing with cropping, curves and filters",
       "Hex editor",
       "CSV table preview",
       "Markdown and JSON diagram preview",
@@ -110,21 +123,26 @@ const featureGroups = [
     items: [
       "Chat docked beside the editor or full width",
       "External coding agents through the Agent Client Protocol (ACP)",
+      "Connect tools through Model Context Protocol (MCP) servers",
+      "Search chat history, rewind a conversation or fork it into a new thread",
+      "Schedule recurring tasks and track background jobs",
+      "Delegate tasks to subagents and review their changes",
       "Reads, searches and edits your real workspace, including unsaved buffers",
       "Edits land in open tabs, so undo works, and Revert run restores the checkpoint",
       "Shell, Gradle and test tasks, with your approval",
       "Plan, ask and auto permission modes",
       "File mentions, slash commands and project skills",
       "Instructions from AGENTS.md or CLAUDE.md",
-      "Meta Muse, OpenAI-compatible APIs, Ollama, and on-device models through MLX or Apple Intelligence",
+      "Meta Muse, OpenAI-compatible APIs, Ollama, and Apple Intelligence",
+      "Pull models in Umbra and run them locally on your Mac with MLX",
       "Keys stay in the Keychain",
     ],
   },
 ];
 
 const highlights = [
-  ["Edit", "Move through large files", "Penumbra maps large files into memory and renders text with Metal. Jump to a symbol, fold a block, then change every match with multiple cursors or use Vim motions."],
-  ["AI", "Work with an agent", "Give the agent access to unsaved tabs, review its edits and undo them in place. Connect an ACP agent or use a local model through Ollama."],
+  ["Edit", "Move through large files", "Penumbra maps large files into memory and renders text with Metal. Use multiple cursors within a file or open search results from several files in one editable tab."],
+  ["AI", "Work with an agent", "Ask the agent to work with unsaved tabs, review its edits and undo them in place. Connect an ACP agent, use Ollama or pull and run models on your Mac with MLX."],
   ["Swift", "Preview as you build", "Keep a SwiftUI preview beside the source. Follow definitions across your project, check rename previews and debug Swift with a debug adapter."],
   ["Java", "Trace a slow method", "Sync Gradle, run tests from the gutter and step through code with JDI. Record a Java Flight Recorder profile and explore the flame graph."],
   ["Data", "Query your database", "Browse schemas, run a selection of SQL and inspect the results in an editable grid. Reopen a query from history or explore related rows."],
@@ -148,7 +166,7 @@ export default function Home() {
         <Galaxy/>
         <a className="announcement" href="#new"><span/>Umbra 1.7 <b/> What’s new →</a>
         <h1>The code editor for <em>macOS.</em></h1>
-        <p>Native performance, intelligent code completion, and a built-in AI agent.<br/> From SwiftUI previews to Java debugging, all in one window.</p>
+        <p>Built with coding agents in mind.<br/> Bring your existing AI subscription to Umbra through Codex, Claude Code or GitHub Copilot.</p>
         <div className="actions"><Download/><a className="btn" href="#features">Explore features <span>↓</span></a></div>
         <Showcase/>
       </section>
@@ -167,7 +185,7 @@ export default function Home() {
       <section className="wrap block news" id="new">
         <small>Umbra 1.7</small>
         <h2>What’s new</h2>
-        <p>Enable Vim mode in Settings, connect an external agent over ACP, or work with databases and Docker containers directly in Umbra.</p>
+        <p>Turn on Vim mode in Settings, connect an external coding agent over ACP, or inspect a running service through Docker logs and SQL queries.</p>
         <p><strong>In development</strong> · Edit predictions suggest your next change or caret move. Inline assist streams edits directly in the editor.</p>
         <a className="btn" href={releases}>Release notes ↗</a>
       </section>
