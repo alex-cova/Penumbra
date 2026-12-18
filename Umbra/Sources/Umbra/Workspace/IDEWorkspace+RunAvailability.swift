@@ -38,8 +38,13 @@ extension IDEWorkspace {
             guard let self, let textView else { return }
             self.sendHTTPRequest(atLine: line, from: textView, fileURL: fileURL)
         }
-        // A Java file shown here before left its breakpoint handlers; they must not see this file.
-        textView.gutterLineClickHandler = nil
+        // Right-click on the play button opens Send / Repeated Requests / Benchmark. Left click still
+        // sends. A Java file shown here before left its breakpoint handlers; they must not see this file.
+        textView.gutterLineClickHandler = { [weak self, weak textView] click in
+            guard let self, let textView, click.isSecondary, click.decoration != nil else { return false }
+            self.showHTTPGutterMenu(atLine: click.line, from: textView, fileURL: fileURL)
+            return true
+        }
         textView.gutterDecorationsDidMove = nil
         textView.alwaysShowGutterDecorationColumn = false
     }

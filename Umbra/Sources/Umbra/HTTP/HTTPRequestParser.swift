@@ -106,6 +106,22 @@ enum HTTPRequestParser {
         random: any HTTPRandomSource = SystemHTTPRandom(),
         historyFolder: URL? = nil
     ) throws -> HTTPPreparedRequest {
+        let blueprint = try makeBlueprint(text: text, caretUTF16Offset: caretUTF16Offset, fileURL: fileURL)
+        return try blueprint.prepare(
+            globals: globals,
+            now: now,
+            random: random,
+            historyFolder: historyFolder
+        )
+    }
+
+    /// The request at the caret with templates still unexpanded, so a load run can substitute
+    /// `{{$uuid}}` and the other dynamic names again on every send without parsing the file again.
+    static func makeBlueprint(
+        text: String,
+        caretUTF16Offset: Int,
+        fileURL: URL?
+    ) throws -> HTTPRequestBlueprint {
         guard let tree = parseTree(text) else {
             throw HTTPRequestParserError.parseFailed
         }
@@ -116,19 +132,12 @@ enum HTTPRequestParser {
             throw HTTPRequestParserError.noRequestAtCaret
         }
         let tail = sourceSlice(tree.sourceBytes, from: span.node.endByte, to: span.boundary)
-        let environment = HTTPTemplateEnvironment(
-            fileVariables: HTTPSyntax.fileVariables(in: text),
-            globals: globals,
-            now: now,
-            random: random,
-            historyFolder: historyFolder ?? HTTPSyntax.historyDirectory()
-        )
         let options = HTTPSyntax.optionsByLine(in: text)[span.startLine] ?? HTTPRequestOptions()
-        return try buildRequest(
+        return captureBlueprint(
             from: span.node,
             fileURL: fileURL,
             tail: tail,
-            environment: environment,
+            fileVariables: HTTPSyntax.fileVariables(in: text),
             options: options
         )
     }
@@ -254,59 +263,33 @@ enum HTTPRequestParser {
         return text.utf8.distance(from: text.utf8.startIndex, to: stringIndex)
     }
 
-    private static func buildRequest(
+    private static func captureBlueprint(
         from node: HTTPTSyntaxNode,
         fileURL: URL?,
         tail: String,
-        environment: HTTPTemplateEnvironment,
+        fileVariables: [String: String],
         options: HTTPRequestOptions
-    ) throws -> HTTPPreparedRequest {
-        var method = node.child(byFieldName: "method")?.text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    ) -> HTTPRequestBlueprint {
+        let method = node.child(byFieldName: "method")?.text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             ?? "GET"
         let targetText = node.child(byFieldName: "url")?.text ?? ""
-        let normalizedTarget = try HTTPSyntax.expand(normalizeTargetURL(targetText), in: environment)
-        var headers: [String: String] = [:]
-        for (name, value) in parseHeaders(in: node) {
-            let expandedName = try HTTPSyntax.expand(name, in: environment)
-            headers[expandedName] = try HTTPSyntax.expand(value, in: environment)
-        }
-        let body = try parseBody(in: node, fileURL: fileURL, tail: tail, environment: environment)
-        let digest = HTTPSyntax.applyAuthorization(&headers)
-        if method == "GRAPHQL" {
-            // `GRAPHQL` is not an HTTP verb: it sends the query as a POST, typed unless the file says otherwise.
-            method = "POST"
-            if body != nil, !headers.keys.contains(where: { $0.caseInsensitiveCompare("Content-Type") == .orderedSame }) {
-                headers["Content-Type"] = "application/graphql"
-            }
-        }
-        let lengthKeys = headers.keys.filter { $0.caseInsensitiveCompare("Content-Length") == .orderedSame }
-        for key in lengthKeys {
-            headers.removeValue(forKey: key)
-        }
-        if let body {
-            headers["Content-Length"] = String(body.count)
-        }
-
-        let urlText = HTTPSyntax.encodedURL(normalizedTarget, autoEncode: options.autoEncodeURL)
-        guard let url = try resolveURL(target: urlText, headers: headers) else {
-            throw HTTPRequestParserError.invalidURL(normalizedTarget)
-        }
-
+        let headers = parseHeaders(in: node).map { (name: $0.key, value: $0.value) }
+        let body = captureBody(in: node, tail: tail)
         let scope = node.text + tail
-        let output = try HTTPSyntax.output(in: scope, fileURL: fileURL, environment: environment)
-        return HTTPPreparedRequest(
+        return HTTPRequestBlueprint(
             method: method,
-            url: url,
+            targetText: targetText,
             headers: headers,
             body: body,
+            fileURL: fileURL,
+            fileVariables: fileVariables,
             options: options,
             bindings: HTTPSyntax.bindings(in: scope),
-            output: output,
-            digest: digest
+            outputScope: scope
         )
     }
 
-    private static func normalizeTargetURL(_ text: String) -> String {
+    static func normalizeTargetURL(_ text: String) -> String {
         text
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -328,40 +311,45 @@ enum HTTPRequestParser {
     /// `tail` is source the grammar left outside the request node, usually a closing `}` or `]`
     /// on the last line when the file has no newline after it. It belongs to the body.
     /// `>>` and `> {% %}` lines are response directives, not body text.
-    private static func parseBody(
-        in request: HTTPTSyntaxNode,
-        fileURL: URL?,
-        tail: String,
-        environment: HTTPTemplateEnvironment
-    ) throws -> Data? {
+    private static func captureBody(in request: HTTPTSyntaxNode, tail: String) -> HTTPRequestBlueprint.Body {
         if let bodyNode = request.child(byFieldName: "body") {
             if bodyNode.type == "external_body" {
-                return try externalBodyData(from: bodyNode, fileURL: fileURL, environment: environment)
+                return .external(path: externalBodyPath(from: bodyNode))
             }
-            return try textualBody(
+            return textualBodySource(
                 bodyNode.text,
                 tail: tail,
-                dropComments: dropsFileComments(bodyNode.type),
-                environment: environment
+                dropComments: dropsFileComments(bodyNode.type)
             )
         }
         if let external = findDescendant(ofType: "external_body", in: request) {
-            return try externalBodyData(from: external, fileURL: fileURL, environment: environment)
+            return .external(path: externalBodyPath(from: external))
         }
         if let rawBody = findDescendant(ofType: "raw_body", in: request)
             ?? findDescendant(ofType: "json_body", in: request)
             ?? findDescendant(ofType: "xml_body", in: request)
             ?? findDescendant(ofType: "graphql_body", in: request)
             ?? findDescendant(ofType: "multipart_form_data", in: request) {
-            return try textualBody(
+            return textualBodySource(
                 rawBody.text,
                 tail: tail,
-                dropComments: dropsFileComments(rawBody.type),
-                environment: environment
+                dropComments: dropsFileComments(rawBody.type)
             )
         }
         let inline = inlineBodyText(in: request) ?? ""
-        return try textualBody(inline, tail: tail, dropComments: true, environment: environment)
+        return textualBodySource(inline, tail: tail, dropComments: true)
+    }
+
+    private static func textualBodySource(_ text: String, tail: String, dropComments: Bool) -> HTTPRequestBlueprint.Body {
+        let cleaned = HTTPSyntax.cleaningBody(text + tail, dropComments: dropComments)
+        let trimmed = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .none }
+        return .text(trimmed)
+    }
+
+    private static func externalBodyPath(from node: HTTPTSyntaxNode) -> String {
+        node.child(byFieldName: "path")?.text
+            ?? node.text.replacing("<", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// A `//` or `#` line above `>>` is a file comment. The grammar still folds it into `raw_body`.
@@ -370,38 +358,12 @@ enum HTTPRequestParser {
         bodyType == "raw_body"
     }
 
-    private static func textualBody(
-        _ text: String,
-        tail: String,
-        dropComments: Bool,
-        environment: HTTPTemplateEnvironment
-    ) throws -> Data? {
-        let cleaned = HTTPSyntax.cleaningBody(text + tail, dropComments: dropComments)
-        let trimmed = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let expanded = try HTTPSyntax.expand(trimmed, in: environment)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !expanded.isEmpty else { return nil }
-        return Data(expanded.utf8)
-    }
-
     private static func inlineBodyText(in request: HTTPTSyntaxNode) -> String? {
         let text = request.text
         guard let separatorRange = text.range(of: "\n\n") ?? text.range(of: "\r\n\r\n") else {
             return nil
         }
         return String(text[separatorRange.upperBound...])
-    }
-
-    private static func externalBodyData(
-        from node: HTTPTSyntaxNode,
-        fileURL: URL?,
-        environment: HTTPTemplateEnvironment
-    ) throws -> Data {
-        let pathText = node.child(byFieldName: "path")?.text
-            ?? node.text.replacing("<", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let expanded = try HTTPSyntax.expand(pathText, in: environment)
-        return try loadExternalBody(expanded, fileURL: fileURL)
     }
 
     private static func findDescendant(ofType type: String, in node: HTTPTSyntaxNode) -> HTTPTSyntaxNode? {
@@ -414,7 +376,7 @@ enum HTTPRequestParser {
         return match
     }
 
-    private static func loadExternalBody(_ pathText: String, fileURL: URL?) throws -> Data {
+    static func loadExternalBody(_ pathText: String, fileURL: URL?) throws -> Data {
         let trimmed = pathText.trimmingCharacters(in: .whitespacesAndNewlines)
         let path = (trimmed as NSString).expandingTildeInPath
         let bodyURL: URL
@@ -431,7 +393,7 @@ enum HTTPRequestParser {
         return try Data(contentsOf: bodyURL)
     }
 
-    private static func resolveURL(target: String, headers: [String: String]) throws -> URL? {
+    static func resolveURL(target: String, headers: [String: String]) throws -> URL? {
         let trimmed = target.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 

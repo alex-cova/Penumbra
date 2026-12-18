@@ -39,6 +39,8 @@ final class IDERunEligibilityTests: XCTestCase, @unchecked Sendable {
 
         workspace.refreshHTTPGutter(from: textView, fileURL: url, text: textView.text)
         XCTAssertTrue(workspace.runEligibility.httpFileCanSend)
+        XCTAssertNotNil(textView.gutterDecorationHandler)
+        XCTAssertNotNil(textView.gutterLineClickHandler)
 
         // A new generation: the stamp dedupes same-generation refreshes, so the buffer edits.
         textView.replace(NSRange(location: 0, length: textView.documentLength), withText: "# just a comment\n")

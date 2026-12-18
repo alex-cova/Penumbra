@@ -106,17 +106,18 @@ enum HTTPClient {
         _ request: HTTPPreparedRequest,
         session: URLSession? = nil,
         cookies: HTTPCookieJar? = nil,
-        cnonce: String? = nil
+        cnonce: String? = nil,
+        timeout: TimeInterval = requestTimeout
     ) async throws -> (HTTPURLResponse, Data) {
         let ownsSession = session == nil
-        let active = session ?? makeSession(options: request.options, cookies: cookies)
+        let active = session ?? makeSession(options: request.options, cookies: cookies, timeout: timeout)
         defer {
             if ownsSession {
                 active.finishTasksAndInvalidate()
             }
         }
 
-        var urlRequest = makeURLRequest(request)
+        var urlRequest = makeURLRequest(request, timeout: timeout)
         do {
             let (response, data) = try await perform(urlRequest, session: active)
             guard let login = request.digest,
@@ -143,25 +144,43 @@ enum HTTPClient {
         }
     }
 
-    static func makeSession(options: HTTPRequestOptions, cookies: HTTPCookieJar?) -> URLSession {
-        let configuration = configuration(for: options, cookies: cookies)
+    static func makeSession(
+        options: HTTPRequestOptions,
+        cookies: HTTPCookieJar?,
+        timeout: TimeInterval = requestTimeout,
+        maximumConnectionsPerHost: Int? = nil
+    ) -> URLSession {
+        let configuration = configuration(
+            for: options,
+            cookies: cookies,
+            timeout: timeout,
+            maximumConnectionsPerHost: maximumConnectionsPerHost
+        )
         let delegate = HTTPSessionDelegate(followRedirects: options.followRedirects)
         return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
 
-    static func configuration(for options: HTTPRequestOptions, cookies: HTTPCookieJar?) -> URLSessionConfiguration {
+    static func configuration(
+        for options: HTTPRequestOptions,
+        cookies: HTTPCookieJar?,
+        timeout: TimeInterval = requestTimeout,
+        maximumConnectionsPerHost: Int? = nil
+    ) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.timeoutIntervalForRequest = requestTimeout
-        configuration.timeoutIntervalForResource = requestTimeout
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout
         configuration.httpShouldSetCookies = options.useCookieJar
         configuration.httpCookieAcceptPolicy = options.useCookieJar ? .always : .never
         configuration.httpCookieStorage = options.useCookieJar ? (cookies?.storage ?? HTTPCookieStorage()) : nil
+        if let maximumConnectionsPerHost {
+            configuration.httpMaximumConnectionsPerHost = max(1, maximumConnectionsPerHost)
+        }
         return configuration
     }
 
-    private static func makeURLRequest(_ request: HTTPPreparedRequest) -> URLRequest {
-        var urlRequest = URLRequest(url: request.url, timeoutInterval: requestTimeout)
+    private static func makeURLRequest(_ request: HTTPPreparedRequest, timeout: TimeInterval) -> URLRequest {
+        var urlRequest = URLRequest(url: request.url, timeoutInterval: timeout)
         urlRequest.httpMethod = request.method
         urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
         for (name, value) in request.headers {

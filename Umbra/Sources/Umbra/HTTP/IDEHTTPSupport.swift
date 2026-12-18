@@ -29,6 +29,14 @@ final class IDEHTTPSupport {
     private var sendTask: Task<Void, Never>?
     /// What the last `send` was given, so the response panel can send the same request again.
     private var lastRequest: (text: String, caretUTF16Offset: Int, fileURL: URL?)?
+    /// The Repeated Requests or Benchmark sheet, presented by the window.
+    var loadDraft: IDEHTTPLoadDraft?
+    private(set) var showsBenchmark = false
+    private(set) var benchmarkChart: [HTTPLoadChartPoint] = []
+    private(set) var benchmarkSummary: HTTPLoadSummary?
+    private(set) var benchmarkCompleted = 0
+    private(set) var benchmarkErrors = 0
+    private(set) var benchmarkRequestsPerSecond = 0.0
 
     var canResend: Bool {
         lastRequest != nil && !isSending
@@ -56,6 +64,7 @@ final class IDEHTTPSupport {
     func send(text: String, caretUTF16Offset: Int, fileURL: URL?) {
         cancel()
         lastRequest = (text, caretUTF16Offset, fileURL)
+        clearBenchmark()
         responseLog.reset()
         isSending = true
 
@@ -114,6 +123,131 @@ final class IDEHTTPSupport {
             isSending = false
             sendTask = nil
         }
+    }
+
+    func presentLoadSheet(kind: IDEHTTPLoadDraft.Kind, line: Int, fileURL: URL?) {
+        loadDraft = IDEHTTPLoadDraft(kind: kind, line: line, fileURL: fileURL)
+    }
+
+    func repeatRequests(
+        text: String,
+        caretUTF16Offset: Int,
+        fileURL: URL?,
+        options: HTTPRepeatOptions
+    ) {
+        cancel()
+        clearBenchmark()
+        responseLog.reset()
+        isSending = true
+        sendTask = Task { @MainActor in
+            let started = Date()
+            do {
+                let blueprint = try HTTPRequestParser.makeBlueprint(
+                    text: text, caretUTF16Offset: caretUTF16Offset, fileURL: fileURL
+                )
+                let preview = try blueprint.prepare(globals: globals.snapshot())
+                responseLog.appendRequest(HTTPClient.formatRequest(preview))
+                responseLog.appendNote("Repeating \(options.clamped().count) times")
+                let cookies = preview.options.useCookieJar ? cookieJar : nil
+                let result = await HTTPLoadRunner.repeatRequests(
+                    blueprint: blueprint,
+                    options: options,
+                    globals: globals.snapshot(),
+                    cookies: cookies
+                )
+                for (offset, sample) in result.samples.enumerated() {
+                    responseLog.appendNote(HTTPLoadStats.compactLine(index: offset + 1, sample: sample))
+                }
+                if let response = result.lastResponse, let data = result.lastData {
+                    responseLog.appendResponse(HTTPClient.formatResponse(response, data: data))
+                    responseLog.markFinished(
+                        statusCode: response.statusCode,
+                        duration: Date().timeIntervalSince(started)
+                    )
+                } else {
+                    if result.cancelled {
+                        responseLog.appendNote("Stopped")
+                    }
+                    responseLog.markFinished(statusCode: nil, duration: Date().timeIntervalSince(started))
+                }
+            } catch {
+                responseLog.appendError(error.localizedDescription)
+                responseLog.markFinished(statusCode: nil, duration: Date().timeIntervalSince(started))
+            }
+            isSending = false
+            sendTask = nil
+        }
+    }
+
+    func benchmark(
+        text: String,
+        caretUTF16Offset: Int,
+        fileURL: URL?,
+        options: HTTPBenchmarkOptions
+    ) {
+        cancel()
+        clearBenchmark()
+        showsBenchmark = true
+        responseLog.reset()
+        isSending = true
+        sendTask = Task { @MainActor in
+            do {
+                let blueprint = try HTTPRequestParser.makeBlueprint(
+                    text: text, caretUTF16Offset: caretUTF16Offset, fileURL: fileURL
+                )
+                let preview = try blueprint.prepare(globals: globals.snapshot())
+                let cookies = preview.options.useCookieJar ? cookieJar : nil
+                let result = await HTTPLoadRunner.benchmark(
+                    blueprint: blueprint,
+                    options: options,
+                    globals: globals.snapshot(),
+                    cookies: cookies,
+                    onProgress: { progress in
+                        Task { @MainActor in
+                            self.benchmarkChart = progress.chart
+                            self.benchmarkCompleted = progress.completed
+                            self.benchmarkErrors = progress.errors
+                            self.benchmarkRequestsPerSecond = progress.requestsPerSecond
+                        }
+                    }
+                )
+                benchmarkChart = result.chart
+                benchmarkSummary = result.summary
+                benchmarkCompleted = result.summary.completed
+                benchmarkErrors = result.summary.errors
+                benchmarkRequestsPerSecond = result.summary.requestsPerSecond
+                responseLog.appendNote(result.summary.text)
+                if result.cancelled {
+                    responseLog.appendNote("Stopped")
+                }
+                responseLog.markFinished(
+                    statusCode: result.summary.status2xx > 0 ? 200 : nil,
+                    duration: result.summary.duration
+                )
+            } catch {
+                showsBenchmark = false
+                responseLog.appendError(error.localizedDescription)
+                responseLog.markFinished(statusCode: nil, duration: 0)
+            }
+            isSending = false
+            sendTask = nil
+        }
+    }
+
+    func reportLoadError(_ message: String) {
+        clearBenchmark()
+        responseLog.reset()
+        responseLog.appendError(message)
+        responseLog.markFinished(statusCode: nil, duration: 0)
+    }
+
+    private func clearBenchmark() {
+        showsBenchmark = false
+        benchmarkChart = []
+        benchmarkSummary = nil
+        benchmarkCompleted = 0
+        benchmarkErrors = 0
+        benchmarkRequestsPerSecond = 0
     }
 
     // MARK: - GraphQL schemas

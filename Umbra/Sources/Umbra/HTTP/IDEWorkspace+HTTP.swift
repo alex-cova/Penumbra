@@ -47,6 +47,82 @@ extension IDEWorkspace {
         bottomTabs.show(.http)
     }
 
+    /// Right-click on the play button for the request that starts on `line`.
+    func showHTTPGutterMenu(atLine line: Int, from textView: TextView, fileURL: URL?) {
+        guard HTTPRequestParser.requestLocations(in: textView.text).contains(where: { $0.startLine == line }) else {
+            return
+        }
+        let menu = IDEHTTPGutterMenu.make(
+            canStop: httpSupport.isSending,
+            send: { [weak self, weak textView] in
+                guard let self, let textView else { return }
+                self.sendHTTPRequest(atLine: line, from: textView, fileURL: fileURL)
+            },
+            repeated: { [weak self] in
+                self?.presentHTTPLoadSheet(.repeated, line: line, fileURL: fileURL)
+            },
+            benchmark: { [weak self] in
+                self?.presentHTTPLoadSheet(.benchmark, line: line, fileURL: fileURL)
+            },
+            stop: { [weak self] in
+                self?.httpSupport.cancel()
+            }
+        )
+        IDEHTTPGutterMenu.popUp(menu, in: textView)
+    }
+
+    func presentHTTPLoadSheet(_ kind: IDEHTTPLoadDraft.Kind, line: Int, fileURL: URL?) {
+        httpSupport.presentLoadSheet(kind: kind, line: line, fileURL: fileURL)
+    }
+
+    /// Tools ▸ HTTP: Repeated Requests / Benchmark for the request at the caret.
+    func presentActiveHTTPLoadSheet(_ kind: IDEHTTPLoadDraft.Kind) {
+        guard runEligibility.httpFileCanSend else { return }
+        let textView = host(for: workbench.activePaneID).textView
+        let caret = textView.selectedRange.location
+        let locations = HTTPRequestParser.requestLocations(in: textView.text)
+        let line = locations.first(where: { $0.utf16Range.contains(caret) })?.startLine
+            ?? locations.first?.startLine
+        guard let line else { return }
+        presentHTTPLoadSheet(kind, line: line, fileURL: workbench.activePane.selectedDocument?.url)
+    }
+
+    func startHTTPRepeat(line: Int, fileURL: URL?, options: HTTPRepeatOptions) {
+        startHTTPLoad(line: line, fileURL: fileURL) { support, text, caret, url in
+            support.repeatRequests(text: text, caretUTF16Offset: caret, fileURL: url, options: options)
+        }
+    }
+
+    func startHTTPBenchmark(line: Int, fileURL: URL?, options: HTTPBenchmarkOptions) {
+        startHTTPLoad(line: line, fileURL: fileURL) { support, text, caret, url in
+            support.benchmark(text: text, caretUTF16Offset: caret, fileURL: url, options: options)
+        }
+    }
+
+    private func startHTTPLoad(
+        line: Int,
+        fileURL: URL?,
+        run: @escaping (IDEHTTPSupport, String, Int, URL?) -> Void
+    ) {
+        showHTTPResponse()
+        Task { @MainActor [weak self] in
+            await self?.saveHTTPFileBeforeSending(at: fileURL)
+            guard let self else { return }
+            let textView: TextView
+            if let fileURL, let (pane, _) = self.paneAndDocument(matching: fileURL) {
+                textView = self.host(for: pane.id).textView
+            } else {
+                textView = self.host(for: self.workbench.activePaneID).textView
+            }
+            let text = textView.text
+            guard let location = HTTPRequestParser.requestLocations(in: text).first(where: { $0.startLine == line }) else {
+                self.httpSupport.reportLoadError("No HTTP request found on that line.")
+                return
+            }
+            run(self.httpSupport, text, location.utf16Range.lowerBound, fileURL)
+        }
+    }
+
     /// A hover window's action button. `###@scheme:` hovers offer opening the schema beside
     /// the `.http` file; anything else is ignored.
     func handleHoverAction(_ action: HoverAction) {

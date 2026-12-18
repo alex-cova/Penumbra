@@ -493,6 +493,14 @@ public struct IDERootView: View {
                 .environment(workspace)
                 .preferredColorScheme(IDEAppearance.preferredColorScheme)
         }
+        .sheet(item: Binding(
+            get: { workspace.httpSupport.loadDraft },
+            set: { workspace.httpSupport.loadDraft = $0 }
+        )) { draft in
+            IDEHTTPLoadSheet(draft: draft)
+                .environment(workspace)
+                .preferredColorScheme(IDEAppearance.preferredColorScheme)
+        }
         .modifier(IDEDatabaseWindowSheets(workspace: workspace))
     }
 

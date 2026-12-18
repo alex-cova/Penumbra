@@ -930,7 +930,7 @@ struct IDEHTTPConsoleControls: View {
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(Color.httpStatus(statusCode) ?? IDEAppearance.ColorToken.muted)
             } else if workspace.httpSupport.isSending {
-                Text("Sending…")
+                Text(workspace.httpSupport.showsBenchmark ? "Benchmarking…" : "Sending…")
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
             }
@@ -938,6 +938,13 @@ struct IDEHTTPConsoleControls: View {
                 Text(String(format: "%.0f ms", duration * 1000))
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
+            }
+            IDEIconButton(
+                systemImage: "stop.fill",
+                help: "Stop HTTP Request",
+                isDisabled: !workspace.httpSupport.isSending
+            ) {
+                workspace.httpSupport.cancel()
             }
             IDEIconButton(
                 systemImage: "arrow.clockwise",
@@ -951,7 +958,12 @@ struct IDEHTTPConsoleControls: View {
     }
 
     private func copyOutput() {
-        let text = workspace.httpSupport.responseLog.lines.map(\.text).joined(separator: "\n")
+        let text: String
+        if workspace.httpSupport.showsBenchmark, let summary = workspace.httpSupport.benchmarkSummary {
+            text = summary.text
+        } else {
+            text = workspace.httpSupport.responseLog.lines.map(\.text).joined(separator: "\n")
+        }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)

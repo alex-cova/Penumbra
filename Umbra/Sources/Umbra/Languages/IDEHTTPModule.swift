@@ -12,6 +12,10 @@ struct IDEHTTPModule: IDELanguageModule {
         [
             EditorCommand(id: "app.http.sendRequest", title: "HTTP: Send Request", group: "HTTP",
                           action: { [weak workspace] in workspace?.sendActiveHTTPRequest() }),
+            EditorCommand(id: "app.http.repeatRequests", title: "HTTP: Repeated Requests", group: "HTTP",
+                          action: { [weak workspace] in workspace?.presentActiveHTTPLoadSheet(.repeated) }),
+            EditorCommand(id: "app.http.benchmark", title: "HTTP: Benchmark", group: "HTTP",
+                          action: { [weak workspace] in workspace?.presentActiveHTTPLoadSheet(.benchmark) }),
             EditorCommand(id: "app.http.showResponse", title: "HTTP: Show Response", group: "HTTP",
                           action: { [weak workspace] in workspace?.showHTTPResponse() }),
             EditorCommand(id: "app.http.refreshGraphQLSchema", title: "HTTP: Refresh GraphQL Schema", group: "HTTP",
@@ -54,11 +58,19 @@ struct IDEHTTPModule: IDELanguageModule {
                 ))
             },
             content: { workspace in
-                AnyView(IDEHTTPResponseView(
-                    log: workspace.httpSupport.responseLog,
-                    fontName: workspace.preferences.fontName,
-                    fontSize: workspace.preferences.fontSize
-                ))
+                if workspace.httpSupport.showsBenchmark {
+                    AnyView(IDEHTTPBenchmarkView(
+                        support: workspace.httpSupport,
+                        fontName: workspace.preferences.fontName,
+                        fontSize: workspace.preferences.fontSize
+                    ))
+                } else {
+                    AnyView(IDEHTTPResponseView(
+                        log: workspace.httpSupport.responseLog,
+                        fontName: workspace.preferences.fontName,
+                        fontSize: workspace.preferences.fontSize
+                    ))
+                }
             },
             controls: { _ in AnyView(IDEHTTPConsoleControls()) }
         )]
@@ -86,8 +98,14 @@ private struct IDEHTTPCommands: View {
         Button("Send Request", systemImage: "paperplane.fill", action: { workspace?.sendActiveHTTPRequest() })
             .menuShortcut(.sendHTTPRequest, in: preset)
             .disabled(!(workspace?.runEligibility.httpFileCanSend ?? false))
+        Button("Repeated Requests…", action: { workspace?.presentActiveHTTPLoadSheet(.repeated) })
+            .disabled(!(workspace?.runEligibility.httpFileCanSend ?? false) || (workspace?.httpSupport.isSending ?? false))
+        Button("Benchmark…", action: { workspace?.presentActiveHTTPLoadSheet(.benchmark) })
+            .disabled(!(workspace?.runEligibility.httpFileCanSend ?? false) || (workspace?.httpSupport.isSending ?? false))
+        Button("Stop", action: { workspace?.httpSupport.cancel() })
+            .disabled(!(workspace?.httpSupport.isSending ?? false))
         Button("Show Response", action: { workspace?.showHTTPResponse() })
-            .disabled(workspace?.httpSupport.responseLog.lines.isEmpty ?? true)
+            .disabled((workspace?.httpSupport.responseLog.lines.isEmpty ?? true) && !(workspace?.httpSupport.showsBenchmark ?? false))
         Button("Refresh GraphQL Schema", action: { workspace?.refreshGraphQLSchema() })
     }
 }

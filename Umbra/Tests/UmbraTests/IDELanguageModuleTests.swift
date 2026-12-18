@@ -44,11 +44,11 @@ final class IDELanguageModuleTests: XCTestCase {
         let commands = IDEHTTPModule().commands(for: makeWorkspace())
         XCTAssertEqual(
             commands.map(\.id),
-            ["app.http.sendRequest", "app.http.showResponse", "app.http.refreshGraphQLSchema"]
+            ["app.http.sendRequest", "app.http.repeatRequests", "app.http.benchmark", "app.http.showResponse", "app.http.refreshGraphQLSchema"]
         )
         XCTAssertEqual(
             commands.map(\.title),
-            ["HTTP: Send Request", "HTTP: Show Response", "HTTP: Refresh GraphQL Schema"]
+            ["HTTP: Send Request", "HTTP: Repeated Requests", "HTTP: Benchmark", "HTTP: Show Response", "HTTP: Refresh GraphQL Schema"]
         )
         XCTAssertEqual(Set(commands.map(\.group)), ["HTTP"])
     }
