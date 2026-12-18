@@ -9,6 +9,33 @@ struct IDEAIModeView: View {
     @Binding var inspectorWidth: Double
     @State private var rowWidth = 0.0
 
+    private var address: IDEAIThreadAddress? {
+        workspace.mode.aiTab == .code ? workspace.aiMode.presentedThread : nil
+    }
+
+    // A borrowed view model only while the panel is on screen. It never bootstraps an
+    // editor, registers a window or owns the background controller's lifetime.
+    @State private var panelHost: IDEWorkspace?
+
+    private var context: IDEAgentProjectContext? {
+        guard let address, let (owner, chat) = IDEAIProjectThreads.shared.resolve(address),
+              owner.agent.selectedID == chat.id else { return nil }
+        return owner
+    }
+
+    private var project: IDEWorkspace? {
+        guard let context else { return nil }
+        if context.backgroundRoot == nil { return context.bridge.workspace }
+        return panelHost?.agentContext === context ? panelHost : nil
+    }
+
+    /// What the borrowed presentation host stands for. The context itself, not its root: two contexts can
+    /// share a root (a closed background project opened again), and a reattach keeps the id but drops the
+    /// background root, which must also retire the host.
+    static func hostKey(for context: IDEAgentProjectContext?) -> String? {
+        context.map { "\($0.id)|\($0.backgroundRoot?.path ?? "")" }
+    }
+
     private var showsSidebar: Bool { workspace.mode.showsAISidebar && !workspace.mode.showsChatEditor }
 
     private var fit: IDESidePanelFit {
@@ -23,7 +50,7 @@ struct IDEAIModeView: View {
     }
 
     /// Changes, Plan and Browser sit beside Code's conversation only.
-    private var showsInspector: Bool { workspace.mode.aiTab == .code && workspace.mode.showsAIInspector }
+    private var showsInspector: Bool { workspace.mode.aiTab == .code && workspace.mode.showsAIInspector && (address == nil || project != nil) }
 
     var body: some View {
         let fit = fit
@@ -39,7 +66,14 @@ struct IDEAIModeView: View {
                     maxWidth: { fit.maxWidth(of: .aiSidebar) }
                 )
             }
-            IDEAIMainView()
+            Group {
+                if let address {
+                    IDEAIProjectConversation(address: address, owner: project)
+                        .id(address)
+                } else {
+                    IDEAIMainView()
+                }
+            }
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                 .idePanel()
             if showsInspector && !workspace.mode.showsChatEditor {
@@ -47,7 +81,8 @@ struct IDEAIModeView: View {
                     width: fit.binding(.aiInspector, $inspectorWidth), edge: .trailing,
                     maxWidth: { fit.maxWidth(of: .aiInspector) }
                 )
-                IDEAIInspector()
+                IDEAIInspector(project: project)
+                    .id(address)
                     .frame(width: fit.width(of: .aiInspector, stored: inspectorWidth))
                     .idePanel()
                     .ideTransition(.opacity)
@@ -55,6 +90,19 @@ struct IDEAIModeView: View {
             Color.clear.frame(width: IDEAppearance.Spacing.panelGap)
         }
         .frame(minWidth: 0, maxWidth: .infinity)
+        .onChange(of: Self.hostKey(for: context), initial: true) {
+            panelHost?.teardown()
+            panelHost = nil
+            if let context, context.backgroundRoot != nil {
+                let host = IDEWorkspace(databaseSupport: IDEDatabaseSupport(), presenting: context)
+                host.agentEntry.backgroundViewer = workspace
+                panelHost = host
+            }
+        }
+        .onDisappear {
+            panelHost?.teardown()
+            panelHost = nil
+        }
         .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { rowWidth = $0 }
         // Same spring and fade as the editor's sidebars.
         .ideAnimation(IDEAppearance.Motion.pane, value: workspace.mode.showsAISidebar)

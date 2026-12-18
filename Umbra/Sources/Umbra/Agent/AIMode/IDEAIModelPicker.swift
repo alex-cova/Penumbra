@@ -43,7 +43,10 @@ struct IDEAIModelPicker: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize()
+        // AppKit flattens the menu label, so its own width cap alone cannot constrain
+        // the button. Let ViewThatFits measure the capped control in narrow inspectors.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: maxLabelWidth)
         .help(helpText)
         .accessibilityLabel("Model: \(plainLabel)")
         // The lists of Ollama and Meta models are read when the menu is first shown, not on every redraw. Meta's

@@ -30,6 +30,7 @@ final class IDEAIModeController {
     @ObservationIgnored let browserPageInfo = IDEAIBrowserPageInfo()
     /// What to do in AI mode once the folder being opened here is the project; see `applyOpen`.
     var pendingOpen: IDEAIOpenRequest?
+    var presentedThread: IDEAIThreadAddress?
     /// The Manage Models sheet of AI mode.
     var isModelsPresented = false
     /// The guided "Set up a model" sheet of AI mode, for the tab that asked.
@@ -105,6 +106,7 @@ final class IDEAIModeController {
 
     /// Shows this window's project in AI mode, on the chat the request names. The project must be open.
     func applyOpen(_ request: IDEAIOpenRequest) {
+        presentedThread = nil
         host?.mode.showAIMode(tab: .code)
         if let chat = request.resumeChat { host?.agent.resume(chat) }
     }

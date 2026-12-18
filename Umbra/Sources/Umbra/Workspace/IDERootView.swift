@@ -997,7 +997,7 @@ final class IDEWindowCloseGuard: NSObject, NSWindowDelegate {
             workspace.notifyDatabaseCloseBlocker(message)
             return false
         }
-        if !hasConfirmedClose, let workspace, workspace.hasUnsavedDocuments {
+        if !hasConfirmedClose, let workspace, workspace.hasUnsavedDocuments || workspace.agent.activeThreadCount > 0 {
             // Saving is asynchronous: refuse now, and close again when the editors are on disk.
             Task { @MainActor [weak self, weak sender] in
                 guard await workspace.confirmCloseWindow(), let self, let sender else {

@@ -77,6 +77,11 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         // main actor take the results of work a view started.
         try? await Task.sleep(for: .milliseconds(400))
         host.layoutSubtreeIfNeeded()
+        if name == "background-project-thread" {
+            // The project panel mounts after the outer view has acquired its presentation host.
+            try await Task.sleep(for: .milliseconds(350))
+            host.layoutSubtreeIfNeeded()
+        }
         XCTAssertGreaterThan(host.fittingSize.width, 0)
         guard let directory = ProcessInfo.processInfo.environment["AI_MODE_PNG_DIR"],
               let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
@@ -459,6 +464,46 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         for _ in 0..<300 where workspace.aiChat.selected.isRunning { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(workspace.aiChat.selected.entries.count, 2)
         try await render("chat-conversation")
+    }
+
+    func testBackgroundProjectThread() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.mode.showAIMode(tab: .code)
+        workspace.mode.showsAIInspector = true
+        let registry = IDEAIProjectThreads.shared
+        let folder = base.appendingPathComponent("Compiler", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        registry.open(folder, from: workspace)
+        let context = try XCTUnwrap(registry.backgroundProject(at: folder))
+        defer { registry.closeBackground(context) }
+        context.agent.selected.customTitle = "Review compiler changes"
+        context.agent.selected.appendNotice("Checking parser tests.")
+        try await render("background-project-thread")
+        XCTAssertNil(context.bridge.workspace)
+        XCTAssertEqual(workspace.projectRootURL?.lastPathComponent, "MyProject")
+        XCTAssertTrue(context.agent.host === context.bridge)
+    }
+
+    func testViewingAnotherProjectsThread() async throws {
+        let owner = IDEWorkspace()
+        let root = base.appendingPathComponent("Compiler", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        owner.project.setRoot(root)
+        IDEAIProjectThreads.shared.register(owner)
+        defer { owner.teardown() }
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        workspace.mode.showAIMode(tab: .code)
+        workspace.mode.showsAIInspector = true
+        workspace.mode.aiInspectorTab = .changes
+        let chat = owner.agent.selected
+        chat.customTitle = "Add parser tests"
+        chat.appendNotice("Reviewing changes in the compiler.")
+        let address = try XCTUnwrap(IDEAIProjectThreads.shared.address(
+            root: root.path, session: chat.conversationID, excluding: workspace.agent))
+        IDEAIProjectThreads.shared.present(address, in: workspace)
+        try await render("remote-project-thread")
+        XCTAssertEqual(workspace.aiMode.presentedThread, address)
+        XCTAssertEqual(workspace.projectRootURL?.lastPathComponent, "MyProject")
     }
 
     func testParallelCodeThreads() async throws {

@@ -4,6 +4,9 @@ import SwiftUI
 struct IDEAgentThreadRow: View {
     let agent: IDEAgentController
     let conversation: IDEAgentConversation
+    var remote: IDEAIThreadAddress?
+    var isPresented = true
+    let select: () -> Void
     let rename: () -> Void
 
     private var status: IDEAISidebarRow.Status {
@@ -29,9 +32,9 @@ struct IDEAgentThreadRow: View {
         let savedID = conversation.conversationID
         HStack(spacing: 2) {
             IDEAISidebarRow(
-                title: conversation.title, isSelected: tab == agent.selectedID,
+                title: conversation.title, isSelected: isPresented && (remote != nil || tab == agent.selectedID),
                 subtitle: conversation.pendingLoadID == nil ? detail : nil, status: status,
-                action: { agent.select(tab) })
+                action: select)
             if conversation.isRunning {
                 IDEIconButton(systemImage: "stop.fill", help: "Stop “\(conversation.title)”") {
                     agent.stopThread(tab: tab, receipt: receipt)
@@ -40,10 +43,14 @@ struct IDEAgentThreadRow: View {
             }
         }
         .contextMenu {
-            Button("Rename…", action: rename)
+            if let remote {
+                Button("Show Project Window") { IDEAIProjectThreads.shared.focus(remote) }
+            } else {
+                Button("Rename…", action: rename)
+            }
             if conversation.isRunning {
                 Button("Stop") { agent.stopThread(tab: tab, receipt: receipt) }
-            } else {
+            } else if remote == nil {
                 Button("Archive") { agent.setArchived(true, id: savedID) }
                     .disabled(!agent.canArchive(conversation))
                 Button("Close") { agent.close(tab) }

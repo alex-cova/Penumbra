@@ -77,7 +77,7 @@ extension IDEAgentController {
     }
 
     /// External agents run their own servers, and a delegated worker has none.
-    private var offersMCP: Bool { !selected.isACPConversation && selected.delegation == nil }
+    private var offersMCP: Bool { selected.repositoryScope == nil && !selected.isACPConversation && selected.delegation == nil }
 
     static func unknownCommandNotice(_ name: String) -> String {
         "There is no command or skill named /\(name) here, so it was sent to the agent as a message. /help lists the commands."

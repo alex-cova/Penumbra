@@ -95,6 +95,7 @@ final class IDEWindowRegistry {
     /// not also the window a queued folder or file request is waiting for.
     func register(_ workspace: IDEWorkspace, restoredFromJob: Bool = false) {
         guard !workspaces.contains(where: { $0 === workspace }) else { return }
+        IDEAIProjectThreads.shared.register(workspace)
         hasHadWindow = true
         let current = workspaces
         entries.append(WeakWorkspace(workspace: workspace))
@@ -118,6 +119,7 @@ final class IDEWindowRegistry {
     /// when it was the last window with content.
     func unregister(_ workspace: IDEWorkspace) {
         entries.removeAll { $0.workspace == nil || $0.workspace === workspace }
+        IDEAIProjectThreads.shared.unregister(workspace)
         IDESettingsPresentation.shared.workspaceDidClose(workspace)
     }
 
@@ -442,6 +444,7 @@ final class IDEWindowRegistry {
     /// Quitting: stop what every window started (debug sessions, Gradle runs, watchers), so nothing
     /// outlives the app. Call after saving.
     func tearDownAll() {
+        IDEAIProjectThreads.shared.shutdown()
         for workspace in workspaces {
             workspace.teardown()
         }

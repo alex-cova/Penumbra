@@ -111,6 +111,13 @@ final class IDEProjectModel {
     /// the detached fill, and raise it when they need the whole tree before `setRoot` returns.
     nonisolated(unsafe) static var maxSyncBuildDirectories = 12
 
+    /// Names the folder without reading it: no listing, tree or generation change. For a window-less
+    /// presentation host (`IDEWorkspace(presenting:)`) that only says which project it stands for;
+    /// the Explorer never shows it.
+    func setRootWithoutTree(_ url: URL?) {
+        rootURL = url
+    }
+
     func setRoot(_ url: URL?) {
         rootURL = url
         generation += 1

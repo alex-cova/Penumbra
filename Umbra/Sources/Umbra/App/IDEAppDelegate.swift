@@ -94,6 +94,13 @@ public final class IDEAppDelegate: NSObject, NSApplicationDelegate {
                 return .terminateCancel
             }
         }
+        if IDEAIProjectThreads.shared.background.contains(where: { $0.agent.activeThreadCount > 0 }) {
+            var alert = IDEAlert.confirm(
+                "Stop background agents and quit?",
+                detail: "Background projects stay active while Umbra is running. Quitting interrupts their active threads.",
+                confirm: "Stop and Quit")
+            guard alert.runModal() == alert.confirmIndex else { return .terminateCancel }
+        }
         guard registry.hasUnsavedDocuments else {
             registry.noteTermination()
             return .terminateNow

@@ -89,6 +89,9 @@ struct IDEAgentPanelChipRow: View {
                     IDEACPConfigChip(conversation: agent.selected)
                 }
             }
+            if !isAIMode {
+                IDEAgentRepositoryPicker(conversation: agent.selected).id(agent.selected.id)
+            }
             Spacer(minLength: IDEAppearance.Spacing.sm)
             if density == .full {
                 if let fraction = agent.selected.contextFraction {

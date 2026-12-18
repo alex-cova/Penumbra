@@ -469,6 +469,9 @@ extension IDEWorkspace {
     /// The window is going away: stop being a target for menu commands and external opens, then
     /// stop everything it started.
     func windowWillClose() {
+        if agentContext.keepsRunningOnWindowClose, !IDEWindowRegistry.shared.isTerminating {
+            IDEAIProjectThreads.shared.detach(self)
+        }
         IDEWindowRegistry.shared.unregister(self)
         teardown()
     }
@@ -521,7 +524,7 @@ extension IDEWorkspace {
         }
         blame.cancelAll()
         changeMarkers.cancelAll()
-        agent.teardown()
+        if !presentsBackgroundAgent, agentContext.backgroundRoot == nil { agentContext.close() }
         aiChat.teardown()
         databaseSupport.closeAll()
         diffs.closeAllDiffSessions()

@@ -15,7 +15,7 @@ final class IDEAgentController {
     private(set) var conversations: [IDEAgentConversation]
     private(set) var selectedID: UUID
     /// Which chat is changing which file, shared by all of them.
-    @ObservationIgnored let fileClaims = IDEAgentFileClaims()
+    @ObservationIgnored let fileClaims: IDEAgentFileClaims
     /// The commands and skills on offer.
     @ObservationIgnored private(set) var commandCatalog: IDEAgentCommandCatalog!
     /// The window's MCP servers, shared by its chats.
@@ -44,6 +44,9 @@ final class IDEAgentController {
     @ObservationIgnored private var promptStashes: [String: IDEAgentPromptStash] = [:]
     /// Whether the user is looking at this window (it is the key window). Without an answer, assume yes.
     @ObservationIgnored var isUserWatching: (() -> Bool)?
+    /// Whether another window, the key one, is showing this chat of a project it does not own
+    /// (`IDEAIProjectThreads.present`). That user is looking at it too.
+    @ObservationIgnored var isPresentedElsewhere: ((UUID) -> Bool)?
     /// Tells the user something about a chat they are not looking at: the chat's id, a title, a detail.
     @ObservationIgnored var onNotify: ((_ chat: UUID, _ title: String, _ detail: String?, _ severity: IDENotificationSeverity) -> Void)?
     /// Opens Settings ▸ Agent (`/permissions`); set by the window.
@@ -155,12 +158,14 @@ final class IDEAgentController {
 
     init(
         settings: IDEAgentSettings = .shared,
+        fileClaims: IDEAgentFileClaims = IDEAgentFileClaims(),
         store: SessionStore? = nil,
         appPermissionsFile: URL? = nil,
         commandsHome: URL? = nil,
         commandsAppSupport: URL? = nil,
         clientFactory: @escaping @MainActor (IDEAgentSettings) throws -> any LLMClient = { try $0.makeClient() }
     ) {
+        self.fileClaims = fileClaims
         self.settings = settings
         self.store = store
         self.appPermissionsFile = appPermissionsFile
@@ -314,6 +319,27 @@ final class IDEAgentController {
         try? FileManager.default.removeItem(at: file)
     }
 
+    var activeThreadCount: Int {
+        conversations.filter {
+            $0.isRunning || $0.changingWorktree || $0.jobs.hasRunning || $0.isLooping || !$0.subagents.live.isEmpty
+        }.count
+    }
+
+    /// Save interrupted sessions against the outgoing root, before the bridge points elsewhere.
+    func detachProjectThreads() {
+        workers.cancelPending()
+        releaseClosed()
+        let previous = conversations
+        withoutLayoutNotifications {
+            let fresh = addConversation()
+            conversations = [fresh]
+            previous.forEach { $0.teardown() }
+            history = []
+            archivedThreads = []
+            didRestore = false
+        }
+    }
+
     // MARK: - History
 
     /// Brings back the project's most recent conversation the first time the agent is used in a
@@ -345,6 +371,11 @@ final class IDEAgentController {
     /// Shows a saved conversation: in the tab that already has it, else in the selected chat if that is
     /// empty, else in a new one. Never over a chat that has something in it.
     func resume(_ id: UUID) {
+        if let root = projectRoot?.path,
+           let address = IDEAIProjectThreads.shared.address(root: root, session: id, excluding: self) {
+            IDEAIProjectThreads.shared.focus(address)
+            return
+        }
         if let store, let root = projectRoot, store.isArchived(id, root: root.path) { return }
         // A chat closed a moment ago is opened from disk now; its Undo would bring back a second tab of it.
         releaseClosed(holding: id)
@@ -525,7 +556,9 @@ final class IDEAgentController {
 
     /// Whether the user can see this chat right now: the window is active, the panel is open, and it is the chat shown.
     func isInView(_ conversation: IDEAgentConversation) -> Bool {
-        conversation.id == selectedID && (isPanelVisible || isShownInAIMode) && (isUserWatching?() ?? true)
+        guard conversation.id == selectedID else { return false }
+        if (isPanelVisible || isShownInAIMode) && (isUserWatching?() ?? true) { return true }
+        return isPresentedElsewhere?(conversation.id) ?? false
     }
 
     private func notify(_ attention: IDEAgentConversation.Attention, from conversation: IDEAgentConversation) {
@@ -738,7 +771,8 @@ final class IDEAgentController {
             created.modelChoice = source.modelChoice
             created.bindProvider(IDEACPBinding(agentID: source.resolvedACPAgentID))
         }
-        created.adoptFork(entries: state.entries, items: state.items, title: state.title, archive: source.conversationArchive)
+        created.adoptFork(entries: state.entries, items: state.items, title: state.title, archive: source.conversationArchive,
+                          repositories: source.repositoryScope?.repositories ?? [])
         return created
     }
 
@@ -830,7 +864,10 @@ final class IDEAgentController {
         }
         refreshHistory()
         let titles = Dictionary(history.map { ($0.id, $0.title) }) { first, _ in first }
-        let saved = ids.filter { titles[$0] != nil }
+        let saved = ids.filter { id in
+            guard let root = projectRoot?.path, titles[id] != nil else { return false }
+            return IDEAIProjectThreads.shared.address(root: root, session: id, excluding: self) == nil
+        }
         guard !saved.isEmpty else {
             return
         }

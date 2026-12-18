@@ -13,7 +13,10 @@ import GitIntelligence
 final class IDEAgentBridge: IDEAgentHost {
     weak var workspace: IDEWorkspace?
 
-    init(workspace: IDEWorkspace) {
+    var backgroundRoot: URL?
+    private lazy var backgroundGit = IDEGitTrustRunner(base: IDEGitSupport.runner, trust: IDESharedServices.shared.gitTrust)
+
+    init(workspace: IDEWorkspace? = nil) {
         self.workspace = workspace
     }
 
@@ -24,6 +27,7 @@ final class IDEAgentBridge: IDEAgentHost {
     /// The open project, else (in AI mode only) a scratch folder, so Code can answer without one. The
     /// docked panel and the editor's agent entry points still need a real project.
     var agentProjectRoot: URL? {
+        if let backgroundRoot { return backgroundRoot }
         guard let workspace else {
             return nil
         }
@@ -183,6 +187,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentReplaceText(relativePath: String, expecting: String, edits: [AgentTextEdit]) async throws {
+        if let backgroundRoot {
+            return try await DiskAgentWorkspace(root: backgroundRoot).replaceText(path: relativePath, expecting: expecting, edits: edits)
+        }
         guard let workspace else {
             throw AgentWorkspaceError.readOnly
         }
@@ -203,6 +210,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentCreateFile(relativePath: String, contents: String) async throws {
+        if let backgroundRoot {
+            return try await DiskAgentWorkspace(root: backgroundRoot).createFile(path: relativePath, contents: contents)
+        }
         guard let workspace else {
             throw AgentWorkspaceError.readOnly
         }
@@ -213,6 +223,9 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentTrashFile(relativePath: String) async throws {
+        if let backgroundRoot {
+            return try await DiskAgentWorkspace(root: backgroundRoot).trashFile(path: relativePath)
+        }
         guard let workspace else {
             throw AgentWorkspaceError.readOnly
         }
@@ -352,7 +365,8 @@ final class IDEAgentBridge: IDEAgentHost {
 
     func agentCommandEnvironment() async -> [String: String] {
         guard let workspace else {
-            return AgentCommandEnvironment.make(javaHome: nil)
+            return AgentCommandEnvironment.make(javaHome: nil, loginPath: await IDELoginShellPath.shared.entries(),
+                                                extras: IDEAgentSettings.shared.commandEnvironment)
         }
         let javaHome = await workspace.javaSupport.jdk.resolveForGradle()?.installation.home
         let loginPath = await IDELoginShellPath.shared.entries()
@@ -422,7 +436,8 @@ final class IDEAgentBridge: IDEAgentHost {
     }
 
     func agentShowFile(relativePath: String, line: Int?, column: Int?) async throws {
-        await workspace?.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: relativePath, line: line, column: column))
+        guard let workspace else { throw ToolError("Open the project window to show files in the editor.") }
+        await workspace.agentEntry.openCitedFile(IDEAgentFileLinks.Reference(path: relativePath, line: line, column: column))
     }
 
     func agentRevealGradle() {
@@ -451,7 +466,7 @@ final class IDEAgentBridge: IDEAgentHost {
         workspace?.gitStatus.refresh(invalidating: paths)
     }
 
-    func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? SystemGitRunner() }
+    func agentGitRunner() -> any GitRunning { workspace?.gitStatus.gitRunner ?? backgroundGit }
 
     func agentPresentationAnchor() -> NSWindow? { workspace?.window }
 

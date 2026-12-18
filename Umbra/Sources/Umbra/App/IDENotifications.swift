@@ -12,6 +12,8 @@ enum IDENotificationAction: Equatable {
     case showCoverage
     /// Open the agent panel on this chat.
     case showAgentChat(UUID)
+    /// Show this thread of a background project (or of another window's project) in AI mode.
+    case showProjectThread(IDEAIThreadAddress)
     /// Show this file's tab (opening it if it was closed).
     case openFile(String)
     /// Select this file in Finder.

@@ -733,3 +733,118 @@ final class IDEAgentTabsTests: XCTestCase, @unchecked Sendable {
         XCTAssertGreaterThan(notifications, count, "and notifications are back afterwards")
     }
 }
+
+extension IDEAgentTabsTests {
+    func testRepositoryEditAndRevertAfterResume() async throws {
+        let peer = base.appendingPathComponent("peer")
+        try FileManager.default.createDirectory(at: peer, withIntermediateDirectories: true)
+        let file = peer.appendingPathComponent("A.txt")
+        try "two".write(to: file, atomically: true, encoding: .utf8)
+        let controller = makeController([MockLLMClient(turns: [
+            .toolCalls((id: "read", name: "read_file", arguments: #"{"path":"@repos/peer/A.txt"}"#)),
+            .toolCalls((id: "edit", name: "edit_file", arguments: #"{"path":"@repos/peer/A.txt","old_string":"two","new_string":"2"}"#)),
+            .text("done"), .text("checked"),
+        ])])
+        let chat = controller.selected
+        try chat.addRepository(peer)
+        XCTAssertFalse(chat.runShell("echo hello"))
+        try chat.setRepositoryAccess(.edit, id: "peer")
+        send(chat, "Edit A.txt in @repos/peer")
+        XCTAssertThrowsError(try chat.setRepositoryAccess(.revoked, id: "peer"))
+        await waitFor("edit finished") { !chat.isRunning }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "2")
+        XCTAssertEqual(disk("A.txt"), "one\ntwo\nthree\n")
+        let card = try XCTUnwrap(chat.entries.first { $0.kind == .changes })
+        XCTAssertEqual(card.fileChanges.first?.path, "@repos/peer/A.txt")
+        let id = chat.conversationID
+        controller.teardown()
+
+        let restored = makeController([])
+        restored.resume(id)
+        let resumed = restored.selected
+        XCTAssertEqual(resumed.repositoryScope?.active.first?.access, .edit)
+        let savedCard = try XCTUnwrap(resumed.entries.first { $0.kind == .changes })
+        try resumed.setRepositoryAccess(.read, id: "peer")
+        resumed.revert(entryID: savedCard.id)
+        await waitFor("read only blocks undo") { resumed.entries.contains { $0.kind == .error && $0.text.contains("@repos/peer") } }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "2")
+        try resumed.setRepositoryAccess(.edit, id: "peer")
+        resumed.revert(entryID: savedCard.id)
+        await waitFor("linked file reverted") { resumed.entries.contains { $0.isReverted } }
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "two")
+        XCTAssertEqual(disk("A.txt"), "one\ntwo\nthree\n")
+        let fork = await restored.fork(resumed.id)
+        XCTAssertEqual(fork?.repositoryScope?.repositories.first?.access, .revoked)
+        XCTAssertNil(fork?.repositoryScope?.repositories.first?.bookmark)
+        try resumed.setRepositoryAccess(.revoked, id: "peer")
+        restored.teardown()
+
+        let again = makeController([])
+        defer { again.teardown() }
+        again.resume(id)
+        XCTAssertEqual(again.selected.repositoryScope?.repositories.first?.access, .revoked)
+        XCTAssertNil(again.selected.fileLocation(for: "@repos/peer/A.txt"))
+        try again.selected.addRepository(peer)
+        XCTAssertEqual(again.selected.repositoryScope?.active.first?.id, "peer-2")
+    }
+
+    func testLinkedFoldersRefuseAnACPChatBeforeAnythingIsSent() throws {
+        let peer = base.appendingPathComponent("peer")
+        try FileManager.default.createDirectory(at: peer, withIntermediateDirectories: true)
+        let controller = makeController([])
+        defer { controller.teardown() }
+        let chat = controller.selected
+        try chat.addRepository(peer)
+
+        // An allowed external agent: nothing is started, so a command that never runs is enough.
+        controller.settings.addACPAgent(name: "Fake", commandLine: "/usr/bin/true")
+        let agentID = try XCTUnwrap(controller.settings.acpAgents.first?.id)
+        controller.settings.setACPAllowed(true, agentID: agentID)
+        chat.bindProvider(IDEACPBinding(agentID: agentID))
+        XCTAssertTrue(chat.isACPConversation)
+        XCTAssertNil(chat.acpUnavailableReason, "the refusal under test is the linked folders', not the agent's")
+
+        var announced = 0
+        chat.willSend = { announced += 1 }
+        send(chat, "hello")
+        XCTAssertEqual(announced, 0, "a refused send must not look like a send to the window")
+        XCTAssertTrue(chat.entries.contains { $0.text.contains("Choose a native model for linked folders.") })
+        XCTAssertFalse(chat.isRunning)
+        XCTAssertEqual(chat.draft, "hello", "and it keeps what was typed")
+    }
+
+    func testRepositoryBoundariesAndStaleGrants() async throws {
+        let peer = base.appendingPathComponent("peer")
+        let manager = FileManager.default
+        try manager.createDirectory(at: peer, withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: peer.appendingPathComponent("escape"), withDestinationURL: project)
+        try "peer".write(to: peer.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+        let controller = makeController([])
+        defer { controller.teardown() }
+        let chat = controller.selected
+        XCTAssertThrowsError(try chat.addRepository(base))
+        try chat.addRepository(peer)
+        XCTAssertThrowsError(try chat.addRepository(peer))
+        let scope = try XCTUnwrap(chat.repositoryScope)
+        let files = IDEAgentRepositoryWorkspace(primary: DiskAgentWorkspace(root: project), scope: scope, secrets: [])
+        let text = try await files.readText(path: "@repos/peer/A.txt")
+        XCTAssertEqual(text, "peer")
+        let matches = try await files.search(SearchQuery(pattern: "peer|two"))
+        XCTAssertEqual(Set(matches.matches.map(\.path)), ["A.txt", "@repos/peer/A.txt"])
+        XCTAssertThrowsError(try files.checkWritable(path: "@repos/peer/A.txt"))
+        try chat.setRepositoryAccess(.edit, id: "peer")
+        XCTAssertThrowsError(try scope.route("@repos/peer/A.txt"))
+        let editable = try XCTUnwrap(chat.repositoryScope)
+        let writable = IDEAgentRepositoryWorkspace(primary: DiskAgentWorkspace(root: project), scope: editable, secrets: [])
+        try writable.checkWritable(path: "@repos/peer/A.txt")
+        for path in ["@repos/peer/escape/new", "@repos/peer/../project/A.txt", "@repos/peer/.env", "/tmp/file"] {
+            XCTAssertThrowsError(try writable.checkWritable(path: path))
+        }
+        try manager.moveItem(at: peer, to: base.appendingPathComponent("old"))
+        XCTAssertThrowsError(try editable.route("@repos/peer/A.txt"))
+        try manager.createDirectory(at: peer, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try editable.route("@repos/peer/A.txt"))
+        try chat.setRepositoryAccess(.revoked, id: "peer")
+        XCTAssertThrowsError(try writable.checkWritable(path: "@repos/peer/A.txt"))
+    }
+}

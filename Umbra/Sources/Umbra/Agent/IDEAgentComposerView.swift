@@ -63,6 +63,7 @@ struct IDEAgentComposerView: View, Equatable {
                     HStack(spacing: IDEAppearance.Spacing.md) {
                         IDEAIProjectChip()
                         IDEAIBranchChip()
+                        IDEAgentRepositoryPicker(conversation: agent.selected).id(agent.selected.id)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, IDEAppearance.Spacing.md)

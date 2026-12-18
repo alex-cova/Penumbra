@@ -37,6 +37,8 @@ enum IDEAIInspectorTab: String, Codable, CaseIterable, Identifiable, Sendable {
 struct IDEAIInspector: View {
     @Environment(IDEWorkspace.self) private var workspace
 
+    var project: IDEWorkspace?
+
     static let defaultWidth: Double = 380
 
     var body: some View {
@@ -49,9 +51,27 @@ struct IDEAIInspector: View {
                 case .plan:
                     IDEAIPlanTab()
                 case .browser:
-                    IDEAIBrowserTab()
+                    if let project, project.presentsBackgroundAgent {
+                        ContentUnavailableView("Browser unavailable", systemImage: "globe",
+                            description: Text("Open the project window to use its browser."))
+                    } else if let project {
+                        VStack(spacing: IDEAppearance.Spacing.sm) {
+                            Text("The browser is attached to the project window.")
+                            Button("Show Browser") {
+                                project.aiMode.presentedThread = nil
+                                project.mode.showAIMode(tab: .code)
+                                project.mode.showsAIInspector = true
+                                project.mode.aiInspectorTab = .browser
+                                project.focusWindow()
+                            }
+                        }
+                        .padding()
+                    } else {
+                        IDEAIBrowserTab()
+                    }
                 }
             }
+            .environment(project ?? workspace)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -81,11 +101,11 @@ struct IDEAIInspector: View {
     private func badge(for tab: IDEAIInspectorTab) -> String? {
         switch tab {
         case .changes:
-            let selected = workspace.agent.selected
+            let selected = (project ?? workspace).agent.selected
             let count = IDEAIChangedFiles.summarize(selected.entries, live: selected.liveChanges).filter { !$0.isReverted }.count
             return count > 0 ? "\(count)" : nil
         case .plan:
-            let todos = workspace.agent.selected.todos
+            let todos = (project ?? workspace).agent.selected.todos
             guard !todos.isEmpty else {
                 return nil
             }

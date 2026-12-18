@@ -6,6 +6,9 @@ import Foundation
 /// until its run ends. An edit to a file another chat's run holds asks first.
 @MainActor
 final class IDEAgentFileClaims {
+    /// Window controllers share the same claim table. Standalone controllers can still use
+    /// their own table for a single project.
+    static let shared = IDEAgentFileClaims()
     struct Holder: Equatable {
         let tab: UUID
         let title: String
@@ -50,12 +53,18 @@ struct IDEAgentClaimsGate: PermissionGate {
     let claims: IDEAgentFileClaims
     let tab: UUID
     var checkout: URL?
+    var scope: IDEAgentRepositoryScope?
     let title: @MainActor () -> String
 
     func verdict(for call: ToolCallInfo) async -> PermissionVerdict? {
         guard call.risk == .edit, case .paths(let paths) = call.subject, !paths.isEmpty else { return nil }
         let scoped = paths.map { path in
-            checkout?.appendingPathComponent(path).standardizedFileURL.path ?? path
+            guard let checkout else { return path }
+            if let target = try? scope?.file(path, primary: checkout) {
+                return target.root.appendingPathComponent(target.path).standardizedFileURL.resolvingSymlinksInPath().path
+            }
+            let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : checkout.appendingPathComponent(path)
+            return url.standardizedFileURL.resolvingSymlinksInPath().path
         }
         return await MainActor.run {
             guard let other = claims.claim(scoped, for: tab, title: title()) else { return nil }

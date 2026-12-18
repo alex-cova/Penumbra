@@ -29,7 +29,7 @@ final class IDEAIChangesModel {
     /// Works out each file's diff, "before this chat" against the file now: an open unsaved buffer first,
     /// else the disk. Replaces `results` unless the caller's task was cancelled meanwhile.
     func update(files: [IDEAIChangedFile], root: URL?, unsaved: [String: String], scope: IDEAIChangesRefreshKey? = nil) async {
-        if self.scope?.conversationID != scope?.conversationID || self.scope?.root != scope?.root { results = [:] }
+        if self.scope?.conversationID != scope?.conversationID || self.scope?.root != scope?.root || self.scope?.repositories != scope?.repositories { results = [:] }
         self.scope = scope
         guard let root else {
             results = [:]
@@ -37,13 +37,24 @@ final class IDEAIChangesModel {
         }
         let jobs = files.filter { !$0.isReverted }.prefix(Self.maximumFiles).map { (path: $0.path, original: $0.original) }
         let maximumBytes = Self.maximumBytes
+        let routes = scope.flatMap { $0.repositories.isEmpty ? nil : IDEAgentRepositoryScope($0.repositories) }
         let computed = await runDetached(priority: .userInitiated) {
             var out: [String: Result] = [:]
             for job in jobs {
                 if Task.isCancelled {
                     return out
                 }
-                out[job.path] = Self.result(for: job.path, original: job.original, root: root, unsaved: unsaved, maximumBytes: maximumBytes)
+                let file: (root: URL, path: String)
+                if let routes {
+                    guard let target = try? routes.file(job.path, primary: root) else {
+                        out[job.path] = Result(diff: nil, note: "Folder unavailable or access removed.")
+                        continue
+                    }
+                    file = target
+                } else {
+                    file = (root, job.path)
+                }
+                out[job.path] = Self.result(for: file.path, original: job.original, root: file.root, unsaved: unsaved, maximumBytes: maximumBytes)
             }
             return out
         }
@@ -82,6 +93,7 @@ final class IDEAIChangesModel {
 struct IDEAIChangesRefreshKey: Hashable {
     var files: [String]
     var isRunning: Bool
+    var repositories: [IDEAgentRepository] = []
     var root: URL?
     var conversationID: UUID?
     var modelID: ObjectIdentifier?
@@ -105,11 +117,12 @@ extension View {
         let changes = model ?? workspace.aiMode.changes
         var key = IDEAIChangesRefreshKey(files: files, isRunning: conversation.isRunning, root: conversation.effectiveRoot,
                                          conversationID: conversation.conversationID, live: conversation.liveChanges)
+        key.repositories = conversation.repositoryScope?.repositories ?? []
         key.modelID = ObjectIdentifier(changes)
         let scope = key
         return task(id: scope) {
             await changes.update(
-                files: files, root: scope.root, unsaved: workspace.unsavedBuffers(), scope: scope)
+                files: files, root: scope.root, unsaved: scope.repositories.isEmpty ? workspace.unsavedBuffers() : IDEAgentRepositoryWorkspace.buffers(), scope: scope)
         }
     }
 }
@@ -391,12 +404,20 @@ struct IDEAIChangesTab: View {
     }
 
     private func openDiff(_ file: IDEAIChangedFile) {
+        if workspace.presentsBackgroundAgent {
+            workspace.agent.showToast(.init(title: "Open the project window to compare files in the editor."))
+            return
+        }
         onDismiss?()
         conversation.showDiff(for: IDEAgentFileChange(path: file.path, original: file.original))
     }
 
     private func openFile(_ file: IDEAIChangedFile) async {
-        guard let root = conversation.effectiveRoot, let url = try? PathJail(root: root).resolve(file.path) else {
+        if workspace.presentsBackgroundAgent {
+            workspace.agent.showToast(.init(title: "Open the project window to view this file.", detail: file.path))
+            return
+        }
+        guard let target = conversation.fileLocation(for: file.path), let url = try? PathJail(root: target.root).resolve(target.path) else {
             return
         }
         workspace.mode.showEditorBesideChat()

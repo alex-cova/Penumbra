@@ -32,6 +32,7 @@ extension IDEAgentEntryHost {
 @MainActor
 final class IDEAgentEntryController {
     private weak var host: (any IDEAgentEntryHost)?
+    weak var backgroundViewer: IDEWorkspace?
 
     /// Project-relative when the file is inside the project, as the model names files.
     func relativePath(_ url: URL) -> String {
@@ -201,6 +202,11 @@ final class IDEAgentEntryController {
             return
         }
         host.agent.select(conversationID)
+        if let backgroundViewer {
+            backgroundViewer.mode.aiInspectorTab = .changes
+            backgroundViewer.mode.showsAIInspector = true
+            return
+        }
         if host.mode.current == .ai {
             host.mode.aiInspectorTab = .changes
             host.mode.showsAIInspector = true
@@ -237,6 +243,10 @@ final class IDEAgentEntryController {
     /// edits stay, and the caret is placed from that buffer rather than the copy on disk.
     func openCitedFile(_ reference: IDEAgentFileLinks.Reference) async {
         guard let host else {
+            return
+        }
+        if backgroundViewer != nil {
+            host.agent.showToast(.init(title: "Open the project window to view this file.", detail: reference.path))
             return
         }
         let root = host.projectRootURL

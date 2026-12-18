@@ -48,6 +48,7 @@ extension IDEWorkspace {
 
     /// Replaces this window's project and tabs with `url`, after confirming if anything is unsaved.
     func replaceProject(with url: URL) {
+        guard IDEAgentCloseConfirmation(presenter: alertPresenter).confirmStopping(agent) else { return }
         guard confirmDiscardingUnsavedChanges(
             messageText: "Open another folder in this window?",
             confirmButtonTitle: "Replace"
@@ -119,11 +120,20 @@ extension IDEWorkspace {
     /// Returns whether the main window may close. Saves what it can first and asks only about
     /// what is still unsaved (untitled buffers, files that changed on disk, failed writes).
     func confirmCloseWindow() async -> Bool {
+        agentContext.keepsRunningOnWindowClose = false
         if hasUnsavedDocuments { _ = await saveAll(reason: .closingWindow) }
-        return confirmDiscardingUnsavedChanges(
-            messageText: "Close this window?",
-            confirmButtonTitle: "Close Window"
-        )
+        guard confirmDiscardingUnsavedChanges(messageText: "Close this window?", confirmButtonTitle: "Close Window") else {
+            return false
+        }
+        switch IDEAgentCloseConfirmation(presenter: alertPresenter).confirmClosingWindow(agent: agent, root: projectRootURL) {
+        case .keepRunning:
+            agentContext.keepsRunningOnWindowClose = true
+            return true
+        case .stop:
+            return true
+        case .cancel:
+            return false
+        }
     }
 
     /// Closes the open project folder, all editor tabs, and project-scoped panels. An editor with
@@ -133,6 +143,7 @@ extension IDEWorkspace {
         guard project.rootURL != nil else {
             return
         }
+        guard IDEAgentCloseConfirmation(presenter: alertPresenter).confirmStopping(agent) else { return }
         guard hasUnsavedDocuments else {
             finishClosingFolder()
             return
@@ -299,9 +310,14 @@ extension IDEWorkspace {
         let url = requested.map { URL(fileURLWithPath: IDEOpenRouter.normalizedPath($0), isDirectory: true) }
         // One held access per window, released when the project changes or the window closes. It is
         // taken on the URL the user granted, not on what it resolves to.
+        if let previous = project.rootURL, previous.path != url?.path {
+            aiMode.presentedThread = nil
+            agent.detachProjectThreads()
+        }
         projectAccess.begin(requested)
         inspections.setRoot(url)
         project.setRoot(url)
+        if let url { IDEAIProjectThreads.shared.reattach(self, root: url) }
         // The Swift run provider is chosen from the folder: an Xcode project tests with xcodebuild,
         // anything else with SwiftPM. A folder opened after launch has to be able to change that.
         runProvidersStorage?.stopAll()

@@ -116,13 +116,11 @@ public final class IDEWorkspace {
     let previews = IDEPreviewController()
     /// The bell's list and the toast that announces finished Gradle and git work.
     let notifications = IDENotificationCenter()
-    /// This window's coding agent. Reaches the window only through `IDEAgentHost`, weakly.
-    let agent = IDEAgentController(
-        store: IDEWorkspace.isSessionPersistenceEnabled ? IDEAgentController.appStore() : nil,
-        appPermissionsFile: IDEWorkspace.isSessionPersistenceEnabled ? IDEAgentPermissionFiles.appFile() : nil,
-        commandsHome: IDEWorkspace.isSessionPersistenceEnabled ? FileManager.default.homeDirectoryForCurrentUser : nil,
-        commandsAppSupport: IDEWorkspace.isSessionPersistenceEnabled
-            ? (IDESharedServices.testStoreDirectory ?? IDEAgentPermissionFiles.appFile()?.deletingLastPathComponent()) : nil)
+    private(set) var agentContext: IDEAgentProjectContext
+    var agent: IDEAgentController { agentContext.agent }
+    var agentBridge: IDEAgentBridge { agentContext.bridge }
+    /// A presentation adapter borrows an existing context only while a background panel is visible.
+    let presentsBackgroundAgent: Bool
     /// AI mode's plain chats (no project), and the list of every project's saved Code sessions.
     /// A `var` so tests can give the window a chat controller that talks to a scripted client.
     var aiChat = IDEAIChatController(store: IDEWorkspace.isSessionPersistenceEnabled ? IDEAIChatController.appStore() : nil)
@@ -365,7 +363,10 @@ public final class IDEWorkspace {
 
     /// `databaseSupport` is a parameter so a test can hand the window a catalog of its own, and `debounceTimer`
     /// so a test can decide when a pause after typing is over.
-    init(databaseSupport: IDEDatabaseSupport, debounceTimer: DebounceTimer = .system) {
+    init(databaseSupport: IDEDatabaseSupport, debounceTimer: DebounceTimer = .system,
+         presenting context: IDEAgentProjectContext? = nil) {
+        presentsBackgroundAgent = context != nil
+        agentContext = context ?? IDEAgentProjectContext()
         let bench = EditorWorkbench()
         workbench = bench
         tabs = IDETabsController(workbench: bench)
@@ -386,8 +387,15 @@ public final class IDEWorkspace {
         overlays = IDEEditorOverlayController(settle: settle)
         reference.workspace = self
         testResults.gradle.onGutterResultsChanged = { [weak self] in self?.refreshGradleResultGutter() }
-        if Self.isSessionPersistenceEnabled { localHistory.enable(baseDirectory: IDELocalHistoryRecorder.defaultDirectory()) }
-        agent.attach(host: agentBridge)
+        // A presentation host borrows a background project's agent and records nothing of its own.
+        if Self.isSessionPersistenceEnabled, context == nil {
+            localHistory.enable(baseDirectory: IDELocalHistoryRecorder.defaultDirectory())
+        }
+        if let context {
+            project.setRootWithoutTree(context.backgroundRoot)
+        } else {
+            agentContext.attach(to: self)
+        }
         tabs.attach(host: self)
         tabs.symbolName = { [unowned self] document in
             document.contentKind == .diagram
@@ -417,6 +425,19 @@ public final class IDEWorkspace {
         inspectionCommands.attach(host: self)
         spring.attach(host: self)
         swiftUIPreview.attach(host: self)
+        if context == nil { bindAgentPresentation() }
+        configureGitStatusCallbacks()
+    }
+
+    func installAgentContext(_ context: IDEAgentProjectContext) {
+        guard agentContext !== context else { return }
+        if agentContext.backgroundRoot == nil { agentContext.close() }
+        agentContext = context
+        context.attach(to: self)
+        bindAgentPresentation()
+    }
+
+    private func bindAgentPresentation() {
         agent.onLayoutChanged = { [weak self] in self?.persistence.save() }
         // The page takes the editor out of the key-view loop and its close puts it back; do it
         // before the caller focuses the editor rather than waiting for SwiftUI's next update.
@@ -429,7 +450,6 @@ public final class IDEWorkspace {
             self?.requestedSettingsDomain = .agent
             self?.showSettings()
         }
-        configureGitStatusCallbacks()
     }
 
     /// The Spring tool window's state (section, application, bean filter and selection).
@@ -461,7 +481,6 @@ public final class IDEWorkspace {
     /// The editor's "Ask Agent", "Run with Agent" and "Fix with Agent".
     let agentEntry = IDEAgentEntryController()
     /// What `agent` calls on this window (`IDEAgentHost`).
-    @ObservationIgnored private(set) lazy var agentBridge = IDEAgentBridge(workspace: self)
     /// Where Find and Replace go: the chat, a terminal, a hex tab, a table or the editor.
     let bufferFind = IDEBufferFindController()
     /// A pane Settings should open on, set by whatever sent the user there; the settings view takes it.
@@ -973,6 +992,9 @@ public final class IDEWorkspace {
         case .showAgentChat(let id):
             agent.select(id)
             agent.showPanel()
+        case .showProjectThread(let address):
+            mode.showAIMode(tab: .code)
+            IDEAIProjectThreads.shared.present(address, in: self)
         case .openFile(let path):
             Task { await openDocument(from: URL(fileURLWithPath: path)) }
         case .revealInFinder(let path):

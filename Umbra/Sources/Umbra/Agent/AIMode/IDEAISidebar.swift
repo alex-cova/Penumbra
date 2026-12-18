@@ -1,5 +1,6 @@
 import AgentKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// AI mode's list: a New button, a search field, and the sessions of the tab being shown. Code lists
 /// the window's chats and the saved sessions of every project; Chat lists the conversations that have
@@ -7,6 +8,7 @@ import SwiftUI
 struct IDEAISidebar: View {
     @Environment(IDEWorkspace.self) private var workspace
     @State private var query = ""
+    @State private var choosingBackgroundFolder = false
     @State private var highlightedSavedID: UUID?
     @State private var typeahead = IDETypeaheadBuffer()
     @FocusState private var isSearchFocused: Bool
@@ -16,6 +18,11 @@ struct IDEAISidebar: View {
         VStack(spacing: 0) {
             VStack(spacing: IDEAppearance.Spacing.xs) {
                 IDEAISidebarAction(title: workspace.mode.aiTab == .chat ? "New Chat" : "New Session", systemImage: "plus", action: startNew)
+                if workspace.mode.aiTab == .code {
+                    IDEAISidebarAction(title: "Add Background Project…", systemImage: "folder.badge.plus") {
+                        choosingBackgroundFolder = true
+                    }
+                }
                 searchField
             }
             .padding(IDEAppearance.Spacing.sm)
@@ -40,6 +47,16 @@ struct IDEAISidebar: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(IDEAppearance.ColorToken.panel)
+        .fileImporter(isPresented: $choosingBackgroundFolder, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url):
+                query = ""
+                highlightedSavedID = nil
+                IDEAIProjectThreads.shared.open(url, from: workspace)
+            case .failure(let error):
+                workspace.presentError(error)
+            }
+        }
         .onChange(of: workspace.mode.aiTab) { _, _ in highlightedSavedID = nil }
         .onChange(of: query) { _, _ in
             if let highlightedSavedID, !keyboardRows.contains(.saved(highlightedSavedID)) {
@@ -86,6 +103,7 @@ struct IDEAISidebar: View {
         highlightedSavedID = nil
         switch workspace.mode.aiTab {
         case .code:
+            workspace.aiMode.presentedThread = nil
             workspace.agent.newConversation()
             workspace.agent.composerFocusRequest += 1
         case .chat:
@@ -103,9 +121,7 @@ struct IDEAISidebar: View {
             )
         case .code:
             let agent = workspace.agent
-            let groups = IDEAISessions.groups(
-                current: agent.history, currentRoot: agent.projectRoot?.path,
-                others: workspace.aiSessions.summaries, query: query)
+            let groups = IDEAIProjectThreads.shared.groups(in: workspace, query: query)
             return IDEAISidebarKeyboard.codeOrder(groups: groups.map { group in
                 let isCurrent = isCurrent(group)
                 return (
@@ -125,7 +141,9 @@ struct IDEAISidebar: View {
         if let highlightedSavedID { return .saved(highlightedSavedID) }
         switch workspace.mode.aiTab {
         case .chat: return .open(workspace.aiChat.selectedID)
-        case .code: return .open(workspace.agent.selectedID)
+        case .code:
+            if let remote = workspace.aiMode.presentedThread { return .saved(remote.session) }
+            return .open(workspace.agent.selectedID)
         }
     }
 
@@ -175,9 +193,7 @@ struct IDEAISidebar: View {
             }
         case .code:
             let agent = workspace.agent
-            let groups = IDEAISessions.groups(
-                current: agent.history, currentRoot: agent.projectRoot?.path,
-                others: workspace.aiSessions.summaries, query: query)
+            let groups = IDEAIProjectThreads.shared.groups(in: workspace, query: query)
             for group in groups {
                 let isCurrent = isCurrent(group)
                 for conversation in IDEAISessionGroupView.openChats(agent: agent, isCurrent: isCurrent, query: query) {
@@ -203,7 +219,9 @@ struct IDEAISidebar: View {
             highlightedSavedID = nil
             switch workspace.mode.aiTab {
             case .chat: workspace.aiChat.select(id)
-            case .code: workspace.agent.select(id)
+            case .code:
+                workspace.aiMode.presentedThread = nil
+                workspace.agent.select(id)
             }
         case .saved(let id):
             highlightedSavedID = id
@@ -217,14 +235,15 @@ struct IDEAISidebar: View {
         case .chat:
             workspace.aiChat.resume(id)
         case .code:
-            let groups = IDEAISessions.groups(
-                current: workspace.agent.history, currentRoot: workspace.agent.projectRoot?.path,
-                others: workspace.aiSessions.summaries, query: query)
+            let groups = IDEAIProjectThreads.shared.groups(in: workspace, query: query)
             if let group = groups.first(where: { $0.rows.contains { $0.id == id } }) {
-                if isCurrent(group) {
+                if let remote = IDEAIProjectThreads.shared.address(root: group.projectRoot, session: id, excluding: workspace.agent) {
+                    IDEAIProjectThreads.shared.present(remote, in: workspace)
+                } else if isCurrent(group) {
+                    workspace.aiMode.presentedThread = nil
                     workspace.agent.resume(id)
                 } else {
-                    workspace.aiMode.openProject(URL(fileURLWithPath: group.projectRoot), resumeChat: id)
+                    IDEAIProjectThreads.shared.open(URL(fileURLWithPath: group.projectRoot), from: workspace, session: id)
                 }
             }
         }
@@ -241,9 +260,7 @@ private struct IDEAICodeList: View {
     private var agent: IDEAgentController { workspace.agent }
 
     var body: some View {
-        let groups = IDEAISessions.groups(
-            current: agent.history, currentRoot: agent.projectRoot?.path,
-            others: workspace.aiSessions.summaries, query: query)
+        let groups = IDEAIProjectThreads.shared.groups(in: workspace, query: query)
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             if !workspace.hasOpenProject && query.isEmpty { IDEAIProjectsSection() }
             ForEach(groups) { group in
@@ -256,7 +273,7 @@ private struct IDEAICodeList: View {
                     .padding(.horizontal, IDEAppearance.Spacing.xs)
             }
         }
-        .task(id: agent.history) { await workspace.aiSessions.reload() }
+        .task(id: IDEAIProjectThreads.shared.historyKey + [agent.history]) { await workspace.aiSessions.reload() }
     }
 
     private func isCurrent(_ group: IDEAISessionGroup) -> Bool {
@@ -296,6 +313,7 @@ struct IDEAISessionGroupView: View {
     /// The project name and its "+" button. The docked panel has its own New Chat, so its list leaves them out.
     var showsHeader = true
     @State private var showsArchive = false
+    @State private var closingBackground = false
     @State private var renaming: IDEAgentConversation?
     @State private var renameDraft = ""
     @State private var isRenamingPresented = false
@@ -304,9 +322,7 @@ struct IDEAISessionGroupView: View {
 
     static func openChats(agent: IDEAgentController, isCurrent: Bool, query: String) -> [IDEAgentConversation] {
         guard isCurrent else { return [] }
-        let live = agent.conversations.filter { !$0.isEmpty || $0.isRunning }
-        guard !query.isEmpty else { return live }
-        return live.filter { IDEAgentHistorySearch.rank([SessionSummary(id: $0.id, title: $0.title, updatedAt: Date())], query: query, requiresMatch: true).isEmpty == false }
+        return IDEAIProjectThreads.openChats(in: agent, query: query)
     }
 
     static func savedRows(in group: IDEAISessionGroup, agent: IDEAgentController) -> [SessionSummary] {
@@ -329,6 +345,23 @@ struct IDEAISessionGroupView: View {
                         .lineLimit(1)
                         .help(group.projectRoot)
                     Spacer(minLength: 0)
+                    if let context = IDEAIProjectThreads.shared.background.first(where: { $0.backgroundRoot?.path == group.projectRoot }) {
+                        IDEIconButton(systemImage: "xmark", help: "Close background project") {
+                            closingBackground = true
+                        }
+                        .ideIconButtonSize(.compact)
+                        .confirmationDialog("Close background project “\(group.name)”?",
+                                            isPresented: $closingBackground, titleVisibility: .visible) {
+                            Button("Close Project", role: .destructive) {
+                                if workspace.aiMode.presentedThread?.context == context.id {
+                                    workspace.aiMode.presentedThread = nil
+                                }
+                                IDEAIProjectThreads.shared.closeBackground(context)
+                            }
+                        } message: {
+                            Text("Stops active threads and discards unsent drafts. Saved conversations stay in history.")
+                        }
+                    }
                     IDEIconButton(systemImage: "plus", help: "New session in \(group.name)") { newSession() }
                         .ideIconButtonSize(.compact)
                 }
@@ -339,6 +372,7 @@ struct IDEAISessionGroupView: View {
                 let waiting = agent.conversations.filter(\.isAwaitingUser)
                 if let first = waiting.first {
                     Button("Needs attention (\(waiting.count))", systemImage: "bell") {
+                        workspace.aiMode.presentedThread = nil
                         agent.select(first.id)
                     }
                     .buttonStyle(.plain)
@@ -346,6 +380,7 @@ struct IDEAISessionGroupView: View {
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
                 }
                 Button("New Thread in Worktree", systemImage: "arrow.triangle.branch") {
+                    workspace.aiMode.presentedThread = nil
                     agent.startWorktreeConversation(title: "")
                 }
                 .buttonStyle(.plain)
@@ -355,7 +390,12 @@ struct IDEAISessionGroupView: View {
                 .help("Create a separate Git checkout for this thread. Requires an open Git project.")
             }
             ForEach(openChats) { conversation in
-                IDEAgentThreadRow(agent: agent, conversation: conversation) {
+                IDEAgentThreadRow(agent: agent, conversation: conversation,
+                                  isPresented: !showsHeader || workspace.aiMode.presentedThread == nil,
+                                  select: {
+                                      workspace.aiMode.presentedThread = nil
+                                      agent.select(conversation.id)
+                                  }) {
                     renameDraft = conversation.title
                     renaming = conversation
                     isRenamingPresented = true
@@ -375,20 +415,30 @@ struct IDEAISessionGroupView: View {
                 .padding(.horizontal, IDEAppearance.Spacing.xs)
             }
             ForEach(savedRows) { row in
-                IDEAISidebarRow(
-                    title: row.title,
-                    isSelected: false,
-                    isHighlighted: highlightedSavedID == row.id,
-                    status: .none,
-                    action: { open(row) }
-                )
-                    .help(row.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                    .contextMenu {
-                        if isCurrent {
-                            Button("Archive") { agent.setArchived(true, id: row.id) }
-                            Button("Delete", role: .destructive) { agent.deleteConversation(row.id) }
+                if showsHeader,
+                   let address = IDEAIProjectThreads.shared.address(root: group.projectRoot, session: row.id, excluding: agent),
+                   let (owner, chat) = IDEAIProjectThreads.shared.resolve(address) {
+                    IDEAgentThreadRow(
+                        agent: owner.agent, conversation: chat, remote: address,
+                        isPresented: workspace.aiMode.presentedThread == address || highlightedSavedID == row.id,
+                        select: { IDEAIProjectThreads.shared.present(address, in: workspace) },
+                        rename: {})
+                } else {
+                    IDEAISidebarRow(
+                        title: row.title,
+                        isSelected: false,
+                        isHighlighted: highlightedSavedID == row.id,
+                        status: .none,
+                        action: { open(row) }
+                    )
+                        .help(row.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                        .contextMenu {
+                            if isCurrent {
+                                Button("Archive") { agent.setArchived(true, id: row.id) }
+                                Button("Delete", role: .destructive) { agent.deleteConversation(row.id) }
+                            }
                         }
-                    }
+                }
             }
             if openChats.isEmpty && savedRows.isEmpty && (!isCurrent || agent.archivedThreads.isEmpty) {
                 Text("No sessions yet")
@@ -411,18 +461,20 @@ struct IDEAISessionGroupView: View {
 
     private func open(_ row: SessionSummary) {
         if isCurrent {
+            workspace.aiMode.presentedThread = nil
             agent.resume(row.id)
         } else {
-            workspace.aiMode.openProject(URL(fileURLWithPath: group.projectRoot), resumeChat: row.id)
+            IDEAIProjectThreads.shared.open(URL(fileURLWithPath: group.projectRoot), from: workspace, session: row.id)
         }
     }
 
     private func newSession() {
         if isCurrent {
+            workspace.aiMode.presentedThread = nil
             agent.newConversation()
             agent.composerFocusRequest += 1
-        } else {
-            workspace.aiMode.openProject(URL(fileURLWithPath: group.projectRoot))
+        } else if !IDEAIProjectThreads.shared.start(in: group.projectRoot, from: workspace) {
+            IDEAIProjectThreads.shared.open(URL(fileURLWithPath: group.projectRoot), from: workspace)
         }
     }
 }

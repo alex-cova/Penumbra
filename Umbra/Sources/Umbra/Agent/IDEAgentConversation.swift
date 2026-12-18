@@ -24,6 +24,7 @@ final class IDEAgentConversation: Identifiable {
     /// an entry is added, removed or replaced, and `noteEntriesShape` writes each only when it differs, because
     /// an `@Observable` write notifies even for the same value. Views that draw the text read `entries`.
     private(set) var entryCount = 0
+    private var firstPromptTitle: String?
     private(set) var lastEntryID: UUID?
     /// Whether any entry is a command tool's call (`IDEAgentTranscriptRows.isCommandTool`), for the header's button.
     private(set) var hasCommandEntries = false
@@ -34,6 +35,8 @@ final class IDEAgentConversation: Identifiable {
         guard count != entryCount || lastID != lastEntryID else {
             return
         }
+        let promptTitle = entries.first(where: { $0.kind == .user }).map { Self.title(fromMessage: $0.text) }
+        if firstPromptTitle != promptTitle { firstPromptTitle = promptTitle }
         entryCount = count
         lastEntryID = lastID
         let hasCommands = entries.contains { entry in
@@ -418,7 +421,9 @@ final class IDEAgentConversation: Identifiable {
     /// Set while this chat reverts files, so Local History records those writes as reverts.
     @ObservationIgnored private let writeFlag = WriteSourceFlag()
     /// The workspace the session reads and writes through, kept so mentions read files the same way.
-    @ObservationIgnored private var agentWorkspace: IDEAgentWorkspace?
+    @ObservationIgnored private var agentWorkspace: (any AgentWorkspace)?
+    private(set) var repositoryScope: IDEAgentRepositoryScope?
+    @ObservationIgnored private var repositoryGrants: [IDESecurityScopedAccess] = []
     /// The app-wide permission rules file; `nil` in tests, which must not read the user's own.
     @ObservationIgnored private let appPermissionsFile: URL?
     /// Which project hook blocks the user approved. Asked again when the block changes.
@@ -585,6 +590,10 @@ final class IDEAgentConversation: Identifiable {
             return
         }
 
+        if repositoryScope != nil && isACPConversation {
+            appendNotice("Choose a native model for linked folders.")
+            return
+        }
         willSend?()
         commandCatalog?.invalidate()
         promptRecall.reset()
@@ -630,6 +639,10 @@ final class IDEAgentConversation: Identifiable {
         guard entries.contains(where: \.canRetry) else {
             return
         }
+        if repositoryScope != nil && isACPConversation {
+            appendNotice("Choose a native model for linked folders.")
+            return
+        }
         willSend?()
         commandCatalog?.invalidate()
         promptRecall.reset()
@@ -653,6 +666,10 @@ final class IDEAgentConversation: Identifiable {
             return
         }
         guard entries.contains(where: \.canResume) else {
+            return
+        }
+        if repositoryScope != nil && isACPConversation {
+            appendNotice("Choose a native model for linked folders.")
             return
         }
         willSend?()
@@ -725,6 +742,7 @@ final class IDEAgentConversation: Identifiable {
         root: URL, host: any IDEAgentHost,
         makeStream: @escaping @MainActor (ACPClientSession) async -> AsyncStream<AgentEvent>?
     ) {
+        guard repositoryScope == nil else { return }
         stopRequested = false
         isRunning = true
         status = "Thinking…"
@@ -769,6 +787,7 @@ final class IDEAgentConversation: Identifiable {
     /// model picker, never just because a chat is shown: each start is a process and, for Kiro, a saved
     /// "New Session". Nothing starts for an agent that was not allowed, a running chat, or one already started.
     func prepareACP() {
+        guard repositoryScope == nil else { return }
         guard isACPConversation, acpSession == nil, acpPrepareTask == nil, !isRunning,
               acpLiveState != .connecting, acpLiveState != .connected,
               let host, let root = effectiveRoot
@@ -798,6 +817,7 @@ final class IDEAgentConversation: Identifiable {
     }
 
     private func currentACPSession(root: URL, host: any IDEAgentHost) async throws -> ACPClientSession {
+        guard repositoryScope == nil else { throw ToolError("Linked folders require a native model.") }
         guard let definition = acpDefinition else {
             throw ACPError.agentError(JSONRPCError(code: -32_000, message: "No ACP agent is selected and allowed in Settings ▸ Agent."))
         }
@@ -1569,6 +1589,12 @@ final class IDEAgentConversation: Identifiable {
     /// What the model is sent: the editor's state, the message, and what its `@` mentions attach. Files
     /// attached whole are recorded as read, so an edit to one needs no `read_file` first.
     private func frame(_ message: OutgoingMessage, session: AgentSession) async -> String {
+        if repositoryScope != nil {
+            if let index = entries.firstIndex(where: { $0.id == message.entryID }) {
+                entries[index].itemIndex = await session.items.count
+            }
+            return message.body
+        }
         if delegation != nil {
             return message.body
         }
@@ -1673,6 +1699,7 @@ final class IDEAgentConversation: Identifiable {
     /// stays free, and nothing is sent to the agent. Returns whether it did that.
     @discardableResult
     func runShell(_ command: String) -> Bool {
+        guard repositoryScope == nil else { appendNotice("Commands are disabled for linked folders."); return false }
         let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !isCompacting, !trimmed.isEmpty, let host, let root = effectiveRoot else {
             return false
@@ -1747,6 +1774,7 @@ final class IDEAgentConversation: Identifiable {
     /// model that passes the gate; a different on-device model than the chat's own is refused,
     /// since only one MLX model stays resident.
     func runLocal(prompt: String) {
+        guard repositoryScope == nil else { appendNotice("Local helpers are disabled for linked folders."); return }
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             appendNotice("Give the helper something to do: /local <prompt>.")
@@ -2125,6 +2153,7 @@ final class IDEAgentConversation: Identifiable {
     func reset() {
         stopLoop(silent: true)
         endSession()
+        installRepositories([])
         delegation = nil
         // The checkout stays: a cleared thread keeps working in its worktree, and one whose worktree failed
         // stays unable to send rather than falling back to the main tree. `leaveCheckout()` ends both.
@@ -2175,10 +2204,7 @@ final class IDEAgentConversation: Identifiable {
         if let customTitle, !customTitle.isEmpty {
             return customTitle
         }
-        if let first = entries.first(where: { $0.kind == .user }) {
-            return Self.title(fromMessage: first.text)
-        }
-        return summaryTitle ?? "New Chat"
+        return firstPromptTitle ?? summaryTitle ?? "New Chat"
     }
 
     /// The first non-empty line, cut to `limit` characters.
@@ -2243,6 +2269,7 @@ final class IDEAgentConversation: Identifiable {
         conversationArchive = saved.conversationArchive
         delegation = saved.delegation
         if let delegation { mode = delegation.branch == nil ? .plan : .acceptEdits }
+        installRepositories(saved.repositories)
         rootOverride = saved.chatRoot.map { URL(fileURLWithPath: $0, isDirectory: true) }
         let blobs = checkpointBlobs()
         entries = saved.entries.compactMap { $0.restoredEntry(blobs: blobs) }
@@ -2413,7 +2440,7 @@ final class IDEAgentConversation: Identifiable {
                 entries: savedEntries.map(Array.init) ?? entries, cost: cost, todos: todos, customTitle: customTitle,
                 checkpoints: checkpoints, modelChoice: modelChoice,
                 runInProgress: interrupted, queued: queue.map(\.text),
-                chatRoot: rootOverride?.path,
+                chatRoot: rootOverride?.path, repositories: repositoryScope?.repositories,
                 acpPinnedAgentID: acpPin?.agentID,
                 acpPinnedNative: acpPin != nil && acpPin?.agentID == nil,
                 acpSessionID: lastACPSessionID, acpLaunchFingerprint: acpLaunchFingerprint,
@@ -2480,6 +2507,7 @@ final class IDEAgentConversation: Identifiable {
     /// The second half of closing: drops the session and the window. Nothing runs after it.
     func release() {
         endSession()
+        installRepositories([])
         host = nil
     }
 
@@ -2560,6 +2588,7 @@ final class IDEAgentConversation: Identifiable {
     }
 
     private func currentSession(root: URL, host: any IDEAgentHost) async throws -> AgentSession {
+        if let repositoryScope { return try await repositorySession(repositoryScope, root: root, host: host) }
         // Skills are in the tool list, so a changed one starts a new session (which keeps the conversation).
         let skills = commandCatalog.map(\.skillCatalog).flatMap { $0.modelSkills.isEmpty ? nil : $0 }
         // Likewise the subagents `task` offers: the list is in the tool's description. The
@@ -2785,7 +2814,7 @@ final class IDEAgentConversation: Identifiable {
             mode: mode,
             permissions: currentRules(root: root),
             gate: fileClaims.map { claims in
-                IDEAgentClaimsGate(claims: claims, tab: id, checkout: rootOverride) { [weak self] in self?.title ?? "another chat" }
+                IDEAgentClaimsGate(claims: claims, tab: id, checkout: claims === IDEAgentFileClaims.shared ? root : rootOverride) { [weak self] in self?.title ?? "another chat" }
             },
             secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
             pendingMessages: { [weak self] itemCount in await self?.deliverQueued(itemCount: itemCount) ?? [] },
@@ -3228,11 +3257,15 @@ final class IDEAgentConversation: Identifiable {
         return IDEAgentRunVerification.make(entries: Array(entries[start..<card]))
     }
 
+    func fileLocation(for path: String) -> (root: URL, path: String)? {
+        guard let root = effectiveRoot else { return nil }
+        if let repositoryScope { return try? repositoryScope.file(path, primary: root) }
+        return (root, path)
+    }
+
     func showDiff(for change: IDEAgentFileChange) {
-        guard let root = effectiveRoot else {
-            return
-        }
-        host?.agentShowDiff(relativePath: change.path, original: change.original, root: root)
+        guard let file = fileLocation(for: change.path) else { return }
+        host?.agentShowDiff(relativePath: file.path, original: change.original, root: file.root)
     }
 
     /// Puts a finished run's files back. A file the user changed after the agent wrote it is left
@@ -3249,14 +3282,13 @@ final class IDEAgentConversation: Identifiable {
                 let report: RevertReport
                 self.writeFlag.isReverting = true
                 defer { self.writeFlag.isReverting = false }
-                if let session = self.session {
+                if let session = self.session, self.repositoryScope == nil {
                     report = try await session.revertRun(run)
                 } else {
                     // After a relaunch there is no session yet, and reverting must not need one (it would
                     // need a working provider setup): the log and the workspace are enough.
                     let log = await self.ensureCheckpointLog()
-                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(
-                        root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
+                    let workspace = self.workspaceForRevert(root: root, host: host)
                     report = await log.revert(run, using: workspace)
                 }
                 self.finishRevert(entryID: entryID, report: report)
@@ -3287,12 +3319,11 @@ final class IDEAgentConversation: Identifiable {
                 let report: RevertReport
                 self.writeFlag.isReverting = true
                 defer { self.writeFlag.isReverting = false }
-                if let session = self.session {
+                if let session = self.session, self.repositoryScope == nil {
                     report = try await session.revertRuns(runs)
                 } else {
                     let log = await self.ensureCheckpointLog()
-                    let workspace = self.agentWorkspace ?? IDEAgentWorkspace(
-                        root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil)
+                    let workspace = self.workspaceForRevert(root: root, host: host)
                     report = await log.revertRuns(runs, using: workspace)
                 }
                 for card in cards {
@@ -3414,7 +3445,7 @@ final class IDEAgentConversation: Identifiable {
         if scope != .conversation, !target.runs.isEmpty {
             writeFlag.isReverting = true
             defer { writeFlag.isReverting = false }
-            if let session {
+            if let session, repositoryScope == nil {
                 do { report = try await session.revertRuns(target.runs) } catch {
                     append(.init(kind: .error, text: error.localizedDescription))
                     return false
@@ -3422,7 +3453,7 @@ final class IDEAgentConversation: Identifiable {
             } else {
                 // After a relaunch there is no session, and going back must not need one.
                 let log = await ensureCheckpointLog()
-                report = await log.revertRuns(target.runs, using: agentWorkspace ?? IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: self.rootOverride != nil))
+                report = await log.revertRuns(target.runs, using: workspaceForRevert(root: root, host: host))
             }
         }
 
@@ -3532,9 +3563,20 @@ final class IDEAgentConversation: Identifiable {
     }
 
     /// Makes this (new, empty) chat a fork of another.
-    func adoptFork(entries newEntries: [IDEAgentEntry], items: [ConversationItem], title: String, archive: [HandoffTurn] = []) {
+    func adoptFork(entries newEntries: [IDEAgentEntry], items: [ConversationItem], title: String, archive: [HandoffTurn] = [],
+                   repositories: [IDEAgentRepository] = []) {
         guard isEmpty, !isRunning else {
             return
+        }
+        // Keep historical names reserved without transferring grants to another thread.
+        if !repositories.isEmpty {
+            bindProvider(.native)
+            installRepositories(repositories.map { item in
+                var removed = item
+                removed.access = .revoked
+                removed.bookmark = nil
+                return removed
+            })
         }
         entries = newEntries
         // The forked history may hold a handoff whose notes point at `read_conversation`.
@@ -4010,6 +4052,7 @@ final class IDEAgentConversation: Identifiable {
         _ command: String, directory: String, environment extra: [String: String] = [:],
         sandboxProfile: String? = nil, prompt: String
     ) {
+        guard repositoryScope == nil else { return }
         guard let host else {
             return
         }
@@ -4469,5 +4512,113 @@ enum IDEAgentError: LocalizedError, Equatable {
         case let .modelWindowTooSmall(model, window, needed):
             "\(model) has a \(window.formatted())-token context, and Code's instructions and tools need about \(needed.formatted()) of it. Use it in Chat, or pick another model."
         }
+    }
+}
+
+extension IDEAgentConversation {
+    var mayChangeRepositories: Bool {
+        !isRunning && !isCompacting && !isLooping && !isAwaitingUser && !writeFlag.isReverting
+            && !jobs.hasRunning && subagents.live.isEmpty && !changingWorktree && delegation == nil
+            && pendingLoadID == nil && acpPrepareTask == nil && acpSession == nil
+    }
+
+    func addRepository(_ url: URL) throws {
+        guard mayChangeRepositories, !isACPConversation, let primary = effectiveRoot else {
+            throw ToolError("Choose an idle native thread first.")
+        }
+        let access = IDESecurityScopedAccess()
+        access.begin(url)
+        defer { access.end() }
+        let existing = repositoryScope?.repositories ?? []
+        let repo = try IDEAgentRepository.make(url, primary: primary, existing: existing)
+        try saveRepositories(existing + [repo])
+        acpPin = .native
+    }
+
+    func setRepositoryAccess(_ access: IDEAgentRepository.Access, id: String) throws {
+        guard mayChangeRepositories, var items = repositoryScope?.repositories,
+              let index = items.firstIndex(where: { $0.id == id && $0.access != .revoked }) else {
+            throw ToolError("Wait until this thread is idle.")
+        }
+        if access == .revoked { items[index].bookmark = nil }
+        else { try items[index].validate() }
+        items[index].access = access
+        try saveRepositories(items)
+    }
+
+    private func saveRepositories(_ items: [IDEAgentRepository]) throws {
+        if let store, let root = host?.agentProjectRoot,
+           var snapshot = store.load(conversationID, projectRoot: root.path), let data = snapshot.host {
+            var saved = try JSONDecoder().decode(IDEAgentSavedTranscript.self, from: data)
+            saved.repositories = items
+            snapshot.host = try JSONEncoder().encode(saved)
+            try store.save(snapshot)
+        }
+        installRepositories(items)
+    }
+
+    private func installRepositories(_ items: [IDEAgentRepository]) {
+        repositoryScope?.invalidate()
+        repositoryScope = items.isEmpty ? nil : IDEAgentRepositoryScope(items)
+        repositoryGrants = repositoryScope?.active.map { $0.beginAccess() } ?? []
+        agentWorkspace = nil
+        sessionFingerprint = nil
+    }
+
+    private func workspaceForRevert(root: URL, host: any IDEAgentHost) -> any AgentWorkspace {
+        if let agentWorkspace { return agentWorkspace }
+        let primary = IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: rootOverride != nil)
+        guard let repositoryScope else { return primary }
+        return IDEAgentRepositoryWorkspace(primary: primary, scope: repositoryScope,
+            secrets: SecretFilePolicy.patterns(from: settings.secretFilePatterns))
+    }
+
+    private func repositorySession(_ scope: IDEAgentRepositoryScope, root: URL, host: any IDEAgentHost) async throws -> AgentSession {
+        try scope.validate(primary: root)
+        let choice = effectiveChoice
+        let fingerprint = "file-only|" + settings.fingerprint(for: choice) + "|" + root.path
+        if let session, sessionFingerprint == fingerprint { return session }
+
+        let client = modelChoice == nil ? try clientFactory(settings) : try choiceClientFactory(settings, choice)
+        var history = restoredItems ?? []
+        if let previous = session { history = droppingOpaque(await previous.items) }
+        let flag = writeFlag
+        let primary = IDEAgentWorkspace(root: root, box: IDEAgentHostBox(host), isolated: rootOverride != nil) { [weak self] path, before, after in
+            let reverting = flag.isReverting
+            Task { @MainActor in self?.noteAgentWrite(path: path, before: before, after: after, isRevert: reverting) }
+        }
+        let secrets = SecretFilePolicy.patterns(from: settings.secretFilePatterns)
+        let workspace = IDEAgentRepositoryWorkspace(primary: primary, scope: scope, secrets: secrets)
+        let configuration = AgentConfiguration(
+            model: choice.model,
+            systemPrompt: SystemPrompt.make(projectRoot: root.path, mode: mode) + scope.instructions,
+            reasoningEffort: choice.effectiveReasoningEffort,
+            maxIterations: settings.iterationCap,
+            contextWindow: settings.contextWindow(for: choice),
+            mode: mode, permissions: currentRules(root: root),
+            gate: fileClaims.map { claims in
+                IDEAgentClaimsGate(claims: claims, tab: id, checkout: root, scope: scope) { [weak self] in self?.title ?? "another chat" }
+            },
+            secretPatterns: secrets,
+            pendingMessages: { [weak self] itemCount in await self?.deliverQueued(itemCount: itemCount) ?? [] },
+            maxRunTokens: settings.maxRunTokens > 0 ? settings.maxRunTokens : nil,
+            maxRunSeconds: settings.maxRunSeconds > 0 ? TimeInterval(settings.maxRunSeconds) : nil,
+            runIsOverCost: settings.runIsOverCost(for: choice),
+            shapeToolOutput: { IDEAgentOutputScrubber.shape($0) },
+            loadImages: store.map { store in
+                let conversationID = conversationID
+                let projectPath = root.path
+                return { ids in store.loadImages(ids: ids, sessionID: conversationID, projectRoot: projectPath) }
+            })
+        var tools = ReadOnlyTools.all(secretPatterns: settings.secretFilePatterns)
+        tools += EditingTools.all()
+        tools += [TodoTool(), AskUserTool(), ExitPlanModeTool()]
+        let created = AgentSession(client: client, tools: tools, workspace: workspace,
+                                   configuration: configuration, history: history, checkpoints: await ensureCheckpointLog())
+        restoredItems = nil
+        agentWorkspace = workspace
+        session = created
+        sessionFingerprint = fingerprint
+        return created
     }
 }
