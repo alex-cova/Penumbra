@@ -92,38 +92,42 @@ final class IDEAIProjectThreads {
         }
         let existing = projects.first { $0.projectRootURL?.path == path }
         let context = existing ?? IDEAgentProjectContext()
-        if existing == nil {
+        let agent = context.agent
+        let chat: IDEAgentConversation
+        if let existing {
+            // A project that is already open keeps its own selection: the viewer pins the thread instead.
+            if let session {
+                guard let opened = existing.agent.openWithoutSelecting(session) else {
+                    viewer.notifications.post("Could not restore thread", detail: path, category: .agent, severity: .warning)
+                    return
+                }
+                chat = opened
+            } else {
+                chat = agent.addConversation(selecting: false)
+            }
+        } else {
             context.runInBackground(root: root, grant: url)
             context.agent.newChatChoice = IDEAISettings.shared.codeChoice
             context.agent.selected.modelChoice = context.agent.newChatChoice
             context.agent.startFresh()
             background.append(context)
-        }
-        let agent = context.agent
-        if let session {
-            agent.resume(session)
-            guard agent.selected.conversationID == session else {
-                if existing == nil { closeBackground(context) }
-                viewer.notifications.post("Could not restore thread", detail: path, category: .agent, severity: .warning)
-                return
+            if let session {
+                agent.resume(session)
+                guard agent.selected.conversationID == session else {
+                    closeBackground(context)
+                    viewer.notifications.post("Could not restore thread", detail: path, category: .agent, severity: .warning)
+                    return
+                }
             }
-        } else if existing != nil {
-            agent.addConversation()
+            chat = agent.selected
         }
-        let address = IDEAIThreadAddress(context: context.id, root: path, tab: agent.selectedID, session: agent.conversationID)
-        if existing != nil, isShownToItsUser(context) {
-            focus(address)
-        } else {
-            viewer.aiMode.presentedThread = address
-        }
+        viewer.aiMode.presentedThread = address(of: chat, in: context)
     }
 
-    /// A project window whose user is looking at `selected` (its window is in front, or its chat is on
-    /// screen). Another window must not change that selection from the outside: it goes to the window
-    /// instead. A background project has no user of its own, so a viewer may select in it.
-    func isShownToItsUser(_ owner: IDEAgentProjectContext) -> Bool {
-        guard let workspace = owner.bridge.workspace, !workspace.isTornDown else { return false }
-        return owner.agent.isPanelVisible || owner.agent.isShownInAIMode || workspace.window?.isKeyWindow == true
+    /// Where `chat` of `owner` is shown from another window.
+    func address(of chat: IDEAgentConversation, in owner: IDEAgentProjectContext) -> IDEAIThreadAddress {
+        IDEAIThreadAddress(
+            context: owner.id, root: owner.projectRootURL?.path ?? "", tab: chat.id, session: chat.conversationID)
     }
 
     /// Whether the key window is showing this chat in place of its own thread.
@@ -212,28 +216,19 @@ final class IDEAIProjectThreads {
     /// Closed tabs become saved rows and archived tabs disappear in other windows too.
     var historyKey: [[SessionSummary]] { projects.map { $0.agent.history } }
 
-    /// Select in the attached project without replacing the viewer's project, tabs, or local draft.
+    /// Show a thread of another project in the viewer, pinned to it: the viewer's project, tabs and draft stay, and
+    /// so does the owner's selection, whoever is looking at the owner.
     func present(_ address: IDEAIThreadAddress, in viewer: IDEWorkspace) {
         guard let (owner, chat) = resolve(address), owner !== viewer.agentContext else { return }
-        if isShownToItsUser(owner), owner.agent.selectedID != chat.id {
-            focus(address)
-            return
-        }
-        owner.agent.select(chat.id)
+        owner.agent.markViewed(chat)
         guard chat.conversationID == address.session else { return }
         viewer.aiMode.presentedThread = address
     }
 
     func start(in root: String, from viewer: IDEWorkspace) -> Bool {
         guard let owner = projects.first(where: { $0 !== viewer.agentContext && $0.projectRootURL?.path == root }) else { return false }
-        let chat = owner.agent.addConversation()
-        let address = IDEAIThreadAddress(context: owner.id, root: root, tab: chat.id, session: chat.conversationID)
-        if isShownToItsUser(owner) {
-            // Its window already shows the new thread; show that window rather than a second view.
-            focus(address)
-        } else {
-            viewer.aiMode.presentedThread = address
-        }
+        let chat = owner.agent.addConversation(selecting: false)
+        viewer.aiMode.presentedThread = address(of: chat, in: owner)
         return true
     }
 }

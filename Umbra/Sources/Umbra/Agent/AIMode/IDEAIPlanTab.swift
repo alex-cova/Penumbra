@@ -7,7 +7,9 @@ import SwiftUI
 struct IDEAIPlanTab: View {
     @Environment(IDEWorkspace.self) private var workspace
 
-    private var conversation: IDEAgentConversation { workspace.agent.selected }
+    @Environment(\.pinnedConversation) private var pinned
+
+    private var conversation: IDEAgentConversation { workspace.agent.shown(pinned) }
 
     /// The newest `exit_plan_mode` call in the transcript.
     private var planEntry: IDEAgentEntry? {

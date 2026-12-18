@@ -80,4 +80,7 @@ enum IDEAgentRewind {
 struct IDEAgentRewindRequest: Identifiable {
     let id = UUID()
     var entryID: UUID?
+    /// The chat to rewind. A panel shows the sheet only for the chat it shows, so a request made in one view
+    /// does not open over another view of the project that shows a different chat. Nil: whichever is shown.
+    var conversationID: UUID?
 }

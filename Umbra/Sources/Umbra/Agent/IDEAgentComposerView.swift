@@ -19,6 +19,9 @@ struct IDEAgentComposerView: View, Equatable {
     let openSettings: () -> Void
     /// Whether the card of the decision the chat waits on is on screen (the banner lane stands in for it when not).
     var isPendingCardVisible = true
+    /// The chat the panel is pinned to, or nil when it follows the selection. Part of `==`: the environment value the
+    /// views below read cannot be seen from there.
+    var pinned: IDEAgentConversation?
     /// Scrolls the transcript to an entry.
     var showEntry: (UUID) -> Void = { _ in }
 
@@ -30,25 +33,26 @@ struct IDEAgentComposerView: View, Equatable {
     /// the box was redrawn for every flush (`IDEAgentStreamingCostTests`).
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.agent === rhs.agent && lhs.settings === rhs.settings && lhs.composerState === rhs.composerState
-            && lhs.isAIMode == rhs.isAIMode && lhs.isPendingCardVisible == rhs.isPendingCardVisible
+            && lhs.isAIMode == rhs.isAIMode && lhs.isPendingCardVisible == rhs.isPendingCardVisible && lhs.pinned === rhs.pinned
     }
 
-    private var choice: IDEAIModelChoice { agent.selected.effectiveChoice }
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
+    private var choice: IDEAIModelChoice { chat.effectiveChoice }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.sm) {
             let _ = IDEBodyDiagnostics.note("IDEAgentComposerView")
-            let presentation = agent.selected.runPresentation(isPendingCardVisible: isPendingCardVisible)
+            let presentation = chat.runPresentation(isPendingCardVisible: isPendingCardVisible)
             IDEAgentToastLane(agent: agent, isHeld: !presentation.allowsToast)
-            if !agent.selected.hasConsent {
+            if !chat.hasConsent {
                 IDEAgentDisclosureCard(settings: settings, provider: choice.provider)
             }
             IDEAgentRunStatusLane(
                 presentation: presentation,
-                decide: { agent.decide(callID: $0, $1) }, stop: { agent.stop() }, retryNow: { agent.retryNow() },
-                retryFailed: { agent.retry() }, resume: { agent.resume() }, showEntry: showEntry)
-            if !agent.selected.queue.isEmpty {
-                IDEAgentQueuedMessages(conversation: agent.selected) { agent.showToast($0) }
+                decide: { chat.decide(callID: $0, $1) }, stop: { chat.stop() }, retryNow: { chat.retryNow() },
+                retryFailed: { chat.retry() }, resume: { chat.resume() }, showEntry: showEntry)
+            if !chat.queue.isEmpty {
+                IDEAgentQueuedMessages(conversation: chat) { agent.showToast($0) }
             }
             if composerState.isShowingSuggestions {
                 IDEAgentSuggestionList(state: composerState) { index in
@@ -63,7 +67,7 @@ struct IDEAgentComposerView: View, Equatable {
                     HStack(spacing: IDEAppearance.Spacing.md) {
                         IDEAIProjectChip()
                         IDEAIBranchChip()
-                        IDEAgentRepositoryPicker(conversation: agent.selected).id(agent.selected.id)
+                        IDEAgentRepositoryPicker(conversation: chat).id(chat.id)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, IDEAppearance.Spacing.md)
@@ -81,7 +85,7 @@ struct IDEAgentComposerView: View, Equatable {
             } else {
                 fieldRow
             }
-            if let warning = IDEAgentComposerLimits.validationMessage(for: agent.draft) {
+            if let warning = IDEAgentComposerLimits.validationMessage(for: chat.draft) {
                 Text(warning)
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.error)

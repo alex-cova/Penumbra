@@ -19,45 +19,48 @@ struct IDEAgentFieldRowView: View {
     let openSettings: () -> Void
 
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.pinnedConversation) private var pinned
+
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
 
     var body: some View {
-        @Bindable var agent = agent
+        @Bindable var chat = chat
         IDEAgentComposerCard(
-            isRunning: agent.isRunning,
-            canSend: !agent.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || !agent.selected.pendingImages.isEmpty,
-            send: send, stop: agent.stop,
+            isRunning: chat.isRunning,
+            canSend: !chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !chat.pendingImages.isEmpty,
+            send: send, stop: chat.stop,
             focus: { agent.composerFocusRequest += 1 }
         ) {
             IDEAgentComposerField(
-                text: $agent.draft, height: $composerHeight,
+                text: $chat.draft, height: $composerHeight,
                 placeholder: placeholder,
                 state: composerState, focusRequest: agent.composerFocusRequest, acceptRequest: acceptRequest,
-                suggestions: { agent.suggestions(for: $0) },
+                suggestions: { agent.suggestions(for: $0, in: pinned) },
                 onSend: send,
                 onStop: {
-                    if agent.isRunning {
-                        agent.stop()
+                    if chat.isRunning {
+                        chat.stop()
                         return
                     }
                     // Esc twice in an empty field: go back to an earlier message.
-                    guard agent.draft.isEmpty, !agent.selected.rewindTargets.isEmpty else {
+                    guard chat.draft.isEmpty, !chat.rewindTargets.isEmpty else {
                         return
                     }
                     if let last = lastEscape, Date.now.timeIntervalSince(last) < 0.6 {
                         lastEscape = nil
-                        agent.rewindRequest = IDEAgentRewindRequest()
+                        agent.rewindRequest = IDEAgentRewindRequest(conversationID: chat.id)
                     } else {
                         lastEscape = Date.now
                     }
                 },
-                onCycleMode: { agent.selected.cycleMode() },
-                onAccept: { agent.perform($0) },
-                onUserEdit: { agent.selected.promptRecall.reset() },
-                onHistory: { agent.recallPrompt($0) },
-                onDropFiles: { agent.selected.droppedFilesInsertion($0) },
-                onPasteImage: { agent.selected.pasteImage($0) },
-                onStash: { agent.stashDraft() }
+                onCycleMode: { chat.cycleMode() },
+                onAccept: { agent.perform($0, in: pinned) },
+                onUserEdit: { chat.promptRecall.reset() },
+                onHistory: { agent.recallPrompt($0, in: pinned) },
+                onDropFiles: { chat.droppedFilesInsertion($0) },
+                onPasteImage: { chat.pasteImage($0) },
+                onStash: { agent.stashDraft(in: pinned) }
             )
             .frame(height: composerHeight)
         } leading: {
@@ -65,9 +68,9 @@ struct IDEAgentFieldRowView: View {
                 systemImage: "plus", help: "Attach images or files (you can also drop or paste them)",
                 tint: IDEAppearance.ColorToken.muted, action: pickImages)
                 .contextMenu {
-                    Button("Stash Draft (⌃S)") { agent.stashDraft() }
-                        .disabled(agent.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            && agent.selected.pendingImages.isEmpty)
+                    Button("Stash Draft (⌃S)") { agent.stashDraft(in: pinned) }
+                        .disabled(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            && chat.pendingImages.isEmpty)
                 }
             if let stash = agent.promptStash(), !stash.entries.isEmpty {
                 IDEAgentStashButton(agent: agent, stash: stash)
@@ -83,13 +86,13 @@ struct IDEAgentFieldRowView: View {
         } trailing: {
             EmptyView()
         } attachments: {
-            if !agent.selected.pendingImages.isEmpty {
-                IDEAgentImageChips(images: agent.selected.pendingImages) { agent.selected.removePendingImage($0) }
+            if !chat.pendingImages.isEmpty {
+                IDEAgentImageChips(images: chat.pendingImages) { chat.removePendingImage($0) }
             }
             if isAIMode, let browser = workspace.aiMode.browser, !browser.annotations.userOpenItems.isEmpty {
                 IDEAgentBrowserNotesChip(
-                    notes: browser.annotations.userOpenItems, isAttached: agent.selected.attachesBrowserNotes,
-                    toggle: { agent.selected.attachesBrowserNotes.toggle() },
+                    notes: browser.annotations.userOpenItems, isAttached: chat.attachesBrowserNotes,
+                    toggle: { chat.attachesBrowserNotes.toggle() },
                     show: { workspace.mode.toggleAIInspector(tab: .browser) })
             }
         }
@@ -107,13 +110,13 @@ struct IDEAgentFieldRowView: View {
             guard response == .OK else {
                 return
             }
-            let insertion = agent.selected.droppedFilesInsertion(panel.urls)
-            if !insertion.isEmpty { agent.draft += insertion }
+            let insertion = chat.droppedFilesInsertion(panel.urls)
+            if !insertion.isEmpty { chat.draft += insertion }
         }
     }
 
     private var placeholder: String {
-        if agent.isRunning {
+        if chat.isRunning {
             return "Queue a follow-up for its next step"
         }
         return isAIMode ? "Describe a task or ask a question" : "Ask about this project…"
@@ -121,10 +124,10 @@ struct IDEAgentFieldRowView: View {
 
     private func send() {
         // A message that would be sent (not a /command) with no usable model asks for one first.
-        if isAIMode, !agent.draft.hasPrefix("/"), workspace.aiMode.modelSetupHint(for: .code) != nil {
+        if isAIMode, !chat.draft.hasPrefix("/"), workspace.aiMode.modelSetupHint(for: .code, in: pinned) != nil {
             workspace.aiMode.requestModelSetup(for: .code)
             return
         }
-        agent.submit()
+        agent.submit(in: pinned)
     }
 }

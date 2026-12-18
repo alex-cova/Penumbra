@@ -6,6 +6,7 @@ struct IDEAgentStashButton: View {
     let agent: IDEAgentController
     let stash: IDEAgentPromptStash
     @State private var isPresented = false
+    @Environment(\.pinnedConversation) private var pinned
 
     var body: some View {
         IDEIconButton(
@@ -39,7 +40,7 @@ struct IDEAgentStashButton: View {
         HStack(spacing: IDEAppearance.Spacing.xs) {
             Button {
                 isPresented = false
-                agent.restoreStashed(entry.id)
+                agent.restoreStashed(entry.id, in: pinned)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.title)

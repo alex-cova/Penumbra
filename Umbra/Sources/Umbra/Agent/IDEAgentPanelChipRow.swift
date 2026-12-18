@@ -15,11 +15,13 @@ struct IDEAgentPanelChipRow: View {
     let openSettings: () -> Void
 
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.pinnedConversation) private var pinned
 
-    private var choice: IDEAIModelChoice { agent.selected.effectiveChoice }
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
+    private var choice: IDEAIModelChoice { chat.effectiveChoice }
 
     private func compactConversation() {
-        let chat = agent.selected
+        let chat = chat
         Task { await chat.compact(focus: nil) }
     }
 
@@ -36,7 +38,7 @@ struct IDEAgentPanelChipRow: View {
     var density: Density = .full
 
     private var contextTint: Color {
-        switch agent.selected.contextFraction ?? 0 {
+        switch chat.contextFraction ?? 0 {
         case ..<0.75:
             IDEAppearance.ColorToken.muted
         case ..<0.9:
@@ -49,16 +51,16 @@ struct IDEAgentPanelChipRow: View {
     /// The agent's options and the context ring behind one menu, when there is no room for them in the bar.
     private var overflow: some View {
         Menu {
-            if let fraction = agent.selected.contextFraction {
+            if let fraction = chat.contextFraction {
                 Text("Context: \(Int((fraction * 100).rounded()))% · "
-                    + "\(IDEAgentFormat.tokens(agent.selected.contextTokens ?? 0)) of "
+                    + "\(IDEAgentFormat.tokens(chat.contextTokens ?? 0)) of "
                     + "\(IDEAgentFormat.tokens(settings.contextWindow(for: choice) ?? 0)) tokens")
                 Button("Summarize the Earlier Conversation", action: compactConversation)
-                    .disabled(agent.selected.isRunning || agent.selected.isCompacting)
+                    .disabled(chat.isRunning || chat.isCompacting)
             }
-            if agent.selected.isACPConversation, !agent.selected.acpDisplayedConfigOptions.isEmpty {
+            if chat.isACPConversation, !chat.acpDisplayedConfigOptions.isEmpty {
                 Divider()
-                IDEACPConfigItems(conversation: agent.selected)
+                IDEACPConfigItems(conversation: chat)
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -73,8 +75,8 @@ struct IDEAgentPanelChipRow: View {
     }
 
     private var hasOverflow: Bool {
-        agent.selected.contextFraction != nil
-            || (agent.selected.isACPConversation && !agent.selected.acpDisplayedConfigOptions.isEmpty)
+        chat.contextFraction != nil
+            || (chat.isACPConversation && !chat.acpDisplayedConfigOptions.isEmpty)
     }
 
     /// Left: how the agent may act (permission, the agent's own mode, its other options). Right, beside send:
@@ -82,37 +84,37 @@ struct IDEAgentPanelChipRow: View {
     /// every density; only their size and the rest give way (`ViewThatFits` in `IDEAgentFieldRowView`).
     var body: some View {
         HStack {
-            IDEAgentPermissionChip(mode: agent.mode, showsTitle: density != .minimal) { agent.selected.setMode($0) }
-            if agent.selected.isACPConversation {
-                IDEACPModeChip(conversation: agent.selected)
-                if density == .full, !agent.selected.acpDisplayedConfigOptions.isEmpty {
-                    IDEACPConfigChip(conversation: agent.selected)
+            IDEAgentPermissionChip(mode: chat.mode, showsTitle: density != .minimal) { chat.setMode($0) }
+            if chat.isACPConversation {
+                IDEACPModeChip(conversation: chat)
+                if density == .full, !chat.acpDisplayedConfigOptions.isEmpty {
+                    IDEACPConfigChip(conversation: chat)
                 }
             }
             if !isAIMode {
-                IDEAgentRepositoryPicker(conversation: agent.selected).id(agent.selected.id)
+                IDEAgentRepositoryPicker(conversation: chat).id(chat.id)
             }
             Spacer(minLength: IDEAppearance.Spacing.sm)
             if density == .full {
-                if let fraction = agent.selected.contextFraction {
+                if let fraction = chat.contextFraction {
                     IDEAgentContextMeter(
-                        fraction: fraction, tokens: agent.selected.contextTokens ?? 0,
+                        fraction: fraction, tokens: chat.contextTokens ?? 0,
                         window: settings.contextWindow(for: choice) ?? 0,
-                        isBusy: agent.selected.isRunning || agent.selected.isCompacting,
+                        isBusy: chat.isRunning || chat.isCompacting,
                         compact: compactConversation
                     )
                 }
             } else if hasOverflow {
                 overflow
             }
-            if agent.selected.isACPConversation {
-                if agent.selected.acpShowsModelPicker {
-                    IDEACPModelPicker(conversation: agent.selected)
+            if chat.isACPConversation {
+                if chat.acpShowsModelPicker {
+                    IDEACPModelPicker(conversation: chat)
                 }
             } else if isAIMode {
                 IDEAIModelPicker(
                     settings: settings, choice: choice, mode: .code,
-                    onSelect: { workspace.aiMode.selectModel($0, for: .code) },
+                    onSelect: { workspace.aiMode.selectModel($0, for: .code, in: pinned) },
                     onManage: { workspace.aiMode.isModelsPresented = true },
                     maxLabelWidth: density == .full ? 220 : density == .compact ? 130 : 90)
             } else {

@@ -7,13 +7,17 @@ struct IDEACPProviderMenu: View {
 
     private var settings: IDEAgentSettings { agent.settings }
     private let manager = IDEACPAdapterManager.shared
+    @Environment(\.pinnedConversation) private var pinned
+    @Environment(\.showConversation) private var showConversation
+
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
 
     var body: some View {
         Menu {
             Button {
                 choose(.native)
             } label: {
-                item("Umbra Native", isSelected: agent.selected.resolvedACPAgentID == nil, detail: "On-device and API models")
+                item("Umbra Native", isSelected: chat.resolvedACPAgentID == nil, detail: "On-device and API models")
             }
             if !settings.acpAgents.isEmpty {
                 Section("Configured") {
@@ -23,7 +27,7 @@ struct IDEACPProviderMenu: View {
                         } label: {
                             item(
                                 definition.displayName,
-                                isSelected: agent.selected.resolvedACPAgentID == definition.id,
+                                isSelected: chat.resolvedACPAgentID == definition.id,
                                 detail: availability(of: definition).title)
                         }
                         .disabled(!definition.isEnabled)
@@ -46,8 +50,8 @@ struct IDEACPProviderMenu: View {
                 }
             }
             Divider()
-            if agent.selected.isACPConversation {
-                Button("Restart Agent") { agent.selected.restartACP() }
+            if chat.isACPConversation {
+                Button("Restart Agent") { chat.restartACP() }
                     .help("Stop the agent's process; it starts again on the next message")
             }
             Button("Manage Agents…", action: openSettings)
@@ -80,16 +84,16 @@ struct IDEACPProviderMenu: View {
     }
 
     private var title: String {
-        guard let id = agent.selected.resolvedACPAgentID else { return "Umbra Native" }
+        guard let id = chat.resolvedACPAgentID else { return "Umbra Native" }
         return settings.acpAgents.first { $0.id == id }?.displayName ?? "Missing agent"
     }
 
     private var statusTitle: String {
-        guard let id = agent.selected.resolvedACPAgentID,
+        guard let id = chat.resolvedACPAgentID,
               let definition = settings.acpAgents.first(where: { $0.id == id })
         else { return "Umbra Native" }
-        if agent.selected.isACPConversation {
-            switch agent.selected.acpLiveState {
+        if chat.isACPConversation {
+            switch chat.acpLiveState {
             case .idle: break
             case .connecting: return "Connecting"
             case .connected: return "Connected"
@@ -108,11 +112,11 @@ struct IDEACPProviderMenu: View {
     }
 
     private var statusColor: Color {
-        guard let id = agent.selected.resolvedACPAgentID,
+        guard let id = chat.resolvedACPAgentID,
               let definition = settings.acpAgents.first(where: { $0.id == id })
         else { return IDEAppearance.ColorToken.muted }
-        if agent.selected.isACPConversation {
-            switch agent.selected.acpLiveState {
+        if chat.isACPConversation {
+            switch chat.acpLiveState {
             case .connected: return IDEAppearance.ColorToken.run
             case .connecting: return IDEAppearance.ColorToken.accent
             case .authenticationRequired: return .orange
@@ -129,7 +133,9 @@ struct IDEACPProviderMenu: View {
         }
     }
 
-    private var chooser: IDEACPAgentChooser { IDEACPAgentChooser(agent: agent, openSettings: openSettings) }
+    private var chooser: IDEACPAgentChooser {
+        IDEACPAgentChooser(agent: agent, openSettings: openSettings, pinned: pinned, show: showConversation)
+    }
 
     private func isAvailable(_ preset: IDEACPPreset) -> Bool { chooser.isAvailable(preset) }
 

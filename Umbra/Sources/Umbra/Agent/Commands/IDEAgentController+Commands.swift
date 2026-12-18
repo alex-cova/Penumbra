@@ -16,68 +16,71 @@ extension IDEAgentController {
     // MARK: - Sending
 
     /// What Return does in the message field: run a command if the message is one, else send it.
-    func submit() {
-        let text = selected.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    func submit(in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
+        let text = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             return
         }
         commandCatalog.invalidate()
-        if submitShellCommand(text) {
+        if submitShellCommand(text, in: chat) {
             return
         }
         if let invocation = IDEAgentSlashInvocation.parse(text), let descriptor = commandCatalog.descriptor(named: invocation.name) {
             promptHistory()?.add(text)
-            selected.promptRecall.reset()
-            run(descriptor, arguments: invocation.arguments)
+            chat.promptRecall.reset()
+            run(descriptor, arguments: invocation.arguments, in: pinned)
             return
         }
         // An MCP server's prompt. Looked up after the commands, which keep their names.
-        if let invocation = IDEAgentSlashInvocation.parse(text), invocation.name.lowercased().hasPrefix("mcp__"), offersMCP {
-            guard selected.canRunCommands else {
+        if let invocation = IDEAgentSlashInvocation.parse(text), invocation.name.lowercased().hasPrefix("mcp__"), offersMCP(for: chat) {
+            guard chat.canRunCommands else {
                 return
             }
             promptHistory()?.add(text)
-            selected.promptRecall.reset()
-            selected.runMCPPrompt(name: invocation.name, arguments: invocation.arguments, typed: text)
+            chat.promptRecall.reset()
+            chat.runMCPPrompt(name: invocation.name, arguments: invocation.arguments, typed: text)
             return
         }
         // A lone `/word` that is no command or skill is still sent, but it is probably a mistyped
         // command (or one from another tool), so the transcript says it went to the model as text.
         let unknownCommand = IDEAgentSlashInvocation.parse(text).flatMap { $0.arguments.isEmpty ? $0.name : nil }
-        deliver(text, unknownCommand: unknownCommand)
+        deliver(text, unknownCommand: unknownCommand, in: chat)
     }
 
     /// `!command` runs in the terminal. True when the message was one, including when a run is already going.
-    private func submitShellCommand(_ text: String) -> Bool {
+    private func submitShellCommand(_ text: String, in chat: IDEAgentConversation) -> Bool {
         // A command of your own, as a terminal would run it. Not during a run: the agent may be using the same files.
         guard text.hasPrefix("!"), text.dropFirst().contains(where: { !$0.isWhitespace }) else {
             return false
         }
-        guard !selected.isRunning else {
+        guard !chat.isRunning else {
             return true
         }
         promptHistory()?.add(text)
         // Left running: show where it went.
-        if selected.runShell(String(text.dropFirst())) { isCommandsDrawerOpen = true }
+        if chat.runShell(String(text.dropFirst())) { isCommandsDrawerOpen = true }
         return true
     }
 
     /// Written during a run, it joins the conversation at the model's next turn.
-    private func deliver(_ text: String, unknownCommand: String?) {
-        guard selected.isRunning || selected.canSend else {
+    private func deliver(_ text: String, unknownCommand: String?, in chat: IDEAgentConversation) {
+        guard chat.isRunning || chat.canSend else {
             return
         }
         promptHistory()?.add(text)
-        if let unknownCommand { selected.appendNotice(Self.unknownCommandNotice(unknownCommand)) }
-        if selected.isRunning {
-            selected.enqueue(text)
+        if let unknownCommand { chat.appendNotice(Self.unknownCommandNotice(unknownCommand)) }
+        if chat.isRunning {
+            chat.enqueue(text)
         } else {
-            selected.send()
+            chat.send()
         }
     }
 
     /// External agents run their own servers, and a delegated worker has none.
-    private var offersMCP: Bool { selected.repositoryScope == nil && !selected.isACPConversation && selected.delegation == nil }
+    private func offersMCP(for chat: IDEAgentConversation) -> Bool {
+        chat.repositoryScope == nil && !chat.isACPConversation && chat.delegation == nil
+    }
 
     static func unknownCommandNotice(_ name: String) -> String {
         "There is no command or skill named /\(name) here, so it was sent to the agent as a message. /help lists the commands."
@@ -86,14 +89,15 @@ extension IDEAgentController {
     // MARK: - Suggestions
 
     /// The rows above the message field for `/` and `@`.
-    func suggestions(for trigger: IDEAgentComposerTrigger) -> [IDEAgentSuggestion] {
-        switch trigger {
+    func suggestions(for trigger: IDEAgentComposerTrigger, in pinned: IDEAgentConversation? = nil) -> [IDEAgentSuggestion] {
+        let chat = shown(pinned)
+        return switch trigger {
         case .slash(let query, _):
-            commandSuggestions(matching: query)
+            commandSuggestions(matching: query, for: chat)
         case let .slashArgument(command, query, _):
-            argumentSuggestions(for: command, matching: query)
+            argumentSuggestions(for: command, matching: query, chat: chat)
         case .mention(let query, _):
-            mentionSuggestions(matching: query)
+            mentionSuggestions(matching: query, for: chat)
         case .history(let query, _):
             historySuggestions(matching: query)
         case .none:
@@ -128,8 +132,8 @@ extension IDEAgentController {
         }
     }
 
-    private func mentionSuggestions(matching query: String) -> [IDEAgentSuggestion] {
-        if query.hasPrefix("mcp:"), offersMCP {
+    private func mentionSuggestions(matching query: String, for chat: IDEAgentConversation) -> [IDEAgentSuggestion] {
+        if query.hasPrefix("mcp:"), offersMCP(for: chat) {
             return resourceSuggestions(matching: query)
         }
         var rows: [IDEAgentSuggestion] = []
@@ -148,7 +152,7 @@ extension IDEAgentController {
             special("notes", "pin", "Your notes on the Browser tab's page, with the elements they name")
             special("element", "cursorarrow.rays", "The element you picked last in the Browser tab")
         }
-        if offersMCP, !mcp.resources.isEmpty, query.isEmpty || FuzzyMatcher.match(query: query, in: "mcp:") != nil {
+        if offersMCP(for: chat), !mcp.resources.isEmpty, query.isEmpty || FuzzyMatcher.match(query: query, in: "mcp:") != nil {
             // No space after it: the list goes on to the resources.
             rows.append(IDEAgentSuggestion(
                 id: "mention:mcp", icon: "server.rack", title: "@mcp:", detail: "A resource of an MCP server", insertion: "@mcp:"))
@@ -172,7 +176,7 @@ extension IDEAgentController {
         return specials + files
     }
 
-    private func commandSuggestions(matching query: String) -> [IDEAgentSuggestion] {
+    private func commandSuggestions(matching query: String, for chat: IDEAgentConversation) -> [IDEAgentSuggestion] {
         var candidates: [(name: String, row: IDEAgentSuggestion)] = commandCatalog.descriptors.map { descriptor in
             var detail = descriptor.summary
             if let hint = descriptor.argumentHint { detail = hint + (detail.isEmpty ? "" : "  ·  " + detail) }
@@ -181,7 +185,7 @@ extension IDEAgentController {
                 id: "command:" + descriptor.name, icon: descriptor.symbol, title: "/" + descriptor.name, detail: detail,
                 insertion: "/" + descriptor.name + " ", payload: descriptor.takesNoArguments ? .run(descriptor.name) : nil))
         }
-        if offersMCP {
+        if offersMCP(for: chat) {
             var taken = Set(candidates.map { $0.name.lowercased() })
             for entry in mcp.prompts where taken.insert(entry.commandName.lowercased()).inserted {
                 let name = entry.commandName
@@ -202,7 +206,7 @@ extension IDEAgentController {
         return ordered.prefix(40).map(\.row)
     }
 
-    private func argumentSuggestions(for command: String, matching query: String) -> [IDEAgentSuggestion] {
+    private func argumentSuggestions(for command: String, matching query: String, chat: IDEAgentConversation) -> [IDEAgentSuggestion] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         switch command.lowercased() {
         case "resume":
@@ -228,49 +232,52 @@ extension IDEAgentController {
     }
 
     /// Carries out what an accepted row stands for.
-    func perform(_ payload: IDEAgentSuggestionPayload) {
+    func perform(_ payload: IDEAgentSuggestionPayload, in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         switch payload {
         case .resume(let id):
+            guard !refusesNavigation("resume", pinned: pinned, chat: chat) else { return }
             resume(id)
         case .mode(let mode):
-            changeMode(to: mode)
+            changeMode(to: mode, in: chat)
         case .run(let name):
             commandCatalog.invalidate()
             if let descriptor = commandCatalog.descriptor(named: name) {
-                run(descriptor, arguments: "")
-            } else if offersMCP, mcp.prompt(commandName: name) != nil {
-                selected.runMCPPrompt(name: name, arguments: "", typed: "/" + name)
+                run(descriptor, arguments: "", in: pinned)
+            } else if offersMCP(for: chat), mcp.prompt(commandName: name) != nil {
+                chat.runMCPPrompt(name: name, arguments: "", typed: "/" + name)
             }
         }
     }
 
     // MARK: - Running
 
-    func run(_ descriptor: IDEAgentCommandDescriptor, arguments: String) {
+    func run(_ descriptor: IDEAgentCommandDescriptor, arguments: String, in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         switch descriptor.kind {
         case .builtIn(let command):
-            selected.draft = ""
-            runBuiltIn(command, arguments: arguments)
+            chat.draft = ""
+            runBuiltIn(command, arguments: arguments, in: pinned)
         case .custom(let template):
-            guard selected.canRunCommands else {
+            guard chat.canRunCommands else {
                 return
             }
             if template.usesShellSubstitution {
-                selected.appendNotice("Lines like !`command` in /\(template.name) are sent as text: Umbra does not run them.")
+                chat.appendNotice("Lines like !`command` in /\(template.name) are sent as text: Umbra does not run them.")
             }
             let typed = ("/" + descriptor.name + " " + arguments).trimmingCharacters(in: .whitespaces)
             submitWithToolGrant(
-                typed: typed, modelText: template.expand(arguments: arguments), kind: "command", name: template.name,
+                typed: typed, modelText: template.expand(arguments: arguments), kind: "command", name: template.name, chat: chat,
                 source: template.source, tools: template.allowedTools,
                 state: IDEAgentSkillConsent.state(of: template, trust: settings.skillTrust),
                 fingerprint: IDEAgentSkillTrust.fingerprint(of: template))
         case .skill(let skill):
-            guard selected.canRunCommands else {
+            guard chat.canRunCommands else {
                 return
             }
             let typed = ("/" + descriptor.name + " " + arguments).trimmingCharacters(in: .whitespaces)
             submitWithToolGrant(
-                typed: typed, modelText: Self.skillMessage(skill, arguments: arguments), kind: "skill", name: skill.name,
+                typed: typed, modelText: Self.skillMessage(skill, arguments: arguments), kind: "skill", name: skill.name, chat: chat,
                 source: skill.source, tools: skill.allowedTools,
                 state: IDEAgentSkillConsent.state(of: skill, trust: settings.skillTrust),
                 fingerprint: IDEAgentSkillTrust.fingerprint(of: skill))
@@ -281,10 +288,10 @@ extension IDEAgentController {
     /// ships that waits for the user's yes the first time (and again when it changes), and a "no" still runs it,
     /// with every tool asking as usual.
     private func submitWithToolGrant(
-        typed: String, modelText: String, kind: String, name: String, source: String, tools: [String],
+        typed: String, modelText: String, kind: String, name: String, chat: IDEAgentConversation, source: String, tools: [String],
         state: IDEAgentSkillConsent.State, fingerprint: String
     ) {
-        let conversation = selected
+        let conversation = chat
         let declinedNotice = "/\(name) is from \(source) in this project. Its pre-approved tools were not allowed, so every tool asks as usual. "
             + "Settings ▸ Agent ▸ Skills can ask again."
         switch state {
@@ -327,47 +334,50 @@ extension IDEAgentController {
             + "\n\nThe user started this skill themselves; follow its instructions."
     }
 
-    func runBuiltIn(_ command: IDEAgentBuiltInCommand, arguments: String = "") {
+    func runBuiltIn(_ command: IDEAgentBuiltInCommand, arguments: String = "", in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         switch command {
         case .new:
+            guard !refusesNavigation("new", pinned: pinned, chat: chat) else { return }
             newConversation()
             composerFocusRequest += 1
         case .clear:
-            clear()
+            clear(in: pinned)
         case .resume:
+            guard !refusesNavigation("resume", pinned: pinned, chat: chat) else { return }
             if arguments.isEmpty {
                 // The list of chats is the argument picker: put the caret where it shows.
-                selected.draft = "/resume "
+                chat.draft = "/resume "
                 composerFocusRequest += 1
             } else if let match = bestChat(matching: arguments) {
                 resume(match.id)
             } else {
-                selected.appendNotice("No saved chat matches “\(arguments)”.")
+                chat.appendNotice("No saved chat matches “\(arguments)”.")
             }
         case .rewind:
-            if selected.rewindTargets.isEmpty {
-                selected.appendNotice("There is no earlier message to go back to.")
+            if chat.rewindTargets.isEmpty {
+                chat.appendNotice("There is no earlier message to go back to.")
             } else {
-                rewindRequest = IDEAgentRewindRequest()
+                rewindRequest = IDEAgentRewindRequest(conversationID: chat.id)
             }
         case .fork:
-            let id = selected.id
+            guard !refusesNavigation("fork", pinned: pinned, chat: chat) else { return }
+            let id = chat.id
             Task { await fork(id) }
         case .compact:
             let focus = arguments.isEmpty ? nil : arguments
-            let chat = selected
             Task { await chat.compact(focus: focus) }
         case .plan:
-            changeMode(to: .plan)
-            if !arguments.isEmpty, selected.canRunCommands { selected.submit(text: arguments) }
+            changeMode(to: .plan, in: chat)
+            if !arguments.isEmpty, chat.canRunCommands { chat.submit(text: arguments) }
         case .mode:
             if arguments.isEmpty {
-                selected.draft = "/mode "
+                chat.draft = "/mode "
                 composerFocusRequest += 1
             } else if let mode = PermissionMode(spoken: arguments) {
-                changeMode(to: mode)
+                changeMode(to: mode, in: chat)
             } else {
-                selected.appendNotice("“\(arguments)” is not a mode. Choose manual, accept-edits, auto or plan.")
+                chat.appendNotice("“\(arguments)” is not a mode. Choose manual, accept-edits, auto or plan.")
             }
         case .permissions:
             onOpenSettings?()
@@ -376,41 +386,49 @@ extension IDEAgentController {
         case .history:
             host?.agentShowLocalHistory()
         case .export:
-            exportTranscript(arguments: arguments)
+            exportTranscript(arguments: arguments, in: pinned)
         case .loop:
-            startLoopCommand(arguments: arguments)
+            startLoopCommand(arguments: arguments, in: pinned)
         case .schedule:
-            scheduleCommand(arguments: arguments)
+            scheduleCommand(arguments: arguments, in: pinned)
         case .initialize:
-            guard selected.canRunCommands else {
+            guard chat.canRunCommands else {
                 return
             }
-            selected.submit(text: "/init", modelText: Self.initPrompt)
+            chat.submit(text: "/init", modelText: Self.initPrompt)
         case .cost:
-            selected.appendNotice(Self.costNotice(
-                usage: selected.usage, cost: selected.cost,
-                usageByModel: selected.usageByModel, helperName: settings.helperChoice?.model))
+            chat.appendNotice(Self.costNotice(
+                usage: chat.usage, cost: chat.cost,
+                usageByModel: chat.usageByModel, helperName: settings.helperChoice?.model))
         case .usage:
             isShowingUsage = true
         case .local:
-            guard selected.canRunCommands else {
+            guard chat.canRunCommands else {
                 return
             }
-            selected.runLocal(prompt: arguments)
+            chat.runLocal(prompt: arguments)
         case .rename:
             if arguments.isEmpty {
-                selected.appendNotice("Give the chat a name: /rename <name>.")
+                chat.appendNotice("Give the chat a name: /rename <name>.")
             } else {
-                selected.rename(arguments)
+                chat.rename(arguments)
             }
         case .help:
-            selected.appendNotice(helpText())
+            chat.appendNotice(helpText())
         }
     }
 
-    private func changeMode(to mode: PermissionMode) {
-        selected.setMode(mode)
-        selected.appendNotice("Mode: \(mode.title). \(mode.detail)")
+    /// A view pinned to a chat cannot move the project's own selection from another window, so the commands
+    /// that open or start another chat say where to do that instead.
+    private func refusesNavigation(_ command: String, pinned: IDEAgentConversation?, chat: IDEAgentConversation) -> Bool {
+        guard pinned != nil else { return false }
+        chat.appendNotice("/\(command) is not available while this thread is shown from another window. Use the thread list to open or start a thread.")
+        return true
+    }
+
+    private func changeMode(to mode: PermissionMode, in chat: IDEAgentConversation) {
+        chat.setMode(mode)
+        chat.appendNotice("Mode: \(mode.title). \(mode.detail)")
     }
 
     /// The saved chat whose title matches best.
@@ -458,25 +476,27 @@ extension IDEAgentController {
 
     // MARK: - Export
 
-    func exportTranscript(arguments: String = "") {
+    func exportTranscript(arguments: String = "", in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         let words = Set(arguments.split(whereSeparator: \.isWhitespace).map { $0.lowercased() })
         if words.contains("json") {
-            let conversation = selected
+            let conversation = chat
             Task { await exportJSON(from: conversation) }
             return
         }
         let hideTools = words.contains("--hide-tools") || words.contains("hide-tools") || words.contains("--no-tools")
-        let title = selected.title
-        let markdown = IDEAgentTranscriptExport.markdown(title: title, entries: selected.entries, hideTools: hideTools)
+        let title = chat.title
+        let markdown = IDEAgentTranscriptExport.markdown(title: title, entries: chat.entries, hideTools: hideTools)
         exportHandler(IDEAgentTranscriptExport.fileName(for: title), markdown)
     }
 
     /// `/loop <interval> [count] <prompt>`: resend the prompt on a timer, one run at a time,
     /// while the app is open. Stops on Stop, an error, a budget stop or the count (default 10).
-    func startLoopCommand(arguments: String) {
+    func startLoopCommand(arguments: String, in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         let words = arguments.split(whereSeparator: \.isWhitespace).map(String.init)
         guard let intervalText = words.first, let interval = IDEAgentLoopInterval.parse(intervalText) else {
-            selected.appendNotice(Self.loopUsage)
+            chat.appendNotice(Self.loopUsage)
             return
         }
         var rest = Array(words.dropFirst())
@@ -487,47 +507,48 @@ extension IDEAgentController {
         }
         let prompt = rest.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else {
-            selected.appendNotice(Self.loopUsage)
+            chat.appendNotice(Self.loopUsage)
             return
         }
-        selected.startLoop(interval: interval, prompt: prompt, maxRuns: maxRuns)
+        chat.startLoop(interval: interval, prompt: prompt, maxRuns: maxRuns)
     }
 
     /// `/schedule` lists the project's schedules; `/schedule <interval> [--auto] <prompt>` adds one, with this
     /// chat's model or agent and its mode (Auto only with `--auto`).
-    func scheduleCommand(arguments: String) {
+    func scheduleCommand(arguments: String, in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         guard !arguments.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             isShowingSchedules = true
             return
         }
         guard projectRoot != nil, usageStore != nil else {
-            selected.appendNotice("Schedules belong to a saved project: open a project folder first.")
+            chat.appendNotice("Schedules belong to a saved project: open a project folder first.")
             return
         }
         var words = arguments.split(whereSeparator: \.isWhitespace).map(String.init)
         guard let intervalText = words.first, let interval = IDEAgentLoopInterval.parse(intervalText) else {
-            selected.appendNotice(Self.scheduleUsage)
+            chat.appendNotice(Self.scheduleUsage)
             return
         }
         words.removeFirst()
         guard interval >= IDEAgentSchedule.minimumInterval else {
-            selected.appendNotice("A schedule runs at most every 5 minutes. For a quicker repeat in this chat, use /loop.")
+            chat.appendNotice("A schedule runs at most every 5 minutes. For a quicker repeat in this chat, use /loop.")
             return
         }
         let auto = words.first == "--auto"
         if auto { words.removeFirst() }
         let prompt = words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else {
-            selected.appendNotice(Self.scheduleUsage)
+            chat.appendNotice(Self.scheduleUsage)
             return
         }
-        let mode: PermissionMode = auto ? .auto : (selected.mode == .auto ? .acceptEdits : selected.mode)
+        let mode: PermissionMode = auto ? .auto : (chat.mode == .auto ? .acceptEdits : chat.mode)
         let schedule = IDEAgentSchedule(
             name: IDEAgentSchedule.name(for: prompt), prompt: prompt, interval: interval, mode: mode,
-            modelChoice: selected.modelChoice, binding: IDEACPBinding(agentID: selected.resolvedACPAgentID),
+            modelChoice: chat.modelChoice, binding: IDEACPBinding(agentID: chat.resolvedACPAgentID),
             createdAt: Date())
         scheduler.add(schedule)
-        selected.appendNotice(
+        chat.appendNotice(
             "Scheduled “\(schedule.name)” \(IDEAgentScheduler.describe(interval: interval)) in this project, in \(mode.title). "
             + "It runs while a window has this project open, each run in a chat of its own; "
             + "a run missed while it was closed is offered, not run. /schedule lists them.")

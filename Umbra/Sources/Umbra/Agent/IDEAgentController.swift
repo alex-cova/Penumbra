@@ -234,6 +234,14 @@ final class IDEAgentController {
     }
 
     /// The conversation the panel shows.
+    /// The chat a panel shows: the one it is pinned to when that is one of this controller's chats, else the
+    /// selected one. A pinned panel (a thread of this project viewed from another window,
+    /// `IDEAIProjectConversation`) keeps its chat when the project's own selection moves.
+    func shown(_ pinned: IDEAgentConversation?) -> IDEAgentConversation {
+        if let pinned, conversations.contains(where: { $0 === pinned }) { return pinned }
+        return selected
+    }
+
     var selected: IDEAgentConversation {
         conversations.first { $0.id == selectedID } ?? conversations[0]
     }
@@ -392,6 +400,33 @@ final class IDEAgentController {
         didRestore = true
     }
 
+    /// The chat holding a saved conversation, opened beside the others without selecting it: for a view that shows
+    /// it pinned (`IDEAgentPanel`'s `pinnedConversation`) and so must leave this controller's own selection alone.
+    /// Never reuses the selected chat, empty or not.
+    func openWithoutSelecting(_ id: UUID) -> IDEAgentConversation? {
+        if let root = projectRoot?.path, store?.isArchived(id, root: root) == true { return nil }
+        releaseClosed(holding: id)
+        if let open = conversations.first(where: { $0.conversationID == id }) {
+            markViewed(open)
+            return open
+        }
+        guard let store, let root = host?.agentProjectRoot, let snapshot = store.load(id, projectRoot: root.path) else {
+            return nil
+        }
+        let created = addConversation(selecting: false)
+        created.load(snapshot)
+        didRestore = true
+        return created
+    }
+
+    /// A view starts showing `conversation` without selecting it: what selecting does for the chat itself (it is
+    /// read, a restored one is loaded from disk) and nothing to the selection.
+    func markViewed(_ conversation: IDEAgentConversation) {
+        guard conversations.contains(where: { $0 === conversation }) else { return }
+        conversation.isUnread = false
+        loadPendingIfNeeded(conversation)
+    }
+
     /// Deletes a saved conversation. A chat showing it is closed, unless it is running.
     func deleteConversation(_ id: UUID) {
         guard let store, let root = host?.agentProjectRoot else {
@@ -480,9 +515,13 @@ final class IDEAgentController {
     /// Points the visible chat at an agent. A chat that already has a transcript is left
     /// alone, including while it is running, and another chat takes the new agent. That chat
     /// continues the idle one: its conversation goes with the first message (`carriedTurns`).
-    func selectProvider(_ binding: IDEACPBinding) {
+    /// A panel pinned to a chat passes it as `pinned` and `show` to move its own view to another chat, so the
+    /// project's selection stays where its window left it.
+    func selectProvider(
+        _ binding: IDEACPBinding, in pinned: IDEAgentConversation? = nil, show: ((IDEAgentConversation) -> Void)? = nil
+    ) {
         let defaultID = settings.agentIDForNewChats(in: projectRoot)
-        let current = providerRef(selected)
+        let current = providerRef(shown(pinned))
         let effect = IDEACPProviderSwitch.plan(
             selected: current, chats: conversations.map(providerRef), target: binding, defaultID: defaultID)
         switch effect {
@@ -503,11 +542,12 @@ final class IDEAgentController {
             if let existing, let found = conversations.first(where: { $0.id == existing }) {
                 destination = found
                 isNew = false
-                select(found.id)
+                if let show { show(found) } else { select(found.id) }
             } else {
-                destination = addConversation()
+                destination = addConversation(selecting: show == nil)
                 destination.bindProvider(binding)
                 isNew = true
+                show?(destination)
             }
             destination.carriedTurns = carried
             // A reused empty chat stays empty unless it now carries something to say.
@@ -556,8 +596,8 @@ final class IDEAgentController {
 
     /// Whether the user can see this chat right now: the window is active, the panel is open, and it is the chat shown.
     func isInView(_ conversation: IDEAgentConversation) -> Bool {
-        guard conversation.id == selectedID else { return false }
-        if (isPanelVisible || isShownInAIMode) && (isUserWatching?() ?? true) { return true }
+        if conversation.id == selectedID, isPanelVisible || isShownInAIMode, isUserWatching?() ?? true { return true }
+        // Another window's panel pinned to this chat shows it whichever chat is selected here.
         return isPresentedElsewhere?(conversation.id) ?? false
     }
 
@@ -757,7 +797,7 @@ final class IDEAgentController {
 
     /// A new chat that starts from another's conversation, up to before the message `entryID` (all of it if `nil`).
     @discardableResult
-    func fork(_ id: UUID, before entryID: UUID? = nil) async -> IDEAgentConversation? {
+    func fork(_ id: UUID, before entryID: UUID? = nil, selecting: Bool = true) async -> IDEAgentConversation? {
         guard let source = conversations.first(where: { $0.id == id }) else {
             return nil
         }
@@ -765,7 +805,7 @@ final class IDEAgentController {
         guard let state = await source.forkState(before: entryID) else {
             return nil
         }
-        let created = addConversation()
+        let created = addConversation(selecting: selecting)
         if source.isACPConversation {
             // A fork stays on its agent; it starts a new session there.
             created.modelChoice = source.modelChoice
@@ -806,38 +846,41 @@ final class IDEAgentController {
         return created
     }
 
-    /// ⌃S: puts the selected chat's draft and its images aside and empties the field.
-    func stashDraft() {
+    /// ⌃S: puts the shown chat's draft and its images aside and empties the field.
+    func stashDraft(in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         guard let stash = promptStash(),
-              stash.add(text: selected.draft, images: selected.pendingImages) != nil
+              stash.add(text: chat.draft, images: chat.pendingImages) != nil
         else { return }
-        selected.draft = ""
-        selected.pendingImages = []
-        selected.promptRecall.reset()
+        chat.draft = ""
+        chat.pendingImages = []
+        chat.promptRecall.reset()
     }
 
     /// Brings a stashed draft back into the field. What the field held is stashed first, so nothing is lost.
-    func restoreStashed(_ id: UUID) {
+    func restoreStashed(_ id: UUID, in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
         guard let stash = promptStash() else {
             return
         }
-        let current = (text: selected.draft, images: selected.pendingImages)
+        let current = (text: chat.draft, images: chat.pendingImages)
         guard let restored = stash.take(id) else {
             return
         }
         stash.add(text: current.text, images: current.images)
-        selected.draft = restored.text
-        selected.pendingImages = restored.images
-        selected.promptRecall.reset()
+        chat.draft = restored.text
+        chat.pendingImages = restored.images
+        chat.promptRecall.reset()
         composerFocusRequest += 1
     }
 
     /// ↑ (`-1`) and ↓ (`1`) in the message field: the text to show, or `nil` for none.
-    func recallPrompt(_ direction: Int) -> String? {
+    func recallPrompt(_ direction: Int, in pinned: IDEAgentConversation? = nil) -> String? {
+        let chat = shown(pinned)
         let prompts = promptHistory()?.prompts ?? []
         return direction < 0
-            ? selected.promptRecall.previous(current: selected.draft, in: prompts)
-            : selected.promptRecall.next(in: prompts)
+            ? chat.promptRecall.previous(current: chat.draft, in: prompts)
+            : chat.promptRecall.next(in: prompts)
     }
 
     func rename(_ id: UUID, to name: String) {
@@ -942,10 +985,11 @@ final class IDEAgentController {
         addConversation()
     }
 
-    /// Empties the selected chat in place, keeping its tab.
-    func clear() {
-        guard !selected.changingWorktree else { return }
-        selected.reset()
+    /// Empties the shown chat in place, keeping its tab.
+    func clear(in pinned: IDEAgentConversation? = nil) {
+        let chat = shown(pinned)
+        guard !chat.changingWorktree else { return }
+        chat.reset()
         didRestore = true
     }
 }

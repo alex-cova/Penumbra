@@ -45,14 +45,14 @@ final class IDEAIProjectThreadsTests: XCTestCase, @unchecked Sendable {
         let root = try XCTUnwrap(owner.projectRootURL?.path)
         let localRoot = viewer.projectRootURL
         viewer.agent.draft = "local draft"
-        owner.agent.addConversation()
+        let selectedHere = owner.agent.addConversation()
         let result = registry.groups(in: viewer, query: "parser")
         XCTAssertEqual(result.map(\.projectRoot), [root])
         XCTAssertEqual(result.first?.rows.map(\.id), [chat.conversationID])
         let address = try XCTUnwrap(registry.address(root: root, session: chat.conversationID, excluding: viewer.agent))
         registry.present(address, in: viewer)
         XCTAssertEqual(viewer.aiMode.presentedThread, address)
-        XCTAssertEqual(owner.agent.selectedID, chat.id)
+        XCTAssertEqual(owner.agent.selectedID, selectedHere.id, "the viewer pins the thread; the owner keeps its selection")
         XCTAssertEqual(viewer.agent.draft, "local draft")
         XCTAssertEqual(viewer.projectRootURL, localRoot)
         XCTAssertEqual(owner.agent.activeThreadCount, 1)
@@ -70,7 +70,8 @@ final class IDEAIProjectThreadsTests: XCTestCase, @unchecked Sendable {
         let address = try XCTUnwrap(viewer.aiMode.presentedThread)
         XCTAssertEqual(original.draft, "keep")
         XCTAssertEqual(registry.resolve(address)?.chat.effectiveRoot?.path, root)
-        owner.agent.clear()
+        // Emptying the thread the viewer shows gives it a new saved identity, so the old address is stale.
+        owner.agent.clear(in: try XCTUnwrap(registry.resolve(address)?.chat))
         XCTAssertNil(registry.resolve(address))
         XCTAssertTrue(registry.start(in: root, from: viewer))
         let newer = try XCTUnwrap(viewer.aiMode.presentedThread)
@@ -126,33 +127,96 @@ final class IDEAIProjectThreadsTests: XCTestCase, @unchecked Sendable {
         XCTAssertTrue(context.bridge.workspace === next)
     }
 
-    func testPresentingFromAShownProjectGoesToItsWindowInsteadOfReplacingItsChat() throws {
+    func testViewingAThreadPinsItAndNeverMovesTheOwnersSelection() throws {
         let root = try XCTUnwrap(owner.projectRootURL?.path)
         let first = owner.agent.selected
         let second = owner.agent.addConversation()
         owner.agent.select(first.id)
+        // Its user is looking at the window: that used to send a viewer there instead of showing the thread.
         owner.agent.isShownInAIMode = true
-        XCTAssertTrue(registry.isShownToItsUser(owner.agentContext))
 
-        // The chat its user is looking at can be viewed in place; nothing changes for them.
-        let same = try XCTUnwrap(registry.address(root: root, session: first.conversationID, excluding: viewer.agent))
-        registry.present(same, in: viewer)
-        XCTAssertEqual(viewer.aiMode.presentedThread, same)
-        XCTAssertEqual(owner.agent.selectedID, first.id)
-
-        // Another chat is not taken from under them: the viewer is sent to their window.
-        viewer.aiMode.presentedThread = nil
         let other = try XCTUnwrap(registry.address(root: root, session: second.conversationID, excluding: viewer.agent))
         registry.present(other, in: viewer)
-        XCTAssertNil(viewer.aiMode.presentedThread)
-
-        // A project nobody is looking at can be selected into from outside.
-        owner.agent.isShownInAIMode = false
-        owner.agent.select(first.id)
-        XCTAssertFalse(registry.isShownToItsUser(owner.agentContext))
-        registry.present(other, in: viewer)
         XCTAssertEqual(viewer.aiMode.presentedThread, other)
-        XCTAssertEqual(owner.agent.selectedID, second.id)
+        XCTAssertEqual(owner.agent.selectedID, first.id, "a viewer must not change what the project window shows")
+        XCTAssertTrue(owner.agent.shown(second) === second)
+        XCTAssertTrue(owner.agent.shown(nil) === first)
+
+        // A new thread started from the viewer is added without being selected in the owner either.
+        XCTAssertTrue(registry.start(in: root, from: viewer))
+        let started = try XCTUnwrap(viewer.aiMode.presentedThread)
+        XCTAssertNotEqual(started.tab, first.id)
+        XCTAssertEqual(owner.agent.selectedID, first.id)
+        XCTAssertEqual(owner.agent.conversations.count, 3)
+    }
+
+    func testAThreadPinnedInAnotherWindowIsInViewWhateverTheOwnerSelected() throws {
+        let first = owner.agent.selected
+        let second = owner.agent.addConversation()
+        owner.agent.select(first.id)
+        owner.agent.isPresentedElsewhere = { $0 == second.id }
+        XCTAssertTrue(owner.agent.isInView(second), "a key window shows it, so a finish there is not news")
+        XCTAssertFalse(owner.agent.isInView(first))
+    }
+
+    func testAPinnedPanelCommandsActOnItsChatAndLeaveTheProjectsSelectionAlone() throws {
+        let first = owner.agent.selected
+        let second = owner.agent.addConversation()
+        owner.agent.select(first.id)
+        first.appendNotice("first")
+        second.appendNotice("second")
+        let chatCount = owner.agent.conversations.count
+
+        owner.agent.runBuiltIn(.clear, in: second)
+        XCTAssertEqual(second.entryCount, 0)
+        XCTAssertEqual(first.entryCount, 1, "/clear in a pinned panel empties its own chat, not the selected one")
+
+        // Navigation changes the owner's tabs, which a viewer must not do from outside.
+        owner.agent.runBuiltIn(.new, in: second)
+        XCTAssertEqual(owner.agent.conversations.count, chatCount)
+        XCTAssertEqual(owner.agent.selectedID, first.id)
+        XCTAssertTrue(second.entries.contains { $0.text.contains("/new is not available") })
+
+        // A chat that is not one of the controller's falls back to the selection rather than being driven.
+        let foreign = IDEWorkspace().agent.selected
+        XCTAssertTrue(owner.agent.shown(foreign) === first)
+    }
+
+    func testPanelViewsReadTheShownChatAndNeverTheSelection() throws {
+        var files: [String] = []
+        let agentFolder = "Umbra/Sources/Umbra/Agent"
+        for folder in ["Panel", "Composer", "Markdown"] {
+            let path = repositoryRoot().appendingPathComponent("\(agentFolder)/\(folder)").path
+            files += try FileManager.default.contentsOfDirectory(atPath: path)
+                .filter { $0.hasSuffix(".swift") }.map { "\(agentFolder)/\(folder)/\($0)" }
+        }
+        files += [
+            "IDEAgentPanel", "IDEAgentPanelChipRow", "IDEAgentComposerView", "IDEAgentFieldRowView", "IDEAgentRewindSheet",
+        ].map { "\(agentFolder)/\($0).swift" }
+        files += ["AIMode/IDEAIPlanTab", "AIMode/IDEAIChangesTab", "AIMode/IDEAIInspector", "MCP/IDEMCPAuthorization"]
+            .map { "\(agentFolder)/\($0).swift" }
+        XCTAssertGreaterThan(files.count, 20, "the guard must be reading the panel's views")
+
+        // The selected chat, and what the controller forwards to it: a pinned panel would show the wrong chat.
+        let forbidden = #"\b(workspace\.)?agent\.(selected\b|entries\b|entryCount\b|isRunning\b|draft\b|todos\b|usage\b|cost\b|canSend\b)"#
+        var problems: [String] = []
+        for file in files {
+            let text = try String(contentsOf: repositoryRoot().appendingPathComponent(file), encoding: .utf8)
+            for (offset, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("//") { continue }
+                if line.range(of: forbidden, options: .regularExpression) != nil {
+                    problems.append("\(file):\(offset + 1): \(trimmed)")
+                }
+            }
+        }
+        XCTAssertEqual(problems, [], "read `agent.shown(pinned)` so a pinned panel keeps its chat")
+    }
+
+    private func repositoryRoot(file: StaticString = #filePath) -> URL {
+        var url = URL(fileURLWithPath: "\(file)")
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        return url
     }
 
     func testBackgroundNotificationOpensItsThreadAndIsQuietWhileItIsShown() async throws {

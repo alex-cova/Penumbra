@@ -17,11 +17,13 @@ struct IDEAIModeView: View {
     // editor, registers a window or owns the background controller's lifetime.
     @State private var panelHost: IDEWorkspace?
 
-    private var context: IDEAgentProjectContext? {
-        guard let address, let (owner, chat) = IDEAIProjectThreads.shared.resolve(address),
-              owner.agent.selectedID == chat.id else { return nil }
-        return owner
+    /// The thread a presented address stands for. The panel and the inspector are pinned to its chat, whichever chat the
+    /// owner has selected.
+    private var presented: (owner: IDEAgentProjectContext, chat: IDEAgentConversation)? {
+        address.flatMap { IDEAIProjectThreads.shared.resolve($0) }
     }
+
+    private var context: IDEAgentProjectContext? { presented?.owner }
 
     private var project: IDEWorkspace? {
         guard let context else { return nil }
@@ -82,6 +84,7 @@ struct IDEAIModeView: View {
                     maxWidth: { fit.maxWidth(of: .aiInspector) }
                 )
                 IDEAIInspector(project: project)
+                    .environment(\.pinnedConversation, presented?.chat)
                     .id(address)
                     .frame(width: fit.width(of: .aiInspector, stored: inspectorWidth))
                     .idePanel()

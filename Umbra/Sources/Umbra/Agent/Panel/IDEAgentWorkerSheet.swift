@@ -4,6 +4,7 @@ struct IDEAgentWorkerSheet: View {
     let agent: IDEAgentController
     let manage: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.pinnedConversation) private var pinned
     @State private var tasks: [IDEAgentWorkers.Assignment] = []
     @State private var limit = 2
 
@@ -103,7 +104,7 @@ struct IDEAgentWorkerSheet: View {
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 if !workers.busy {
                     Button("Delegate") {
-                        workers.start(tasks, limit: limit, agent: agent)
+                        workers.start(tasks, limit: limit, agent: agent, parent: pinned)
                         tasks.removeAll()
                         addTask()
                     }
@@ -117,7 +118,7 @@ struct IDEAgentWorkerSheet: View {
     }
 
     private func addTask() {
-        var choice = tasks.last?.choice ?? agent.selected.effectiveChoice
+        var choice = tasks.last?.choice ?? agent.shown(pinned).effectiveChoice
         choice.acpAgentID = nil
         tasks.append(.init(choice: choice))
     }

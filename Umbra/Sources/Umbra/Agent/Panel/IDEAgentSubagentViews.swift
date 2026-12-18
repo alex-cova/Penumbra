@@ -5,9 +5,10 @@ import SwiftUI
 struct IDEAgentSubagentStrips: View {
     let ids: [String]
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.pinnedConversation) private var pinned
 
     var body: some View {
-        let conversation = workspace.agent.selected
+        let conversation = workspace.agent.shown(pinned)
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             ForEach(ids, id: \.self) { id in
                 if let child = conversation.subagents[id] {

@@ -21,7 +21,9 @@ struct IDEAgentPlanCard: View {
     @State private var isRevising = false
     @State private var feedback = ""
 
-    private var agent: IDEAgentController { workspace.agent }
+    @Environment(\.pinnedConversation) private var pinned
+
+    private var chat: IDEAgentConversation { workspace.agent.shown(pinned) }
     private var isPending: Bool { entry.plan != nil && entry.output == nil }
 
     var body: some View {
@@ -109,14 +111,14 @@ struct IDEAgentPlanCard: View {
         guard let callID = entry.callID else {
             return
         }
-        agent.selected.approvePlan(callID: callID, mode: mode)
+        chat.approvePlan(callID: callID, mode: mode)
     }
 
     private func sendFeedback() {
         guard let callID = entry.callID else {
             return
         }
-        agent.selected.revisePlan(callID: callID, feedback: feedback)
+        chat.revisePlan(callID: callID, feedback: feedback)
         isRevising = false
         feedback = ""
     }

@@ -137,7 +137,7 @@ final class IDEAIModeController {
 
     /// What `tab` still needs before a message can be sent, or `nil` when its model is usable. An
     /// external agent does its own setup, so it never asks.
-    func modelSetupHint(for tab: IDEAITab) -> String? {
+    func modelSetupHint(for tab: IDEAITab, in pinned: IDEAgentConversation? = nil) -> String? {
         guard let host else {
             return nil
         }
@@ -146,16 +146,17 @@ final class IDEAIModeController {
             return host.aiChat.selected.setupHint
         case .code:
             let agent = host.agent
-            guard !agent.selected.isACPConversation else {
+            let chat = agent.shown(pinned)
+            guard !chat.isACPConversation else {
                 return nil
             }
-            let choice = agent.selected.effectiveChoice
+            let choice = chat.effectiveChoice
             return agent.settings.setupHint(for: choice) ?? agent.settings.codeHint(for: choice)
         }
     }
 
     /// Makes `choice` the model of the chat or session `tab` shows, and the one new ones start with.
-    func selectModel(_ choice: IDEAIModelChoice, for tab: IDEAITab) {
+    func selectModel(_ choice: IDEAIModelChoice, for tab: IDEAITab, in pinned: IDEAgentConversation? = nil) {
         guard let host else {
             return
         }
@@ -163,7 +164,7 @@ final class IDEAIModeController {
         case .chat:
             host.aiChat.choose(choice)
         case .code:
-            host.agent.selected.modelChoice = choice
+            host.agent.shown(pinned).modelChoice = choice
             IDEAISettings.shared.codeChoice = choice
             host.agent.newChatChoice = choice
         }

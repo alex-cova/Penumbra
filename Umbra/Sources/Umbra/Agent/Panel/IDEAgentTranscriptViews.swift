@@ -38,9 +38,10 @@ struct IDEAgentEntryView: View {
 struct IDEAgentErrorRow: View {
     let entry: IDEAgentEntry
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.pinnedConversation) private var pinned
 
-    private var agent: IDEAgentController { workspace.agent }
-    private var isNewest: Bool { !agent.isRunning && agent.entries.last?.id == entry.id }
+    private var chat: IDEAgentConversation { workspace.agent.shown(pinned) }
+    private var isNewest: Bool { !chat.isRunning && chat.entries.last?.id == entry.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
@@ -55,15 +56,15 @@ struct IDEAgentErrorRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             // The newest error has its buttons at the message box (`IDEAgentFailedBanner`); an older one keeps them.
             if entry.canRetry, !isNewest {
-                Button("Retry") { agent.retry() }
+                Button("Retry") { chat.retry() }
                     .controlSize(.small)
-                    .disabled(agent.isRunning || agent.selected.isCompacting)
+                    .disabled(chat.isRunning || chat.isCompacting)
                     .help("Send this message again")
             }
             if entry.canResume, !isNewest {
-                Button("Resume") { agent.resume() }
+                Button("Resume") { chat.resume() }
                     .controlSize(.small)
-                    .disabled(agent.isRunning || agent.selected.isCompacting)
+                    .disabled(chat.isRunning || chat.isCompacting)
                     .help("Carry on from the last saved step")
             }
         }
@@ -81,9 +82,12 @@ struct IDEAgentUserRow: View {
     @Environment(IDEWorkspace.self) private var workspace
     @State private var isHovering = false
     @FocusState private var isControlFocused: Bool
+    @Environment(\.pinnedConversation) private var pinned
+    @Environment(\.showConversation) private var showConversation
 
     private var agent: IDEAgentController { workspace.agent }
-    private var canGoBack: Bool { agent.selected.canRewind(to: entry) }
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
+    private var canGoBack: Bool { chat.canRewind(to: entry) }
 
     var body: some View {
         content
@@ -94,12 +98,17 @@ struct IDEAgentUserRow: View {
                     // while the pointer is over the message or one of them has focus.
                     HStack(spacing: 2) {
                         control("arrow.uturn.backward", "Rewind to before this message…") {
-                            agent.rewindRequest = IDEAgentRewindRequest(entryID: entry.id)
+                            agent.rewindRequest = IDEAgentRewindRequest(entryID: entry.id, conversationID: chat.id)
                         }
                         control("arrow.triangle.branch", "Fork a new chat from before this message") {
-                            let chat = agent.selected.id
+                            let source = chat.id
                             let entryID = entry.id
-                            Task { await agent.fork(chat, before: entryID) }
+                            let show = showConversation
+                            Task {
+                                // A pinned view keeps the project's selection where it is and shows the fork itself.
+                                let created = await agent.fork(source, before: entryID, selecting: show == nil)
+                                if let show, let created { show(created) }
+                            }
                         }
                     }
                     .focused($isControlFocused)
@@ -203,8 +212,12 @@ struct IDEAgentEmptyState: View {
     let openSettings: () -> Void
 
     private var settings: IDEAgentSettings { agent.settings }
-    private var chooser: IDEACPAgentChooser { IDEACPAgentChooser(agent: agent, openSettings: openSettings) }
-    private var isNative: Bool { agent.selected.resolvedACPAgentID == nil }
+    @Environment(\.showConversation) private var showConversation
+    private var chooser: IDEACPAgentChooser {
+        IDEACPAgentChooser(agent: agent, openSettings: openSettings, pinned: pinned, show: showConversation)
+    }
+    @Environment(\.pinnedConversation) private var pinned
+    private var isNative: Bool { agent.shown(pinned).resolvedACPAgentID == nil }
 
     /// The scroll view's height, so content shorter than it stays centred.
     @State private var viewportHeight: CGFloat = 0

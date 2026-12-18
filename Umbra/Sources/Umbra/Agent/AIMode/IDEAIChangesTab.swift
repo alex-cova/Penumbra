@@ -142,7 +142,9 @@ struct IDEAIChangesTab: View {
     @State private var turnChanges = IDEAIChangesModel()
     @FocusState private var isListFocused: Bool
 
-    private var conversation: IDEAgentConversation { workspace.agent.selected }
+    @Environment(\.pinnedConversation) private var pinned
+
+    private var conversation: IDEAgentConversation { workspace.agent.shown(pinned) }
     private var changesModel: IDEAIChangesModel { thisTurn ? turnChanges : workspace.aiMode.changes }
 
     var body: some View {

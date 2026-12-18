@@ -12,8 +12,11 @@ struct IDEAgentRewindSheet: View {
     @State private var isWorking = false
     @State private var typeahead = IDETypeaheadBuffer()
     @FocusState private var isListFocused: Bool
+    @Environment(\.pinnedConversation) private var pinned
+    @Environment(\.showConversation) private var showConversation
 
-    private var targets: [IDEAgentRewindTarget] { agent.selected.rewindTargets }
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
+    private var targets: [IDEAgentRewindTarget] { chat.rewindTargets }
     private var selected: IDEAgentRewindTarget? { targets.first { $0.id == (selectedID ?? request.entryID ?? targets.first?.id) } }
 
     var body: some View {
@@ -88,9 +91,11 @@ struct IDEAgentRewindSheet: View {
             HStack {
                 Button("Fork from Here") {
                     guard let selected else { return }
-                    let chat = agent.selected.id
+                    let source = chat.id
+                    let show = showConversation
                     Task {
-                        await agent.fork(chat, before: selected.id)
+                        let created = await agent.fork(source, before: selected.id, selecting: show == nil)
+                        if let show, let created { show(created) }
                         dismiss()
                     }
                 }
@@ -103,14 +108,14 @@ struct IDEAgentRewindSheet: View {
                     guard let selected else { return }
                     isWorking = true
                     Task {
-                        await agent.selected.rewind(to: selected.id, scope: scope)
+                        await chat.rewind(to: selected.id, scope: scope)
                         agent.composerFocusRequest += 1
                         dismiss()
                     }
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(selected == nil || isWorking || agent.selected.isRunning)
+                .disabled(selected == nil || isWorking || chat.isRunning)
             }
         }
         .padding(IDEAppearance.Spacing.lg)

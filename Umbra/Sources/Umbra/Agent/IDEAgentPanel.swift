@@ -35,8 +35,17 @@ struct IDEAgentPanel: View {
     @State private var scrollPosition = IDEAgentScrollPosition()
 
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.pinnedConversation) private var pinned
+    @Environment(\.showConversation) private var showConversation
 
     private var settings: IDEAgentSettings { agent.settings }
+
+    /// The chat this panel shows: the one it is pinned to, else the project's selected chat.
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
+
+    private func show(_ conversation: IDEAgentConversation) {
+        if let showConversation { showConversation(conversation) } else { agent.select(conversation.id) }
+    }
 
     private var isChecklistInInspector: Bool {
         placement == .aiMode && workspace.mode.showsAIInspector && workspace.mode.aiInspectorTab == .plan
@@ -59,7 +68,7 @@ struct IDEAgentPanel: View {
                 IDEAgentTabsBar(agent: agent)
             }
             // The Plan tab beside the conversation shows the checklist, so the strip would say it twice.
-            if !agent.todos.isEmpty, !isChecklistInInspector { IDEAgentTodoListView(items: agent.todos) }
+            if !chat.todos.isEmpty, !isChecklistInInspector { IDEAgentTodoListView(items: chat.todos) }
             // AI mode has the Changes tab beside the conversation.
             if placement != .aiMode { IDEAgentChangesPill(agent: agent, openRequest: agent.changesRequest) }
             if agent.isFindBarOpen {
@@ -69,11 +78,11 @@ struct IDEAgentPanel: View {
                     hasMatches: !findMatches.isEmpty, focusRequest: findFocusRequest,
                     step: stepFind, close: closeFind) { agent.isFindFieldFocused = $0 }
             }
-            if placement == .aiMode, agent.entryCount == 0 {
+            if placement == .aiMode, chat.entryCount == 0 {
                 aiEmptyGreeting
                     .ideTransition(.move(edge: .top).combined(with: .opacity))
-            } else if let child = agent.selected.openSubagentID.flatMap({ agent.selected.subagents[$0] }) {
-                IDEAgentSubagentView(child: child, conversation: agent.selected)
+            } else if let child = chat.openSubagentID.flatMap({ chat.subagents[$0] }) {
+                IDEAgentSubagentView(child: child, conversation: chat)
                     .id(child.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -85,10 +94,10 @@ struct IDEAgentPanel: View {
             }
             if agent.isCommandsDrawerOpen, hasCommands {
                 // A job's output is not observed (it can be printed thousands of times a second), so read it on a tick.
-                TimelineView(.periodic(from: .now, by: agent.selected.jobs.hasRunning ? 0.5 : 3_600)) { _ in
+                TimelineView(.periodic(from: .now, by: chat.jobs.hasRunning ? 0.5 : 3_600)) { _ in
                     IDEAgentCommandsDrawer(
                         items: commandItems, close: { agent.isCommandsDrawerOpen = false }, showInTranscript: reveal,
-                        stop: { agent.selected.jobs.stop($0) }, rerun: { agent.selected.rerunJob($0) })
+                        stop: { chat.jobs.stop($0) }, rerun: { chat.rerunJob($0) })
                 }
                 .ideTransition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -98,28 +107,29 @@ struct IDEAgentPanel: View {
                 agent: agent, settings: settings, isAIMode: isAIMode, composerState: composerState,
                 composerHeight: $composerHeight, acceptRequest: $acceptRequest, lastEscape: $lastEscape,
                 openSettings: { isSettingsPresented = true },
-                isPendingCardVisible: agent.selected.pendingDecision.map { pendingVisibility[$0.id] ?? true } ?? true,
+                isPendingCardVisible: chat.pendingDecision.map { pendingVisibility[$0.id] ?? true } ?? true,
+                pinned: pinned,
                 showEntry: { scrollTarget = $0 })
             .equatable()
         }
         .onChange(of: agent.findRequest) { findFocusRequest += 1 }
         .onChange(of: findQuery) { findCurrent = nil }
-        .onChange(of: agent.selectedID) { findCurrent = nil }
-        .task(id: FindKey(query: agent.isFindBarOpen ? findQuery : "", chat: agent.selectedID, count: agent.entryCount)) {
+        .onChange(of: chat.id) { findCurrent = nil }
+        .task(id: FindKey(query: agent.isFindBarOpen ? findQuery : "", chat: chat.id, count: chat.entryCount)) {
             // Typing settles first; the transcript growing finds again without moving the view.
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else {
                 return
             }
-            findMatches = IDEAgentTranscriptFind.matches(agent.isFindBarOpen ? findQuery : "", in: agent.entries)
+            findMatches = IDEAgentTranscriptFind.matches(agent.isFindBarOpen ? findQuery : "", in: chat.entries)
             if findCurrent.map({ !findMatches.contains($0) }) ?? true {
                 findCurrent = findMatches.first
                 if let findCurrent { reveal(findCurrent) }
             }
         }
-        .task(id: agent.selected.pendingDecision?.id) {
+        .task(id: chat.pendingDecision?.id) {
             // A card that has not said whether it is on screen (its row was never built) is out of view.
-            guard let id = agent.selected.pendingDecision?.id else {
+            guard let id = chat.pendingDecision?.id else {
                 return
             }
             try? await Task.sleep(for: .milliseconds(300))
@@ -129,11 +139,11 @@ struct IDEAgentPanel: View {
         .background(placement == .docked ? IDEAppearance.ColorToken.panel : Color.clear)
         // On send the empty session's greeting slides up and out, as in Chat. The welcome
         // backdrop lives one level up, in IDEAICodeView, so it fills the whole card.
-        .ideAnimation(placement == .aiMode ? IDEAppearance.Motion.panel : nil, value: agent.entryCount == 0)
+        .ideAnimation(placement == .aiMode ? IDEAppearance.Motion.panel : nil, value: chat.entryCount == 0)
         .sheet(isPresented: $isSettingsPresented) {
             IDEAgentSettingsSheet(settings: settings, agent: agent)
         }
-        .sheet(item: Bindable(agent).rewindRequest) { request in
+        .sheet(item: rewindRequest) { request in
             IDEAgentRewindSheet(agent: agent, request: request) { agent.rewindRequest = nil }
         }
         .sheet(isPresented: Bindable(agent).isShowingUsage) {
@@ -154,24 +164,24 @@ struct IDEAgentPanel: View {
             headerTitle
             IDEACPProviderMenu(agent: agent) { isSettingsPresented = true }
 
-            if agent.usage.inputTokens + agent.usage.outputTokens > 0 {
-                Text("\(IDEAgentFormat.tokens(agent.usage.inputTokens + agent.usage.outputTokens)) tokens"
-                    + (agent.cost.map { " · ~" + IDEAgentPrices.format($0) } ?? ""))
+            if chat.usage.inputTokens + chat.usage.outputTokens > 0 {
+                Text("\(IDEAgentFormat.tokens(chat.usage.inputTokens + chat.usage.outputTokens)) tokens"
+                    + (chat.cost.map { " · ~" + IDEAgentPrices.format($0) } ?? ""))
                     .font(IDEAppearance.Typography.monoSmall)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .help("Input \(agent.usage.inputTokens) (\(agent.usage.cachedInputTokens) cached), output \(agent.usage.outputTokens)"
-                        + (agent.cost == nil ? "" : "\nCost is an estimate from the price table in Settings ▸ Agent."))
+                    .help("Input \(chat.usage.inputTokens) (\(chat.usage.cachedInputTokens) cached), output \(chat.usage.outputTokens)"
+                        + (chat.cost == nil ? "" : "\nCost is an estimate from the price table in Settings ▸ Agent."))
                     .padding(.trailing, IDEAppearance.Spacing.xs)
             }
             if placement != .aiMode {
-                IDEIconButton(systemImage: "square.and.pencil", help: "New Chat (⌥⌘T)", isDisabled: agent.entryCount == 0 && !agent.isRunning) {
+                IDEIconButton(systemImage: "square.and.pencil", help: "New Chat (⌥⌘T)", isDisabled: chat.entryCount == 0 && !chat.isRunning) {
                     agent.newConversation()
                 }
                 .contextMenu {
                     Button("New Chat in Worktree…") {
-                        agent.startWorktreeConversation(title: agent.selected.customTitle ?? "")
+                        agent.startWorktreeConversation(title: chat.customTitle ?? "")
                     }
-                    if agent.isWorktreeChat && agent.selected.delegation == nil {
+                    if agent.isWorktreeChat && chat.delegation == nil {
                         Button("Discard Worktree…", role: .destructive) {
                             isDiscardWorktreePresented = true
                         }
@@ -201,7 +211,7 @@ struct IDEAgentPanel: View {
                 .onAppear { agent.restoreLatestIfNeeded() }
             }
             if hasCommands {
-                let running = agent.selected.jobs.running.count
+                let running = chat.jobs.running.count
                 IDEIconButton(
                     systemImage: "terminal",
                     help: running == 0 ? "Commands this chat ran, with their output"
@@ -227,17 +237,22 @@ struct IDEAgentPanel: View {
             }
             .popover(isPresented: $isActivityPresented, arrowEdge: .bottom) {
                 IDEAgentActivityView(agent: agent, open: { conversation, entry in
-                    agent.select(conversation.id)
+                    show(conversation)
                     isActivityPresented = false
                     if let entry { reveal(entry) }
                 }, openScheduled: { id in
-                    agent.resume(id)
                     isActivityPresented = false
+                    if pinned != nil {
+                        // Resuming selects a chat in the project's own panel, which this view must not move.
+                        agent.showToast(.init(title: "Open this chat from the thread list."))
+                    } else {
+                        agent.resume(id)
+                    }
                 }, openChanges: { conversation in
                     isActivityPresented = false
                     workspace.agentEntry.reviewChanges(conversationID: conversation.id)
                 }, openSubagent: { conversation, id in
-                    agent.select(conversation.id)
+                    show(conversation)
                     conversation.openSubagentID = id
                     isActivityPresented = false
                 })
@@ -256,8 +271,8 @@ struct IDEAgentPanel: View {
                     }
                 }
                 IDEIconButton(
-                    systemImage: "square.and.arrow.up", help: "Export Chat as Markdown…", isDisabled: agent.entryCount == 0
-                ) { agent.exportTranscript() }
+                    systemImage: "square.and.arrow.up", help: "Export Chat as Markdown…", isDisabled: chat.entryCount == 0
+                ) { agent.exportTranscript(in: pinned) }
             }
             // AI mode's toolbar already has Settings.
             if placement != .aiMode {
@@ -275,7 +290,7 @@ struct IDEAgentPanel: View {
             IDEPanelTitle("Agent")
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if agent.conversations.count < 2 || placement == .aiMode {
-            Text(agent.selected.isEmpty ? "New session" : agent.selected.title)
+            Text(chat.isEmpty ? "New session" : chat.title)
                 .font(IDEAppearance.Typography.sectionHeader)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .lineLimit(1)
@@ -294,13 +309,13 @@ struct IDEAgentPanel: View {
         }
     }
 
-    private var commandItems: [IDEAgentCommandItem] { agent.selected.commandItems }
+    private var commandItems: [IDEAgentCommandItem] { chat.commandItems }
 
     /// Whether the chat ran a command, by tool name only, so the header does not parse arguments on every
     /// streamed update. `hasCommandEntries` changes only when an entry is added, so a streamed flush does not
     /// evaluate the header.
     private var hasCommands: Bool {
-        !agent.selected.jobs.all.isEmpty || agent.selected.hasCommandEntries
+        !chat.jobs.all.isEmpty || chat.hasCommandEntries
     }
 
     // MARK: - Find
@@ -329,8 +344,8 @@ struct IDEAgentPanel: View {
 
     /// Scrolls to an entry, opening the work group it is folded into first.
     private func reveal(_ entryID: UUID) {
-        agent.selected.openSubagentID = nil
-        let rows = IDEAgentTranscriptRows.make(agent.entries, isRunning: agent.isRunning)
+        chat.openSubagentID = nil
+        let rows = IDEAgentTranscriptRows.make(chat.entries, isRunning: chat.isRunning)
         guard let rowID = IDEAgentTranscriptRows.rowID(containing: entryID, in: rows) else {
             return
         }
@@ -344,6 +359,14 @@ struct IDEAgentPanel: View {
         } else {
             scrollTarget = entryID
         }
+    }
+
+    /// The rewind request, for the chat this panel shows only: another view of the project may be asking about a
+    /// different chat.
+    private var rewindRequest: Binding<IDEAgentRewindRequest?> {
+        Binding(
+            get: { agent.rewindRequest.flatMap { $0.conversationID == nil || $0.conversationID == chat.id ? $0 : nil } },
+            set: { agent.rewindRequest = $0 })
     }
 
     // MARK: - Composer
@@ -364,7 +387,7 @@ struct IDEAgentPanel: View {
                 .font(IDEAppearance.Typography.brandTitle)
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .multilineTextAlignment(.center)
-            if let hint = workspace.aiMode.modelSetupHint(for: .code) {
+            if let hint = workspace.aiMode.modelSetupHint(for: .code, in: pinned) {
                 IDEAISetupButton(hint: hint) { workspace.aiMode.requestModelSetup(for: .code) }
             }
             Spacer(minLength: 0)

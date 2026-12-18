@@ -13,8 +13,10 @@ struct IDEAgentChangesCard: View {
     /// Whether the file list is open. It repeats what Review changes shows, so it starts closed.
     @State private var showsFiles = false
     @State private var verification: IDEAgentRunVerification?
+    @Environment(\.pinnedConversation) private var pinned
 
     private var agent: IDEAgentController { workspace.agent }
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
     private var count: Int { entry.fileChanges.count }
 
     var body: some View {
@@ -47,7 +49,7 @@ struct IDEAgentChangesCard: View {
         .background(IDEAppearance.ColorToken.card)
         .clipShape(RoundedRectangle(cornerRadius: IDEAppearance.Radius.card, style: .continuous))
         // Read once the card is there: the transcript streams, and the card must not follow it.
-        .task(id: entry.id) { verification = agent.selected.verification(forChangesCard: entry.id) }
+        .task(id: entry.id) { verification = chat.verification(forChangesCard: entry.id) }
     }
 
     private func verificationLine(_ verification: IDEAgentRunVerification) -> some View {
@@ -71,7 +73,7 @@ struct IDEAgentChangesCard: View {
     private var actions: some View {
         HStack {
             if !entry.isReviewOnly {
-                Button("Review changes") { workspace.agentEntry.reviewChanges(conversationID: agent.selected.id) }
+                Button("Review changes") { workspace.agentEntry.reviewChanges(conversationID: chat.id) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .help("See a diff for each file this chat changed, and revert")
@@ -80,11 +82,11 @@ struct IDEAgentChangesCard: View {
             }
             Spacer(minLength: IDEAppearance.Spacing.sm)
             if !entry.isReviewOnly {
-                Button(role: .destructive) { agent.revert(entryID: entry.id) } label: {
+                Button(role: .destructive) { chat.revert(entryID: entry.id) } label: {
                     Text("Revert Run (\(count) \(count == 1 ? "file" : "files"))")
                 }
                 .controlSize(.small)
-                .disabled(agent.isRunning)
+                .disabled(chat.isRunning)
                 .help("Restore every file this run changed; files you edited afterwards are left alone")
             }
         }
@@ -97,7 +99,7 @@ struct IDEAgentChangesCard: View {
                 let isConflict = conflictPaths.contains(change.path)
                 HStack(spacing: IDEAppearance.Spacing.xs) {
                     Button {
-                        agent.showDiff(for: change)
+                        chat.showDiff(for: change)
                     } label: {
                         HStack(spacing: IDEAppearance.Spacing.xs) {
                             Image(systemName: change.isCreation ? "plus.circle" : "doc.text")
@@ -281,7 +283,10 @@ struct IDEAgentToolCard: View {
     let name: String
     let entry: IDEAgentEntry
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.pinnedConversation) private var pinned
     @State private var isExpanded = false
+
+    private var chat: IDEAgentConversation { workspace.agent.shown(pinned) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -306,8 +311,8 @@ struct IDEAgentToolCard: View {
                     }
                     statusIcon
                     if entry.subagentID == nil, let callID = entry.callID,
-                       workspace.agent.selected.runningChildCalls[callID] != nil {
-                        Button("Stop") { workspace.agent.stopSubagentCall(callID: callID) }
+                       chat.runningChildCalls[callID] != nil {
+                        Button("Stop") { chat.stopSubagentsForCall(callID) }
                             .font(IDEAppearance.Typography.caption)
                             .foregroundStyle(IDEAppearance.ColorToken.muted)
                             .help("Stop this subagent and leave the rest of the run going")
@@ -325,9 +330,9 @@ struct IDEAgentToolCard: View {
                 Divider().overlay(IDEAppearance.ColorToken.border)
                 IDEAgentApprovalView(
                     request: request,
-                    decide: { workspace.agent.selected.decide(callID: request.callID, child: entry.subagentID, $0) },
+                    decide: { chat.decide(callID: request.callID, child: entry.subagentID, $0) },
                     approveWith: { shortcut in
-                        workspace.agent.selected.approve(
+                        chat.approve(
                             callID: request.callID, child: entry.subagentID, shortcut: shortcut)
                     },
                     onCopyFailed: { workspace.agent.showToast(.copyFailed($0)) })
@@ -336,7 +341,7 @@ struct IDEAgentToolCard: View {
             if let question = entry.question, entry.output == nil {
                 Divider().overlay(IDEAppearance.ColorToken.border)
                 IDEAgentQuestionView(question: question) { answer in
-                    workspace.agent.selected.answer(callID: question.callID, child: entry.subagentID, text: answer)
+                    chat.answer(callID: question.callID, child: entry.subagentID, text: answer)
                 }
             }
 
@@ -347,7 +352,7 @@ struct IDEAgentToolCard: View {
                         callID: elicitation.toolCallId ?? entry.callID ?? "",
                         question: elicitation.message.isEmpty ? elicitation.title : elicitation.message)
                 ) { answer in
-                    workspace.agent.answerElicitation(
+                    chat.answerElicitation(
                         callID: elicitation.toolCallId ?? entry.callID ?? "", text: answer)
                 }
             }

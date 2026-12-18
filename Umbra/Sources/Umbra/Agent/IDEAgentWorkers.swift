@@ -34,14 +34,14 @@ final class IDEAgentWorkers {
     private var revision: String?
     var busy: Bool { preparing || running > 0 || !pending.isEmpty }
 
-    func start(_ tasks: [Assignment], limit: Int, agent: IDEAgentController) {
+    func start(_ tasks: [Assignment], limit: Int, agent: IDEAgentController, parent: IDEAgentConversation? = nil) {
         guard !busy, let root = agent.projectRoot, !tasks.isEmpty, (1...4).contains(limit),
               tasks.allSatisfy({ !$0.choice.isACP && !$0.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
         else { return }
         self.root = root
         self.limit = limit
         batchID = UUID()
-        parentID = agent.selected.conversationID
+        parentID = agent.shown(parent).conversationID
         failures = []
         revision = nil
         pending = tasks

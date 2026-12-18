@@ -33,6 +33,7 @@ struct IDEAIModelSetupSheet: View {
     let onUse: (IDEAIModelChoice) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.pinnedConversation) private var pinned
     @State private var option: Option?
     @State private var isAgentSettingsPresented = false
 
@@ -210,7 +211,7 @@ struct IDEAIModelSetupSheet: View {
 
     /// The provider and model are kept beside the agent, for when the chat goes back to Umbra Native.
     private func use(agentID: UUID) {
-        var choice = agent.selected.effectiveChoice
+        var choice = agent.shown(pinned).effectiveChoice
         choice.acpAgentID = agentID
         onUse(choice)
         dismiss()

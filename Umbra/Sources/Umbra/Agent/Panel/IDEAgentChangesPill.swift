@@ -7,8 +7,9 @@ struct IDEAgentChangesPill: View {
     var openRequest = 0
     @Environment(IDEWorkspace.self) private var workspace
     @State private var isPresented = false
+    @Environment(\.pinnedConversation) private var pinned
 
-    private var conversation: IDEAgentConversation { agent.selected }
+    private var conversation: IDEAgentConversation { agent.shown(pinned) }
 
     var body: some View {
         let files = IDEAIChangedFiles.summarize(conversation.entries, live: conversation.liveChanges)

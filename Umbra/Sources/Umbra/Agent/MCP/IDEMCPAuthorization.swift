@@ -95,6 +95,7 @@ struct IDEAgentMCPSignInNotice: View {
     let entry: IDEAgentEntry
     let target: IDEMCPSignInTarget
     @Environment(IDEWorkspace.self) private var workspace
+    @Environment(\.pinnedConversation) private var pinned
 
     private var agent: IDEAgentController { workspace.agent }
 
@@ -102,7 +103,7 @@ struct IDEAgentMCPSignInNotice: View {
         VStack(alignment: .leading, spacing: IDEAppearance.Spacing.xs) {
             IDEAgentNoticeText(text: entry.text)
             Button("Sign In…") {
-                let chat = agent.selected
+                let chat = agent.shown(pinned)
                 Task { await chat.signInToMCP(target, entryID: entry.id) }
             }
             .controlSize(.small)

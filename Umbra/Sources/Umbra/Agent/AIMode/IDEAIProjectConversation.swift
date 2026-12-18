@@ -30,9 +30,14 @@ struct IDEAIProjectConversation: View {
             .controlSize(.small)
             .padding(IDEAppearance.Spacing.sm)
             Divider()
-            if let owner {
+            if let owner, let (_, chat) = IDEAIProjectThreads.shared.resolve(address) {
+                // Pinned to this thread: the owner's selection, and any other viewer of the project, stay as they are.
                 let panel = IDEAgentPanel(agent: owner.agent, placement: .aiMode)
                     .environment(owner)
+                    .environment(\.pinnedConversation, chat)
+                    .environment(\.showConversation) { other in
+                        viewer.aiMode.presentedThread = IDEAIProjectThreads.shared.address(of: other, in: owner.agentContext)
+                    }
                     .frame(minWidth: 0, maxWidth: IDEAgentLayoutMetrics.readingColumn)
                     .padding(.horizontal, IDEAppearance.Spacing.sm)
                 if owner.presentsBackgroundAgent {
@@ -42,7 +47,7 @@ struct IDEAIProjectConversation: View {
                         }
                         .sheet(item: Bindable(owner.aiMode).modelSetup) { _ in
                             IDEAIModelSetupSheet(agent: owner.agent, mode: .code) {
-                                owner.aiMode.selectModel($0, for: .code)
+                                owner.aiMode.selectModel($0, for: .code, in: chat)
                             }
                         }
                 } else {
@@ -54,20 +59,9 @@ struct IDEAIProjectConversation: View {
                             if owner.aiMode.isModelsPresented { IDEAIProjectThreads.shared.focus(address) }
                         }
                 }
-            } else if let (context, chat) = IDEAIProjectThreads.shared.resolve(address),
-                      context.backgroundRoot != nil, context.agent.selectedID == chat.id {
+            } else if IDEAIProjectThreads.shared.resolve(address) != nil {
+                // The borrowed window of a background project is still being made.
                 ProgressView()
-            } else if let (context, _) = IDEAIProjectThreads.shared.resolve(address) {
-                // A window's user keeps their own selection; a background project has no such user.
-                let inWindow = IDEAIProjectThreads.shared.isShownToItsUser(context)
-                Spacer()
-                Text(context.backgroundRoot == nil
-                     ? "The project window is showing another thread."
-                     : "Another window is showing a different thread of this project.")
-                Button(inWindow ? "Show in Project Window" : "Show This Thread Again") {
-                    IDEAIProjectThreads.shared.present(address, in: viewer)
-                }
-                Spacer()
             } else {
                 ContentUnavailableView("Thread Closed", systemImage: "bubble.left")
             }

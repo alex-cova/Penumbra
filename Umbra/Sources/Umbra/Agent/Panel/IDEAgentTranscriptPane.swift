@@ -21,26 +21,29 @@ struct IDEAgentTranscriptPane: View {
     let scrollPosition: IDEAgentScrollPosition
 
     @State private var transcriptWidth: CGFloat = 0
+    @Environment(\.pinnedConversation) private var pinned
+
+    private var chat: IDEAgentConversation { agent.shown(pinned) }
 
     var body: some View {
         let _ = IDEBodyDiagnostics.note("IDEAgentTranscriptPane")
-        if agent.entries.isEmpty {
+        if chat.entries.isEmpty {
             IDEAgentEmptyState(agent: agent, openSettings: openSettings)
         } else {
             IDEAgentFollowingScrollView(
-                resetKey: agent.selectedID,
-                pinKey: agent.entries.last { $0.kind == .user }?.id,
-                attention: agent.selected.isAwaitingUser ? "Waiting for you" : nil,
+                resetKey: chat.id,
+                pinKey: chat.entries.last { $0.kind == .user }?.id,
+                attention: chat.isAwaitingUser ? "Waiting for you" : nil,
                 scrollTarget: $scrollTarget,
                 position: scrollPosition
             ) {
-                let rows = IDEAgentTranscriptRows.make(agent.entries, isRunning: agent.isRunning)
+                let rows = IDEAgentTranscriptRows.make(chat.entries, isRunning: chat.isRunning)
                 LazyVStack(alignment: .leading, spacing: IDEAgentLayoutMetrics.groupSpacing) {
                     ForEach(rows) { row in
                         Group {
                             switch row {
                             case .entry(let entry)
-                                where entry.isWaitingForUser || agent.selected.isWaitingOnSubagent(entry):
+                                where entry.isWaitingForUser || chat.isWaitingOnSubagent(entry):
                                 IDEAgentEntryView(entry: entry).id(entry.id)
                                     .ideFindHighlight(entry.id == findCurrent)
                                     .onScrollVisibilityChange(threshold: 0.3) { pendingVisibility[entry.id] = $0 }
@@ -65,7 +68,7 @@ struct IDEAgentTranscriptPane: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { transcriptWidth = $0 }
             .overlay(alignment: .trailing) {
                 if showsMinimap {
-                    IDEAgentMinimapRail(items: IDEAgentMinimapItems.make(agent.entries), position: scrollPosition, select: reveal)
+                    IDEAgentMinimapRail(items: IDEAgentMinimapItems.make(chat.entries), position: scrollPosition, select: reveal)
                         .padding(.trailing, 2)
                 }
             }
@@ -75,7 +78,7 @@ struct IDEAgentTranscriptPane: View {
     /// From four messages on, and not in a docked panel too narrow to spare the width.
     private var showsMinimap: Bool {
         transcriptWidth >= 380
-            && agent.entries.lazy.filter { $0.kind == .user }.prefix(IDEAgentMinimapItems.minimumTurns).count
+            && chat.entries.lazy.filter { $0.kind == .user }.prefix(IDEAgentMinimapItems.minimumTurns).count
                 >= IDEAgentMinimapItems.minimumTurns
     }
 
