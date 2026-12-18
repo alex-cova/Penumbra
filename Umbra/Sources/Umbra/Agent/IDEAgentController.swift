@@ -78,6 +78,45 @@ final class IDEAgentController {
     var changesRequest = 0
     /// This project's saved conversations, newest first, for the history menu.
     private(set) var history: [SessionSummary] = []
+    private(set) var archivedThreads: [SessionSummary] = []
+
+    // A tab can be reused, and a new run can start while a context menu is open.
+    func stopThread(tab: UUID, receipt: UUID) {
+        guard let chat = conversations.first(where: { $0.id == tab }),
+              chat.isRunning, chat.receiptID == receipt else { return }
+        chat.stop()
+    }
+
+    func canArchive(_ chat: IDEAgentConversation) -> Bool {
+        !chat.isRunning && !chat.changingWorktree && !chat.isAwaitingUser && !chat.isCompacting
+            && !chat.isLooping && !chat.jobs.hasRunning && chat.subagents.live.isEmpty
+            && chat.draft.isEmpty && chat.pendingImages.isEmpty && chat.queue.isEmpty
+            && chat.delegation == nil && history.contains { $0.id == chat.conversationID }
+    }
+
+    func setArchived(_ archived: Bool, id: UUID) {
+        guard let store, let root = projectRoot?.path,
+              (archived ? history : archivedThreads).contains(where: { $0.id == id }) else { return }
+        let open = conversations.first { $0.conversationID == id }
+        if let open, !canArchive(open) { return }
+        let marker = store.archiveMarker(id, root: root)
+        do {
+            if archived {
+                try Data().write(to: marker, options: .atomic)
+                releaseClosed(holding: id)
+                if let open {
+                    if conversations.count == 1 { addConversation() }
+                    close(open.id, undoable: false)
+                }
+            } else {
+                try FileManager.default.removeItem(at: marker)
+            }
+            refreshHistory()
+            layoutChanged()
+        } catch {
+            showToast(.init(title: "Could not update archive", detail: error.localizedDescription, kind: .error))
+        }
+    }
 
     let settings: IDEAgentSettings
 
@@ -294,14 +333,19 @@ final class IDEAgentController {
     func refreshHistory() {
         guard let store, let root = host?.agentProjectRoot else {
             history = []
+            archivedThreads = []
             return
         }
-        history = store.list(projectRoot: root.path)
+        let rows = store.list(projectRoot: root.path)
+        let archived = store.archivedIDs(root: root.path)
+        archivedThreads = rows.filter { archived.contains($0.id) }
+        history = rows.filter { !archived.contains($0.id) }
     }
 
     /// Shows a saved conversation: in the tab that already has it, else in the selected chat if that is
     /// empty, else in a new one. Never over a chat that has something in it.
     func resume(_ id: UUID) {
+        if let store, let root = projectRoot, store.isArchived(id, root: root.path) { return }
         // A chat closed a moment ago is opened from disk now; its Undo would bring back a second tab of it.
         releaseClosed(holding: id)
         if let open = conversations.first(where: { $0.conversationID == id }) {
@@ -336,6 +380,7 @@ final class IDEAgentController {
         }
         IDEAgentToolOutputs(store: store, projectRoot: root.path, conversationID: id).removeConversation()
         IDEACPConversationServer.removeArchive(store: store, projectRoot: root.path, conversationID: id)
+        try? FileManager.default.removeItem(at: store.archiveMarker(id, root: root.path))
         store.delete(id, projectRoot: root.path)
         refreshHistory()
     }
@@ -349,6 +394,7 @@ final class IDEAgentController {
         IDEAgentCheckpointBlobs(store: store, projectRoot: root.path).removeAll()
         IDEAgentToolOutputs(store: store, projectRoot: root.path, conversationID: UUID()).removeAll()
         IDEACPConversationServer.removeAll(store: store, projectRoot: root.path)
+        archivedThreads = []
         promptHistory()?.clear()
         history = []
     }
@@ -582,8 +628,10 @@ final class IDEAgentController {
         guard let index = conversations.firstIndex(where: { $0.id == id }) else {
             return
         }
+        guard !conversations[index].changingWorktree else { return }
         guard conversations.count > 1 else {
             conversations[0].reset()
+            conversations[0].leaveCheckout()
             return
         }
         guard undoable else {
@@ -599,7 +647,7 @@ final class IDEAgentController {
         guard conversations.contains(where: { $0.id == id }) else {
             return
         }
-        closeGroup(conversations.map(\.id).filter { $0 != id })
+        closeGroup(conversations.filter { $0.id != id && !$0.changingWorktree }.map(\.id))
         select(id)
     }
 
@@ -859,6 +907,7 @@ final class IDEAgentController {
 
     /// Empties the selected chat in place, keeping its tab.
     func clear() {
+        guard !selected.changingWorktree else { return }
         selected.reset()
         didRestore = true
     }

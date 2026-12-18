@@ -32,14 +32,22 @@ struct IDEAICodeView: View {
 
 /// The project's current git branch, as a chip next to `IDEAIProjectChip`: it opens the same popup as the
 /// titlebar's branch label (switch, create, update, push). Hidden outside a repository. Disabled while
-/// the selected chat runs, because a checkout would change files under the agent.
+/// any chat runs in the current checkout, because a checkout would change files under the agent.
 struct IDEAIBranchChip: View {
     @Environment(IDEWorkspace.self) private var workspace
     @State private var isPresented = false
 
     var body: some View {
-        if let branch = workspace.gitStatus.currentBranch {
-            let isBusy = workspace.agent.selected.isRunning
+        if let checkout = workspace.agent.selected.rootOverride {
+            Label(checkout.lastPathComponent, systemImage: "folder")
+                .font(IDEAppearance.Typography.caption)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(checkout.path)
+        } else if let branch = workspace.gitStatus.currentBranch {
+            let isBusy = workspace.agent.conversations.contains {
+                $0.changingWorktree || ($0.rootOverride == nil && $0.isRunning)
+            }
             Button { isPresented.toggle() } label: {
                 Label(branch, systemImage: "arrow.triangle.branch")
                     .font(IDEAppearance.Typography.caption)

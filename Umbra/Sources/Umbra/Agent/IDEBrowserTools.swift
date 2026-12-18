@@ -9,8 +9,11 @@ final class IDEAgentBrowserAccess: @unchecked Sendable {
     let info: IDEAIBrowserPageInfo
     private weak var host: (any IDEAgentHost)?
 
+    @MainActor weak var owner: IDEAgentConversation?
+
     @MainActor
-    init(host: any IDEAgentHost, info: IDEAIBrowserPageInfo) {
+    init(host: any IDEAgentHost, info: IDEAIBrowserPageInfo, owner: IDEAgentConversation? = nil) {
+        self.owner = owner
         self.host = host
         self.info = info
     }
@@ -335,7 +338,7 @@ struct IDEBrowserActTool: AgentTool {
     private func perform(_ action: IDEAIBrowserAction, includeSnapshot: Bool) async throws -> String {
         guard let browser = access.browser else { throw ToolError("The Browser tab is not available.") }
         do {
-            return try await browser.perform(action, includeSnapshot: includeSnapshot)
+            return try await browser.perform(action, includeSnapshot: includeSnapshot, owner: access.owner)
         } catch let failure as IDEAIBrowserModel.ReadFailure {
             throw ToolError(failure.message)
         }

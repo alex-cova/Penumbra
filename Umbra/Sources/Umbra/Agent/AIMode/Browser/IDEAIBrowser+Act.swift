@@ -39,7 +39,14 @@ enum IDEAIBrowserAction: Equatable {
 extension IDEAIBrowserModel {
     /// Runs one action and, unless told not to, describes what the page looks like afterwards (a short outline),
     /// so the agent sees the effect without another call.
-    func perform(_ action: IDEAIBrowserAction, includeSnapshot: Bool) async throws -> String {
+    func perform(_ action: IDEAIBrowserAction, includeSnapshot: Bool, owner: IDEAgentConversation? = nil) async throws -> String {
+        guard agentActivity == nil else { throw ReadFailure("Another action is using the Browser tab.") }
+        let receipt = owner?.receiptID
+        stopBrowserAction = { [weak owner] in
+            guard let owner, owner.isRunning, owner.receiptID == receipt else { return }
+            owner.stop()
+        }
+        defer { stopBrowserAction = nil }
         setPicking(false)
         agentActivity = action.activity
         defer { agentActivity = nil }

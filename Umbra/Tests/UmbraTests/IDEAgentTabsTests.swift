@@ -68,6 +68,159 @@ final class IDEAgentTabsTests: XCTestCase, @unchecked Sendable {
         MockTurn([.textDelta(text), .finished(.completed)], delayPerEvent: .milliseconds(Int(seconds * 1000)))
     }
 
+    func testStopTargetsOnlyTheBackgroundReceiptWithMatchingApprovalIDs() async {
+        let clients = (0..<2).map { _ in
+            MockLLMClient(turns: [
+                .toolCalls((id: "same", name: "run_command", arguments: #"{"command":"echo hello"}"#)),
+                .text("finished"),
+            ])
+        }
+        let controller = makeController(clients)
+        defer { controller.teardown() }
+        let a = controller.selected
+        let b = controller.addConversation()
+        let stale = a.receiptID
+        send(a, "first")
+        send(b, "second")
+        await waitFor("both awaiting approval") { a.isAwaitingUser && b.isAwaitingUser }
+        b.draft = "keep typing"
+        controller.stopThread(tab: a.id, receipt: stale)
+        controller.stopThread(tab: a.id, receipt: b.receiptID)
+        XCTAssertTrue(a.isAwaitingUser)
+        controller.stopThread(tab: a.id, receipt: a.receiptID)
+        await waitFor("background stopped") { !a.isRunning }
+        XCTAssertEqual(controller.selectedID, b.id)
+        XCTAssertEqual(b.draft, "keep typing")
+        XCTAssertTrue(b.isAwaitingUser)
+        b.decide(callID: "same", .deny(note: nil))
+        await waitFor("foreground finishes") { !b.isRunning }
+        XCTAssertTrue(b.entries.contains { $0.text == "finished" })
+    }
+
+    func testArchiveSurvivesReloadAndRestoresTranscript() async {
+        let controller = makeController([MockLLMClient(turns: [.text("remember me")])])
+        let chat = controller.selected
+        send(chat, "archive this")
+        await waitFor("saved") { !chat.isRunning && controller.history.count == 1 }
+        let id = chat.conversationID
+        chat.draft = "unsent"
+        controller.setArchived(true, id: id)
+        XCTAssertEqual(controller.history.map(\.id), [id])
+        chat.draft = ""
+        controller.setArchived(true, id: id)
+        XCTAssertTrue(controller.history.isEmpty)
+        XCTAssertNotEqual(controller.selected.conversationID, id)
+        controller.teardown()
+        let restored = makeController([])
+        defer { restored.teardown() }
+        restored.restoreLatestIfNeeded()
+        XCTAssertTrue(restored.selected.isEmpty)
+        XCTAssertEqual(restored.archivedThreads.map(\.id), [id])
+        restored.setArchived(false, id: id)
+        restored.resume(id)
+        XCTAssertEqual(restored.selected.conversationID, id)
+        XCTAssertTrue(restored.entries.contains { $0.text == "remember me" })
+    }
+
+    func testWorktreeSetupFailureStaysInTheOriginatingTab() async {
+        let controller = makeController([])
+        defer { controller.teardown() }
+        let original = controller.selected
+        original.appendNotice("Earlier work")
+        controller.startWorktreeConversation(title: "isolated")
+        let pending = controller.selected
+        XCTAssertFalse(pending === original)
+        XCTAssertNil(pending.effectiveRoot)
+        controller.select(original.id)
+        await waitFor("Git discovery finished") { !pending.changingWorktree }
+        XCTAssertEqual(original.entries.count, 1)
+        XCTAssertEqual(controller.selectedID, original.id)
+        XCTAssertNil(original.rootOverride)
+        XCTAssertFalse(pending.entries.isEmpty)
+        pending.draft = "edit a file"
+        XCTAssertNil(pending.effectiveRoot)
+        XCTAssertFalse(pending.canSend)
+    }
+
+    func testAWorktreeThreadReusesAnEmptySelectedChat() async {
+        let controller = makeController([])
+        defer { controller.teardown() }
+        let empty = controller.selected
+        controller.startWorktreeConversation(title: "reuse")
+        XCTAssertTrue(controller.selected === empty)
+        XCTAssertEqual(controller.conversations.count, 1)
+        await waitFor("setup finished") { !empty.changingWorktree }
+    }
+
+    func testClearKeepsTheWorktreeAndLastTabCloseLeavesIt() {
+        let controller = makeController([])
+        defer { controller.teardown() }
+        let chat = controller.selected
+        let checkout = base.appendingPathComponent("kept-checkout", isDirectory: true)
+        chat.rootOverride = checkout
+        chat.appendNotice("Working in a worktree.")
+        controller.clear()
+        XCTAssertTrue(chat.entries.isEmpty)
+        XCTAssertEqual(chat.rootOverride, checkout)
+        controller.close(chat.id)
+        XCTAssertNil(chat.rootOverride)
+        XCTAssertFalse(chat.worktreeSetupFailed)
+    }
+
+    func testAPendingWorktreeTabCannotBeClosedOrCleared() {
+        let controller = makeController([])
+        defer { controller.teardown() }
+        let other = controller.selected
+        let pending = controller.addConversation()
+        pending.changingWorktree = true
+        pending.appendNotice("Creating worktree…")
+        controller.close(pending.id)
+        controller.clear()
+        controller.closeOthers(keeping: other.id)
+        XCTAssertTrue(controller.conversations.contains { $0 === pending })
+        XCTAssertFalse(pending.entries.isEmpty)
+        pending.changingWorktree = false
+    }
+
+    func testParallelCheckoutEditsAndRevertStayInTheirOwnRoots() async throws {
+        func editor() -> MockLLMClient {
+            MockLLMClient(turns: [
+                .toolCalls((id: "read", name: "read_file", arguments: #"{"path":"A.txt"}"#)),
+                .toolCalls((id: "edit", name: "edit_file", arguments: #"{"path":"A.txt","old_string":"two","new_string":"2"}"#)),
+                .toolCalls((id: "wait", name: "run_command", arguments: #"{"command":"echo hello"}"#)),
+                .text("done"), .text("checked"),
+            ])
+        }
+        let controller = makeController([editor(), editor()])
+        defer { controller.teardown() }
+        let a = controller.selected
+        let b = controller.addConversation()
+        let original = "one\ntwo\nthree\n"
+        for chat in [a, b] {
+            let root = base.appendingPathComponent(chat.id.uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try original.write(to: root.appendingPathComponent("A.txt"), atomically: true, encoding: .utf8)
+            chat.rootOverride = root
+            send(chat, "edit two")
+        }
+        await waitFor("both edits landed before the command approvals") {
+            a.isAwaitingUser && b.isAwaitingUser
+        }
+        for chat in [a, b] {
+            XCTAssertEqual(chat.entries.compactMap(\.approval).first?.callID, "wait")
+            chat.decide(callID: "wait", .deny(note: nil))
+        }
+        await waitFor("both finish") { !a.isRunning && !b.isRunning }
+        let card = try XCTUnwrap(a.entries.first { $0.kind == .changes })
+        a.revert(entryID: card.id)
+        await waitFor("background changes reverted") { a.entries.contains { $0.isReverted } }
+        let first = try XCTUnwrap(a.rootOverride).appendingPathComponent("A.txt")
+        let second = try XCTUnwrap(b.rootOverride).appendingPathComponent("A.txt")
+        XCTAssertEqual(try String(contentsOf: first, encoding: .utf8), original)
+        XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), "one\n2\nthree\n")
+        XCTAssertEqual(disk("A.txt"), original)
+    }
+
     // MARK: - Tabs
 
     func testANewChatIsSelectedAndKeepsItsOwnDraft() {

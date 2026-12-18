@@ -461,6 +461,24 @@ final class IDEAIModeSnapshotTests: XCTestCase, @unchecked Sendable {
         try await render("chat-conversation")
     }
 
+    func testParallelCodeThreads() async throws {
+        workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
+        let agent = workspace.agent
+        let background = agent.selected
+        background.customTitle = "Review parser changes"
+        background.modelChoice = IDEAIModelChoice(provider: .anthropic, model: "claude-sonnet-5-5")
+        background.setRunningForTesting(true)
+        defer { background.setRunningForTesting(false) }
+        let foreground = agent.addConversation()
+        foreground.rootOverride = base.appendingPathComponent("parser-tests")
+        foreground.customTitle = "Add parser tests"
+        foreground.appendNotice("Working in a separate checkout.")
+        workspace.mode.showAIMode(tab: .code)
+        try await render("parallel-code-threads")
+        XCTAssertEqual(agent.selectedID, foreground.id)
+        XCTAssertTrue(background.isRunning)
+    }
+
     func testCodeWithASessionAndTheModelsSheet() async throws {
         workspace.openProjectFolder(base.appendingPathComponent("MyProject"))
         let settings = workspace.agent.settings

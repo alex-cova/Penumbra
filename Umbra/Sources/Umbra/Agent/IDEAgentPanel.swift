@@ -12,6 +12,7 @@ struct IDEAgentPanel: View {
     var placement: IDEAgentPlacement = .docked
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isSettingsPresented = false
+    @State private var showsThreads = false
     @State private var isHistoryPresented = false
     @State private var isDelegating = false
     @State private var isActivityPresented = false
@@ -45,7 +46,18 @@ struct IDEAgentPanel: View {
         VStack(spacing: 0) {
             let _ = IDEBodyDiagnostics.note("IDEAgentPanel")
             header
-            if placement != .aiMode, agent.conversations.count > 1 { IDEAgentTabsBar(agent: agent) }
+            if placement != .aiMode, showsThreads, let root = agent.projectRoot {
+                ScrollView {
+                    IDEAISessionGroupView(
+                        group: .init(projectRoot: root.path, rows: agent.history), isCurrent: true, query: "",
+                        showsHeader: false)
+                        .padding(IDEAppearance.Spacing.sm)
+                }
+                .frame(maxHeight: 210)
+                Divider()
+            } else if placement != .aiMode, agent.conversations.count > 1 {
+                IDEAgentTabsBar(agent: agent)
+            }
             // The Plan tab beside the conversation shows the checklist, so the strip would say it twice.
             if !agent.todos.isEmpty, !isChecklistInInspector { IDEAgentTodoListView(items: agent.todos) }
             // AI mode has the Changes tab beside the conversation.
@@ -176,6 +188,9 @@ struct IDEAgentPanel: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Removes the worktree folder and deletes its branch. The chat keeps its transcript.")
+                }
+                IDEIconButton(systemImage: "list.bullet", help: "Toggle Threads", isActive: showsThreads) {
+                    showsThreads.toggle()
                 }
                 IDEIconButton(systemImage: "clock.arrow.circlepath", help: "Earlier Chats", isActive: isHistoryPresented) {
                     isHistoryPresented.toggle()

@@ -144,6 +144,7 @@ final class IDEAIBrowserModel {
     var editingPin: IDEAIPinEdit?
     /// What the agent is doing to the page right now ("Clicking"), shown over it with a Stop button.
     var agentActivity: String?
+    var stopBrowserAction: (() -> Void)?
 
     @ObservationIgnored private let controller = WKUserContentController()
     @ObservationIgnored private let bridge = IDEAIBrowserBridge()

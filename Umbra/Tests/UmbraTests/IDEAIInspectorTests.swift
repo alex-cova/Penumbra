@@ -195,7 +195,10 @@ final class IDEAIInspectorTests: XCTestCase, @unchecked Sendable {
             IDEAIChangedFile(path: path, original: original, entryIDs: [UUID()], isReverted: false, hasConflict: false)
         }
         let model = IDEAIChangesModel()
-        let unsaved = [root.appendingPathComponent("B.txt").path: "typed\n"]
+        let unsaved = [
+            root.appendingPathComponent("B.txt").path: "typed\n",
+            root.deletingLastPathComponent().appendingPathComponent("other-checkout/A.txt").path: "one\ntwo\nthree\n",
+        ]
         await model.update(
             files: [file("A.txt", "one\ntwo\nthree\n"), file("B.txt", "kept\n"), file("Gone.txt", "was\n"), file("New.txt", nil)],
             root: root, unsaved: unsaved)

@@ -179,8 +179,9 @@ private struct IDEAIBrowserContent: View {
                 .foregroundStyle(IDEAppearance.ColorToken.foreground)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            Button("Stop") { workspace.agent.stop() }
+            Button("Stop") { model.stopBrowserAction?() }
                 .controlSize(.small)
+                .disabled(model.stopBrowserAction == nil)
                 .help("Stop the agent")
         }
         .font(IDEAppearance.Typography.caption)

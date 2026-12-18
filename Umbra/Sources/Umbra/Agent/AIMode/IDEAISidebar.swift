@@ -287,12 +287,15 @@ private struct IDEAIProjectsSection: View {
     }
 }
 
-private struct IDEAISessionGroupView: View {
+struct IDEAISessionGroupView: View {
     @Environment(IDEWorkspace.self) private var workspace
     let group: IDEAISessionGroup
     let isCurrent: Bool
     let query: String
     var highlightedSavedID: UUID?
+    /// The project name and its "+" button. The docked panel has its own New Chat, so its list leaves them out.
+    var showsHeader = true
+    @State private var showsArchive = false
     @State private var renaming: IDEAgentConversation?
     @State private var renameDraft = ""
     @State private var isRenamingPresented = false
@@ -317,34 +320,59 @@ private struct IDEAISessionGroupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: IDEAppearance.Spacing.xs) {
-                Text(group.name)
-                    .font(IDEAppearance.Typography.sidebarHeader)
-                    .foregroundStyle(IDEAppearance.ColorToken.muted)
-                    .textCase(.uppercase)
-                    .lineLimit(1)
-                    .help(group.projectRoot)
-                Spacer(minLength: 0)
-                IDEIconButton(systemImage: "plus", help: "New session in \(group.name)") { newSession() }
-                    .ideIconButtonSize(.compact)
-            }
-            .padding(.horizontal, IDEAppearance.Spacing.xs)
-
-            ForEach(openChats) { conversation in
-                IDEAISidebarRow(
-                    title: conversation.title,
-                    isSelected: conversation.id == agent.selectedID,
-                    status: status(of: conversation),
-                    action: { agent.select(conversation.id) }
-                )
-                .contextMenu {
-                    Button("Rename…") {
-                        renameDraft = conversation.title
-                        renaming = conversation
-                        isRenamingPresented = true
-                    }
-                    if !conversation.isRunning { Button("Close") { agent.close(conversation.id) } }
+            if showsHeader {
+                HStack(spacing: IDEAppearance.Spacing.xs) {
+                    Text(group.name)
+                        .font(IDEAppearance.Typography.sidebarHeader)
+                        .foregroundStyle(IDEAppearance.ColorToken.muted)
+                        .textCase(.uppercase)
+                        .lineLimit(1)
+                        .help(group.projectRoot)
+                    Spacer(minLength: 0)
+                    IDEIconButton(systemImage: "plus", help: "New session in \(group.name)") { newSession() }
+                        .ideIconButtonSize(.compact)
                 }
+                .padding(.horizontal, IDEAppearance.Spacing.xs)
+            }
+
+            if isCurrent {
+                let waiting = agent.conversations.filter(\.isAwaitingUser)
+                if let first = waiting.first {
+                    Button("Needs attention (\(waiting.count))", systemImage: "bell") {
+                        agent.select(first.id)
+                    }
+                    .buttonStyle(.plain)
+                    .font(IDEAppearance.Typography.caption)
+                    .padding(.horizontal, IDEAppearance.Spacing.sm)
+                }
+                Button("New Thread in Worktree", systemImage: "arrow.triangle.branch") {
+                    agent.startWorktreeConversation(title: "")
+                }
+                .buttonStyle(.plain)
+                .font(IDEAppearance.Typography.caption)
+                .padding(.horizontal, IDEAppearance.Spacing.sm)
+                .disabled(!workspace.hasOpenProject || workspace.gitStatus.currentBranch == nil)
+                .help("Create a separate Git checkout for this thread. Requires an open Git project.")
+            }
+            ForEach(openChats) { conversation in
+                IDEAgentThreadRow(agent: agent, conversation: conversation) {
+                    renameDraft = conversation.title
+                    renaming = conversation
+                    isRenamingPresented = true
+                }
+            }
+            if isCurrent, !agent.archivedThreads.isEmpty {
+                DisclosureGroup("Archived (\(agent.archivedThreads.count))", isExpanded: $showsArchive) {
+                    ForEach(agent.archivedThreads) { row in
+                        Button("Unarchive “\(row.title)”", systemImage: "tray.and.arrow.up") {
+                            agent.setArchived(false, id: row.id)
+                        }
+                        .buttonStyle(.plain)
+                        .lineLimit(1)
+                    }
+                }
+                .font(IDEAppearance.Typography.caption)
+                .padding(.horizontal, IDEAppearance.Spacing.xs)
             }
             ForEach(savedRows) { row in
                 IDEAISidebarRow(
@@ -356,10 +384,13 @@ private struct IDEAISessionGroupView: View {
                 )
                     .help(row.updatedAt.formatted(date: .abbreviated, time: .shortened))
                     .contextMenu {
-                        if isCurrent { Button("Delete", role: .destructive) { agent.deleteConversation(row.id) } }
+                        if isCurrent {
+                            Button("Archive") { agent.setArchived(true, id: row.id) }
+                            Button("Delete", role: .destructive) { agent.deleteConversation(row.id) }
+                        }
                     }
             }
-            if openChats.isEmpty && savedRows.isEmpty {
+            if openChats.isEmpty && savedRows.isEmpty && (!isCurrent || agent.archivedThreads.isEmpty) {
                 Text("No sessions yet")
                     .font(IDEAppearance.Typography.caption)
                     .foregroundStyle(IDEAppearance.ColorToken.muted)
@@ -376,13 +407,6 @@ private struct IDEAISessionGroupView: View {
         } message: {
             Text("Leave it empty to use the first message.")
         }
-    }
-
-    private func status(of conversation: IDEAgentConversation) -> IDEAISidebarRow.Status {
-        if conversation.isAwaitingUser { return .waiting }
-        if conversation.isRunning { return .running }
-        if conversation.isUnread { return .unread }
-        return .none
     }
 
     private func open(_ row: SessionSummary) {
@@ -407,11 +431,12 @@ private struct IDEAISessionGroupView: View {
 
 /// A row of the list: a title and, at the trailing edge, what the chat is doing.
 struct IDEAISidebarRow: View {
-    enum Status { case none, running, waiting, unread }
+    enum Status { case none, running, waiting, unread, failed }
 
     let title: String
     let isSelected: Bool
     var isHighlighted = false
+    var subtitle: String?
     var status: Status = .none
     let action: () -> Void
     @State private var isHovering = false
@@ -419,14 +444,22 @@ struct IDEAISidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: IDEAppearance.Spacing.xs) {
-                Text(title)
-                    .font(IDEAppearance.Typography.tabLabel)
-                    .foregroundStyle(IDEAppearance.ColorToken.foreground)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(IDEAppearance.Typography.tabLabel)
+                        .foregroundStyle(IDEAppearance.ColorToken.foreground)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(IDEAppearance.Typography.caption)
+                            .foregroundStyle(IDEAppearance.ColorToken.muted)
+                            .truncationMode(.middle)
+                    }
+                }
+                .lineLimit(1)
                 Spacer(minLength: 0)
                 switch status {
                 case .none: EmptyView()
+                case .failed: Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                 case .running: ProgressView().controlSize(.small).scaleEffect(0.6)
                 case .waiting: Circle().fill(Color.orange).frame(width: 7, height: 7)
                 case .unread: Circle().fill(IDEAppearance.ColorToken.accent).frame(width: 7, height: 7)
@@ -446,12 +479,14 @@ struct IDEAISidebarRow: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .accessibilityLabel(accessibilityTitle)
+        .accessibilityValue(subtitle ?? "")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var accessibilityTitle: String {
         switch status {
         case .none: title
+        case .failed: "\(title), failed"
         case .running: "\(title), working"
         case .waiting: "\(title), waiting for you"
         case .unread: "\(title), new reply"

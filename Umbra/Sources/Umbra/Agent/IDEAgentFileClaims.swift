@@ -49,12 +49,16 @@ final class IDEAgentFileClaims {
 struct IDEAgentClaimsGate: PermissionGate {
     let claims: IDEAgentFileClaims
     let tab: UUID
+    var checkout: URL?
     let title: @MainActor () -> String
 
     func verdict(for call: ToolCallInfo) async -> PermissionVerdict? {
         guard call.risk == .edit, case .paths(let paths) = call.subject, !paths.isEmpty else { return nil }
+        let scoped = paths.map { path in
+            checkout?.appendingPathComponent(path).standardizedFileURL.path ?? path
+        }
         return await MainActor.run {
-            guard let other = claims.claim(paths, for: tab, title: title()) else { return nil }
+            guard let other = claims.claim(scoped, for: tab, title: title()) else { return nil }
             return .ask(notes: ["Chat “\(other.title)” is changing this file in its current run."])
         }
     }

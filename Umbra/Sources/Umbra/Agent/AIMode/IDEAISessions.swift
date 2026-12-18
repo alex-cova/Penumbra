@@ -32,7 +32,14 @@ final class IDEAISessions {
             return
         }
         let previous = summaries
-        summaries = await Task.detached(priority: .utility) { store.listAll(limit: 100, reusing: previous) }.value
+        summaries = await Task.detached(priority: .utility) {
+            var archivedByRoot: [String: Set<UUID>] = [:]
+            return store.listAll(limit: 100, reusing: previous).filter { row in
+                guard let root = row.projectRoot else { return true }
+                if archivedByRoot[root] == nil { archivedByRoot[root] = store.archivedIDs(root: root) }
+                return !(archivedByRoot[root]?.contains(row.id) ?? false)
+            }
+        }.value
     }
 
     /// The groups to list. The current project comes first and is built from `current` (what the
@@ -65,5 +72,22 @@ final class IDEAISessions {
         }
         // `others` arrives newest first, so each group's first row is its newest.
         return groups + rest.sorted { ($0.rows.first?.updatedAt ?? .distantPast) > ($1.rows.first?.updatedAt ?? .distantPast) }
+    }
+}
+
+extension SessionStore {
+    // Sidecars keep the transcript format unchanged and survive subsequent saves.
+    func archiveMarker(_ id: UUID, root: String) -> URL {
+        projectDirectory(for: root).appendingPathComponent(id.uuidString + ".archived")
+    }
+
+    /// Every archived conversation of a project, from one directory read.
+    func archivedIDs(root: String) -> Set<UUID> {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: projectDirectory(for: root).path)) ?? []
+        return Set(names.compactMap { $0.hasSuffix(".archived") ? UUID(uuidString: String($0.dropLast(9))) : nil })
+    }
+
+    func isArchived(_ id: UUID, root: String) -> Bool {
+        FileManager.default.fileExists(atPath: archiveMarker(id, root: root).path)
     }
 }

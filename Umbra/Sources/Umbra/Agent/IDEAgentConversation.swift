@@ -66,7 +66,7 @@ final class IDEAgentConversation: Identifiable {
         let outcome: String
         let finishedAt: Date
     }
-    @ObservationIgnored private(set) var receiptID = UUID()
+    private(set) var receiptID = UUID()
 
     // An in-flight checkpoint is read only after interruption. A clean finish replaces
     // this provisional receipt under the same ID, including on repeated step saves.
@@ -175,8 +175,20 @@ final class IDEAgentConversation: Identifiable {
     }
 
     func waitForWorker() async { await runTask?.value }
-    /// The folder this chat reads and writes: the override when set, else the window's project.
+    var changingWorktree = false
+    // A requested isolated checkout must never silently fall back to the main tree.
+    var worktreeSetupFailed = false
+
+    /// Returns this chat to the window's project folder (a fresh thread). The worktree, if any, stays on disk.
+    func leaveCheckout() {
+        rootOverride = nil
+        worktreeSetupFailed = false
+    }
+
+    var hasFailedRun: Bool { activityOutcome.hasPrefix("Failed") }
+
     var effectiveRoot: URL? {
+        guard !changingWorktree, !worktreeSetupFailed else { return nil }
         if delegation?.archived == true {
             return nil
         }
@@ -470,7 +482,7 @@ final class IDEAgentConversation: Identifiable {
     }
 
     var canSend: Bool {
-        delegation?.archived != true && !isRunning && !isCompacting && hasConsent
+        !changingWorktree && !worktreeSetupFailed && delegation?.archived != true && !isRunning && !isCompacting && hasConsent
             && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pendingImages.isEmpty)
     }
 
@@ -560,7 +572,7 @@ final class IDEAgentConversation: Identifiable {
     /// command's expansion, a skill's instructions), which the row offers as `detail`. `allowedTools` are
     /// permission rules for this run only. The draft is cleared once the message is on its way.
     func submit(text: String, modelText: String? = nil, allowedTools: [String] = [], mentionsInTextOnly: Bool = false) {
-        guard !isRunning, !isCompacting, hasConsent, !text.isEmpty || !pendingImages.isEmpty, let host else {
+        guard !changingWorktree, !worktreeSetupFailed, !isRunning, !isCompacting, hasConsent, !text.isEmpty || !pendingImages.isEmpty, let host else {
             return
         }
         guard let root = effectiveRoot else {
@@ -2114,6 +2126,9 @@ final class IDEAgentConversation: Identifiable {
         stopLoop(silent: true)
         endSession()
         delegation = nil
+        // The checkout stays: a cleared thread keeps working in its worktree, and one whose worktree failed
+        // stays unable to send rather than falling back to the main tree. `leaveCheckout()` ends both.
+        changingWorktree = false
         entries = []
         subagents = IDEAgentSubagents()
         openSubagentID = nil
@@ -2654,7 +2669,7 @@ final class IDEAgentConversation: Identifiable {
         if let search = IDEAgentWebSearch.tool(settings: settings) { tools.append(search) }
         if settings.webFetchEnabled { tools.append(WebFetchTool()) }
         if settings.browserToolsEnabled, let info = host.agentBrowserTab?.browserPageInfo {
-            let access = IDEAgentBrowserAccess(host: host, info: info)
+            let access = IDEAgentBrowserAccess(host: host, info: info, owner: self)
             tools.append(IDEBrowserInspectTool(access: access))
             tools.append(IDEBrowserActTool(access: access))
         }
@@ -2770,7 +2785,7 @@ final class IDEAgentConversation: Identifiable {
             mode: mode,
             permissions: currentRules(root: root),
             gate: fileClaims.map { claims in
-                IDEAgentClaimsGate(claims: claims, tab: id) { [weak self] in self?.title ?? "another chat" }
+                IDEAgentClaimsGate(claims: claims, tab: id, checkout: rootOverride) { [weak self] in self?.title ?? "another chat" }
             },
             secretPatterns: SecretFilePolicy.patterns(from: settings.secretFilePatterns),
             pendingMessages: { [weak self] itemCount in await self?.deliverQueued(itemCount: itemCount) ?? [] },
