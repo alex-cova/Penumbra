@@ -1,6 +1,31 @@
 import Foundation
 
+/// A host's own undo and redo for a text view whose steps the text view cannot keep (see
+/// ``TextView/undoOverride``).
+public struct TextUndoOverride {
+    public var undo: () -> Void
+    public var redo: () -> Void
+    public var canUndo: () -> Bool
+    public var canRedo: () -> Bool
+
+    public init(
+        undo: @escaping () -> Void,
+        redo: @escaping () -> Void,
+        canUndo: @escaping () -> Bool,
+        canRedo: @escaping () -> Bool
+    ) {
+        self.undo = undo
+        self.redo = redo
+        self.canUndo = canUndo
+        self.canRedo = canRedo
+    }
+}
+
 final class TimedUndoManager: UndoManager {
+    /// Set by ``TextView/undoOverride``: undo, redo and whether they are possible come from here,
+    /// whichever way they were asked for (⌘Z, the Edit menu, a key interpreter).
+    var undoOverride: TextUndoOverride?
+
     /// High enough for a long session; `defaultMaxUndoBytes` is what bounds memory.
     static let defaultMaxUndoGroups = 10_000
     static let defaultMaxUndoBytes = 64 * 1024 * 1024
@@ -144,7 +169,20 @@ final class TimedUndoManager: UndoManager {
         }
     }
 
+    override var canUndo: Bool {
+        undoOverride?.canUndo() ?? super.canUndo
+    }
+
+    override var canRedo: Bool {
+        undoOverride?.canRedo() ?? super.canRedo
+    }
+
     override func undo() {
+        if let undoOverride {
+            endHeldUndoStep()
+            undoOverride.undo()
+            return
+        }
         endHeldUndoStep()
         guard explicitStepDepth == 0 else { return }
         endUndoGrouping()
@@ -152,6 +190,11 @@ final class TimedUndoManager: UndoManager {
     }
 
     override func redo() {
+        if let undoOverride {
+            endHeldUndoStep()
+            undoOverride.redo()
+            return
+        }
         endHeldUndoStep()
         guard explicitStepDepth == 0 else { return }
         endUndoGrouping()

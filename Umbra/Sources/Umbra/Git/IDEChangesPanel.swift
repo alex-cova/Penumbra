@@ -291,6 +291,8 @@ struct IDEChangesPanel: View {
                 workspace.revertChanges(gitStatus.changes.filter { $0.unstaged != nil }.map(\.path))
             }
             .disabled(gitStatus.changes.allSatisfy { $0.unstaged == nil })
+            Button("Open Changes in Multibuffer") { workspace.openChangesInMultiBuffer() }
+                .disabled(gitStatus.changes.isEmpty)
             Divider()
             Button("Stash Changes…") { gitStatus.requestStashChanges() }
             Button("Unstash…") { workspace.showStashes() }

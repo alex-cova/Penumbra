@@ -18,6 +18,8 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
     public var isFileBacked: Bool
     public var contentKind: WorkbenchDocumentContentKind
     public var hexBookmarks: [Int64]
+    /// The host's data for rebuilding a host-drawn tab (``WorkbenchDocument/hostData``).
+    public var hostData: Data?
 
     public init(
         id: UUID,
@@ -33,7 +35,8 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
         scrollOffsetY: CGFloat = 0,
         isFileBacked: Bool = false,
         contentKind: WorkbenchDocumentContentKind = .text,
-        hexBookmarks: [Int64] = []
+        hexBookmarks: [Int64] = [],
+        hostData: Data? = nil
     ) {
         self.id = id
         self.documentID = documentID
@@ -49,6 +52,7 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
         self.isFileBacked = isFileBacked
         self.contentKind = contentKind
         self.hexBookmarks = hexBookmarks
+        self.hostData = hostData
     }
 
     public init(document: WorkbenchDocument) {
@@ -66,6 +70,7 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
         self.isFileBacked = document.isFileBacked
         self.contentKind = document.contentKind
         self.hexBookmarks = document.hexBookmarks
+        self.hostData = document.hostData
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +89,7 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
         isFileBacked = try container.decodeIfPresent(Bool.self, forKey: .isFileBacked) ?? false
         contentKind = try container.decodeIfPresent(WorkbenchDocumentContentKind.self, forKey: .contentKind) ?? .text
         hexBookmarks = try container.decodeIfPresent([Int64].self, forKey: .hexBookmarks) ?? []
+        hostData = try container.decodeIfPresent(Data.self, forKey: .hostData)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -104,6 +110,7 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
         if !hexBookmarks.isEmpty {
             try container.encode(hexBookmarks, forKey: .hexBookmarks)
         }
+        try container.encodeIfPresent(hostData, forKey: .hostData)
     }
 
     public func makeDocument(language: TreeSitterLanguage? = nil) -> WorkbenchDocument {
@@ -122,6 +129,7 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
         document.isFileBacked = isFileBacked
         document.contentKind = contentKind
         document.hexBookmarks = hexBookmarks
+        document.hostData = hostData
         return document
     }
 
@@ -140,6 +148,7 @@ public struct WorkbenchDocumentSnapshot: Equatable, Codable, Sendable {
         case isFileBacked
         case contentKind
         case hexBookmarks
+        case hostData
     }
 }
 
@@ -169,8 +178,15 @@ public struct EditorPaneSnapshot: Equatable, Codable, Sendable {
     }
 
     public init(pane: EditorPane) {
-        // Diff and diagram tabs belong to the host and the session that made them; they are not restored.
-        let kept = pane.documents.filter { ![.diff, .diagram, .multiBuffer].contains($0.contentKind) }
+        // Diff and diagram tabs belong to the host and the session that made them; they are not
+        // restored. A multibuffer comes back only when the host left it the data to rebuild it.
+        let kept = pane.documents.filter { document in
+            switch document.contentKind {
+            case .diff, .diagram: false
+            case .multiBuffer: document.hostData != nil
+            default: true
+            }
+        }
         let keptIDs = Set(kept.map(\.id))
         self.id = pane.id
         self.documents = kept.map(WorkbenchDocumentSnapshot.init)

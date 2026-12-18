@@ -122,4 +122,32 @@ final class TimedUndoManagerTests: XCTestCase {
         textView.undoManager?.removeAllActions()
         XCTAssertFalse(textView.undoManager?.canUndo ?? true)
     }
+
+    func testAnOverrideTakesUndoAndRedoWhateverAsksForThem() {
+        let textView = TextView(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+        textView.text = "abc"
+        var calls: [String] = []
+        var canUndo = true
+        textView.undoOverride = TextUndoOverride(
+            undo: { calls.append("undo") },
+            redo: { calls.append("redo") },
+            canUndo: { canUndo },
+            canRedo: { false }
+        )
+        textView.undoManager?.undo()
+        textView.undoManager?.redo()
+        XCTAssertEqual(calls, ["undo", "redo"])
+        XCTAssertTrue(textView.undoManager?.canUndo ?? false)
+        XCTAssertFalse(textView.undoManager?.canRedo ?? true)
+        canUndo = false
+        XCTAssertFalse(textView.undoManager?.canUndo ?? true)
+
+        textView.undoOverride = nil
+        XCTAssertNil(textView.undoOverride)
+        textView.replace(NSRange(location: 3, length: 0), withText: "d")
+        XCTAssertTrue(textView.undoManager?.canUndo ?? false, "the text view's own steps are back")
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.text, "abc")
+        XCTAssertEqual(calls, ["undo", "redo"])
+    }
 }

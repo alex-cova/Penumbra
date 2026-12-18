@@ -20,6 +20,9 @@ final class IDEMultiBufferViewerView: NSView {
     private let refreshButton = NSButton()
     private let expandButton = NSButton()
     private let selectHitsButton = NSButton()
+    private let foldAllButton = NSButton()
+    /// Folds each excerpt under its header; which ones start folded comes from the session.
+    private let folding = IDEMultiBufferFoldingProvider()
     /// The excerpts' languages, when they differ (``IDEMultiBufferSession/injections``).
     private let injections = IDEMultiBufferInjections()
     private let delegateProxy = DelegateProxy()
@@ -27,6 +30,8 @@ final class IDEMultiBufferViewerView: NSView {
     private var preferences: IDEPreferences?
     /// True while the text is being set, so its change callbacks are not taken for edits.
     private var isLoadingText = false
+    /// The text was laid out again and the editor's folds have not been matched to the session's yet.
+    private var needsFoldReconcile = false
 
     /// Opens a file at a 1-based line (F4, a click on a line number).
     var onJumpToSource: ((URL, Int) -> Void)?
@@ -71,7 +76,14 @@ final class IDEMultiBufferViewerView: NSView {
             target: self,
             action: #selector(selectHitsPressed)
         )
-        for view in [titleLabel, summaryLabel, selectHitsButton, expandButton, refreshButton] as [NSView] {
+        Self.configure(
+            foldAllButton,
+            symbol: "rectangle.compress.vertical",
+            tip: "Fold every excerpt under its header, or unfold them all if they are all folded",
+            target: self,
+            action: #selector(foldAllPressed)
+        )
+        for view in [titleLabel, summaryLabel, foldAllButton, selectHitsButton, expandButton, refreshButton] as [NSView] {
             addSubview(view)
         }
         textView.backgroundColor = IDEAppearance.NSToken.editor
@@ -79,6 +91,18 @@ final class IDEMultiBufferViewerView: NSView {
         addSubview(textView)
         delegateProxy.owner = self
         textView.editorDelegate = delegateProxy
+        textView.foldingProviderOverride = folding
+        // The text is laid out again whenever the files move, which the editor's own undo cannot
+        // follow: undo is the session's, by excerpt.
+        textView.undoOverride = TextUndoOverride(
+            undo: { [weak self] in MainActor.assumeIsolated { self?.performUndo(redo: false) } },
+            redo: { [weak self] in MainActor.assumeIsolated { self?.performUndo(redo: true) } },
+            canUndo: { [weak self] in MainActor.assumeIsolated { self?.canUndo ?? false } },
+            canRedo: { [weak self] in MainActor.assumeIsolated { self?.canRedo ?? false } }
+        )
+        textView.addFoldObserver { [weak self] in
+            MainActor.assumeIsolated { self?.foldsChanged() }
+        }
         textView.addKeyDownInterceptor { [weak self] event in
             self?.handleKeyDown(event) ?? false
         }
@@ -118,14 +142,14 @@ final class IDEMultiBufferViewerView: NSView {
         let inset: CGFloat = 10
         let buttonSize: CGFloat = 22
         var buttonX = bounds.width - inset - buttonSize
-        for button in [refreshButton, expandButton, selectHitsButton] {
+        for button in [refreshButton, expandButton, selectHitsButton, foldAllButton] {
             button.frame = CGRect(x: buttonX, y: (bar - buttonSize) / 2, width: buttonSize, height: buttonSize)
             buttonX -= buttonSize + 4
         }
         let titleWidth = min(titleLabel.intrinsicContentSize.width, max(0, bounds.width * 0.5))
         titleLabel.frame = CGRect(x: inset, y: (bar - 16) / 2, width: titleWidth, height: 16)
         let summaryX = titleLabel.frame.maxX + 10
-        summaryLabel.frame = CGRect(x: summaryX, y: (bar - 15) / 2, width: max(0, selectHitsButton.frame.minX - 8 - summaryX), height: 15)
+        summaryLabel.frame = CGRect(x: summaryX, y: (bar - 15) / 2, width: max(0, foldAllButton.frame.minX - 8 - summaryX), height: 15)
         textView.frame = CGRect(x: 0, y: bar, width: bounds.width, height: max(0, bounds.height - bar))
     }
 
@@ -170,6 +194,8 @@ final class IDEMultiBufferViewerView: NSView {
     func applyPreferences() {
         guard let preferences else { return }
         preferences.apply(to: textView)
+        // Each excerpt folds under its header, whatever the editor's own folding setting says.
+        textView.isLineFoldingEnabled = true
         textView.showMinimap = false
         textView.isTypewriterScrollingEnabled = false
         textView.isDistractionFreeModeEnabled = false
@@ -237,6 +263,8 @@ final class IDEMultiBufferViewerView: NSView {
     private func loadText(keepingCaret: Bool, anchor: CaretAnchor? = nil) {
         guard let session else { return }
         let caret = textView.selectedRange.location
+        pushFoldState()
+        needsFoldReconcile = true
         isLoadingText = true
         textView.setState(state(for: session.layout.text))
         isLoadingText = false
@@ -246,8 +274,15 @@ final class IDEMultiBufferViewerView: NSView {
         let length = (session.layout.text as NSString).length
         if keepingCaret {
             // The caret stays on the same line of its file when the lines around it moved.
-            let target = anchor.flatMap { self.location(of: $0) } ?? min(caret, length)
-            textView.selectedRange = NSRange(location: min(target, length), length: 0)
+            var target = min(anchor.flatMap { self.location(of: $0) } ?? min(caret, length), length)
+            // A caret inside a folded excerpt would type into lines nobody can see: it goes to the header.
+            if let row = textView.lspTextLocation(at: target)?.lineNumber,
+               let index = session.excerptIndex(atRow: row), session.isCollapsed(excerptAt: index),
+               session.layout.headerRows.indices.contains(index),
+               let header = textView.location(atLSP: TextLocation(lineNumber: session.layout.headerRows[index], column: 0)) {
+                target = header
+            }
+            textView.selectedRange = NSRange(location: target, length: 0)
         } else {
             // The first excerpt's first line, under its header.
             let start = session.layout.bodyStarts.first ?? 0
@@ -282,6 +317,9 @@ final class IDEMultiBufferViewerView: NSView {
         case .error: NSColor.systemRed.withAlphaComponent(0.25)
         case .warning: NSColor.systemOrange.withAlphaComponent(0.25)
         case .information: NSColor.systemBlue.withAlphaComponent(0.2)
+        case .added: NSColor.systemGreen.withAlphaComponent(0.22)
+        case .modified: NSColor.systemBlue.withAlphaComponent(0.25)
+        case .deleted: NSColor.systemRed.withAlphaComponent(0.4)
         }
     }
 
@@ -303,6 +341,7 @@ final class IDEMultiBufferViewerView: NSView {
         session.rebuildLayout()
         applyDecorations()
         updateSummary()
+        syncFoldState()
         onEdited?(session)
     }
 
@@ -395,6 +434,13 @@ final class IDEMultiBufferViewerView: NSView {
             NSSound.beep()
             return
         }
+        // A hit in a folded excerpt would take its caret into hidden lines: those excerpts open first.
+        let hitExcerpts = Set(session.layout.marks.compactMap { mark in
+            textView.lspTextLocation(at: mark.range.location).flatMap { session.excerptIndex(atRow: $0.lineNumber) }
+        })
+        if session.expandCollapsed(hitExcerpts) {
+            reloadText(keeping: captureCaret())
+        }
         textView.selectedRanges = session.layout.marks.map(\.range)
         focus()
     }
@@ -414,6 +460,91 @@ final class IDEMultiBufferViewerView: NSView {
               let start = textView.location(atLSP: TextLocation(lineNumber: row, column: 0)) else { return nil }
         let next = textView.location(atLSP: TextLocation(lineNumber: row + 1, column: 0)) ?? textView.documentLength + 1
         return min(start + anchor.column, max(start, next - 1))
+    }
+
+    // MARK: - Undo
+
+    private var canUndo: Bool {
+        guard let session else { return false }
+        return session.hasPendingText || session.undoHistory.canUndo
+    }
+
+    private var canRedo: Bool {
+        guard let session, !session.hasPendingText else { return false }
+        return session.undoHistory.canRedo
+    }
+
+    /// ⌘Z and ⌘⇧Z: the typing since the last pause is a step first, then the newest step is played
+    /// back into its excerpts and the text laid out again with the caret on its file line.
+    private func performUndo(redo: Bool) {
+        commitPendingEdits()
+        guard let session else { return }
+        let anchor = captureCaret()
+        guard let touched = redo ? session.redoEdit() : session.undoEdit() else {
+            NSSound.beep()
+            return
+        }
+        reloadText(keeping: anchor)
+        // A caret outside every excerpt the step changed goes to the first of them, so the change is seen.
+        let caretRow = textView.lspTextLocation(at: textView.selectedRange.location)?.lineNumber ?? 0
+        let caretExcerpt = session.excerptIndex(atRow: caretRow)
+        let changed = session.excerpts.indices.filter { touched.contains(session.excerpts[$0].id) }
+        if let first = changed.first, !changed.contains(caretExcerpt ?? -1), session.layout.bodyStarts.indices.contains(first) {
+            textView.selectedRange = NSRange(location: session.layout.bodyStarts[first], length: 0)
+        }
+        updateSummary()
+        onEdited?(session)
+    }
+
+    // MARK: - Folding
+
+    /// Tells the fold provider which excerpts start folded, before the text is laid out.
+    private func pushFoldState() {
+        guard let session else { return }
+        folding.configure(headerPrefix: session.headerPrefix, collapsed: session.collapsedFlags)
+    }
+
+    /// The editor's folds changed (the user folded or unfolded an excerpt, or a scan landed):
+    /// the session remembers them so a reload can fold the same excerpts again.
+    private func foldsChanged() {
+        syncFoldState()
+    }
+
+    private func syncFoldState() {
+        // Rows are the session's only while the text is what it read last, and a scan that is still
+        // running has not described the new text yet.
+        guard !isLoadingText, let session, !session.hasPendingText, !textView.isFoldScanPending else { return }
+        let regions = textView.foldRegionStates
+        guard !regions.isEmpty else { return }
+        let stateByRow = Dictionary(regions.map { ($0.headerRow, $0.isCollapsed) }, uniquingKeysWith: { first, _ in first })
+        if needsFoldReconcile {
+            // The text was laid out again. The editor keeps the folds it had across that, so what
+            // the session wants is put on it now, as one change (which comes back here).
+            needsFoldReconcile = false
+            var wanted: [Int: Bool] = [:]
+            for (index, row) in session.layout.headerRows.enumerated() {
+                let collapsed = session.isCollapsed(excerptAt: index)
+                if stateByRow[row] != nil, stateByRow[row] != collapsed { wanted[row] = collapsed }
+            }
+            if !wanted.isEmpty {
+                textView.setFoldRegionStates(wanted)
+                return
+            }
+        }
+        session.setCollapsed(session.layout.headerRows.map { stateByRow[$0] })
+        pushFoldState()
+    }
+
+    @objc private func foldAllPressed() {
+        guard session != nil else { return }
+        commitPendingEdits()
+        let states = textView.foldRegionStates
+        guard !states.isEmpty else {
+            NSSound.beep()
+            return
+        }
+        _ = textView.perform(states.allSatisfy(\.isCollapsed) ? .expandAllRegions : .collapseAllRegions)
+
     }
 
     @objc private func expandPressed() {

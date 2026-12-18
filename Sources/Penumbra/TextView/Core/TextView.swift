@@ -414,6 +414,15 @@ public struct DocumentTextExport: Sendable {
     override public var undoManager: UndoManager? {
         textInputView.undoManager
     }
+    /// Replaces undo and redo with the host's. While set, ``undoManager`` forwards `undo()`,
+    /// `redo()`, `canUndo` and `canRedo` to it, so ⌘Z, the Edit menu and key interpreters all end
+    /// up there, and the text view's own steps are never played back. For a view whose text is a
+    /// projection of something else (Umbra's multibuffer shows excerpts of many files and reloads
+    /// them as the files change, which a text-range undo stack cannot survive).
+    public var undoOverride: TextUndoOverride? {
+        get { textInputView.timedUndoManager.undoOverride }
+        set { textInputView.timedUndoManager.undoOverride = newValue }
+    }
     /// The color of the insertion point. This can be used to control the color of the caret.
     public var insertionPointColor: NSColor {
         get {
@@ -919,6 +928,24 @@ public struct DocumentTextExport: Sendable {
     public var foldingProviderOverride: FoldingProviding? {
         get { textInputView.foldingProviderOverride }
         set { textInputView.foldingProviderOverride = newValue }
+    }
+
+    /// The fold regions the editor has now: the 0-based row of each one's header line and whether
+    /// it is collapsed, in document order. Empty until the first scan lands. A host that keeps
+    /// its own record of what is folded (a multibuffer remembers which excerpts the user
+    /// collapsed) reads it when ``addFoldObserver(_:)`` fires.
+    public var foldRegionStates: [(headerRow: Int, isCollapsed: Bool)] {
+        textInputView.foldRegionStates
+    }
+
+    /// Collapses (`true`) or expands (`false`) the fold regions whose header line is at each
+    /// 0-based row, as one change that ``addFoldObserver(_:)`` hears once. Rows without a region
+    /// are ignored. A document swap (``setState(_:addUndoAction:)``) does not reset the folds the
+    /// editor had, so a host that lays a text out again and wants particular folds reads
+    /// ``foldRegionStates`` once the scan has landed (``isFoldScanPending`` false) and corrects
+    /// the difference with this.
+    public func setFoldRegionStates(_ collapsedByHeaderRow: [Int: Bool]) {
+        textInputView.setFoldRegionStates(collapsedByHeaderRow)
     }
 
     /// Icons in the line-marker column, between the line numbers and the folding ribbon (for

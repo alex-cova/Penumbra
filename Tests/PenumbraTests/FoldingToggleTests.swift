@@ -62,6 +62,32 @@ final class FoldingToggleTests: XCTestCase {
         XCTAssertTrue(points.contains { layoutManager.foldPlaceholderHitTest(at: $0) != nil })
     }
 
+    func testTheHostCanReadWhichFoldRegionsAreCollapsed() async throws {
+        let textView = makeTextView()
+        collapseUnchanged(textView)
+        try await waitForCollapsedFold(textView)
+        let states = textView.foldRegionStates
+        XCTAssertEqual(states.count, 1)
+        XCTAssertEqual(states.first?.headerRow, 2)
+        XCTAssertEqual(states.first?.isCollapsed, true)
+    }
+
+    func testTheHostCanCollapseAndExpandRegionsByHeaderRow() async throws {
+        let textView = makeTextView()
+        collapseUnchanged(textView)
+        try await waitForCollapsedFold(textView)
+        var notifications = 0
+        textView.addFoldObserver { notifications += 1 }
+
+        textView.setFoldRegionStates([2: false, 9: true])
+        XCTAssertTrue(textView.collapsedFoldLineRangesForTesting.isEmpty)
+        XCTAssertEqual(textView.foldRegionStates.map(\.isCollapsed), [false])
+        XCTAssertEqual(notifications, 1, "one change, one notification")
+
+        textView.setFoldRegionStates([2: true])
+        XCTAssertEqual(textView.collapsedFoldLineRangesForTesting, [2 ... 31])
+    }
+
     func testAProviderSetWhileFoldingIsOffIsScannedWhenFoldingIsTurnedOn() async throws {
         let textView = makeTextView()
         collapseUnchanged(textView)

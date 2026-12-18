@@ -22,6 +22,15 @@ final class IDEMultiBufferSession {
     private(set) var layout: IDEMultiBufferLayout
     /// Set by the viewer when the text changed and the excerpts have not read it back yet.
     var hasPendingText = false
+    /// The excerpts the user folded, by id. The editor forgets its folds each time the text is laid
+    /// out again, so the viewer asks for these ones to start collapsed (`IDEMultiBufferFoldingProvider`).
+    private(set) var collapsedExcerptIDs: Set<Int> = []
+    /// For a tab whose hits are a query that goes stale (the git changes): asks again. Reload uses
+    /// it, for a tab without unsaved edits, to show what the query finds now.
+    var requery: (@MainActor () async -> [IDEMultiBufferHit])?
+    /// What the user typed, by excerpt (`IDEMultiBufferUndoHistory`): the editor's own undo stack
+    /// cannot outlive the text being laid out again, this one does.
+    private(set) var undoHistory = IDEMultiBufferUndoHistory()
 
     init(title: String, projectRoot: URL?, excerpts: [IDEMultiBufferExcerpt]) {
         self.title = title
@@ -86,9 +95,60 @@ final class IDEMultiBufferSession {
         guard let result = IDEMultiBufferExpansion.expand(excerpts, at: index, up: up, down: down, source: source) else {
             return false
         }
+        // Growing an excerpt opens it, and so does the one it merged into.
+        collapsedExcerptIDs.remove(excerpts[index].id)
+        collapsedExcerptIDs.remove(result.excerpts[result.index].id)
+        if result.excerpts.count == excerpts.count {
+            // The same excerpt with lines around it: what was typed in it is still what was typed.
+            let (prefix, suffix) = (result.prefix, result.suffix)
+            undoHistory.remap(id: excerpts[index].id) { prefix + $0 + suffix }
+        } else {
+            // Two excerpts became one: steps in either would need the other's text too.
+            let vanished = Set(excerpts.map(\.id)).subtracting(result.excerpts.map(\.id))
+            undoHistory.forget(ids: vanished.union([excerpts[index].id, result.excerpts[result.index].id]))
+        }
         excerpts = result.excerpts
+        collapsedExcerptIDs.formIntersection(excerpts.map(\.id))
         rebuildLayout()
         return true
+    }
+
+    /// Restores which excerpts were folded, by excerpt id (a session rebuilt from a recipe).
+    func restoreCollapsed(_ ids: Set<Int>) {
+        collapsedExcerptIDs = ids.intersection(excerpts.map(\.id))
+    }
+
+    /// Whether the excerpt at `index` is folded.
+    func isCollapsed(excerptAt index: Int) -> Bool {
+        excerpts.indices.contains(index) && collapsedExcerptIDs.contains(excerpts[index].id)
+    }
+
+    /// For each excerpt in order: whether it starts folded.
+    var collapsedFlags: [Bool] {
+        excerpts.map { collapsedExcerptIDs.contains($0.id) }
+    }
+
+    /// Records what the editor shows: `states[i]` is the fold state of the excerpt at index `i`,
+    /// nil for one the editor has no fold for (no body lines), which keeps what it had.
+    func setCollapsed(_ states: [Bool?]) {
+        for (index, state) in states.enumerated() where excerpts.indices.contains(index) {
+            guard let state else { continue }
+            if state {
+                collapsedExcerptIDs.insert(excerpts[index].id)
+            } else {
+                collapsedExcerptIDs.remove(excerpts[index].id)
+            }
+        }
+    }
+
+    /// Opens the folded excerpts among `indices`. True when any was folded.
+    @discardableResult
+    func expandCollapsed(_ indices: some Sequence<Int>) -> Bool {
+        var changed = false
+        for index in indices where excerpts.indices.contains(index) {
+            if collapsedExcerptIDs.remove(excerpts[index].id) != nil { changed = true }
+        }
+        return changed
     }
 
     /// The files the excerpts come from, each once, standardized.
@@ -128,10 +188,43 @@ final class IDEMultiBufferSession {
             headerPrefix: headerPrefix,
             originalTexts: excerpts.map(\.originalText)
         ) else { return false }
+        var before: [Int: String] = [:]
+        var after: [Int: String] = [:]
         for index in excerpts.indices where excerpts[index].text != bodies[index] {
+            before[excerpts[index].id] = excerpts[index].text
+            after[excerpts[index].id] = bodies[index]
             excerpts[index].text = bodies[index]
         }
+        undoHistory.record(before: before, after: after)
         return true
+    }
+
+    // MARK: - Undo
+
+    /// Puts back the texts of the newest typing step. The excerpts it touched; nil when there is
+    /// nothing to undo, or the excerpts no longer hold what the step left (the history is dropped).
+    func undoEdit() -> [Int]? {
+        guard let step = undoHistory.takeUndo(current: { text(ofExcerpt: $0) }) else { return nil }
+        apply(step.before)
+        return Array(step.before.keys)
+    }
+
+    /// Plays the step undone last again, on the same terms.
+    func redoEdit() -> [Int]? {
+        guard let step = undoHistory.takeRedo(current: { text(ofExcerpt: $0) }) else { return nil }
+        apply(step.after)
+        return Array(step.after.keys)
+    }
+
+    private func text(ofExcerpt id: Int) -> String? {
+        excerpts.first { $0.id == id }?.text
+    }
+
+    private func apply(_ texts: [Int: String]) {
+        for index in excerpts.indices {
+            if let text = texts[excerpts[index].id] { excerpts[index].text = text }
+        }
+        rebuildLayout()
     }
 
     /// The excerpt a row of the text belongs to, and the 1-based file line the row shows (the
@@ -230,6 +323,8 @@ final class IDEMultiBufferSession {
                 }
                 continue
             }
+            // Its text is about to be what the file has: steps that start or end in the old text are moot.
+            undoHistory.forget(ids: [excerpt.id])
             // The lines changed: show the same span of the file as it is now.
             guard !lines.isEmpty else { continue }
             let first = min(excerpt.startLine, lines.count - 1)

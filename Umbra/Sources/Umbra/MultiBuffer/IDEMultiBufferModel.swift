@@ -80,6 +80,13 @@ struct IDEMultiBufferHit: Equatable, Sendable {
         case error
         case warning
         case information
+        // Appended, never reordered: a stored recipe holds the raw values.
+        /// Lines a git change added.
+        case added
+        /// Lines a git change modified.
+        case modified
+        /// Where a git change removed lines.
+        case deleted
     }
 
     let url: URL
@@ -108,6 +115,28 @@ struct IDEMultiBufferHit: Equatable, Sendable {
             endColumn: range.end.column,
             kind: kind
         )
+    }
+}
+
+extension IDEMultiBufferHit {
+    /// The hits for the navigation targets in `locations` (Go to Implementation and the like):
+    /// the ones that point into a file `isEditable` accepts, in order. `skipped` counts the rest
+    /// (a folder, a package, a library's source or a decompiled class): excerpts are editable and
+    /// written back to their files, so they only show what can be edited.
+    static func hits(
+        from locations: [Location],
+        isEditable: (URL) -> Bool
+    ) -> (hits: [IDEMultiBufferHit], skipped: Int) {
+        var hits: [IDEMultiBufferHit] = []
+        var skipped = 0
+        for location in locations {
+            guard location.target == .source, let url = location.url, isEditable(url) else {
+                skipped += 1
+                continue
+            }
+            hits.append(IDEMultiBufferHit(url: url, range: location.range, kind: .match))
+        }
+        return (hits, skipped)
     }
 }
 
@@ -511,7 +540,7 @@ enum IDEMultiBufferExpansion {
         up: Int,
         down: Int,
         source: String
-    ) -> (excerpts: [IDEMultiBufferExcerpt], index: Int)? {
+    ) -> (excerpts: [IDEMultiBufferExcerpt], index: Int, prefix: String, suffix: String)? {
         guard excerpts.indices.contains(index), up > 0 || down > 0 else { return nil }
         let excerpt = excerpts[index]
         guard !excerpt.originalText.isEmpty,
@@ -561,7 +590,7 @@ enum IDEMultiBufferExpansion {
             result.remove(at: index)
             resultIndex = index - 1
         }
-        return (result, resultIndex)
+        return (result, resultIndex, prefix, suffix)
     }
 
     /// One excerpt holding `first` and then `second`, which starts on the line after it. Nil when

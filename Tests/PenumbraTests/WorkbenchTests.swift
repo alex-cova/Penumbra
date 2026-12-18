@@ -288,6 +288,47 @@ final class WorkbenchTests: XCTestCase {
         XCTAssertEqual(restored.activePane.documents.map(\.displayName), ["a.txt", "b.txt"])
     }
 
+    func testAHostDrawnTabComesBackOnlyWithTheDataToRebuildIt() throws {
+        let bench = EditorWorkbench()
+        let text = WorkbenchDocument(displayName: "a.txt", text: "alpha")
+        let withData = WorkbenchDocument(displayName: "Search: needle")
+        withData.contentKind = .multiBuffer
+        withData.hostData = Data("recipe".utf8)
+        let withoutData = WorkbenchDocument(displayName: "Orphan")
+        withoutData.contentKind = .multiBuffer
+        let diff = WorkbenchDocument(displayName: "Diff")
+        diff.contentKind = .diff
+        diff.hostData = Data("ignored".utf8)
+        for document in [text, withData, withoutData, diff] { bench.openDocument(document) }
+        bench.activePane.selectDocument(withData.id)
+
+        let encoded = try JSONEncoder().encode(bench.makeRestorationState())
+        let decoded = try JSONDecoder().decode(EditorRestorationState.self, from: encoded)
+        let restored = EditorWorkbench()
+        restored.restore(from: decoded)
+
+        XCTAssertEqual(restored.activePane.documents.map(\.displayName), ["a.txt", "Search: needle"])
+        let back = restored.activePane.documents[1]
+        XCTAssertEqual(back.id, withData.id)
+        XCTAssertEqual(back.contentKind, .multiBuffer)
+        XCTAssertEqual(back.hostData, Data("recipe".utf8))
+        XCTAssertEqual(restored.activePane.selectedDocument?.id, withData.id)
+    }
+
+    func testASessionWrittenBeforeHostDataExistedStillDecodes() throws {
+        let document = WorkbenchDocument(displayName: "old.txt", text: "x")
+        var object = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(WorkbenchDocumentSnapshot(document: document))
+        ) as! [String: Any]
+        XCTAssertNil(object["hostData"], "nothing is written for a tab without host data")
+        object.removeValue(forKey: "hostData")
+        let decoded = try JSONDecoder().decode(
+            WorkbenchDocumentSnapshot.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+        XCTAssertNil(decoded.hostData)
+    }
+
     func testSnapshotEncodesIsFileBacked() throws {
         let document = WorkbenchDocument(displayName: "mmap.txt", text: "")
         document.isFileBacked = true

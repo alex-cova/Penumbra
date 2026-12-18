@@ -1208,6 +1208,21 @@ final class TextInputView: EditorView {
     var selectionHostGeometryForTesting: (frame: CGRect, bounds: CGRect) { selectionOverlayController.hostGeometryForTesting }
     /// Test hook — fold regions (line ranges) and method separator rows the editor currently has.
     var foldLineRangesForTesting: [ClosedRange<Int>] { foldingModel.regions.map(\.lineRange) }
+    /// The fold regions as the header row each starts at and whether it is collapsed.
+    var foldRegionStates: [(headerRow: Int, isCollapsed: Bool)] {
+        foldingModel.regions.map { ($0.lineRange.lowerBound, $0.isCollapsed) }
+    }
+    /// Collapses or expands the regions whose header line is at a given row, as one change: the
+    /// fold observers hear it once. Rows with no region are ignored.
+    func setFoldRegionStates(_ collapsedByHeaderRow: [Int: Bool]) {
+        foldingModel.runBatchFoldingOperation {
+            for region in foldingModel.regions {
+                guard let collapsed = collapsedByHeaderRow[region.lineRange.lowerBound],
+                      region.isCollapsed != collapsed else { continue }
+                foldingModel.setExpanded(region, expanded: !collapsed)
+            }
+        }
+    }
     var methodSeparatorRowsForTesting: [Int] { methodSeparatorController.separatorRows }
     var lineBackgroundFillsForTesting: [LineBackgroundFill] { layoutManager.lineBackgroundFillsForTesting }
     var collapsedFoldLineRangesForTesting: [ClosedRange<Int>] {

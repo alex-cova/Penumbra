@@ -64,6 +64,8 @@ struct IDEGitMenu: View {
         Divider()
         Button("Show Diff with HEAD", action: { workspace?.diffs.openWorkingTreeDiff(against: .head, title: "HEAD") })
             .disabled(!(workspace?.gitStatus.isRepository ?? false))
+        Button("Open Changes in Multibuffer", action: { workspace?.openChangesInMultiBuffer() })
+            .disabled(!(workspace?.gitStatus.isRepository ?? false))
         Menu("Compare with Branch") {
             ForEach(workspace?.gitStatus.branches ?? [], id: \.self) { branch in
                 Button(branch, action: { workspace?.diffs.openWorkingTreeDiff(against: .ref(branch), title: branch) })

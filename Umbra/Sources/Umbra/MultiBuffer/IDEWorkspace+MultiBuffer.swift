@@ -1,5 +1,7 @@
 import AppKit
 import EditorIntelligence
+import func EditorIntelligence.runDetached
+import JavaIntelligence
 import Penumbra
 
 /// Multibuffer tabs: opening one from Find in Files, Usages or Problems, showing it in a pane,
@@ -8,7 +10,13 @@ extension IDEWorkspace {
     // MARK: - Opening
 
     /// Opens `hits` in a new multibuffer tab: a few lines around each, grouped by file.
-    func openMultiBuffer(title: String, hits: [IDEMultiBufferHit]) {
+    /// - Parameter requery: asks for the hits again, for a tab whose list goes stale; Reload then
+    ///   shows what it finds now (a tab with unsaved edits just reads its files again).
+    func openMultiBuffer(
+        title: String,
+        hits: [IDEMultiBufferHit],
+        requery: (@MainActor () async -> [IDEMultiBufferHit])? = nil
+    ) {
         let excerpts = IDEMultiBufferBuilder.excerpts(for: hits) { [weak self] url in
             self?.multiBufferSourceText(of: url)
         }
@@ -17,10 +25,62 @@ extension IDEWorkspace {
             return
         }
         let session = IDEMultiBufferSession(title: title, projectRoot: projectRootURL, excerpts: excerpts)
+        session.requery = requery
         let document = WorkbenchDocument(displayName: title)
         document.contentKind = .multiBuffer
         multiBuffers.register(session, for: document.id)
         presentDiagramDocument(document)
+    }
+
+    /// Every file git sees as changed, at the places it differs from `HEAD`: the working tree
+    /// against `HEAD`, so staged and unstaged changes are both in it. Reload asks git again.
+    func openChangesInMultiBuffer() {
+        guard gitStatus.isRepository else { return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await self.gitChangeHits()
+            guard !result.hits.isEmpty else {
+                self.notifications.post("No changes to show", detail: "The working tree matches HEAD.", severity: .info)
+                return
+            }
+            if result.omittedFiles > 0 {
+                self.notifications.post(
+                    "Some changed files are not in the multibuffer",
+                    detail: "Only the first \(IDEMultiBufferChanges.fileLimit) of \(IDEMultiBufferChanges.fileLimit + result.omittedFiles) changed files are shown.",
+                    severity: .info
+                )
+            }
+            let title = "Changes (\(result.fileCount) \(result.fileCount == 1 ? "file" : "files"))"
+            self.openMultiBuffer(title: title, hits: result.hits) { [weak self] in
+                await self?.gitChangeHits().hits ?? []
+            }
+        }
+    }
+
+    /// The hits of every changed file, and how many files they come from.
+    func gitChangeHits() async -> (hits: [IDEMultiBufferHit], fileCount: Int, omittedFiles: Int) {
+        let changes = gitStatus.changes.filter { change in
+            let statuses = [change.staged, change.unstaged].compactMap { $0 }
+            return !statuses.isEmpty && !statuses.contains(.ignored)
+        }
+        var hits: [IDEMultiBufferHit] = []
+        var files = 0
+        for change in changes.prefix(IDEMultiBufferChanges.fileLimit) {
+            if Task.isCancelled { break }
+            let url = URL(fileURLWithPath: change.path).standardizedFileURL
+            // A deleted file has nothing to show; a folder (an untracked directory) has no text.
+            guard let buffer = multiBufferSourceText(of: url) else { continue }
+            let head = await gitStatus.headContents(relativePath: change.originalPath ?? change.relativePath)
+            guard head.found else { continue }
+            let fileHits = await runDetached {
+                IDEMultiBufferChanges.hits(head: head.data, buffer: buffer, url: url)
+            }
+            if !fileHits.isEmpty {
+                hits += fileHits
+                files += 1
+            }
+        }
+        return (hits, files, max(0, changes.count - IDEMultiBufferChanges.fileLimit))
     }
 
     /// Find in Files' results.
@@ -51,6 +111,27 @@ extension IDEWorkspace {
         openMultiBuffer(title: "Problems", hits: hits)
     }
 
+    /// Go to Implementation (and the other navigation lists) with every target in one tab.
+    func openNavigationChoicesInMultiBuffer(_ locations: [Location], title: String) {
+        let (hits, skipped) = IDEMultiBufferHit.hits(from: locations) { url in
+            url.isFileURL && !JavaAttachedSources.isExtractedSource(url) && !DependencySourceLocation.isGeneratedInterface(url)
+        }
+        guard !hits.isEmpty else { return }
+        if skipped > 0 {
+            notifications.post(
+                "Some targets are not in the multibuffer",
+                detail: "\(skipped) \(skipped == 1 ? "target is" : "targets are") in library code or not a file, which a multibuffer does not edit.",
+                severity: .info
+            )
+        }
+        openMultiBuffer(title: "\(title) (\(hits.count))", hits: hits)
+    }
+
+    /// Whether a navigation list is worth offering as a multibuffer: two or more targets that are files.
+    static func canOpenInMultiBuffer(_ locations: [Location]) -> Bool {
+        locations.filter { $0.target == .source && $0.url?.isFileURL == true }.count >= 2
+    }
+
     static func multiBufferKind(of severity: DiagnosticSeverity) -> IDEMultiBufferHit.Kind {
         switch severity {
         case .error: .error
@@ -68,8 +149,11 @@ extension IDEWorkspace {
 
     /// Puts a multibuffer tab's viewer over the pane's editor, keeping the text document it replaces.
     func showMultiBufferDocument(_ document: WorkbenchDocument, in pane: EditorPane, host: IDEEditorPaneHost) {
+        if multiBuffers.session(for: document.id) == nil {
+            restoreMultiBufferSession(for: document)
+        }
         guard let session = multiBuffers.session(for: document.id) else {
-            // A multibuffer is not restored with the session: a tab without one goes.
+            // Nothing to show it from (its files are gone, or it came from an older build): the tab goes.
             let id = document.id
             Task { @MainActor [weak self] in self?.closeTab(id, in: pane.id) }
             return
@@ -102,6 +186,10 @@ extension IDEWorkspace {
         }
         viewer.onRefresh = { [weak self, weak viewer] session in
             guard let self else { return }
+            if session.requery != nil, !session.isDirty {
+                self.requeryMultiBuffer(session, document: document, viewer: viewer)
+                return
+            }
             let anchor = viewer?.captureCaret()
             if self.refreshMultiBufferExcerpts(session) { viewer?.reloadText(keeping: anchor) }
         }
@@ -115,6 +203,70 @@ extension IDEWorkspace {
         if pane.id == workbench.activePaneID {
             viewer.focus()
         }
+    }
+
+    /// Reload on a tab whose hits are a query (the git changes): asks again and shows the answer in
+    /// a new session, since the hits decide the headers' language.
+    private func requeryMultiBuffer(_ session: IDEMultiBufferSession, document: WorkbenchDocument, viewer: IDEMultiBufferViewerView?) {
+        guard let requery = session.requery else { return }
+        Task { @MainActor [weak self, weak viewer] in
+            guard let self else { return }
+            let hits = await requery()
+            let excerpts = IDEMultiBufferBuilder.excerpts(for: hits) { [weak self] url in self?.multiBufferSourceText(of: url) }
+            guard !excerpts.isEmpty else {
+                self.notifications.post("Nothing left to show", detail: "The query finds no places any more.", severity: .info)
+                return
+            }
+            // A pause in typing may have left edits unread, or the user may have typed since the click.
+            guard self.multiBuffers.session(for: document.id) === session, !session.isDirty else { return }
+            let files = Set(excerpts.map { $0.url }).count
+            let title = session.title.replacingOccurrences(
+                of: #"\(\d+ files?\)"#, with: "(\(files) \(files == 1 ? "file" : "files"))", options: .regularExpression
+            )
+            let fresh = IDEMultiBufferSession(title: title, projectRoot: self.projectRootURL, excerpts: excerpts)
+            fresh.requery = requery
+            self.multiBuffers.register(fresh, for: document.id)
+            document.displayName = title
+            viewer?.show(fresh, preferences: self.preferences)
+            self.refreshPresentation()
+        }
+    }
+
+    // MARK: - Session restore
+
+    /// Writes each shown multibuffer's recipe into its tab, so the session file can bring it back.
+    /// A tab that was restored and not shown yet keeps the recipe it came with.
+    func storeMultiBufferRecipes() {
+        for document in workbench.allDocuments() where document.contentKind == .multiBuffer {
+            guard let session = multiBuffers.session(for: document.id) else { continue }
+            document.hostData = IDEMultiBufferRecipe.make(
+                title: session.title,
+                excerpts: session.excerpts,
+                collapsed: session.collapsedExcerptIDs,
+                root: projectRootURL
+            ).encoded()
+        }
+    }
+
+    /// A restored tab starts clean: it is rebuilt from the recipe when it is first shown, with the
+    /// lines as the files have them now.
+    func markRestoredMultiBuffersClean() {
+        for document in workbench.allDocuments() where document.contentKind == .multiBuffer {
+            document.isDirty = false
+        }
+    }
+
+    /// Builds the session of a restored tab from the recipe it carries. Nothing happens for a tab
+    /// without one, or when none of its excerpts can be read.
+    func restoreMultiBufferSession(for document: WorkbenchDocument) {
+        guard let data = document.hostData, let recipe = IDEMultiBufferRecipe.decode(data) else { return }
+        let restored = recipe.excerpts(root: projectRootURL) { [weak self] url in
+            self?.multiBufferSourceText(of: url)
+        }
+        guard !restored.excerpts.isEmpty else { return }
+        let session = IDEMultiBufferSession(title: recipe.title, projectRoot: projectRootURL, excerpts: restored.excerpts)
+        session.restoreCollapsed(restored.collapsed)
+        multiBuffers.register(session, for: document.id)
     }
 
     /// Reads the files of the session's excerpts again. True when an excerpt moved or changed.

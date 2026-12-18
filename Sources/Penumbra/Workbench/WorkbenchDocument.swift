@@ -16,8 +16,8 @@ public enum WorkbenchDocumentContentKind: String, Sendable, Equatable {
     case profile
     /// A host-drawn Java heap dump (`.hprof`) analysis. Restored with the session when it has a file.
     case heapDump
-    /// A host-drawn, editable view of excerpts from many files (Umbra's multibuffer). Not restored
-    /// with the session.
+    /// A host-drawn, editable view of excerpts from many files (Umbra's multibuffer). Restored with
+    /// the session when the document has ``WorkbenchDocument/hostData`` to rebuild it from.
     case multiBuffer
 }
 
@@ -90,6 +90,10 @@ public final class WorkbenchDocument: Identifiable, @unchecked Sendable {
     public var contentKind: WorkbenchDocumentContentKind = .text
     /// Byte offsets bookmarked in a hex tab. Empty for every other kind.
     public var hexBookmarks: [Int64] = []
+    /// What a host-drawn tab needs to be rebuilt after a relaunch, in a form only the host reads
+    /// (Umbra's multibuffer stores the recipe for its excerpts here). The session stores it with
+    /// the tab; the library never looks inside. Set it before the session is written.
+    public var hostData: Data?
     /// The encoding of the file on disk. The buffer is always UTF-8; ``save(from:to:options:progress:)``
     /// converts to this on the way out.
     public var encoding: TextFileEncoding = .utf8

@@ -30,6 +30,44 @@ final class IDEMultiBufferModelTests: XCTestCase {
         XCTAssertEqual(IDEMultiBufferLines.ranges("x\n").count, 1)
     }
 
+    // MARK: - Navigation targets
+
+    private func location(_ url: URL?, line: Int, target: Location.Target = .source) -> Location {
+        let start = TextPosition(line: line, column: 2, utf16Offset: 0)
+        let end = TextPosition(line: line, column: 6, utf16Offset: 4)
+        return Location(
+            documentID: DocumentID(),
+            url: url,
+            range: EditorIntelligence.TextRange(start: start, end: end),
+            displayName: "target",
+            target: target
+        )
+    }
+
+    func testNavigationTargetsBecomeHitsAndTheRestAreCounted() {
+        let library = URL(fileURLWithPath: "/cache/attached-sources/Lib.java")
+        let locations = [
+            location(fileA, line: 3),
+            location(library, line: 1),
+            location(nil, line: 0, target: .package("java.util")),
+            location(fileB, line: 7),
+            location(fileA.deletingLastPathComponent(), line: 0, target: .directory)
+        ]
+        let result = IDEMultiBufferHit.hits(from: locations) { $0 != library }
+        XCTAssertEqual(result.skipped, 3)
+        XCTAssertEqual(result.hits.map(\.url), [fileA, fileB])
+        XCTAssertEqual(result.hits.map(\.startLine), [3, 7])
+        XCTAssertEqual(result.hits.first?.startColumn, 2)
+        XCTAssertEqual(result.hits.first?.endColumn, 6)
+        XCTAssertTrue(result.hits.allSatisfy { $0.kind == .match })
+    }
+
+    func testAMultibufferIsOfferedForTwoOrMoreFiles() {
+        XCTAssertFalse(IDEWorkspace.canOpenInMultiBuffer([location(fileA, line: 1)]))
+        XCTAssertFalse(IDEWorkspace.canOpenInMultiBuffer([location(fileA, line: 1), location(nil, line: 0, target: .package("p"))]))
+        XCTAssertTrue(IDEWorkspace.canOpenInMultiBuffer([location(fileA, line: 1), location(fileB, line: 2)]))
+    }
+
     // MARK: - Building
 
     func testHitsBecomeExcerptsWithContextAndCloseOnesMerge() {
@@ -281,6 +319,69 @@ final class IDEMultiBufferModelTests: XCTestCase {
         XCTAssertEqual(plain.headerPrefix, "")
         XCTAssertNil(plain.languageIdentifier)
         XCTAssertTrue(plain.injections.isEmpty)
+    }
+
+    // MARK: - Folding
+
+    func testEachExcerptFoldsFromItsHeaderToItsLastLine() throws {
+        let source = numbered(30)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5), hit(fileA, line: 20), hit(fileB, line: 1)], context: 1) { _ in source }
+        let session = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: excerpts)
+        let text = session.layout.text
+        let descriptors = IDEMultiBufferFoldingProvider.descriptors(
+            in: text, headerPrefix: session.headerPrefix, collapsed: [false, true, false]
+        )
+        XCTAssertEqual(descriptors.map(\.range.start.line), session.layout.headerRows)
+        XCTAssertEqual(descriptors.map(\.collapsedByDefault), [false, true, false])
+        // The last excerpt's region ends with the text; the others end the row before the next header.
+        XCTAssertEqual(descriptors.map(\.range.end.line), [session.layout.headerRows[1] - 1, session.layout.headerRows[2] - 1, 3 + session.layout.headerRows[2]])
+        XCTAssertEqual(descriptors.last?.range.end.utf16Offset, (text as NSString).length)
+        XCTAssertEqual(descriptors.map(\.placeholder), ["3 lines", "3 lines", "3 lines"])
+    }
+
+    func testAnExcerptWithoutBodyLinesHasNoFold() {
+        let marker = String(IDEMultiBufferLayout.marker)
+        let text = "// \(marker) a:1\n// \(marker) b:1\nbody\n"
+        let descriptors = IDEMultiBufferFoldingProvider.descriptors(in: text, headerPrefix: "// ", collapsed: [true, true])
+        XCTAssertEqual(descriptors.count, 1)
+        XCTAssertEqual(descriptors.first?.range.start.line, 1)
+        XCTAssertEqual(descriptors.first?.placeholder, "1 line")
+        XCTAssertEqual(descriptors.first?.collapsedByDefault, true)
+    }
+
+    func testTheSessionRemembersWhatTheEditorFolded() {
+        let source = numbered(40)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5), hit(fileA, line: 30), hit(fileB, line: 3)], context: 1) { _ in source }
+        let session = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: excerpts)
+        XCTAssertEqual(session.collapsedFlags, [false, false, false])
+        session.setCollapsed([true, nil, true])
+        XCTAssertEqual(session.collapsedFlags, [true, false, true])
+        // nil keeps what was known; false opens.
+        session.setCollapsed([false, true, nil])
+        XCTAssertEqual(session.collapsedFlags, [false, true, true])
+        XCTAssertTrue(session.expandCollapsed([0, 1]))
+        XCTAssertEqual(session.collapsedFlags, [false, false, true])
+        XCTAssertFalse(session.expandCollapsed([0, 1]))
+    }
+
+    func testGrowingAFoldedExcerptOpensIt() {
+        let source = numbered(40)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5), hit(fileA, line: 20)], context: 1) { _ in source }
+        let session = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: excerpts)
+        session.setCollapsed([true, true])
+        XCTAssertTrue(session.expand(excerptAt: 0, up: 5, down: 5, source: source))
+        XCTAssertEqual(session.collapsedFlags, [false, true])
+    }
+
+    func testMergingExcerptsDropsTheFoldOfTheOneThatWentAway() {
+        let source = numbered(40)
+        let excerpts = IDEMultiBufferBuilder.excerpts(for: [hit(fileA, line: 5), hit(fileA, line: 12)], context: 1) { _ in source }
+        let session = IDEMultiBufferSession(title: "S", projectRoot: nil, excerpts: excerpts)
+        session.setCollapsed([true, true])
+        XCTAssertTrue(session.expand(excerptAt: 0, up: 0, down: 10, source: source))
+        XCTAssertEqual(session.excerpts.count, 1)
+        XCTAssertEqual(session.collapsedFlags, [false])
+        XCTAssertTrue(session.collapsedExcerptIDs.isEmpty)
     }
 
     // MARK: - Expanding

@@ -113,7 +113,7 @@ extension IDEWorkspace {
             }
             return
         }
-        let items = locations.map { location -> (title: String, subtitle: String?) in
+        var items = locations.map { location -> (title: String, subtitle: String?) in
             // The file with its folder, so two classes named alike in different packages are told apart.
             let subtitle = location.target != .source ? nil : location.url.map { url in
                 let folder = url.deletingLastPathComponent().lastPathComponent
@@ -121,11 +121,35 @@ extension IDEWorkspace {
             }
             return (location.displayName, subtitle)
         }
+        // Several files to go through: one more row opens them all in a multibuffer. Usages have
+        // their own button for it.
+        let offersMultiBuffer = kind != .references && Self.canOpenInMultiBuffer(locations)
+        if offersMultiBuffer {
+            items.append((title: "Open All \(locations.count) in a Multibuffer", subtitle: nil))
+        }
         paletteController.presentList(title: Self.navigationChoicesTitle(for: kind), items: items) { [weak self] index in
-            guard let self, locations.indices.contains(index) else {
+            guard let self else {
+                return
+            }
+            if offersMultiBuffer, index == locations.count {
+                self.openNavigationChoicesInMultiBuffer(locations, title: Self.multiBufferTitle(for: kind))
+                return
+            }
+            guard locations.indices.contains(index) else {
                 return
             }
             _ = self.openNavigationLocation(locations[index])
+        }
+    }
+
+    private static func multiBufferTitle(for kind: NavigationKind) -> String {
+        switch kind {
+        case .definition: "Definitions"
+        case .implementation: "Implementations"
+        case .superMethod: "Super Methods"
+        case .typeDefinition: "Type Declarations"
+        case .siblings: "Siblings"
+        case .references: "Usages"
         }
     }
 

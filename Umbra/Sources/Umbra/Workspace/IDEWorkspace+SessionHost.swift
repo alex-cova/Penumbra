@@ -18,6 +18,7 @@ extension IDEWorkspace: IDESessionHost {
         let shells = keptShell.map { [$0] } ?? []
         let selectedShell = keptShell?.id
         syncLiveTextForSession()
+        storeMultiBufferRecipes()
         return IDEWindowSession(
             windowID: windowID,
             restoration: hasOpenDocuments && !hasOnlyUntouchedEmptyFile ? workbench.makeRestorationState() : nil,
@@ -130,6 +131,7 @@ extension IDEWorkspace: IDESessionHost {
         }
         do {
             workbench.restore(from: restoration, languageResolver: IDELanguageSupport.languageResolver)
+            markRestoredMultiBuffersClean()
             // Restored files were not opened through `openDocument`, so give each its starting point too.
             for document in workbench.allDocuments() where document.contentKind == .text {
                 if let url = document.url { localHistory.recordBaseline(url) }
