@@ -893,9 +893,10 @@ extension IDEProfilerTreeNodeView {
     fileprivate func signatureText(of frame: Int32) -> Text {
         let signature = IDEProfilerCallTreeFormat.signature(frame: frame, symbols: symbols)
         let muted = IDEAppearance.ColorToken.muted
-        return Text(signature.prefix).foregroundStyle(muted)
-            + Text(signature.name).fontWeight(.semibold).foregroundStyle(IDEAppearance.ColorToken.foreground)
-            + Text(signature.parameters).foregroundStyle(muted)
+        let prefix = Text(signature.prefix).foregroundStyle(muted)
+        let name = Text(signature.name).fontWeight(.semibold).foregroundStyle(IDEAppearance.ColorToken.foreground)
+        let parameters = Text(signature.parameters).foregroundStyle(muted)
+        return Text("\(prefix)\(name)\(parameters)")
     }
 
     /// Before and now as a share of each recording's total (or of the parent's, when the tables

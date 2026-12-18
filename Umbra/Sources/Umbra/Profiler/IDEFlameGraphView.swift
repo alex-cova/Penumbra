@@ -301,7 +301,7 @@ final class IDEFlameGraphNSView: NSView {
         return rep.representation(using: .png, properties: [:])
     }
 
-    static func label(frame: Int32, symbols: JavaProfileSymbols) -> String {
+    nonisolated static func label(frame: Int32, symbols: JavaProfileSymbols) -> String {
         if frame == JavaProfileTree.otherFrame {
             return "(other)"
         }
